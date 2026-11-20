@@ -55,6 +55,14 @@
 #include "openrac/game_lib.h"
 #include "openrac/host_env.h"
 
+#if defined(OPENRAC_SWITCH2)
+/* On the console, with debug.txt on the card, the card's commands are written to stderr.txt (platform_switch2/compat.c). */
+int openrac_switch2_debug(void);
+#define MC_LOG(...) do { if (openrac_switch2_debug()) { fprintf(stderr, "mc: " __VA_ARGS__); fputc(10, stderr); } } while (0)
+#else
+#define MC_LOG(...) ((void)0)
+#endif
+
 /* The command numbers sceMcSync reports. */
 enum {
     MC_GET_INFO = 0x01,
@@ -292,10 +300,21 @@ static int each_name(
         return 0;
     }
 
+#if defined(OPENRAC_SWITCH2)
+    /* Horizon's file system lists neither "." nor "..", which a card's folder always does and which the games count (Going Commando takes its
+     * save folder for no save unless it lists exactly its own nine): they come first, the file system's own entries after them. */
+    each(dir, ".", data);
+    each(dir, "..", data);
+#endif
     struct dirent* ent;
 
     /* One name a turn, until the folder has no more. */
     while ((ent = readdir(d)) != NULL) {
+#if defined(OPENRAC_SWITCH2)
+        if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) {
+            continue;
+        }
+#endif
         each(dir, ent->d_name, data);
     }
 
@@ -1748,7 +1767,13 @@ static void add_entry(const char* dir, const char* name) {
     memset(e, 0, sizeof *e);
 
     /* A name that cannot be read is listed with no dates, size or attributes. */
-    if (stat(path, &st) == 0) {
+    int known = stat(path, &st) == 0;
+#if defined(OPENRAC_SWITCH2)
+    if (!known && name[0] == '.' && (name[1] == '\0' || (name[1] == '.' && name[2] == '\0'))) {
+        known = stat(dir, &st) == 0;  /* "dir/." is not a path of Horizon's file system: the folder itself */
+    }
+#endif
+    if (known) {
         stamp(e->created, st.st_mtime);
         stamp(e->modified, st.st_mtime);
         e->size = S_ISDIR(st.st_mode) ? 0 : (uint32_t)st.st_size;
@@ -1977,6 +2002,7 @@ int openrac_lib_sceMcGetDir(
     /* Mode 0 starts a new listing; any other mode continues the last one. */
     if (mode == 0) {
         list(port, (const char*)G(name));
+        MC_LOG("list %s: %d entries", (const char*)G(name), listing_count);
     }
 
     int n = 0;

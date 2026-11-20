@@ -275,8 +275,16 @@ bool start_skipped(MovieRun& run, std::uint64_t blank) {
 
     run.previous = buttons;
 
+#if defined(OPENRAC_SWITCH2)
+    // On the console, a Start press in the first two seconds of a movie (the startup video, while the GPU is still being set up) lost the
+    // GPU and left the caches it had saved bad, so the next starts failed: it is ignored then.
+    const bool skip_ready = blank >= 120;
+#else
+    const bool skip_ready = true;
+#endif
+
     // Only a movie the game lets Start skip ends on a fresh press.
-    if (run.start_skips && start_now && !start_before) {
+    if (run.start_skips && start_now && !start_before && skip_ready) {
         crash::breadcrumb(crash::BreadcrumbThread::Main, "movie skip requested");
         log::info("movie at sector {}: Start pressed (pad {:#06x})", run.lsn, buttons);
         return true;
