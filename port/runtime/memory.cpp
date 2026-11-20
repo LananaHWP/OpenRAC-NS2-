@@ -26,6 +26,9 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#elif defined(OPENRAC_SWITCH2)
+#include <switch.h>
+#include "../platform_switch2/trace.h"
 #else
 #include <csignal>
 #include <fcntl.h>
@@ -78,6 +81,13 @@ constexpr gaddr kRamViews[] = {GUEST_RAM, GUEST_RAM_UNCACHED, GUEST_RAM_UNCACHED
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables): Memory::get's one instance, reached by the crash handler and by C entry points that carry no pointer (11.4)
 Memory* g_memory = nullptr;
 
+// The host bytes of a game address: base + address, except where the platform routes it (Horizon, guest.h).
+#if defined(OPENRAC_SWITCH2)
+#define HOSTP(base, a) (static_cast<std::uint8_t*>(openrac_guest_ptr(static_cast<gaddr>(a))))
+#else
+#define HOSTP(base, a) ((base) + (a))
+#endif
+
 // Returns the unit a region is mapped in: the allocation granularity on Windows, the page size
 // elsewhere.
 std::uint32_t page_size() {
@@ -86,6 +96,8 @@ std::uint32_t page_size() {
 
     GetSystemInfo(&info);
     return info.dwAllocationGranularity;  // views and placeholders split at 64 KB
+#elif defined(OPENRAC_SWITCH2)
+    return 0x1000;  // Horizon's page
 #else
     return static_cast<std::uint32_t>(sysconf(_SC_PAGESIZE));
 #endif
@@ -245,6 +257,68 @@ void Memory::map_all() {
         "this Windows has no memory placeholders (before 10 1803): uncached RAM addresses "
         "are not mapped"
     );
+}
+
+#elif defined(OPENRAC_SWITCH2)
+
+// Horizon: the 4 GB reservation is not used (svcMapPhysicalMemory is refused for this process and a transfer memory mapped into the
+// reservation never comes back). Each region is an ordinary zeroed allocation and guest.h's G() routes the game address to the buffer
+// that holds it; RAM's two uncached views are the same buffer, so they are true aliases (has_aliases() is true).
+extern "C" {
+std::uint8_t* openrac_guest_ram = nullptr;
+std::uint8_t* openrac_guest_scratchpad = nullptr;
+std::uint8_t* openrac_guest_ee_regs = nullptr;
+std::uint8_t* openrac_guest_vu_mem = nullptr;
+std::uint8_t* openrac_guest_gs_regs = nullptr;
+std::uint8_t* openrac_guest_port = nullptr;
+std::uint8_t* openrac_guest_port_low = nullptr;
+std::uint8_t* openrac_guest_port_worlds = nullptr;
+
+void openrac_guest_unmapped(gaddr address) {
+    const void* caller = __builtin_return_address(0);
+    openrac_switch2_trace(
+        "the game accessed console address %#x, which has no buffer (caller %p)",
+        static_cast<unsigned>(address),
+        caller
+    );
+    openrac::log::fatalf(
+        "the game accessed console address {:#010x}, which has no buffer in the port (caller {:#x})",
+        address,
+        reinterpret_cast<std::uintptr_t>(caller)
+    );
+    for (;;) {
+    }
+}
+}
+
+namespace {
+
+std::uint8_t* allocate_zeroed(const char* what, std::uint32_t size) {
+    const std::size_t padded = (static_cast<std::size_t>(size) + 4095u) & ~static_cast<std::size_t>(4095u);
+    void* block = std::aligned_alloc(4096, padded);
+    openrac_switch2_trace("memory: %s %#x bytes -> %p", what, static_cast<unsigned>(size), block);
+    if (block == nullptr) {
+        log::fatalf("could not allocate the game's {} ({:#x} bytes)", what, size);
+    }
+    std::memset(block, 0, padded);
+    return static_cast<std::uint8_t*>(block);
+}
+
+}  // namespace
+
+void Memory::map_all() {
+    openrac_guest_ram_size = m_ram_size;
+    openrac_guest_ram = allocate_zeroed("RAM", m_ram_size);
+    openrac_guest_ee_regs = allocate_zeroed("EE registers", GUEST_EE_REGS_SIZE);
+    openrac_guest_vu_mem = allocate_zeroed("VU memory", GUEST_VU_MEM_SIZE);
+    openrac_guest_gs_regs = allocate_zeroed("GS registers", GUEST_GS_REGS_SIZE);
+    openrac_guest_scratchpad = allocate_zeroed("scratchpad", GUEST_SCRATCHPAD_SIZE);
+    openrac_guest_port = allocate_zeroed("port region", GUEST_PORT_SIZE);
+    openrac_guest_port_low = allocate_zeroed("low port region", GUEST_PORT_LOW_SIZE);
+    openrac_guest_port_worlds = allocate_zeroed("worlds region", GUEST_PORT_WORLDS_SIZE);
+    m_base = openrac_guest_ram;
+    m_aliases = true;
+    openrac_switch2_trace("memory: all regions allocated");
 }
 
 #else  // POSIX
@@ -492,17 +566,17 @@ std::span<std::uint8_t> Memory::bytes(gaddr address, std::size_t size) {
         log::fatalf("game memory {:#010x}+{:#x} is not mapped", address, size);
     }
 
-    return {m_base + address, size};
+    return {HOSTP(m_base, address), size};
 }
 
 void Memory::clear() {
-    std::memset(m_base + GUEST_RAM, 0, m_ram_size);
+    std::memset(HOSTP(m_base, GUEST_RAM), 0, m_ram_size);
 
     // Then the plain regions.
     for (const Region& r : kPlainRegions) {
         // A region kept out of snapshots (the port's worlds) keeps its contents too.
         if (r.saved) {
-            std::memset(m_base + r.address, 0, r.size);
+            std::memset(HOSTP(m_base, r.address), 0, r.size);
         }
     }
 
@@ -529,14 +603,14 @@ bool Memory::save_snapshot(std::span<std::uint8_t> out) const {
 
     std::size_t at = 0;
 
-    std::memcpy(out.data() + at, m_base + GUEST_RAM, m_ram_size);
+    std::memcpy(out.data() + at, HOSTP(m_base, GUEST_RAM), m_ram_size);
     at += m_ram_size;
 
     // The saved regions follow main RAM in kPlainRegions' order.
     for (const Region& r : kPlainRegions) {
         // A region kept out of snapshots is skipped.
         if (r.saved) {
-            std::memcpy(out.data() + at, m_base + r.address, r.size);
+            std::memcpy(out.data() + at, HOSTP(m_base, r.address), r.size);
             at += r.size;
         }
     }
@@ -552,12 +626,11 @@ struct Tails {
     std::vector<std::uint8_t> strings;       // From the snapshot's strings_end.
     std::vector<std::uint8_t> statics;       // From the snapshot's statics_end.
     std::vector<std::uint8_t> static_sites;  // From this process's static_sites_begin.
-    std::vector<std::uint8_t> blocks;        // From the snapshot's blocks_end.
 };
 
 // Returns whether every end, the snapshot's `saved` and this process's `current`, lies in its
-// region. The strings, statics and mods' blocks grow up from their region's start, the static sites
-// down from its end.
+// region. The strings and statics grow up from their region's start, the static sites down from
+// its end.
 bool allocation_states_fit(
     const openrac_guest_allocation_state& saved, const openrac_guest_allocation_state& current
 ) {
@@ -570,10 +643,7 @@ bool allocation_states_fit(
            && current.statics_end <= current.static_sites_begin
            && current.static_sites_begin >= GUEST_STATICS
            && current.static_sites_begin <= GUEST_STATICS + GUEST_STATICS_SIZE
-           && saved.static_sites_begin <= GUEST_STATICS + GUEST_STATICS_SIZE
-           && saved.blocks_end >= GUEST_MOD_BLOCKS
-           && saved.blocks_end <= GUEST_MOD_BLOCKS + GUEST_MOD_BLOCKS_SIZE
-           && current.blocks_end <= GUEST_MOD_BLOCKS + GUEST_MOD_BLOCKS_SIZE;
+           && saved.static_sites_begin <= GUEST_STATICS + GUEST_STATICS_SIZE;
 }
 
 // Copies the tails out of game memory at `base`: what this process (`current`) allocated past the
@@ -592,35 +662,27 @@ Tails copy_tails(
         current.static_sites_begin <= saved.static_sites_begin
             ? saved.static_sites_begin - current.static_sites_begin
             : 0;
-    const std::size_t blocks_tail_size =
-        saved.blocks_end <= current.blocks_end ? current.blocks_end - saved.blocks_end : 0;
     Tails tails{
         std::vector<std::uint8_t>(strings_tail_size),
         std::vector<std::uint8_t>(statics_tail_size),
         std::vector<std::uint8_t>(static_sites_tail_size),
-        std::vector<std::uint8_t>(blocks_tail_size),
     };
 
     // Each tail is copied out before the snapshot overwrites it.
     if (!tails.strings.empty()) {
-        std::memcpy(tails.strings.data(), base + saved.strings_end, tails.strings.size());
+        std::memcpy(tails.strings.data(), HOSTP(base, saved.strings_end), tails.strings.size());
     }
 
     // The statics' tail, the same way.
     if (!tails.statics.empty()) {
-        std::memcpy(tails.statics.data(), base + saved.statics_end, tails.statics.size());
+        std::memcpy(tails.statics.data(), HOSTP(base, saved.statics_end), tails.statics.size());
     }
 
     // The static sites' tail, the same way.
     if (!tails.static_sites.empty()) {
         std::memcpy(
-            tails.static_sites.data(), base + current.static_sites_begin, tails.static_sites.size()
+            tails.static_sites.data(), HOSTP(base, current.static_sites_begin), tails.static_sites.size()
         );
-    }
-
-    // The mods' blocks' tail, the same way.
-    if (!tails.blocks.empty()) {
-        std::memcpy(tails.blocks.data(), base + saved.blocks_end, tails.blocks.size());
     }
 
     return tails;
@@ -635,18 +697,18 @@ void zero_unallocated(
 ) {
     // The strings' space past this process's end.
     if (saved.strings_end > current.strings_end) {
-        std::memset(base + current.strings_end, 0, saved.strings_end - current.strings_end);
+        std::memset(HOSTP(base, current.strings_end), 0, saved.strings_end - current.strings_end);
     }
 
     // The statics' space, the same way.
     if (saved.statics_end > current.statics_end) {
-        std::memset(base + current.statics_end, 0, saved.statics_end - current.statics_end);
+        std::memset(HOSTP(base, current.statics_end), 0, saved.statics_end - current.statics_end);
     }
 
     // The static sites' space, the same way; they grow down.
     if (saved.static_sites_begin < current.static_sites_begin) {
         std::memset(
-            base + saved.static_sites_begin,
+            HOSTP(base, saved.static_sites_begin),
             0,
             current.static_sites_begin - saved.static_sites_begin
         );
@@ -658,14 +720,14 @@ void zero_unallocated(
 void copy_regions_in(std::uint8_t* base, std::uint32_t ram_size, std::span<const std::uint8_t> in) {
     std::size_t at = 0;
 
-    std::memcpy(base + GUEST_RAM, in.data() + at, ram_size);
+    std::memcpy(HOSTP(base, GUEST_RAM), in.data() + at, ram_size);
     at += ram_size;
 
     // Then the regions, in the same order.
     for (const Region& r : kPlainRegions) {
         // Only the regions save_snapshot wrote are read back.
         if (r.saved) {
-            std::memcpy(base + r.address, in.data() + at, r.size);
+            std::memcpy(HOSTP(base, r.address), in.data() + at, r.size);
             at += r.size;
         }
     }
@@ -681,31 +743,26 @@ void put_tails_back(
 ) {
     // The strings' tail at the snapshot's end.
     if (!tails.strings.empty()) {
-        std::memcpy(base + saved.strings_end, tails.strings.data(), tails.strings.size());
+        std::memcpy(HOSTP(base, saved.strings_end), tails.strings.data(), tails.strings.size());
     }
 
     // The statics' tail, the same way.
     if (!tails.statics.empty()) {
-        std::memcpy(base + saved.statics_end, tails.statics.data(), tails.statics.size());
+        std::memcpy(HOSTP(base, saved.statics_end), tails.statics.data(), tails.statics.size());
     }
 
     // The static sites' tail, the same way.
     if (!tails.static_sites.empty()) {
         std::memcpy(
-            base + current.static_sites_begin, tails.static_sites.data(), tails.static_sites.size()
+            HOSTP(base, current.static_sites_begin), tails.static_sites.data(), tails.static_sites.size()
         );
-    }
-
-    // The mods' blocks' tail, the same way: a mod still holds those blocks' addresses.
-    if (!tails.blocks.empty()) {
-        std::memcpy(base + saved.blocks_end, tails.blocks.data(), tails.blocks.size());
     }
 
     // The static sites this process added since the snapshot are zeroed again, over the tail
     // put back above.
     if (saved.static_sites_begin > current.static_sites_begin) {
         std::memset(
-            base + current.static_sites_begin,
+            HOSTP(base, current.static_sites_begin),
             0,
             saved.static_sites_begin - current.static_sites_begin
         );
@@ -749,6 +806,14 @@ bool Memory::restore_snapshot(
 }
 
 bool Memory::contains(const void* host, gaddr* address) const {
+#if defined(OPENRAC_SWITCH2)
+    const gaddr found = openrac_guest_address(host);
+    if (found == 0xFFFFFFFFu) {
+        return false;
+    }
+    *address = found;
+    return true;
+#else
     auto* p = static_cast<const std::uint8_t*>(host);
 
     // Any address in the reservation stands for a game address, mapped or not.
@@ -759,6 +824,7 @@ bool Memory::contains(const void* host, gaddr* address) const {
     *address = static_cast<gaddr>(p - m_base);
 
     return true;
+#endif
 }
 
 }  // namespace openrac::runtime

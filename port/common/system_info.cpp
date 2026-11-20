@@ -85,7 +85,7 @@ std::string property(const char* name) {
 }
 #endif
 
-#if defined(__linux__)
+#if defined(__linux__) || defined(OPENRAC_SWITCH2)
 // Returns the value of `key` in a `key=value` (os-release) or `key : value` (cpuinfo) file, where
 // `between` is the separator. The quotes and space around the value are cut. Empty when no line has
 // the key.

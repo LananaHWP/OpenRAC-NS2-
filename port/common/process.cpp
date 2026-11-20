@@ -62,12 +62,14 @@ ProcessMemory process_memory() {
         m.resident = resident * static_cast<std::uint64_t>(sysconf(_SC_PAGESIZE));
     }
 
+#if !defined(OPENRAC_SWITCH2)  // Horizon's rusage has no ru_maxrss
     struct rusage usage{};
 
     // The peak is the most the process ever held resident; Linux gives it in kilobytes.
     if (getrusage(RUSAGE_SELF, &usage) == 0) {
         m.peak = static_cast<std::uint64_t>(usage.ru_maxrss) * 1024u;  // kilobytes on Linux
     }
+#endif
 #endif
 
     return m;
