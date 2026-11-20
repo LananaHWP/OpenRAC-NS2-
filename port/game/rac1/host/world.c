@@ -584,7 +584,7 @@ void func_0020D678(gaddr moby) {
         deletions[slot].loads = rac1_moby_generation();
     }
 
-    func_0020D678__game(moby);
+    func_0020D678__hooked(moby);
 }
 
 /* Puts the last deletion of `slot` in this load in `out`; 0 when none was seen. */
@@ -1089,7 +1089,7 @@ void func_L00_0025AAC0(gaddr victim, gaddr source) {
     uint8_t old[HIT_SIZE];
     const uint8_t before = hit_before(victim, old);
 
-    func_L00_0025AAC0__game(victim, source);
+    func_L00_0025AAC0__hooked(victim, source);
     hit_written(victim, before, old);
 }
 

@@ -357,6 +357,9 @@ void (*openrac_game_skip)(void) = nullptr;
 int (*openrac_game_flight)(void) = nullptr;
 int (*openrac_game_loading_draws_world)(void) = nullptr;
 int (*openrac_game_mode)(uint32_t* mode) = nullptr;
+int (*openrac_game_moby_query)(const openrac_moby_query* query, uint32_t* out, uint32_t capacity) = nullptr;
+int (*openrac_game_moby_valid)(uint32_t moby) = nullptr;
+int (*openrac_game_moby_enemy)(uint32_t moby) = nullptr;
 int (*openrac_game_touch)(const char** context, const char* hints[OPENRAC_TOUCH_HINTS_MAX]) =
     nullptr;
 int (*openrac_game_hero_position)(float xyz[3]) = nullptr;

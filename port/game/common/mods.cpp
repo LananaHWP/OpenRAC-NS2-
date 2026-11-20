@@ -1872,7 +1872,13 @@ bool load_script_mod(
         settings_of,
         api_set_motors,
         api_menu_option_set,
-        loaded_version
+        loaded_version,
+        api_data_dir,
+        api_hook_exists,
+        api_on_overlay,
+        api_save_data_set,
+        api_save_data_get,
+        api_on_save_data
     };
     std::string why;
 

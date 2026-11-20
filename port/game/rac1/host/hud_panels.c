@@ -47,7 +47,7 @@ static void panel_slice(
 int func_L00_0023A1A0(unsigned int element) {
     /* The fix off: the game's two strips. */
     if (!*openrac_game_fix("fix_nanotech_hud_panel")) {
-        return func_L00_0023A1A0__game(element);
+        return func_L00_0023A1A0__hooked(element);
     }
 
     const int vehicle = GREF(uint8_t, HERO + 0x20A4);
@@ -63,7 +63,7 @@ int func_L00_0023A1A0(unsigned int element) {
      * no layout for: the game's panel. */
     if (vehicle == 2 || GREF(int, HERO + 0x2084) == 0x32 || visible == 0 || limit <= 0 || cap <= 0
         || (capacity != 4 && capacity != 5 && capacity != 8)) {
-        return func_L00_0023A1A0__game(element);
+        return func_L00_0023A1A0__hooked(element);
     }
 
     const float fraction = visible < limit ? (float)visible / (float)limit : 1.0f;
@@ -80,7 +80,7 @@ int func_L00_0023A1A0(unsigned int element) {
 
     /* The panel textures not found: the game's panel. */
     if (end < 0 || middle < 0) {
-        return func_L00_0023A1A0__game(element);
+        return func_L00_0023A1A0__hooked(element);
     }
 
     const unsigned long long cap_texture = func_00200248(end);
@@ -136,7 +136,7 @@ int func_L00_0023A1A0(unsigned int element) {
     /* Zero-height original background quads draw nothing. Only this drawing
      * call sees the temporary size; all orb placement and game data survive. */
     GREF(int, cap_address) = 0;
-    const int result = func_L00_0023A1A0__game(element);
+    const int result = func_L00_0023A1A0__hooked(element);
 
     GREF(int, cap_address) = cap;
 

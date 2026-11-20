@@ -629,6 +629,7 @@ int api_developer_menu_look(
     openrac_mod* mod, std::uint32_t action, const openrac_developer_menu_look* look
 );
 void* api_hook_entry(const char* name, const char* signature);
+bool api_hook_exists(const char* name);
 int api_developer_menu_value(openrac_mod* mod, std::uint32_t action);
 int api_on_pad(openrac_mod* mod, openrac_pad_fn fn, void* user);
 void* api_function(const char* name);
