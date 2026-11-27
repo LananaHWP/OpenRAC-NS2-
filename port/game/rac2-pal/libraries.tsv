@@ -453,3 +453,5 @@ func_0028D0C0	hud	Hud_QuickSelect_Draw	hook	draws the paused quick select (weapo
 # This release's own rows (release.json "extra").
 func_00307CE8	weapon	MegaturretUpdatePal	wrap	PAL's own Mega Turret update: with the game fix fix_pal_megaturret a turret still unfolding past 1.0 targets, as PCSX2's patch has it; the disc's never reaches its 6.5 (host/megaturret_pal.c)
 func_00131620	scf	sceScfGetLanguage	host	The PAL SDK language reader uses the port console language, as RAC1 does; the cached OSD word can predate the restored menu choice (T-69).	int (void)
+func_L00_00386100	moby	AranosLaunchUpdate	wrap	level 1's opening object: made anew by a respawn at a saved continue point, it is made finished, so that it does not put Ratchet back at the level's start (host/launch.c; this release only)	void (gaddr)
+func_0034CBF8	hud	Hud_HealthMeter_Experience	hook	the health meter's experience bar, shown under 80 points of health (rac2.hud.health_meter.experience)

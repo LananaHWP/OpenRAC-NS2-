@@ -758,6 +758,7 @@
    "Hero_TakeDamage": "rac2.player.take_damage",
    "Hero_Update": "rac2.player.update",
    "Hero_UpdateCollectionProgress": "rac2.hero.update_collection_progress",
+   "Hud_HealthMeter_Experience": "rac2.hud.health_meter.experience",
    "Hud_QuickSelect_Draw": "rac2.hud.quick_select.draw",
    "Hud_QuickSelect_Init": "rac2.hud.quick_select.init",
    "Hud_QuickSelect_Update": "rac2.hud.quick_select.update",

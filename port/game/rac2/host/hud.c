@@ -196,6 +196,10 @@ void func_002725E0(void) {
     }
 }
 
+/* The health meter as a number: each release's host/health_hud.c (PAL's draws it; the others' say 0). A plain reference, not a weak
+ * one, so that the linker takes the file from the game's archive. */
+int rac2_numeric_health(gaddr meter);
+
 /* Draws the HUD's widget tree `object` with what lies off the middle sent to its side, then the
  * mods' lines. */
 void func_0034E4F8(gaddr object) {
@@ -227,7 +231,10 @@ void func_0034AD10(gaddr panel) {
         hud_side(0, 0);
     }
 
-    func_0034AD10__game(panel);
+    /* The health meter: the number meter in its place while the mod that asks for it is loaded. */
+    if (!rac2_numeric_health(panel)) {
+        func_0034AD10__game(panel);
+    }
     side_marker(side);
 }
 
