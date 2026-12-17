@@ -515,6 +515,7 @@ bool make_instance(const Config& config, bool validation, std::string& error) {
     g->allow_latest_ready = config.fifo_latest_ready;
     std::vector<const char*> extensions;
 
+    OPENRAC_S2_TRACE("vk: make_instance");
     // Without the window's extensions there can be no surface.
     if (!add_window_extensions(config, extensions, error)) {
         return false;
@@ -532,6 +533,7 @@ bool make_instance(const Config& config, bool validation, std::string& error) {
         extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
     }
 
+    OPENRAC_S2_TRACE("vk: optional instance extensions");
     const VkInstanceCreateFlags flags = add_optional_instance_extensions(config, extensions);
     VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
 
@@ -547,7 +549,9 @@ bool make_instance(const Config& config, bool validation, std::string& error) {
     info.enabledLayerCount = static_cast<std::uint32_t>(layers.size());
     info.ppEnabledLayerNames = layers.data();
     g->setup = config.setup;
+    OPENRAC_S2_TRACE("vk: vkCreateInstance, %u extensions", info.enabledExtensionCount);
     const VkResult r = create_instance(info);
+    OPENRAC_S2_TRACE("vk: vkCreateInstance returned %d", static_cast<int>(r));
 
     // The instance is needed for everything after this; stop here without it.
     if (r != VK_SUCCESS || g->instance == VK_NULL_HANDLE) {
@@ -556,6 +560,7 @@ bool make_instance(const Config& config, bool validation, std::string& error) {
     }
 
     volkLoadInstance(g->instance);
+    OPENRAC_S2_TRACE("vk: instance functions loaded");
 
     // Validation messages reach on_message through a debug messenger.
     if (validation) {
@@ -1183,6 +1188,7 @@ VkResult create_device(const VkDeviceCreateInfo& info) {
         return r;
     }
 
+    OPENRAC_S2_TRACE("vk: vkCreateDevice");
     return vkCreateDevice(g->physical, &info, nullptr, &g->device);
 }
 
@@ -1234,6 +1240,7 @@ void choose_depth_formats() {
 }  // namespace
 
 bool make_device(std::string& error) {
+    OPENRAC_S2_TRACE("vk: make_device");
     const float priority = 1.0f;
     VkDeviceQueueCreateInfo queue{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
 
@@ -1462,6 +1469,7 @@ bool make_dummies() {
 }
 
 bool make_surface(SDL_Window* window, std::string& error) {
+    OPENRAC_S2_TRACE("vk: make_surface");
 #if defined(__ANDROID__)
     // Made with the instance's own functions, from the window SDL holds.
     auto* native = static_cast<ANativeWindow*>(SDL_GetPointerProperty(

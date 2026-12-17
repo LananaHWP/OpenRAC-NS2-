@@ -361,8 +361,15 @@ bool make_device_and_frames(
     // Makes the device, the frame slots and the swapchain; called on the thread device_work picks.
     const auto create_device_and_frames = [&] {
         crash::breadcrumb("Vulkan device and frame slots");
-        ok = ok && pick_device(error) && make_device(error) && make_frames()
-             && begin_initial_frame(width, height, error);
+        OPENRAC_S2_TRACE("vk: picking the device");
+        ok = ok && pick_device(error);
+        OPENRAC_S2_TRACE("vk: device picked %d", ok ? 1 : 0);
+        ok = ok && make_device(error);
+        OPENRAC_S2_TRACE("vk: device made %d", ok ? 1 : 0);
+        ok = ok && make_frames();
+        OPENRAC_S2_TRACE("vk: frames made %d", ok ? 1 : 0);
+        ok = ok && begin_initial_frame(width, height, error);
+        OPENRAC_S2_TRACE("vk: first frame begun %d", ok ? 1 : 0);
 
         // A failed swapchain is retried at the first frame shown.
         if (ok && config.window != nullptr && !make_swapchain()) {
@@ -445,6 +452,7 @@ bool open(const Config& config, std::string& error) {
 
     const crash::BreadcrumbScope breadcrumbs(-1);
 
+    OPENRAC_S2_TRACE("vk: loader");
     crash::breadcrumb("Vulkan loader");
 
     // No loader means no Vulkan at all.
@@ -454,6 +462,7 @@ bool open(const Config& config, std::string& error) {
     }
 
     // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): g owns the context from open to close
+    OPENRAC_S2_TRACE("vk: loader ready");
     g = new Context();
     g->window = config.window;
     g->compile_missing_shaders = config.compile_missing_shaders;
@@ -462,12 +471,14 @@ bool open(const Config& config, std::string& error) {
                             && layer_available("VK_LAYER_KHRONOS_validation");
     crash::breadcrumb("Vulkan instance");
     bool ok = make_instance(config, validation, error);
+    OPENRAC_S2_TRACE("vk: instance %d", ok ? 1 : 0);
 
     // A window needs a surface to present to; a headless context has none.
     if (ok && config.window != nullptr) {
         ok = make_surface(config.window, error);
     }
 
+    OPENRAC_S2_TRACE("vk: surface %d", ok ? 1 : 0);
     int width = config.width;
     int height = config.height;
 
@@ -484,6 +495,7 @@ bool open(const Config& config, std::string& error) {
         return false;
     }
 
+    OPENRAC_S2_TRACE("vk: device and swapchain ready");
     finish_open(config, validation);
 
     return true;

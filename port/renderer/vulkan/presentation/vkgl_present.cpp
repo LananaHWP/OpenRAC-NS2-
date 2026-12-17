@@ -566,6 +566,7 @@ bool make_swapchain() {
         return true;
     }
 
+    OPENRAC_S2_TRACE("vk: make_swapchain");
     crash::breadcrumb("Vulkan recreate swapchain");
     VkSurfaceCapabilitiesKHR caps{};
     std::vector<VkSurfaceFormatKHR> formats;

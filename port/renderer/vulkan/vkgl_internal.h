@@ -11,6 +11,14 @@
 
 #pragma once
 
+// Switch 2: steps of the renderer's start go to the boot trace (a crash there leaves nothing else).
+#if defined(OPENRAC_SWITCH2)
+#include "../../platform_switch2/trace.h"
+#define OPENRAC_S2_TRACE(...) openrac_switch2_trace(__VA_ARGS__)
+#else
+#define OPENRAC_S2_TRACE(...) ((void)0)
+#endif
+
 #include <algorithm>
 #include <array>
 #include <atomic>
