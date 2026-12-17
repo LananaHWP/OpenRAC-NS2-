@@ -369,15 +369,27 @@ if(OPENRAC_VULKAN AND NOT TARGET openrac_vulkan)
   FetchContent_MakeAvailable(glslang)
   set(BUILD_SHARED_LIBS ${openrac_shared_libs})
 
-  add_library(openrac_vulkan STATIC "${volk_SOURCE_DIR}/volk.c")
+  if(OPENRAC_SWITCH2)
+    # No loader on Horizon: OunceVK's libvulkan is linked in and its functions are called directly (platform_switch2/vulkan_static/volk.h).
+    add_library(openrac_vulkan STATIC "${CMAKE_CURRENT_LIST_DIR}/../platform_switch2/vulkan_static/extension_stubs.c")
+  else()
+    add_library(openrac_vulkan STATIC "${volk_SOURCE_DIR}/volk.c")
+  endif()
   target_sources(openrac_vulkan PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/../renderer/vulkan/commands/native_command_encoder.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../renderer/vulkan/commands/graph_queue.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../renderer/vulkan/graph/graph_state_translation.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../renderer/vulkan/graph/graph_buffer_execution.cpp")
-  target_include_directories(openrac_vulkan SYSTEM PUBLIC
-    "${vulkan_headers_SOURCE_DIR}/include" "${volk_SOURCE_DIR}" "${vma_SOURCE_DIR}/include")
-  target_compile_definitions(openrac_vulkan PUBLIC VK_NO_PROTOTYPES)
+  if(OPENRAC_SWITCH2)
+    target_include_directories(openrac_vulkan SYSTEM PUBLIC
+      "${CMAKE_CURRENT_LIST_DIR}/../platform_switch2/vulkan_static"
+      "${vulkan_headers_SOURCE_DIR}/include" "${vma_SOURCE_DIR}/include")
+    target_link_libraries(openrac_vulkan PUBLIC vulkan)
+  else()
+    target_include_directories(openrac_vulkan SYSTEM PUBLIC
+      "${vulkan_headers_SOURCE_DIR}/include" "${volk_SOURCE_DIR}" "${vma_SOURCE_DIR}/include")
+    target_compile_definitions(openrac_vulkan PUBLIC VK_NO_PROTOTYPES)
+  endif()
   if(ANDROID)
     target_compile_definitions(openrac_vulkan PUBLIC VK_USE_PLATFORM_ANDROID_KHR)
   endif()

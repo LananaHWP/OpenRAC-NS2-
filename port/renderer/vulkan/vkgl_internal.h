@@ -63,7 +63,12 @@
 // NOLINTNEXTLINE(readability-identifier-naming): VMA's own switch
 #define VMA_STATIC_VULKAN_FUNCTIONS 0
 // NOLINTNEXTLINE(readability-identifier-naming): VMA's own switch
+#if defined(OPENRAC_SWITCH2)
+// No volk on the console: the allocator takes the rest from the two getters it is handed (make_allocator).
+#define VMA_DYNAMIC_VULKAN_FUNCTIONS 1
+#else
 #define VMA_DYNAMIC_VULKAN_FUNCTIONS 0
+#endif
 #include <vk_mem_alloc.h>
 
 namespace openrac::vkgl::detail {

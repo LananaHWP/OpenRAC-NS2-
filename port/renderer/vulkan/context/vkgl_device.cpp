@@ -1203,7 +1203,12 @@ bool make_allocator() {
     alloc.instance = g->instance;
     VmaVulkanFunctions functions{};
 
+#if defined(OPENRAC_SWITCH2)
+    functions.vkGetInstanceProcAddr = vkGetInstanceProcAddr;
+    functions.vkGetDeviceProcAddr = vkGetDeviceProcAddr;
+#else
     vmaImportVulkanFunctionsFromVolk(&alloc, &functions);
+#endif
     alloc.pVulkanFunctions = &functions;
 
     return check(vmaCreateAllocator(&alloc, &g->allocator), "the memory allocator");
