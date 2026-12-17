@@ -139,10 +139,53 @@ void move_old_data_home(const fs::path& base) {
 }
 #endif
 
+#if defined(OPENRAC_SWITCH2)
+// On the console the three games' cards are one card, as on a PS2: every game keeps its card at
+// sdmc:/switch/openrac-memcard/<serial>, side by side, so Going Commando finds Ratchet & Clank's
+// saves for the Barlow vendor and Up Your Arsenal finds both (the card library lists the other
+// serials' folders, read only: game/common/lib/mc.c). A card the game kept in its own folder
+// before this (<data home>/memcard/<serial>, and its second card's .slot2) moves over the first
+// time the game starts and the shared one has none.
+fs::path switch2_shared_card() {
+    const fs::path shared_root = fs::path("sdmc:/switch/openrac-memcard");
+    const fs::path shared = shared_root / openrac_game.serial;
+    const fs::path own = data_home() / "memcard" / openrac_game.serial;
+    std::error_code error;
+
+    fs::create_directories(shared_root, error);
+
+    // The first card, then the second.
+    for (const char* suffix : {"", ".slot2"}) {
+        const fs::path from = fs::path(own).concat(suffix);
+        const fs::path to = fs::path(shared).concat(suffix);
+
+        // Nothing to move: no old card, or the shared one is already there.
+        if (!fs::is_directory(from, error) || fs::exists(to, error)) {
+            continue;
+        }
+
+        fs::rename(from, to, error);
+
+        // A move that failed leaves the card where it was and the game on an empty one: said, so the saves are not thought lost.
+        if (error) {
+            log::warn("the card in {} could not be moved to {}: {}", from.string(), to.string(), error.message());
+        } else {
+            log::info("the card in {} is now in {}", from.string(), to.string());
+        }
+    }
+
+    return shared;
+}
+#endif
+
 // Where the first memory card lives unless --cards says otherwise: the folder
 // the launcher's save manager reads and backs up: <data home>/openrac/memcard/<serial>.
 fs::path default_cards() {
+#if defined(OPENRAC_SWITCH2)
+    return switch2_shared_card();
+#else
     return data_home() / "memcard" / openrac_game.serial;
+#endif
 }
 
 // The player's settings unless --settings says otherwise: <data home>/openrac/settings/<id>.ini.
