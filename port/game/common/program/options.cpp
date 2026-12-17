@@ -6,6 +6,7 @@
 
 #include "program/options.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
@@ -13,6 +14,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <vector>
 
 #include "common/env.h"
 #include "common/json.h"
@@ -141,40 +143,69 @@ void move_old_data_home(const fs::path& base) {
 
 #if defined(OPENRAC_SWITCH2)
 // On the console the three games' cards are one card, as on a PS2: every game keeps its card at
-// sdmc:/openrac-memcard/<serial>, side by side, so Going Commando finds Ratchet & Clank's
-// saves for the Barlow vendor and Up Your Arsenal finds both (the card library lists the other
-// serials' folders, read only: game/common/lib/mc.c). A card the game kept in its own folder
-// before this (<data home>/memcard/<serial>, and its second card's .slot2) moves over the first
-// time the game starts and the shared one has none.
+// sdmc:/openrac-memcard/<serial>, side by side, so Going Commando finds Ratchet & Clank's saves
+// for the Barlow vendor and Up Your Arsenal finds both (the card library lists the other serials'
+// folders, read only: game/common/lib/mc.c). The cards the games kept in their own folders before
+// this (switch/<the game's folder>/data/memcard/<serial>, each with its second card's .slot2) move
+// over: whichever game starts first moves every card it finds in any of the three folders, and
+// never replaces a card that is already in the shared folder.
 fs::path switch2_shared_card() {
+    static const char* const homes[] = {"openrac", "openrac-rac2", "openrac-rac3"};
     const fs::path shared_root = fs::path("sdmc:/openrac-memcard");
-    const fs::path shared = shared_root / openrac_game.serial;
-    const fs::path own = data_home() / "memcard" / openrac_game.serial;
     std::error_code error;
 
     fs::create_directories(shared_root, error);
 
-    // The first card, then the second.
-    for (const char* suffix : {"", ".slot2"}) {
-        const fs::path from = fs::path(own).concat(suffix);
-        const fs::path to = fs::path(shared).concat(suffix);
+    // The old card folder of each game's home, and its own, which a build with another home name keeps its cards in.
+    std::vector<fs::path> old_roots;
 
-        // Nothing to move: no old card, or the shared one is already there.
-        if (!fs::is_directory(from, error) || fs::exists(to, error)) {
-            continue;
-        }
+    old_roots.push_back(data_home() / "memcard");
 
-        fs::rename(from, to, error);
+    for (const char* home : homes) {
+        const fs::path root = fs::path("sdmc:/switch") / home / "data" / "memcard";
 
-        // A move that failed leaves the card where it was and the game on an empty one: said, so the saves are not thought lost.
-        if (error) {
-            log::warn("the card in {} could not be moved to {}: {}", from.string(), to.string(), error.message());
-        } else {
-            log::info("the card in {} is now in {}", from.string(), to.string());
+        // The program's own folder is listed once.
+        if (std::none_of(old_roots.begin(), old_roots.end(), [&](const fs::path& r) { return r == root; })) {
+            old_roots.push_back(root);
         }
     }
 
-    return shared;
+    for (const fs::path& root : old_roots) {
+        // A home that has no card folder has nothing to move.
+        if (!fs::is_directory(root, error)) {
+            continue;
+        }
+
+        std::vector<fs::path> found;
+
+        // The listing is taken first: folders are moved out of it below.
+        for (const fs::directory_entry& entry : fs::directory_iterator(root, error)) {
+            // Only folders are cards (a serial, or a serial with .slot2).
+            if (entry.is_directory(error)) {
+                found.push_back(entry.path());
+            }
+        }
+
+        for (const fs::path& from : found) {
+            const fs::path to = shared_root / from.filename();
+
+            // A card that is already in the shared folder is not replaced.
+            if (fs::exists(to, error)) {
+                continue;
+            }
+
+            fs::rename(from, to, error);
+
+            // A move that failed leaves the card where it was, so the next start tries it again: said, so the saves are not thought lost.
+            if (error) {
+                log::warn("the card in {} could not be moved to {}: {}", from.string(), to.string(), error.message());
+            } else {
+                log::info("the card in {} is now in {}", from.string(), to.string());
+            }
+        }
+    }
+
+    return shared_root / openrac_game.serial;
 }
 #endif
 
