@@ -222,6 +222,7 @@ void run_deferred(Frame& f) {
 }
 
 bool make_default_framebuffer(int width, int height) {
+    OPENRAC_S2_TRACE("vk: default framebuffer %dx%d", width, height);
     // In half floats while HDR is shown (vkgl.h, hdr_frame), so the frame's light above white
     // reaches the encode pass; 8-bit otherwise, as always.
     g->default_colour = default_image(
@@ -231,6 +232,7 @@ bool make_default_framebuffer(int width, int height) {
         width,
         height
     );
+    OPENRAC_S2_TRACE("vk: default colour image made");
     g->default_depth = default_image(
         {g->depth_format,
          VK_IMAGE_ASPECT_DEPTH_BIT

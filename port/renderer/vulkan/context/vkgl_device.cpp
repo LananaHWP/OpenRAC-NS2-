@@ -1448,10 +1448,13 @@ bool make_frames() {
 }
 
 bool make_dummies() {
+    OPENRAC_S2_TRACE("vk: dummy buffer");
     // Without the stand-in buffer, unbound buffers have nothing to read.
     if (!make_dummy_buffer()) {
         return false;
     }
+
+    OPENRAC_S2_TRACE("vk: dummy image");
 
     // GL's incomplete texture reads opaque black.
     g->dummy_image = make_image(
@@ -1463,12 +1466,14 @@ bool make_dummies() {
         return false;
     }
 
+    OPENRAC_S2_TRACE("vk: dummy image copy");
     const std::uint8_t black[4] = {0, 0, 0, 0xFF};
     const Slice s = ring_copy(black, 4);
     VkCommandBuffer cmd = upload_cmd();
 
     copy_to_image(cmd, *g->dummy_image, s, 0, 0, 0, 1, 1);
     barrier(cmd, *g->dummy_image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    OPENRAC_S2_TRACE("vk: dummies done");
 
     return true;
 }

@@ -322,11 +322,14 @@ bool begin_initial_frame(int width, int height, std::string& error) {
         g->drawable_width = width;
         g->drawable_height = height;
 
+        OPENRAC_S2_TRACE("vk: first frame, tracy");
         tracy_gpu_open();
+        OPENRAC_S2_TRACE("vk: first frame, begin_buffers");
         begin_buffers();
+        OPENRAC_S2_TRACE("vk: first frame, make_dummies");
 
         // The initial attachments and dummy descriptors must exist before recording any draw.
-        if (!make_dummies() || !make_default_framebuffer(std::max(width, 1), std::max(height, 1))) {
+        if (!make_dummies() || (OPENRAC_S2_TRACE("vk: first frame, default framebuffer"), !make_default_framebuffer(std::max(width, 1), std::max(height, 1)))) {
             error = "could not make the default framebuffer";
             return false;
         }
