@@ -522,6 +522,9 @@ GlApi default_gl_api() {
     return GlApi::Vulkan;
 #elif defined(__ANDROID__)
     return GlApi::ES;
+#elif defined(OPENRAC_SWITCH2) && defined(OPENRAC_VULKAN)
+    // The console's own Vulkan draws far faster than OpenGL over zink; a window that cannot start it falls back to OpenGL (Window::open).
+    return GlApi::Vulkan;
 #else
     return GlApi::Desktop;
 #endif
