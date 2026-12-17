@@ -42,7 +42,13 @@ bool attach_implicit_samples(
 }  // namespace
 
 bool precise_depth() {
+#if defined(OPENRAC_SWITCH2)
+    // Not on the Switch 2: the games there draw with the normal depth (24 bits), as the released ports did; the precise path showed effect
+    // quads through walls, and its 32-bit float depth is twice the memory of the multisampled frame.
+    return false;
+#else
     return glClipControl != nullptr;
+#endif
 }
 
 // release() frees the GL objects while the context exists.

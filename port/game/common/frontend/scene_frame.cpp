@@ -143,9 +143,16 @@ void resize_target(SceneFrame& frame) {
 
     // Depth that passes read needs one sample a pixel; otherwise the player's anti-aliasing, as far
     // as the GPU allows.
-    const int samples =
+    int samples =
         sampleable_depth ? 1
                          : std::clamp(frame.graphics.msaa, 1, renderer::FrameBuffer::max_samples());
+
+    // A sample count the driver refused is not asked for again (each frame would allocate and free the frame's buffers).
+    static int refused_samples = 0;
+
+    if (refused_samples > 0 && samples >= refused_samples) {
+        samples = 1;
+    }
 
     // Stable settings reuse the existing attachments.
     if (target.width() == output.width && target.height() == output.height
@@ -162,6 +169,7 @@ void resize_target(SceneFrame& frame) {
     // Some drivers advertise sample counts they cannot attach; retry without multisampling.
     if (!created && samples > 1) {
         log::warn("{}; drawing without anti-aliasing", error);
+        refused_samples = samples;
         created = target.create(output.width, output.height, error, 1, false, float_colour);
     }
 
