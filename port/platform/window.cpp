@@ -674,6 +674,12 @@ vkgl::Config vulkan_config(const WindowConfig& config, SDL_Window* window, bool 
 
     // Without the player's driver, the renderer takes the function SDL loaded, so both use one
     // library.
+#if defined(OPENRAC_SWITCH2)
+    // The console's Vulkan is linked into the program: the shim hands its loader entry point.
+    if (vk.get_instance_proc_addr == nullptr) {
+        vk.get_instance_proc_addr = reinterpret_cast<void*>(SDL_Vulkan_GetVkGetInstanceProcAddr());
+    }
+#endif
     if (vk.get_instance_proc_addr == nullptr && sdl_library) {
         vk.get_instance_proc_addr = reinterpret_cast<void*>(SDL_Vulkan_GetVkGetInstanceProcAddr());
     }
@@ -684,7 +690,12 @@ vkgl::Config vulkan_config(const WindowConfig& config, SDL_Window* window, bool 
          g_vulkan_setup.physical_device,
          g_vulkan_setup.create_device};
     vk.validation = config.debug_context;
+#if defined(OPENRAC_SWITCH2)
+    // No shader package is built for the console yet: the shaders are compiled on first use and kept in the cache.
+    vk.compile_missing_shaders = true;
+#else
     vk.compile_missing_shaders = config.compile_missing_shaders;
+#endif
     vk.gpu_breadcrumbs = config.gpu_breadcrumbs;
 #if defined(__APPLE__)
     // Keep live HDR switching available when MoltenVK exposes HDR colour spaces.
