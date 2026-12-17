@@ -2,57 +2,38 @@
 // Copyright (c) 2026 the OpenRAC contributors
 //
 // The Vulkan extension functions the renderer can call that the console's libvulkan does not export as symbols (it hands them out through
-// vkGetInstanceProcAddr / vkGetDeviceProcAddr only). Each is a jump through a slot that volk.h's load calls fill in; until then (or when the
-// driver lacks the extension) the slot is a function that answers VK_ERROR_EXTENSION_NOT_PRESENT. The jump leaves the arguments as the
-// caller put them, so no signature is needed here.
+// vkGetInstanceProcAddr / vkGetDeviceProcAddr only): pointer variables (volk.h names them in place of the functions), filled by the
+// loads below and empty when the driver does not offer the function. A device's functions come only from that device, which gives none
+// of an extension it did not enable, as volk's device load does.
 #include <stddef.h>
 #include <vulkan/vulkan_core.h>
 
-static VkResult openrac_vk_not_present(void) {
-    return VK_ERROR_EXTENSION_NOT_PRESENT;
-}
-
-#define OPENRAC_VK_STUBS(X)                  \
-    X(vkCmdSetCheckpointNV)                  \
-    X(vkCmdWriteBufferMarkerAMD)             \
-    X(vkCreateDebugUtilsMessengerEXT)        \
-    X(vkDestroyDebugUtilsMessengerEXT)       \
-    X(vkGetDeviceFaultInfoEXT)               \
-    X(vkGetPipelineExecutablePropertiesKHR)  \
-    X(vkGetPipelineExecutableStatisticsKHR)  \
-    X(vkGetQueueCheckpointDataNV)            \
-    X(vkSetHdrMetadataEXT)                   \
-    X(vkWaitForPresentKHR)
-
-#define OPENRAC_VK_STUB(name)                                                                               \
-    void* openrac_vk_slot_##name = (void*)openrac_vk_not_present;                                          \
-    __asm__(".text\n.balign 4\n.globl " #name "\n.type " #name ",%function\n" #name ":\n"                  \
-            "adrp x16, openrac_vk_slot_" #name "\n"                                                        \
-            "ldr x16, [x16, :lo12:openrac_vk_slot_" #name "]\n"                                            \
-            "br x16\n");
-OPENRAC_VK_STUBS(OPENRAC_VK_STUB)
+PFN_vkCmdSetCheckpointNV openrac_vk_ptr_vkCmdSetCheckpointNV;
+PFN_vkCmdWriteBufferMarkerAMD openrac_vk_ptr_vkCmdWriteBufferMarkerAMD;
+PFN_vkCreateDebugUtilsMessengerEXT openrac_vk_ptr_vkCreateDebugUtilsMessengerEXT;
+PFN_vkDestroyDebugUtilsMessengerEXT openrac_vk_ptr_vkDestroyDebugUtilsMessengerEXT;
+PFN_vkGetDeviceFaultInfoEXT openrac_vk_ptr_vkGetDeviceFaultInfoEXT;
+PFN_vkGetPipelineExecutablePropertiesKHR openrac_vk_ptr_vkGetPipelineExecutablePropertiesKHR;
+PFN_vkGetPipelineExecutableStatisticsKHR openrac_vk_ptr_vkGetPipelineExecutableStatisticsKHR;
+PFN_vkGetQueueCheckpointDataNV openrac_vk_ptr_vkGetQueueCheckpointDataNV;
+PFN_vkSetHdrMetadataEXT openrac_vk_ptr_vkSetHdrMetadataEXT;
+PFN_vkWaitForPresentKHR openrac_vk_ptr_vkWaitForPresentKHR;
 
 static VkInstance g_instance;
 
-static void openrac_vk_resolve(VkDevice device) {
-#define OPENRAC_VK_RESOLVE(name)                                                                           \
-    {                                                                                                      \
-        PFN_vkVoidFunction f = device != NULL ? vkGetDeviceProcAddr(device, #name) : NULL;                \
-        if (f == NULL && g_instance != NULL) {                                                             \
-            f = vkGetInstanceProcAddr(g_instance, #name);                                                  \
-        }                                                                                                  \
-        if (f != NULL) {                                                                                   \
-            openrac_vk_slot_##name = (void*)f;                                                             \
-        }                                                                                                  \
-    }
-    OPENRAC_VK_STUBS(OPENRAC_VK_RESOLVE)
-}
-
 void openrac_vk_load_instance(VkInstance instance) {
     g_instance = instance;
-    openrac_vk_resolve(NULL);
+    openrac_vk_ptr_vkCreateDebugUtilsMessengerEXT = (PFN_vkCreateDebugUtilsMessengerEXT)vkGetInstanceProcAddr(instance, "vkCreateDebugUtilsMessengerEXT");
+    openrac_vk_ptr_vkDestroyDebugUtilsMessengerEXT = (PFN_vkDestroyDebugUtilsMessengerEXT)vkGetInstanceProcAddr(instance, "vkDestroyDebugUtilsMessengerEXT");
 }
 
 void openrac_vk_load_device(VkDevice device) {
-    openrac_vk_resolve(device);
+    openrac_vk_ptr_vkCmdSetCheckpointNV = (PFN_vkCmdSetCheckpointNV)vkGetDeviceProcAddr(device, "vkCmdSetCheckpointNV");
+    openrac_vk_ptr_vkCmdWriteBufferMarkerAMD = (PFN_vkCmdWriteBufferMarkerAMD)vkGetDeviceProcAddr(device, "vkCmdWriteBufferMarkerAMD");
+    openrac_vk_ptr_vkGetDeviceFaultInfoEXT = (PFN_vkGetDeviceFaultInfoEXT)vkGetDeviceProcAddr(device, "vkGetDeviceFaultInfoEXT");
+    openrac_vk_ptr_vkGetPipelineExecutablePropertiesKHR = (PFN_vkGetPipelineExecutablePropertiesKHR)vkGetDeviceProcAddr(device, "vkGetPipelineExecutablePropertiesKHR");
+    openrac_vk_ptr_vkGetPipelineExecutableStatisticsKHR = (PFN_vkGetPipelineExecutableStatisticsKHR)vkGetDeviceProcAddr(device, "vkGetPipelineExecutableStatisticsKHR");
+    openrac_vk_ptr_vkGetQueueCheckpointDataNV = (PFN_vkGetQueueCheckpointDataNV)vkGetDeviceProcAddr(device, "vkGetQueueCheckpointDataNV");
+    openrac_vk_ptr_vkSetHdrMetadataEXT = (PFN_vkSetHdrMetadataEXT)vkGetDeviceProcAddr(device, "vkSetHdrMetadataEXT");
+    openrac_vk_ptr_vkWaitForPresentKHR = (PFN_vkWaitForPresentKHR)vkGetDeviceProcAddr(device, "vkWaitForPresentKHR");
 }
