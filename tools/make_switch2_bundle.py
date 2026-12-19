@@ -142,7 +142,7 @@ def main():
     (out / "tools").mkdir(exist_ok=True)
     shutil.copy2(HERE / "extractor.py", out / "tools" / "extractor.py")
     shutil.copytree(HERE / "openrac_common", out / "tools" / "openrac_common", ignore=SKIP, dirs_exist_ok=True)
-    shutil.copytree(ROOT / "editor", out / "editor", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "test_*.py", "tests", "*.orig", "addons", "*.md"), dirs_exist_ok=True)
+    shutil.copytree(ROOT / "extractor", out / "extractor", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "test_*.py", "tests", "*.orig", "addons", "*.md"), dirs_exist_ok=True)
     # the games' tables the extractors read
     for game in (ROOT / "games").glob("*/game.json"):
         target = out / "games" / game.parent.name
