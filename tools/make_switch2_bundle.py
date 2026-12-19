@@ -78,8 +78,8 @@ Pick a disc image: the setup sees which game it is. To have both games, run it o
 Nothing is written to the console's own storage: everything is in the game's own folder on the card, switch/openrac (Ratchet & Clank) or
 switch/openrac-rac2 (Going Commando). Start the game from the homebrew menu.
 
-Going Commando is new in 0.3 and less tested: the first level and most of the second were played through. Some places run at about 40 frames
-a second, with the game itself at full speed.
+This is 0.4, an experimental release: both programs draw with the Vulkan renderer (the default) and keep their memory cards in one shared
+folder on the SD card, sdmc:/openrac-memcard. Going Commando is less tested than Ratchet & Clank: expect bugs.
 
 The mods are optional, each its own tick box in the setup (all unticked is the original game).
   Ratchet & Clank:
@@ -102,7 +102,7 @@ From a terminal (both systems):
 """
 
 
-CREDITS = """OpenRAC for the Nintendo Switch 2 0.3
+CREDITS = """OpenRAC for the Nintendo Switch 2 0.4 (experimental)
 
 Source code (GPL-3.0-or-later; openrac.nro and openrac-rac2.nro are built from it): https://github.com/LananaHWP/OpenRAC-NS2-
 The license text is in COPYING. Files keep the license of the folder they come from; see LICENSE.md and THIRD_PARTY_NOTICES.md in the source.

@@ -11,6 +11,10 @@ sources into a Docker volume (building from the Windows bind mount stalls), conf
 `-DOPENRAC_PORT_WINDOW=ON -DOPENRAC_VULKAN=OFF -DOPENRAC_ENHANCED_RENDERING=OFF`, builds `openrac-rac1-ntsc` and makes
 `out/openrac.nro` with `elf2nro`.
 
+The programs of the 0.4 release were built with the Vulkan renderer (`-DOPENRAC_VULKAN=ON`, OunceVK linked in, the shader compiler from a
+build machine toolchain with a newer C++ library than the devkit's), and Vulkan is what they draw with by default. `switch2/build.sh`
+and `build_rac2.sh` still build the OpenGL variant; the Vulkan image and driver are not in this repository yet.
+
 hostgen needs the disc and five rows in `port/game/rac1-ntsc/checks/assembly_allow.tsv` (functions the decomp has no C for and translates
 from the retail instructions: FUN_001251e8, func_00118338, func_001271D8, func_0012A2D8, malloc_extend_top).
 
