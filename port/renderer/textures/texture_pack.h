@@ -6,8 +6,9 @@
 // any size. When one texture has several, the SVG wins, then the KTX2, then the PNG; one that
 // cannot be read gives way to the next. The level's textures (scene/level.cpp) and the 2D layer's
 // uploads (texture_pool.cpp) both ask here.
-// With a dump folder, every texture is written there once, by the same name, for pack makers,
-// sorted into folders a player can find their way in: Interface/ (the 2D layer: HUD, menus, font),
+// With a dump folder, textures are written once, by the same name, for pack makers. A caller
+// that knows empty alpha hides the texture may omit blank pictures; animation frames are kept.
+// Pictures are sorted into folders a player can find their way in: Interface/ (HUD, menus, font),
 // Planets/<planet>/ (a level's own textures) and Shared/ (those met on more than one planet).
 //
 // A replacement can be animated: a folder named by the hash holding frames not named by a hash
@@ -20,6 +21,7 @@
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <unordered_map>
@@ -38,12 +40,12 @@ enum class AnimationMode : std::uint8_t {
 
 // An animated replacement: its frames, all of one size, and how long each is shown.
 struct Animation {
-    std::vector<Rgba8Image> frames;
-    std::vector<std::uint32_t> durations_us;  // per frame, in microseconds, never 0
-    AnimationMode mode = AnimationMode::Loop;
+    std::vector<Rgba8Image> frames;            // The frames, in order.
+    std::vector<std::uint32_t> durations_us;   // Per frame, in microseconds, never 0.
+    AnimationMode mode = AnimationMode::Loop;  // How the frames run on after the last.
 
     // The texels the frames hold, in bytes.
-    std::size_t bytes() const;
+    [[nodiscard]] std::size_t bytes() const;
 };
 
 // The game's ticks a second, the clock animations run by (program.h's tick_rate: every version).
@@ -72,13 +74,15 @@ std::size_t frame_at(const Animation& animation, std::uint64_t ticks);
 // A still picture of the pack: its texels and, for a KTX2 transcoded to the GPU's block format,
 // the same picture in blocks with its mip levels (the GPU keeps those, the CPU reads `image`).
 struct Picture {
-    Rgba8Image image;
-    std::shared_ptr<const CompressedImage> blocks;
+    Rgba8Image image;                               // The texels.
+    std::shared_ptr<const CompressedImage> blocks;  // The blocks, or null.
 };
 
 // Reading and writing pictures, from the program (the renderer itself links no image library).
 struct Io {
+    // A PNG's texels; null: no picture is read.
     std::optional<Rgba8Image> (*load)(const std::filesystem::path& file) = nullptr;
+    // Writes a PNG, false when it cannot; null: nothing is dumped.
     bool (*save)(const std::filesystem::path& file, const Rgba8Image& image) = nullptr;
     // A GIF's frames and their delays (mode Loop); null: GIFs are not read.
     std::optional<Animation> (*load_gif)(const std::filesystem::path& file) = nullptr;
@@ -108,6 +112,17 @@ struct Origin {
     // for now (replace() gives false); the caller converts the texture again once it is
     // (kept_version()). For a caller that can, so that no frame waits for the disk.
     bool later = false;
+    // False: not dumped (a texture the game makes anew each tick, LiveWatch).
+    bool dump = true;
+    // True only when the caller knows zero-alpha texels cannot contribute colour to this draw.
+    bool skip_empty_alpha = false;
+    // True when the texture is drawn without its alpha (an opaque picture): its dump gets alpha
+    // 128 (opaque) everywhere, so a picture whose alpha is all 0 does not come out blank. The
+    // hash and the file name stay those of the original.
+    bool opaque = false;
+    // A picture of the same size written to the dump in its place (a glyph atlas with the game's
+    // own keys drawn in, so pack makers see them); the file name stays the original's.
+    const Rgba8Image* dumped = nullptr;
 };
 
 // A level's name for its dump folder (the game's planet table); nullptr or an empty name gives
@@ -124,7 +139,8 @@ void configure(
 );
 
 // The dump's folder, relative to the dump folder, for a texture met there: "Interface",
-// "Planets/<name>" or, with no level, "Shared"; a frame of a cycle, "Animated/<first hash>". Characters no file system takes become spaces.
+// "Planets/<name>" or, with no level, "Shared"; a frame of a cycle, "Animated/<first hash>".
+// Characters no file system takes become spaces.
 std::filesystem::path dump_folder(const Origin& origin);
 
 // The 64-bit hash a texture is known by (FNV-1a over its width, height and texels).
@@ -138,6 +154,9 @@ struct Replacement {
     std::uint64_t hash = 0;                      // the original's hash; 0 with no pack and no dump
     std::shared_ptr<const Animation> animation;  // its frames, when the replacement is animated
     std::shared_ptr<const CompressedImage> blocks;  // the picture in blocks, from a KTX2
+    // The pack's picture is being read in the background (Origin::later): the caller draws the
+    // original and asks again once is_kept(hash).
+    bool queued = false;
 };
 
 // Starts reading the pack's pictures for textures met while playing (not a level's, not SVGs)
@@ -156,6 +175,7 @@ void set_play_list(const std::filesystem::path& file);
 // Changes whenever a picture is newly kept in memory: a caller of replace() with `later` then
 // converts again the textures whose picture is_kept().
 std::uint64_t kept_version();
+// Returns whether the picture of `hash` is kept in memory now.
 bool is_kept(std::uint64_t hash);
 
 // Waits until the reading preload() started has ended (tests).
@@ -163,9 +183,9 @@ void finish_preload();
 
 // A texture by its hash (image_hash()) and size.
 struct TextureId {
-    std::uint64_t hash = 0;
-    int width = 0;
-    int height = 0;
+    std::uint64_t hash = 0;  // Its image_hash().
+    int width = 0;           // Width in texels.
+    int height = 0;          // Height in texels.
 };
 
 // Whether the pack has any picture (a level then looks for its textures in it ahead).
@@ -175,6 +195,7 @@ bool has_pictures();
 // level asks for them one by one (replace() with a level's origin takes them from here). Those it
 // does not ask for are freed by drop_level_pictures(). Any thread.
 void read_level_pictures(std::span<const TextureId> textures);
+// Frees the pictures read_level_pictures() read that the level did not ask for.
 void drop_level_pictures();
 
 // The block format a KTX2 is transcoded to (the window sets the one the GPU reads, from
@@ -191,11 +212,61 @@ bool replace(Rgba8Image& image, const Origin& origin = {}, Replacement* found = 
 // Whether textures are being dumped (a dump folder was configured).
 bool dumping();
 
+// Shows or hides the pack's pictures (a key compares the pack with the game): while hidden,
+// replace() finds none and dumping goes on. shown_version() is one more each change, so the
+// texture pool converts its textures again. Any thread.
+void set_shown(bool shown);
+// Returns whether the pack's pictures are shown.
+bool shown();
+// Returns a number that changes with every set_shown() that changes it.
+std::uint64_t shown_version();
+
 // Writes the frames of a texture the game cycles in dump_folder({.cycle = first hash}): each as
 // <hash>.png, the name a pack uses, and order.txt listing one cycle in the order the game shows it
 // (a frame shown twice in it is listed twice). `images` matches `order`; a null one is listed but
 // not written. Once per first hash.
 void dump_animated(std::span<const std::uint64_t> order, std::span<const Rgba8Image* const> images);
+
+// Dumps `image` (the original, as replace() would have) into the folder of `origin`, if it is not
+// dumped yet: a texture held back by LiveWatch that then stayed on the screen.
+void dump_picture(const Rgba8Image& image, const Origin& origin);
+
+// Removes the dump files of `hashes` that this run wrote (a texture found to be made anew each
+// tick, LiveWatch). Files from an earlier run stay.
+void undump(std::span<const std::uint64_t> hashes);
+
+// Finds the textures the game makes anew while it runs (fades, a picture drawn into a texture,
+// colours changed each tick): per place, a new texture on most ticks, never one seen there
+// before. No pack can replace these (each has a name of its own), so the dump skips them. A cycle
+// is not one: it shows the same few textures again (CycleWatch).
+class LiveWatch {
+public:
+    // New textures at one place, each at most kMaxGap ticks after the one before, on kLiveTicks
+    // ticks: the place is live. Twice the longest cycle, whose frames are all new once.
+    static constexpr std::uint64_t kMaxGap = 4;
+    static constexpr std::size_t kLiveTicks = 64;
+
+    // What see() found.
+    struct Seen {
+        bool live = false;                  // `hash` is a live texture, not dumped.
+        std::vector<std::uint64_t> undump;  // The place's earlier textures, now known to be live.
+    };
+
+    // `hash` converted at `place` on tick `tick`.
+    Seen see(std::uint64_t place, std::uint64_t hash, std::uint64_t tick);
+
+private:
+    // What one place has shown.
+    struct Place {
+        std::set<std::uint64_t> hashes;  // The textures of the current run.
+        std::uint64_t last_tick = 0;     // The last new one's tick.
+        std::size_t ticks = 0;           // Ticks with a new one in the current run.
+        bool live = false;               // True once the place is found live.
+    };
+
+    // Each place's record, by place.
+    std::unordered_map<std::uint64_t, Place> m_places;
+};
 
 // Finds the textures the game cycles in one place: per slot (where a texture is drawn), the
 // hashes it showed, change by change. A slot whose latest changes are one sequence of at least two
@@ -218,12 +289,13 @@ public:
 private:
     // One slot's latest changes.
     struct Slot {
-        std::vector<std::uint64_t> hashes;  // one per change, the oldest first
-        std::vector<std::uint64_t> ticks;   // the tick of each change
-        std::uint64_t last_frame = 0;       // when it was last drawn
-        bool reported = false;
+        std::vector<std::uint64_t> hashes;  // One per change, the oldest first.
+        std::vector<std::uint64_t> ticks;   // The tick of each change.
+        std::uint64_t last_frame = 0;       // When it was last drawn.
+        bool reported = false;              // True once its cycle was reported.
     };
 
+    // Each slot's record, by slot.
     std::unordered_map<std::uint64_t, Slot> m_slots;
 };
 

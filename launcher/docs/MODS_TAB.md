@@ -16,7 +16,7 @@ are on. `modsText.test.ts` keeps lines under 120 characters.
 | Game list on the left                      | `pages/Mods.svelte` on `GamesFrame.svelte`                | always                                                   |
 | Head: name, a line, Play with mods         | `pages/Mods.svelte`                                       | a game is picked                                         |
 | Tabs: My mods, Level editor, Models, Audio | `pages/Mods.svelte`                                       | the level editor can open the game (Audio: rac1 only)    |
-| Get mods (banner, first)                   | `components/GetMods.svelte`                               | My mods; hub buttons for Ratchet & Clank                 |
+| Get mods (banner, first)                   | `components/GetMods.svelte`                               | My mods; hub buttons for every game                      |
 | Add a mod                                  | `components/AddMod.svelte`                                | My mods                                                  |
 | Toolbar: search, kind, order               | `components/ModsToolbar.svelte`, `lib/modsView.svelte.ts` | six or more mods and packs                               |
 | Gameplay mods                              | `components/PluginsPanel.svelte`                          | the game has a port that plays                           |
@@ -113,7 +113,9 @@ With six or more rows the toolbar shows:
 - a search,
 - kinds with counts: All, Gameplay, Graphics and sound, Tools (empty kinds
   are hidden),
-- the order: Load order or A to Z.
+- the order: Load order or A to Z,
+- Checked by OpenRAC only (`checkedOnly` in the settings), which hides Not
+  checked mods and carries to the hub's list.
 
 In load order with no search, drag a row by its grip (`lib/dragSort.ts`,
 mouse or finger), or use the menu's Move up, down, to the top or bottom (pad).
@@ -123,16 +125,16 @@ that finds nothing says so once.
 ## Graphics and sound packs
 
 Your texture pack comes first: its switch, a badge, Make your own, and a menu
-(Share my pack, Replace with a pack, Open its folder). Then each pack with a
+(Share my pack, Replace with a pack). Then each pack with a
 grip, a switch, what it replaces, up, down and remove.
 
 ## Level editor, Models and textures, Audio
 
-- **Level editor:** open a level in Godot, then pack your changes. Each step
-  says what is missing (disc, Godot) or how it went.
+- **Level editor:** open a level in OpenRAC Editor, then pack your changes. Each step
+  says what is missing (disc, OpenRAC Editor: downloaded from the tab) or how it went.
 - **Models and textures:** export a level's assets, import your edits, and the
   texture pack steps.
-- **Audio:** the same for sound ([editor/AUDIO_MODDING.md](../../editor/AUDIO_MODDING.md)).
+- **Audio:** the same for sound ([extractor/AUDIO_MODDING.md](../../extractor/AUDIO_MODDING.md)).
 
 What they make shows up under Graphics and sound packs.
 
@@ -141,15 +143,40 @@ What they make shows up under Graphics and sound packs.
 The hub's Install button opens the launcher with an `openrac://` link. The
 install screen (`components/DeepLinkInstall.svelte`) shows what will install,
 what it needs, warnings, and then the progress. It reads the signed mod list
-(`core/src/index.rs`). The launcher reads that list only for a link, Share
-and the update check, never to show it.
+(`core/src/index.rs`). The launcher reads that list only for a link, Share,
+the update check and the labels, never to show it as a catalog.
+
+## Labels
+
+Each mod in the list carries how much OpenRAC checked it (`trust`):
+OpenRAC, Verified, Trusted author or Not checked (`TrustLabel.svelte`, words
+in `T.TRUST_LABEL` and `T.TRUST_HINT`). They show:
+
+- on My mods' rows, read once a session (`lib/modTrust.svelte.ts`);
+- on the install screen, with the author of each mod you picked;
+- in a mod page's folded Safety part: the label, Built by CI or by hand, what
+  the scan says it can reach, and Report this mod;
+- in "Before you install mods" (`ModsIntro.svelte`), once, the first time the
+  Mods tab opens. Its "Show only checked mods" turns the filter on.
+
+A Not checked mod that runs code installs only after "I trust <author>" is
+ticked, once per author (`trustedAuthors`; `index_apply` refuses it too). A
+mod whose newest version is held for review is not offered to new installs;
+one already installed stays. New Not checked mods come from `community.json`,
+read beside `index.json`; a failed fetch of it is not an error. Long texts
+(readme, changelogs) may come from `details-<id>.json`, checked against the
+SHA-256 the signed list gives it.
 
 ## Updates
 
 - Small updates install by themselves: at start, every 6 hours and before
   Play, never while the game runs (`lib/modAutoUpdate.svelte.ts`).
-- Big ones, and native mods with new hooks, wait for a click in Mod updates.
-- Held-back ones say why ("Held back: A needs B 1.2.0").
+- Big ones, native mods with new hooks, and native mods that can reach more
+  than before (the scan's labels, "New: Network") wait for a click in Mod
+  updates.
+- Held-back ones say why ("Held back: A needs B 1.2.0"). A version that
+  needs a newer mod interface, or hook points this launcher's port does not
+  have, waits for a newer launcher.
 - A version withdrawn from the hub is switched off by the update check, and
   Mod updates says so (`revokedOffText`).
 - After a crash that follows an update, the crash notice offers a roll back.
@@ -161,7 +188,7 @@ Updates go to `plugins/.staging/` first; the old version is kept in
 
 One page, no tabs: Get mods, the toolbar, Gameplay mods (Enhanced graphics
 first), the packs, the texture pack steps (folded), then Add a mod. No level
-editor, models or audio export (they need Godot and a desktop). Native mods
+editor, models or audio export (they need OpenRAC Editor and a desktop). Native mods
 don't load; script mods do. A picked `.zip` is copied into the app first.
 
 ## Developer view

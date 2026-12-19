@@ -28,17 +28,27 @@ void func_0020C268(void) {}
  * number where the host's sqrtf gives NaN (a toad's turn spring passes one
  * the first time it turns, and the NaN spread to its position). rsqrt.s by
  * zero gives +-FLT_MAX, like the EE's divide. */
-float game_openrac_sqrt(float x) { return sqrtf(fabsf(x)); }
+float game_openrac_sqrt(float x) {
+    return sqrtf(fabsf(x));
+}
+
 float game_openrac_rsqrt(float a, float b) {
     const float root = sqrtf(fabsf(b));
     const int negative = signbit(a) != signbit(b);
+
+    /* A root below the smallest normal float divides as by zero: the EE's FLT_MAX with the
+     * quotient's sign. */
     if (root < 1.17549435e-38f) {
         return negative ? -3.40282347e38f : 3.40282347e38f;
     }
+
     const float q = a / root;
+
+    /* An overflowing quotient is clamped to FLT_MAX, as the EE's divide does. */
     if (isinf(q)) {
         return q < 0.0f ? -3.40282347e38f : 3.40282347e38f;
     }
+
     return q;
 }
 
@@ -58,25 +68,42 @@ void func_002347F0(gaddr program) {
 }
 
 /* The asset readers' WAD decompressor (game/common/lib/wad.cpp). */
-uint32_t openrac_lib_wad_decompress(const uint8_t *src, uint8_t *dst, uint32_t capacity);
+uint32_t openrac_lib_wad_decompress(const uint8_t* src, uint8_t* dst, uint32_t capacity);
 
 /* WadDecompress (func_0020C468, hand-written): decompresses the WAD stream at src into dst. The
  * retail routine streams through the scratchpad with its DMA channel and returns the size it wrote,
  * which the game's declarations of it do not read; the port decompresses straight from game
  * memory. Its output may run to the end of main memory. The level loader's gameplay header gets its
- * bigger moby pool here (moby_pool.c). */
+ * bigger moby pool here (moby_pool.c), and the flight to an added planet its pictures
+ * (flight_pictures.c), whose bytes the size returned covers. */
 int func_0020C468(int src, int dst) {
     const uint32_t end_of_ram = openrac_guest_ram_size;
     const gaddr to = (gaddr)dst;
-    const uint32_t made = openrac_lib_wad_decompress((const uint8_t *)G(src), (uint8_t *)G(to),
-                                                     to < end_of_ram ? end_of_ram - to : 0);
+
+    const uint32_t made = openrac_lib_wad_decompress(
+        (const uint8_t*)G(src), (uint8_t*)G(to), to < end_of_ram ? end_of_ram - to : 0
+    );
+
+    /* OPENRAC_TRACE_WAD: each stream, its first four bytes and the size it made, in the log. */
     if (openrac_env_string("OPENRAC_TRACE_WAD")) {
-        const uint8_t *in = (const uint8_t *)G(src);
-        fprintf(stderr, "[debug] WAD %08x -> %08x: %02x%02x%02x%02x, %u bytes\n", (unsigned)src,
-                (unsigned)to, in[0], in[1], in[2], in[3], (unsigned)made);
+        const uint8_t* in = (const uint8_t*)G(src);
+
+        fprintf(
+            stderr,
+            "[debug] WAD %08x -> %08x: %02x%02x%02x%02x, %u bytes\n",
+            (unsigned)src,
+            (unsigned)to,
+            in[0],
+            in[1],
+            in[2],
+            in[3],
+            (unsigned)made
+        );
     }
+
     rac1_wad_decompressed(to);
-    return (int)made;
+
+    return (int)made + rac1_flight_pictures(to, made);
 }
 
 /*
@@ -84,97 +111,20 @@ int func_0020C468(int src, int dst) {
  * InitOnce uploads from D_0010E4C0 to VU0 address 0xC80): the entry at 0xC80 adds pi/2 and goes on
  * into the sine at 0xC90, which folds the angle into [-pi/2, pi/2] (max(min(x, pi - x), -pi - x))
  * and sums x + c0 x^3 + c1 x^5 + c2 x^7 + c3 x^9 in that order. (ReRAC's moby_light.rs describes
- * the same microprogram, as a reference.) The constants are the microprogram's own: they are read
- * from its I-register immediates in the game's memory the first time, so nothing of the game is
- * copied here; the Taylor terms stand in only if they cannot be found.
+ * the same microprogram, as a reference.) The port computes it natively; the constants are the
+ * microprogram's I-register immediates, written here as numbers (data: the same words on every
+ * Ratchet & Clank disc): pi/2 0x3FC90FDA, pi 0x40490FDA, then 0xBE2AAAA4, 0x3C08873E, 0xB94FB21D
+ * and 0x362E9C14.
  */
-
-
-/* A word of the VU0 patch microprogram in the game's memory (D_0010E4C0). */
-static unsigned word(int i) {
-    unsigned w;
-    memcpy(&w, G(RAC1_ADDR(0x0010E4C0u) + (gaddr)i * 4u), 4);
-    return w;
-}
-
-static float as_float(unsigned w) {
-    float f;
-    memcpy(&f, &w, 4);
-    return f;
-}
-
-static float sincos_half_pi = 1.57079625f;
-static float sincos_pi = 3.1415925f;
-static float sincos_c[4] = {-1.0f / 6.0f, 1.0f / 120.0f, -1.0f / 5040.0f, 1.0f / 362880.0f};
-static int sincos_ready;
-
-/* True when `v` lies within a tenth of a percent of `want`. */
-static int sincos_near(float v, float want) {
-    float d = v - want;
-    float tolerance = want * 0.001f;
-    if (tolerance < 0.0f) {
-        tolerance = -tolerance;
-    }
-    return d <= tolerance && d >= -tolerance;
-}
-
-static void sincos_init(void) {
-    int i;
-    int found = 0;
-
-    sincos_ready = 1;
-    /* The program follows its MPG code (0x4A, 0x5E instructions, at 0x190); the immediates are the
-       lower words of the pairs whose upper word has the I bit (bit 31) set. */
-    for (i = 0; i < 64; i++) {
-        if (word(i) == 0x4A5E0190u) {
-            break;
-        }
-    }
-    if (i == 64) {
-        return;
-    }
-    i++;
-    if (i & 1) {
-        i++;
-    }
-    for (; i + 1 < 64 + 0x5E * 2; i += 2) {
-        unsigned upper = word(i + 1);
-        float v;
-
-        if ((upper & 0x80000000u) == 0) {
-            continue;
-        }
-        v = as_float(word(i));
-        if (sincos_near(v, 1.5707963f)) {
-            sincos_half_pi = v;
-            found |= 1;
-        } else if (sincos_near(v, 3.1415926f)) {
-            sincos_pi = v;
-            found |= 2;
-        } else if (sincos_near(v, -1.0f / 6.0f)) {
-            sincos_c[0] = v;
-            found |= 4;
-        } else if (sincos_near(v, 1.0f / 120.0f)) {
-            sincos_c[1] = v;
-            found |= 8;
-        } else if (sincos_near(v, -1.0f / 5040.0f) || (v < -1.9e-4f && v > -2.0e-4f)) {
-            sincos_c[2] = v;
-            found |= 16;
-        } else if (v > 2.5e-6f && v < 2.9e-6f) {
-            sincos_c[3] = v;
-            found |= 32;
-        }
-    }
-    (void)found;
-}
+static const float sincos_half_pi = 0x1.921fb4p+0f;
+static const float sincos_pi = 0x1.921fb4p+1f;
+static const float sincos_c[4] =
+    {-0x1.555548p-3f, 0x1.110e7cp-7f, -0x1.9f643ap-13f, 0x1.5d3828p-19f};
 
 /* The microprogram's sine of an angle in radians (entry 0xC90). */
 static float vu0_sine(float a) {
     float x, folded, x2, x3, x5, x7, x9, sum;
 
-    if (!sincos_ready) {
-        sincos_init();
-    }
     /* min(x, pi - x), then max with -pi - x */
     folded = sincos_pi - a;
     x = a < folded ? a : folded;
@@ -190,14 +140,12 @@ static float vu0_sine(float a) {
     sum = sum + x5 * sincos_c[1];
     sum = sum + x7 * sincos_c[2];
     sum = sum + x9 * sincos_c[3];
+
     return sum;
 }
 
 /* FastCos(a): the sine of a + pi/2 (entry 0xC80). */
 float func_001F9F90(float a) {
-    if (!sincos_ready) {
-        sincos_init();
-    }
     return vu0_sine(a + sincos_half_pi);
 }
 
@@ -207,13 +155,13 @@ float func_001F9FA8(float a) {
 }
 
 /*
- * The game's movie player (the boot logos, the story movies between levels, the infobots'): `a0` the
- * movie's first sector on the disc, `a1` its size in bytes, then the two buffers the console decodes
- * into, which the port does not need, and `a4` the audio channel initAll picks. Callers pass the
- * game's language (D_0015EE88: 0 English, 2 French, 3 German, 4 Spanish, 5 Italian, the movies'
- * channel numbers) or 0, and a movie without that channel plays channel 0 (media::Movie::open).
- * Played in the window by the port's MPEG player (game/common, media/); Start skips it, as readMpeg
- * lets it outside normal play.
+ * The game's movie player (the boot logos, the story movies between levels, the infobots'): `a0`
+ * the movie's first sector on the disc, `a1` its size in bytes, then the two buffers the console
+ * decodes into, which the port does not need, and `a4` the audio channel initAll picks. Callers
+ * pass the game's language (D_0015EE88: 0 English, 2 French, 3 German, 4 Spanish, 5 Italian, the
+ * movies' channel numbers) or 0, and a movie without that channel plays channel 0
+ * (media::Movie::open). Played in the window by the port's MPEG player (game/common, media/); Start
+ * skips it, as readMpeg lets it outside normal play.
  */
 int func_0023B670(int a0, int a1, int a2, gaddr a3, int a4) {
     (void)a2;
@@ -230,6 +178,7 @@ int func_0023B670(int a0, int a1, int a2, gaddr a3, int a4) {
  */
 void func_00235118(void) {
     uint32_t fences;
+
     memcpy(&fences, G(OPENRAC_DATA(RAC1_ADDR(0x00160FE0u))), 4);
     fences &= ~0x1Fu;
     memcpy(G(OPENRAC_DATA(RAC1_ADDR(0x00160FE0u))), &fences, 4);
@@ -240,7 +189,8 @@ void func_00235118(void) {
  * as it is, without the arguments, until the formatter (sprintf is translated) is shared with it.
  */
 int func_00116078(gaddr format, ...) {
-    const char *text = (const char *)G(format);
+    const char* text = (const char*)G(format);
+
     fprintf(stderr, "[game] %s", text);
     return 0;
 }
@@ -259,57 +209,92 @@ int func_00116078(gaddr format, ...) {
 int func_0012DDC0(void) {
     uint32_t cur, count_at, callbacks_at, count = 0, used = 0, free_bytes = 0xFFC, zero = 0;
     uint8_t batch[0x1000];
+
     struct {
         uint32_t function;
         uint32_t pad;
         uint64_t argument;
     } callbacks[0x100];
+
     openrac_lib_snd_FlushSoundCommands();
     memcpy(&cur, G(RAC1_ADDR(0x0015EDC0u)), 4);
     cur &= 1;
     memcpy(&count_at, G(RAC1_ADDR(0x0015EDA0u) + cur * 4u), 4);
     memcpy(&callbacks_at, G(RAC1_ADDR(0x0015EDB0u) + cur * 4u), 4);
+
+    /* A batch was filled: copy it and its callbacks, then empty it. */
     if (count_at != 0) {
         memcpy(&count, G(count_at), 4);
         memcpy(&used, G(RAC1_ADDR(0x0015EDA8u) + cur * 4u), 4);
         used = used <= 0xFFC ? 0xFFC - used : 0;
+
+        /* Never more commands than the callback copy holds. */
         if (count > 0x100) {
             count = 0x100;
         }
+
         memcpy(batch, G(count_at + 4u), used);
+
+        /* A batch with no callbacks calls none. */
         if (callbacks_at != 0) {
             memcpy(callbacks, G(callbacks_at), count * sizeof callbacks[0]);
         } else {
             memset(callbacks, 0, sizeof callbacks);
         }
+
         memcpy(G(count_at), &zero, 4);
     }
+
     memcpy(G(RAC1_ADDR(0x0015EDA8u) + cur * 4u), &free_bytes, 4);
+
+    /* Each command in the order the game queued it, while its header fits the bytes used. */
     for (uint32_t i = 0, at = 0; i < count && at + 4 <= used; ++i) {
         uint16_t command, size;
         memcpy(&command, batch + at, 2);
         memcpy(&size, batch + at + 2, 2);
+
+        /* A command that runs past the bytes used ends the batch. */
         if (at + 4u + size > used) {
             break;
         }
+
         const uint32_t reply = openrac_sound_command(command, batch + at + 4, size);
         /* OPENRAC_SOUND_LOG: each command the game sends its sound driver, with its first words and
          * the reply, on stderr. */
         static int sound_log = -1;
+
+        /* The variable is read once, at the first command. */
         if (sound_log < 0) {
             sound_log = openrac_env_string("OPENRAC_SOUND_LOG") != NULL;
         }
+
+        /* Logging is asked for. */
         if (sound_log) {
             uint32_t w[4] = {0, 0, 0, 0};
+
             memcpy(w, batch + at + 4, size < sizeof w ? size : sizeof w);
-            fprintf(stderr, "[debug] sound command %#x (%u bytes): %#x %#x %#x %#x -> %#x\n", command, size, w[0],
-                    w[1], w[2], w[3], reply);
+            fprintf(
+                stderr,
+                "[debug] sound command %#x (%u bytes): %#x %#x %#x %#x -> %#x\n",
+                command,
+                size,
+                w[0],
+                w[1],
+                w[2],
+                w[3],
+                reply
+            );
         }
+
         at += (4u + size + 3u) & ~3u;
+
+        /* A command with a callback gets its reply the way the IOP would answer. */
         if (callbacks[i].function != 0) {
-            GFN(void (*)(int, long long), callbacks[i].function)((int)reply, (long long)callbacks[i].argument);
+            GFN(void (*)(int, long long),
+                callbacks[i].function)((int)reply, (long long)callbacks[i].argument);
         }
     }
+
     return 0;
 }
 
@@ -322,22 +307,25 @@ int func_0012DDC0(void) {
  * instructions.
  */
 void game_D_0023B578(gaddr moby) {
-    if (*(uint8_t *)G(moby + 0x70u) & 2) {
+    /* Flag 2 of +0x70 asks for +0x54 set from +0x58 and +0x58 cleared, as the routine does. */
+    if (*(uint8_t*)G(moby + 0x70u) & 2) {
         float v;
         float zero = 0.0f, result;
+
         memcpy(&v, G(moby + 0x58u), 4);
         result = zero < v ? zero : 1.0f;
         memcpy(G(moby + 0x54u), &result, 4);
         memcpy(G(moby + 0x58u), &zero, 4);
     }
+
     func_0023B5D0(moby);
 }
 #endif
 
 /*
  * sprintf (newlib, in the executable). The translated formatter passes a va_list into game
- * memory, which hostgen cannot carry, so the port formats here (openrac_guest_vformat). The result is
- * written into game memory at `buffer`.
+ * memory, which hostgen cannot carry, so the port formats here (openrac_guest_vformat). The result
+ * is written into game memory at `buffer`.
  */
 int func_00116248(gaddr buffer, gaddr format, ...) {
     char out[1024];
@@ -348,6 +336,7 @@ int func_00116248(gaddr buffer, gaddr format, ...) {
     n = openrac_guest_vformat(out, sizeof(out), (const char*)G(format), args);
     va_end(args);
     memcpy(G(buffer), out, (size_t)n + 1);
+
     return n;
 }
 
@@ -365,11 +354,13 @@ int func_00116248(gaddr buffer, gaddr format, ...) {
 #define RAC1_FONT_PRINT_WINDOW func_001F7070
 #endif
 
+/* FontPrintWindow in the large font (mode 1). */
 void func_001F7560(gaddr a, long long b, gaddr c, int d) {
     RAC1_FONT_PRINT_WINDOW(a, b, c, d, func_001F4868(1), OPENRAC_DATA(RAC1_ADDR(0x001DF3D0u)));
 }
 
 #if !RAC1_OMIT(func_001F75D0)
+/* FontPrintWindow in the small font (mode 2). */
 void func_001F75D0(gaddr a, long long b, gaddr c, int d) {
     func_001F7070(a, b, c, d, func_001F4868(2), OPENRAC_DATA(RAC1_ADDR(0x001DF770u)));
 }

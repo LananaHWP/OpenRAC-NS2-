@@ -10,12 +10,15 @@ program need Clang, as test_hostgen.py's do.
 """
 from __future__ import annotations
 
+import contextlib
+import io
 import re
 import shutil
 import struct
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -80,6 +83,34 @@ def program(words: dict[int, list[int]]) -> retail.Retail:
     return r
 
 
+class PatchWords(unittest.TestCase):
+    def test_interleaved_writes_check_the_updated_bytes_and_keep_overlays_separate(self):
+        r = program({0x100000: [1, 2], 0x200000: [3]})
+        original = r.exe[0]
+        r.levels[1] = [original]
+        r.levels[2] = r.levels[1]
+        left = r.patch([(-1, 0x100000, 1, 4), (1, 0x100000, 1, 7),
+                        (-1, 0x200000, 3, 8), (-1, 0x100000, 1, 5),
+                        (-1, 0x100000, 4, 6), (2, 0x100000, 7, 9),
+                        (3, 0x100000, 0, 1), (-1, 0x100005, 0, 1)])
+        self.assertEqual(left, [(-1, 0x100000), (3, 0x100000), (-1, 0x100005)])
+        self.assertEqual(r.exe[0].data, struct.pack("<II", 6, 2))
+        self.assertEqual(r.exe[1].word(0x200000), 8)
+        self.assertEqual(r.levels[1][0].word(0x100000), 9)
+        self.assertEqual(original.word(0x100000), 1)
+        self.assertIsInstance(r.exe[0].data, bytes)
+
+    def test_repeated_patches_copy_only_the_changed_part_once(self):
+        r = program({0x100000: [0], 0x200000: [3]})
+        unchanged = r.exe[1]
+        with unittest.mock.patch.object(retail, "bytearray", wraps=bytearray, create=True) as copies:
+            self.assertEqual(r.patch([(-1, 0x100000, i, i + 1) for i in range(1000)] +
+                                     [(-1, 0x200000, 9, 7)]), [(-1, 0x200000)])
+        self.assertEqual(copies.call_count, 1)
+        self.assertEqual(r.exe[0].word(0x100000), 1000)
+        self.assertIs(r.exe[1], unchanged)
+
+
 class Pairs(unittest.TestCase):
     def test_entry_discovery_excludes_plain_jump_labels(self):
         r = program({0x100000: [0x0C040040, 0, 0x08040080, 0],
@@ -87,6 +118,15 @@ class Pairs(unittest.TestCase):
         self.assertIn((-1, 0x100100), r.called(include_jumps=False))
         self.assertNotIn((-1, 0x100200), r.called(include_jumps=False))
         self.assertIn((-1, 0x100200), r.called())
+
+    def test_pointed_entries_ignore_unaligned_known_starts(self):
+        # A: move v0, zero; mfhi zero; jr ra; nop. B, which a data word names: jr ra; nop. Read
+        # from 0x100001, A's words are a beq past B: an unaligned value called() formed must not
+        # count as a function start that B would be inside (rac3's level 39 state handlers).
+        r = program({0x100000: [0x00001025, 0x00000010, 0x03E00008, 0, 0x03E00008, 0]})
+        r.exe.append(retail.Part("data", 0x00180000, struct.pack("<I", 0x00100010), False))
+        self.assertIn((-1, 0x100010), r.pointed(set(), {(-1, 0x100000)}))
+        self.assertIn((-1, 0x100010), r.pointed(set(), {(-1, 0x100000), (-1, 0x100001)}))
 
     def code(self, r: retail.Retail, starts: dict[int, str]) -> retail.RetailCode:
         return retail.RetailCode(r, {-1: starts}, r.low)
@@ -106,6 +146,44 @@ class Pairs(unittest.TestCase):
         self.assertEqual([rel[1] for _, rel in sorted(lui.items())], ["jtbl_00300000", "D_00300010"])
         block = code.get((-1, 0x00100000))[1]
         self.assertEqual(list(block.tables.values()), [table])
+
+    def test_pairs_read_at_once_are_those_read_as_the_code_is_asked_for(self):
+        text = assembler.assemble("func_00100000", 0x00100000, JUMP_TABLE, SYMBOLS)
+        labels = assembler.label_addresses(0x00100000, JUMP_TABLE)
+        words = words_of(text)
+        table = [labels["case0"], labels["case1"], labels["case2"]]
+        r = program({0x00100000: words, 0x00300000: table + [0, 41]})
+        r.levels = {3: [retail.Part("text", 0x00400000, struct.pack(f"<{len(words)}I", *words), True)]}
+        starts = {-1: {0x00100000: "func_00100000"}, 3: {0x00400000: "func_L03_00400000"}}
+        lazy = retail.RetailCode(r, starts, r.low)
+        lines = [(home, a) for home, base in ((-1, 0x00100000), (3, 0x00400000))
+                 for a in range(base, base + 4 * len(words), 4)]
+        expected = [(lazy.get(k)[0].word, lazy.get(k)[0].reloc) for k in lines]
+        for jobs in (1, 2):
+            with self.subTest(jobs=jobs):
+                retail._PAIRS_DONE.clear()
+                early = retail.RetailCode(r, starts, r.low)
+                early.read_pairs(jobs)
+                self.assertEqual(sorted(early._pairs), [(-1, 0x00100000), (-1, 0x00300000), (3, 0x00400000)])
+                self.assertEqual([(early.get(k)[0].word, early.get(k)[0].reloc) for k in lines], expected)
+        # A second reading of the same code with the same starts takes the answers worked out.
+        again = retail.RetailCode(r, starts, r.low)
+        again.read_pairs(2)
+        self.assertIs(again._pairs[(-1, 0x00100000)], early._pairs[(-1, 0x00100000)])
+        moved = retail.RetailCode(r, {**starts, 3: {0x00400004: "func_L03_00400004"}}, r.low)
+        moved.read_pairs(1)
+        self.assertIsNot(moved._pairs[(3, 0x00400000)], early._pairs[(3, 0x00400000)])
+
+    def test_called_is_read_again_for_other_code(self):
+        r = program({0x100000: [0x0C040040, 0, 0x08040080, 0],
+                     0x100100: [0x03E00008, 0], 0x100200: [0x03E00008, 0]})
+        first = r.called()
+        first.clear()
+        self.assertIn((-1, 0x100200), r.called())
+        other = program({0x100000: [0x0C040080, 0, 0, 0],
+                         0x100100: [0x03E00008, 0], 0x100200: [0x03E00008, 0]})
+        self.assertNotIn((-1, 0x100100), other.called())
+        self.assertIn((-1, 0x100200), other.called(include_jumps=False))
 
     def test_a_levels_six_digit_name_starts_nothing_in_the_executable(self):
         # Going Commando's level 2 C calls func_316150, level 2's function at that address. In
@@ -154,6 +232,24 @@ class Pairs(unittest.TestCase):
         code = self.code(program({0x00100000: words}), {0x00100000: "func_00100000"})
         self.assertEqual(code.get((-1, 0x00100004))[0].reloc, ("hi", "D_00300040", 0))
 
+    def test_a_lui_moved_to_another_register_pairs_with_asm_pair_through_moves(self):
+        # Up Your Arsenal's func_L01_00462978 registers particle updates: `lui $s6, %hi(f)` early,
+        # then `daddu $a2, $s6, $zero` and `addiu $a2, $a2, %lo(f)` later. Unpaired, the level's
+        # copy stored Veldin's address of f in its own update table.
+        source = """
+            lui $22, %hi(D_00300040)
+            daddu $6, $22, $0
+            addiu $6, $6, %lo(D_00300040)
+            jr $31
+            sw $6, 0($4)
+        """
+        words = words_of(assembler.assemble("func_00100000", 0x00100000, source, {"D_00300040": 0x00300040}))
+        code = self.code(program({0x00100000: words}), {0x00100000: "func_00100000"})
+        self.assertIsNone(code.get((-1, 0x00100000))[0].reloc)
+        code = self.code(program({0x00100000: words}), {0x00100000: "func_00100000"})
+        code.pair_moves = True
+        self.assertEqual(code.get((-1, 0x00100000))[0].reloc, ("hi", "D_00300040", 0))
+
     def test_a_function_address_names_the_function(self):
         source = """
             lui $4, %hi(func_00100100)
@@ -172,6 +268,42 @@ class Pairs(unittest.TestCase):
         image = elf([(0x00100000, struct.pack("<2I", 0x03E00008, 0))])
         (part,) = retail.elf_parts(image)
         self.assertEqual((part.base, part.code, part.word(0x00100000)), (0x00100000, True, 0x03E00008))
+
+    def test_a_loader_is_read_as_the_game_it_carries_packed(self):
+        # Up Your Arsenal's boot executable: a loader whose data holds the game WAD-compressed, as
+        # level-program records (address, size, type, entry; its zeros stored too); here a literal-only
+        # stream.
+        entry = 0x00100000
+        payload = struct.pack("<4I2I", entry, 8, 1, entry, 0x03E00008, 0) + struct.pack("<4I", 0x00100100, 64, 8, entry) + bytes(64)
+        stream = bytes([0x11 + len(payload)]) + payload
+        packed = b"WAD" + struct.pack("<I", 16 + len(stream)) + bytes(9) + stream
+        r = retail.Retail(elf([(0x00800000, struct.pack("<2I", 0x03E00008, 0) + packed)]), {}, 0x00200000)
+        self.assertEqual(r.entry, entry)
+        (part,) = r.exe  # the zeros record loads no bytes to read
+        self.assertEqual((part.base, part.code, part.word(entry)), (entry, True, 0x03E00008))
+        # Any other executable is read as it is.
+        plain = retail.Retail(elf([(0x00800000, struct.pack("<2I", 0x03E00008, 0) + b"WAD!")]), {}, 0x00200000)
+        self.assertEqual((plain.entry, [p.base for p in plain.exe]), (0x00800000, [0x00800000]))
+
+    def test_deadlocked_packed_sections(self):
+        # Synthetic records in the 17-section boot layout, including metadata, VU code and BSS.
+        payload = b"".join(struct.pack("<I", index) for index in range(17))
+        sections = [{"offset": index * 4, "address": 0x00100000 + index * 4,
+                     "bytes": 4, "type": 8 if index in (5, 8) else 1}
+                    for index in range(17)]
+        entry = sections[2]["address"]
+        parts = retail.packed_parts(payload, {"sections": sections, "entry_point": entry})
+        expected = [
+            (2, "core.text", True), (3, "core.data", False), (4, "core.rdata", False),
+            (6, "core.lit", False), (7, ".lit", False), (9, ".data", False),
+            (10, "lvl.vtbl", False), (11, "lvl.camvtbl", False), (12, "lvl.sndvtbl", False),
+            (13, ".text", True), (14, "patch.data", False), (15, "net.text", True),
+            (16, "net.nostomp", False),
+        ]
+        self.assertEqual(parts, [
+            retail.Part(name, sections[index]["address"], struct.pack("<I", index), code)
+            for index, name, code in expected
+        ])
 
     def _file(self, text: str) -> Path:
         d = Path(tempfile.mkdtemp())
@@ -335,6 +467,49 @@ class CallsThroughRegisters(unittest.TestCase):
                 out = t.run_program({"a.c": c}, config=test_hostgen.ASM_CONFIG, extra_files=files, cflags=flags)
                 self.assertEqual(out, want)
 
+    def test_integers_past_the_eighth_reach_their_parameters(self):
+        # The caller keeps the ninth and tenth at 0($sp) and 8($sp); a call through an address hands
+        # them on (Up Your Arsenal's message box takes eleven: its strings were stack leftovers).
+        c = """
+            int func_00200000(int a, int b, int c, int d, int e, int f, int g, int h, int i, int j) {
+                test_print(a + b + c + d + e + f + g + h); test_print(i); test_print(j);
+                return i * 100 + j;
+            }
+            INCLUDE_ASM("asm", func_00100000);
+            extern int func_00100000(int a);
+            int test_main(void) { test_print(func_00100000(1)); return 0; }
+        """
+        source = """
+            addiu $29, $29, -32
+            sq $31, 16($29)
+            lui $25, %hi(func_00200000)
+            addiu $25, $25, %lo(func_00200000)
+            addiu $8, $0, 5
+            addiu $9, $0, 6
+            addiu $10, $0, 7
+            addiu $11, $0, 8
+            addiu $5, $0, 2
+            addiu $6, $0, 3
+            addiu $7, $0, 4
+            addiu $2, $0, 9
+            sd $2, 0($29)
+            addiu $2, $0, 10
+            sd $2, 8($29)
+            jalr $31, $25
+            nop
+            lq $31, 16($29)
+            jr $31
+            addiu $29, $29, 32
+        """
+        symbols = {"func_00200000": 0x00200000}
+        t = test_hostgen.FromAssembly("run_asm")
+        files = {"game/asm/func_00100000.s": assembler.assemble("func_00100000", 0x00100000, source, symbols)}
+        want = ["36", "9", "10", "910"]
+        for flags in ([], ["-DOPENRAC_REGS_THUNKS=1"]):
+            with self.subTest(flags=flags):
+                out = t.run_program({"a.c": c}, config=test_hostgen.ASM_CONFIG, extra_files=files, cflags=flags)
+                self.assertEqual(out, want)
+
 
 def tiny_iso(files: dict[str, bytes]) -> bytes:
     """A flat ISO 9660 image of FILES (root directory only), one sector per 2 KiB of each file."""
@@ -372,6 +547,45 @@ def tiny_iso(files: dict[str, bytes]) -> bytes:
     for at, data in body.items():
         image[at * sector:at * sector + len(data)] = data
     return bytes(image)
+
+
+class RequiredRetail(unittest.TestCase):
+    """hostgen.json "asm" "retail" "required": no disc, or another game's, stops the build."""
+
+    def program(self):
+        from types import SimpleNamespace
+        return SimpleNamespace(entry_address=0x00100000, relocate=None)
+
+    def test_a_missing_or_wrong_disc_stops_the_build(self):
+        import asmc
+        import os
+        with unittest.mock.patch.dict(os.environ, {"OPENRAC_HOSTGEN_NO_DISC": ""}):
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                asmc.retail_required({"required": True}, Path("/nowhere.iso"), None, self.program())
+            other = retail.Retail(elf([(0x00200000, struct.pack("<2I", 0x03E00008, 0))]), {}, 0x00200000)
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                asmc.retail_required({"required": True}, Path("other.iso"), other, self.program())
+            game = retail.Retail(elf([(0x00100000, struct.pack("<2I", 0x03E00008, 0))]), {}, 0x00200000)
+            asmc.retail_required({"required": True}, Path("game.iso"), game, self.program())
+
+    def test_a_build_without_a_disc_on_purpose_goes_on(self):
+        import asmc
+        import os
+        with unittest.mock.patch.dict(os.environ, {"OPENRAC_HOSTGEN_NO_DISC": "1"}):
+            asmc.retail_required({"required": True}, None, None, self.program())
+
+    def test_a_program_with_an_interface_builds_without_the_disc(self):
+        # The launcher's build (asmext.py): its part is built from the player's disc instead.
+        import asmc
+        import os
+        with tempfile.TemporaryDirectory() as tmp, \
+                unittest.mock.patch.dict(os.environ, {"OPENRAC_HOSTGEN_NO_DISC": ""}):
+            a = {"retail": {"required": True, "image": "nowhere.iso"},
+                 "interface_path": str(Path(tmp) / "asm_interface.json")}
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                asmc.retail_source(a, self.program(), Path(tmp))
+            Path(a["interface_path"]).write_text("{}")
+            self.assertIsNone(asmc.retail_source(a, self.program(), Path(tmp)))
 
 
 class ReadImageTests(unittest.TestCase):

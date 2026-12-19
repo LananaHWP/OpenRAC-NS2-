@@ -8,15 +8,39 @@ export function textureCount(n: number): string {
   return `${grouped(n)} ${n === 1 ? "texture" : "textures"}`;
 }
 
+/** How many texture packs the game would use if textures are on: the player's own (when it holds
+ *  pictures) and a PCSX2 pack that is on and can be read. */
+export function packsOn(view: TexturePackView): number {
+  const own = view.ownEnabled && view.packCount > 0 ? 1 : 0;
+  const pcsx2 = view.pcsx2?.enabled && !view.pcsx2.broken ? 1 : 0;
+
+  return own + pcsx2;
+}
+
+/** The PCSX2 pack's line: how many textures, or why it is left out. */
+export function pcsx2Summary(view: TexturePackView): string {
+  const p = view.pcsx2;
+
+  if (!p) return "";
+  if (p.broken) return p.warning ?? "";
+  const state = !view.enabled ? " Textures are off." : p.enabled ? "" : " Off.";
+
+  return `${textureCount(p.textures)}.${state}`;
+}
+
 /** The pack's line: what it holds and whether the game uses it. */
 export function packSummary(view: TexturePackView): string {
-  if (!view.packCount) {
-    if (view.pcsx2Path) return view.enabled ? "PCSX2 pack selected for the next game start." : "Texture packs are off.";
+  if (!view.packCount)
     return "Empty for now. Put your pictures in it, or add a pack someone shared.";
-  }
+
   const animated = view.packAnimated ? `, ${grouped(view.packAnimated)} of them animated` : "";
-  const state = view.enabled ? "The game uses it from its next start." : "Off: the game shows its own pictures.";
-  return `${textureCount(view.packCount)}${animated}. ${state}`;
+  const state = !view.enabled
+    ? " Textures are off."
+    : view.ownEnabled
+      ? ""
+      : " Off: the game shows its own pictures.";
+
+  return `${textureCount(view.packCount)}${animated}.${state}`;
 }
 
 /** What a picked pack holds and what replacing the player's pack with it does. */
@@ -24,6 +48,7 @@ export function replaceSummary(p: TexturePackPreview): string {
   const name = p.name ? `“${p.name}”` : "This pack";
   const animated = p.animated ? ` (${grouped(p.animated)} animated)` : "";
   const mine = p.current ? ` Your pack (${textureCount(p.current)}) is kept beside it.` : "";
+
   return `${name} has ${textureCount(p.textures)}${animated}. It becomes your texture pack.${mine}`;
 }
 

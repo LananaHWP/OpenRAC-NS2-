@@ -6,6 +6,8 @@ The unit is read for a 32-bit little-endian MIPS target, so every type has
 the console's size and layout, in GNU C89 as GCC 2.95 accepted it. What
 Clang refuses that GCC 2.95 accepted is fixed in the prepared copy, driven
 by Clang's own diagnostics (fix_from_diagnostics), and recorded.
+
+Not run on its own: hostgen.py and versionmap's carry_functions.py and xcheck.py import it.
 """
 
 from __future__ import annotations
@@ -16,9 +18,16 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
+
+# Clang's JSON AST nests one level per operand, so a long chain of `else if`s or a
+# long sum in matched C goes past Python's default 1,000 frames in the recursive
+# walkers here and in the translators. Python 3.12+ keeps pure-Python frames off
+# the C stack, so a higher limit is safe.
+sys.setrecursionlimit(max(sys.getrecursionlimit(), 100_000))
 
 # GCC 2.95 accepted these; Clang makes them errors unless told otherwise.
 RELAXED = [
@@ -34,6 +43,7 @@ RELAXED = [
 
 
 def clang_binary() -> str:
+    """The Clang to run: OPENRAC_CLANG, else the first clang on PATH (exits when there is none)."""
     if os.environ.get("OPENRAC_CLANG"):
         return os.environ["OPENRAC_CLANG"]
     for name in ("clang", "clang-18", "clang-17", "clang-19", "clang-20"):
@@ -45,6 +55,7 @@ def clang_binary() -> str:
 
 @dataclass
 class Unit:
+    """One prepared C file and its Clang AST."""
     path: Path                      # the prepared copy, relative paths inside
     ast: dict
     fixes: list[str] = field(default_factory=list)
@@ -56,6 +67,8 @@ _CLANG_ALIASES = re.compile(r"\b(?:__size_t|__ptrdiff_t)\b")
 
 
 def base_flags(includes: list[Path], defines: list[str]) -> list[str]:
+    """The Clang flags that read the decompilation's C as the PS2 build does, with its includes and
+    defines."""
     flags = [
         "--target=mipsel-linux-gnu", "-std=gnu89", "-fsyntax-only", "-w", "-ferror-limit=50",
         "-fsigned-char", "-nostdinc",
@@ -74,6 +87,7 @@ def base_flags(includes: list[Path], defines: list[str]) -> list[str]:
 
 
 def run(clang: str, path: Path, cwd: Path, flags: list[str], json_out: bool) -> subprocess.CompletedProcess:
+    """Run Clang on PATH in CWD (with JSON_OUT, dumping the AST as JSON) and return the process."""
     cmd = [clang, *flags]
     if json_out:
         cmd += ["-Xclang", "-ast-dump=json"]
@@ -84,8 +98,7 @@ def run(clang: str, path: Path, cwd: Path, flags: list[str], json_out: bool) -> 
     # rewritten, and ccache's inode cache can then give the answer to what the file held before
     # (a cache hit kept a conflicting declaration's check quiet, while the AST dump after it
     # failed): `clang` on PATH is ccache's wrapper on Fedora, and the port's build sets one up
-    # (cmake/FastBuild.cmake). The checks are a small part of hostgen's Clang time; the AST dumps
-    # after them cannot be cached anyway.
+    # (cmake/FastBuild.cmake). The AST dumps cannot be cached anyway.
     env = dict(os.environ, CCACHE_DISABLE="1")
     return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, errors="replace", env=env)
 
@@ -103,8 +116,10 @@ def fix_from_diagnostics(text: str, stderr: str, rel: str) -> tuple[str, list[st
       the start of the function that makes the call; f's own declaration
       and definition stay as they are.
     - An inline assembly statement whose constraints or registers Clang
-      does not know: replaced by a call to openrac_hostgen_asm() (on the
-      same lines), so the function becomes a stub that says why.
+      does not know (VU0 statements on GCC's "j" registers reach Clang as
+      "m", prep.py, and lower.py writes them as C, vu0asm.py): replaced by
+      a call to openrac_hostgen_asm() (on the same lines), so the function
+      becomes a stub that says why.
     - "conflicting types for 'f'" after an earlier declaration or definition
       of f: the later declaration, and the calls after it, use an alias of
       f's symbol. So does a later definition of f that contradicts an
@@ -118,8 +133,9 @@ def fix_from_diagnostics(text: str, stderr: str, rel: str) -> tuple[str, list[st
       declaration, and the name recorded as an alias of the label's symbol
       ("alias NAME SYMBOL" in the fixes), which hostgen follows.
     - "too few arguments to function call": a call to a K&R function with
-      fewer arguments than its definition. The missing ones are passed as 0
-      (on the console they were whatever the registers held).
+      fewer arguments than its definition. The missing ones are passed as
+      openrac_hostgen_unset(): 0, or with hostgen.json "unpassed_registers" the
+      caller's own arguments in those registers, as on the console (lower.py).
 
     Both edits stay on their line, so line numbers do not move.
     """
@@ -197,6 +213,12 @@ def fix_from_diagnostics(text: str, stderr: str, rel: str) -> tuple[str, list[st
                 alias = f"{name}__openrac_decl_{line + 1}"
                 decl = re.sub(rf"\b{name}\b", alias, lines[line], count=1)
                 what = "a second declaration"
+                # The symbol is the name's own, not an alias an earlier contradiction gave it: a
+                # third declaration of func_0038CE20 in Veldin's L01_0035F480.c, after a second one
+                # had become func_0038CE20__openrac_decl_140, contradicts that alias and was labelled
+                # with it, so its calls went to the executable's code at 0x0038CE20 (another routine)
+                # instead of the level's vector scale.
+                symbol = re.sub(r"(?:__openrac_decl_\d+)+$", "", name)
                 if re.search(r"__asm__\s*\(", decl):
                     # Already labelled with its symbol: the label stays the alias's.
                     n = 1
@@ -208,7 +230,7 @@ def fix_from_diagnostics(text: str, stderr: str, rel: str) -> tuple[str, list[st
                     n = 1
                     what = "a local that repeats a parameter's name"
                 else:
-                    decl, n = re.subn(r"\)\s*;", f') __asm__("{name}");', decl, count=1)
+                    decl, n = re.subn(r"\)\s*;", f') __asm__("{symbol}");', decl, count=1)
                 if n == 0 and note["msg"].startswith("previous declaration is here"):
                     # Not a declaration but the definition, which says other types than a
                     # declaration before it (a shared header's `void *` where the body takes
@@ -220,7 +242,7 @@ def fix_from_diagnostics(text: str, stderr: str, rel: str) -> tuple[str, list[st
                     heading = " ".join(lines[line:end] + [lines[end].split("{", 1)[0]])
                     if "{" in lines[end] and ";" not in heading:
                         heading = re.sub(rf"\b{name}\b", alias, heading, count=1).strip()
-                        decl = f'{heading} __asm__("{name}"); {decl}'
+                        decl = f'{heading} __asm__("{symbol}"); {decl}'
                         what = "the definition"
                         n = 1
                 if n == 0:
@@ -285,8 +307,17 @@ def fix_from_diagnostics(text: str, stderr: str, rel: str) -> tuple[str, list[st
                     fixes.append(f"line {line + 1}: second asm label {lm.group(4)} for {lm.group(1)} removed")
                 break
             continue
+        m = re.match(r"unknown register name '\$?(v[fi]\d+)' in asm", msg)
+        if m and 0 <= line < len(lines) and _drop_vu0_clobber(lines, line, col, m.group(1)):
+            # A VU0 register in the statement's clobbers ("vf1", "vf2"), which Clang has no name for. It
+            # tells GCC only what the statement writes, and the port keeps none of those registers: the
+            # clobber goes and the statement stays, so vu0_assembly sees its instructions and
+            # "vu0_assembly_from_retail" translates the function from its assembly. Made a stub, it did
+            # nothing: Veldin's func_L01_003AA658 and Annihilation Nation's func_L07_0035CC10.
+            fixes.append(f"line {line + 1}: VU0 register {m.group(1)} dropped from the inline assembly's clobbers")
+            continue
         if re.match(r"(invalid (output|input) constraint|unknown register name|invalid operand in inline asm"
-                    r"|couldn't allocate .* inline asm)", msg):
+                    r"|couldn't allocate .* inline asm|invalid lvalue in asm (input|output))", msg):
             replaced = _replace_asm(lines, line, col)
             if replaced:
                 fixes.append(f"line {line + 1}: inline assembly Clang cannot read, made a stub")
@@ -309,20 +340,40 @@ def fix_from_diagnostics(text: str, stderr: str, rel: str) -> tuple[str, list[st
         if m:
             want, have = int(m.group(1)), int(m.group(2))
             src = lines[line]
-            pad = ", ".join(["0"] * (want - have))
+            pad = ", ".join(["openrac_hostgen_unset()"] * (want - have))
             if have:
                 pad = ", " + pad
             if 0 <= col < len(src) and src[col] == ")":
                 lines[line] = src[:col] + pad + src[col:]
-                fixes.append(f"line {line + 1}: passed {want - have} missing argument(s) as 0")
+                fixes.append(f"line {line + 1}: passed {want - have} missing argument(s) as unset")
     for at, decls in inserts.items():
         lines[at] = " ".join(dict.fromkeys(decls)) + " " + lines[at]
     return "\n".join(lines), fixes
 
 
+def _drop_vu0_clobber(lines: list[str], line: int, col: int, reg: str) -> bool:
+    """Blanks the clobber string Clang points at (`"vf1"` or `"$vf1"`) and a comma next to it, keeping every
+    column, so the other diagnostics on the line still point at their places. False when the text there is
+    not that clobber."""
+    src = lines[line]
+    m = re.compile(r'"\$?' + re.escape(reg) + r'"').match(src, col)
+    if m is None:
+        return False
+    start, end = m.span()
+    after = re.compile(r"\s*,").match(src, end)
+    if after:
+        end = after.end()
+    else:
+        before = re.search(r",\s*$", src[:start])
+        if before:
+            start = before.start()
+    lines[line] = src[:start] + " " * (end - start) + src[end:]
+    return True
+
+
 def _replace_asm(lines: list[str], line: int, col: int) -> bool:
-    """Replaces the asm statement around (line, col) with openrac_hostgen_asm();
-    keeping every line break."""
+    """Replaces the asm statement around (line, col) with openrac_hostgen_asm(), keeping every line
+    break."""
     text = "\n".join(lines)
     offsets = [0]
     for ln in lines:
@@ -349,12 +400,20 @@ def _replace_asm(lines: list[str], line: int, col: int) -> bool:
                 end = text.find(";", j)
                 break
         j += 1
-    if end is None or end < 0:
+    if end is None or end < 0 or end + 1 < at:
+        # No statement around the place Clang points at (one written over already in this round):
+        # the statement before it is another one, left alone.
         return False
     stmt = text[start:end + 1]
     call = "openrac_hostgen_asm();"
-    blank = "".join("\n" if ch == "\n" else " " for ch in stmt[len(call):])
-    new = text[:start] + call + blank + text[end + 1:]
+    # The statement's text blanked, its line breaks kept. The call takes the place of its start,
+    # up to its first line break: `__asm__ (` alone on a line is shorter than the call, and a
+    # break the call wrote over moved every later line up one, so the fixes of later diagnostics
+    # (L07_003C7468.c's definitions after func_L07_003C8BA0's assembly) went to the line above.
+    blank = "".join("\n" if ch == "\n" else " " for ch in stmt)
+    first_break = blank.find("\n")
+    cut = len(call) if first_break < 0 else min(len(call), first_break)
+    new = text[:start] + call + blank[cut:] + text[end + 1:]
     lines[:] = new.split("\n")
     return True
 
@@ -511,8 +570,15 @@ def _asm_constraints(raw: str, at: int) -> dict | None:
     lists: list[list[str]] = []
     for _ in range(2):
         colon = re.compile(r"\s*:").match(raw, j)
-        if colon is None or raw.startswith("::", colon.end() - 1):
+        if colon is None:
             break
+        if raw.startswith("::", colon.end() - 1):
+            # `: :` written together (`__asm__("..." :: "r"(p))`): no outputs, then the inputs.
+            if lists:
+                break
+            lists.append([])
+            j = colon.end()
+            continue
         j, ops = colon.end(), []
         while True:
             op = re.compile(r'\s*(?:\[\s*\w+\s*\]\s*)?"((?:[^"\\]|\\.)*)"\s*\(').match(raw, j)
@@ -631,12 +697,11 @@ def parse_unit(clang: str, root: Path, rel: str, flags: list[str], attempts: int
     path = root / rel
     fixes: list[str] = []
     for _ in range(attempts):
-        check = run(clang, Path(rel), root, flags, json_out=False)
+        # One Clang run gives both the AST and the errors: a separate syntax check first was
+        # nearly half of hostgen's Clang time.
+        check = run(clang, Path(rel), root, flags, json_out=True)
         if check.returncode == 0:
-            out = run(clang, Path(rel), root, flags, json_out=True)
-            if out.returncode != 0:
-                return None, out.stderr
-            ast = json.loads(out.stdout)
+            ast = json.loads(check.stdout)
             annotate(ast)
             text = path.read_text(encoding="utf-8", errors="surrogateescape")
             asm_strings(text, ast, rel, root)

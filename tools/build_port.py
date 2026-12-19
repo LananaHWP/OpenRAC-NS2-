@@ -26,9 +26,12 @@ translated from that disc's own programs (OPENRAC_<ID>_RETAIL_IMAGE,
 port/tools/hostgen/retail.py) instead of staying a stub that does nothing; the
 build folder keeps it too.
 
---clean deletes the build folder first and builds everything again (the
-launcher's "Rebuild the game", and what it runs after an update); the
---source and --disc choices the folder kept are kept.
+--clean deletes what the build folder holds first and builds everything
+again (the launcher's "Rebuild the game", and what it runs after an update);
+the --source and --disc choices the folder kept are kept. So are the
+dependencies CMake downloaded into it (_deps/*-src, and *-subbuild, its
+record of each download): it downloads again only one whose pin changed.
+Delete the folder itself to download them all again.
 
 --probe-baker also builds openrac-enhanced-baker, the offline baker of the
 enhanced rendering's probe lighting (port/enhanced/tools/baker), which the
@@ -109,6 +112,10 @@ EMBREE_OPTIONS = {
     # CXXFLAGS: the launcher's Linux builds set -stdlib=libc++ there, and an Embree built against
     # libstdc++ does not link into their baker. Embree's MSVC settings do not read this option.
     "EMBREE_IGNORE_CMAKE_CXX_FLAGS": "OFF",
+    # Embree asks for C++11 (-std=c++11), but Visual Studio's C++ library (MSVC 14.52) needs C++14.
+    # CMake's own flag comes after Embree's, so it wins.
+    "CMAKE_CXX_STANDARD": "14",
+    "CMAKE_CXX_EXTENSIONS": "OFF",
 }
 # x86-64: SSE2 for any machine, AVX and AVX2 for most; Embree picks one at run time. AVX stays on
 # beside AVX2: Embree compiles the 8-wide BVH and its primitives (bvh/bvh.cpp, BVHN<8>, CurveNi<8>)
@@ -120,6 +127,13 @@ EMBREE_X86_ISAS = {
     "EMBREE_ISA_SSE42": "OFF",
     "EMBREE_ISA_AVX": "ON",
     "EMBREE_ISA_AVX512": "OFF",
+}
+# Windows: Embree's compiler settings drop the C runtime flags, so it links the static runtime
+# (/MT) and the baker (/MD) fails at link time. CMake's runtime setting (policy CMP0091) picks
+# the DLL runtime, as the port uses.
+EMBREE_WINDOWS = {
+    "CMAKE_POLICY_DEFAULT_CMP0091": "NEW",
+    "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreadedDLL",
 }
 EMBREE_DIR = PORT / "build" / "embree"
 # Tries at Embree's download, and the wait before the second (doubled each time): GitHub's archives
@@ -172,8 +186,11 @@ def default_source(game: str) -> Path:
 
 
 def targets(names: list[str], more: list[str] | None = None) -> list[str]:
-    """What is built: each game's program, the extractor, and any target asked for besides."""
-    return [f"openrac-{name}" for name in names] + ["openrac-extractor"] + list(more or [])
+    """What is built: each game's program, the extractor, and any target asked for besides. A
+    Ratchet & Clank game also builds its states program (openrac-<id>-states), which the level
+    editor runs to see how the game starts a level's mobys (OpenRAC Editor's openrac/tools/moby_states.py)."""
+    states = [f"openrac-{name}-states" for name in names if name.startswith("rac1-")]
+    return [f"openrac-{name}" for name in names] + states + ["openrac-extractor"] + list(more or [])
 
 
 def is_x86(machine: str | None = None) -> bool:
@@ -181,10 +198,11 @@ def is_x86(machine: str | None = None) -> bool:
     return (machine or platform.machine()).lower() in ("x86_64", "amd64", "x64", "i386", "i686")
 
 
-def embree_options(machine: str | None = None) -> dict[str, str]:
+def embree_options(machine: str | None = None, windows: bool = WINDOWS) -> dict[str, str]:
     """The options Embree is configured with on MACHINE (platform.machine(), this one's unless
-    given): EMBREE_OPTIONS, and EMBREE_X86_ISAS on x86-64 only."""
-    return {**EMBREE_OPTIONS, **(EMBREE_X86_ISAS if is_x86(machine) else {})}
+    given): EMBREE_OPTIONS, EMBREE_X86_ISAS on x86-64 only and EMBREE_WINDOWS for Windows."""
+    return {**EMBREE_OPTIONS, **(EMBREE_X86_ISAS if is_x86(machine) else {}),
+            **(EMBREE_WINDOWS if windows else {})}
 
 
 def ships_baker(system: str | None = None, machine: str | None = None) -> bool:
@@ -349,21 +367,62 @@ def remove_tree(path: Path) -> None:
     (_deps/*-src/.git) stopped --clean with "Access is denied". Such a file is made writable and
     deleted again; one held for a moment (a virus scanner reading an object file just written)
     is tried again a few times."""
-    def writable_then_again(function, name, _error):
-        for attempt in range(5):
-            try:
-                os.chmod(name, stat.S_IWRITE)
-                function(name)
-                return
-            except PermissionError:
-                if attempt == 4:
-                    raise
-                time.sleep(0.5)
-
     if sys.version_info >= (3, 12):
-        shutil.rmtree(path, onexc=writable_then_again)
+        shutil.rmtree(path, onexc=_writable_then_again)
     else:
-        shutil.rmtree(path, onerror=writable_then_again)
+        shutil.rmtree(path, onerror=_writable_then_again)
+
+
+def _writable_then_again(function, name, _error) -> None:
+    for attempt in range(5):
+        try:
+            os.chmod(name, stat.S_IWRITE)
+            function(name)
+            return
+        except PermissionError:
+            if attempt == 4:
+                raise
+            time.sleep(0.5)
+
+
+def remove_entry(path: Path) -> None:
+    """Deletes the file or folder PATH, as remove_tree does."""
+    if path.is_dir() and not path.is_symlink():
+        remove_tree(path)
+        return
+    try:
+        path.unlink()
+    except PermissionError as e:
+        _writable_then_again(os.unlink, path, e)
+
+
+def clear_build(build: Path) -> None:
+    """Deletes everything in the build folder BUILD except the dependencies CMake downloaded into
+    it: each one's source (_deps/<name>-src) and CMake's record of its download
+    (_deps/<name>-subbuild). The next configure checks those against the pins
+    (port/cmake/Dependencies.cmake and the others) as any build does, and downloads again only a
+    dependency whose pin changed. Deleting them too made each rebuild fetch 2.4 GB again: about
+    twenty minutes before anything was built."""
+    for entry in build.iterdir():
+        if entry.name == "_deps" and entry.is_dir() and not entry.is_symlink():
+            for dependency in entry.iterdir():
+                if not downloaded_here(dependency):
+                    remove_entry(dependency)
+        else:
+            remove_entry(entry)
+
+
+def downloaded_here(dependency: Path) -> bool:
+    """Whether DEPENDENCY (_deps/<name>-src or <name>-subbuild) is a download clear_build keeps:
+    CMake's record of it (<name>-subbuild/CMakeCache.txt) was made in this very folder. CMake
+    stops at a record made elsewhere ("is different than the directory ... where CMakeCache.txt
+    was created"): after the checkout moved, the rebuild meant to set it right would fail."""
+    for suffix in ("-src", "-subbuild"):
+        if dependency.name.endswith(suffix) and dependency.is_dir() and not dependency.is_symlink():
+            record = dependency.with_name(dependency.name[:-len(suffix)] + "-subbuild")
+            made_in = read_cache(record).get("CMAKE_CACHEFILE_DIR")
+            return bool(made_in) and same_path(made_in, record)
+    return False
 
 
 def kept_choices(cache: dict[str, str]) -> dict[str, str]:
@@ -410,9 +469,10 @@ def write_stamp(build: Path, names: list[str]) -> None:
     except (OSError, ValueError, AttributeError):
         pass
     data = {"version": version, "commit": commit, "games": sorted(games)}
-    # The GitHub repository CI built it in (a fork's commit is only there): where an installed
-    # launcher fetches this commit's source to build a game from the disc (tools/build_game.py).
-    repository = os.environ.get("GITHUB_REPOSITORY", "")
+    # The GitHub repository that has this commit, when it is not OpenRAC/OpenRAC (a fork's CI sets
+    # it): where an installed launcher fetches the source to build a game from the disc
+    # (tools/build_game.py).
+    repository = os.environ.get("OPENRAC_SOURCE_REPOSITORY", "")
     if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_][A-Za-z0-9._-]*", repository):
         data["repository"] = repository
     stamp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
@@ -576,7 +636,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--tracy-system", action="store_true", help="enable Tracy system tracing (implies --tracy)")
     parser.add_argument("--tracy-sampling", action="store_true", help="enable Tracy sampling (implies system tracing)")
     parser.add_argument("--clean", action="store_true",
-                        help="delete the build folder first and build everything again (its --source and --disc kept)")
+                        help="delete what the build folder holds first and build everything again (its --source "
+                             "and --disc kept, and the dependencies it downloaded)")
     parser.add_argument("--no-install-deps", action="store_true",
                         help="report missing Windows build tools without installing them through WinGet")
     args = parser.parse_args(argv)
@@ -607,8 +668,9 @@ def main(argv: list[str] | None = None) -> int:
     kept: dict[str, str] = {}
     if args.clean and build.exists():
         kept = kept_choices(cache)
-        say(f"deleting {build.relative_to(ROOT).as_posix()} to build everything again")
-        remove_tree(build)
+        say(f"deleting what {build.relative_to(ROOT).as_posix()} holds to build everything again "
+            "(the dependencies it downloaded are kept)")
+        clear_build(build)
         cache = {}
     try:
         env, cmake, compilers = prepare(cache, install_deps=not args.no_install_deps)

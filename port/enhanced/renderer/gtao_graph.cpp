@@ -2,17 +2,15 @@
 // Copyright (c) 2026 the OpenRAC contributors
 //
 // Declares GTAO's image and exact buffer-range dependencies; callbacks retain the existing shader dispatches.
-#include <stdexcept>
+
 #include <utility>
 
 #include "common/log.h"
 #include "enhanced/renderer/gtao.h"
-#include "renderer/gl/gl.h"
 #include "renderer/renderer.h"
 #if defined(OPENRAC_VULKAN)
 #include "renderer/vulkan/graph/graph_execution.h"
 #include "renderer/vulkan/graph/surface_batch.h"
-#include "renderer/vulkan/vkgl.h"
 
 namespace openrac::renderer {
 
@@ -53,6 +51,7 @@ struct Resources {
 // Resolves optional resources while preserving the precise import error.
 Result<Inputs> import_inputs(vkgl::GraphExecution& execution, const Resources& names) {
     const auto depth = execution.import_image("GTAO depth", names.depth);
+
     const auto ao =
         execution.import_buffer("GTAO horizons", names.ao, vkgl::InitialContents::Discard);
 
@@ -67,6 +66,7 @@ Result<Inputs> import_inputs(vkgl::GraphExecution& execution, const Resources& n
     if (names.normals) {
         const auto normals = execution.import_image("prepass normals", names.normals);
 
+        // The prepass normals must import.
         if (!normals) {
             return unexpected(normals.error());
         }
@@ -80,6 +80,7 @@ Result<Inputs> import_inputs(vkgl::GraphExecution& execution, const Resources& n
             "GTAO depth hierarchy", names.hierarchy, vkgl::InitialContents::Discard
         );
 
+        // The depth hierarchy must import.
         if (!hierarchy) {
             return unexpected(hierarchy.error());
         }
@@ -96,6 +97,7 @@ Result<Inputs> import_inputs(vkgl::GraphExecution& execution, const Resources& n
             names.blend ? vkgl::InitialContents::Preserve : vkgl::InitialContents::Discard
         );
 
+        // The AO output must import.
         if (!output) {
             return unexpected(output.error());
         }
@@ -109,6 +111,7 @@ Result<Inputs> import_inputs(vkgl::GraphExecution& execution, const Resources& n
 // Creates image reads for whichever shader stage consumes the prepass data.
 void append_reads(graph::Pass& pass, const Inputs& inputs, graph::Stage stage) {
     const graph::State state{stage, graph::Access::Read, graph::Layout::Sampled};
+
     pass.images.push_back({inputs.depth, {graph::Aspect::Depth}, state});
 
     // Only declare sampled resources actually present in this evaluation.
@@ -124,22 +127,24 @@ void declare_hierarchy(
     // Every destination range is disjoint from the preceding level's source range.
     for (unsigned level = 0; level < levels.size(); ++level) {
         const auto& destination = levels[level];
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): only Hi-Z graphs call this
+        const auto& hierarchy = *inputs.hierarchy;
         auto pass = execution.make_pass("GTAO depth mip ");
+
         pass.name += std::to_string(level);
         pass.cull_if_unused = true;
         // The reduction indexes adjacent mip ranges relative to the allocation's start.
         pass.compute_indexed_storage = level > 0;
         pass.compute_metadata_only = level > 0;
-        pass.buffers.push_back(
-            {*inputs.hierarchy, {destination.offset, destination.bytes}, kWrite}
-        );
+        pass.buffers.push_back({hierarchy, {destination.offset, destination.bytes}, kWrite});
 
         // The first reduction reads full-resolution depth; later reductions read stored bounds.
         if (level == 0) {
             append_reads(pass, inputs, graph::Stage::ComputeShader);
         } else {
             const auto& source = levels[level - 1];
-            pass.buffers.push_back({*inputs.hierarchy, {source.offset, source.bytes}, kRead});
+
+            pass.buffers.push_back({hierarchy, {source.offset, source.bytes}, kRead});
         }
 
         execution.add_pass(std::move(pass));
@@ -151,6 +156,7 @@ void declare_ao(
     vkgl::GraphExecution& execution, const Inputs& inputs, bool blend, std::uint64_t depth_bytes
 ) {
     auto evaluate = execution.make_pass("GTAO horizons");
+
     append_reads(evaluate, inputs, graph::Stage::ComputeShader);
     evaluate.buffers.push_back({inputs.ao, {0, inputs.ao_bytes}, kWrite});
 
@@ -164,6 +170,7 @@ void declare_ao(
     // Standalone filtering reads the horizon buffer without modifying it.
     if (inputs.output) {
         auto filter = execution.make_pass("GTAO filter");
+
         append_reads(filter, inputs, graph::Stage::FragmentShader);
         filter.buffers.push_back(
             {inputs.ao,
@@ -182,10 +189,14 @@ void declare_ao(
     }
 
     auto boundary = execution.make_pass("GTAO consumers");
+
     append_reads(boundary, inputs, kShaders);
+
+    // The images carry on from the pass before.
     for (auto& image : boundary.images) {
         image.continuation = true;
     }
+
     boundary.buffers.push_back(
         {inputs.ao, {0, inputs.ao_bytes}, {kShaders, graph::Access::Read, graph::Layout::Buffer}}
     );
@@ -193,92 +204,7 @@ void declare_ao(
     execution.add_pass(std::move(boundary));
 }
 
-// Declares cleared prepass attachments and their immediate reuse/sampling consumers.
-void declare_prepass(
-    vkgl::GraphExecution& execution,
-    graph::ImageHandle depth,
-    graph::ImageHandle normal,
-    bool multisample
-) {
-    auto prepass = execution.make_pass("depth/normal prepass");
-    prepass.images =
-        {{depth,
-          {graph::Aspect::Depth | graph::Aspect::Stencil},
-          {graph::Stage::DepthTests, graph::Access::Write, graph::Layout::DepthAttachment},
-          graph::Load::Clear},
-         {normal,
-          {},
-          {graph::Stage::ColourOutput, graph::Access::Write, graph::Layout::ColourAttachment},
-          graph::Load::Clear}};
-    execution.add_pass(std::move(prepass));
-    // The copy and resolve paths declare their own transfer states. Single-sample normals
-    // also have a sampled handoff for consumers outside the collected section.
-    if (!multisample) {
-        auto consumers = execution.make_pass("prepass consumers");
-        consumers.images.push_back(
-            {normal,
-             {},
-             {graph::Stage::ComputeShader | graph::Stage::FragmentShader,
-              graph::Access::Read,
-              graph::Layout::Sampled}}
-        );
-        consumers.images.back().continuation = true;
-        consumers.kind = graph::PassKind::Export;
-        execution.add_pass(std::move(consumers));
-    }
-}
 }  // namespace
-
-void Gtao::render_prepass(unsigned framebuffer, const std::function<void()>& record) {
-    // OpenGL uses the same scene draw callback without Vulkan declarations.
-    if (!vkgl::active()) {
-        record();
-        return;
-    }
-
-    namespace graph = renderer::graph;
-    vkgl::GraphExecution execution;
-    const auto depth = execution.import_attachment(
-        "prepass depth", framebuffer, graph::Aspect::Depth, vkgl::InitialContents::Discard
-    );
-    const auto normal = execution.import_attachment(
-        "prepass normals", framebuffer, graph::Aspect::Colour, vkgl::InitialContents::Discard
-    );
-
-    // A missing attachment cannot satisfy the declared clear/write contract.
-    if (!depth || !normal) {
-        log::error("prepass graph: {}", !depth ? depth.error().message : normal.error().message);
-        record();
-        return;
-    }
-
-    gl::GLint samples = 1;
-    gl::glGetIntegerv(gl::GL_SAMPLES, &samples);
-    declare_prepass(execution, *depth, *normal, samples > 1);
-    // A surface chain owns this callback until its enclosing preparation/execution call returns.
-    if (vkgl::detail::collecting_surface_chain()) {
-        const auto result = execution.run_prepared(record);
-        // Do not publish a prepass whose deferred declaration was rejected.
-        if (!result) {
-            throw std::runtime_error(result.error().message);
-        }
-        return;
-    }
-    // The callback runs synchronously while this render state remains alive.
-    bool recorded = false;
-    const auto result = execution.run([&](unsigned) {
-        recorded = true;
-        record();
-    });
-
-    if (!result) {
-        log::error("prepass graph: {}", result.error().message);
-        // Validation precedes callbacks, so the ordinary prepass can still run exactly once.
-        if (!recorded) {
-            record();
-        }
-    }
-}
 
 bool Gtao::execute_graph(
     const FrameInput& input,
@@ -288,6 +214,7 @@ bool Gtao::execute_graph(
     bool hi_z
 ) {
     vkgl::GraphExecution execution;
+
     const Resources names{
         m_sampled_depth,
         target.normal_texture,
@@ -300,6 +227,7 @@ bool Gtao::execute_graph(
     };
     const auto imported = import_inputs(execution, names);
 
+    // A failed import skips GTAO this frame.
     if (!imported) {
         log::error("GTAO graph: {}", imported.error().message);
         return false;
@@ -311,12 +239,14 @@ bool Gtao::execute_graph(
     // The graph contains no hierarchy producers when full-resolution sampling is selected.
     if (hi_z) {
         const auto& last = m_hi_z.sampled_levels().back();
+
         depth_bytes = last.offset + last.bytes;
         declare_hierarchy(execution, imports, m_hi_z.levels());
     }
 
     declare_ao(execution, imports, apply_to_colour, depth_bytes);
     const unsigned mip_count = hi_z ? static_cast<unsigned>(m_hi_z.levels().size()) : 0;
+
     // The executor invokes this callback synchronously on the render thread, after each entry barrier.
     const auto result = execution.run([&](unsigned pass) {
         // Only hierarchy passes precede the horizon dispatch; the optional filter follows it.

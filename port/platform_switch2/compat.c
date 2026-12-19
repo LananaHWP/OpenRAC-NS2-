@@ -341,3 +341,18 @@ void openrac_switch2_load_env(void) {
         fclose(f);
     }
 }
+
+// C11's timespec_get, which Horizon's libc declares but does not define (the multiplayer's network code reads the wall clock with it).
+int timespec_get(struct timespec* ts, int base) {
+    if (base != 1 /* TIME_UTC */ || ts == NULL) return 0;
+    return clock_gettime(CLOCK_REALTIME, ts) == 0 ? 1 : 0;
+}
+
+// Horizon's sockets (BSD service and name lookup) are opened on first use: the online play of the multiplayer programs asks before its
+// first connection, and a game that never goes online never starts the service.
+void openrac_switch2_net_init(void) {
+    static int started = 0;
+    if (started) return;
+    started = 1;
+    socketInitializeDefault();
+}

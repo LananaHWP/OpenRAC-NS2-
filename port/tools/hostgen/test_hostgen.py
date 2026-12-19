@@ -13,6 +13,8 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
+import pickle
 import re
 import shutil
 import struct
@@ -28,9 +30,11 @@ HERE = Path(__file__).resolve().parent
 
 import asm  # noqa: E402
 import clangast  # noqa: E402
+import data_refs  # noqa: E402
 import ctype  # noqa: E402
 import hostgen  # noqa: E402
 import prep  # noqa: E402
+import program as program_module  # noqa: E402
 
 sys.path.insert(0, str(HERE / "tests"))
 import assembler  # noqa: E402
@@ -114,14 +118,19 @@ class Translate(unittest.TestCase):
                 (tmp / name).write_text(text)
             (tmp / "hostgen.json").write_text(json.dumps(cfg))
             out = tmp / "gen"
-            rc = hostgen.main(["--game", str(tmp / "hostgen.json"), "--source", str(src), "--out", str(out),
-                               "--jobs", "2", "--quiet", *(hostgen_args or [])])
+            # Each fixture represents a fresh hostgen process. An index id used
+            # as a cache key can be reused once the preceding fixture is gone.
+            import asmc
+            with mock.patch.object(asmc.Translator, "_inline_cache", {}):
+                rc = hostgen.main(["--game", str(tmp / "hostgen.json"), "--source", str(src), "--out", str(out),
+                                   "--jobs", "2", "--quiet", *(hostgen_args or [])])
             self.assertEqual(rc, 0)
             report = json.loads((out / "report.json").read_text())
             self.last_report = report
             self.assertEqual(report["functions_stubbed"], stubs, report["stubbed"])
             sources = [out / u.strip() for u in (out / "units.txt").read_text().splitlines()]
             self.last_generated = "\n".join(s.read_text() for s in sources)
+            self.last_functions_c = (out / "functions.c").read_text()
             sources += [out / "stubs.c", out / "functions.c", out / "hooks.c", out / "libraries.c", HERE / "tests" / "harness.c"]
             if host_c:
                 (tmp / "host.c").write_text('#include "openrac/guest.h"\n' + textwrap.dedent(host_c))
@@ -200,6 +209,36 @@ class Translate(unittest.TestCase):
                          ["func_00100100", "func_00100140", "func_00100180", "func_001001C0"])
         self.assertNotIn("int func_00100100(", self.last_generated)
         self.assertIn("int func_00100240(", self.last_generated)
+
+    def test_params_from_declarations_listed_hand_floats_on(self):
+        # hostgen.json "params_from_declarations" as a list: only the functions named. Up Your
+        # Arsenal's random_vector (func_L01_00443B88) is matched as (out) and calls rand_range
+        # with no arguments, which on the EE reads the range its callers left in $f12/$f13; the
+        # port handed rand_range whatever the host's float registers held, and a broken crate's
+        # pieces turned by a quaternion of any length grew without end. Listed, it takes its
+        # callers' two floats and hands them on; the function not listed keeps its own C.
+        files = {"a.c": """
+            float func_00100000(float lo, float hi) { return lo * 10.0f + hi; }
+        """, "b.c": """
+            extern float func_00100000(void);
+            void func_00100100(float *out) { *out = func_00100000(); }
+            void func_00100140(float *out) { *out = func_00100000(); }
+        """, "c.c": """
+            extern void func_00100100(float *, float, float);
+            extern void func_00100140(float *, float, float);
+            int test_main(void) {
+                float v = 0.0f, w = 0.0f;
+                func_00100100(&v, 2.0f, 3.0f);
+                func_00100140(&w, 2.0f, 3.0f);
+                test_print((int)v);
+                return 0;
+            }
+        """}
+        out = self.run_program(files, config={"params_from_declarations": ["func_00100100"]})
+        # The one not listed passes nothing there (its zero-arguments site is reached).
+        self.assertEqual(out, ["reach", "func_00100140", "23"])
+        self.assertIn("void func_00100100(gaddr out, float pass_1, float pass_2)", self.last_generated)
+        self.assertNotIn("func_00100140(gaddr out, float", self.last_generated)
 
     def test_a_user_of_a_derived_name_with_no_address_is_left_to_its_assembly(self):
         # rac2-decomp matched func_L00_003ABEC0 after the port's derived_names.json was written: its
@@ -649,6 +688,31 @@ class Translate(unittest.TestCase):
         })
         self.assertEqual(out, ["11"])
 
+    def test_a_record_passed_where_a_pointer_is_taken(self):
+        # The EE passes a record of more than eight bytes as the address of a copy, and a
+        # smaller one in the register (PAL Yeedil's trooper_init_spawned, Going Commando).
+        out = self.run_program({
+            "callee.c": """
+                int sum3(int *words) { words[0] = 0; return words[1] + words[2]; }
+                int low(int bits) { return bits; }
+            """,
+            "caller.c": """
+                typedef struct { int a; int b; int c; } Three;
+                typedef struct { int a; int b; } Two;
+                extern int sum3(Three);
+                extern int low(Two);
+                int test_main(void) {
+                    Three t = {1, 20, 300};
+                    Two w = {42, 7};
+                    test_print(sum3(t));
+                    test_print(t.a);
+                    test_print(low(w));
+                    return 0;
+                }
+            """,
+        })
+        self.assertEqual(out, ["320", "1", "42"])
+
     def test_a_32_bit_argument_to_a_64_bit_parameter_is_sign_extended(self):
         # The call site declares 32 bits, the definition takes 64: the EE's register held the value
         # sign-extended (FontPrintWindow's colour, a void * there, FontPrint's u64). The result of a
@@ -874,6 +938,23 @@ class Translate(unittest.TestCase):
         self.assertEqual(out, ["4123", "5000", "7", "0", "68", "128", "-2", "-1",
                                str(-0x80000000), "-1", "0", "0", "0", "0"])
 
+    def test_a_variadic_function_called_through_its_address_goes_by_its_thunk(self):
+        # hostgen.json "variadic_thunks": the call through a code address (openrac_guest_call_regs)
+        # reaches a variadic function by its thunk on every platform, so its unnamed arguments travel
+        # where the platform's variadic calls put them (Apple's arm64: on the stack; the cast handed
+        # them on in registers, and Up Your Arsenal's sprintf printed the stack's leftovers).
+        files = {"a.c": """
+            int func_00100000(int n, ...) { return n; }
+            int test_main(void) {
+                test_print(((int (*)(int, ...))0x00100000)(3, 4, 5));
+                return 0;
+            }
+        """}
+        out = self.run_program(files, config={"variadic_thunks": True})
+        self.assertEqual(out, ["3"])
+        self.assertIn("k_variadic_thunks", self.last_functions_c)
+        self.assertIn("    openrac_guest_register_thunks(k_variadic_thunks,", self.last_functions_c)
+
     def test_a_local_of_an_unnamed_enum(self):
         # newlib's _vfprintf_r: enum { OCT, DEC, HEX } base; an int, its constants usable.
         out = self.run_program({"a.c": """
@@ -930,6 +1011,24 @@ class Translate(unittest.TestCase):
         self.assertEqual(out, ["42"])
         self.assertEqual(self.last_report["candidates_used"], [])
         self.assertEqual(self.last_report["problems"], {})
+
+    def test_a_scoped_candidate_replaces_stubs_of_its_own_program_only(self):
+        # Up Your Arsenal: frontbin's func_003EFBB0 is another function than the boot program's of
+        # that address; each program's candidate is for its own stubs (candidate_scopes).
+        cfg = {"candidate_scopes": {"nonmatching/boot_elf": "src/boot_elf",
+                                    "nonmatching/frontbin/": "src/frontbin"}}
+        files = {"func_003EFBB0": "nonmatching/frontbin/func_003EFBB0.c",
+                 "func_003EFF68": "nonmatching/boot_elf/func_003EFF68.c",
+                 "func_00100000": "nonmatching/func_00100000.c"}
+        decomp = {name: name for name in files}
+        scopes = hostgen.candidate_scopes(cfg, files, decomp)
+        self.assertEqual(scopes, {"func_003EFBB0": "src/frontbin", "func_003EFF68": "src/boot_elf"})
+        self.assertEqual(sorted(hostgen.scoped_candidates(decomp, scopes, "src/boot_elf")),
+                         ["func_00100000", "func_003EFF68"])
+        self.assertEqual(sorted(hostgen.scoped_candidates(decomp, scopes, "src/frontbin")),
+                         ["func_00100000", "func_003EFBB0"])
+        self.assertEqual(hostgen.candidate_scopes({}, files, decomp), {})
+        self.assertIs(hostgen.scoped_candidates(decomp, {}, "src/boot_elf"), decomp)
 
     def test_a_candidate_steps_aside_for_what_the_file_has_matched(self):
         """One file of the port's own C for two functions; the decompilation has since matched one:
@@ -1143,22 +1242,155 @@ class Translate(unittest.TestCase):
 
     def test_asm_statements_the_host_does_not_run_are_reported(self):
         # Clang's JSON leaves out an asm statement's text (clangast.asm_strings reads it): a sync or
-        # a nop is a barrier; VU0 code the host does not run stays one too, and the report lists it
-        # (rac1-decomp's func_001F7E98, src/game/drawquad.c).
+        # a nop is a barrier; VU0 code the host does not run (a microprogram; the rest is C,
+        # vu0asm.py) stays one too, and the report lists it.
         out = self.run_program({"a.c": """
             int ordered(int x) { __asm__ __volatile__("sync.l"); __asm__ __volatile__("nop"); return x + 1; }
             float vu0(float *p) {
                 float t;
                 __asm__ __volatile__(
                     "lqc2 $vf1,0(%1)\\n\\t"
-                    "vaddw.xyz $vf24,$vf0,$vf0w"
+                    "vcallms 0x100"
                     : "=f"(t) : "r"(p) : "memory");
                 return t;
             }
             int test_main(void) { test_print(ordered(41)); return 0; }
         """})
         self.assertEqual(out, ["42"])
-        self.assertEqual(self.last_report["inline_assembly_skipped"], {"vu0": "lqc2, vaddw.xyz"})
+        self.assertEqual(self.last_report["inline_assembly_skipped"], {"vu0": "lqc2, vcallms"})
+
+    VU0_TYPES = """
+        typedef struct { float x, y, z, w; } __attribute__((aligned(16))) V4;
+        static void show(V4 *v) {
+            test_print((int)(v->x * 100.0f)); test_print((int)(v->y * 100.0f));
+            test_print((int)(v->z * 100.0f)); test_print((int)(v->w * 100.0f));
+        }
+    """
+
+    def test_vu0_asm_on_register_operands_is_c_on_the_variables(self):
+        # GCC's "j" class (a VU0 register) reaches Clang as "m" (prep.py), and each statement is C
+        # on the C variables (vu0asm.py): rac3-decomp's src/frontbin/003C1440.c. vadd.xyz into an
+        # output of its own keeps its first source's w, as GCC's register reuse there does.
+        out = self.run_program({"a.c": self.VU0_TYPES + """
+            void step(V4 *pos, V4 *vel) {
+                V4 a, b, c;
+                __asm__("lqc2 %0, %1" : "=j"(a) : "m"(*pos));
+                __asm__("lqc2 %0, %1" : "=j"(b) : "m"(*vel));
+                __asm__("vadd.xyz %0, %1, %2" : "=&j"(c) : "j"(a), "j"(b));
+                __asm__("vsub.xyz %0, %0, %1" : "+j"(c) : "j"(b));
+                __asm__("vadd.xyz %0, %1, %2" : "=j"(c) : "j"(c), "j"(b));
+                __asm__("sqc2 %1, %0" : "=m"(*pos) : "j"(c));
+            }
+            int test_main(void) {
+                V4 p = {1.0f, 2.0f, 3.0f, 9.0f}, v = {0.5f, -1.0f, 0.25f, 7.0f};
+                step(&p, &v);
+                show(&p);
+                return 0;
+            }
+        """})
+        self.assertEqual(out, ["150", "100", "325", "900"])
+        self.assertEqual(self.last_report["inline_assembly_skipped"], {})
+        self.assertNotIn("OPENRAC_VU0", self.last_generated)
+
+    def test_vu0_asm_on_named_registers_is_c_on_the_functions_own_unit(self):
+        # Named registers are the function's own vector unit, a local: vf1 and ACC carry from one
+        # statement to the next in the function, as rac3-decomp's src/frontbin/38DA10.c and
+        # levels/shared/L01_0040E408.c have them (mfc1 through $at, qmtc2, vdiv and Q).
+        out = self.run_program({"a.c": self.VU0_TYPES + """
+            void scale(float *dst, float *src, float f) {
+                __asm__ __volatile__(
+                    ".set noat\\n\\t"
+                    "mfc1 $at, %2\\n\\t"
+                    "lqc2 $vf1, 0(%1)\\n\\t"
+                    "qmtc2.ni $at, $vf2\\n\\t"
+                    "vdiv Q, $vf0w, $vf2x\\n\\t"
+                    "vwaitq\\n\\t"
+                    "vmulq.xyz $vf1, $vf1, Q\\n\\t"
+                    "sqc2 $vf1, 0(%0)\\n\\t"
+                    ".set at"
+                    : : "r"(dst), "r"(src), "f"(f) : "$1", "memory");
+            }
+            void row(V4 *out, V4 *m, V4 *v) {
+                __asm__ __volatile__("lqc2 $vf5, %0\\n\\tlqc2 $vf1, 0(%1)\\n\\tlqc2 $vf2, 16(%1)"
+                                     : : "m"(*v), "r"(m));
+                __asm__ __volatile__("vmulax.xyzw ACC, $vf1, $vf5x\\n\\tvmadday.xyzw ACC, $vf2, $vf5y");
+                __asm__ __volatile__("vmaddw.xyzw $vf6, $vf0, $vf5w\\n\\tsqc2 $vf6, %0" : "=m"(*out));
+            }
+            int test_main(void) {
+                V4 a = {1.0f, 2.0f, 4.0f, 3.0f}, d;
+                V4 m[2] = {{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 2.0f, 0.0f, 0.0f}}, v = {3.0f, 5.0f, 0.0f, 1.0f};
+                scale((float *)&d, (float *)&a, 4.0f);
+                show(&d);
+                row(&d, m, &v);
+                show(&d);
+                return 0;
+            }
+        """})
+        self.assertEqual(out, ["25", "50", "100", "300", "300", "1000", "0", "100"])
+        self.assertEqual(self.last_report["inline_assembly_skipped"], {})
+
+    def test_vu0_asm_moves_to_an_integer_output(self):
+        # qmfc2 to an "r" output, a doubleword shift on it: rac3-decomp's levels/shared/L02_003E71A8.c.
+        out = self.run_program({"a.c": """
+            int near(float *a, float *b, float r) {
+                long x;
+                __asm__ __volatile__(
+                    ".set noat\\n"
+                    "lqc2 $vf1, 0(%1)\\n"
+                    "lqc2 $vf2, 0(%2)\\n"
+                    "mfc1 $at, %3\\n"
+                    "vsub.xyz $vf1, $vf1, $vf2\\n"
+                    "qmtc2.ni $at, $vf4\\n"
+                    "vaddw.xyz $vf3, $vf0, $vf0w\\n"
+                    "vmul.x $vf4, $vf4, $vf4\\n"
+                    "vmul.xyz $vf1, $vf1, $vf1\\n"
+                    "vadday.x ACC, $vf1, $vf1y\\n"
+                    "vmaddaz.x ACC, $vf3, $vf1z\\n"
+                    "vmsubx.x $vf1, $vf3, $vf4x\\n"
+                    "qmfc2.ni %0, $vf1\\n"
+                    "dsll32 %0, %0, 0\\n"
+                    ".set at\\n"
+                    : "=r"(x) : "r"(a), "r"(b), "f"(r) : "memory");
+                return x < 1;
+            }
+            int test_main(void) {
+                float a[4] __attribute__((aligned(16))) = {1.0f, 1.0f, 1.0f, 0.0f};
+                float b[4] __attribute__((aligned(16))) = {0.0f, 0.0f, 0.0f, 0.0f};
+                test_print(near(a, b, 2.0f));
+                test_print(near(a, b, 1.0f));
+                return 0;
+            }
+        """})
+        self.assertEqual(out, ["1", "0"])
+
+    def test_vu0_asm_reads_the_argument_registers_as_the_first_statement(self):
+        # sqc2 through $4 with nothing before it in the function: the first argument (rac3-decomp's
+        # levels/shared/L01_0040E388.c writes 0(%0) with "r"(a0); frontbin's 38D278.c names $4).
+        out = self.run_program({"a.c": self.VU0_TYPES + """
+            void ones(V4 *a0) {
+                __asm__ __volatile__("vmaxw.xyzw $vf1, $vf0, $vf0w\\nnop\\nsqc2 $vf1, 0($4)\\n" : : : "memory");
+            }
+            int test_main(void) { V4 v; ones(&v); show(&v); return 0; }
+        """})
+        self.assertEqual(out, ["100", "100", "100", "100"])
+
+    def test_vu0_asm_that_reads_what_its_function_did_not_write_stays_out(self):
+        # A named register no statement of the function wrote holds what someone else left there
+        # (a hand-written routine's result): there is no such value here. A statement on named
+        # registers only stays a barrier, reported; one on register operands makes the function a
+        # stub, as when Clang refused it.
+        out = self.run_program({"a.c": self.VU0_TYPES + """
+            void leftover(V4 *out) { __asm__ __volatile__("sqc2 $vf3, %0" : "=m"(*out)); }
+            void program(V4 *v) {
+                V4 a;
+                __asm__("vcallms 0x10\\n\\tvmove.xyzw %0, $vf1" : "=j"(a));
+                *v = a;
+            }
+            int test_main(void) { V4 v = {1.0f, 2.0f, 3.0f, 4.0f}; leftover(&v); show(&v); return 0; }
+        """}, stubs=1)
+        self.assertEqual(out, ["100", "200", "300", "400"])
+        self.assertEqual(self.last_report["inline_assembly_skipped"], {"leftover": "sqc2"})
+        self.assertIn("program", self.last_report["stubbed"])
 
     def test_an_empty_asm_statement_hands_its_input_to_the_tied_output(self):
         # kputchar (rac1-decomp src/core/00119D88.c) hides an address from the optimizer with
@@ -1180,12 +1412,12 @@ class Translate(unittest.TestCase):
         # unreported, so no moby's update ran. Its instructions are read where the macro spells
         # them; what the host does not run is listed.
         out = self.run_program({"a.c": """
-            #define SPIN(x) __asm__ __volatile__("vnop\\n\\tvnop" : : "r"(x))
+            #define SPIN(x) __asm__ __volatile__("vnop\\n\\tvcallms 0x10" : : "r"(x))
             int loop(int seen) { SPIN(seen); return seen; }
             int test_main(void) { test_print(loop(3)); return 0; }
         """})
         self.assertEqual(out, ["3"])
-        self.assertEqual(self.last_report["inline_assembly_skipped"], {"loop": "vnop"})
+        self.assertEqual(self.last_report["inline_assembly_skipped"], {"loop": "vnop, vcallms"})
 
     def test_a_hook_call_in_asm_through_a_macro_runs(self):
         # MOBY_CALL_UPDATE's call (beqz, move $4, jalr, spelled in a macro) calls the hook with a0.
@@ -1197,6 +1429,109 @@ class Translate(unittest.TestCase):
         """})
         self.assertEqual(out, ["2"])
         self.assertEqual(self.last_report["inline_assembly_skipped"], {})
+
+    def test_stores_of_arguments_written_as_assembly_run(self):
+        # Up Your Arsenal's front end (func_003BA4E0, func_003BABD0) stores its arguments with asm
+        # on the registers they arrive in; as a barrier the stores never ran.
+        out = self.run_program({"a.c": """
+            void put(char *p, int b, float x, float y) {
+                __asm__ volatile("sb $5, 0x4($4)\\n"
+                                 "swc1 $12, 0x8($4)\\n"
+                                 "swc1 $13, 0xc($4)\\n"
+                                 :: "r"(p), "r"(b));
+                *(float *)(p + 0x10) = y + x;
+            }
+            int test_main(void) {
+                char buf[32];
+                int i;
+                for (i = 0; i < 32; i++)
+                    buf[i] = 0;
+                put(buf, 0x1234, 1.5f, 2.25f);
+                test_print(buf[4]);
+                test_print((int)(*(float *)(buf + 8) * 100));
+                test_print((int)(*(float *)(buf + 0xc) * 100));
+                test_print((int)(*(float *)(buf + 0x10) * 100));
+                return 0;
+            }
+        """})
+        self.assertEqual(out, ["52", "150", "225", "375"])
+        self.assertEqual(self.last_report["inline_assembly_skipped"], {})
+
+    def test_a_quadword_cleared_and_a_pointer_moved_in_assembly_run(self):
+        # The front end's QZERO (func_003A8220, `sq $0,0x0(%0)`) and func_003AAB68's
+        # `daddu %0, %1, $0` into a register variable.
+        out = self.run_program({"a.c": """
+            void clear(int *q) { __asm__ __volatile__("sq $0,0x0(%0)" : : "r"(q)); }
+            void set(int *a0) {
+                register int *dest __asm__("$2");
+                __asm__ volatile("daddu %0, %1, $0" : "=r"(dest) : "r"(a0));
+                *dest = 7;
+            }
+            int test_main(void) {
+                int q[12] __attribute__((aligned(16)));
+                int i;
+                for (i = 0; i < 12; i++)
+                    q[i] = -1;
+                clear(&q[4]);
+                set(&q[9]);
+                test_print(q[3] + q[4] + q[5] + q[6] + q[7] + q[8]);
+                test_print(q[9]);
+                return 0;
+            }
+        """})
+        self.assertEqual(out, ["-2", "7"])
+        self.assertEqual(self.last_report["inline_assembly_skipped"], {})
+
+    def test_a_store_from_a_register_written_later_stays_a_barrier(self):
+        # An argument register is the argument only in the function's first statement.
+        self.run_program({"a.c": """
+            void put(char *p, int b) {
+                b = b + 1;
+                __asm__ volatile("sb $5, 0x0($4)" :: "r"(p), "r"(b));
+            }
+            int test_main(void) { char c[4]; put(c, 1); return 0; }
+        """})
+        self.assertEqual(self.last_report["inline_assembly_skipped"], {"put": "sb"})
+
+    def test_level_hook_passes_full_integer_registers_to_the_selected_function(self):
+        # RAC2's hook stub takes a word. Some levels consume a doubleword, others
+        # only the low word. A pointer loaded by lw also has its sign bit extended.
+        source = """
+            int func_0026F740(int item, int amount) { return 0; }
+            int func_0026F7A0(void *slot) { return 0; }
+            int func_00201000(unsigned long long item, int amount) {
+                return item == 0xffffffff80000001ULL ? amount : -1;
+            }
+            int func_00202000(int item, int amount) { return item + amount; }
+            int func_00203000(unsigned long long slot) {
+                return slot == 0xffffffff80000002ULL;
+            }
+            void func_00310000(int item, void **slot) {
+                test_print(func_0026F740(item, 7));
+                test_print(func_0026F740(8, 2));
+                test_print(func_0026F7A0(*slot));
+            }
+            int test_main(void) {
+                void **slot = (void **)0x130000;
+                *slot = (void *)0x80000002;
+                func_00310000((int)0x80000001, slot);
+                return 0;
+            }
+        """
+        places = "func_00310000\tboot\t64\tfp\t2\t00:00320000,01:00330000\n"
+        config = {"level_hooks": ["func_0026F740", "func_0026F7A0"],
+                  "level_hooks_by_registers": True, "relocate": [0x300000, 0x500000]}
+        host = """
+            gaddr openrac_hook_in_copy(gaddr exe, uint32_t size, int home, gaddr caller, gaddr stub, uint32_t k) {
+                if (stub == 0x0026F7A0) return 0x00203000;
+                return k == 0 ? 0x00201000 : 0x00202000;
+            }
+        """
+        for thunks in (0, 1):
+            with self.subTest(thunks=thunks):
+                lines = self.run_program({"a.c": source}, places, config, host_c=host,
+                                         cflags=[f"-DOPENRAC_REGS_THUNKS={thunks}"])
+                self.assertEqual(lines, ["7", "10", "1"])
 
     def test_call_hook_runs_the_hook(self):
         # rac2-decomp's call_hook (include/common.h), with which its moby update loops (func_002B6658,
@@ -1329,39 +1664,76 @@ class Translate(unittest.TestCase):
         self.assertIn("openrac_ps2_sub(", self.last_generated)
         self.assertIn("ps2_float: func_00100000 has no C here to translate", self.last_report["index_problems"])
 
-    def test_volatile_word_stores_go_through_the_dma_hook(self):
-        # asm.dma_stores: the game's host C answers the scratchpad DMA channels' stores
-        # (openrac_ee_sw_dma). Functional C that starts a channel by its registers and polls STR
-        # must reach it too, or the transfer never happens and the poll never ends; a plain
-        # word store, and the volatile store of a game without dma_stores, stay ordinary stores.
+    def test_a_scratchpad_dma_transfer_in_c_is_a_copy(self):
+        # asm.spr_copies: C that writes a scratchpad DMA channel's registers by their constant
+        # addresses has no register page behind it. MADR, QWC and SADR are the function's own
+        # words, and the CHCR store with STR is the copy, over before the next statement, so the
+        # poll of STR reads it done (Going Commando's GS slot allocator, func_002F35B0). A start
+        # in chain mode stops the game (openrac_ee_dma_register). Other volatile words store as usual.
         files = {"a.c": """
-            extern unsigned int D_00200000[3];
-            void kick(void) {
-                volatile unsigned int *chcr = (volatile unsigned int *)&D_00200000[1] + 1;
-                *chcr = 0x100;
-                while (*chcr & 0x100) {
+            extern unsigned int D_00200000[8];
+            extern unsigned int D_00200040[8];
+            void kick(int mode) {
+                *(volatile unsigned int *)0x1000D480 = 0x10;
+                *(volatile unsigned int *)0x1000D410 = (unsigned int)D_00200000;
+                *(volatile unsigned int *)0x1000D420 = 2;
+                *(volatile unsigned int *)0x1000D400 = 0x100 | mode;
+                while (*(volatile unsigned int *)0x1000D400 & 0x100) {
                 }
-                D_00200000[0] = 7;
-                test_print(D_00200000[1]);
+                test_print(*(unsigned int *)0x70000014);
+                test_print(*(unsigned int *)0x7000002C);
+                *(volatile unsigned int *)0x1000D080 = 0x10;
+                *(volatile unsigned int *)0x1000D010 = (unsigned int)D_00200040;
+                *(volatile unsigned int *)0x1000D020 = 2;
+                *(volatile unsigned int *)0x1000D000 = 0x100;
+                while (*(volatile unsigned int *)0x1000D000 & 0x100) {
+                }
+                while (*(volatile unsigned int *)0x1000D020) {
+                }
+                test_print(D_00200040[7]);
+            }
+            static void start(volatile unsigned int *d, unsigned int from, unsigned int to) {
+                d[32] = to;
+                d[4] = from;
+                d[8] = 1;
+                d[0] = 0x100;
+            }
+            void kick_through_a_pointer(void) {
+                start((volatile unsigned int *)0x1000D400, (unsigned int)&D_00200000[4], 0x100);
+                while (*(volatile unsigned int *)0x1000D400 & 0x100) {
+                }
+                test_print(*(unsigned int *)0x70000108);
+            }
+            int test_main(void) {
+                int i;
+                for (i = 0; i < 8; i++) {
+                    D_00200000[i] = 0x100 + i;
+                }
+                kick(0);
+                kick_through_a_pointer();
+                kick(4);
+                return 0;
+            }
+        """}
+        out = self.run_program(files, config={"asm": {"spr_copies": True}})
+        # The test's harness reports the chain start and goes on (the port stops there).
+        self.assertEqual(out, ["257", "263", "263", "262", "dma", "register", "kick", "00000000", "1000D400",
+                               "257", "263", "263"])
+        files_other = {"a.c": """
+            void kick(void) {
+                *(volatile unsigned int *)0x00200420 = 3;
+                *(volatile unsigned int *)0x00200400 = 0x100;
+                test_print(*(volatile unsigned int *)0x00200420 + *(volatile unsigned int *)0x00200400);
             }
             int test_main(void) {
                 kick();
                 return 0;
             }
         """}
-        host = """
-            void openrac_ee_sw_dma(unsigned int a, unsigned long long v) {
-                GREF(unsigned int, a) = (unsigned int)v & ~0x100u;  /* the transfer done at once */
-                GREF(unsigned int, 0x00200004u) = a;
-            }
-        """
-        out = self.run_program(files, config={"asm": {"dma_stores": True}}, host_c=host)
-        self.assertEqual(out, [str(0x00200008)])
-        self.assertEqual(self.last_generated.count("openrac_ee_sw_dma((gaddr)"), 1)
-        files_plain = {"a.c": files["a.c"].replace("while (*chcr & 0x100) {\n                }", "")}
-        out = self.run_program(files_plain, host_c=host)
-        self.assertEqual(out, ["0"])
-        self.assertNotIn("openrac_ee_sw_dma(", self.last_generated)
+        out = self.run_program(files_other, config={"asm": {"spr_copies": True}})
+        self.assertEqual(out, ["259"])
+        self.assertNotIn("openrac_ee_dma_register", self.last_generated)
+        self.assertNotIn("openrac_spr9_madr", self.last_generated)
 
     def test_ps2_float_reaches_the_static_helpers_of_its_candidate(self):
         # A ps2_float function's candidate C is that routine's arithmetic split up: its static
@@ -1537,6 +1909,23 @@ class Translate(unittest.TestCase):
             }
         """})
         self.assertEqual(out, ["10", "7"])
+
+    def test_a_one_line_helper_reads_through_a_cast_macro(self):
+        # Up Your Arsenal's Aquatos boss reads its record through rec_of, written on one line.
+        out = self.run_program({"a.c": """
+            #define AT(p, o) (((struct { char _p[o]; int v; } *)(p))->v)
+            static inline int *after(int *t) { return t + AT(t, 4) + 1; }
+            int test_main(void) {
+                int table[8];
+                int i;
+                for (i = 0; i < 8; i++)
+                    table[i] = 10 * i;
+                table[1] = 2;
+                test_print(*after(table));
+                return 0;
+            }
+        """})
+        self.assertEqual(out, ["30"])
 
     def test_cast_macros_keep_lines_and_skip_other_directives(self):
         src = ("#define AT(p, o) (((struct { char _p[o]; int v; } *)(p))->v)\n"
@@ -1788,6 +2177,51 @@ class Translate(unittest.TestCase):
         """)
         self.assertEqual(out, ["11", "12", "1", "1", "111", "112"])
 
+    def test_copies_under_wraps_of_the_ports_are_one_hook_point(self):
+        # The hero's move-state setters: each level's copy is wrapped by the port (hero_grab.c) and
+        # all are one hook point. The port's <name> stays and calls <name>__hooked; the mod's
+        # original runs the copy that called it, under the port's wrap.
+        out = self.run_program({"a.c": """
+            extern void test_take(void);
+            int func_00100000(int x) { return x + 1; }
+            int func_00100100(int x) { return x + 2; }
+            int test_main(void) {
+                test_print(func_00100000(10));
+                test_print(func_00100100(10));
+                test_take();
+                test_print(func_00100000(10));
+                test_print(func_00100100(10));
+                return 0;
+            }
+        """}, places="func_00100000\t0x00100000\t0x40\nfunc_00100100\t0x00100100\t0x40\n",
+            config={"libraries": "libraries.tsv", "host_functions": HOST_FUNCTIONS + ["test_take"]},
+            extra_files={"libraries.tsv": "# symbol\tlibrary\tname\tport\n"
+                                          "func_00100000\tgame\tSame\twrap\n"
+                                          "func_00100100\tgame\tSame\twrap\n"
+                                          "func_00100000\tgame\tSame\thook\n"
+                                          "func_00100100\tgame\tSame\thook\n"},
+            host_c="""
+            #include <string.h>
+            typedef struct { const char* name; const char* symbol; const char* signature; void** slot; void* original; } point;
+            extern const point openrac_game_hook_points[];
+            extern const int openrac_game_hook_point_count;
+            void game_test_print(int v);
+            int func_00100000__hooked(int x);
+            int func_00100100__hooked(int x);
+            int func_00100000(int x) { return 1000 + func_00100000__hooked(x); }  /* the port's wraps */
+            int func_00100100(int x) { return 2000 + func_00100100__hooked(x); }
+            static int (*s_original)(int);
+            static int replacement(int x) { return 100 + s_original(x); }
+            void game_test_take(void) {
+                const point* p = &openrac_game_hook_points[0];
+                game_test_print(openrac_game_hook_point_count);
+                game_test_print(strcmp(p->name, "Same") == 0 && strcmp(p->signature, "i32(i32)") == 0);
+                s_original = (int (*)(int))p->original;
+                *p->slot = (void*)replacement;
+            }
+        """)
+        self.assertEqual(out, ["1011", "2012", "1", "1", "1111", "2112"])
+
 
     def test_literal_addresses_reach_the_loaded_levels_globals(self):
         # The NTSC decomp's render_capture_effect_pass read the vendor's salesman flag through
@@ -1930,6 +2364,24 @@ class InputsDigest(unittest.TestCase):
                 hostgen.inputs_digest(source, config, cfg, []), hostgen.inputs_digest(source, config, cfg, ["src/a.c"])
             )
 
+    def test_changes_with_the_ports_headers_in_another_versions_folder(self):
+        # hostgen.json "headers" can name another version's copies (rac3-ntsc reads
+        # ../rac3-pal/headers): an edit there must not reuse the C written from the old header.
+        with tempfile.TemporaryDirectory() as tmp:
+            source, game = Path(tmp) / "decomp", Path(tmp) / "game" / "g-ntsc"
+            (source / "src").mkdir(parents=True)
+            game.mkdir(parents=True)
+            (source / "src" / "a.c").write_text("int a(void) { return 1; }\n")
+            header = Path(tmp) / "game" / "g-pal" / "headers" / "vu0.h"
+            header.parent.mkdir(parents=True)
+            header.write_text("// The port's header.\n")
+            config = game / "hostgen.json"
+            config.write_text("{}")
+            cfg = {"sources": ["src"], "includes": [], "symbols": [], "headers": "../g-pal/headers"}
+            before = hostgen.inputs_digest(source, config, cfg, [])
+            header.write_text("// The port's header, changed.\n")
+            self.assertNotEqual(before, hostgen.inputs_digest(source, config, cfg, []))
+
     def test_changes_with_the_assembly_and_disc_it_translates(self):
         # With the assembly stage on, the assembly the setup wrote and the player's disc are
         # inputs too: a new setup, or a disc set up after a build, must not reuse the old C.
@@ -1979,6 +2431,45 @@ class InputsDigest(unittest.TestCase):
             self.assertNotEqual(before, with_exe)
             (source / "baserom" / "levels" / "level_00" / "code.bin").write_bytes(b"\0" * 8)
             self.assertNotEqual(with_exe, hostgen.inputs_digest(source, config, cfg, []))
+
+    def test_kept_hashes_give_the_same_fingerprint_and_follow_changes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, game = Path(tmp) / "decomp", Path(tmp) / "game" / "g"
+            (source / "src").mkdir(parents=True)
+            game.mkdir(parents=True)
+            unit = source / "src" / "a.c"
+            unit.write_text("int a(void) { return 1; }\n")
+            config = game / "hostgen.json"
+            config.write_text("{}")
+            cache = Path(tmp) / "gen" / "inputs.cache"
+            cfg = {"sources": ["src"], "includes": [], "symbols": []}
+            plain = hostgen.inputs_digest(source, config, cfg, [])
+            # A file changed just before it was read is hashed again next time (its time could be
+            # that of a change made just after).
+            self.assertEqual(plain, hostgen.inputs_digest(source, config, cfg, [], cache=cache))
+            hostgen.save_input_cache(cache)
+            self.assertNotIn(str(unit), pickle.loads(cache.read_bytes()))
+            with mock.patch.object(hostgen, "_SETTLED_NS", -10 ** 18):
+                self.assertEqual(plain, hostgen.inputs_digest(source, config, cfg, [], cache=cache))
+                # Only a translation writes the hashes down (save_input_cache).
+                self.assertNotIn(str(unit), pickle.loads(cache.read_bytes()))
+                hostgen.save_input_cache(cache)
+                self.assertIn(str(unit), pickle.loads(cache.read_bytes()))
+                with mock.patch.object(hostgen, "_file_sha256", return_value=b"x" * 32) as read:
+                    self.assertEqual(plain, hostgen.inputs_digest(source, config, cfg, [], cache=cache))
+                    self.assertNotIn(str(unit), [c.args[0] for c in read.call_args_list])
+                # The same size and time, other bytes: its change time says so (not on Windows,
+                # whose st_ctime is the creation's).
+                stat = unit.stat()
+                unit.write_text("int a(void) { return 2; }\n")
+                if os.name != "nt":
+                    os.utime(unit, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+                changed = hostgen.inputs_digest(source, config, cfg, [], cache=cache)
+                self.assertNotEqual(plain, changed)
+                self.assertEqual(changed, hostgen.inputs_digest(source, config, cfg, []))
+                # A cache it cannot read is no cache.
+                cache.write_bytes(b"not a pickle")
+                self.assertEqual(changed, hostgen.inputs_digest(source, config, cfg, [], cache=cache))
 
 
 class SupersededDeclarations(unittest.TestCase):
@@ -2131,6 +2622,63 @@ class Places(unittest.TestCase):
         self.assertIsNone(call_copy(program, "func_002B5B38", "func_002E8010"))
         self.assertIsNone(call_copy(program, "func_002B5B38", "func_002F6220", 0x002F6220))
 
+    def test_a_misnamed_call_copy_is_never_an_executable_function(self):
+        # func_L01_004CDC38 clears its buffer with the executable's memset (func_0011A264) and
+        # measures with the level's wrapper (call_copies.tsv lists only that jal): the clears took
+        # the wrapper's row and ran the width measure, leaving stack garbage in the text.
+        import re
+        from program import Program, call_copy, read_call_copies
+        program = Program()
+        program.code_names = [re.compile(r"^func_(?:L(?P<overlay>\d\d)_)?(?P<addr>[0-9A-Fa-f]{8})$")]
+        program.places = {"func_L01_004CDC38": [(1, 0x004CDC38), (24, 0x004B2AA8)]}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "calls.tsv"
+            path.write_text("func_L01_004CDC38\tfunc_L01_00412708\t1\t004CDC38\t620\t00412708\t00000000\t80,113,130\n")
+            read_call_copies(path, program)
+        self.assertIsNone(call_copy(program, "func_L01_004CDC38", "func_0011A264"))
+
+    def test_a_translated_copys_call_keeps_the_float_its_callee_returns(self):
+        # Up Your Arsenal's func_L01_00516220, the levels' copies of a front-end function in
+        # assembly, returns the float its copy's own call returns (call_copies.tsv): read as an
+        # integer, as no read of $f0 follows the jal, the caller returned the $f0 it had before.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "game"
+            for d in ("include", "src", "asm"):
+                (src / d).mkdir(parents=True)
+            (src / "include" / "common.h").write_text(COMMON_H)
+            (src / "src" / "a.c").write_text(
+                '#include "common.h"\n'
+                "float func_L01_00410000(void) { return 2.0f; }\n"
+                "float func_L08_00420000(void) { return 3.0f; }\n"
+                'INCLUDE_ASM("asm", func_L01_00400000);\n')
+            (src / "asm" / "func_L01_00400000.s").write_text(assembler.assemble("func_L01_00400000", 0x00400000, """
+                addiu $29, $29, -16
+                sd $31, 0($29)
+                jal func_L01_00410000
+                nop
+                ld $31, 0($29)
+                jr $31
+                addiu $29, $29, 16
+            """, {"func_L01_00410000": 0x00410000}))
+            (src / "functions.tsv").write_text(
+                "func_L01_00400000\tshared\t28\tfp\t2\t01:00400000,08:003E0000\n"
+                "func_L01_00410000\tlevel\t8\tfp2\t1\t01:00410000\n"
+                "func_L08_00420000\tlevel\t8\tfp3\t1\t08:00420000\n")
+            (root / "calls.tsv").write_text(
+                "func_L01_00400000\tfunc_L01_00410000\t1\t00400000\t28\t00410000\t00000000\t2\n"
+                "func_L01_00400000\tfunc_L08_00420000\t8\t003E0000\t28\t00420000\t00000000\t2\n")
+            (root / "hostgen.json").write_text(json.dumps({
+                "sources": ["src"], "includes": ["include", "src"], "places": "functions.tsv",
+                "relocate": [0x15F000, 0x500000], "call_copies": "calls.tsv", **ASM_CONFIG}))
+            out = root / "gen"
+            self.assertEqual(hostgen.main(["--game", str(root / "hostgen.json"), "--source", str(src),
+                                           "--out", str(out), "--jobs", "1", "--quiet"]), 0)
+            text = "\n".join(p.read_text() for p in out.glob("*.c"))
+        call = "openrac_call_in_copy(1, 0x00400000u, 28u, openrac_self_, 0x00410000u)"
+        self.assertRegex(text, re.escape(call) + r"[^;]*&fr_, 1\); f0 = fr_; \}")
+        self.assertRegex(text, r"f0 = GFN\(float \(\*\)\([^;]*" + re.escape(call))
+
     def test_an_executable_function_the_levels_carry_keeps_its_address(self):
         import re
         from program import Program
@@ -2167,6 +2715,33 @@ class Places(unittest.TestCase):
                                            "--source", str(src), "--out", str(out),
                                            "--jobs", "1", "--quiet"]), 0)
             self.assertIn("OPENRAC_LDATA(0, 0x001BCA40u)", (out / "game" / "a.c").read_text())
+
+    @unittest.skipUnless(have_compiler(), "needs Clang on a POSIX host")
+    def test_a_level_function_takes_its_levels_place_of_a_global_by_another_name(self):
+        # PAL's func_L00_00329930 is v1.01's func_002B1C20, whose C reads g_ground_check_inhibit
+        # as ref_L00_00327858_02, the executable's 0x001A8D50: level 0's build put that datum at
+        # 0x001A9070. Level 0's 0x001A8D50 is text.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "game"
+            (src / "src" / "game").mkdir(parents=True)
+            (src / "src" / "game" / "a.c").write_text(
+                "extern int ref_L00_00327858_02;\n"
+                "int func_L00_00420000(void) { return ref_L00_00327858_02; }\n")
+            (src / "functions.tsv").write_text(
+                "func_L00_00420000\tshared\t4\tfingerprint\t2\t00:00420000,01:00430000\n")
+            (root / "derived.json").write_text(json.dumps({
+                "values": {"ref_L00_00327858_02": "0x001a8d50"},
+                "level_data": {"0": {"D_001A8D50": "0x001a9070"}}}))
+            (root / "hostgen.json").write_text(json.dumps({
+                "sources": ["src"], "includes": [], "places": "functions.tsv",
+                "symbols": [str(root / "derived.json")], "relocate": [0x1A7C80, 0x500000],
+            }))
+            out = root / "gen"
+            self.assertEqual(hostgen.main(["--game", str(root / "hostgen.json"),
+                                           "--source", str(src), "--out", str(out),
+                                           "--jobs", "1", "--quiet"]), 0)
+            self.assertIn("OPENRAC_LDATA(0, 0x001A9070u)", (out / "game" / "a.c").read_text())
 
     @unittest.skipUnless(have_compiler(), "needs Clang on a POSIX host")
     def test_shared_level_data_uses_the_games_relocation_range(self):
@@ -2235,6 +2810,41 @@ class Places(unittest.TestCase):
                           (out / "levels" / "16_x" / "L16_00435CE8.c").read_text())
 
     @unittest.skipUnless(have_compiler(), "needs Clang on a POSIX host")
+    def test_a_six_digit_name_its_level_lacks_stops_the_build(self):
+        # Going Commando's L06_0035EA68.c called func_2EEEB8, FastVecAdd only in level 17. Level 6
+        # has no function there, so the port called level 0's quaternion_to_rotation_basis at that
+        # address, which wrote over Boldan's paths.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "game"
+            (src / "src" / "levels" / "shared").mkdir(parents=True)
+            (src / "src" / "game").mkdir(parents=True)
+            (src / "src" / "game" / "m.c").write_text(
+                "void func_00283958(void *q, void *m) { }\n"
+                "void func_00282CC0(void *a, void *b, void *c) { }\n")
+            unit = src / "src" / "levels" / "shared" / "L06_003E4FA0.c"
+            (src / "functions.tsv").write_text(
+                "func_00283958\tboot\t8\tfingerprint\t1\t00:002EEEB8\n"
+                "func_00282CC0\tboot\t8\tfingerprint\t1\t06:0032D5C8\n"
+                "func_L06_003E4FA0\tshared\t8\tfingerprint\t1\t06:003E4FA0\n")
+            (root / "hostgen.json").write_text(json.dumps({
+                "sources": ["src"], "includes": [], "places": "functions.tsv",
+                "relocate": [0x1A7C80, 0x500000], "bare_names_in_level_0": True,
+                "level_short_names": "^func_(?P<addr>[0-9A-F]{6,8})$",
+            }))
+            args = ["--game", str(root / "hostgen.json"), "--source", str(src),
+                    "--out", str(root / "gen"), "--jobs", "1", "--quiet"]
+            unit.write_text("extern void func_2EEEB8(void *, void *, void *);\n"
+                            "void func_L06_003E4FA0(char *p) { func_2EEEB8(p, p, p); }\n")
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(hostgen.main(args), 1)
+            self.assertIn("func_2EEEB8 names no function of this file's level", err.getvalue())
+            # Its own level's name for the copy there is fine.
+            unit.write_text("extern void func_32D5C8(void *, void *, void *);\n"
+                            "void func_L06_003E4FA0(char *p) { func_32D5C8(p, p, p); }\n")
+            self.assertEqual(hostgen.main(args), 0)
+
+    @unittest.skipUnless(have_compiler(), "needs Clang on a POSIX host")
     def test_a_function_entered_away_from_its_name_calls_the_levels_hook(self):
         # Going Commando's func_0031FC28 (the ammo pickup's update) is entered at 0x0031FC60, after
         # another function's leftover instructions, and the level catalogue lists its copies under
@@ -2267,6 +2877,39 @@ class Places(unittest.TestCase):
             self.assertIn("OPENRAC_CODE(0x0031FC60u)", text)
             self.assertNotIn("0x0031FC28u", text)
             self.assertIn("{0x0031FC60u, (openrac_host_fn)func_0031FC28,", (out / "functions.c").read_text())
+
+    @unittest.skipUnless(have_compiler(), "needs Clang on a POSIX host")
+    def test_a_level_function_takes_a_twins_level_copy(self):
+        # Going Commando v2.00's thruster beam: a level function hands the beam's draw (an
+        # executable function whose copies have level names) to the game. The executable's address
+        # drew it with the wrong level's data: a pink band across the screen.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "game"
+            (src / "src" / "levels" / "shared").mkdir(parents=True)
+            (src / "src" / "game").mkdir(parents=True)
+            (src / "src" / "game" / "b.c").write_text("void func_00309560(char *m) { }\n")
+            (src / "src" / "levels" / "shared" / "L00_00391DB0.c").write_text(
+                "extern void func_00309560(char *);\n"
+                "void func_L00_00391DB0(char *p) { *(void (**)(char *))(p + 0x64) = func_00309560; }\n")
+            (src / "functions.tsv").write_text(
+                "func_L00_00391DB0\tshared\t8\tfingerprint\t2\t00:00391DB0,01:00387BE8\n"
+                "func_L00_00391228\tshared\t8\tfingerprint\t2\t00:00391228,01:00387060\n")
+            (src / "boot.tsv").write_text("func_00309560\t00309570\t8\n")
+            (root / "twins.tsv").write_text("func_00309560\t00309570\t8\t00:00391228,01:00387060\n")
+            (root / "hostgen.json").write_text(json.dumps({
+                "sources": ["src"], "includes": [], "places": "functions.tsv",
+                "executable_functions": "boot.tsv", "relocate": [0x1A7C80, 0x500000],
+                "level_twins": "twins.tsv",
+            }))
+            out = root / "gen"
+            self.assertEqual(hostgen.main(["--game", str(root / "hostgen.json"),
+                                           "--source", str(src), "--out", str(out),
+                                           "--jobs", "1", "--quiet"]), 0)
+            text = (out / "levels" / "shared" / "L00_00391DB0.c").read_text()
+            self.assertIn("openrac_code_formed(0, 0x00391DB0u, 8u, openrac_self_, 0x00391228u, "
+                          "OPENRAC_LCODE(0, 0x00391228u))", text)
+            self.assertNotIn("0x00309570u", text)
 
     @unittest.skipUnless(have_compiler(), "needs Clang on a POSIX host")
     def test_six_digits_in_a_level_are_the_levels_even_on_an_executable_function(self):
@@ -2326,6 +2969,183 @@ class Places(unittest.TestCase):
                                            "--jobs", "1", "--quiet"]), 0)
             self.assertIn("OPENRAC_LDATA(1, 0x001B255Cu)",
                           (out / "levels" / "shared" / "L01_002A7248.c").read_text())
+
+    @unittest.skipUnless(have_compiler(), "needs Clang on a POSIX host")
+    def test_a_level_files_global_that_does_not_pair_is_read_from_the_copy(self):
+        # Going Commando's func_L00_004272A0 reads D_L00_001B15DC, the ship levels' object count.
+        # Level 0's func_L00_00427290 writes that address too, but in Feltzin they are two
+        # globals, so the pair was the other one and the minimap had no enemies. data_copies.tsv
+        # lists it: the running copy's own address, even for the file's own level's name.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "game"
+            (src / "src" / "levels" / "shared").mkdir(parents=True)
+            (src / "src" / "levels" / "shared" / "L00_00427290-g8.c").write_text(
+                "extern int D_L00_001B15DC;\n"
+                "int func_L00_004272A0(void) { return D_L00_001B15DC; }\n")
+            (src / "functions.tsv").write_text(
+                "func_L00_004272A0\tshared\t8\tfingerprint\t2\t00:004272A0,05:00379EC8\n")
+            (root / "data_copies.tsv").write_text("func_L00_004272A0\t001B15DC\n")
+            (root / "names.json").write_text(json.dumps({
+                "values": {"D_L00_001B15DC": "0x001b15dc"},
+                "level_data": {"0": {"D_L00_001B15DC": "0x001b15dc"}},
+            }))
+            (root / "hostgen.json").write_text(json.dumps({
+                "sources": ["src"], "includes": [], "places": "functions.tsv",
+                "symbols": [str(root / "names.json")], "relocate": [0x1A7C80, 0x500000],
+                "data_copies": "data_copies.tsv",
+            }))
+            out = root / "gen"
+            self.assertEqual(hostgen.main(["--game", str(root / "hostgen.json"),
+                                           "--source", str(src), "--out", str(out),
+                                           "--jobs", "1", "--quiet"]), 0)
+            text = (out / "levels" / "shared" / "L00_00427290-g8.c").read_text()
+            self.assertIn("openrac_data_in_copy(0, 0x004272A0u, 8u, openrac_self_, 0x001B15DCu)", text)
+            self.assertNotIn("OPENRAC_LDATA(0, 0x001B15DCu)", text)
+
+    @unittest.skipUnless(have_compiler(), "needs Clang on a POSIX host")
+    def test_a_value_each_copy_forms_as_an_address_is_read_from_the_copy(self):
+        # rac3's bolts_drop (func_L01_0044D360) takes its small-drop limit as the address of
+        # D_L01_00000258 (lui v1, 0; addiu t0, v1, 600 in Veldin, 360 in Florana): below the
+        # relocated range, so only a data_copies row makes it the running copy's.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "game"
+            (src / "src" / "levels" / "shared").mkdir(parents=True)
+            (src / "src" / "levels" / "shared" / "L01_0044D360.c").write_text(
+                "extern unsigned char D_L01_00000258[];\n"
+                "int func_L01_0044D360(void) { return (int)D_L01_00000258; }\n")
+            (src / "functions.tsv").write_text(
+                "func_L01_0044D360\tshared\t8\tfingerprint\t2\t01:0044D360,02:0041A0E8\n")
+            (root / "data_copies.tsv").write_text("# limit\nfunc_L01_0044D360\t00000258\n")
+            (root / "names.json").write_text(json.dumps({"values": {"D_L01_00000258": "0x00000258"}}))
+            (root / "hostgen.json").write_text(json.dumps({
+                "sources": ["src"], "includes": [], "places": "functions.tsv",
+                "symbols": [str(root / "names.json")], "relocate": [0x1A7C80, 0x500000],
+                "data_copies": "data_copies.tsv",
+            }))
+            out = root / "gen"
+            self.assertEqual(hostgen.main(["--game", str(root / "hostgen.json"),
+                                           "--source", str(src), "--out", str(out),
+                                           "--jobs", "1", "--quiet"]), 0)
+            text = (out / "levels" / "shared" / "L01_0044D360.c").read_text()
+            self.assertIn("openrac_data_in_copy(1, 0x0044D360u, 8u, openrac_self_, 0x00000258u)", text)
+
+    @unittest.skipUnless(have_compiler(), "needs Clang on a POSIX host")
+    def test_another_levels_derived_name_is_that_levels_address(self):
+        # Going Commando's fade_set_level (func_L00_0037E670) stores the Shield Charger's strength
+        # as ref_L02_00385E18_00, the address level 2's build derived (0x001B3DB0). Read as level
+        # 0's, it was another word in every level: fade_get_value saw 0 and the shield went at once.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "game"
+            (src / "src" / "levels" / "shared").mkdir(parents=True)
+            (src / "src" / "levels" / "shared" / "L00_0037E668.c").write_text(
+                "extern float ref_L02_00385E18_00;\n"
+                "void func_L00_0037E670(int raised) { if (!raised) ref_L02_00385E18_00 = 40.0f; }\n")
+            (src / "functions.tsv").write_text(
+                "func_L00_0037E670\tshared\t40\tfingerprint\t2\t00:0037E670,02:00385E20\n")
+            (root / "names.json").write_text(json.dumps({
+                "values": {"ref_L02_00385E18_00": "0x001b3db0"},
+                "level_data": {"2": {"ref_L02_00385E18_00": "0x001b3db0"}},
+            }))
+            (root / "hostgen.json").write_text(json.dumps({
+                "sources": ["src"], "includes": [], "places": "functions.tsv",
+                "symbols": [str(root / "names.json")], "relocate": [0x1A7C80, 0x500000],
+            }))
+            out = root / "gen"
+            self.assertEqual(hostgen.main(["--game", str(root / "hostgen.json"),
+                                           "--source", str(src), "--out", str(out),
+                                           "--jobs", "1", "--quiet"]), 0)
+            text = (out / "levels" / "shared" / "L00_0037E668.c").read_text()
+            self.assertIn("OPENRAC_LDATA(2, 0x001B3DB0u)", text)
+            self.assertNotIn("OPENRAC_LDATA(0, 0x001B3DB0u)", text)
+
+    @unittest.skipUnless(have_compiler(), "needs Clang on a POSIX host")
+    def test_another_levels_data_name_is_that_levels_address(self):
+        # Up Your Arsenal's func_L13_003ABD48 was matched from level 16's copy and names the path
+        # table D_L16_0021ED00, which level 13 has at 0x0021D540. Read as level 13's 0x0021ED00,
+        # the walkers took a path pointer from other data and faulted in levels 13, 16 and 22.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "game"
+            (src / "src" / "levels" / "shared").mkdir(parents=True)
+            (src / "src" / "levels" / "shared" / "L13_003ABD48.c").write_text(
+                "extern int *D_L16_0021ED00[];\n"
+                "int *func_L13_003ABD48(int i) { return D_L16_0021ED00[i]; }\n")
+            (src / "functions.tsv").write_text(
+                "func_L13_003ABD48\tshared\t40\tfingerprint\t2\t13:003ABD48,16:003D8058\n")
+            (root / "names.json").write_text(json.dumps({"values": {"D_L16_0021ED00": "0x0021ed00"}}))
+            (root / "hostgen.json").write_text(json.dumps({
+                "sources": ["src"], "includes": [], "places": "functions.tsv",
+                "symbols": [str(root / "names.json")], "relocate": [0x1D5680, 0x700000],
+            }))
+            out = root / "gen"
+            self.assertEqual(hostgen.main(["--game", str(root / "hostgen.json"),
+                                           "--source", str(src), "--out", str(out),
+                                           "--jobs", "1", "--quiet"]), 0)
+            text = (out / "levels" / "shared" / "L13_003ABD48.c").read_text()
+            self.assertIn("OPENRAC_LDATA(16, 0x0021ED00u)", text)
+            self.assertNotIn("OPENRAC_LDATA(13, 0x0021ED00u)", text)
+
+    @unittest.skipUnless(have_compiler(), "needs Clang on a POSIX host")
+    def test_a_level_files_name_for_an_executable_datum_is_where_the_build_put_it(self):
+        # PAL Todano lifts name the sound slots D_00701818; the level's build put them at
+        # 0x001886E0. Read at the name's number, a lift started its sound again every frame.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "game"
+            (src / "src" / "levels" / "12_x").mkdir(parents=True)
+            (src / "src" / "levels" / "12_x" / "L12_00423C50.c").write_text(
+                "extern unsigned char D_00701818[];\n"
+                "int func_L12_00423D70(int i) { return D_00701818[i * 112 + 0x74]; }\n")
+            (src / "functions.tsv").write_text(
+                "func_L12_00423D70\t12_x\t4\tfingerprint\t1\t12:00423D70\n")
+            (root / "names.json").write_text(json.dumps({
+                "values": {},
+                "level_data": {"12": {"D_00701818": "0x001886e0"}},
+            }))
+            (root / "hostgen.json").write_text(json.dumps({
+                "sources": ["src"], "includes": [], "places": "functions.tsv",
+                "symbols": [str(root / "names.json")], "relocate": [0x1A7D00, 0x500000],
+            }))
+            out = root / "gen"
+            self.assertEqual(hostgen.main(["--game", str(root / "hostgen.json"),
+                                           "--source", str(src), "--out", str(out),
+                                           "--jobs", "1", "--quiet"]), 0)
+            text = (out / "levels" / "12_x" / "L12_00423C50.c").read_text()
+            self.assertIn("0x001886E0u", text)
+            self.assertNotIn("0x00701818u", text)
+
+    @unittest.skipUnless(have_compiler(), "needs Clang on a POSIX host")
+    def test_a_level_datums_second_name_is_its_own_address(self):
+        # Going Commando PAL's blast_clear_state clears D_L00_001B060C_1, the Mini-Nuke's blast
+        # pointer. The release table leaves it out where it did not move; read as the executable's
+        # D_001B060C (another datum) the pointer was never cleared and the third blast deleted itself.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "game"
+            (src / "src" / "levels" / "shared").mkdir(parents=True)
+            (src / "src" / "levels" / "shared" / "L00_003E3258.c").write_text(
+                "extern int D_L00_001B060C_1;\n"
+                "void func_L00_003E95B0(void) { D_L00_001B060C_1 = 0; }\n")
+            (src / "functions.tsv").write_text(
+                "func_L00_003E95B0\tshared\t8\tfingerprint\t2\t00:003E95B0,02:003EC0B0\n")
+            (root / "names.json").write_text(json.dumps({
+                "values": {},
+                "level_data": {"0": {"D_001B060C": "0x001b090c"}},
+            }))
+            (root / "hostgen.json").write_text(json.dumps({
+                "sources": ["src"], "includes": [], "places": "functions.tsv",
+                "symbols": [str(root / "names.json")], "relocate": [0x1A7C80, 0x500000],
+            }))
+            out = root / "gen"
+            self.assertEqual(hostgen.main(["--game", str(root / "hostgen.json"),
+                                           "--source", str(src), "--out", str(out),
+                                           "--jobs", "1", "--quiet"]), 0)
+            text = (out / "levels" / "shared" / "L00_003E3258.c").read_text()
+            self.assertIn("0x001B060Cu", text)
+            self.assertNotIn("0x001B090Cu", text)
 
     @unittest.skipUnless(have_compiler(), "needs Clang on a POSIX host")
     def test_the_gp_view_of_a_level_derived_global_is_that_global(self):
@@ -2544,6 +3364,44 @@ class Places(unittest.TestCase):
             self.assertIn("0x00238128u", text)
             self.assertIn("0x00237B70u", text)
 
+    def test_a_folded_wrapper_forwards_a_float_only_one_copy_needs(self):
+        # PAL Aridia calls one copy with a scale and a second copy with no arguments.
+        # The matched wrapper names only the scratch buffer it passes to its helper.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "game" / "src"
+            src.mkdir(parents=True)
+            (src / "wrapper.c").write_text(
+                "extern void func_L02_002A52B0(void *);\n"
+                "void func_L02_002A59D8(void) { char scratch[64]; func_L02_002A52B0(scratch); }\n")
+            (src / "init.c").write_text(
+                "extern void func_L02_002A59D8(float);\n"
+                "void func_L02_002A52B0(void *dst, float scale) { *(float *)dst = scale; }\n"
+                "void func_L02_002EB5D0(void) { func_L02_002A59D8(1.0f / 6.0f); }\n")
+            (src / "draw.c").write_text(
+                "extern void func_L02_002A59D8(void);\n"
+                "void func_L02_002EB480(void) { func_L02_002A59D8(); }\n")
+            (src.parent / "places.tsv").write_text(
+                "func_L02_002A59D8\tlevel\t28\ta\t1\t02:002A59D8,02:002A5A60\n"
+                "func_L02_002A52B0\tlevel\t28\tb\t1\t02:002A52B0\n"
+                "func_L02_002EB5D0\tlevel\t116\tc\t1\t02:002EB5D0\n"
+                "func_L02_002EB480\tlevel\t336\td\t1\t02:002EB480\n")
+            config = root / "hostgen.json"
+            config.write_text(json.dumps({
+                "sources": ["src"], "includes": [], "places": "places.tsv",
+                "relocate": [0x150000, 0x500000],
+                "params_from_declarations": ["func_L02_002A59D8"],
+            }))
+            out = root / "gen"
+            self.assertEqual(hostgen.main(["--game", str(config), "--source", str(src.parent),
+                                           "--out", str(out), "--jobs", "1", "--quiet"]), 0)
+            body = (out / "wrapper.c").read_text()
+            self.assertIn("openrac_guest_call_regs(openrac_call_in_copy(", body)
+            self.assertIn("(const float[8]){pass_0,", body)
+            for unit in ("init.c", "draw.c"):
+                self.assertIn("openrac_guest_call_regs(openrac_folded_call(", (out / unit).read_text())
+            self.assertIn("func_L02_002A59D8(f[0])", (out / "functions.c").read_text())
+
     def test_a_call_through_a_folded_wrapper_that_passes_a_float_goes_by_kind(self):
         # rac1's Batalia bomber tank calls the colour tween through its level's place of the folded
         # wrapper func_L00_00237B70, declared (float, int, int); the tween there takes (unsigned,
@@ -2685,6 +3543,94 @@ class Places(unittest.TestCase):
             self.assertEqual(problems, [])
             self.assertEqual(stats["known"], 2)
 
+    def test_release_view_puts_the_releases_own_first(self):
+        import program as program_mod
+        p = program_mod.Program()
+        entries = [(0x003468F8, "func_003468F8"), (0x003468F8, "FUN_003468F8"), (0x00270000, "Fb1bbe20c_FUN_00270000"),
+                   (0x00270000, "func_00270000")]
+        self.assertEqual(sorted(entries, key=p._table_order)[2:], [(0x003468F8, "FUN_003468F8"), (0x003468F8, "func_003468F8")])
+        p.release_view = True
+        self.assertEqual(sorted(entries, key=p._table_order),
+                         [(0x00270000, "func_00270000"), (0x00270000, "Fb1bbe20c_FUN_00270000"),
+                          (0x003468F8, "func_003468F8"), (0x003468F8, "FUN_003468F8")])
+
+    def test_abicheck_finds_v1_c_beside_the_releases_own(self):
+        # The primary's C at the release's place beside the release's own C there is an error;
+        # two spellings of one function (func_X and func_X_1) are fine.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "functions.c"
+            path.write_text(
+                "static const openrac_fn_entry k_exe[] = {\n"
+                "    {0x003468F8u, (openrac_host_fn)game_FUN_003468F8, \"FUN_003468F8\"},\n"
+                "    {0x003468F8u, (openrac_host_fn)func_003468F8, \"func_003468F8\"},\n"
+                "    {0x00270000u, (openrac_host_fn)func_00270000, \"func_00270000\"},\n"
+                "    {0x00270000u, (openrac_host_fn)func_00270000_1, \"func_00270000_1\"},\n};\n")
+            import abicheck
+            twins = abicheck.two_bodies(abicheck.read_tables(path)[0])
+        self.assertEqual(len(twins), 1)
+        self.assertIn("0x003468F8", twins[0])
+
+    def test_abicheck_lets_two_spellings_of_the_same_code_be(self):
+        # Two names of one place pass only when their C is the same code (names of parameters,
+        # comments, layout and the spelling of a place aside); otherwise a release whose table is
+        # rebuilt (its "placed") fails.
+        import abicheck
+        table = ("static const openrac_fn_entry k_exe[] = {\n"
+                 "    {0x00270000u, (openrac_host_fn)Fb1bbe20c_FUN_00270000, \"x\"},\n"
+                 "    {0x00270000u, (openrac_host_fn)func_00270000, \"func_00270000\"},\n};\n")
+        same = ("int Fb1bbe20c_FUN_00270000(int a)\n{\n    return FUN_00280000(a); /* v1 */\n}\n"
+                "int func_00270000(int pass_0)\n{\n    return func_00280000(pass_0);\n}\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            gen = Path(tmp)
+            (gen / "functions.c").write_text(table)
+            (gen / "game_protos.h").write_text("")
+            (gen / "game").mkdir()
+            (gen / "game" / "a.c").write_text(same)
+            at = abicheck.read_tables(gen / "functions.c")[0]
+            names = {"Fb1bbe20c_FUN_00270000", "func_00270000"}
+            self.assertEqual(abicheck.two_bodies(at, abicheck.definitions(gen, names)), [])
+            (gen / "game" / "a.c").write_text(same.replace("return func_00280000(pass_0)", "return 1"))
+            self.assertEqual(len(abicheck.two_bodies(at, abicheck.definitions(gen, names))), 1)
+            # Two that do nothing alike pass whatever their parameters: hostgen's stubs for a
+            # function without C, or void functions without a statement. A stub beside an empty
+            # function, or an empty one returning a value, does not.
+            stub = ("void {0}({1}) {{\n    static openrac_reach_site site_ = {{\"{0}\", \"no-c\", 0, 0, 0}};\n"
+                    "    openrac_guest_reach(&site_);\n}}\n")
+            (gen / "stubs.c").write_text(stub.format("Fb1bbe20c_FUN_00270000", "gaddr a0")
+                                         + stub.format("func_00270000", "gaddr a0, int a1"))
+            (gen / "game" / "a.c").write_text("")
+            self.assertEqual(abicheck.two_bodies(at, abicheck.definitions(gen, names)), [])
+            (gen / "stubs.c").write_text("")
+            (gen / "game" / "a.c").write_text("void Fb1bbe20c_FUN_00270000(void)\n{\n}\n"
+                                              "void func_00270000(gaddr pass_0)\n{\n    /* nothing */\n}\n")
+            self.assertEqual(abicheck.two_bodies(at, abicheck.definitions(gen, names)), [])
+            (gen / "stubs.c").write_text(stub.format("func_00270000", "gaddr a0"))
+            (gen / "game" / "a.c").write_text("void Fb1bbe20c_FUN_00270000(void)\n{\n}\n")
+            self.assertEqual(len(abicheck.two_bodies(at, abicheck.definitions(gen, names))), 1)
+            (gen / "stubs.c").write_text("")
+            (gen / "game" / "a.c").write_text("void Fb1bbe20c_FUN_00270000(void)\n{\n}\n"
+                                              "int func_00270000(void)\n{\n}\n")
+            self.assertEqual(len(abicheck.two_bodies(at, abicheck.definitions(gen, names))), 1)
+            # Two that only return an integer 0 pass whatever their parameters; a 1 does not.
+            zero = ("unsigned int Fb1bbe20c_FUN_00270000(void)\n{\n    return (unsigned int)(((unsigned int)(0)));\n}\n"
+                    "unsigned int func_00270000(int pass_0)\n{\n    return 0;\n}\n")
+            (gen / "game" / "a.c").write_text(zero)
+            self.assertEqual(abicheck.two_bodies(at, abicheck.definitions(gen, names)), [])
+            (gen / "game" / "a.c").write_text(zero.replace("return 0;", "return 1;"))
+            self.assertEqual(len(abicheck.two_bodies(at, abicheck.definitions(gen, names))), 1)
+            (gen / "game" / "a.c").write_text(same.replace("return func_00280000(pass_0)", "return 1"))
+            config = gen / "cfg"
+            (config / "host").mkdir(parents=True)
+            (config / "hostgen.json").write_text(json.dumps({"release": {"table": "t.json"}}))
+            (config / "t.json").write_text(json.dumps({"names": {}}))
+            self.assertFalse(abicheck.strict_twins(config / "host"))
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(abicheck.main([str(gen), "--host", str(config / "host")]), 0)
+            (config / "t.json").write_text(json.dumps({"names": {}, "placed": []}))
+            self.assertTrue(abicheck.strict_twins(config / "host"))
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(abicheck.main([str(gen), "--host", str(config / "host")]), 1)
+
     def test_abicheck_finds_a_long_long_passed_as_an_int(self):
         with tempfile.TemporaryDirectory() as tmp:
             gen = Path(tmp)
@@ -2702,6 +3648,80 @@ class Places(unittest.TestCase):
             self.assertEqual(len(problems), 1, problems)
             self.assertIn("a.c:3:", problems[0])
             self.assertIn("argument 3 is int for long long", problems[0])
+
+    def test_abicheck_leaves_the_registers_form_with_its_stack_doublewords(self):
+        # A call through an address passes the EE's registers as they are and, since #896, four
+        # doublewords from 0($sp): the callee's thunk takes them by kind, so position decides nothing.
+        with tempfile.TemporaryDirectory() as tmp:
+            gen = Path(tmp)
+            (gen / "game_protos.h").write_text("float func_004439C0(float a0, float a1);\n")
+            (gen / "functions.c").write_text(
+                "static const openrac_fn_entry k_exe[] = {\n"
+                "    {0x004439C0u, (openrac_host_fn)func_004439C0, \"func_004439C0\"},\n};\n")
+            regs = ", ".join(["openrac_u64"] * 8 + ["float"] * 8 + ["openrac_u64"] * 4)
+            args = ", ".join(["0"] * 8 + ["0.0f"] * 8 + ["0"] * 4)
+            ints = ", ".join(["openrac_u64"] * 12)
+            (gen / "a.c").write_text(
+                "void func_002729A0(gaddr a0)\n{\n"
+                f"    f0 = GFN(float (*)({regs}), OPENRAC_CODE(0x004439C0u))({args});\n"
+                f"    GFN(int (*)({ints}), OPENRAC_CODE(0x004439C0u))({', '.join(['0'] * 12)});\n"
+                "    GFN(float (*)(int, float), OPENRAC_CODE(0x004439C0u))(1, 2.0f);\n"
+                "}\n")
+            import abicheck
+            problems, _ = abicheck.check(gen)
+            self.assertEqual(len(problems), 1, problems)
+            self.assertIn("a.c:5:", problems[0])
+
+    def test_without_the_disc_a_verified_signature_the_port_calls_is_declared(self):
+        import asmc
+        from program import Program
+        program = Program()
+        a = {"signatures": {"func_00284D30": "unsigned long long (int)", "func_00284F80": "void (int)"}}
+        asmc.apply_signatures(program, a, discovered=False,
+                              host_text="u64 t = func_00284D30(tex);\n")
+        self.assertEqual(sorted(program.functions), ["func_00284D30"])
+        self.assertTrue(program.functions["func_00284D30"].sig.prototyped)
+
+    def test_without_the_disc_map_copies_have_prototypes_for_host_macros(self):
+        """Token-pasted map names in host C need declarations even without disc discovery."""
+        import asmc
+        from program import Program
+        symbol = "func_L40_00468070"
+        config = {"copy_signatures": {symbol: "unsigned long long (int)"}}
+        program = Program()
+        asmc.apply_signatures(program, config, discovered=False)
+        self.assertTrue(program.functions[symbol].asm)
+        self.assertTrue(program.functions[symbol].sig.prototyped)
+
+        program = Program()
+        asmc.apply_signatures(program, config, discovered=True)
+        self.assertNotIn(symbol, program.functions)
+
+    def test_abicheck_places_a_static_in_its_files_program(self):
+        # frontbin's static TextA_3EB728 calls 0x00391210, frontbin's function there, not the
+        # boot executable's other code at that address.
+        with tempfile.TemporaryDirectory() as tmp:
+            gen = Path(tmp)
+            (gen / "game_protos.h").write_text(
+                "void func_00391210(int a0, float a1);\nvoid func_00391210__frontbin(int a0, int a1);\n"
+                "void func_003EB7D0__frontbin(void);\n")
+            (gen / "functions.c").write_text(
+                "static const openrac_fn_entry k_exe[] = {\n"
+                "    {0x00391210u, (openrac_host_fn)func_00391210, \"func_00391210\"},\n};\n"
+                "static const openrac_fn_entry k_overlay_100[] = {\n"
+                "    {0x00391210u, (openrac_host_fn)func_00391210__frontbin, \"func_00391210__frontbin\"},\n"
+                "    {0x003EB7D0u, (openrac_host_fn)func_003EB7D0__frontbin, \"func_003EB7D0__frontbin\"},\n};\n")
+            (gen / "a.c").write_text(
+                "static void game_TextA_3EB728(int d)\n{\n"
+                "    GFN(void (*)(int, int), (0x00391210u))(d, 2);\n"
+                "}\n"
+                "void func_003EB7D0__frontbin(void)\n{\n"
+                "    game_TextA_3EB728(1);\n"
+                "}\n")
+            import abicheck
+            problems, stats = abicheck.check(gen)
+            self.assertEqual(problems, [])
+            self.assertEqual(stats["known"], 1)
 
     def test_abicheck_finds_a_call_whose_positions_differ(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -3035,6 +4055,23 @@ class Preparation(unittest.TestCase):
         program.executable_starts = {0x002CB038}
         self.assertEqual(program.canonical("func_002CB038"), "func_002CB038")
 
+    def test_another_name_of_a_host_place_calls_the_port_function(self):
+        # rac3-decomp names a function per caller file (func_0011A264_00398288 for memset); with a
+        # libraries.tsv host row at that address the name had no C and was a stub that did nothing.
+        program = hostgen.Program()
+        program.code_names = [re.compile(r"^func_(?:L(?P<overlay>\d\d)_)?(?P<addr>[0-9A-Fa-f]{8})$")]
+        program.host = {"func_00100000"}
+        sig = hostgen.Signature
+        program.functions["func_00100000"] = hostgen.Function(
+            "func_00100000", sig(ctype.Base("int"), (ctype.Base("int"), ctype.Base("float")), False, True))
+        alias = hostgen.Function(
+            "func_00100000_00200000", sig(ctype.Base("int"), (ctype.Base("float"), ctype.Base("int")), False, True))
+        program.functions[alias.symbol] = alias
+        program.symbols[alias.symbol] = 0x00100000
+        program.index_places()
+        self.assertEqual(hostgen.host_alias_call(program, alias), "func_00100000((int)a1, (float)a0)")
+        self.assertIsNone(hostgen.host_alias_call(program, program.functions["func_00100000"]))
+
     def test_each_declarator_keeps_its_own_assembler_name(self):
         # Batalia: several names in one extern statement each reach their own symbol, not the first's.
         src = ('extern float func_A(int),func_B(float), *D_C;\n'
@@ -3108,6 +4145,18 @@ class Preparation(unittest.TestCase):
         self.assertNotIn("nop", out)
         self.assertIn('__asm__("sync")', out)
 
+    def test_vu0_register_operands_reach_clang_as_memory(self):
+        # GCC's "j" (a VU0 register) is "m" for Clang, in statements with VU0 instructions only and
+        # with every column kept; strings outside the operand lists stay as they are.
+        src = ('void f(void) { __asm__("vadd.xyz %0, %1, %2" : "=j"(x) : "j"(x), "j"(y));\n'
+               '__asm__ __volatile__("lqc2 %0, %1" : "=&j"(a) : "m"(b)); char *s = "=j";\n'
+               '__asm__("abs.s %0, %1" : "=j"(r) : "j"(q)); }\n')
+        out = prep.vu0_register_operands(src)
+        self.assertEqual([len(line) for line in out.split("\n")], [len(line) for line in src.split("\n")])
+        self.assertIn('"=m"(x) : "m"(x), "m"(y)', out)
+        self.assertIn('"=m" (a) : "m"(b)); char *s = "=j"', out)
+        self.assertIn('"abs.s %0, %1" : "=j"(r) : "j"(q)', out)
+
     def test_a_record_defined_in_a_cast_is_named_before_its_function(self):
         # Clang's JSON leaves such a record out; named and defined ahead of the function (the
         # statement may be a loop's whole body), hostgen can lay it out.
@@ -3127,6 +4176,19 @@ class Preparation(unittest.TestCase):
         self.assertEqual(lines[5].strip(), "*)&g)->v[i] = -1;")
         self.assertEqual(lines[7], "#define PEEK(p) ((struct { int x; } *)(p))")  # no function: as it was
         self.assertEqual(prep.name_cast_records("int a;\n"), "int a;\n")
+
+    def test_a_record_defined_in_a_cast_in_a_one_line_function_is_named_before_it(self):
+        # Up Your Arsenal's Aquatos boss (L08_003A4E60.c, rec_of) and Kerwan's (L16_003C9768.c,
+        # path_of, path2_of) read through helpers written on one line; left unnamed, Clang's JSON
+        # has no layout for them and the helpers were stubs that returned 0.
+        src = ("int g;\n"
+               "static inline int *at(char *s) { return &((struct { char _p[4]; int v; } *)s)->v; }\n"
+               "int f(void) { return *at((char *)&g); }\n")
+        lines = prep.name_cast_records(src).split("\n")
+        self.assertEqual(len(lines), len(src.split("\n")))
+        self.assertEqual(lines[1], "struct openrac_cast_2_0 { char _p[4]; int v; }; "
+                                   "static inline int *at(char *s) { return &((struct openrac_cast_2_0 *)s)->v; }")
+        self.assertEqual(lines[2], "int f(void) { return *at((char *)&g); }")
 
     def test_nested_cast_macros_are_written_out(self):
         src = ("#define FLD(p, T, o) (((struct { char pad[o]; T v; } *)(p))->v)\n"
@@ -3188,6 +4250,21 @@ class Preparation(unittest.TestCase):
         self.assertEqual(lines[6], "")       # k is not named later: blanked as before
         self.assertIn("g = n + 1;", out)
         self.assertIn("g = i;", out)
+
+    def test_an_override_gets_the_files_cast_macros_written_out(self):
+        # The file's cast macro is not in the override's own text: it is written out there too,
+        # so its record gets a name (Going Commando v2.00's race selection menu, a play query).
+        src = prep.prepare("#define S32_AT(p,o) (((struct { char pad[o]; int v; } *)(p))->v)\n"
+                           "void f(char *m)\n"
+                           "{\n"
+                           "    S32_AT(m, 0x10) = 1;\n"
+                           "}\n")
+        used: set[str] = set()
+        out = prep.use_overrides(src, {"f": "void f(char *m)\n{\n    S32_AT(m, 0x10) = 2;\n}\n"}, used)
+        tail = out.split("(overrides) */\n", 1)[1]
+        self.assertNotIn("S32_AT", tail)
+        self.assertIn("struct openrac_cast_", tail)
+        self.assertIn("char pad[0x10]", tail)
 
     def test_wide_cast_is_named(self):
         """A 128-bit integer as a type name becomes openrac_ti: Clang drops the attribute there."""
@@ -3256,6 +4333,91 @@ class FromAssembly(unittest.TestCase):
                  for name, (start, text) in functions.items()}
         return self.run_program({"a.c": c}, config=config or ASM_CONFIG, extra_files=files)
 
+    def test_result_flow_a_scratch_v0_beside_f0_is_a_float_result(self):
+        # asm.result_flow: a function declared nowhere that sets $f0 and uses $v0 only for a test
+        # (slt, then a branch on it) returns a float, which its caller reads in $f0 (the text fit
+        # routine of Up Your Arsenal's multiplayer menus, 0x005946B0). Without it, int.
+        functions = {
+            "func_00100100": (0x100100, """
+                slt $2, $4, $5
+                beq $2, $0, big
+                mtc1 $4, $f0
+                jr $31
+                cvt.s.w $f0, $f0
+            big:
+                mtc1 $5, $f0
+                jr $31
+                cvt.s.w $f0, $f0
+            """),
+            "func_00100000": (0x100000, """
+                addiu $29, $29, -16
+                sd $31, 0($29)
+                jal func_00100100
+                nop
+                cvt.w.s $f0, $f0
+                mfc1 $2, $f0
+                ld $31, 0($29)
+                jr $31
+                addiu $29, $29, 16
+            """),
+        }
+        c = """
+            INCLUDE_ASM("asm", func_00100100);
+            INCLUDE_ASM("asm", func_00100000);
+            extern int func_00100000(int a, int b);
+            int test_main(void) { test_print(func_00100000(3, 9)); test_print(func_00100000(8, 2)); return 0; }
+        """
+        config = {"asm": {**ASM_CONFIG["asm"], "result_flow": True}}
+        out = self.run_asm(c, functions, symbols={"func_00100100": 0x100100}, config=config)
+        self.assertEqual(out, ["3", "2"])
+
+    def test_relay_results_a_relay_of_a_float_returns_it(self):
+        # asm.relay_results: a function declared nowhere that only calls another, writing neither
+        # $v0 nor $f0, leaves its callee's float in $f0 for its caller (the multiplayer maps' copies
+        # of Up Your Arsenal's func_L01_0047E548). A relay of that relay too, whichever of the two
+        # prepare_all types first. Without it, int: the caller converted the $f0 it had, 0.
+        relay = """
+                addiu $29, $29, -16
+                sd $31, 0($29)
+                jal {}
+                nop
+                ld $31, 0($29)
+                jr $31
+                addiu $29, $29, 16
+            """
+        functions = {
+            "func_00100100": (0x100100, """
+                mtc1 $4, $f0
+                jr $31
+                cvt.s.w $f0, $f0
+            """),
+            "func_00100200": (0x100200, relay.format("func_00100100")),
+            "func_00100300": (0x100300, relay.format("func_00100200")),
+            "func_00100000": (0x100000, """
+                addiu $29, $29, -16
+                sd $31, 0($29)
+                jal func_00100300
+                nop
+                cvt.w.s $f0, $f0
+                mfc1 $2, $f0
+                ld $31, 0($29)
+                jr $31
+                addiu $29, $29, 16
+            """),
+        }
+        c = """
+            INCLUDE_ASM("asm", func_00100100);
+            INCLUDE_ASM("asm", func_00100200);
+            INCLUDE_ASM("asm", func_00100300);
+            INCLUDE_ASM("asm", func_00100000);
+            extern int func_00100000(int a);
+            int test_main(void) { test_print(func_00100000(7)); return 0; }
+        """
+        symbols = {"func_00100100": 0x100100, "func_00100200": 0x100200, "func_00100300": 0x100300}
+        config = {"asm": {**ASM_CONFIG["asm"], "relay_results": True}}
+        self.assertEqual(self.run_asm(c, functions, symbols=symbols, config=config), ["7"])
+        self.assertNotEqual(self.run_asm(c, functions, symbols=symbols), ["7"])
+
     def test_a_translated_caller_reads_a_result_a_c_wrapper_passes_on(self):
         # A wrapper matched `void` that ends in an assembly function: its caller, in assembly, reads
         # the result in $v0 (results_before_calls: Going Commando's func_L00_002B5590, func_002D5B38).
@@ -3287,6 +4449,342 @@ class FromAssembly(unittest.TestCase):
             """),
         }, symbols={"func_00100200": 0x100200}, config=dict(ASM_CONFIG, asm=dict(ASM_CONFIG["asm"], results_before_calls=True)))
         self.assertEqual(out, ["8"])
+
+    # asm.signature_check (asmc.Translator._check_result, _check_arguments): a float the callee hands
+    # back in $f0 while its registers made it an int function (it uses $v0 as a temporary, as Up Your
+    # Arsenal's vector library does), and a parameter its code reads only past an early return.
+    FLOAT_CALLEE = {
+        "func_00100000": (0x100000, """
+            lui $2, 0x3F80
+            mtc1 $2, $f1
+            add.s $f0, $f12, $f1
+            jr $31
+            nop
+        """),
+        "func_00100100": (0x100100, """
+            addiu $29, $29, -16
+            sq $31, 0($29)
+            lui $2, 0x4000
+            mtc1 $2, $f12
+            jal func_00100000
+            nop
+            cvt.w.s $f0, $f0
+            mfc1 $2, $f0
+            lq $31, 0($29)
+            jr $31
+            addiu $29, $29, 16
+        """),
+    }
+    FLOAT_C = """
+        INCLUDE_ASM("asm", func_00100000);
+        INCLUDE_ASM("asm", func_00100100);
+        extern int func_00100100(void);
+        int test_main(void) {
+            test_print(func_00100100());
+            return 0;
+        }
+    """
+
+    # Up Your Arsenal's random_vector: matched as (out), its call of rand_range passes nothing,
+    # and the EE's $f12/$f13 hand rand_range its callers' range. The C function's own code is in
+    # the assembly too, as the disc has every function's.
+    HANDED_ON = {
+        "func_00100000": (0x100000, """
+            add.s $f0, $f12, $f13
+            jr $31
+            nop
+        """),
+        "func_00100100": (0x100100, """
+            addiu $29, $29, -32
+            sd $16, 0($29)
+            sd $31, 8($29)
+            jal func_00100000
+            daddu $16, $4, $0
+            swc1 $f0, 0($16)
+            ld $31, 8($29)
+            ld $16, 0($29)
+            jr $31
+            addiu $29, $29, 32
+        """),
+    }
+    HANDED_ON_C = """
+        INCLUDE_ASM("asm", func_00100000);
+        extern float func_00100000(void);
+        void func_00100100(float *out) { *out = func_00100000(); }
+        int test_main(void) {
+            float v = 0.0f;
+            ((void (*)(float *, float, float))func_00100100)(&v, 2.0f, 3.0f);
+            test_print((int)v);
+            return 0;
+        }
+    """
+
+    def test_signature_check_finds_a_c_definition_that_drops_what_it_hands_on(self):
+        # asm.signature_check over the functions with C (c_argument_drops): func_00100100's code
+        # reads $f12 and $f13 (its call hands them on) that its definition does not name.
+        check = dict(ASM_CONFIG["asm"], signature_check=True)
+        self.run_asm(self.HANDED_ON_C, self.HANDED_ON, symbols={"func_00100000": 0x100000},
+                     config=dict(ASM_CONFIG, asm=check))
+        drops = self.last_report["c_argument_drops"]
+        self.assertEqual(drops["func_00100100"]["reads"], [1, 2])
+        self.assertEqual(drops["func_00100100"]["takes"], [1, 0])
+        self.assertEqual(self.last_report["params_from_code"], [])
+
+    def test_params_from_code_names_what_a_c_definition_hands_on(self):
+        # asm.params_from_code: the definition takes them, and its short call hands them on, as
+        # the EE's registers did (the range reaches rand_range: 2 + 3).
+        fixed = dict(ASM_CONFIG["asm"], signature_check=True, params_from_code=True)
+        out = self.run_asm(self.HANDED_ON_C, self.HANDED_ON, symbols={"func_00100000": 0x100000},
+                           config=dict(ASM_CONFIG, asm=fixed))
+        self.assertEqual(out, ["5"])
+        self.assertEqual(self.last_report["params_from_code"], ["func_00100100: 0 integer, 2 float"])
+        self.assertEqual(self.last_report["c_argument_drops"], {})
+        self.assertIn("void func_00100100(gaddr out, float pass_1, float pass_2)", self.last_generated)
+
+    def test_stack_arguments_a_ninth_argument_read_from_the_callers_frame(self):
+        # asm.stack_arguments: the levels' copy of frontbin's func_003910C0 (func_L01_00412C08)
+        # reads a ninth argument from its caller's frame, above its own; declared with eight, its
+        # translation took eight and C callers' ninth never reached it (#719).
+        functions = {"func_00100000": (0x100000, """
+            addiu $29, $29, -16
+            ld $2, 16($29)
+            jr $31
+            addiu $29, $29, 16
+        """)}
+        c = """
+            INCLUDE_ASM("asm", func_00100000);
+            extern int func_00100000(int, int, int, int, int, int, int, int);
+            int test_main(void) {
+                test_print(((int (*)(int, int, int, int, int, int, int, int, int))func_00100000)(1, 2, 3, 4, 5, 6, 7, 8, 42));
+                return 0;
+            }
+        """
+        config = {"asm": {**ASM_CONFIG["asm"], "live_arguments": True, "stack_arguments": True}}
+        out = self.run_asm(c, functions, config=config)
+        self.assertEqual(out, ["42"])
+        self.assertIn("func_00100000(int a0, int a1, int a2, int a3, int a4, int a5, int a6, int a7, int a8)",
+                      self.last_generated)
+
+    def test_signature_check_finds_a_float_result_an_int_signature_drops(self):
+        allow = dict(ASM_CONFIG["asm"], signature_check=True,
+                     signature_allow={"func_00100100": "the test: the finding itself"})
+        self.run_asm(self.FLOAT_C, self.FLOAT_CALLEE, symbols={"func_00100000": 0x100000}, config=dict(ASM_CONFIG, asm=allow))
+        drops = self.last_report["assembly_signature_drops"]
+        self.assertEqual(list(drops), ["func_00100100"])
+        self.assertIn("func_00100000: the code reads $f0 after the call", drops["func_00100100"][0])
+        fixed = dict(ASM_CONFIG["asm"], signature_check=True, signatures={"func_00100000": "float (float)"})
+        out = self.run_asm(self.FLOAT_C, self.FLOAT_CALLEE, symbols={"func_00100000": 0x100000}, config=dict(ASM_CONFIG, asm=fixed))
+        self.assertEqual(out, ["3"])
+        self.assertEqual(self.last_report["assembly_signature_drops"], {})
+
+    ARGUMENT_CALLEE = {
+        "func_00100200": (0x100200, """
+            bne $4, $0, more
+            nop
+            jr $31
+            daddu $2, $0, $0
+        more:
+            jr $31
+            addu $2, $4, $5
+        """),
+        "func_00100300": (0x100300, """
+            addiu $29, $29, -16
+            sq $31, 0($29)
+            addiu $4, $0, 1
+            jal func_00100200
+            addiu $5, $0, 5
+            lq $31, 0($29)
+            jr $31
+            addiu $29, $29, 16
+        """),
+    }
+    ARGUMENT_C = """
+        INCLUDE_ASM("asm", func_00100200);
+        extern int func_00100200(int a);
+        INCLUDE_ASM("asm", func_00100300);
+        extern int func_00100300(void);
+        int test_main(void) {
+            test_print(func_00100300());
+            return 0;
+        }
+    """
+
+    def test_signature_check_finds_a_parameter_read_past_an_early_return(self):
+        allow = dict(ASM_CONFIG["asm"], signature_check=True,
+                     signature_allow={"func_00100200": "the test: the finding itself"})
+        self.run_asm(self.ARGUMENT_C, self.ARGUMENT_CALLEE, symbols={"func_00100200": 0x100200}, config=dict(ASM_CONFIG, asm=allow))
+        drops = self.last_report["assembly_signature_drops"]
+        self.assertEqual(drops, {"func_00100200": [
+            "reads 2 integer and 0 float argument registers, its signature takes 1 and 0"]})
+        fixed = dict(ASM_CONFIG["asm"], signature_check=True, signatures={"func_00100200": "int (int, int)"})
+        out = self.run_asm(self.ARGUMENT_C, self.ARGUMENT_CALLEE, symbols={"func_00100200": 0x100200}, config=dict(ASM_CONFIG, asm=fixed))
+        self.assertEqual(out, ["6"])
+        self.assertEqual(self.last_report["assembly_signature_drops"], {})
+
+    # A call through a pointer (Up Your Arsenal's frame widget draw, func_003EEBF8): the callee is not
+    # known, but the call sets $a2, so it takes $a0 and $a1 as well, and the $a1 handed on from the
+    # entry is an argument the signature must take. The call's own register ($a3 here) says nothing.
+    POINTER_CALL = {
+        "func_00100400": (0x100400, """
+            addiu $29, $29, -16
+            sq $31, 0($29)
+            lw $7, 8($4)
+            daddu $6, $29, $0
+            jalr $31, $7
+            nop
+            lq $31, 0($29)
+            jr $31
+            addiu $29, $29, 16
+        """),
+        "func_00100500": (0x100500, """
+            addiu $29, $29, -16
+            sq $31, 0($29)
+            lw $7, 8($4)
+            jalr $31, $7
+            nop
+            lq $31, 0($29)
+            jr $31
+            addiu $29, $29, 16
+        """),
+    }
+    POINTER_C = """
+        INCLUDE_ASM("asm", func_00100400);
+        extern int func_00100400(int w);
+        INCLUDE_ASM("asm", func_00100500);
+        extern int func_00100500(int w);
+        int test_main(void) {
+            test_print(1);
+            return 0;
+        }
+    """
+
+    def test_signature_check_finds_a_parameter_handed_on_to_a_pointer_call(self):
+        allow = dict(ASM_CONFIG["asm"], signature_check=True,
+                     signature_allow={"func_00100400": "the test: the finding itself"})
+        self.run_asm(self.POINTER_C, self.POINTER_CALL, config=dict(ASM_CONFIG, asm=allow))
+        self.assertEqual(self.last_report["assembly_signature_drops"], {"func_00100400": [
+            "reads 2 integer and 0 float argument registers, its signature takes 1 and 0"]})
+        fixed = dict(ASM_CONFIG["asm"], signature_check=True, signatures={"func_00100400": "int (int, int)"})
+        self.run_asm(self.POINTER_C, self.POINTER_CALL, config=dict(ASM_CONFIG, asm=fixed))
+        self.assertEqual(self.last_report["assembly_signature_drops"], {})
+
+    def test_float_parameters_on_calls_hand_on_an_untouched_float(self):
+        # asm.float_parameters_on_calls: NTSC-U's func_L01_00432FE8 takes its help box's four
+        # extents in $f12-$f15 and calls the frame drawer through a code address without touching
+        # them; the call handed the drawer 0.0 for each, as no float register was written.
+        functions = {"func_00100600": (0x100600, """
+            addiu $29, $29, -16
+            sq $31, 0($29)
+            jalr $31, $4
+            nop
+            lq $31, 0($29)
+            jr $31
+            addiu $29, $29, 16
+        """)}
+        c = """
+            INCLUDE_ASM("asm", func_00100600);
+            extern int func_00100600(int (*f)(float, float), float x, float y);
+            int func_00100700(float x, float y) { return (int)(x + y); }
+            int test_main(void) { test_print(func_00100600(func_00100700, 2.5f, 4.5f)); return 0; }
+        """
+        config = {"asm": {**ASM_CONFIG["asm"], "signatures": {"func_00100600": "int (void *, float, float)"}}}
+        symbols = {"func_00100700": 0x100700}
+        self.run_asm(c, functions, symbols, config=config)
+        self.assertIn("(const float[8]){0.0f, 0.0f,", self.last_generated)
+        config["asm"]["float_parameters_on_calls"] = True
+        self.assertEqual(self.run_asm(c, functions, symbols, config=config), ["7"])
+        self.assertIn("(const float[8]){f12, f13,", self.last_generated)
+        self.assertIn("f12 = a1;", self.last_generated)
+
+    def test_live_arguments_take_a_parameter_handed_on_to_a_pointer_call(self):
+        # asm.live_arguments: the $a1 that func_00100400 hands on to its pointer call (which
+        # sets $a2) becomes its parameter, as func_00100400's signature above does by hand.
+        fixed = dict(ASM_CONFIG["asm"], signature_check=True, live_arguments=True)
+        self.run_asm(self.POINTER_C, self.POINTER_CALL, config=dict(ASM_CONFIG, asm=fixed))
+        self.assertEqual(self.last_report["assembly_signature_drops"], {})
+
+    # An argument saved to the frame and read through the slot's address (libgcc's dp-bit
+    # routines hand their doubles to unpack_d so, func_00128F90): the saving is a use of it.
+    FRAME_ADDRESS = {
+        "func_00100600": (0x100600, """
+            addiu $29, $29, -32
+            sq $31, 16($29)
+            sd $4, 0($29)
+            sd $5, 8($29)
+            jal func_00100700
+            addiu $4, $29, 8
+            lq $31, 16($29)
+            jr $31
+            addiu $29, $29, 32
+        """),
+        "func_00100700": (0x100700, """
+            jr $31
+            lw $2, 0($4)
+        """),
+    }
+    FRAME_ADDRESS_C = """
+        INCLUDE_ASM("asm", func_00100600);
+        extern int func_00100600();
+        INCLUDE_ASM("asm", func_00100700);
+        extern int func_00100700(int p);
+        int test_main(void) {
+            test_print(1);
+            return 0;
+        }
+    """
+
+    def test_signature_check_counts_a_parameter_read_through_its_frame_slot(self):
+        # Saved to the frame and its slot's address handed on: $a1 is an argument, so the inferred
+        # signature takes it (and nothing is reported dropped); before, it took $a0 alone.
+        check = dict(ASM_CONFIG["asm"], signature_check=True)
+        self.run_asm(self.FRAME_ADDRESS_C, self.FRAME_ADDRESS, symbols={"func_00100700": 0x100700},
+                     config=dict(ASM_CONFIG, asm=check))
+        self.assertEqual(self.last_report["assembly_signature_drops"], {})
+        self.assertRegex(self.last_generated, r"int func_00100600\(int a0, int a1\) \{")
+
+    # The slot's address taken by a move from $sp: Up Your Arsenal's profile editor (level 39's
+    # 0x006B7DB0) saves its event, $a1, at 0($sp) and hands $sp on as the event's address; the
+    # hero's rotate (0x006331D0) keeps its angles, $f12 and up, so.
+    FRAME_MOVE = {
+        "func_00100600": (0x100600, """
+            addiu $29, $29, -32
+            sq $31, 16($29)
+            sw $5, 0($29)
+            jal func_00100700
+            daddu $4, $29, $0
+            lq $31, 16($29)
+            jr $31
+            addiu $29, $29, 32
+        """),
+        "func_00100700": FRAME_ADDRESS["func_00100700"],
+    }
+    FRAME_MOVE_FLOATS = {
+        "func_00100600": (0x100600, """
+            addiu $29, $29, -32
+            sq $31, 16($29)
+            swc1 $f12, 0($29)
+            swc1 $f13, 4($29)
+            jal func_00100700
+            or $4, $29, $0
+            lq $31, 16($29)
+            jr $31
+            addiu $29, $29, 32
+        """),
+        "func_00100700": FRAME_ADDRESS["func_00100700"],
+    }
+
+    def test_signature_check_counts_a_parameter_read_through_a_moved_stack_pointer(self):
+        check = dict(ASM_CONFIG["asm"], signature_check=True)
+        self.run_asm(self.FRAME_ADDRESS_C, self.FRAME_MOVE, symbols={"func_00100700": 0x100700},
+                     config=dict(ASM_CONFIG, asm=check))
+        self.assertEqual(self.last_report["assembly_signature_drops"], {})
+        self.assertRegex(self.last_generated, r"int func_00100600\(int a0, int a1\) \{")
+
+    def test_live_arguments_count_floats_read_through_a_moved_stack_pointer(self):
+        live = dict(ASM_CONFIG["asm"], signature_check=True, live_arguments=True)
+        self.run_asm(self.FRAME_ADDRESS_C, self.FRAME_MOVE_FLOATS, symbols={"func_00100700": 0x100700},
+                     config=dict(ASM_CONFIG, asm=live))
+        self.assertRegex(self.last_generated, r"int func_00100600\([^)]*float a\d, float a\d\) \{")
 
     def test_branches_and_delay_slots(self):
         # sum of n..1, the counter decremented in the delay slot after the test read it; a likely
@@ -3840,6 +5338,38 @@ class FromAssembly(unittest.TestCase):
         self.assertEqual(out, ["0.000", "0.000", "0.000", "1.000", "1.000", "2.000", "0.000", "0.000",
                                "4660", "259", "0.000", "0.000", "0.000", "1.000", "1.000", "4660"])
 
+    def test_zero_register_is_64_bits_wide(self):
+        # $zero read by a 64-bit shift: qmtc2 $0 clears all four lanes (its y and w come from
+        # `$zero >> 32`), and dsll32/dsrl32 of $zero give 0. A bare int 0 shifted by 32 is
+        # undefined in C, and clang kept the lanes' old values.
+        out = self.run_asm("""
+            extern float D_00300000[4];
+            extern int D_00300100[2];
+            INCLUDE_ASM("asm", func_00100000);
+            extern void func_00100000(float *v, int *w);
+            int test_main(void) {
+                int i;
+                for (i = 0; i < 4; i++) D_00300000[i] = (float)(i + 5);
+                func_00100000(D_00300000, D_00300100);
+                for (i = 0; i < 4; i++) test_print_float(D_00300000[i]);
+                test_print(D_00300100[0]);
+                test_print(D_00300100[1]);
+                return 0;
+            }
+        """, {"func_00100000": (0x00100000, """
+                lqc2 $vf7, 0($4)       # (5, 6, 7, 8)
+                qmtc2 $0, $vf7
+                sqc2 $vf7, 0($4)
+                addiu $2, $0, -1
+                dsll32 $2, $0, 3
+                sw $2, 0($5)
+                addiu $3, $0, -1
+                dsrl32 $3, $0, 0
+                jr $31
+                sw $3, 4($5)
+            """)}, symbols={})
+        self.assertEqual(out, ["0.000"] * 4 + ["0", "0"])
+
     def test_vu0_flags_and_clipping(self):
         # MAC and STATUS after a macro subtraction, read with CFC2 as the collision code does; the
         # clip flag of two VCLIPw; the invalid flag of 0 / 0 (item 9).
@@ -3875,6 +5405,60 @@ class FromAssembly(unittest.TestCase):
                 sw $7, 12($5)
             """)}, symbols={})
         self.assertEqual([int(x) for x in out], [0x4A, 0xC3, 9 << 6, 0xC3 | 0x10 | 0x400])
+
+    def test_a_callback_named_only_in_a_host_comment_keeps_its_argument_in_the_disc_interface(self):
+        # As for the Veldin HUD, the code address is called through a table.
+        name = "func_00100000"
+        code = assembler.assemble(name, 0x00100000, "jr $31\naddiu $2, $4, 1\n", None, None)
+        with tempfile.TemporaryDirectory() as tmp:
+            interface = Path(tmp) / "interface.json"
+            result = self.run_program({"a.c": """
+                INCLUDE_ASM("asm", func_00100000);
+                int test_main(void) {
+                    int (*f)(int) = (int (*)(int))0x00100000;
+                    test_print(f(41));
+                    return 0;
+                }
+            """}, config={"asm": {**ASM_CONFIG["asm"], "forward_unprototyped": True}},
+                extra_files={"game/asm/func_00100000.s": code, "host/hud.c": "/* drawn by func_00100000 */\n"},
+                hostgen_args=["--asm-interface-out", str(interface)])
+            self.assertEqual(result, ["42"])
+            sig = json.loads(interface.read_text())["functions"][name]["sig"]
+            self.assertTrue(sig["pr"])
+            self.assertEqual(len(sig["ps"]), 1)
+
+    def test_a_wrapped_translation_forwards_its_six_arguments_in_the_disc_interface(self):
+        # RAC3 SendImage is declared without a prototype in the decompilation.
+        # Its wrapper calls __game directly. The disc library still needs a0..t1.
+        import asmext
+        from program import Function
+        name = "func_00100000"
+        code = assembler.assemble(name, 0x00100000, "jr $31\naddu $2, $4, $9\n", None, None)
+        wrapper = """
+            int func_00100000__game(int, int, int, int, int, int);
+            int func_00100000(int a, int b, int c, int d, int e, int f) {
+                return func_00100000__game(a, b, c, d, e, f);
+            }
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            interface = Path(tmp) / "interface.json"
+            result = self.run_program({"a.c": """
+                INCLUDE_ASM("asm", func_00100000);
+                extern int func_00100000();
+                int test_main(void) {
+                    test_print(func_00100000(23, 0, 0, 0, 0, 19));
+                    return 0;
+                }
+            """}, config={"asm": {**ASM_CONFIG["asm"], "forward_unprototyped": True},
+                          "libraries": "libraries.tsv"}, host_c=wrapper,
+                extra_files={"game/asm/func_00100000.s": code, "host/image.c": wrapper,
+                             "libraries.tsv": "func_00100000\tdraw\tSendImage\twrap\ttest\tint (int, int, int, int, int, int)\n"},
+                hostgen_args=["--asm-interface-out", str(interface)])
+            self.assertEqual(result, ["42"])
+            sig = asmext.sig_of(asmext.read(interface)["functions"][name]["sig"])
+            thunk = asmext.trampoline(Function(name, sig, None, asm=True), wrapped=True)
+            self.assertIn("func_00100000__game(int a0, int a1, int a2, int a3, int a4, int a5)", thunk)
+            self.assertIn(")(a0, a1, a2, a3, a4, a5);", thunk)
 
     def test_declared_nowhere_gets_its_parameters_from_its_registers(self):
         # Called only through its code address; the C calls it as (int, int).
@@ -3969,6 +5553,44 @@ class FromAssembly(unittest.TestCase):
             extra_files={"game/asm/func_00100000.s": assembler.assemble("func_00100000", 0x00100000, source, symbols)})
         self.assertEqual(out, ["7", "6", "4"])
 
+    def test_a_computed_jump_runs_past_its_compares(self):
+        # A run of compares, each a branch forward over its own instructions, entered by a computed
+        # offset (Up Your Arsenal's func_003D37D8 at 0x003D3A4C): every compare is an entry, the
+        # branches' delay slots are not, and the run ends at the jump.
+        source = """
+                sll $4, $4, 4
+                lui $8, %hi(run)
+                addiu $8, $8, %lo(run)
+                addu $9, $8, $4
+                addiu $2, $0, 0
+                jr $9
+                nop
+            run:
+                bltz $5, one
+                nop
+                addiu $2, $2, 1
+                nop
+            one:
+                bltz $5, two
+                nop
+                addiu $2, $2, 2
+                nop
+            two:
+                addiu $2, $2, 4
+                jr $31
+                nop
+        """
+        symbols = {"run": assembler.label_addresses(0x00100000, source)["run"]}
+        out = self.run_program({"a.c": """
+            INCLUDE_ASM("asm", func_00100000);
+            extern int func_00100000(int, int);
+            int test_main(void) { test_print(func_00100000(0, 0)); test_print(func_00100000(1, 0));
+                                  test_print(func_00100000(2, 0)); test_print(func_00100000(0, -1));
+                                  return 0; }
+        """}, config=dict(ASM_CONFIG, asm=dict(ASM_CONFIG["asm"], register_jumps=True)),
+            extra_files={"game/asm/func_00100000.s": assembler.assemble("func_00100000", 0x00100000, source, symbols)})
+        self.assertEqual(out, ["7", "6", "4", "4"])
+
     def test_the_declaration_the_code_agrees_with(self):
         # One file declares a float where the register is an integer's and adds a parameter: its
         # length must not win over what the code reads ($4, $5 and $f12).
@@ -4037,7 +5659,7 @@ class FromAssembly(unittest.TestCase):
         self.assertEqual(out, ["5"])
 
     def test_a_dma_wait_is_over(self):
-        # bc0f back to itself: the wait for a transfer that has already finished here.
+        # bc0f back to itself: the wait for a scratchpad copy, which is over when it starts.
         source = """
             wait:
                 nop
@@ -4050,9 +5672,190 @@ class FromAssembly(unittest.TestCase):
             INCLUDE_ASM("asm", func_00100000);
             extern int func_00100000(int);
             int test_main(void) { test_print(func_00100000(5)); return 0; }
-        """}, config=dict(ASM_CONFIG, asm=dict(ASM_CONFIG["asm"], dma_done=True)),
+        """}, config=dict(ASM_CONFIG, asm=dict(ASM_CONFIG["asm"], spr_copies=True)),
             extra_files={"game/asm/func_00100000.s": assembler.assemble("func_00100000", 0x00100000, source)})
         self.assertEqual(out, ["6"])
+
+    def test_a_kernel_copies_to_the_scratchpad_where_it_starts_the_channel(self):
+        # asm.spr_copies: toSPR's MADR, QWC and SADR are the function's locals, the CHCR store
+        # with STR the copy (openrac_spr_copy), and the poll of STR reads it clear. The registers'
+        # address is built once and kept across a call; SADR wraps round the scratchpad's 16 KB.
+        source = """
+                lui $8, 0x1000
+                ori $8, $8, 0xD400
+                sw $4, 0x10($8)
+                ori $2, $0, 2
+                sw $2, 0x20($8)
+                lui $2, 0x7000
+                ori $2, $2, 0x3FF0
+                jal func_00100100
+                sw $2, 0x80($8)
+                ori $2, $0, 0x100
+                sw $2, 0x0($8)
+            poll:
+                lw $2, 0x0($8)
+                andi $2, $2, 0x100
+                bne $2, $0, poll
+                nop
+                lui $3, 0x7000
+                lw $2, 0x3FF4($3)
+                lw $3, 0x0($3)
+                lw $9, 0x20($8)
+                addu $2, $2, $3
+                jr $31
+                addu $2, $2, $9
+        """
+        out = self.run_asm("""
+            INCLUDE_ASM("asm", func_00100000);
+            extern int func_00100000(int);
+            void func_00100100(void) { }
+            extern unsigned int D_00200000[8];
+            int test_main(void) {
+                D_00200000[1] = 30;
+                D_00200000[4] = 12;
+                test_print(func_00100000(0x00200000));
+                return 0;
+            }
+        """, {"func_00100000": (0x00100000, source)}, symbols={"func_00100100": 0x00100100},
+            config={"asm": {**ASM_CONFIG["asm"], "spr_copies": True}})
+        self.assertEqual(out, ["42"])
+        self.assertIn("openrac_spr_copy(1, &spr9_chcr", self.last_generated)
+        self.assertNotIn("0x1000D400", self.last_generated)
+
+    def test_a_kernel_reaches_the_scratchpad_registers_through_a_base_known_when_it_runs(self):
+        # asm.spr_copies: a base that holds toSPR's registers on one path and other memory on the
+        # other (Up Your Arsenal's coll_line keeps 0x1000D400 or a dummy in $t6): its word stores
+        # are tested when they run, the registers' the locals and the copy, the others plain stores.
+        source = """
+                lui $9, 0x1000
+                beq $5, $0, other
+                ori $8, $9, 0xD400
+                beq $0, $0, join
+                nop
+            other:
+                lui $8, 0x0020
+                ori $8, $8, 0x0100
+            join:
+                sw $4, 0x10($8)
+                ori $2, $0, 1
+                sw $2, 0x20($8)
+                lui $2, 0x7000
+                sw $2, 0x80($8)
+                ori $2, $0, 0x100
+                sw $2, 0x0($8)
+            poll:
+                lw $2, 0x0($8)
+                beq $5, $0, done
+                andi $2, $2, 0x100
+                bne $2, $0, poll
+                nop
+                lui $3, 0x7000
+                lw $2, 0x4($3)
+            done:
+                jr $31
+                nop
+        """
+        out = self.run_asm("""
+            INCLUDE_ASM("asm", func_00100000);
+            extern int func_00100000(int, int);
+            extern unsigned int D_00200000[8];
+            extern unsigned int D_00200100[40];
+            int test_main(void) {
+                D_00200000[1] = 30;
+                test_print(func_00100000(0x00200000, 1));
+                test_print(func_00100000(0x00200000, 0));
+                test_print(D_00200100[4]);
+                test_print(D_00200100[32]);
+                return 0;
+            }
+        """, {"func_00100000": (0x00100000, source)}, config={"asm": {**ASM_CONFIG["asm"], "spr_copies": True}})
+        self.assertEqual(out, ["30", "256", "2097152", "1879048192"])
+        self.assertIn("openrac_spr_sw(", self.last_generated)
+
+    def test_a_kernel_reaches_the_scratchpad_registers_after_its_own_subroutine(self):
+        # asm.spr_copies: code after a jal to the function's own subroutine (coll_line's returns
+        # from 0x003FA550) is code the registers' flow does not reach; its stores to them are
+        # tested when they run, so the copy still happens.
+        source = """
+                or $25, $31, $0
+                lui $8, 0x1000
+                jal sub
+                nop
+                ori $8, $8, 0xD400
+                sw $4, 0x10($8)
+                ori $2, $0, 1
+                sw $2, 0x20($8)
+                lui $2, 0x7000
+                sw $2, 0x80($8)
+                ori $2, $0, 0x100
+                sw $2, 0x0($8)
+                lui $3, 0x7000
+                lw $2, 0x8($3)
+                jr $25
+                nop
+            sub:
+                jr $31
+                addu $9, $24, $0
+        """
+        out = self.run_asm("""
+            INCLUDE_ASM("asm", func_00100000);
+            extern int func_00100000(int);
+            extern unsigned int D_00200000[8];
+            int test_main(void) {
+                D_00200000[2] = 77;
+                test_print(func_00100000(0x00200000));
+                return 0;
+            }
+        """, {"func_00100000": (0x00100000, source)}, config={"asm": {**ASM_CONFIG["asm"], "spr_copies": True}})
+        self.assertEqual(out, ["77"])
+
+    def test_a_scratchpad_channel_started_from_elsewhere_stops_the_game(self):
+        # A CHCR start whose MADR, QWC or SADR this function did not store on the way: copied from
+        # registers another function wrote, which the copies do not keep; it stops the game.
+        source = """
+                lui $8, 0x1000
+                ori $8, $8, 0xD000
+                ori $2, $0, 0x100
+                sw $2, 0x0($8)
+                jr $31
+                addiu $2, $0, 5
+        """
+        out = self.run_asm("""
+            INCLUDE_ASM("asm", func_00100000);
+            extern int func_00100000(void);
+            int test_main(void) { test_print(func_00100000()); return 0; }
+        """, {"func_00100000": (0x00100000, source)}, config={"asm": {**ASM_CONFIG["asm"], "spr_copies": True}})
+        self.assertEqual(out, ["dma", "register", "func_00100000", "0010000C", "1000D000", "5"])
+
+    def test_a_trap_that_always_fires_ends_the_path(self):
+        # asm.trap_ends: teq $0, $0 is code the routine cannot reach (Up Your Arsenal's moby grid,
+        # func_003C7D10); what lies below it is another routine's, whose system call would have made
+        # this one a stub.
+        source = """
+                beq $4, $0, trap
+                nop
+                jr $31
+                addiu $2, $4, 1
+            trap:
+                teq $0, $0
+                syscall
+                jr $31
+                nop
+        """
+        c = """
+            INCLUDE_ASM("asm", func_00100000);
+            extern int func_00100000(int);
+            int test_main(void) { test_print(func_00100000(5)); return 0; }
+        """
+        out = self.run_program({"a.c": c}, config=dict(ASM_CONFIG, asm=dict(ASM_CONFIG["asm"], trap_ends=True)),
+                               extra_files={"game/asm/func_00100000.s": assembler.assemble(
+                                   "func_00100000", 0x00100000, source)})
+        self.assertEqual(out, ["6"])
+        self.assertEqual(self.last_report["functions_from_assembly"], 1)
+        self.assertNotIn("syscall", self.last_generated)
+        self.run_program({"a.c": c}, extra_files={"game/asm/func_00100000.s": assembler.assemble(
+            "func_00100000", 0x00100000, source)}, config=ASM_CONFIG)
+        self.assertEqual(self.last_report["assembly_unsupported"], {"func_00100000": "a system call at 00100014"})
 
     def test_a_return_through_a_copy_of_ra(self):
         # A leaf that calls helpers keeps $ra in a temporary and ends with jr on it: a return, not a
@@ -4261,22 +6064,144 @@ class StaleExports(unittest.TestCase):
         from types import SimpleNamespace
 
         program = SimpleNamespace(functions={"func_00100000": None, "func_00100010": None})
-        fits = "EXPORTS\n  func_00100010\n  openrac_asmx_func_00100000 DATA\n  openrac_vu0 DATA\n"
+        fits = "EXPORTS\n  func_00100010\n  openrac_asm_fill\n  openrac_vu0 DATA\n"
         self.assertEqual(asmext.stale_exports(fits, ["func_00100000"], program), [])
-        # A sync gave func_00100010 C and the part fills it no more; a level function went away.
-        stale = "EXPORTS\n  func_L09_003FB780\n  openrac_asmx_func_00100000 DATA\n" \
-                "  openrac_asmx_func_00100010 DATA\n"
+        # A sync gave func_00100010 C; a level function went away; a list from before the part
+        # filled the slots through openrac_asm_fill.
+        stale = "EXPORTS\n  func_L09_003FB780\n  openrac_asm_fill\n  openrac_asmx_func_00100000 DATA\n"
         self.assertEqual(asmext.stale_exports(stale, ["func_00100000"], program), [
-            "openrac_asmx_func_00100010: no such slot in the program",
+            "openrac_asmx_func_00100000: a slot, which the part now fills through openrac_asm_fill",
             "func_L09_003FB780: no such function in the program"])
         # A FUN_ name's C (game_FUN_...) that the program no longer has: the Windows link stops.
         gone = fits + "  game_FUN_L01_003EE580\n"
         self.assertEqual(asmext.stale_exports(gone, ["func_00100000"], program),
                          ["game_FUN_L01_003EE580: no such function in the program"])
-        # A function the part fills now that the list leaves out: the part's own link stops.
-        self.assertEqual(asmext.stale_exports(fits, ["func_00100000", "func_00100010"], program),
-                         ["openrac_asmx_func_00100010: the part fills it, the list leaves it out"])
+        # The list leaves out the function the part fills the slots through: the part's link stops.
+        self.assertEqual(asmext.stale_exports("EXPORTS\n  func_00100010\n", ["func_00100000"], program),
+                         ["openrac_asm_fill: the part fills the slots through it, the list leaves it out"])
 
+    def test_a_second_programs_names_have_its_prefix(self):
+        import asmext
+        import program as program_module
+        from types import SimpleNamespace
+
+        program_module.set_name_prefix("mp_")
+        try:
+            program = SimpleNamespace(functions={"func_00100000": None})
+            fits = "EXPORTS\n  mp_func_00100000\n  mp_openrac_asm_fill\n"
+            self.assertEqual(asmext.stale_exports(fits, ["func_00100010"], program), [])
+            self.assertEqual(asmext.stale_exports(fits + "  mp_func_00200000\n", ["func_00100010"], program),
+                             ["mp_func_00200000: no such function in the program"])
+        finally:
+            program_module.set_name_prefix("")
+
+
+class PartSlots(unittest.TestCase):
+    """The program fills its slots by name from the part, through one function (asmext.py)."""
+
+    def test_only_c_references_pin_the_assembly_signature(self):
+        import asmc
+        # Veldin's HUD describes this callback in a comment. Its assembly
+        # reads a0, so the installer must not pin it to an empty declaration.
+        host = ('/* HUD\n * from func_L01_004CCE80 */\n'
+                'log("a // string"); func_00100000(p); // func_00100010\n'
+                'log("func_L01_004CCE80");\n')
+        self.assertFalse(asmc.host_names(host, "func_L01_004CCE80"))
+        self.assertFalse(asmc.host_names(host, "func_00100010"))
+        self.assertTrue(asmc.host_names(host, "func_00100000"))
+        self.assertTrue(asmc.host_names(host + "f = &func_L01_004CCE80;", "func_L01_004CCE80"))
+
+    def test_the_wide_table_is_read_from_beside_the_configuration(self):
+        # hostgen's load_config and asmdev.py, from a checkout or a kit.
+        import asmc
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "wide.json").write_text('{"tables": ["t"]}')
+            a = {"wide": "wide.json"}
+            asmc.load_wide(a, Path(tmp))
+            self.assertEqual(a["wide"], {"tables": ["t"]})
+            asmc.load_wide(a, Path(tmp))
+            self.assertEqual(a["wide"], {"tables": ["t"]})
+
+    def test_an_interface_is_written_one_function_a_line(self):
+        import asmext
+        data = {"format": asmext.FORMAT, "program": "ab", "statics": {},
+                "functions": {"func_2": {"asm": True, "sig": {"v": False}}, "func_1": {"asm": False}}}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "asm_interface.json"
+            asmext.write(path, data)
+            self.assertEqual(asmext.read(path), data)
+            lines = path.read_text(encoding="utf-8").splitlines()
+            self.assertIn('  "func_1": {"asm":false},', lines)
+            self.assertIn('  "func_2": {"asm":true,"sig":{"v":false}}', lines)
+
+    def test_the_program_fills_a_slot_by_its_name(self):
+        import asmext
+        text = asmext.slots_text(["func_00100010", "func_00100000"])
+        # Sorted, as the binary search wants.
+        self.assertLess(text.index('{"func_00100000", &openrac_asmx_func_00100000}'),
+                        text.index('{"func_00100010", &openrac_asmx_func_00100010}'))
+        self.assertIn("int openrac_asm_fill(const char *name, void *fn) {", text)
+        self.assertIn("extern void *openrac_asmx_func_00100010;", text)
+
+    def test_the_part_gives_each_translation_under_the_name_it_is_defined_by(self):
+        import asmext
+        text = asmext.register_text([("func_00100000", "func_00100000"), ("func_00100010", "func_00100010__game")])
+        self.assertIn('{"func_00100010", (void *)func_00100010__game},', text)
+        self.assertIn("if (openrac_asm_fill(fills[k].name, fills[k].fn) != 0)", text)
+        self.assertIn("OPENRAC_PART_ENTRY int openrac_asm_register(void) {", text)
+        self.assertIn("return 2;", text)
+        # One program of several: its own entry, not exported, no runtime globals of its own.
+        one = asmext.register_text([("func_00100000", "func_00100000")], "openrac_asm_register_1")
+        self.assertIn("int openrac_asm_register_1(void) {", one)
+        self.assertNotIn("OPENRAC_PART_ENTRY", one)
+        self.assertNotIn("OPENRAC_PART_GLOBALS", one)
+        # The part's entry calls each, and stops at one that does not fit.
+        entry = asmext.part_entry_text(["openrac_asm_register_0", "openrac_asm_register_1"])
+        self.assertIn("if ((filled = openrac_asm_register_1()) < 0)", entry)
+        self.assertIn("OPENRAC_PART_GLOBALS(OPENRAC_PART_FIND)", entry)
+
+    def program(self, unit="src/a.c", text="int (int)"):
+        import ctype
+        from program import Function, Signature
+        from types import SimpleNamespace
+        sig = Signature.of(ctype.parse(text))
+        return SimpleNamespace(functions={"func_00100000": Function("func_00100000", sig, unit)}, statics={},
+                               index_places=lambda: None)
+
+    def test_an_interface_knows_the_program_and_settings_it_was_made_from(self):
+        import asmext
+        asm = {"enabled": True, "interface": "asm_interface.json", "retail": {"image": "a.iso", "required": True}}
+        program = self.program(None)
+        before = asmext.snapshot(program, asm)
+        program.functions["func_00100000"].unit = "<asm>"
+        data = asmext.interface(program, before)
+        self.assertFalse(asmext.stale(data, before))
+        # Where the disc and the interface are is not the translation's (a build without the disc).
+        elsewhere = {**asm, "interface_path": "/port/asm_interface.json", "retail": {"required": True}}
+        self.assertFalse(asmext.stale(data, asmext.snapshot(self.program(None), elsewhere)))
+        # Another program: the function has C now, or another signature.
+        self.assertTrue(asmext.stale(data, asmext.snapshot(self.program("src/a.c"), asm)))
+        self.assertTrue(asmext.stale(data, asmext.snapshot(self.program(None, "void (int)"), asm)))
+        # A signature given in "asm" changes the translation as the decompilation's would.
+        signed = {**asm, "signatures": {"func_00100000": "void (int)"}}
+        self.assertTrue(asmext.stale(data, asmext.snapshot(self.program(None), signed)))
+
+    def test_a_function_with_c_keeps_the_parameters_the_stage_gave_it(self):
+        # Up Your Arsenal's func_00117098: its C names two, its code hands a third on to its callee.
+        import asmext
+        import ctype
+        from program import Signature
+        program = self.program()
+        before = asmext.snapshot(program, {})
+        f = program.functions["func_00100000"]
+        f.extra = (ctype.Base("int"),)
+        f.sig = Signature.of(ctype.parse("int (int, int)"))
+        data = asmext.interface(program, before)
+        self.assertEqual(data["functions"]["func_00100000"]["extra"], [{"b": "int", "q": []}])
+        built = self.program()
+        self.assertEqual(asmext.apply(built, data), [])
+        self.assertEqual(built.functions["func_00100000"].extra, (ctype.Base("int"),))
+        self.assertEqual(built.functions["func_00100000"].sig, f.sig)
 
 
 class AssemblyGuard(unittest.TestCase):
@@ -4286,18 +6211,212 @@ class AssemblyGuard(unittest.TestCase):
         return {"without_c_places": {"func_A": {"kind": "asm"}, "func_B": {"kind": "asm"},
                                      "func_C": {"kind": "asm", "other_spelling": "func_C2"},
                                      "func_D": {"kind": "no-c"}},
-                "from_assembly": {"func_E": "<disc>"},
-                "call_graph": {"func_X": ["func_A", "func_C", "func_D"], "func_B": ["func_B"]}}
+                "from_assembly": {"func_E": "<disc>", "func_F": "<disc>"},
+                "call_graph": {"func_X": ["func_A", "func_C", "func_D", "func_F"], "func_B": ["func_B"]}}
 
-    def test_a_reached_stub_and_every_translation_are_listed(self):
+    def test_every_translation_is_listed_and_a_reached_one_fails(self):
+        # func_E: translated from the disc, reached by nothing, as a build without it has it.
         got = hostgen.assembly_guard(self.summary(), {})
-        self.assertEqual(got["assembly_reached"], {"func_A": ["func_X"], "func_E": []})
-        self.assertEqual(got["assembly_unallowed"], ["func_A", "func_E"])
+        self.assertEqual(got["assembly_reached"], {"func_A": ["func_X"], "func_E": [], "func_F": ["func_X"]})
+        self.assertEqual(got["assembly_unallowed"], ["func_A", "func_F"])
 
     def test_an_allowed_row_stands_and_an_unused_one_is_said(self):
         got = hostgen.assembly_guard(self.summary(), {"func_A": "why", "func_Z": "why"})
-        self.assertEqual(got["assembly_unallowed"], ["func_E"])
+        self.assertEqual(got["assembly_unallowed"], ["func_F"])
         self.assertEqual(got["assembly_allow_unused"], ["func_Z"])
+        # func_D has no C yet but nothing reaches it here (a build without the disc): its row stands.
+        got = hostgen.assembly_guard(self.summary(), {"func_A": "why", "func_D": "why"})
+        self.assertEqual(got["assembly_allow_unused"], [])
+
+    def test_a_row_stands_for_every_name_of_its_place(self):
+        # ref_G and func_G are one place: a build whose calls reach either name uses the row.
+        summary = self.summary()
+        summary["without_c_places"].update({"func_G": {"kind": "asm", "places": [[-1, "00100000"]]},
+                                            "ref_G": {"kind": "no-c", "places": [[-1, "00100000"]]}})
+        summary["call_graph"]["func_X"].append("func_G")
+        got = hostgen.assembly_guard(summary, {"func_A": "why", "func_F": "why", "ref_G": "why"})
+        self.assertEqual(got["assembly_unallowed"], [])
+        self.assertEqual(got["assembly_allow_unused"], [])
+
+
+class StubGuard(unittest.TestCase):
+    """hostgen.json "stub_allow": a stub left in a build that translated the disc, which code calls."""
+
+    def summary(self):
+        # func_A: a VU0 microprogram; func_L01_0032FE90: a name no code is at (a level calling
+        # func_L01_003303B8 by the wrong address); func_T: translated from the disc, not a stub.
+        return {"assembly_unsupported": {"func_A": "a VU0 microprogram (vcallms) at 00100008",
+                                         "func_B": "a system call at 00100104"},
+                "without_c_or_assembly": ["func_L01_0032FE90"],
+                "call_graph": {"func_X": ["func_A", "func_T"], "func_L14_003547F8": ["func_L01_0032FE90"],
+                               "func_B": ["func_B"]}}
+
+    def test_a_called_stub_fails_and_an_uncalled_one_does_not(self):
+        # func_B calls only itself: nothing else reaches it.
+        got = hostgen.stub_guard(self.summary(), {})
+        self.assertEqual(got["stub_reached"], {"func_A": ["func_X"], "func_L01_0032FE90": ["func_L14_003547F8"]})
+        self.assertEqual(got["stub_unallowed"], ["func_A", "func_L01_0032FE90"])
+        self.assertEqual(got["stub_allow_unused"], [])
+
+    def test_an_allowed_row_stands_and_one_that_allows_nothing_is_said(self):
+        got = hostgen.stub_guard(self.summary(), {"func_A": "why", "func_B": "why"})
+        self.assertEqual(got["stub_unallowed"], ["func_L01_0032FE90"])
+        # func_B is a stub nothing calls: its row allows nothing.
+        self.assertEqual(got["stub_allow_unused"], ["func_B"])
+
+    def test_a_stub_given_c_leaves_its_row_unused(self):
+        summary = self.summary()
+        del summary["assembly_unsupported"]["func_A"]
+        got = hostgen.stub_guard(summary, {"func_A": "why"})
+        self.assertEqual(got["stub_allow_unused"], ["func_A"])
+
+    def test_c_that_could_not_be_translated_is_a_stub_too(self):
+        summary = self.summary()
+        summary["stubbed"] = {"func_S": "call to func_00000000_00100200, which the program does not know"}
+        summary["call_graph"]["func_Y"] = ["func_S"]
+        got = hostgen.stub_guard(summary, {"func_A": "why", "func_L01_0032FE90": "why"})
+        self.assertEqual(got["stub_unallowed"], ["func_S"])
+
+    def test_callers_left_out_by_their_file_or_their_name(self):
+        # A multiplayer level's static (by its C file) and one of its functions translated from the
+        # disc (by its name, no file): their calls do not count, and a row for what only they reach
+        # allows nothing. A stub another caller reaches still fails.
+        summary = self.summary()
+        # The last is in a C file of NTSC-U's own the pattern's file part does not name: its name does.
+        summary["call_graph"].update({"Send_0064EA40": ["func_C"], "func_L39_004B59D8": ["func_D"],
+                                      "func_L39_00500990": ["func_A"]})
+        summary["assembly_unsupported"].update({"func_C": "why", "func_D": "why"})
+        left_out = {r"^src/levels/shared/L39_|^func_L39_": "the multiplayer executable runs them"}
+        units = {"Send_0064EA40": "src/levels/shared/L39_0064EA40.c", "func_X": "src/boot_elf/x.c",
+                 "func_L39_00500990": "src/us/levels/func_L39_00500990.c"}
+        got = hostgen.stub_guard(summary, {"func_C": "why"}, left_out, units)
+        self.assertEqual(got["stub_reached_left_out"], {"func_A": ["func_L39_00500990"],
+                                                        "func_C": ["Send_0064EA40"], "func_D": ["func_L39_004B59D8"]})
+        self.assertEqual(got["stub_reached"]["func_A"], ["func_X"])
+        self.assertEqual(got["stub_unallowed"], ["func_A", "func_L01_0032FE90"])
+        self.assertEqual(got["stub_allow_unused"], ["func_C"])
+
+
+class DataGuard(unittest.TestCase):
+    """hostgen.json "data_allow": a function with no C that a global's initializer or a wrap row reaches."""
+
+    def summary(self):
+        return {"without_c_places": {"func_A": {"kind": "no-c"}, "func_B": {"kind": "asm"},
+                                     "func_C": {"kind": "no-c", "other_spelling": "func_C2"},
+                                     "func_D": {"kind": "no-c", "other_spelling": "func_A"},
+                                     "func_W": {"kind": "no-c"}},
+                "from_assembly": {"func_B": "<disc>"},
+                "data_references": {"func_A": ["menu (a.c)"], "func_B": ["page (b.c)"],
+                                    "func_C": ["list (c.c)"], "func_D": ["list (d.c)"], "func_E": ["x (e.c)"]}}
+
+    def test_a_stub_in_data_or_behind_a_wrap_fails(self):
+        # func_C's other spelling has C; func_E has C; func_D is another name of func_A.
+        got = hostgen.data_guard(self.summary(), {}, ["func_W", "func_E"])
+        self.assertEqual(got["data_reached"], {
+            "func_A": ["data: list (d.c)", "data: menu (a.c)"], "func_B": ["data: page (b.c)"],
+            "func_W": ["libraries.tsv wrap row (host C calls func_W__game)"]})
+        self.assertEqual(got["data_unallowed"], ["func_A", "func_B", "func_W"])
+
+    def test_an_allowed_row_stands_and_an_unused_one_is_said(self):
+        got = hostgen.data_guard(self.summary(), {"func_A": "why", "func_Z": "why"}, [])
+        self.assertEqual(got["data_unallowed"], ["func_B"])
+        self.assertEqual(got["data_allow_unused"], ["func_Z"])
+
+    def test_a_place_the_disc_data_holds_needs_a_function_with_c(self):
+        # 01:00300000 has func_A (no C), boot:00100000 func_E (C), 02:00300010 nothing at all.
+        places = {"01:00300000": "func_A", "boot:00100000": "func_E", "02:00300010": None}
+        got = hostgen.data_guard(self.summary(), {"02:00300010": "a switch's case"}, [], places)
+        self.assertEqual(got["data_reached"]["func_A"][-1], "the disc's data holds 01:00300000")
+        self.assertEqual(got["data_unallowed"], ["func_A", "func_B"])
+        self.assertEqual(got["data_allow_unused"], [])
+        with tempfile.TemporaryDirectory() as tmp:
+            table = Path(tmp) / "data_refs.tsv"
+            table.write_text("# about\nplace\tname\nboot:00100000\tfunc_E\n01:00300000\tfunc_A\n")
+            self.assertEqual(data_refs.read(table), [(-1, 0x00100000), (1, 0x00300000)])
+
+    def test_a_global_initializer_names_its_functions(self):
+        decl = {"kind": "VarDecl", "name": "menu", "init": "list", "inner": [{"kind": "InitListExpr", "inner": [
+            {"kind": "ImplicitCastExpr", "inner": [{"kind": "DeclRefExpr", "referencedDecl": {
+                "kind": "FunctionDecl", "name": "func_B"}}]},
+            {"kind": "DeclRefExpr", "referencedDecl": {"kind": "FunctionDecl", "name": "func_A"}},
+            {"kind": "DeclRefExpr", "referencedDecl": {"kind": "VarDecl", "name": "D_1"}}]}]}
+        self.assertEqual(program_module.initializer_functions(decl), ["func_A", "func_B"])
+
+
+class CandidateFolders(unittest.TestCase):
+    """hostgen.json "candidate_folders_left_out": a program whose retail code the build reads (Up
+    Your Arsenal's frontbin) is translated from it, not from another release's drafts."""
+
+    def test_candidates_under_a_folder_are_left_out(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "nonmatching" / "frontbin").mkdir(parents=True)
+            (root / "nonmatching" / "boot").mkdir(parents=True)
+            (root / "nonmatching" / "frontbin" / "a.c").write_text("void func_A(void) {}\n")
+            (root / "nonmatching" / "boot" / "b.c").write_text("void func_B(void) {}\n")
+            (root / "functional.tsv").write_text("# name\tfile\nfunc_A\tnonmatching/frontbin/a.c\n"
+                                                 "func_B\tnonmatching/boot/b.c\n")
+            cfg = {"candidates": "functional.tsv"}
+            self.assertEqual(sorted(hostgen.read_candidates(root, cfg)), ["func_A", "func_B"])
+            cfg["candidate_folders_left_out"] = {"nonmatching/frontbin": "translated from the disc"}
+            self.assertEqual(sorted(hostgen.read_candidates(root, cfg)), ["func_B"])
+
+    def test_candidates_by_gate_verdict_are_left_out(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "f").mkdir()
+            for name in "ABCD":
+                (root / "f" / f"{name}.c").write_text(f"void func_{name}(void) {{}}\n")
+            (root / "functional.tsv").write_text(
+                "# name\tfile\tconfidence\tprogram\tdraft\tgate\n"
+                "func_A\tf/A.c\thigh\tlevels\tfunctional\tsame-fuzz 5/5 blocks\n"
+                "func_B\tf/B.c\thigh\tlevels\tfunctional\tdiffers-fuzz 3/9 blocks\n"
+                "func_C\tf/C.c\tmedium\tfrontbin\tfunctional\tnot-checkable: no twin\n"
+                "func_D\tf/D.c\thigh\tlevels\n")
+            cfg = {"candidates": "functional.tsv"}
+            self.assertEqual(sorted(hostgen.read_candidates(root, cfg)), ["func_A", "func_B", "func_C", "func_D"])
+            cfg["candidate_gates_left_out"] = {"differs-fuzz": "behaves otherwise", "not-checkable": "unchecked"}
+            self.assertEqual(sorted(hostgen.read_candidates(root, cfg)), ["func_A", "func_D"])
+
+
+class PortHeaders(unittest.TestCase):
+    """hostgen.json "headers": the port's own copy of a decompilation header, found first (Up Your
+    Arsenal's include/vu0.h, whose "=j" asm Clang refuses)."""
+
+    def run_hostgen(self, headers: bool) -> tuple[int, str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            src = tmp / "game"
+            (src / "include").mkdir(parents=True)
+            (src / "include" / "common.h").write_text(COMMON_H)
+            (src / "include" / "vu0.h").write_text(
+                'static __inline__ float fabs_asm(float x) { float r; __asm__("abs.s %0, %1" : "=j"(r) : "j"(x)); return r; }\n')
+            (src / "src").mkdir()
+            (src / "src" / "a.c").write_text('#include "common.h"\n#include "vu0.h"\n'
+                                              'float func_A(float x) { return fabs_asm(x); }\n')
+            cfg = {"name": "test", "sources": ["src"], "includes": ["include", "src"],
+                   "host_functions": HOST_FUNCTIONS}
+            if headers:
+                (tmp / "headers").mkdir()
+                (tmp / "headers" / "vu0.h").write_text(
+                    "static __inline__ float fabs_asm(float x) { return x < 0.0f ? -x : x; }\n")
+                cfg["headers"] = "headers"
+            (tmp / "hostgen.json").write_text(json.dumps(cfg))
+            out = tmp / "gen"
+            with contextlib.redirect_stderr(io.StringIO()):
+                rc = hostgen.main(["--game", str(tmp / "hostgen.json"), "--source", str(src), "--out", str(out),
+                                   "--jobs", "1", "--quiet"])
+            text = "".join(f.read_text() for f in out.rglob("*.c") if "prep" not in f.parts) if rc == 0 else ""
+            return rc, text
+
+    def test_the_ports_header_is_read_in_place_of_the_decompilations(self):
+        rc, text = self.run_hostgen(True)
+        self.assertEqual(rc, 0)
+        self.assertIn("func_A", text)
+        self.assertNotIn("openrac_hostgen_asm", text)
+
+    def test_without_it_the_unit_cannot_be_read(self):
+        self.assertNotEqual(self.run_hostgen(False)[0], 0)
 
 
 class ResultGuard(unittest.TestCase):
@@ -4353,5 +6472,82 @@ class ResultGuard(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.run_hostgen("func_A\tfunc_B\n")
 
+    def test_a_callee_no_code_backs_is_neither_a_finding_nor_a_rows_use(self):
+        # A build without the disc: func_C and func_Z are stubs, their results unknown.
+        summary = {"results_zeroed": {"func_A": ["func_B", "func_C"]}}
+        allow = {("func_A", "func_B"): "why", ("func_A", "func_Z"): "why"}
+        self.assertEqual(hostgen.result_guard(summary, allow, {"func_C", "func_Z"}),
+                         {"results_zeroed_unallowed": [], "result_allow_unused": []})
+        self.assertEqual(hostgen.result_guard(summary, allow),
+                         {"results_zeroed_unallowed": ["func_A\tfunc_C"], "result_allow_unused": ["func_A\tfunc_Z"]})
+
+    def test_a_stub_left_to_its_assembly_stays_unjudged_with_its_signature(self):
+        # NTSC-U's func_003EF368: an "asm" "signatures" entry, its C left to its assembly. With no
+        # disc its stub is not the translation the disc's build judges.
+        from program import Function, Program, unbacked_results
+        program = Program()
+        for name in ("func_B", "func_C", "func_D"):
+            program.functions[name] = Function(name, None)
+        program.from_assembly = {"func_C"}
+        self.assertEqual(unbacked_results(program, {"func_B", "func_C"}), {"func_C", "func_D"})
+
+
+class CandidateTableTest(unittest.TestCase):
+    def test_columns_after_the_file_are_ignored(self):
+        # rac3-decomp's table has more columns (program, the gate's verdict, ...) after name and file.
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp)
+            (source / "f").mkdir()
+            (source / "f/func_00100000.c").write_text("int func_00100000(void) { return 1; }\n")
+            (source / "t.tsv").write_text(
+                "# name\tfile\tprogram\tgate\n"
+                "func_00100000\tf/func_00100000.c\tboot_elf\tsame 3/3 blocks, 2/2 states\n"
+            )
+            files: dict[str, str] = {}
+            got = hostgen.read_candidates(source, {"candidates": "t.tsv"}, files)
+            self.assertEqual(list(got), ["func_00100000"])
+            self.assertEqual(files["func_00100000"], "f/func_00100000.c")
+
+
+class LevelCopies(unittest.TestCase):
+    """hostgen.json "level_copies": each catalogue row's place in the source level and in each level
+    listed (the multiplayer maps' copies of level 39's functions, rac3-pal/mp)."""
+
+    def test_rows_with_a_source_place_give_a_copy_per_listed_level(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "functions.tsv"
+            path.write_text(
+                "# name\tkind\tsize\tfingerprint\tremnant\tlevels\tplaces\n"
+                "func_L39_005F4690\tshared\t208\tab\t0\t3\t39:005F4690,40:004C6DD8,41:004C8EF0\n"
+                "func_L01_00400000\tshared\t64\tcd\t0\t2\t01:00400000,40:00450000\n"
+                "func_003A8F90\tfrontbin\t188\tef\t0\t2\t39:005FCB98,40:004CF2E0\n")
+            copies = hostgen.read_level_copies(path, 39, {40})
+        self.assertEqual(copies, [(40, 0x004C6DD8, 39, 0x005F4690), (40, 0x004CF2E0, 39, 0x005FCB98)])
+
+
+class PoolSizeTest(unittest.TestCase):
+    def test_windows_takes_at_most_61_workers(self):
+        self.assertEqual(hostgen.pool_size(128, windows=True), 61)
+        self.assertEqual(hostgen.pool_size(16, windows=True), 16)
+        self.assertEqual(hostgen.pool_size(128, windows=False), 128)
+        self.assertEqual(hostgen.pool_size(0, windows=False), 1)
+        args = hostgen.parse_arguments(["--game", "g.json", "--source", ".", "--out", "o", "--jobs", "200"])
+        self.assertEqual(args.jobs, 61 if os.name == "nt" else 200)
+
+
+class ListOutputTest(unittest.TestCase):
+    def test_list_prints_only_files(self):
+        # The build reads --list's stdout as hostgen's files. The worker count there was taken for
+        # one, which never appeared, so every build ran each game's hostgen step again.
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, {"HOSTGEN_JOBS": ""}), contextlib.redirect_stdout(out), \
+                contextlib.redirect_stderr(err):
+            hostgen.parse_arguments(["--game", "g.json", "--source", ".", "--out", "o", "--list"])
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn("workers", err.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()
+

@@ -51,10 +51,10 @@ same place, and a section on this page: what it changes, the counter it lowers w
 before and after, and how its frames are shown to be the same.
 
 A lossy entry also follows the Enhanced setting "Effects detail" (the presets set it): it is on
-only at its highest detail or below, so High draws every effect in full. `probe-fast-blended`,
-`shadow-far-alternate` and `water-mesh-coarse` are on at Medium and Low; `early-lighting-quarter`,
-`blended-early-light` and `shadow-far-quarter` only at Low. `set()` in the tests switches an entry on at any
-detail.
+only at its highest detail or below. `probe-fast-blended`,
+`shadow-far-alternate` and `water-mesh-coarse` are on at Medium and Low. `blended-early-light`
+and `shadow-far-quarter` are on at Low. Early Lit cache quality has its own setting and presets
+select Normal. `set()` in the tests switches a registry entry on at any detail.
 
 | Name | Default | Tolerance | What it does |
 |---|---|---|---|
@@ -80,6 +80,9 @@ detail.
 | `spirv-disk-cache` | on | none (exact) | What glslang made of each program and stage is kept beside the pipeline cache, so a warm start and a level load run no glslang ([R-12](#r-12-spir-v-kept-between-runs)). |
 | `vk-persistent-descriptors` | on | none (exact) | On the path without bindless materials, a descriptor set binding only textures, samplers and the frame's ring is kept across frames instead of made each frame ([R-14](#r-14-descriptor-sets-kept-across-frames)). |
 | `vk-last-pipeline` | on | none (exact) | Each program keeps its last graphics pipeline and the whole key it was found by; a draw with the same key takes it back before hashing the key or looking it up ([vk-last-pipeline](#vk-last-pipeline-a-programs-last-pipeline)). |
+| `vk-draw-check-reuse` | on | none (exact) | A draw with the same pass, attachments and attachment use as the last checked draw skips the check against the pass's declaration ([vk-draw-check-reuse](#vk-draw-check-reuse-one-check-per-draw-state)). |
+| `vk-sampled-image-reuse` | on | none (exact) | Graphics draws reuse the resolved view and sampler for a texture unit when its image allocation, mip range and sampler parameters match. Layout checks and image read tracking still run for each draw. |
+| `vk-material-record-fast-path` | on | none (exact) | Native material pages skip texture capacity lookups when all sampler roles fit. Packed records hash two 32-bit words at a time while retaining exact record comparison and one index per indirect draw. |
 | `fsr-motion-batch` | on | none (exact) | Enhanced Vulkan with FSR only: the object-motion pass instances consecutive objects of one geometry and material from one pose buffer instead of one draw per object ([fsr-motion-batch](#fsr-motion-batch-object-motion-in-batches)). |
 | `gtao-direct-depth` | on | none (exact) | GTAO's colour composite (levels without an active probe bake) samples the prepass's own depth instead of a copy of it ([gtao-direct-depth](#gtao-direct-depth-the-composite-without-a-depth-copy)). |
 | `vk-buffer-direct-fill` | on | none (exact) | Supplied buffer data replaces the CPU mirror without a preceding zero fill; complete subdata replacements do not recover obsolete bytes. |
@@ -104,12 +107,12 @@ detail.
 | `shadow-far-alternate` | on at Medium and Low detail | 25% of pixels, any value (measured: see the section) | The sun's cascades 1 to 3 are drawn every other frame, 1 in turn with 2 and 3, while this frame's receivers fit the cascade as it was drawn. A kept cascade is sampled with the matrix it was drawn with ([shadow-far-alternate](#shadow-far-alternate-far-cascades-every-other-frame)). |
 | `motion-blur-half-flood` | on | 1% of pixels by at most 32 | Motion blur quality Performance: the blur's jump flood runs on a half-resolution seed grid, a quarter of its pixels in every pass. The first flood offers every render pixel of a cell, and the gather still tests each display pixel against the trail. |
 | `vk-program-keep` | on | none (exact) | Vulkan: a deleted program's shader modules, layouts and pipelines are kept, and the next link of the same shaders takes them. A level's load links the programs of the level before, so it makes no pipelines again ([vk-program-keep](#vk-program-keep-pipelines-kept-across-level-loads)). |
-| `vk-mode-constants` | on | none (exact) | Vulkan: the integer uniforms a shader names as modes (`// openrac_mode: name ...`) are specialisation constants of its pipelines. The driver compiles each pipeline for the modes it is drawn with and drops the code they leave out. A draw whose specialised pipeline is not made yet uses the one that reads the uniforms ([vk-mode-constants](#vk-mode-constants-modes-as-pipeline-constants)). |
 | `water-mesh-coarse` | on at Medium and Low detail | 5% of pixels by at most 64 | Enhanced water: each baked shape is split again at load to one unit instead of half a unit, the same midpoints, about a quarter of the triangles. On the Odin 3 the water's 283k triangles a frame bound the effects pass (1.5 ms at any render scale). Waves keep their shading per pixel; only the surface's shape is coarser. |
 | `water-strip-cull` | on | none (exact) | Enhanced water: a strip whose box, grown by four units for the waves, lies outside the view is not drawn. The game sends water strips the camera cannot see, and each one costs its dense triangles' vertex work and binning. |
-| `early-lighting-quarter` | on at Low detail | 5% of pixels by at most 64 | Early lighting (GI and the near cascades' look-up) runs once per 4x4 pixels instead of 2x2, a quarter of the compute work; the colour passes pick the nearest of the cell's samples as before. Lighting edges are coarser. |
+| `early-lighting-quarter` | on at Normal cache quality | 5% of pixels by at most 64 | Early lighting (GI and the near cascades' look-up) runs once per 4x4 pixels instead of 2x2, a quarter of the compute work; the colour passes pick the nearest of the cell's samples as before. Lighting edges are coarser. |
 | `blended-early-light` | on at Low detail | 25% of pixels, any value | The static blended passes (the soft fringes of leaves and bushes, glass) read the early lighting the opaque passes cached, from the cached surface they lie on, and that of the nearest cached surface where they lie on none (the original lighting only with no cached surface around). The fringes then match their opaque cores. Probe light per blended pixel costs about 2.5 ms at native 1080p on the Odin 3. |
 | `shadow-far-quarter` | on at Low detail | 25% of pixels, any value | With `shadow-far-alternate`, a frame draws one far sun cascade in turn (1, 2, 1, 3): cascade 1 every other frame, 2 and 3 every fourth, each kept while this frame's receivers fit inside it as drawn. On the Odin 3 at native 1080p cascades 2 and 3 together cost about 1.5 ms in the frames that draw them. |
+| `vk-pass-tape` | on, Adreno before 650 | none (exact) | A deferred pass's commands are kept on the CPU and recorded into the frame's own buffer at the pass's end, not into a secondary buffer. Adreno before 650 turns its low-resolution Z off for a pass run from a secondary buffer ([vk-pass-tape](#vk-pass-tape-lrz-on-older-adreno)). |
 
 Its tests are `render_opt` (the table, and the parsing of the variable: a name, a list, `all`, an
 unknown name kept apart; it runs in the headless preset too) and `render_opt_environment` (the
@@ -145,7 +148,7 @@ it stands. The last column names the package of phase R whose result the counter
 | `vk_pipelines_created` | total | Graphics and compute creations on the drawing thread; excludes prewarm workers | `vkgl_internal.h` | R-10, R-11 |
 | `vk_pipelines_created_after_warmup` | total | Of those, the ones made after the warm-up `vkgl::begin_pipeline_warmup(N)` started (N frames after the benchmark's level upload); 0 until it is called | the same | R-10 |
 | `vk_pipelines_linked` | total | Pipelines a draw linked from parts (vk-pipeline-library); not in `vk_pipelines_created` | `vkgl_pipelines.cpp` | vk-pipeline-library |
-| `vk_mode_pipelines` | total | Pipelines specialised with a program's modes: asked of the pre-warm workers, or made at their draw where there are none | `vkgl_pipelines.cpp` | vk-mode-constants |
+| `vk_mode_pipelines` | total | Pipelines specialised with a program's modes: compiled for their first draw; subsequent draws reuse the exact variant | `vkgl_pipelines.cpp` | mandatory shader variants |
 | `vk_descriptor_sets_allocated` | frame | Descriptor sets allocated, the material pages' included | `vkgl_pipelines.cpp`, `gpu_materials.inc` | R-14 |
 | `vk_descriptor_writes` | frame | `VkWriteDescriptorSet` entries written | `vkgl_pipelines.cpp`, `gpu_materials.inc`, `gpu_draw.inc` | R-14 |
 | `vk_render_passes` | frame | Render passes begun | `vkgl_commands.cpp`, `vkgl_gl.cpp` (a depth resolve) | R-06, R-07 |
@@ -393,7 +396,7 @@ These local test timings varied with host load and are not game GPU measurements
 Linux CI also retains Mesa's driver-keyed shader cache between runs, capped at 1 GiB per job.
 The enhanced Ubuntu job uses `GALLIVM_PERF=nopt` to reduce Mesa's LLVM compilation cost for
 these short runs. Shaders, geometry, validation and image comparisons still execute. Its cache
-is separate from normal-compiler runs; Fedora retains the default LLVM optimisation coverage.
+is separate from normal-compiler runs.
 The GTAO horizon-reference test clears this override: its long arithmetic matrix benefits from
 optimised shader execution more than shorter compilation.
 
@@ -504,7 +507,7 @@ CPU time per pass, Mac / box1 (base): mobys 0.357 / 0.640 ms, ties 0.086 / 0.143
 ### The maintainers' commands for real levels
 
 The level is the editor's port export of it (`manifest.json` beside `placements.json`,
-`editor/port.py`); with the release preset built:
+`extractor/port.py`); with the release preset built:
 
 ```sh
 python3 port/tools/perf/render_bench.py --level assets/port/rac1/pal/level_01 --reduced --sections --label level_01
@@ -1778,6 +1781,18 @@ either way, and the saving is the CPU time of the hash and the table probe in `v
 Enhanced off and on, byte for byte under the validation layer. `vulkan_uniform` has the author's
 test of alternating depth and blend states through one program.
 
+## vk-draw-check-reuse: one check per draw state
+
+Each Vulkan draw checks that its colour and depth targets, and how it uses them (colour writes,
+depth test and write, stencil), match what its graph pass declared (`validate_pipeline_draw`).
+A pass's declaration does not change while it records, so the result only depends on the pass,
+the two images and those flags. The last passed check is kept; a draw with the same values skips
+the walk over the declaration. Nothing recorded changes. On rac2 Oozla under callgrind (Turnip
+Adreno 630 shim) the check fell from about 650 to 130 instructions a draw, about 8% of the
+draw's own CPU cost; the many small effect draws gain the most.
+
+**Equivalence.** `render_equivalence_vulkan` draws the entry on and off, byte for byte.
+
 ## vk-pipeline-library: pipelines linked from parts
 
 Before, the first draw of a new state compiled a whole pipeline mid-frame (tens of ms on desktop
@@ -1863,6 +1878,15 @@ it directly; before, it blitted depth and stencil into a copy of its own. Radeon
 1920x1080, Enhanced on, `openrac_render_bench --level`: `GTAO depth copy` 0.96 ms gone, the
 picture 32.58 against 31.22 ms. Frames identical in `render_equivalence_vulkan`.
 
+`probe-selection-direct-depth` lets the Vulkan probe selector sample the world attachment
+after a depth-only prepass when it is already a single-sample texture. MSAA and external
+depth hooks retain the copy or resolve. `surface_normals` compares colour and depth pixels
+and checks the sampled texture for both paths.
+
+`blur-only-skip-inputs` omits the float-depth pass when motion blur runs without
+reconstruction. It also skips the pre-particle colour copy when water cannot use it.
+Motion blur still reads the raw world depth, and the HUD receives reconstructed display
+depth. `fsr3_frame` compares output with the option disabled and checks the captured passes.
 
 ## Buffer uploads and motion history
 
@@ -2082,6 +2106,10 @@ Shader specialisation is unconditional: the former `shader-variants` registry sw
 generic shader reference paths have been retired. Other optimisation switches retain their
 independent on/off comparisons.
 
+Static colour shaders (`OPENRAC_STATIC_COLOUR`: terrain, ties, shrubs) leave out the mods'
+materials, which only mobys carry. On Adreno 630 (Turnip) the world fragment shaders drop
+from 834-900 to 115-193 instructions; the picture does not change.
+
 ## opaque-depth-gequal: LRZ over the reused depth
 
 With a depth prepass, the opaque colour passes draw over its depth with writes off. They tested
@@ -2096,6 +2124,21 @@ does. Should a prepass vertex shader round a depth a little farther than the col
 still draws that fragment where EQUAL would leave a hole. The passes that write depth (surface
 layers, blended passes) are unchanged. The Graphics sweep measures it on a device (its step with
 the entry off); the equivalence test compares frames with it on and off.
+
+## vk-pass-tape: LRZ on older Adreno
+
+A pass picks its load and store operations at its end, so its draws are first recorded into a
+secondary command buffer. Adreno before 650 (610 to 640, most low-end phones) turns its
+low-resolution Z (LRZ) off for a pass run from a secondary buffer
+([Qualcomm](https://docs.qualcomm.com/bundle/publicresource/80-78185-2/topics/mobile_best_practices.md),
+[Mesa's tu_lrz.cc](https://gitlab.freedesktop.org/mesa/mesa/-/blob/main/src/freedreno/vulkan/tu_lrz.cc)).
+
+With the entry on there, the pass's commands are kept on the CPU (`CommandTape`) and recorded
+into the frame's buffer when the pass ends. The commands and their order are the same, so the
+picture is the same. On Turnip's Adreno 630 (drm-shim, no GPU) the world pass gets LRZ: its
+first 16 draws write it, later ones are tested against it. Keeping the commands costs about
+0.1 ms of CPU a frame on a desktop CPU, so other GPUs keep secondary buffers.
+`OPENRAC_PASS_TAPE=1` or `0` forces it; `pass_tape_vulkan` compares frames with it on and off.
 
 ## vertex-position-stream: a tight buffer for positions
 
@@ -2168,36 +2211,49 @@ at a level's load:
 The frames are the same bytes. The `vk_program_reuses` gauge counts the links that took kept
 objects. Its test is `render_equivalence_support`.
 
-## vk-mode-constants: modes as pipeline constants
+## Shader feature variants
 
-The world's shaders hold every Enhanced feature at once: probe lighting, early lighting, local
-lights, atmosphere, wetness, fur, foliage, water float and the passes of the mobys. A draw picks
-its path with integer uniforms (`probe_mode`, `effect_pass`, `atmosphere_enabled`, ...). A driver
-cannot drop code behind a uniform, so each pipeline carried all of it: the main opaque fragment
-shader is about 12,500 SPIR-V instructions after optimisation, and about 5,700 with its modes
-fixed by hand to the Low preset's values; its vertex shader goes from about 2,500 to about 500.
-
-A shader names its modes in a comment line, `// openrac_mode: name name ...`. A mode is a scalar
-`uniform int` that keeps its value over many draws (a pass, a setting, a level). At link, the
-Vulkan backend rewrites each named declaration (`gl_program.cpp`, `mode_sources`):
+OpenGL, OpenGL ES and Vulkan graphics fix all feature modes named by their shaders in
+`// openrac_mode: name name ...` comments. In Vulkan, these scalar integer declarations become
+specialisation constants at link time:
 
 ```glsl
-uniform int openrac_u_probe_mode; layout(constant_id = 1003) const int openrac_c_probe_mode = 2147483647;
-#define probe_mode (openrac_c_probe_mode != 2147483647 ? openrac_c_probe_mode : openrac_u_probe_mode)
+layout(constant_id = 1003) const int probe_mode = 0;
 ```
 
-The uniform stays where it was, under its GL name. The pipeline key holds the modes' values
-(`PipelineKey::mode`), and the pipeline is made with them as specialisation constants. A
-pipeline made without them reads the uniforms, exactly as before.
+Their GL names and setters address CPU-only values used in the pipeline key. The shader has
+no uniform branch for these modes. Every observed value remains specialised, including modes
+with more than four values. There is no generic pipeline fallback or switch to disable variants.
+Per-draw material buffer fields and ordinary runtime data remain runtime data.
 
-No draw waits for a specialised pipeline. The first draw of a new set of values uses the plain
-pipeline, which gives the same picture, and records the key in the manifest. During level loading
-the workers can compile new variants. During gameplay the manifest keeps them for a future load
-so background compilation does not compete with rendering. Switched off while
-the game runs, it works the other way round: the specialised pipeline draws until the plain one
-is made. A mode that takes more than four values stays a uniform. A mode the material path
-reads per draw is left alone. OpenGL and Metal ignore the comment.
+An unseen variant is compiled for its first draw, which can stall that frame. Its exact key is
+recorded in the manifest, so later runs prewarm the observed variants behind the loading screen.
+Programs with modes never prewarm unspecialised shader library parts. A failed variant link
+reports its compiler error instead of compiling an all-features shader. Programs with no modes
+have one shader variant. MoltenVK receives the same specialisation constants as other Vulkan
+drivers; `OPENRAC_GL_API=metal` selects this Vulkan path.
 
-The frames are the same bytes. `vk_mode_pipelines` counts the specialised pipelines. The
-Graphics sweep has four steps with the entry off, to measure it on a device. Its test is
-`vulkan_uniform`.
+`vulkan_uniform` checks exact pixels, values beyond the former four-value limit, `INT_MAX` and
+reuse across frames. `vulkan_prewarm` checks cold and warm contexts with and without graphics
+pipeline libraries.
+
+On native OpenGL and ES, `shader_variants` replaces the same marked declarations with GLSL
+`const int` values before the driver sees any source. The initial zero-valued program is an exact
+variant. Feature setters update CPU values; the next draw or dispatch binds the exact native
+program. Logical uniform and block locations remain stable, and ordinary runtime values are
+replayed when a variant changes. Partial array writes preserve untouched elements. World instancing
+uses the same hooks. Compute programs can declare feature modes through the same marker.
+
+Observed GL feature combinations are saved beside the driver's program binaries and compiled
+or loaded when the shader is rebuilt. Warm-up replays the observed sampler and block bindings
+even before the renderer first sets them, and restores native values after drawing.
+A failed cached variant is skipped during warm-up
+and retried if a draw requests it. If the requested exact variant fails, the draw is skipped.
+Binary caching can be disabled without disabling exact variants.
+An individual native program cannot be hot-reloaded independently of its feature group; feature
+shader source changes require a rebuild. Programs without feature modes keep ordinary hot reload.
+
+`gl_shader_variants` and `gl_shader_variants_es` check constant-only driver reflection, values
+beyond four combinations, `INT_MAX`, matrix and array replay, uniform block bindings, world
+instancing, compute dispatch, state warm-up and loading observed combinations from the cache.
+macOS OpenGL 4.1 skips the compute portion; MoltenVK uses the Vulkan tests instead.

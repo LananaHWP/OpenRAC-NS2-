@@ -8,25 +8,27 @@
 #define OPENRAC_GAME_PROTOS_H
 #include "openrac/guest.h"
 
-/* scene_actors.c */
+/* The game functions scene_actors.c calls, wraps or defines. */
 void func_00118D80(int a0);
 int func_0020C468(int a0, int a1);
 gaddr func_0020D348(int a0);
 void func_00204FC0(gaddr a0);
 
-/* moby_pool.c */
+/* The game functions moby_pool.c calls, wraps or defines. */
 gaddr func_L00_002422D8(int a0);
 gaddr func_L00_002422D8__hooked(int a0);
 gaddr func_0020E6B8(void);
 
-/* world.c */
+/* The game functions world.c calls, wraps or defines. */
 void func_001FD3E8(void);
-void func_001FD3E8__game(void);
+void func_001FD3E8__hooked(void);
 void func_0020D678(gaddr a0);
 void func_0020D678__game(gaddr a0);
 void func_00213C78(void);
 void func_00218B10(void);
 void func_002352C8(void);
+void func_L00_00233950(void);
+void func_L00_00233950__game(void);
 void func_L00_00235FF8(int a0);
 void func_L00_0025AAC0(gaddr a0, gaddr a1);
 void func_L00_0025AAC0__game(gaddr a0, gaddr a1);
@@ -35,7 +37,7 @@ void func_L00_0025AC00__game(gaddr a0, float a1, int a2, int a3, gaddr a4, gaddr
 void func_L00_00277A88(void);
 void func_L00_00277A88__game(void);
 
-/* figure_shots.c */
+/* The game functions figure_shots.c calls, wraps or defines. */
 gaddr func_L00_002CC3C0(gaddr a0, gaddr a1, gaddr a2, float a3, float a4, float a5, float a6);
 gaddr func_L00_002CC3C0__game(gaddr a0, gaddr a1, gaddr a2, float a3, float a4, float a5, float a6);
 gaddr func_L00_002AE110(int a0, gaddr a1);
@@ -88,33 +90,33 @@ void func_L00_0025BA50__game(
     float a10
 );
 int func_L00_00222B80(int a0, int a1);
-int func_L00_00222B80__game(int a0, int a1);
+int func_L00_00222B80__hooked(int a0, int a1);
 int func_L01_0023D688(int a0, int a1);
-int func_L01_0023D688__game(int a0, int a1);
+int func_L01_0023D688__hooked(int a0, int a1);
 int func_L02_0022BE40(int a0, int a1);
-int func_L02_0022BE40__game(int a0, int a1);
+int func_L02_0022BE40__hooked(int a0, int a1);
 int func_L03_00216D38(int a0, int a1);
-int func_L03_00216D38__game(int a0, int a1);
+int func_L03_00216D38__hooked(int a0, int a1);
 int func_L05_0024D680(int a0, int a1);
-int func_L05_0024D680__game(int a0, int a1);
+int func_L05_0024D680__hooked(int a0, int a1);
 int func_L06_00235E08(int a0, int a1);
-int func_L06_00235E08__game(int a0, int a1);
+int func_L06_00235E08__hooked(int a0, int a1);
 int func_L08_00231228(int a0, int a1);
-int func_L08_00231228__game(int a0, int a1);
+int func_L08_00231228__hooked(int a0, int a1);
 int func_L11_0024E240(int a0, int a1);
-int func_L11_0024E240__game(int a0, int a1);
+int func_L11_0024E240__hooked(int a0, int a1);
 int func_L12_002407C0(int a0, int a1);
-int func_L12_002407C0__game(int a0, int a1);
+int func_L12_002407C0__hooked(int a0, int a1);
 int func_L14_002306C8(int a0, int a1);
-int func_L14_002306C8__game(int a0, int a1);
+int func_L14_002306C8__hooked(int a0, int a1);
 int func_L15_00217348(int a0, int a1);
-int func_L15_00217348__game(int a0, int a1);
+int func_L15_00217348__hooked(int a0, int a1);
 int func_L16_0021EA88(int a0, int a1);
-int func_L16_0021EA88__game(int a0, int a1);
+int func_L16_0021EA88__hooked(int a0, int a1);
 int func_L17_0021ED38(int a0, int a1);
-int func_L17_0021ED38__game(int a0, int a1);
+int func_L17_0021ED38__hooked(int a0, int a1);
 int func_L18_002284E0(int a0, int a1);
-int func_L18_002284E0__game(int a0, int a1);
+int func_L18_002284E0__hooked(int a0, int a1);
 void func_L00_002110C0(int a0, int a1, gaddr a2);
 void func_L00_002110C0__game(int a0, int a1, gaddr a2);
 void func_L01_00231960(int a0, int a1, int a2);
@@ -124,7 +126,7 @@ void func_L00_00232C10(int a0, int a1, float a2);
 void func_L00_00211908(void);
 void func_L00_00211908__game(void);
 
-/* play.c */
+/* The game functions play.c calls, wraps or defines. */
 void func_001F7B40(void);
 void func_001FA218(gaddr a0, gaddr a1);
 void func_00209CE8(int a0);

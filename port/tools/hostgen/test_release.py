@@ -3,6 +3,7 @@
 """release.py and release_carry.py: another release's names for the primary's, and the port tables
 carried with them."""
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -12,6 +13,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+import prep  # noqa: E402
 import release  # noqa: E402
 import release_carry  # noqa: E402
 
@@ -56,6 +58,70 @@ class ReleaseNames(unittest.TestCase):
         self.assertEqual(self.r.text(text, "src/game/other.c"),
                          "func_2F5D68(x); func_00283F58(y); func_00283698(z);")
 
+    def test_a_files_own_readable_name(self):
+        # The release's own C calls a hook by its readable name, at the place its catalogue gives
+        # the name; the alias's v1.01 name elsewhere is the hook its callers pair.
+        r = release.Release({"names": {"func_0026F790": "func_0026F600"},
+                             "units": {"src/pal/game/a.c": {"stub_empty_17": "func_0026F5F8"}}})
+        text = "stub_empty_17(o, 0); stub_empty_170(o); my_stub_empty_17(); func_0026F790(o, 0);"
+        self.assertEqual(r.text(text, "src/pal/game/a.c"),
+                         "func_0026F5F8(o, 0); stub_empty_170(o); my_stub_empty_17(); func_0026F600(o, 0);")
+        self.assertEqual(r.text(text, "src/game/b.c"), text.replace("func_0026F790", "func_0026F600"))
+
+    def test_a_call_to_a_function_the_release_lacks(self):
+        # PAL's own Maktar C calls module_l00_call_handler_2 (func_L00_0030CF60), which PAL has no
+        # row for; its build linked the call to level 2's copy of func_PAL_0029C7F0 (and level 22's
+        # to its copy there). A name the build gave no value, one the release has, one at no row and
+        # one two programs link to different functions stay as they are.
+        r = release.Release({"names": {"func_L00_0030CF60": "func_V1_L00_0030CF60",
+                                       "func_L00_00303530": "func_V1_L00_00303530",
+                                       "func_L00_002B1F90": "func_V1_L00_002B1F90",
+                                       "func_L01_00321178": "func_V1_L01_00321178",
+                                       "func_L00_0030C930": "func_V1_L00_0030C930",
+                                       "func_PAL_0029C7F0": "func_0029C7F0",
+                                       "func_00283580": "func_00283698"}})
+        text = ("module_l00_call_handler_2(); func_L00_0030CF60(); load_scene_chunk(); "
+                "func_L00_002B1F90(); func_00283580(); func_L01_00321178(o); func_L00_0030C930();")
+        readable = {"module_l00_call_handler_2": "func_L00_0030CF60", "load_scene_chunk": "func_L00_00303530"}
+        values = {"02": {"func_L00_0030CF60": 0x00312EC0, "func_00283580": 0x00283698,
+                         "func_L01_00321178": 0x00313000, "func_L00_0030C930": 0x00312EC0},
+                  "22": {"func_L00_0030CF60": 0x003118A0, "func_L00_0030C930": 0x00311900},
+                  "boot": {"func_L00_002B1F90": 0x00290000}}
+        rows = {("02", 0x00312EC0): "func_PAL_0029C7F0", ("22", 0x003118A0): "func_PAL_0029C7F0",
+                ("22", 0x00311900): "func_PAL_L00_0030F000", ("boot", 0x00290000): "func_PAL_00290000"}
+        got = release.gone_words(text, values, readable, r, lambda program, value: rows.get((program, value)))
+        self.assertEqual(got, {"module_l00_call_handler_2": "func_0029C7F0", "func_L00_0030CF60": "func_0029C7F0",
+                               "func_L00_002B1F90": "func_PAL_00290000"})
+        # The unit's table renames the readable name and the address name alike.
+        r.units = {"src/pal/levels/02_x/L02_a.c": got}
+        self.assertEqual(r.text("module_l00_call_handler_2(); func_L00_0030CF60();", "src/pal/levels/02_x/L02_a.c"),
+                         "func_0029C7F0(); func_0029C7F0();")
+
+    def test_a_call_only_the_link_names(self):
+        # PAL's own Dobbo hero declares PH_G1 and calls it; no C defines it and no catalogue has it,
+        # but its build linked it to level 22's copy of func_002836E0. A labelled declaration, the C
+        # library's, one a C body defines and data stay as they are.
+        r = release.Release({"names": {"func_PAL_002836E0": "func_002836E0"}})
+        text = ("extern float PH_G1(void *);\nextern void lab(void) __asm__(\"func_002A7750\");\n"
+                "extern void *memcpy(void *, const void *, unsigned int);\nextern int mine(int);\n"
+                "extern s32 PH_D1;\n")
+        values = {"22": {"PH_G1": 0x002F5100, "lab": 0x002F5100, "memcpy": 0x002F5100, "mine": 0x002F5100,
+                         "PH_D1": 0x002F5100}}
+        rows = {("22", 0x002F5100): "func_PAL_002836E0"}
+        got = release.link_only_words(text, values, {}, r, lambda program, value: rows.get((program, value)),
+                                      {"mine"})
+        self.assertEqual(got, {"PH_G1": "func_002836E0"})
+
+    def test_the_releases_own_datum_without_a_row(self):
+        # PAL's own D_PAL_L00_001B0800 is at that address in PAL's level 0: with no row it loses
+        # its tag. Another tag, or a function, stays as it is.
+        r = release.Release({"names": {"D_PAL_001AE200": "D_001AE200"}})
+        r.own_tag = "PAL"
+        self.assertEqual(r.name("D_PAL_L00_001B0800"), "D_L00_001B0800")
+        self.assertEqual(r.name("D_PAL_001AE200"), "D_001AE200")
+        self.assertEqual(r.name("D_US2_L00_001B0800"), "D_US2_L00_001B0800")
+        self.assertEqual(r.name("func_PAL_L00_00391958"), "func_PAL_L00_00391958")
+
     def test_a_level_files_names_of_its_level(self):
         # In an Oozla file func_00312B68 is level 1's copy of func_002A9640 (the primary's level
         # catalogue), not the executable's address it states: it is that function in the release.
@@ -75,14 +141,84 @@ class ReleaseNames(unittest.TestCase):
         self.assertEqual(r.text(text, "src/levels/02_x/L02_a.c"), "func_00313FD8(e0); func_002AA0A8(e1);")
         self.assertEqual(r.text(text, "src/game/other.c"), "func_00313FD8(e0); func_002AA0A8(e1);")
 
-    def test_a_files_mark_is_its_definition_only(self):
-        # The file defines v1.01's func_002CA070 (marked: the release has its own) and calls it from
-        # another function: the call is the release's function.
-        r = release.Release({"names": {"func_002CA070": "FUN_002CAEA0"},
-                             "units": {"src/game/002C7748.c": {"func_002CA070": "func_V1_002CA070"}}})
-        text = 'INCLUDE_ASM("asm/game", func_002CA070);\nvoid func_002CAA58(void)\n{\n    func_002CA070();\n}\n'
-        self.assertEqual(r.text(text, "src/game/002C7748.c"),
-                         'INCLUDE_ASM("asm/game", func_V1_002CA070);\nvoid func_002CAA58(void)\n{\n    FUN_002CAEA0();\n}\n')
+    def test_a_gone_definition_is_left_out_under_any_spelling(self):
+        # The release has its own function at the primary's place: the primary's definition (here
+        # under a readable name) and its assembly marker are left out of the file the table names.
+        r = release.Release({"names": {"func_00344848": "FUN_003468F8"}, "gone": ["func_00344848", "func_00344F98"],
+                             "gone_in": {"func_00344848": ["src/game/00344848.c"],
+                                         "func_00344F98": ["src/game/00344848.c"]}})
+        r.readable = {"grid_menu_reposition_widgets": "func_00344848"}
+        text = ("void grid_menu_reposition_widgets(char *menu)\n{\n    x();\n}\n"
+                'INCLUDE_ASM("asm/game", func_00344F98);\nvoid keep(void)\n{\n}\n')
+        out = r.splice(text, "src/game/00344848.c")
+        self.assertNotIn("grid_menu_reposition_widgets(char", out)
+        self.assertNotIn("INCLUDE_ASM", out)
+        self.assertIn("void keep(void)", out)
+        self.assertEqual(out.count("\n"), text.count("\n"))
+        # Another file is not touched; the named file without the definition stops the build.
+        self.assertEqual(r.splice(text, "src/game/other.c"), text)
+        with self.assertRaises(ValueError):
+            r.splice("void keep(void)\n{\n}\n", "src/game/00344848.c")
+
+    def test_a_gone_old_style_definition_is_left_out(self):
+        r = release.Release({"gone": ["func_L39_006D80C8"]})
+        text = "void func_L39_006D80C8(arg0)\nS *arg0;\n{\n    arg0->f10 = 0;\n}\nvoid keep(void)\n{\n}\n"
+        out = r.splice(text, "src/levels/39.c")
+        self.assertNotIn("f10", out)
+        self.assertIn("void keep(void)", out)
+        self.assertEqual(out.count("\n"), text.count("\n"))
+        self.assertEqual(prep._prototype(text, "func_L39_006D80C8"), "void func_L39_006D80C8();")
+
+    def test_defined_names_reads_every_spelling(self):
+        readable = {"grid_menu_reposition_widgets": "func_00344848", "cam_set_mode_state": "func_00335300"}
+        text = ("void grid_menu_reposition_widgets(char *menu)\n{\n}\n"
+                "int cam_set_mode_state_r(int mode) __asm__(\"func_00335300\");\n"
+                "int cam_set_mode_state_r(int mode)\n{\n}\n"
+                "void func_00344D58(void)\n{\n}\n"
+                'INCLUDE_ASM("asm/game", func_00344F98);\n'
+                "static void helper(void)\n{\n}\n")
+        self.assertEqual(sorted(release.defined_names(text, readable)),
+                         ["func_00335300", "func_00344848", "func_00344D58", "func_00344F98"])
+
+    def test_a_readable_name_is_a_use(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "src").mkdir()
+            (Path(d) / "src" / "a.c").write_text("void f(void) { grid_menu_reposition_widgets(0); }\n")
+            uses = release.used_tokens(Path(d), ["src"], readable={"grid_menu_reposition_widgets": "func_00344848"})
+        self.assertEqual(uses["func_00344848"], 1)
+
+    def test_check_gone_finds_a_definition_the_table_misses(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "src" / "game").mkdir(parents=True)
+            (Path(d) / "src" / "game" / "00344848.c").write_text("void grid_menu_reposition_widgets(char *m)\n{\n}\n")
+            table = {"names": {"func_00344848": "FUN_003468F8"}, "absent": ["func_00344848"],
+                     "placed": ["func_00344D58"]}
+            readable = {"grid_menu_reposition_widgets": "func_00344848"}
+            self.assertEqual(len(release.check_gone(Path(d), table, readable, ["src"], "pal")), 1)
+            table["gone_in"] = {"func_00344848": ["src/game/00344848.c"]}
+            self.assertEqual(release.check_gone(Path(d), table, readable, ["src"], "pal"), [])
+            table["gone_in"] = {"func_00344848": ["src/game/moved.c"]}
+            self.assertEqual(len(release.check_gone(Path(d), table, readable, ["src"], "pal")), 2)
+
+    def test_committed_tables_leave_out_every_definition(self):
+        # Each carried release's table against the decompilation CI checks out (no disc needed).
+        source = REPO / "games" / "rac2" / "decomp"
+        tables = {}
+        for game in ("rac2-pal", "rac2-ntsc2"):
+            config = REPO / "port" / "game" / game / "hostgen.json"
+            cfg = json.loads(config.read_text())
+            tables[game] = (cfg, json.loads((config.parent / cfg["release"]["table"]).read_text()))
+        # Strict once any table is rebuilt: every release then needs "placed" and "gone_in".
+        if any("placed" in table for _, table in tables.values()):
+            for game, (_, table) in tables.items():
+                self.assertTrue("placed" in table and "gone_in" in table,
+                                f"{game}: rebuild its table with release.py build")
+        for game, (cfg, table) in tables.items():
+            if not (source / "src").is_dir() or "placed" not in table:
+                continue
+            problems = release.check_gone(source, table, release.primary_aliases(source, cfg),
+                                          cfg.get("sources", ["src"]), cfg["release"]["version"])
+            self.assertEqual(problems[:10], [], f"{game}: rebuild its table with release.py build")
 
     def test_six_digits_in_a_file_of_the_executable(self):
         # func_2802E0 in src/game/ is the executable's func_002802E0 (as hostgen reads it): renamed
@@ -132,11 +268,12 @@ class Building(unittest.TestCase):
                                                 "func_PAL_002000B0\t002000B0\t12\n",
                 "config/pal/levels/functions.tsv": levels + "func_L00_002B0000\tlevel\t8\tx\t1\t00:002B0100\n",
                 "build/boot/placed.json": {"values": {"D_001A7A18": "0x001a7a18"}},
-                "build/pal/boot/placed.json": {"values": {"D_001A7A18": "0x001a7aa0", "func_00200030": "0x002000b0"}},
+                "build/pal/boot/placed.json": {"functions": {"func_00200000": [0x00200080, 16]},
+                                               "values": {"D_001A7A18": "0x001a7aa0", "func_00200030": "0x002000b0"}},
                 "build/pal/00_x/placed.json": {"values": {"D_L00_001B0000": "0x001b0040"}},
                 "src/game/a.c": "void func_00200030(void) {}\nint D_001A7A18;\nextern int D_L00_001B0000;\n",
             })
-            parts = release.build(root, "pal", None, Counter(["D_L00_001B0000"]))
+            parts = release.build_rac2(root, "pal", None, Counter(["D_L00_001B0000"]))
             names = parts["names"]
             self.assertEqual(names["func_00200000"], "func_00200080")
             # A twin entered away from its name keeps the distance (name 0x200010, entry 0x200018).
@@ -194,6 +331,27 @@ class Hooks(unittest.TestCase):
 
 
 class Carried(unittest.TestCase):
+    def test_host_names_follow_only_live_shared_code(self):
+        class P:
+            def function(self, name, why=""):
+                return {"func_001337F0": "func_00133850", "func_00200000": None}.get(name, name)
+        code = {"sound.c": release_carry.code_text(
+            "int func_001337F0(void); void func_001337F0__game(void); "
+            "void func_00133820(void); void func_00200000(void); "
+            "/* func_00132028(); */ const char *s = \"func_001326D8\";")}
+        text = release_carry.host_names(P(), code)
+        self.assertIn("func_001337F0\tfunc_00133850\n", text)
+        self.assertIn("func_001337F0__game\tfunc_00133850__game\n", text)
+        self.assertIn("# func_00200000: not in this release\n", text)
+        self.assertNotIn("func_00133820", text)
+        self.assertNotIn("func_00132028", text)
+        self.assertNotIn("func_001326D8", text)
+
+    def test_ps2_float_names_are_spelled_as_hostgen_matches_them(self):
+        self.assertEqual(release_carry.ps2_float_name("game_FUN_002A0F68"), "func_002A0F68")
+        self.assertEqual(release_carry.ps2_float_name("FUN_002A0F68"), "func_002A0F68")
+        self.assertEqual(release_carry.ps2_float_name("func_00283798"), "func_00283798")
+
     def test_the_hook_run(self):
         table = release.Release({"names": {"func_0026F720": "func_0026F588", "func_0026F728": "func_0026F590"}})
 
@@ -208,6 +366,15 @@ class Carried(unittest.TestCase):
         table.names["func_PAL_0026F580"] = "func_0026F580"
         hooks = release_carry.level_hooks(p, ["func_0026F588", "func_0026F590"])
         self.assertEqual(hooks, ["func_0026F578", "func_0026F580", "func_0026F588", "func_0026F590"])
+        # A name the release's build gives a hook's place is that hook too.
+        with tempfile.TemporaryDirectory() as tmp:
+            placed = Path(tmp) / "build/pal/boot/placed.json"
+            placed.parent.mkdir(parents=True)
+            placed.write_text(json.dumps({"values": {"ref_PAL_0029CD18_00": "0x0026F580", "D_00300000": "0x0026F580"}}))
+            p.source, p.version = Path(tmp), "pal"
+            hooks = release_carry.level_hooks(p, ["func_0026F588", "func_0026F590"])
+        self.assertIn("ref_PAL_0029CD18_00", hooks)
+        self.assertNotIn("D_00300000", hooks)
 
 
 class Committed(unittest.TestCase):
@@ -226,6 +393,44 @@ class Committed(unittest.TestCase):
                 missing = sorted(k for k in wanted_k if f"#define RAC2_K_{k} " not in header)
                 self.assertEqual(missing, [], "constants the shared C uses and the table lacks")
 
+    def test_ps2_float_lists_name_functions_hostgen_can_match(self):
+        for game in ("rac2-pal", "rac2-ntsc2"):
+            cfg = json.loads((REPO / "port/game" / game / "hostgen.json").read_text())
+            with self.subTest(game=game):
+                bad = [n for n in cfg.get("ps2_float", []) if release_carry.ps2_float_name(n) != n]
+                self.assertEqual(bad, [])
+
+    def test_rac1_release_hand_c_uses_its_own_data(self):
+        # A release's own hand C names its data by the release's addresses. PAL v1's packet builder
+        # kept v2's packet cursor (0x161280) and wrote over libc's data on Veldin.
+        for game in ("rac1-pal1", "rac1-jp"):
+            folder = REPO / "port/game" / game
+            names = json.loads((folder / "release" / "release_names.json").read_text())["names"]
+            own = set(names.values())
+            wrong = []
+            for f in sorted((folder / "hand").glob("*.c")):
+                for name in sorted(set(re.findall(r"\bD_(?:L\d\d_)?[0-9A-F]{8}\b", f.read_text()))):
+                    level = "D_L00_" + name[-8:]
+                    moved = [names[k] for k in (name, level) if names.get(k, k) != k]
+                    if moved and name not in own and level not in own:
+                        wrong.append(f"{f.name}: {name} is {moved[0]} in {game}")
+            with self.subTest(game=game):
+                self.assertEqual(wrong, [])
+
+    def test_rac1_scene_audio_tick_where_the_release_reads_it(self):
+        # scene_actors.c writes a scene chunk's audio start tick where the disc's own C does. PAL
+        # v1.00 keeps it at +0x48, as the US disc does; with v2's +0x46 its scenes froze on Veldin.
+        source = REPO / "games/rac1/decomp/src"
+        loader = "game/system/loaders/func_00204FC0.c"
+        for game, version in (("rac1-pal1", "pal_v1"), ("rac1-jp", "jp")):
+            own = source / "versions" / version / loader
+            if not (source / "game").is_dir():
+                self.skipTest("no rac1-decomp here")
+            wanted = 0x48 if own.is_file() and "+ 0x48) = rec->pad08" in own.read_text() else 0x46
+            header = (REPO / "port/game" / game / "host/rac1_version.h").read_text()
+            with self.subTest(game=game):
+                self.assertIn(f"#define RAC1_TRANSFER_PAD08 0x{wanted:X}\n", header)
+
     def test_split_variants_keep_their_own_levels(self):
         # A variant split off a folded function has its own places in the release, level by level,
         # never every place of the function: the release's table is what read_splits writes.
@@ -236,13 +441,33 @@ class Committed(unittest.TestCase):
         for game, version in (("rac2-pal", "pal"), ("rac2-ntsc2", "us2")):
             folder = REPO / "port/game" / game
             p = release_carry.Pairing(source, version, release.Release.load(folder / "release" / "release_names.json"), None, None)
-            p.read_by_hand(folder / "release" / "release_pairs.tsv")
+            p.read_by_hand(release.read_facts(folder / "release" / "release.json"))
             p.read_splits(primary)
             with self.subTest(game=game):
                 self.assertEqual("\n".join(p.split_rows) + "\n", (folder / "tables" / "split_places.tsv").read_text())
                 levels = {r.split("\t")[1]: {x[:2] for x in r.split("\t")[2].split(",")}
                           for r in p.split_rows if not r.startswith("#")}
                 self.assertEqual(levels[p.by_split["func_L08_002F2C48"]], {"08", "09", "19", "30"})
+
+    def test_release_facts_are_the_tools(self):
+        # Each release's facts file is what the tools read of it: its places and its own hand C.
+        for game, version in (("rac2-pal", "pal"), ("rac2-ntsc2", "us2")):
+            folder = REPO / "port/game" / game
+            facts = release.read_facts(folder / "release" / "release.json")
+            cfg = json.loads((folder / "hostgen.json").read_text())
+            with self.subTest(game=game):
+                self.assertEqual(facts["version"], version)
+                self.assertEqual(release.RAC2_RELEASES[version]["level_base"], int(facts["level_base"], 16))
+                self.assertEqual(cfg["relocate"][0], release.RAC2_RELEASES[version]["level_base"])
+                self.assertEqual(cfg["asm"]["gp"], facts["gp"])
+                for key in ("id", "title", "serial", "frame_rate", "tick_rate"):
+                    self.assertEqual(cfg[key], facts[key])
+                self.assertTrue((REPO / "port/game" / facts["primary"] / "hostgen.json").is_file())
+                self.assertNotIn("primary_hand", cfg)
+                table = (folder / "hand" / "hand.tsv").read_text()
+                for name, file in facts.get("hand", {}).items():
+                    self.assertIn(f"{name}\t{file}\n", table)
+                    self.assertTrue((folder / "hand" / file).is_file())
 
     def test_release_configs_name_their_tables(self):
         for game, version in (("rac2-pal", "pal"), ("rac2-ntsc2", "us2")):

@@ -1,33 +1,43 @@
 <script lang="ts">
+  import { cubicIn, cubicOut } from "svelte/easing";
+  import { fade } from "svelte/transition";
+
+  import DeepLinkInstall from "$components/DeepLinkInstall.svelte";
   import GameRunning from "$components/GameRunning.svelte";
   import Header from "$components/Header.svelte";
+  import InstallPlaceDialog from "$components/InstallPlaceDialog.svelte";
   import LaunchScreen from "$components/LaunchScreen.svelte";
-  import Toasts from "$components/Toasts.svelte";
   import ModSetReview from "$components/ModSetReview.svelte";
   import ModUpdateModal from "$components/ModUpdateModal.svelte";
-  import DeepLinkInstall from "$components/DeepLinkInstall.svelte";
-  import { startDeepLinks } from "$lib/deepLink.svelte";
-  import { startGameRequests } from "$lib/gameRequest";
-  import { startAutoUpdates } from "$lib/modAutoUpdate.svelte";
+  import Snowfall from "$components/Snowfall.svelte";
+  import Toasts from "$components/Toasts.svelte";
   import UpdateModal from "$components/UpdateModal.svelte";
+  import WaveBackdrop from "$components/WaveBackdrop.svelte";
+  import WindowControls from "$components/WindowControls.svelte";
   import { errorText, onAndroid } from "$lib/api";
   import {
     app,
     openDevelop,
     openVersion,
+    type Page,
     refresh,
     showLaunch,
     start,
     updateDiscordPresence,
-    type Page,
   } from "$lib/app.svelte";
-  import { followCodeLinks } from "$lib/modCodes.svelte";
-  import { lookForModUpdates } from "$lib/modUpdates.svelte";
+  import { startDeepLinks } from "$lib/deepLink.svelte";
+  import { startGameRequests } from "$lib/gameRequest";
   import { preloadArt } from "$lib/media";
+  import { startAutoUpdates } from "$lib/modAutoUpdate.svelte";
+  import { followCodeLinks } from "$lib/modCodes.svelte";
   import { modNav } from "$lib/modNav.svelte";
-  import { slide, slides } from "$lib/motion";
+  import { lookForModUpdates } from "$lib/modUpdates.svelte";
+  import { reduced, slide, slides } from "$lib/motion";
   import { applyPalette } from "$lib/palettes";
+  import { shelfWave } from "$lib/shelfWave.svelte";
   import { applyAccent } from "$lib/themes";
+  import { barContextMenu, barPointerDown } from "$lib/titleBar.svelte";
+
   import Game from "./pages/Game.svelte";
   import Library from "./pages/Library.svelte";
   import Settings from "./pages/Settings.svelte";
@@ -37,6 +47,7 @@
   // opening them later is instant. Opened before that, the page's slide waits for them.
   const once = <T,>(load: () => Promise<T>) => {
     let loaded: Promise<T> | null = null;
+
     return () => (loaded ??= load());
   };
   const modsPage = once(() => import("./pages/Mods.svelte"));
@@ -53,6 +64,7 @@
       void tasksPage();
       if (app.config?.developer) void developPage();
     }, 2000);
+
     return () => {
       clearTimeout(later);
     };
@@ -77,9 +89,11 @@
     // (Settings, General); else the shelf stays in the launcher's own gold.
     const shelf = onAndroid && app.page === "library" && !(app.config?.gameColors ?? true);
     const game = shelf ? null : (app.version?.split("/")[0] ?? null);
+
     if (!app.config && !game) return;
     applyAccent(game, app.config?.gameColors ?? true);
     const root = document.documentElement;
+
     if ("starting" in root.dataset)
       requestAnimationFrame(() => requestAnimationFrame(() => delete root.dataset.starting));
   });
@@ -92,13 +106,22 @@
   // The page shown. One page gives way to the next in a slide (motion.ts, app.css): the one leaving
   // fades away as the next comes in, in the order of the tabs (from the right for a tab further
   // along the bar; on Android from below for one further down the rail).
-  const ORDER: Record<Page, number> = { library: 0, game: 1, mods: 2, tasks: 3, develop: 4, settings: 5 };
+  const ORDER: Record<Page, number> = {
+    library: 0,
+    game: 1,
+    mods: 2,
+    tasks: 3,
+    develop: 4,
+    settings: 5,
+  };
   let page = $state<Page>(app.page);
   $effect(() => {
     const next = app.page;
+
     if (next === page) return;
     // On a desktop the Games tab and a game's page are one tab: the game list opens the game in place.
     const sameTab = !onAndroid && Math.max(ORDER[next], ORDER[page]) <= ORDER.game;
+
     if (sameTab) page = next;
     else
       slide(
@@ -119,7 +142,11 @@
   // mod's page, the list is where it was left.
   let view = $state<HTMLElement | null>(null);
   const place = $derived(
-    page === "mods" ? `mods:${modNav.mod ?? ""}` : page === "develop" ? `develop:${app.develop}` : page,
+    page === "mods"
+      ? `mods:${modNav.mod ?? ""}`
+      : page === "develop"
+        ? `develop:${app.develop}`
+        : page,
   );
   let shown: string | null = null;
   let listAt = 0;
@@ -130,6 +157,7 @@
   $effect(() => {
     if (place === shown) return;
     const back = place === "mods:" && !!shown?.startsWith("mods:");
+
     shown = place;
     view?.scrollTo({ top: back ? listAt : 0 });
   });
@@ -149,16 +177,18 @@
     // ?page=tasks (and ?version=rac1/pal) open a page directly: handy for screenshots.
     // ?page=develop opens Develop on ?version, or on ?develop=checkout|console.
     const params = new URLSearchParams(location.search);
+    const version = params.get("version");
+    const page = params.get("page") as Page | null;
+
+    // The game and the page now, before start() reads the settings (it keeps a game already
+    // named). Set once the start was over, they undid a disc picked or a page opened meanwhile.
+    if (version) app.version = version;
+    if (page && page !== "develop") app.page = page;
+    else if (version && !page) app.page = "game";
+
     void start()
       .then(() => {
-        const version = params.get("version");
-        if (version) {
-          app.version = version;
-          app.page = "game";
-        }
-        const page = params.get("page") as Page | null;
         if (page === "develop") openDevelop(params.get("develop") ?? version ?? undefined);
-        else if (page) app.page = page;
         // ?update&modal=update: the update window open on the preview's update (mock.ts).
         if (params.get("modal") === "update") app.showUpdateModal = true;
         // The installed mods are looked at once a day, where they came from a link: what is found
@@ -170,9 +200,11 @@
         void startGameRequests(openVersion).catch(() => undefined);
         // Mods from the index kept current: now, then every 6 hours (lib/modAutoUpdate).
         stopAutoUpdates = startAutoUpdates();
+
         // ?launch: the version's start (Android's spinning disc), as Play shows it.
         if (params.has("launch") && version) {
           const game = app.library?.games.find((g) => g.id === version.split("/")[0]);
+
           if (game) showLaunch(game.id, game.title);
         }
       })
@@ -182,8 +214,10 @@
       });
     // Pick up what changed outside the launcher (a build in a terminal, a new disc).
     const onFocus = () => void refresh();
+
     window.addEventListener("focus", onFocus);
     let stopAutoUpdates: () => void = () => undefined;
+
     return () => {
       stopAutoUpdates();
       window.removeEventListener("focus", onFocus);
@@ -192,17 +226,43 @@
 </script>
 
 {#if !app.config}
+  <!-- Before the header: the launcher's title bar alone, so the window still moves and closes. -->
+  <div
+    class="bare-bar"
+    role="presentation"
+    onpointerdown={barPointerDown}
+    oncontextmenu={barContextMenu}
+  >
+    <WindowControls side="start" /><span class="fill"></span><WindowControls side="end" />
+  </div>
   <div class="loading">
     {#if app.startError}
       <p>The launcher could not start: {app.startError}</p>
       <button class="primary" onclick={() => void start()}>Try again</button>
     {:else}
       <span class="spinner"></span>
-      {#if app.preparing}<p>Preparing OpenRAC's tools. This happens once after installing or updating.</p>{/if}
+      {#if app.preparing}<p>
+          Preparing OpenRAC's tools. This happens once after installing or updating.
+        </p>{/if}
     {/if}
   </div>
 {:else}
   <div class="shell">
+    <!-- Behind the rail and the page: Android Games' wave (shelfWave.svelte.ts). It fades in place as
+         the tab changes, inside the window's own picture of the slide. -->
+    {#if onAndroid && shelfWave.on}
+      <div
+        class="wave-ground"
+        aria-hidden="true"
+        style={shelfWave.glow ? `--glow: ${shelfWave.glow}` : undefined}
+        in:fade={{ duration: reduced ? 0 : 450, easing: cubicOut }}
+        out:fade={{ duration: reduced ? 0 : 200, easing: cubicIn }}
+      >
+        <WaveBackdrop shift={shelfWave.shift} still={reduced} />
+      </div>
+    {/if}
+    <!-- The Christmas theme's snow, behind the pages and over the wave. -->
+    {#if app.config.christmasTheme}<Snowfall still={reduced} shift={shelfWave.shift} />{/if}
     <!-- The first run has the bar with only the name (Android's rail is only its tabs). -->
     {#if app.config.setupComplete}<Header shown={page} />{:else if !onAndroid}<Header setup />{/if}
     <main bind:this={view}>
@@ -224,8 +284,26 @@
 <ModUpdateModal />
 <ModSetReview />
 <DeepLinkInstall />
+<InstallPlaceDialog />
 
 <style>
+  .bare-bar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    height: var(--nav-top);
+    padding: 0 18px;
+  }
+
+  .bare-bar .fill {
+    flex: 1;
+    align-self: stretch;
+  }
+
   .loading {
     height: 100%;
     display: grid;
@@ -244,9 +322,23 @@
 
   .shell {
     position: relative;
+    /* The wave's and the snow's z-index: -1 stay above the window's ground. */
+    isolation: isolate;
     height: 100%;
     display: flex;
     flex-direction: column;
+  }
+
+  /* Under everything in the shell, over the window's ground. On under the rail, frosted there
+     (WaveBackdrop.svelte). */
+  .wave-ground {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    --frost: var(--nav-left);
+    overflow: hidden;
+    pointer-events: none;
+    transition: --glow 900ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   /* A desktop's header lies over the page (Header.svelte): the page starts at the window's top and
@@ -254,6 +346,11 @@
      two columns (SideFrame.svelte). */
   :global(html:not([data-platform="android"])) main {
     padding-top: var(--nav-top);
+  }
+
+  /* Its scroll bar starts under the header, clear of its buttons (Close in the corner). */
+  :global(html:not([data-platform="android"])) main::-webkit-scrollbar-track {
+    margin-top: var(--nav-top);
   }
 
   /* Android: the navigation rail beside the page, or its bar under it on a narrow window

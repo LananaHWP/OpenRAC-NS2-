@@ -17,7 +17,7 @@
     ]
   },
   "hooks": [
-    "rac2.player.max_health.update",
+    "rac2.hero.update_collection_progress",
     "rac2.player.take_damage",
     "rac2.moby.nanotech_ball.update",
     "rac2.hud.health_meter.experience"

@@ -10,6 +10,7 @@
 //   everything else     keyboard, mouse, touch, haptics, Vulkan, clipboard, dynamic loading: present and inert
 // Nothing here reads or writes any storage.
 #include <SDL3/SDL.h>
+#include <cstdint>
 #include <SDL3/SDL_vulkan.h>
 
 #include <atomic>
@@ -748,17 +749,45 @@ SDL_FunctionPointer SDL_GL_GetProcAddress(const char* proc) {
     return reinterpret_cast<SDL_FunctionPointer>(eglGetProcAddress(proc));
 }
 
-// -- Vulkan (not used: the renderer is OpenGL here) -------------------------------------------------------------------------------
+// -- Vulkan (the renderer's other API; OPENRAC_GL_API=vulkan) -----------------------------------------------------------------------
+// The console's Vulkan (OunceVK) is linked in (-lvulkan): the loader is the program's own, and a window's surface is made on the NWindow
+// with VK_NN_vi_surface. The few declarations needed are local, so that no Vulkan header has to meet SDL's own forward declarations.
+extern "C" SDL_FunctionPointer vkGetInstanceProcAddr(VkInstance instance, const char* name);
+
+namespace {
+struct ViSurfaceCreateInfo {
+    std::uint32_t sType;  // VK_STRUCTURE_TYPE_VI_SURFACE_CREATE_INFO_NN
+    const void* pNext;
+    std::uint32_t flags;
+    void* window;  // the NWindow
+};
+constexpr std::uint32_t kViSurfaceCreateInfoType = 1000062000u;
+using CreateViSurface = int (*)(VkInstance, const ViSurfaceCreateInfo*, const VkAllocationCallbacks*, VkSurfaceKHR*);
+}  // namespace
+
+namespace {
+const std::thread::id g_main_thread = std::this_thread::get_id();  // the program's first thread (static initialisation runs there)
+}
+bool SDL_IsMainThread(void) {
+    return std::this_thread::get_id() == g_main_thread;
+}
+// The console has no event loop that could take a callback from another thread: it runs where it is called (a surface is made with a call
+// that does not mind its thread).
+bool SDL_RunOnMainThread(SDL_MainThreadCallback callback, void* userdata, bool) {
+    callback(userdata);
+    return true;
+}
 bool SDL_Vulkan_LoadLibrary(const char*) {
-    return false;
+    return true;
 }
 void SDL_Vulkan_UnloadLibrary(void) {}
 SDL_FunctionPointer SDL_Vulkan_GetVkGetInstanceProcAddr(void) {
-    return nullptr;
+    return reinterpret_cast<SDL_FunctionPointer>(&vkGetInstanceProcAddr);
 }
 char const* const* SDL_Vulkan_GetInstanceExtensions(Uint32* count) {
-    if (count) *count = 0;
-    return nullptr;
+    static const char* const names[] = {"VK_KHR_surface", "VK_NN_vi_surface"};
+    if (count) *count = 2;
+    return names;
 }
 
 // -- gamepad ----------------------------------------------------------------------------------------------------------------------
@@ -1014,8 +1043,59 @@ Uint64 SDL_GetPerformanceCounter(void) {
 Uint64 SDL_GetPerformanceFrequency(void) {
     return 1000000000ull;
 }
-bool SDL_Vulkan_CreateSurface(SDL_Window*, VkInstance, const struct VkAllocationCallbacks*, VkSurfaceKHR*) {
+bool SDL_Vulkan_CreateSurface(SDL_Window*, VkInstance instance, const struct VkAllocationCallbacks* allocator, VkSurfaceKHR* surface) {
+    const auto create = reinterpret_cast<CreateViSurface>(vkGetInstanceProcAddr(instance, "vkCreateViSurfaceNN"));
+    if (create == nullptr) {
+        set_error("vkCreateViSurfaceNN is not there");
+        return false;
+    }
+    const ViSurfaceCreateInfo info{kViSurfaceCreateInfoType, nullptr, 0, nwindowGetDefault()};
+    const int result = create(instance, &info, allocator, surface);
+    if (result != 0) {
+        set_error("vkCreateViSurfaceNN failed");
+        return false;
+    }
+    return true;
+}
+
+// -- sensors, virtual and extra joysticks, mouse, display orientation (the newer platform layer asks; the console has none of them
+//    through SDL: the pad's motion and the touch screen come through the port's own paths) --------------------------------------------
+bool SDL_GamepadHasSensor(SDL_Gamepad*, SDL_SensorType) {
     return false;
+}
+bool SDL_SetGamepadSensorEnabled(SDL_Gamepad*, SDL_SensorType, bool) {
+    return false;
+}
+SDL_SensorID SDL_GetSensorID(SDL_Sensor*) {
+    return 0;
+}
+void SDL_CloseSensor(SDL_Sensor*) {}
+SDL_Joystick* SDL_OpenJoystick(SDL_JoystickID) {
+    return nullptr;
+}
+SDL_JoystickID SDL_AttachVirtualJoystick(const SDL_VirtualJoystickDesc*) {
+    return 0;
+}
+bool SDL_SetJoystickVirtualButton(SDL_Joystick*, int, bool) {
+    return false;
+}
+bool SDL_HasMouse(void) {
+    return false;
+}
+bool SDL_SetWindowMouseGrab(SDL_Window*, bool) {
+    return true;
+}
+bool SDL_TextInputActive(SDL_Window*) {
+    return false;
+}
+SDL_DisplayID SDL_GetPrimaryDisplay(void) {
+    return 1;
+}
+SDL_DisplayOrientation SDL_GetCurrentDisplayOrientation(SDL_DisplayID) {
+    return SDL_ORIENTATION_LANDSCAPE;
+}
+SDL_DisplayOrientation SDL_GetNaturalDisplayOrientation(SDL_DisplayID) {
+    return SDL_ORIENTATION_LANDSCAPE;
 }
 
 }  // extern "C"

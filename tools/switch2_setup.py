@@ -16,7 +16,7 @@ GAMES below).
 
 What it does (everything goes to that folder of the card, nothing to the console's own storage):
   1. checks the image is a disc OpenRAC knows and there is room;
-  2. writes the boot files and the disc image (the game reads most of its data from the disc by sector)  -> data/iso_data/<game>/
+  2. writes the disc's files and the map of its sectors (the game reads the disc through them, never the image)  -> data/iso_data/<game>/
   3. exports the levels the renderer draws, from the disc                                                  -> data/port/<ntsc|pal>/
   4. copies the game's program (openrac.nro, or openrac-rac2.nro for Going Commando) and its pictures (Ratchet & Clank's help screen and logo)
   5. optionally the game's mods (each its own choice, off is the original game)  -> data/plugins/
@@ -105,11 +105,11 @@ def identify(iso):
 
 
 def find_root():
-    """The folder holding tools/extractor.py and editor/extract.py: the repository, or an unpacked setup bundle."""
+    """The folder holding tools/extractor.py and extractor/extract.py: the repository, or an unpacked setup bundle."""
     for base in (ROOT, HERE):
-        if (base / "tools" / "extractor.py").is_file() and (base / "editor" / "extract.py").is_file():
+        if (base / "tools" / "extractor.py").is_file() and (base / "extractor" / "extract.py").is_file():
             return base
-    raise Failure("tools/extractor.py and editor/extract.py are not here: run the setup from the OpenRAC folder or its setup bundle")
+    raise Failure("tools/extractor.py and extractor/extract.py are not here: run the setup from the OpenRAC folder or its setup bundle")
 
 
 def run(command, say, cwd):
@@ -345,14 +345,19 @@ def build_tree(profile, iso, out_root, mods, bundle, say, jobs=None):
     data = target / "data"
     target.mkdir(parents=True, exist_ok=True)
 
-    say("== 1/4  the disc: checking it and writing the boot files and the image")
-    run([sys.executable, base / "tools" / "extractor.py", "-g", profile["game"], "--proj-path", data, "-e", "--boot-only", iso], say, base)
+    say("== 1/4  the disc: checking it and writing its files")
+    run([sys.executable, base / "tools" / "extractor.py", "-g", profile["game"], "--proj-path", data, "-e", iso], say, base)
 
     say("== 2/4  the levels: exporting them from the disc (a few minutes)")
-    command = [sys.executable, base / "editor" / "extract.py", "port", iso, data / "port" / profile["version"], "--anywhere"]
+    command = [sys.executable, base / "extractor" / "extract.py", "port", iso, data / "port" / profile["version"], "--anywhere"]
     if jobs:
         command += ["--jobs", str(jobs)]
     run(command, say, base)
+
+    # The game reads the files and the map, not the image: the copy the extractor kept is not needed on the card.
+    kept = data / "iso_data" / profile["game"] / "disc.iso"
+    if kept.is_file() or kept.is_symlink():
+        kept.unlink()
 
     say("== 3/4  the program" + (" and its pictures" if profile["pictures"] else ""))
     shutil.copy2(bundle / profile["nro"], target / profile["nro"])

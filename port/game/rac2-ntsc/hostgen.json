@@ -96,6 +96,8 @@
     "src"
   ],
   "skip": [
+    "src/jp",
+    "src/kr",
     "src/pal",
     "src/us2",
     "src/core/0011FC68.c",
@@ -430,7 +432,8 @@
     "func_00280190",
     "func_00280200",
     "func_00280270",
-    "func_00336A78"
+    "func_00336A78",
+    "openrac_rac2_bolt_pickup_limit"
   ],
   "from_assembly": [],
   "roots": [
@@ -448,28 +451,18 @@
       "func_00281490": "a step of func_00280B90's packet builder: its inputs in vf8-vf10 and $at; func_00280B90 is the port's own (host_functions)"
     },
     "signatures": {
-      "F391de845_FUN_002E45C8": "int (void *, float, float, float)",
-      "func_00283B98_10": "float (float, float)",
-      "func_0028EA58": "int (int, int, int, int, int, void *)",
-      "func_L04_0040AD28": "void (void)",
-      "func_L04_00417308": "void (void)",
-      "func_L03_003C7018": "void (void)"
+      "func_00283B98_10": "float (float, float)"
     },
     "results_before_calls": true,
-    "vu0_programs": {
-      "0xC80": "rac2_vu0_cosine",
-      "0xC90": "rac2_vu0_sine",
-      "0xD18": "rac2_vu0_rotation_rows"
-    },
     "enabled": true,
+    "level_variants": true,
     "discover_entries": true,
-    "dma_stores": true,
+    "spr_copies": true,
     "follow_saved_registers": true,
     "gp_addresses": true,
     "fit_declarations": true,
     "register_jumps": true,
     "input_idioms": true,
-    "dma_done": true,
     "vu_flush": true,
     "forward_unprototyped": true,
     "dirs": [],
@@ -488,6 +481,8 @@
   "overrides": "hand/overrides.tsv",
   "assembly_allow": "checks/assembly_allow.tsv",
   "result_allow": "checks/result_allow.tsv",
+  "data_allow": "checks/data_allow.tsv",
+  "data_refs": "checks/data_refs.tsv",
   "hand": "hand/hand.tsv",
   "extra_params": {
     "#": "Arguments a function's matching C leaves in their registers for a call it makes; each checked against the retail assembly (the register is the function's own argument).",
@@ -553,5 +548,6 @@
     "func_L00_0042B688": [
       "int"
     ]
-  }
+  },
+  "play_queries": "../rac2/play_queries.json"
 }

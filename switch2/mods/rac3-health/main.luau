@@ -40,7 +40,7 @@ local function ratchet(): boolean
 end
 
 -- ---- the most health ----
-openrac.hook("rac2.player.max_health.update", function(original)
+openrac.hook("rac2.hero.update_collection_progress", function(original)
 	local stored = read(MOST)
 	local native = unscale(stored)
 	write(MOST, native)

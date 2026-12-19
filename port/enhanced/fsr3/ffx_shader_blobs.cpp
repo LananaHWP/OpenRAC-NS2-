@@ -2,6 +2,7 @@
 // Copyright (c) 2026 the OpenRAC contributors
 //
 // Implements AMD's ffx_shader_blobs.h contract using its original GLSL and native glslang reflection.
+
 #include <array>
 #include <bit>
 #include <cstring>
@@ -12,6 +13,7 @@
 #include <vector>
 
 #include "enhanced/fsr3/sdk_shaders.h"
+#include "enhanced/fsr3/shader_recipes.h"
 #include "fsr3_sources.h"
 #include "renderer/vulkan/pipelines/shader_compiler.h"
 
@@ -24,61 +26,12 @@
 namespace {
 // AMD's shader-blob callback has no user pointer. ShaderLibrary::activate lends this owner
 // only while the graphics owner synchronously creates the SDK context.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables): a C callback's one pointer (11.4)
 openrac::enhanced::fsr3_detail::ShaderLibrary* g_shader_library = nullptr;
 }  // namespace
 
 namespace openrac::enhanced::fsr3_detail {
 namespace {
-// The pinned half pyramid callbacks are stubs. Select only the complete vendor
-// history-sampling path in accumulation; reprojection and other passes stay FP32.
-constexpr unsigned kShaderSwitches = (1u << 6) - 1;
-constexpr unsigned kHalf = FSR3UPSCALER_SHADER_PERMUTATION_ALLOW_FP16;
-
-bool half_history_pass(unsigned pass) {
-    return pass == FFX_FSR3UPSCALER_PASS_ACCUMULATE
-           || pass == FFX_FSR3UPSCALER_PASS_ACCUMULATE_SHARPEN;
-}
-
-// Maps the upscaler's supported passes to unmodified AMD sources.
-constexpr std::array<const char*, FFX_FSR3UPSCALER_PASS_TCR_AUTOGENERATE> kPassSources{
-    "prepare_inputs",
-    "luma_pyramid",
-    "shading_change_pyramid",
-    "shading_change",
-    "prepare_reactivity",
-    "luma_instability",
-    "accumulate",
-    "accumulate",
-    "rcas",
-    "debug_view",
-    "autogen_reactive"
-};
-
-// Translates the SDK's permutation flags to its original GLSL preprocessor switches.
-std::string shader_definitions(unsigned permutation) {
-    std::string result = "#define FFX_GPU 1\n#define FFX_GLSL 1\n";
-    result += (permutation & kHalf) ? "#define FFX_HALF 1\n#define "
-                                      "FFX_FSR3UPSCALER_OPTION_REPROJECT_SAMPLERS_USE_DATA_HALF 1\n"
-                                    : "#define FFX_HALF 0\n";
-    constexpr std::array<const char*, 6> kSwitches{
-        "REPROJECT_USE_LANCZOS_TYPE",
-        "HDR_COLOR_INPUT",
-        "LOW_RESOLUTION_MOTION_VECTORS",
-        "JITTERED_MOTION_VECTORS",
-        "INVERTED_DEPTH",
-        "APPLY_SHARPENING"
-    };
-
-    // These positions are the pinned SDK's Fs3UpscalerShaderPermutationOptions bits.
-    for (unsigned bit = 0; bit < kSwitches.size(); ++bit) {
-        result += "#define FFX_FSR3UPSCALER_OPTION_";
-        result += kSwitches[bit];
-        result += (permutation & (1u << bit)) ? " 1\n" : " 0\n";
-    }
-
-    return result;
-}
-
 // Resource reflection arrays kept stable until all SDK pipeline descriptions have been copied.
 struct Bindings {
     std::vector<std::string> names;     // Names owned by this shader.
@@ -113,7 +66,7 @@ struct Bindings {
     }
 
     // Narrows the small, bounded shader resource count to the SDK's public type.
-    std::uint32_t count() const { return static_cast<std::uint32_t>(slots.size()); }
+    [[nodiscard]] std::uint32_t count() const { return static_cast<std::uint32_t>(slots.size()); }
 };
 }  // namespace
 
@@ -159,6 +112,7 @@ struct ShaderLibrary::Shader {
         auto& sampled = resources[1];
         auto& storage = resources[2];
         auto& samplers = resources[3];
+
         // SPIR-V words cross AMD's byte-oriented shader-blob interface without copying.
         return FfxShaderBlob{
             .data = reinterpret_cast<const std::uint8_t*>(program.code.data()),
@@ -218,32 +172,56 @@ ShaderLibrary::~ShaderLibrary() = default;
 
 std::string_view ShaderLibrary::source(std::string_view name) const {
     const auto found = m_sources.find(name);
+
     return found == m_sources.end() ? std::string_view{} : std::string_view(found->second);
+}
+
+namespace {
+// Appends to `missing` each supported permutation of `pass` in the `half` form that `compiled`
+// does not hold yet.
+void queue_missing(
+    unsigned pass,
+    unsigned half,
+    const auto& compiled,
+    std::vector<std::pair<unsigned, unsigned>>& missing
+) {
+    // Queue each supported permutation that is not compiled yet.
+    for (const unsigned permutation : kSupportedPermutations) {
+        const auto key = std::pair{pass, permutation | half};
+
+        // Changing quality or resolution reuses the already compiled permutations.
+        if (!compiled.contains(key)) {
+            missing.push_back(key);
+        }
+    }
+}
+}  // namespace
+
+std::vector<std::pair<unsigned, unsigned>> ShaderLibrary::missing_permutations(
+    bool allow_float16
+) const {
+    std::vector<std::pair<unsigned, unsigned>> missing;
+
+    // Find the permutations each pass needs that are not compiled yet.
+    for (unsigned pass = 0; pass < kPassSources.size(); ++pass) {
+        // Lanczos lookup and sharpening are independently selected by the SDK.
+        for (const unsigned half : {0u, kHalf}) {
+            // The half-history form is only for passes that have one, on a device with FP16.
+            if (half && (!allow_float16 || !half_history_pass(pass))) {
+                continue;
+            }
+
+            queue_missing(pass, half, m_shaders, missing);
+        }
+    }
+
+    return missing;
 }
 
 bool ShaderLibrary::prepare(std::string& error, bool allow_float16) {
     m_allow_float16 = allow_float16;
-    constexpr unsigned kBase = FSR3UPSCALER_SHADER_PERMUTATION_LOW_RES_MOTION_VECTORS
-                               | FSR3UPSCALER_SHADER_PERMUTATION_DEPTH_INVERTED;
-
     // Only LDR, unjittered render-resolution motion is exposed by this integration.
-    std::vector<std::pair<unsigned, unsigned>> missing;
-    for (unsigned pass = 0; pass < kPassSources.size(); ++pass) {
-        // Lanczos lookup and sharpening are independently selected by the SDK.
-        for (unsigned half : {0u, kHalf}) {
-            if (half && (!allow_float16 || !half_history_pass(pass))) {
-                continue;
-            }
-            for (unsigned extra : {0u, 1u, 32u, 33u}) {
-                const auto key = std::pair{pass, kBase | extra | half};
-
-                // Changing quality or resolution reuses the already compiled permutations.
-                if (!m_shaders.contains(key)) {
-                    missing.push_back(key);
-                }
-            }
-        }
-    }
+    const auto missing = missing_permutations(allow_float16);
 
     // The permutations are compiled side by side: one after another they held the first enhanced
     // frame back by about a second (several on slower machines), with the screen black meanwhile.
@@ -258,7 +236,10 @@ bool ShaderLibrary::prepare(std::string& error, bool allow_float16) {
         return source(name);
     };
     std::vector<std::future<Compiled>> compiles;
+
     compiles.reserve(missing.size());
+
+    // Compile the missing permutations in parallel.
     for (const auto& key : missing) {
         compiles.push_back(std::async(std::launch::async, [key, &lookup] {
             Compiled compiled;
@@ -266,15 +247,20 @@ bool ShaderLibrary::prepare(std::string& error, bool allow_float16) {
             return compiled;
         }));
     }
+
     bool ok = true;
+
+    // Collect the results in order and keep the first error.
     for (std::size_t i = 0; i < missing.size(); ++i) {
         auto compiled = compiles[i].get();
 
         // A failed compilation prevents SDK context creation rather than returning an empty blob.
         if (!compiled.ok) {
+            // Keep only the first error.
             if (ok) {
                 error = std::move(compiled.error);
             }
+
             ok = false;
             continue;
         }
@@ -297,7 +283,9 @@ bool ShaderLibrary::find(unsigned pass, unsigned permutation, FfxShaderBlob& out
 
     m_selected_float16 |= (found->first.second & kHalf) != 0;
     const auto blob = found->second->blob();
+
     std::memcpy(&out, &blob, sizeof(blob));
+
     return true;
 }
 

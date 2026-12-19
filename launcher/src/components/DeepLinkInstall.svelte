@@ -8,24 +8,29 @@
   import { app, run, saveConfig } from "$lib/app.svelte";
   import { apply, changeSet, close, fix, toggle } from "$lib/deepLink.svelte";
   import {
-    CHANGE_SET as T,
-    STEP_LABEL,
     alsoCount,
     appliedText,
+    CHANGE_SET as T,
     conflictText,
     installCount,
     missingText,
     modErrorText,
     nativeWarning,
     neededBy,
+    NOT_CHECKED,
+    notCheckedText,
     noteText,
     offeredBy,
     replaceWith,
+    STEP_LABEL,
+    trustAuthor,
     updateFrom,
     whyText,
   } from "$lib/modsText";
   import { modal } from "$lib/portal";
+
   import Icon from "./Icon.svelte";
+  import TrustLabel from "./TrustLabel.svelte";
 
   const shown = $derived(changeSet.link !== null && !!app.config?.setupComplete);
   const plan = $derived(changeSet.plan);
@@ -34,12 +39,50 @@
   const picked = $derived(all.filter((m) => wantedIds.has(m.id)));
   const packs = $derived(plan ? plan.packs.filter((m) => wantedIds.has(m.id)) : []);
   const also = $derived(plan ? plan.install.filter((m) => !wantedIds.has(m.id)) : []);
-  const natives = $derived(plan ? plan.install.filter((m) => m.kind === "native").map((m) => m.name) : []);
-  const canInstall = $derived(
-    !!plan && !plan.blocked && (plan.install.length > 0 || plan.alreadyOk.some((m) => m.enable)),
+  // Not checked mods that run code, by an author the player has not said they trust: asked once
+  // per author (core/src/resolver.rs needs_trust; index_apply refuses them too).
+  const untrusted = $derived(
+    plan
+      ? plan.install.filter(
+          (m) =>
+            m.kind === "native" &&
+            m.trust === "unchecked" &&
+            !(app.config?.trustedAuthors ?? []).includes(m.trustKey),
+        )
+      : [],
   );
+  const untrustedAuthors = $derived([...new Set(untrusted.map((m) => m.author || m.trustKey))]);
+  const untrustedReach = $derived([...new Set(untrusted.flatMap((m) => m.reach))]);
+  let trustTicked = $state(false);
+  const natives = $derived(
+    plan
+      ? plan.install.filter((m) => m.kind === "native" && !untrusted.includes(m)).map((m) => m.name)
+      : [],
+  );
+  const canInstall = $derived(
+    !!plan &&
+      !plan.blocked &&
+      (plan.install.length > 0 || plan.alreadyOk.some((m) => m.enable)) &&
+      (untrusted.length === 0 || trustTicked),
+  );
+
+  /** Installs, after keeping the authors the player said they trust. */
+  async function install() {
+    if (untrusted.length > 0 && trustTicked && app.config) {
+      const keys = untrusted.map((m) => m.trustKey);
+
+      await saveConfig({
+        ...app.config,
+        trustedAuthors: [...new Set([...app.config.trustedAuthors, ...keys])],
+      });
+    }
+
+    trustTicked = false;
+    await apply();
+  }
   const failedName = $derived.by(() => {
     const id = changeSet.result?.failed?.modId;
+
     return id ? (all.find((m) => m.id === id)?.name ?? id) : null;
   });
   const fixLabel = (a: ModAction): string | null => {
@@ -66,8 +109,11 @@
     const game = app.library?.games.find((g) => g.id === changeSet.game);
     const v = game?.versions.find((x) => x.name === changeSet.version);
     const action = v?.actions.find((a) => a.id === "play" && a.thisPlatform);
-    if (app.config && !app.config.playWithMods) await saveConfig({ ...app.config, playWithMods: true });
+
+    if (app.config && !app.config.playWithMods)
+      await saveConfig({ ...app.config, playWithMods: true });
     close();
+
     if (v) {
       app.version = v.key;
       app.page = "game";
@@ -85,7 +131,13 @@
 {#if shown}
   <div class="overlay" role="presentation" use:modal>
     <button class="backdrop" onclick={close} tabindex="-1" aria-label={T.closeAria}></button>
-    <div class="modal rise" role="dialog" aria-modal="true" aria-labelledby="change-set-title" tabindex="-1">
+    <div
+      class="modal rise"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="change-set-title"
+      tabindex="-1"
+    >
       <div class="header">
         <div class="title-row">
           <Icon name="library" size={20} />
@@ -98,15 +150,22 @@
         {#if changeSet.phase === "loading"}
           <p class="muted"><span class="spinner"></span>{T.loading}</p>
         {:else if changeSet.phase === "error" && changeSet.error}
-          <p class="error" role="alert"><Icon name="warn" size={16} /><span>{modErrorText(changeSet.error)}</span></p>
-          <details class="more"><summary>{T.copyDetails}</summary><code>{changeSet.error.detail}</code></details>
+          <p class="error" role="alert">
+            <Icon name="warn" size={16} /><span>{modErrorText(changeSet.error)}</span>
+          </p>
+          <details class="more">
+            <summary>{T.copyDetails}</summary><code>{changeSet.error.detail}</code>
+          </details>
         {:else if plan && (changeSet.phase === "ready" || changeSet.phase === "applying" || changeSet.phase === "done")}
           <section>
             <h3>{T.picked}</h3>
             <ul class="mods">
               {#each picked as m (m.id)}
                 <li>
-                  <span>{line(m)}</span>
+                  <span class="name"
+                    >{line(m)}{#if m.author}<span class="dim by">{T.by} {m.author}</span
+                      >{/if}<TrustLabel trust={m.trust} /></span
+                  >
                   {#if changeSet.phase !== "ready" && changeSet.progress[m.id]}
                     {@const s = STEP_LABEL[changeSet.progress[m.id] ?? "waiting"]}
                     <span class={`pill ${s.tone}`}>{s.text}</span>
@@ -125,13 +184,15 @@
               <ul class="mods small">
                 {#each also as m (m.id)}
                   <li>
-                    <span>{line(m)}</span>
+                    <span class="name">{line(m)}<TrustLabel trust={m.trust} /></span>
                     {#if changeSet.phase !== "ready" && changeSet.progress[m.id]}
                       {@const s = STEP_LABEL[changeSet.progress[m.id] ?? "waiting"]}
                       <span class={`pill ${s.tone}`}>{s.text}</span>
                     {:else if m.requiredBy.length > 0}
                       <span class="dim"
-                        >{neededBy(m.requiredBy.map((id) => all.find((x) => x.id === id)?.name ?? id))}</span
+                        >{neededBy(
+                          m.requiredBy.map((id) => all.find((x) => x.id === id)?.name ?? id),
+                        )}</span
                       >
                     {/if}
                   </li>
@@ -153,7 +214,8 @@
                         onchange={() => void toggle(o.id)}
                       />
                       <span
-                        ><strong>{o.name}</strong> <span class="dim">{offeredBy(o.by)}</span><br />{o.description}</span
+                        ><strong>{o.name}</strong> <span class="dim">{offeredBy(o.by)}</span><br
+                        />{o.description}</span
                       >
                     </label>
                   {/each}
@@ -161,8 +223,28 @@
               {/if}
             {/each}
 
+            {#if untrusted.length > 0}
+              <div class="risk" role="group" aria-labelledby="not-checked-title">
+                <h4 id="not-checked-title">{NOT_CHECKED.title}</h4>
+                <p>
+                  {notCheckedText(untrusted.map((m) => m.name))}
+                  {untrustedReach.length > 0 ? NOT_CHECKED.reachLead : NOT_CHECKED.noReach}
+                </p>
+                {#if untrustedReach.length > 0}
+                  <div class="chips">
+                    {#each untrustedReach as r (r)}<span>{r}</span>{/each}
+                  </div>
+                {/if}
+                <label class="trust-me">
+                  <input type="checkbox" bind:checked={trustTicked} />
+                  <span>{trustAuthor(untrustedAuthors)}</span>
+                </label>
+              </div>
+            {/if}
             {#if natives.length > 0}
-              <p class="warn"><Icon name="warn" size={16} /><span>{nativeWarning(natives)}</span></p>
+              <p class="warn">
+                <Icon name="warn" size={16} /><span>{nativeWarning(natives)}</span>
+              </p>
             {/if}
             {#each plan.notes as n, i (i)}<p class="note">{noteText(n)}</p>{/each}
 
@@ -171,7 +253,9 @@
                 <span>{conflictText(c.name, c.withName, c.reason)}</span>
                 {#if c.action}
                   {@const a = c.action}
-                  <button class="small" onclick={() => void fix(a)}>{replaceWith(c.withName, c.name)}</button>
+                  <button class="small" onclick={() => void fix(a)}
+                    >{replaceWith(c.withName, c.name)}</button
+                  >
                 {/if}
               </div>
             {/each}
@@ -194,7 +278,12 @@
             <p class={r.failed ? "error" : "ok"} role="status">
               {appliedText(r.done.length, plan.install.length + plan.packs.length, failedName)}
             </p>
-            {#if r.failed}<p class="muted">{modErrorText(r.failed)}</p>{/if}
+            {#if r.failed}
+              <p class="muted">{modErrorText(r.failed)}</p>
+              <details class="more">
+                <summary>{T.copyDetails}</summary><code>{r.failed.detail}</code>
+              </details>
+            {/if}
             {#if r.backup}<p class="note">{T.backedUp}</p>{/if}
           {/if}
         {/if}
@@ -205,7 +294,9 @@
           <button class="ghost" onclick={close}>{T.backToMods}</button>
           {#if changeSet.result?.failed}
             {@const f = changeSet.result.failed}
-            {#if f.action?.type === "retry"}<button class="ghost" onclick={() => void apply()}>{T.retry}</button>{/if}
+            {#if f.action?.type === "retry"}<button class="ghost" onclick={() => void apply()}
+                >{T.retry}</button
+              >{/if}
           {/if}
           <button class="primary" onclick={() => void play()}>{T.play}</button>
         {:else if changeSet.phase === "error"}
@@ -216,15 +307,20 @@
           {/if}
         {:else}
           {#if plan?.blocked}<span class="dim grow">{T.blocked}</span>{/if}
-          <button class="ghost" disabled={changeSet.phase === "applying"} onclick={close}>{T.cancel}</button>
+          <button class="ghost" disabled={changeSet.phase === "applying"} onclick={close}
+            >{T.cancel}</button
+          >
           {#if plan?.action?.type === "switchToDev"}
             {@const a = plan.action}
             <button class="primary" onclick={() => void fix(a)}>{T.switchToDev}</button>
           {:else}
-            <button class="primary" disabled={!canInstall || changeSet.phase !== "ready"} onclick={() => void apply()}>
-              {#if changeSet.phase === "applying"}<span class="spinner"></span>{T.working}{:else}{installCount(
-                  plan?.install.length ?? 0,
-                )}{/if}
+            <button
+              class="primary"
+              disabled={!canInstall || changeSet.phase !== "ready"}
+              onclick={() => void install()}
+            >
+              {#if changeSet.phase === "applying"}<span class="spinner"
+                ></span>{T.working}{:else}{installCount(plan?.install.length ?? 0)}{/if}
             </button>
           {/if}
         {/if}
@@ -355,12 +451,82 @@
     font-size: 0.8125rem;
   }
 
+  .mods .name {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .risk {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--err) 10%, transparent);
+    color: var(--text);
+    font-size: 0.8125rem;
+    line-height: 1.45;
+  }
+
+  .risk h4 {
+    margin: 0;
+    color: var(--err);
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+
+  .risk p {
+    margin: 0;
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .chips span {
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: var(--radius-xs);
+    background: var(--ink-deep);
+    font-size: 0.75rem;
+  }
+
+  .trust-me {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    cursor: pointer;
+  }
+
+  /* No browser margin: the box lines up with the text above it. */
+  .trust-me input {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--amber);
+  }
+
   .offer {
     display: flex;
     gap: 10px;
     align-items: flex-start;
     font-size: 0.8125rem;
     color: var(--body);
+  }
+
+  /* The box starts at the text's left edge, not the browser's 4 px in. */
+  .offer input {
+    flex: none;
+    margin-left: 0;
+    accent-color: var(--amber);
   }
 
   .offer strong {

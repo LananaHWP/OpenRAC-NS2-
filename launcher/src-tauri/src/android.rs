@@ -115,9 +115,11 @@ pub fn games_dir() -> Option<PathBuf> {
 /// The player picks their disc image with the system's picker; it is copied into the app's own
 /// storage (the extractor links it into place, and Android gives no path to the original), with
 /// `disc-copy` events as it goes; a CHD is unpacked into a plain image instead (core/src/chd.rs).
+/// `place`: an SD card's place the game goes to (core places.rs); the copy goes to its `discs`
+/// folder, so the card holds the whole game and the app's storage none of it.
 /// The copy's path, or None when the player cancelled.
 #[tauri::command]
-pub async fn pick_disc<R: Runtime>(app: AppHandle<R>) -> Result<Option<PathBuf>, String> {
+pub async fn pick_disc<R: Runtime>(app: AppHandle<R>, place: Option<PathBuf>) -> Result<Option<PathBuf>, String> {
     #[cfg(target_os = "android")]
     {
         #[derive(Deserialize)]
@@ -127,11 +129,16 @@ pub async fn pick_disc<R: Runtime>(app: AppHandle<R>) -> Result<Option<PathBuf>,
             size: Option<i64>,
             free: Option<i64>,
         }
-        let picked: Picked = kotlin(&app, "pickDisc", ()).await?;
+        let card = place.filter(|p| Some(p.as_path()) != games_dir().as_deref()).map(|p| p.join("discs"));
+        let ask = serde_json::json!({ "path": card });
+        let picked: Picked = kotlin(&app, "pickDisc", ask).await?;
         let (Some(fd), Some(name)) = (picked.fd, picked.name) else { return Ok(None) };
         // The descriptor Kotlin detached is this process's to close: File owns it from here.
         let file = unsafe { <std::fs::File as std::os::fd::FromRawFd>::from_raw_fd(fd) };
-        let dir = discs_dir().ok_or("OPENRAC_DISCS_DIR is not set")?;
+        let dir = match card {
+            Some(dir) => dir,
+            None => discs_dir().ok_or("OPENRAC_DISCS_DIR is not set")?,
+        };
         let name = disc_file_name(&name);
         // A CHD by its name or, when the picker dropped the extension, by its first bytes.
         let packed = chd::is_chd(std::path::Path::new(&name)) || chd::starts_as_chd(&file);
@@ -159,8 +166,25 @@ pub async fn pick_disc<R: Runtime>(app: AppHandle<R>) -> Result<Option<PathBuf>,
     }
     #[cfg(not(target_os = "android"))]
     {
-        let _ = app;
+        let _ = (app, place);
         Err(ANDROID_ONLY.into())
+    }
+}
+
+/// The app's own folder on each SD card that is in now (OpenracPlugin.kt sdCards); none elsewhere.
+pub async fn sd_cards<R: Runtime>(app: &AppHandle<R>) -> Vec<PathBuf> {
+    #[cfg(target_os = "android")]
+    {
+        #[derive(Deserialize)]
+        struct Cards {
+            dirs: Vec<PathBuf>,
+        }
+        kotlin::<R, Cards>(app, "sdCards", ()).await.map(|c| c.dirs).unwrap_or_default()
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Vec::new()
     }
 }
 
@@ -203,6 +227,55 @@ pub async fn pick_zip<R: Runtime>(app: AppHandle<R>) -> Result<Option<PathBuf>, 
             }
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             copy_disc(file, total, &copied, emit).map_err(|e| e.to_string())
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("cannot copy the chosen file into the app's storage: {e}"))?;
+        Ok(Some(dest))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Err(ANDROID_ONLY.into())
+    }
+}
+
+/// A PCSX2 memory card file picked with the system's picker (Saves, Import): copied into the app's
+/// cache (`card-imports/`), where the import reads it as from any path. Android hands over one file,
+/// so a folder card cannot be picked here. The copy's path, or None when the player cancelled.
+#[tauri::command]
+pub async fn pick_memory_card<R: Runtime>(app: AppHandle<R>) -> Result<Option<PathBuf>, String> {
+    #[cfg(target_os = "android")]
+    {
+        #[derive(Deserialize)]
+        struct Picked {
+            fd: Option<i32>,
+            name: Option<String>,
+            size: Option<i64>,
+        }
+        // The largest card PCSX2 makes is 64 MB: a larger file is not a card.
+        const MOST: u64 = 64 << 20;
+        let picked: Picked = kotlin(&app, "pickDisc", ()).await?;
+        let (Some(fd), Some(name)) = (picked.fd, picked.name) else { return Ok(None) };
+        // The descriptor Kotlin detached is this process's to close: File owns it from here.
+        let file = unsafe { <std::fs::File as std::os::fd::FromRawFd>::from_raw_fd(fd) };
+        let total = picked.size.unwrap_or(-1).max(0) as u64;
+        if total > MOST {
+            return Err(format!("{name} is not a PS2 memory card: it is larger than 64 MB"));
+        }
+        let base = name.rsplit(['/', '\\']).next().unwrap_or("").trim();
+        let base = if base.is_empty() || base == "." || base == ".." { "card.ps2" } else { base };
+        let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("card-imports");
+        let dest = dir.join(base);
+        let copied = dest.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            // The import reads the card at once, so the last pick's copy is no longer needed.
+            match std::fs::remove_dir_all(&dir) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.to_string()),
+                _ => {}
+            }
+            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            copy_disc(file, total, &copied, |_| {}).map_err(|e| e.to_string())
         })
         .await
         .map_err(|e| e.to_string())?
@@ -349,7 +422,7 @@ pub async fn gpu_driver_remove<R: Runtime>(app: AppHandle<R>, id: String) -> Res
 
 /// Shows a folder of the player's files in the system's Files app, through OpenRAC's place there
 /// (FilesProvider.kt): the saves, the settings, the games' set-up, the disc images. A folder outside
-/// those, or none, shows OpenRAC's place itself. What an "Open folder" button does on Android.
+/// those, or none, shows OpenRAC's place itself. What Settings, Files opens on Android.
 pub fn show_folder<R: Runtime>(app: &AppHandle<R>, path: Option<&str>) -> Result<(), String> {
     #[cfg(target_os = "android")]
     {
@@ -365,12 +438,6 @@ pub fn show_folder<R: Runtime>(app: &AppHandle<R>, path: Option<&str>) -> Result
         let _ = (app, path);
         Err(ANDROID_ONLY.into())
     }
-}
-
-/// Settings, "Your files": OpenRAC's place in the Files app.
-#[tauri::command]
-pub fn show_files<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
-    show_folder(&app, None)
 }
 
 /// Waits until the tools the launcher carries are unpacked (OpenracSetup.kt does that on a thread

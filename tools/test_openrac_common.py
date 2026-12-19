@@ -12,7 +12,7 @@ fcheck_gate.fcheck_commit); once their callers have moved and a copy is gone, it
 goes with it, as the copies in tools/, port/tools, the probe tools and the editor's disc reader
 already went (hostgen's readers keep their characterisation in
 port/tools/hostgen/test_tables.py; the editor's reader, now on iso9660, keeps its stricter
-checks' tests in editor/test_disc.py).
+checks' tests in extractor/test_disc.py).
 """
 import contextlib
 import hashlib
@@ -28,7 +28,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from openrac_common import digest, files, games, iso9660, paths, proc, tables
+from openrac_common import background, digest, files, games, iso9660, paths, proc, resources, tables
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -206,7 +206,7 @@ class PathsTests(TempDir):
 # the editor imports nothing of tools/ but the package, and its port.py keeps its name beside
 # tools/port.py because a script's own folder comes before tools/ on the path
 # (test_the_editor_runs_from_the_launchers_bundled_copy).
-BOOTSTRAPPED = ("port/tools", "port/enhanced/tools/baker", "editor")
+BOOTSTRAPPED = ("port/tools", "port/enhanced/tools/baker", "extractor")
 NAMES_CHECKED = ("port/tools", "port/enhanced/tools/baker")
 
 
@@ -246,16 +246,16 @@ class BootstrapTests(TempDir):
         self.assertEqual(self.run_script(top), [top / paths.PACKAGE_DIR, top])
 
     def test_the_editor_runs_from_the_launchers_bundled_copy(self):
-        # The copy carries editor/ beside tools/ (openrac_common and port.py among them) and
+        # The copy carries extractor/ beside tools/ (openrac_common and port.py among them) and
         # games/*/game.json, without CONTRIBUTING.md (tools/bundle_standalone.py). Every module of the
         # editor imports there, takes the package from the copy, and its own port.py comes first.
         top = self.layout("bundle", paths.STANDALONE_MARKER).resolve()
-        shutil.copytree(ROOT / "editor", top / "editor", ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(ROOT / "extractor", top / "extractor", ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copy(ROOT / "tools/port.py", top / "tools/port.py")
         for manifest in (ROOT / "games").glob("*/game.json"):
             (top / "games" / manifest.parent.name).mkdir()
             shutil.copy(manifest, top / "games" / manifest.parent.name / "game.json")
-        script = top / "editor/probe.py"
+        script = top / "extractor/probe.py"
         script.write_text(
             "import importlib\nfrom pathlib import Path\n"
             "here = Path(__file__).parent\n"
@@ -267,7 +267,7 @@ class BootstrapTests(TempDir):
         done = subprocess.run([sys.executable, "-E", str(script)], cwd=self.dir, capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(done.stdout.splitlines(), [str(top / paths.PACKAGE_DIR), str(top / paths.PACKAGE_DIR),
-                                                    str(top / "editor/port.py"),
+                                                    str(top / "extractor/port.py"),
                                                     games.load("rac1")["versions"]["pal"]["boot"]["file"]])
 
     def test_the_documented_line_is_the_constant(self):
@@ -320,6 +320,18 @@ class GamesTests(TempDir):
     def test_every_version_in_game_order(self):
         self.assertEqual([(g["id"], name) for g, name, _v in games.versions(self.dir)],
                          [("rac8", "pal"), ("rac8", "ntsc"), ("rac9", "ntsc")])
+
+    def test_shipped_lists_the_versions_a_system_carries(self):
+        eight, nine = json.loads(json.dumps(RAC8)), json.loads(json.dumps(RAC9))
+        eight["versions"]["ntsc"]["ship"] = ["windows", "linux"]
+        nine["versions"]["ntsc"]["ship"] = ["windows", "android"]
+        for game in (eight, nine):
+            self.write(f"games/{game['id']}/game.json", json.dumps(game))
+        self.assertEqual(games.shipped("windows", self.dir), ["rac8-ntsc", "rac9-ntsc"])
+        self.assertEqual(games.shipped("android", self.dir), ["rac9-ntsc"])
+        self.assertEqual(games.shipped(None, self.dir), ["rac8-ntsc", "rac9-ntsc"])
+        with self.assertRaises(ValueError):
+            games.shipped("ios", self.dir)
 
     def test_version_dir_takes_dir_or_the_default(self):
         self.assertEqual(games.version_dir(RAC8, "pal"), "games/rac8")
@@ -492,6 +504,44 @@ class FilesTests(TempDir):
         self.assertEqual((self.dir / "kept.bin").read_bytes(), b"contents")
         self.assertEqual((self.dir / "kept.bin").stat().st_mtime, 1_000_000_000)
         self.assertNotEqual((self.dir / "plain.bin").stat().st_mtime, 1_000_000_000)
+
+    def test_symlinks_when_asked_and_no_hard_link_can_be_made(self):
+        with mock.patch("os.link", side_effect=PermissionError("no hard links")):
+            dest = self.dir / "image.iso"
+            self.assertEqual(files.link_or_copy(self.source, dest, symlink=True), "symlinked")
+        self.assertTrue(dest.is_symlink())
+        self.assertTrue(os.path.isabs(os.readlink(dest)))
+        self.assertEqual(dest.read_bytes(), b"contents")
+
+    def test_link_identical_links_alike_files_and_keeps_the_rest(self):
+        a = self.write("a/mobys/m.glb", b"model")
+        b = self.write("b/mobys/m.glb", b"model")
+        c = self.write("c/mobys/m.glb", b"other")
+        self.assertEqual(files.link_identical([a, b, c]), 5)
+        self.assertEqual(b.stat().st_ino, a.stat().st_ino)
+        self.assertNotEqual(c.stat().st_ino, a.stat().st_ino)
+        self.assertEqual([p.name for p in self.dir.rglob(".*.link")], [])
+        self.assertEqual(files.link_identical([a, b, c]), 0, "already linked")
+
+    def test_link_identical_makes_relative_symlinks_without_hard_links(self):
+        a = self.write("a/textures/t.png", b"texture")
+        b = self.write("b/textures/t.png", b"texture")
+        with mock.patch("os.link", side_effect=PermissionError("no hard links")):
+            self.assertEqual(files.link_identical([a, b]), 7)
+        self.assertTrue(b.is_symlink())
+        self.assertEqual(os.readlink(b), os.path.join("..", "..", "a", "textures", "t.png"))
+        # The folder moves as a whole (a publish's rename): the link still finds its file.
+        os.rename(self.dir / "b", self.dir / "moved")
+        self.assertEqual((self.dir / "moved/textures/t.png").read_bytes(), b"texture")
+        self.assertEqual(files.link_identical([a, self.dir / "moved/textures/t.png"]), 0)
+
+    def test_link_identical_keeps_a_copy_when_no_link_can_be_made(self):
+        a = self.write("a.bin", b"same")
+        b = self.write("b.bin", b"same")
+        with mock.patch("os.link", side_effect=OSError("no")), mock.patch("os.symlink", side_effect=OSError("no")):
+            self.assertEqual(files.link_identical([a, b]), 0)
+        self.assertEqual(b.read_bytes(), b"same")
+        self.assertFalse(b.is_symlink())
 
     def test_copy_tree_keeps_what_keep_accepts(self):
         for name in ("a.py", "test_a.py", "sub/b.py", "sub/c.tsv", "sub/__pycache__/b.pyc", "deep/er/d.py"):
@@ -742,6 +792,169 @@ class IsoTests(TempDir):
             with self.subTest(read=read.__name__), self.assertRaises(iso9660.IsoError) as caught:
                 read(cut)
             self.assertEqual(caught.exception.detail, "a directory record is cut short")
+
+    def test_a_record_running_past_the_directory_is_refused(self):
+        # End the root after the third record's fixed fields (34 bytes) but before its full length.
+        image = bytearray(self.image.read_bytes())
+        root_lba = struct.unpack_from("<I", image, 16 * SECTOR + 156 + 2)[0]
+        third = root_lba * SECTOR + 2 * 34
+        self.assertGreater(image[third], iso9660.RECORD_NAME + 1)
+        struct.pack_into("<I", image, 16 * SECTOR + 156 + 10, 2 * 34 + iso9660.RECORD_NAME + 1)
+        cut = self.write("past_dir.iso", bytes(image))
+        with self.assertRaises(iso9660.IsoError) as caught:
+            iso9660.files(cut)
+        self.assertEqual(caught.exception.detail, "a directory record is cut short")
+
+    def test_a_record_shorter_than_its_header_is_refused(self):
+        image = bytearray(self.image.read_bytes())
+        root_lba = struct.unpack_from("<I", image, 16 * SECTOR + 156 + 2)[0]
+        image[root_lba * SECTOR + 2 * 34] = 10
+        short = self.write("short_rec.iso", bytes(image))
+        with self.assertRaises(iso9660.IsoError) as caught:
+            iso9660.files(short)
+        self.assertEqual(caught.exception.detail, "a directory record is cut short")
+
+    def test_a_record_whose_name_runs_past_its_length_is_refused(self):
+        image = bytearray(self.image.read_bytes())
+        root_lba = struct.unpack_from("<I", image, 16 * SECTOR + 156 + 2)[0]
+        third = root_lba * SECTOR + 2 * 34
+        image[third + iso9660.RECORD_NAME_LENGTH] = image[third]
+        bad_name = self.write("bad_name.iso", bytes(image))
+        with self.assertRaises(iso9660.IsoError) as caught:
+            iso9660.files(bad_name)
+        self.assertEqual(caught.exception.detail, "a directory record is cut short")
+
+
+class BackgroundTests(unittest.TestCase):
+    """lower_priority never touches the test runner's own priority: both system calls are mocked
+    (WinDLL created where ctypes has none), and each test names the platform it takes."""
+
+    def lower(self, platform: str, wanted: str | None) -> tuple[bool, mock.Mock, mock.Mock]:
+        env = {k: v for k, v in os.environ.items() if k != "OPENRAC_PRIORITY"}
+        if wanted is not None:
+            env["OPENRAC_PRIORITY"] = wanted
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(background.sys, "platform", platform), \
+                mock.patch("ctypes.WinDLL", create=True) as windll, \
+                mock.patch.object(background.os, "nice", create=True) as nice:
+            windll.return_value.SetPriorityClass.return_value = 1
+            return background.lower_priority(), windll, nice
+
+    def test_lowers_by_default(self):
+        lowered, windll, _ = self.lower("win32", None)
+        self.assertTrue(lowered)
+        set_class = windll.return_value.SetPriorityClass
+        set_class.assert_called_once()
+        self.assertEqual(set_class.call_args.args[1], 0x00004000)  # BELOW_NORMAL_PRIORITY_CLASS
+        lowered, _, nice = self.lower("linux", None)
+        self.assertTrue(lowered)
+        nice.assert_called_once_with(10)
+
+    def test_normal_keeps_the_priority(self):
+        for platform in ("win32", "linux"):
+            for wanted in ("normal", " Normal ", "NORMAL"):
+                with self.subTest(platform=platform, wanted=wanted):
+                    lowered, windll, nice = self.lower(platform, wanted)
+                    self.assertFalse(lowered)
+                    windll.assert_not_called()
+                    nice.assert_not_called()
+
+    def test_other_values_still_lower(self):
+        for wanted in ("", "high", "0", "below"):
+            with self.subTest(wanted=wanted):
+                lowered, _, nice = self.lower("linux", wanted)
+                self.assertTrue(lowered)
+                nice.assert_called_once_with(10)
+
+
+class ResourcesTests(TempDir):
+    """resources.py on made-up /proc and /sys trees: a container's limit, no limit, CPU quotas,
+    and the job counts a small and a big machine get."""
+
+    MEMINFO = "MemTotal:       65536000 kB\nMemAvailable:   61440000 kB\n"
+
+    def env(self, **values):
+        env = {k: v for k, v in os.environ.items() if k not in ("OPENRAC_BUILD_MEMORY_MB", "OPENRAC_BUILD_JOBS")}
+        env.update(values)
+        return mock.patch.dict(os.environ, env, clear=True)
+
+    def linux(self):
+        return mock.patch.object(resources.sys, "platform", "linux")
+
+    def test_cgroup_v2_limit_wins_over_the_hosts_memory(self):
+        self.write("proc/meminfo", self.MEMINFO)  # the host: 60 GB free
+        self.write("proc/self/cgroup", "0::/crow/step\n")
+        self.write("sys/fs/cgroup/crow/step/memory.max", str(16 << 30))
+        self.write("sys/fs/cgroup/crow/step/memory.current", str(5 << 30))
+        self.write("sys/fs/cgroup/crow/step/memory.stat", f"anon 1\ninactive_file {1 << 30}\n")
+        with self.env(), self.linux():
+            self.assertEqual(resources.memory_mb(self.dir), 12 << 10)
+
+    def test_no_limit_uses_mem_available(self):
+        self.write("proc/meminfo", self.MEMINFO)
+        self.write("proc/self/cgroup", "0::/\n")
+        self.write("sys/fs/cgroup/memory.max", "max")
+        self.write("sys/fs/cgroup/memory.current", "123")
+        with self.env(), self.linux():
+            self.assertEqual(resources.memory_mb(self.dir), 60000)
+
+    def test_cgroup_v1_inside_a_container(self):
+        self.write("proc/meminfo", self.MEMINFO)
+        self.write("proc/self/cgroup", "4:memory:/docker/abc\n3:cpu,cpuacct:/docker/abc\n")
+        self.write("sys/fs/cgroup/memory/memory.limit_in_bytes", str(8 << 30))
+        self.write("sys/fs/cgroup/memory/memory.usage_in_bytes", str(2 << 30))
+        self.write("sys/fs/cgroup/memory/memory.stat", "total_inactive_file 0\n")
+        with self.env(), self.linux():
+            self.assertEqual(resources.memory_mb(self.dir), 6 << 10)
+        # v1 with no limit shows a number near 2^63.
+        self.write("sys/fs/cgroup/memory/memory.limit_in_bytes", "9223372036854771712")
+        with self.env(), self.linux():
+            self.assertEqual(resources.memory_mb(self.dir), 60000)
+
+    def test_the_variable_caps_the_memory(self):
+        self.write("proc/meminfo", self.MEMINFO)
+        with self.env(OPENRAC_BUILD_MEMORY_MB="20000"), self.linux():
+            self.assertEqual(resources.memory_mb(self.dir), 20000)
+
+    def test_cpu_quota(self):
+        self.write("sys/fs/cgroup/cpu.max", "400000 100000")
+        self.assertEqual(resources.cgroup_cpus(self.dir), 4)
+        self.write("sys/fs/cgroup/cpu.max", "max 100000")
+        self.assertIsNone(resources.cgroup_cpus(self.dir))
+        (self.dir / "sys/fs/cgroup/cpu.max").unlink()
+        self.write("sys/fs/cgroup/cpu/cpu.cfs_quota_us", "250000")
+        self.write("sys/fs/cgroup/cpu/cpu.cfs_period_us", "100000")
+        self.assertEqual(resources.cgroup_cpus(self.dir), 3)
+        self.write("sys/fs/cgroup/cpu/cpu.cfs_quota_us", "-1")
+        self.assertIsNone(resources.cgroup_cpus(self.dir))
+
+    def test_plans_fit_the_memory(self):
+        with self.env():
+            # The PC that ran out: 32 GB, 32 threads.
+            plan = resources.plan(memory=31000, cpus=32)
+            workers = resources.hostgen_workers(plan.hostgen, plan.compile * 512, memory=31000, cpus=32)
+            worst = (plan.hostgen * (resources.HOSTGEN_MAIN_MB + workers * resources.HOSTGEN_WORKER_MB)
+                     + plan.compile * 320)
+            self.assertLessEqual(worst, 31000 - resources.RESERVE_MB)
+            self.assertGreaterEqual(plan.hostgen * workers, 8)
+            # A 4-thread, 16 GB box keeps every thread busy.
+            plan = resources.plan(memory=15000, cpus=4)
+            self.assertEqual(plan.compile, 4)
+            self.assertEqual(resources.hostgen_workers(plan.hostgen, 4 * 512, memory=15000, cpus=4), 4)
+            # 4 GB: one of each, never zero.
+            small = resources.plan(memory=4000, cpus=8)
+            self.assertEqual((small.hostgen, small.compile, small.link), (1, 1, 1))
+            self.assertGreaterEqual(small.lto, 1)
+            self.assertEqual(resources.hostgen_workers(1, 0, memory=1000, cpus=8), 1)
+            # A disc's translation needs 12 GB a run.
+            self.assertEqual(resources.plan(memory=60000, cpus=16, disc=True).hostgen, 2)
+        with self.env(OPENRAC_BUILD_JOBS="2"):
+            self.assertEqual(resources.plan(memory=64000, cpus=32).compile, 2)
+
+    def test_plan_command(self):
+        out = subprocess.run([sys.executable, str(ROOT / "tools/openrac_common/resources.py"), "plan"],
+                             capture_output=True, text=True, check=True).stdout
+        self.assertRegex(out, r"^hostgen=\d+ compile=\d+ link=\d+ lto=\d+ memory=\d+ cpus=\d+$")
 
 
 if __name__ == "__main__":

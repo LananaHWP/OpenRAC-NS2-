@@ -36,3 +36,27 @@ tauri-plugin-single-instance = { version = "2.5.5", features = ["deep-link"] }
 # Windows: the openrac:// handler's command, rewritten with the link after "--" (src/lib.rs).
 [target.'cfg(windows)'.dependencies]
 windows-registry = "0.100.0"
+# The launcher's title bar (src/title_bar.rs): the window's system menu and Windows 11's snap
+# layouts, which Tauri does not offer. Already in the build through Tauri.
+windows-sys = { version = "0.61.2", features = [
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+# The launcher's title bar on Linux: GNOME's button layout (src/title_bar.rs). Already in the
+# build through Tauri.
+# Already in the build through Tauri (tao): only to hear macOS' full screen notifications.
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6.2"
+objc2 = "0.6.5"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSWindow"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+  "std",
+  "block2",
+  "NSNotification",
+  "NSOperation",
+  "NSString",
+] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18.2"

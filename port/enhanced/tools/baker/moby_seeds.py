@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 the OpenRAC contributors
 """Offline gameplay markers; these never add movable objects to bake geometry."""
 from __future__ import annotations
 
@@ -74,7 +75,7 @@ class Ground:
 
     @staticmethod
     def read_triangles(path: Path):
-        sys.path.insert(0, str(paths.repo_root(__file__)/'editor'))
+        sys.path.insert(0, str(paths.repo_root(__file__)/'extractor'))
         import gltf_read
         doc = gltf_read.read(path)
         triangles = []

@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <utility>
 
+#include "renderer/frame/raster_pass.h"
 #include "renderer/gl/gl.h"
 #include "renderer/renderer.h"
 #include "renderer_shaders.h"
@@ -54,6 +55,7 @@ bool DebugLines::prepare(std::string& error) {
         return true;
     }
 
+    // A shader that fails to build leaves the overlay undrawn; `error` says why.
     if (!m_shader.build(
             "world debug lines", shaders::debug_lines_vert, shaders::debug_lines_frag, error
         )) {
@@ -74,9 +76,10 @@ bool DebugLines::prepare(std::string& error) {
         GL_FLOAT,
         GL_FALSE,
         sizeof(DebugLineVertex),
-        // NOLINTNEXTLINE(performance-no-int-to-ptr): GL takes a byte offset in this pointer argument.
+        // NOLINTNEXTLINE(performance-no-int-to-ptr): GL takes a byte offset in this pointer.
         reinterpret_cast<const void*>(offsetof(DebugLineVertex, colour))
     );
+
     return true;
 }
 
@@ -90,6 +93,7 @@ bool DebugLines::draw(
         return true;
     }
 
+    // Without a shader and buffers there is nothing to draw with.
     if (!prepare(error)) {
         return false;
     }
@@ -98,6 +102,7 @@ bool DebugLines::draw(
     glBindVertexArray(m_vao);
     m_shader.use();
     const auto matrix = renderer::multiply(input.camera.projection, input.camera.view);
+
     glUniformMatrix4fv(m_shader.uniform("view_projection"), 1, GL_FALSE, matrix.data());
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_FALSE);
@@ -105,18 +110,29 @@ bool DebugLines::draw(
     glEnable(GL_BLEND);
     glBlendEquation(GL_FUNC_ADD);
     glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
-    // Reversed depth separates faint hidden edges from opaque visible edges without changing world depth.
-    glDepthFunc(GL_LESS);
-    glUniform1f(m_shader.uniform("debug_alpha"), kHiddenAlpha);
-    glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(m_vertices.size()));
-    glDepthFunc(GL_GEQUAL);
-    glUniform1f(m_shader.uniform("debug_alpha"), 1);
-    glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(m_vertices.size()));
+    // Reversed depth separates faint hidden edges from opaque visible edges without changing world
+    // depth.
+    const RasterBuffer geometry{m_buffer, m_vertices.size() * sizeof(DebugLineVertex)};
+
+    raster_pass(
+        "viewer debug lines",
+        state.target,
+        {{&geometry, 1}, {}, ColourAttachments::ColourDepthRead},
+        [&] {
+            glDepthFunc(GL_LESS);
+            glUniform1f(m_shader.uniform("debug_alpha"), kHiddenAlpha);
+            glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(m_vertices.size()));
+            glDepthFunc(GL_GEQUAL);
+            glUniform1f(m_shader.uniform("debug_alpha"), 1);
+            glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(m_vertices.size()));
+        }
+    );
     state.stats.draw_calls += 2;
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
     glBindVertexArray(0);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
+
     return true;
 }
 
@@ -129,6 +145,7 @@ void DebugLines::release() {
         glDeleteVertexArrays(1, &m_vao);
     }
 
+    // The endpoint buffer exists only once prepare() has made it.
     if (m_buffer != 0) {
         glDeleteBuffers(1, &m_buffer);
     }

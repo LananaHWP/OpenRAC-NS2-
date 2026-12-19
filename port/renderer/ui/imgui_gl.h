@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the OpenRAC contributors
 //
-// Dear ImGui's draw lists drawn with the renderer's own GL (renderer/gl/gl.h), for a window whose GL is
-// the Vulkan renderer's (renderer/vulkan/vkgl.h): ImGui's OpenGL backend loads the system's GL
-// itself, which that window does not have. The debug overlay and the Android drawer
-// (debug_overlay.h) draw through this there; on an OpenGL window they keep ImGui's own backend.
+// Records Dear ImGui draw lists as RenderGraph passes for the debug overlay and the Android drawer.
 #pragma once
 
+#include <memory>
 #include <string>
 
 struct ImDrawData;
@@ -16,12 +14,16 @@ namespace openrac::renderer::ui::imgui_gl {
 // Before the first frame (the context is current): the program, the buffers, the font's texture.
 bool init(std::string& error);
 
-// The frame's lists into the default framebuffer.
 // The font's texture again, after the overlay rebuilt ImGui's font atlas (a new scale).
 void reload_font();
 
+// Owns the draw lists beyond the next frame. Referenced textures and callback data belong to the caller.
+std::shared_ptr<const ImDrawData> copy_draw_data(const ImDrawData& data);
+
+// Draws the frame's lists into the default framebuffer with the graphics context current.
 void render(const ImDrawData* data);
 
+// Releases the graphics objects before the context is destroyed.
 void shutdown();
 
 }  // namespace openrac::renderer::ui::imgui_gl

@@ -35,6 +35,7 @@ add_compile_options(-fno-semantic-interposition)
 include_directories(BEFORE "${CMAKE_CURRENT_LIST_DIR}/../android/compat")
 add_library(openrac_android_compat STATIC "${CMAKE_CURRENT_LIST_DIR}/../android/compat/execinfo.c")
 target_link_libraries(openrac_android_compat PUBLIC log)
+openrac_warnings(openrac_android_compat)
 
 # ---- custom GPU drivers ----
 # libadrenotools (BSD-2-Clause) at a pinned commit, fetched as the other dependencies are
@@ -53,7 +54,7 @@ if(OPENRAC_ANDROID_ADRENOTOOLS)
 endif()
 
 # ---- the Python the launcher's tools run with ----
-# The launcher runs tools/extractor.py and editor/extract.py as it does on the desktop
+# The launcher runs tools/extractor.py and extractor/extract.py as it does on the desktop
 # (launcher/core/src/jobs.rs), so it needs a Python program. CPython's Android release is a library
 # and its standard library; openrac-python is the program around it, named lib*.so so that Android
 # installs it in the app's native library folder, the one place an app may run a program from.
@@ -75,6 +76,7 @@ if(OPENRAC_ANDROID_PYTHON)
   add_executable(openrac-python "${CMAKE_CURRENT_LIST_DIR}/../android/python_main.c")
   target_include_directories(openrac-python SYSTEM PRIVATE "${openrac_python_include}")
   target_link_libraries(openrac-python PRIVATE "${openrac_python_library}")
+  openrac_warnings(openrac-python)
   # A program, but named as a library: libopenrac-python.so.
   set_target_properties(openrac-python PROPERTIES OUTPUT_NAME "libopenrac-python.so" BUILD_RPATH "\$ORIGIN")
   message(STATUS "Python for the launcher's tools: ${openrac_python_library}")

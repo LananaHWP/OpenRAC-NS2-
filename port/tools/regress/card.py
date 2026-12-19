@@ -9,6 +9,9 @@ and each slot resuming on another planet (SLOT_PLANETS). The format and what eac
 are the launcher's save editor's (launcher/core/src/save_edit.rs, which documents them); this is
 the same encoding in Python, so the harness needs no Rust build. The copy lives in build/regress/cards/<game>/card, and each
 run plays on a fresh copy of it (runner.py), never on the player's card.
+
+Not run on its own: `regress.py card --game rac1-pal` prepares the card, and regress.py and
+interface_runs/run.py import it.
 """
 
 from __future__ import annotations
@@ -17,11 +20,12 @@ import json
 import os
 import shutil
 import struct
+import sys
 from pathlib import Path
 
 import runner
 
-SERIALS = {"rac1-pal": "SCES_509.16", "rac1-ntsc": "SCUS_971.99"}
+SERIALS = {"rac1-pal": "SCES_509.16", "rac1-ntsc": "SCUS_971.99", "rac1-pal1": "SCES_509.16", "rac1-jp": "SCPS_150.37"}
 
 # The planet each slot resumes on: only the ship's destinations (1 to 16), as the save editor
 # allows (Veldin and Drek's Fleet are reached by the story). Rilgar (the hoverboard race),
@@ -80,6 +84,8 @@ def decode_section(b: bytes) -> list[list]:
 
 
 def encode_section(chunks: list[list]) -> bytes:
+    """A section's bytes from its chunks, with its size and checksum (a padding byte is changed when
+    the checksum would be 0)."""
     def raw(cs):
         v = bytearray(8)
         for cid, d, pad in cs:
@@ -101,6 +107,7 @@ def encode_section(chunks: list[list]) -> bytes:
 
 
 def parse(b: bytes) -> tuple[list[list], list[list[list]], int]:
+    """A save's global section, its 20 level sections and the size of one level section."""
     gs, ls = struct.unpack_from("<II", b, 0)
     if len(b) != 8 + gs + 20 * ls:
         raise ValueError("not a save of the size the game writes")
@@ -110,15 +117,18 @@ def parse(b: bytes) -> tuple[list[list], list[list[list]], int]:
 
 
 def to_bytes(glob: list[list], levels: list[list[list]], ls: int) -> bytes:
+    """A save's bytes from what parse() returns."""
     g = encode_section(glob)
     return struct.pack("<II", len(g), ls) + g + b"".join(encode_section(lv) for lv in levels)
 
 
 def chunk(section: list[list], cid: int) -> bytearray:
+    """The data of the chunk with id CID in a section."""
     return next(c[1] for c in section if c[0] == cid)
 
 
 def set_i32(b: bytearray, i: int, v: int) -> None:
+    """Write V as the I-th 32-bit word of B."""
     struct.pack_into("<i", b, 4 * i, v)
 
 
@@ -160,22 +170,28 @@ def prepared(save: bytes, planet: int) -> bytes:
 
 
 def player_card(game: str) -> Path:
-    home = Path(os.environ.get("HOME", "."))
-    base = (home / "Library/Application Support/OpenRAC" if os.uname().sysname == "Darwin"
-            else Path(os.environ.get("XDG_DATA_HOME", home / ".local/share")) / "openrac")
+    """The player's memory card folder for GAME, where the port keeps it on this system."""
+    home = Path(os.environ.get("HOME") or Path.home())
+    if sys.platform == "darwin":
+        base = home / "Library/Application Support/OpenRAC"
+    elif sys.platform == "win32":
+        base = Path(os.environ.get("LOCALAPPDATA") or home / "AppData/Local") / "openrac"
+    else:
+        base = Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share") / "openrac"
     return base / "memcard" / SERIALS[game]
 
 
 def game_folder(card: Path) -> Path:
+    """The card's first game folder (exits when there is none)."""
     found = sorted(p for p in card.iterdir() if p.is_dir() and not p.name.startswith("."))
     if not found:
         raise SystemExit(f"{card}: no game folder on this card")
     return found[0]
 
 
-def prepare(game: str, source: Path | None = None) -> Path:
+def prepare(game: str, source: Path | None = None, dest: Path | None = None) -> Path:
     """Copies source (the player's card by default; it is only read) to build/regress/cards/<game>
-    and rewrites the copy's five slots from its first saved game."""
+    (or DEST) and rewrites the copy's five slots from its first saved game."""
     source = source or player_card(game)
     if not source.is_dir():
         raise SystemExit(f"no card at {source}: play once and save, or pass --from")
@@ -192,7 +208,7 @@ def prepare(game: str, source: Path | None = None) -> Path:
             continue
     if base is None:
         raise SystemExit(f"{folder}: no saved game to start from")
-    dest = runner.cards_dir() / game
+    dest = dest or runner.cards_dir() / game
     if (dest / "card").exists():
         shutil.rmtree(dest / "card")  # this tool's own earlier copy
     dest.mkdir(parents=True, exist_ok=True)

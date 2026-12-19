@@ -1,16 +1,20 @@
 <script lang="ts">
-  import { supports } from "$lib/capabilities";
+  import { untrack } from "svelte";
+
   // A desktop's header: no bar of its own, over the page, the logo with its first letter in the
   // game's colour and the theme's buttons: the tabs, the site, Discord.
   // On Android the same places are a navigation rail on the left, or a bar at the bottom when
   // the window is narrow, as Android's own apps have them (Material's navigation rail and bar).
   import { api, inTauri, onAndroid } from "$lib/api";
-  import { app, jobs, openDevelop, pendingJobs, runningJob, type Page } from "$lib/app.svelte";
+  import { app, jobs, openDevelop, type Page, pendingJobs, runningJob } from "$lib/app.svelte";
+  import { supports } from "$lib/capabilities";
   import { DISCORD_URL, SITE_URL } from "$lib/links";
-  import { channelName, updateLabel } from "$lib/updates";
-  import { untrack } from "svelte";
+  import { barContextMenu, barKeyDown, barPointerDown } from "$lib/titleBar.svelte";
+  import { channelName, updateLabel, versionLabel } from "$lib/updates";
+
   import Icon, { type IconName } from "./Icon.svelte";
   import Logo from "./Logo.svelte";
+  import WindowControls from "./WindowControls.svelte";
 
   /** The first run: the bar with the name only, nothing to go to yet. */
   /** `shown`: the page on screen, which follows app.page inside a page's slide (App.svelte), so that
@@ -24,9 +28,11 @@
     { page: "library", label: "Games", icon: "library" },
     // Every launcher, installed or on a checkout (an installed one mods in its data folder,
     // tools/bundle_standalone.py). Android's has the mods, Enhanced graphics and the packs, without
-    // the level editor (no Godot there: Mods.svelte).
+    // the level editor (no OpenRAC Editor there: Mods.svelte).
     { page: "mods", label: "Mods", icon: "edit" },
-    ...(app.config?.developer ? [{ page: "develop" as Page, label: "Develop", icon: "terminal" as IconName }] : []),
+    ...(app.config?.developer
+      ? [{ page: "develop" as Page, label: "Develop", icon: "terminal" as IconName }]
+      : []),
     { page: "settings", label: "Settings", icon: "gear" },
   ]);
 
@@ -35,6 +41,7 @@
   /** The tab that is open: a game's page belongs to the games. */
   const current = $derived.by<Page>(() => {
     const page = shown ?? app.page;
+
     return page === "game" ? "library" : page;
   });
 
@@ -46,6 +53,7 @@
   let placed = false;
   function place(page: Page) {
     const on = nav?.querySelector<HTMLElement>(`.tab[data-page="${page}"]`);
+
     slider =
       on && nav
         ? {
@@ -66,7 +74,9 @@
     const resized = new ResizeObserver(() => {
       place(untrack(() => current));
     });
+
     resized.observe(nav);
+
     return () => {
       resized.disconnect();
     };
@@ -83,6 +93,7 @@
       const left = row.scrollLeft;
       const start = left > 1;
       const end = left + row.clientWidth < row.scrollWidth - 1;
+
       if (start !== more.start || end !== more.end) more = { start, end };
     };
     const wheel = (e: WheelEvent) => {
@@ -92,11 +103,13 @@
     };
     // The row's width changes with the window, its content with a job or an update coming in.
     const resized = new ResizeObserver(look);
+
     resized.observe(row);
     if (row.firstElementChild) resized.observe(row.firstElementChild);
     row.addEventListener("scroll", look, { passive: true });
     row.addEventListener("wheel", wheel, { passive: false });
     look();
+
     return () => {
       resized.disconnect();
       row.removeEventListener("scroll", look);
@@ -107,13 +120,17 @@
   /** Whether the page has scrolled under a desktop's header (its haze, below): the page, or a
    *  column of a tab with a list (SideFrame.svelte), is not at its top. */
   let under = $state(false);
-  const scrolled = () => [...document.querySelectorAll("main, main > .frame > *")].some((e) => e.scrollTop > 1);
+  const scrolled = () =>
+    [...document.querySelectorAll("main, main > .frame > *")].some((e) => e.scrollTop > 1);
   $effect(() => {
     if (onAndroid) return;
+
     const look = () => {
       under = scrolled();
     };
+
     document.addEventListener("scroll", look, { capture: true, passive: true });
+
     return () => {
       document.removeEventListener("scroll", look, { capture: true });
     };
@@ -127,26 +144,60 @@
   });
 </script>
 
-<header class="site-header" class:under>
+<svelte:window onkeydown={barKeyDown} />
+
+<!-- The haze behind a desktop's header once the page scrolls under it. Beside the header, not in
+     it: the header has a view-transition-name (app.css), so a blur inside it would see nothing
+     of the page behind. -->
+{#if !onAndroid}<div class="haze" class:under aria-hidden="true"></div>{/if}
+
+<!-- With the launcher's title bar (titleBar.svelte.ts) the header is the bar: it drags the window,
+     a double click maximizes it, a right click opens the window menu, and the window buttons sit
+     at its ends as the system puts them. -->
+<!-- The header's drag and window menu are the mouse's; the keyboard has the system's own
+     (Alt+Space, Super and the arrows). -->
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<header
+  class="site-header"
+  class:under
+  onpointerdown={barPointerDown}
+  oncontextmenu={barContextMenu}
+>
+  <WindowControls side="start" />
   <!-- The first run: the name, not yet a way back to the games. -->
   {#if setup}
-    <div class="brand" title={app.info?.version ? `OpenRAC Launcher ${app.info.version}` : undefined}>
-      <Logo height={34} />
-      <span class="brand-mark"><Logo mark height={37} label="" /></span>
-      {#if app.info?.version}<small class="ver">{app.info.version}</small>{/if}
+    <div
+      class="brand"
+      title={app.info?.version
+        ? `OpenRAC Launcher ${versionLabel(app.info.version, app.info.commit)}`
+        : undefined}
+    >
+      <Logo height={34} hat={app.config?.christmasTheme} />
+      <span class="brand-mark"
+        ><Logo mark height={37} label="" hat={app.config?.christmasTheme} /></span
+      >
+      {#if app.info?.version}<small class="ver"
+          >{versionLabel(app.info.version, app.info.commit)}</small
+        >{/if}
     </div>
   {:else}
     <button
       class="brand"
       onclick={() => (app.page = "library")}
       aria-label="OpenRAC: your games"
-      title={app.info?.version ? `OpenRAC Launcher ${app.info.version}` : undefined}
+      title={app.info?.version
+        ? `OpenRAC Launcher ${versionLabel(app.info.version, app.info.commit)}`
+        : undefined}
     >
-      <Logo height={34} />
-      <span class="brand-mark"><Logo mark height={37} label="" /></span>
+      <Logo height={34} hat={app.config?.christmasTheme} />
+      <span class="brand-mark"
+        ><Logo mark height={37} label="" hat={app.config?.christmasTheme} /></span
+      >
       <!-- The launcher's version beside the logo, on every page (also in the tooltip, for a phone's
            width, which shows the mark alone). -->
-      {#if app.info?.version}<small class="ver">{app.info.version}</small>{/if}
+      {#if app.info?.version}<small class="ver"
+          >{versionLabel(app.info.version, app.info.commit)}</small
+        >{/if}
     </button>
   {/if}
 
@@ -178,11 +229,14 @@
             >
               <span class="icon">
                 <Icon name={tab.icon} size={onAndroid ? 22 : 17} />
-                {#if onAndroid && tab.page === "settings" && app.update}<span class="badge" aria-hidden="true"
+                {#if onAndroid && tab.page === "settings" && app.update}<span
+                    class="badge"
+                    aria-hidden="true"
                   ></span>{/if}
               </span>
               <span class="label">{tab.label}</span>
-              {#if onAndroid && tab.page === "settings" && app.update}<span class="sr-only">, an update is out</span
+              {#if onAndroid && tab.page === "settings" && app.update}<span class="sr-only"
+                  >, an update is out</span
                 >{/if}
               {#if tab.page === "develop" && pending > 0}<span class="count">{pending}</span>{/if}
             </button>
@@ -215,13 +269,16 @@
           <button
             class="update"
             onclick={() => (app.showUpdateModal = true)}
-            title={update.switchTo
-              ? `${updateLabel(update)}: the channel chosen in Settings`
-              : `Launcher ${update.version} is out: see what's new and update`}
+            title={update.missingBuild
+              ? `Launcher ${versionLabel(update.version, update.commit)} is not available for this system yet`
+              : update.switchTo
+                ? `${updateLabel(update)}: the channel chosen in Settings`
+                : `Launcher ${versionLabel(update.version, update.commit)} is out: see what's new and update`}
           >
-            <span class="pulse" aria-hidden="true"></span>{update.switchTo
+            {#if !update.missingBuild}<span class="pulse" aria-hidden="true"
+              ></span>{/if}{update.switchTo
               ? `Switch to ${channelName(update.switchTo)}`
-              : "Update"}<span class="label">{update.version}</span>
+              : "Update"}<span class="label">{versionLabel(update.version, update.commit)}</span>
           </button>
         {/if}
         {#if !inTauri}<span class="preview">Browser preview</span>{/if}
@@ -229,8 +286,11 @@
           <!-- Where OpenRAC lives: the site and the community, two marks in one capsule of the selected
            tab's dark brown. -->
           <div class="links">
-            <button class="site" onclick={() => void api.openUrl(SITE_URL)} aria-label="openrac.dev" title="openrac.dev"
-              ><Icon name="globe" size={18} /></button
+            <button
+              class="site"
+              onclick={() => void api.openUrl(SITE_URL)}
+              aria-label="openrac.dev"
+              title="openrac.dev"><Icon name="globe" size={18} /></button
             >
             <button
               class="discord"
@@ -250,6 +310,7 @@
       </div>
     </div>
   </div>
+  <WindowControls side="end" />
 </header>
 
 <style>
@@ -270,7 +331,7 @@
 
   /* A desktop has no bar of its own: the header lies over the page (App.svelte), on the page's own
      ground, the logo's first letter in the game's colour as Android's rail has it, its buttons the
-     theme's. Once the page scrolls under it, a haze fades in behind it: blurred, barely darkened,
+     theme's. Once the page scrolls under it, a haze fades in behind it: blurred and darkened,
      fading out below, so nothing runs into the buttons and neither an edge nor a shadow shows. */
   :global(html:not([data-platform="android"])) .site-header {
     position: absolute;
@@ -282,14 +343,18 @@
     --bar-name: var(--text);
   }
 
-  :global(html:not([data-platform="android"])) .site-header::before {
-    content: "";
+  .haze {
     position: absolute;
-    inset: 0 0 -20px;
-    z-index: -1;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: calc(var(--nav-top) + 20px);
+    z-index: 19;
     pointer-events: none;
-    background: color-mix(in srgb, var(--ink) 30%, transparent);
-    backdrop-filter: blur(18px);
+    /* Dark enough that a page's text under it does not read through the buttons. */
+    background: color-mix(in srgb, var(--ink) 72%, transparent);
+    backdrop-filter: blur(20px) saturate(1.2);
+    -webkit-backdrop-filter: blur(20px) saturate(1.2);
     mask-image: linear-gradient(black 65%, transparent);
     -webkit-mask-image: linear-gradient(black 65%, transparent);
     /* Hidden, not only clear, at a page's top: WebKit can still draw a clear backdrop's filter. */
@@ -300,7 +365,7 @@
       visibility var(--medium);
   }
 
-  :global(html:not([data-platform="android"])) .site-header.under::before {
+  .haze.under {
     visibility: visible;
     opacity: 1;
   }

@@ -16,8 +16,8 @@ Each side's whole file is compiled as the build compiles it, its symbols prefixe
 cand_), and linked into one test program with the runtime's float and EE code. The program gives
 both the same game memory (all 32 MiB of RAM filled with random words, and the scratchpad), the
 same stack and the same random arguments, calls one then the other, and compares, bit for bit:
-the result, every byte of RAM and of the scratchpad, the hardware register writes
-(openrac_ee_sw_dma) in order, and the calls each makes to other functions (by name and order; a
+the result, every byte of RAM and of the scratchpad, any reach of a scratchpad DMA register outside
+the copies (openrac_ee_dma_register), and the calls each makes to other functions (by name and order; a
 callee returns 0, or for a call through a function pointer, records the address). Arguments are
 drawn by parameter type: an integer is a pointer into RAM, a small number or any word; a float any
 of a spread of values with zeros, denormals, huge values and the EE's NaN and infinity patterns
@@ -59,6 +59,7 @@ def find_definition(gen: Path, name: str, prefer_asm: bool) -> tuple[Path, str, 
 
 
 def compile_flags(gen: Path, game: str) -> list[str]:
+    """The host compiler flags for a game's generated C and its host C."""
     return ["-I", str(gen), "-I", str(PORT / "game" / game / "host"), "-I", str(PORT / "game/rac2/host"),
             "-I", str(PORT.parent / "sdk/include"), "-I", str(PORT / "game/common/include"),
             "-I", str(PORT / "runtime/include"), "-I", str(PORT), "-O2", "-std=gnu11",
@@ -67,6 +68,7 @@ def compile_flags(gen: Path, game: str) -> list[str]:
 
 
 def run(cmd: list[str], cwd: Path | None = None) -> str:
+    """Run a command and return its output (exits with its errors when it fails)."""
     r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
     if r.returncode != 0:
         raise SystemExit(f"handdiff: {' '.join(cmd[:3])} ...: {r.stderr[-3000:]}")
@@ -74,10 +76,12 @@ def run(cmd: list[str], cwd: Path | None = None) -> str:
 
 
 def undefined(obj: Path) -> set[str]:
+    """The symbols an object file uses but does not define."""
     return {l.split()[-1] for l in run(["nm", "-u", str(obj)]).splitlines() if l.strip()}
 
 
 def defined(obj: Path) -> set[str]:
+    """The code and data symbols an object file defines."""
     out = set()
     for l in run(["nm", "--defined-only", str(obj)]).splitlines():
         parts = l.split()
@@ -87,6 +91,7 @@ def defined(obj: Path) -> set[str]:
 
 
 def ctype_kind(t: str) -> str:
+    """The register kind of a C type: f float, d double, q 64-bit, else w (a word)."""
     t = t.replace("const", "").strip()
     if t in ("float", "openrac_f32", "f32"):
         return "f"
@@ -113,6 +118,8 @@ typedef uint32_t gaddr;
 uint8_t* openrac_guest_base;
 uint32_t openrac_guest_ram_size = 0x02000000u;
 gaddr openrac_guest_sp, openrac_relocate_low, openrac_relocate_high, openrac_guest_last_entry;
+unsigned long long openrac_guest_hi_args[4];
+int openrac_guest_hi_pending;
 void* openrac_guest_last_fn;
 
 #define LOG_MAX 4096
@@ -123,9 +130,9 @@ void handdiff_note(const char* what, uint64_t v) {
         snprintf(log_[side][nlog[side]++], 48, "%s %llx", what, (unsigned long long)v);
     }
 }
-void openrac_ee_sw_dma(uint32_t a, uint64_t v) {
-    handdiff_note("dma", ((uint64_t)a << 32) | (uint32_t)v);
-    memcpy(openrac_guest_base + a, &v, 4);
+void openrac_ee_dma_register(const char* function, uint32_t at, uint32_t address) {
+    (void)function;
+    handdiff_note("dmareg", ((uint64_t)address << 32) | at);
 }
 static gaddr fn_called;
 static uint64_t through_pointer(void) {
@@ -268,6 +275,8 @@ ARG_C = {"w": "uint32_t", "q": "uint64_t", "f": "float", "d": "double"}
 
 
 def harness_text(name: str, ret: str, kinds: list[str], specs: list[str]) -> str:
+    """The C of the harness that calls the translation and the hand C with the same arguments and
+    prints both results."""
     decl_params = ", ".join(ARG_C[k] for k in kinds) or "void"
     rk = "v" if ret == "void" else ctype_kind(ret)
     rt = "void" if rk == "v" else ARG_C[rk]
@@ -300,6 +309,7 @@ def harness_text(name: str, ret: str, kinds: list[str], specs: list[str]) -> str
 
 
 def build_runtime(work: Path) -> list[Path]:
+    """Compile the runtime files the harness links with, in WORK; return the objects."""
     objs = []
     for src in ("runtime/ps2float.cpp", "runtime/ee.cpp", "common/ps2_float.cpp", "common/env.cpp",
                 "common/log.cpp"):
@@ -318,6 +328,8 @@ def build_runtime(work: Path) -> list[Path]:
 
 
 def check(name: str, args: argparse.Namespace, work: Path, runtime: list[Path]) -> bool:
+    """Run one function's translation and its hand C on the same random arguments; True when they
+    agree."""
     ref_file, ret, ref_types = find_definition(args.ref, name, True)
     cand_file, cret, cand_types = find_definition(args.cand, name, False)
     if len(ref_types) != len(cand_types):
@@ -363,6 +375,7 @@ def check(name: str, args: argparse.Namespace, work: Path, runtime: list[Path]) 
 
 
 def main(argv=None) -> int:
+    """Check each function named and return 1 when one differs."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--ref", type=Path, required=True, help="gen of a build that translated the routine's assembly")
     ap.add_argument("--cand", type=Path, required=True, help="gen of a build with the port's hand C")

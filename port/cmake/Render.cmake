@@ -54,12 +54,9 @@ if(TARGET openrac_vulkan)
   openrac_add_test(graph_state_translation LIBS openrac_vulkan)
 endif()
 
-# The envelope of the Vulkan backend's cache files (renderer/vulkan/cache/cache_file.h), which the
-# pipeline cache and its manifest share (R-10), and the SPIR-V cache in it (R-12). Added here so that cmake/Window.cmake, which makes
-# the target, is left to its own lane.
+# Vulkan's build-time archive and optional runtime compiler share the CPU bytecode/reflection codec.
 if(TARGET openrac_renderer_vulkan)
-  target_sources(openrac_renderer_vulkan PRIVATE
-    renderer/vulkan/cache/cache_file.cpp renderer/vulkan/cache/spirv_cache_file.cpp)
+  include(ShaderCompiler)
 endif()
 
 # The renderers whose draw code asks the registry.
@@ -74,7 +71,7 @@ if(TARGET openrac_renderer_vulkan)
   openrac_add_test(render_opt
     DEFINITIONS OPENRAC_RENDER_OPT_TEST_VULKAN=1
     LIBS openrac_renderer openrac_platform openrac_renderer_vulkan)
-  add_test(NAME render_opt_vulkan COMMAND render_opt_test --vulkan)
+  openrac_add_test_run(render_opt_vulkan render_opt --vulkan)
   set_tests_properties(render_opt_vulkan PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT
     "OPENRAC_GL_API=vulkan;OPENRAC_VULKAN_VALIDATION=1")
 else()
@@ -83,7 +80,7 @@ endif()
 
 # One entry and one name that is no entry's: the unknown one is warned of and ignored
 # (tests/render_opt_test.cpp, kUnknownInEnvironment).
-add_test(NAME render_opt_environment COMMAND render_opt_test --environment)
+openrac_add_test_run(render_opt_environment render_opt --environment)
 set_tests_properties(render_opt_environment PROPERTIES ENVIRONMENT
   "OPENRAC_RENDER_OPT_OFF=registry-selftest,no-such-optimisation")
 
@@ -112,6 +109,7 @@ if(TARGET openrac_renderer_vulkan AND TARGET openrac_viewer_lib)
   add_custom_target(render_bench_test)
   add_dependencies(render_bench_test openrac_render_bench)
   # Keep the large scene's batched draws, culling and texture reupload out of the pixel matrix.
+  # Written out: it runs the benchmark, a program of its own, not a <subject>_test.
   add_test(NAME render_bench_smoke
            COMMAND openrac_render_bench --frames 10 --warmup 2 --size 160x90 --scenario reupload)
   set_tests_properties(render_bench_smoke PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT
@@ -123,16 +121,13 @@ if(TARGET openrac_renderer_vulkan AND TARGET openrac_viewer_lib)
     LABELS render-equivalence-focused FIXTURES_SETUP render_equivalence_features ENVIRONMENT
     "OPENRAC_GL_API=vulkan;OPENRAC_VULKAN_VALIDATION=1")
 
-  add_executable(render_equivalence_test tests/render_equivalence_test.cpp)
-  target_link_libraries(render_equivalence_test PRIVATE
-    openrac_viewer_lib openrac_platform)
-  target_compile_definitions(render_equivalence_test PRIVATE OPENRAC_VULKAN=1)
-  openrac_warnings(render_equivalence_test)
+  openrac_add_test(render_equivalence DEFINITIONS OPENRAC_VULKAN=1
+    LIBS openrac_viewer_lib openrac_platform NO_TEST)
   # GpuTests gives this process a private, initially empty shader/pipeline cache.
   set(equivalence_baselines "${CMAKE_CURRENT_BINARY_DIR}/test-cache/equivalence-baselines.bin")
   file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/test-cache")
-  add_test(NAME render_equivalence_prepare_vulkan
-    COMMAND render_equivalence_test --prepare "${equivalence_baselines}")
+  openrac_add_test_run(render_equivalence_prepare_vulkan render_equivalence
+    --prepare "${equivalence_baselines}")
   set_tests_properties(render_equivalence_prepare_vulkan PROPERTIES
     FIXTURES_SETUP render_equivalence_baselines PROCESSORS 2
     LABELS render-equivalence SKIP_RETURN_CODE 77 ENVIRONMENT
@@ -146,18 +141,22 @@ if(TARGET openrac_renderer_vulkan AND TARGET openrac_viewer_lib)
   list(LENGTH equivalence_tests shard_count)
   set(shard_index 0)
   foreach(test IN LISTS equivalence_tests)
-    add_test(NAME "${test}"
-      COMMAND render_equivalence_test --baseline "${equivalence_baselines}" --shard "${shard_index}" "${shard_count}")
+    openrac_add_test_run("${test}" render_equivalence
+      --baseline "${equivalence_baselines}" --shard "${shard_index}" "${shard_count}")
     math(EXPR shard_index "${shard_index} + 1")
   endforeach()
   if(OPENRAC_ENHANCED_RENDERING)
-    add_test(NAME shadow_scroll_vulkan
-             COMMAND render_equivalence_test --compatibility-baseline
-                     "${equivalence_baselines}.compatibility" --opt shadow-scroll-reuse)
+    openrac_add_test_run(shadow_scroll_vulkan render_equivalence --compatibility-baseline
+      "${equivalence_baselines}.compatibility" --opt shadow-scroll-reuse)
     set_tests_properties(shadow_scroll_vulkan PROPERTIES SKIP_RETURN_CODE 77
       FIXTURES_REQUIRED render_equivalence_baselines ENVIRONMENT
       "OPENRAC_GL_API=vulkan;OPENRAC_VULKAN_VALIDATION=1;OPENRAC_SCROLLING_SHADOWS=1")
   endif()
+  # The pass tape is on only for Adreno before 650: forced on here, against secondary buffers.
+  openrac_add_test_run(pass_tape_vulkan render_equivalence --opt vk-pass-tape)
+  set_tests_properties(pass_tape_vulkan PROPERTIES SKIP_RETURN_CODE 77
+    LABELS render-equivalence ENVIRONMENT
+    "OPENRAC_GL_API=vulkan;OPENRAC_VULKAN_VALIDATION=1;OPENRAC_PASS_TAPE=1")
   option(OPENRAC_VULKAN_TEST_SEED_CACHE
     "Seed selected Vulkan rendering tests from the local equivalence build" OFF)
   set(vulkan_seed_tests ${equivalence_tests})
@@ -190,17 +189,6 @@ if(TARGET openrac_renderer_vulkan AND TARGET openrac_viewer_lib)
     LABELS render-equivalence ENVIRONMENT
     "OPENRAC_GL_API=vulkan;OPENRAC_VULKAN_VALIDATION=1")
   set_property(TEST ${vulkan_seed_tests} APPEND PROPERTY FIXTURES_REQUIRED render_equivalence_caches)
-  # render_equivalence_metal  the compatibility scenarios on Metal, byte for byte as OpenGL draws
-  #                           them in render_equivalence_opengl (hidden Cocoa windows)
-  if(OPENRAC_METAL)
-    set(opengl_frames "${CMAKE_CURRENT_BINARY_DIR}/test-cache/opengl-frames.bin")
-    add_test(NAME render_equivalence_opengl COMMAND render_equivalence_test --opengl-frames "${opengl_frames}")
-    add_test(NAME render_equivalence_metal COMMAND render_equivalence_test --against-opengl "${opengl_frames}")
-    set_tests_properties(render_equivalence_opengl PROPERTIES FIXTURES_SETUP opengl_frames
-      SKIP_RETURN_CODE 77 ENVIRONMENT "OPENRAC_GL_API=desktop;SDL_VIDEO_DRIVER=cocoa")
-    set_tests_properties(render_equivalence_metal PROPERTIES FIXTURES_REQUIRED opengl_frames
-      SKIP_RETURN_CODE 77 ENVIRONMENT "OPENRAC_GL_API=metal;MTL_DEBUG_LAYER=1;SDL_VIDEO_DRIVER=cocoa")
-  endif()
   if(OPENRAC_RENDER_EQUIVALENCE_FOUR_SHARDS)
     # Start the longest runnable tests first on a runner with no timing history.
     set_tests_properties(render_equivalence_prepare_vulkan PROPERTIES COST 90)
@@ -245,7 +233,7 @@ if(TARGET openrac_renderer_vulkan)
     LIBS openrac_renderer openrac_platform openrac_renderer_vulkan)
   set_tests_properties(vulkan_present PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT
     "OPENRAC_GL_API=vulkan;OPENRAC_VULKAN_VALIDATION=1")
-  add_test(NAME vulkan_present_swapchain COMMAND vulkan_present_test --swapchain)
+  openrac_add_test_run(vulkan_present_swapchain vulkan_present --swapchain)
   set_tests_properties(vulkan_present_swapchain PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 30 ENVIRONMENT
     "OPENRAC_GL_API=vulkan;OPENRAC_VULKAN_VALIDATION=1;VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT")
   # vulkan_prewarm  a run's pipelines made again on the pre-warm worker in the next run, a damaged
@@ -277,8 +265,8 @@ endif()
 
 # Required feature owners run the comparisons that live outside the generic scene.
 set(equivalence_feature_tests fsr3_motion fsr3_frame fsr3_sdk motion_blur water_runtime
-  effect_material vulkan_uniform vulkan_present vulkan_present_timing shadow_scroll_vulkan
-  vulkan_prewarm)
+  effect_material surface_normals vulkan_uniform vulkan_present vulkan_present_timing
+  shadow_scroll_vulkan vulkan_prewarm)
 foreach(test IN LISTS equivalence_feature_tests)
   if(TEST "${test}" AND TEST render_equivalence_vulkan)
     set_property(TEST "${test}" APPEND PROPERTY FIXTURES_SETUP render_equivalence_features)

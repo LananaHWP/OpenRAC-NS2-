@@ -1,47 +1,36 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 the OpenRAC contributors
-"""Decide which checks a pull request needs, from the files it changes.
+"""Decide which checks a run needs, from the files it changes (.crow/scripts/ci.sh, scope).
 
-Pushes and manual runs check everything. A pull request skips what its files cannot affect:
-the launcher's jobs when it changes only port/, the port's jobs when it changes only launcher/,
-and builds of the games it does not touch, and any build for Markdown that no build or test reads
-(MARKDOWN_READ lists those that are read). A release carried from another (a hostgen.json with
-"release": rac1-pal1, rac1-jp, rac2-ntsc2, rac2-pal) is built in a pull request when its own
-folder, its game's other port folders or its game's decomp change, not for shared code. Going
-Commando's PAL and USA v2.00 (PLAYED) are built whenever its USA disc is, since a change to what
-they share can break them alone (an argument their C drops crashed only there). Anything unclear
-(a workflow, this file, a failed git call) checks everything.
-`ci_scope.py ios` does the same for the iOS jobs, for pushes too.
+  ci_scope.py [--since COMMIT]                 what the checks need, as key=value lines
+  ci_scope.py decomp-games [--since COMMIT]    which decomps' tool checks it needs (games=[...])
+
+--since gives the change: a merge queue batch against develop. Without it everything is checked
+(a dev release, a manual run).
+
+The games (hostgen and each version's build) and Windows build only when everything is checked.
+A game that breaks there is fixed on develop. The exceptions are Going Commando and Up Your
+Arsenal on Windows (windows_parts): a change to that game, hostgen or the games' build builds
+them too, since no other run builds them on Windows. Otherwise a change builds the port's shared
+part alone, and skips what its files cannot affect: the launcher's jobs when it changes only
+port/, the port's jobs when it changes only launcher/, and any build for Markdown that no build or
+test reads (MARKDOWN_READ). Anything unclear (CI files, this file, a failed git call) checks
+everything.
 """
 
+import argparse
+import fnmatch
 import json
-import os
 import re
 from pathlib import Path
 import subprocess
 import sys
 
-# The checkout: the workflow runs the base branch's copy of this file from elsewhere.
+# The checkout.
 ROOT = Path.cwd()
 
 # Paths whose change checks everything.
-EVERYTHING = (".github/", "tools/ci_scope.py", "tools/ci_port_tests.py")
-
-
-def changed_paths(base):
-    """The files the pull request's merge commit changes, or None when that cannot be told."""
-    try:
-        subprocess.run(["git", "rev-parse", "--verify", "HEAD^2"],
-                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        parent = subprocess.check_output(["git", "rev-parse", "HEAD^1"]).strip()
-        if parent != base.encode():
-            return None
-        diff = subprocess.check_output(
-            ["git", "diff", "--no-renames", "--name-only", "-z", "HEAD^1", "HEAD", "--"])
-    except (OSError, subprocess.CalledProcessError):
-        return None
-    paths = [path.decode("utf-8", "surrogateescape") for path in diff.split(b"\0")[:-1]]
-    return paths or None
+EVERYTHING = (".crow/", "tools/ci_scope.py", "tools/ci_port_tests.py")
 
 
 def pushed_paths(before):
@@ -69,14 +58,15 @@ def is_text(path, removed=frozenset()):
     return path.endswith(".md") and path not in MARKDOWN_READ and path not in removed
 
 
-def docs_only(base):
-    """True when the pull request changes only documentation under docs/."""
-    paths = changed_paths(base)
-    return bool(paths) and all(map(is_docs, paths))
-
-
 # Releases carried from another that players play: built whenever their primary is.
 PLAYED = ("rac2-pal", "rac2-ntsc2")
+
+
+def carried(root=ROOT):
+    """The programs built from another program's code (hostgen.json "release")."""
+    return {json.loads(path.read_text(encoding="utf-8"))["id"]
+            for path in sorted((root / "port/game").glob("*/hostgen.json"))
+            if "release" in json.loads(path.read_text(encoding="utf-8"))}
 
 
 def programs(root=ROOT):
@@ -119,14 +109,78 @@ def shared_game_dirs(root=ROOT):
     return found
 
 
+# The programs the Windows port job builds (.crow/port-windows.yaml), each in its own run,
+# when everything is checked: rac1-pal with the runtime's tests and hostgen's, Going Commando's
+# PAL release (its own code and release tables), and Up Your Arsenal's programs, whose ~34,000
+# generated files and two translations (the game and its multiplayer executable) are the biggest a
+# player's Windows build makes.
+WINDOWS_PARTS = ("rac1-pal", "rac2-pal", "rac3-pal", "rac3-ntsc")
+# The Windows parts a change builds when it touches what they read: the game's own
+# folders and its decomp, hostgen (which translates the decomp's C on the player's computer), and
+# the build the launcher runs (tools/build_port.py, the games' CMake). Up Your Arsenal had never
+# been built on Windows before these parts. Not the code every game shares (port/game/common/...),
+# which the Linux parts build and rac1-pal's Windows part with everything: a Windows
+# build of Up Your Arsenal is too slow for every change of the port's.
+WINDOWS_GAME_PARTS = {
+    "rac2": ("rac2-pal",),
+    "rac3": ("rac3-pal", "rac3-ntsc"),
+}
+WINDOWS_BUILD_READS = ("port/tools/hostgen/", "port/cmake/Games.cmake", "port/CMakePresets.json",
+                       "tools/build_port.py", "tools/build_port_tools.py", "tools/openrac_common/")
+# The job itself and this file: a change there builds every Windows part a change can build.
+WINDOWS_CI = (".crow/port-windows.yaml", ".crow/scripts/", "tools/ci_scope.py")
+
+
+# What the mod SDK's checks and builds read (.crow/sdk*.yaml).
+SDK_READS = ("sdk/*", "docs/port/MODS.md", ".crow/sdk*.yaml", "port/game/common/mods.cpp",
+             "port/game/common/mod_play.cpp", "port/game/common/mod_api/*", "port/game/*/host/play.c")
+
+
+def sdk_needed(paths):
+    """Whether PATHS (None: everything) need the SDK's checks."""
+    if paths is None:
+        return True
+    return any(path.startswith(EVERYTHING) or any(fnmatch.fnmatchcase(path, p) for p in SDK_READS)
+               for path in paths)
+
+
+def windows_parts(paths):
+    """The Windows parts PATHS (None: everything) need."""
+    if paths is None:
+        return list(WINDOWS_PARTS)
+    wanted = set()
+    for game, parts in WINDOWS_GAME_PARTS.items():
+        reads = (f"port/game/{game}/", f"port/game/{game}-", f"games/{game}/", *WINDOWS_BUILD_READS)
+        if any(path.startswith(WINDOWS_CI) or (path.startswith(reads) and not path.endswith(".md"))
+               for path in paths):
+            wanted.update(parts)
+    return [part for part in WINDOWS_PARTS if part in wanted]
+
+
 def plan(paths, known, shared=frozenset(), removed=frozenset()):
     """What to run for PATHS (None: everything), with KNOWN from programs(), SHARED from
     shared_game_dirs() and REMOVED the paths the change deletes."""
+    result = full_plan(paths, known, shared, removed)
+    # Windows: every part of WINDOWS_PARTS with everything, else the parts of WINDOWS_GAME_PARTS
+    # whose game, hostgen or the games' build the change touches.
+    result["windows_parts"] = windows_parts(paths) if not result["docs_only"] else []
+    result["windows"] = bool(result["windows_parts"])
+    result["sdk"] = sdk_needed(paths)
+    result["launcher_systems"] = ((["Linux", "Windows"] if paths is None else ["Linux"])
+                                  if result["launcher"] else [])
+    return result
+
+
+def full_plan(paths, known, shared=frozenset(), removed=frozenset()):
+    """Every check PATHS can affect (None: everything, every game's build too); the arguments are
+    plan()'s. Short of everything, the port builds only its shared part (port_parts ["common"])."""
     every = sorted(known)
     everything = {"docs_only": False, "launcher": True, "pages": True, "port": True,
                   "enhanced": True, "port_parts": ["common", *every]}
-    if paths is None or any(path.startswith(EVERYTHING) for path in paths):
+    if paths is None:
         return everything
+    if any(path.startswith(EVERYTHING) for path in paths):
+        return {**everything, "port_parts": ["common"]}
     if all(map(is_docs, paths)):
         return {**everything, "docs_only": True, "launcher": False, "pages": False, "port": False,
                 "enhanced": False, "port_parts": []}
@@ -137,84 +191,52 @@ def plan(paths, known, shared=frozenset(), removed=frozenset()):
     pages = any(path.startswith("launcher/") or PAGES_READS.match(path) for path in quiet)
     port_paths = [path for path in quiet
                   if path.startswith(PORT_READS) or not path.startswith(("launcher/", "docs/"))]
-    parts, enhanced = set(), False
+    common = False
     for path in port_paths:
         bits = path.split("/")
         if bits[:2] == ["port", "game"] and len(bits) > 3 and bits[2] != "common":
-            # port/game/<program>/, or port/game/rac1/ (what rac1's programs share). A release
-            # carries its game's shared host C and its primary's tables, so a change to either
-            # builds the game's releases too; a release's own folder builds only itself.
+            # A game's own folder (port/game/<program>/ or port/game/rac1/): its build is the
+            # dev release's; the shared part only when its tests compile that folder.
             game = bits[2].split("-")[0]
-            mine = [p for p in every if p == bits[2] or p.startswith(game + "-")]
-            if mine:
-                if bits[2] in known and known[bits[2]]:
-                    parts.add(bits[2])
-                else:
-                    parts.update(p for p in mine if p == bits[2] or p.startswith(bits[2] + "-") or known[p])
-                if bits[2] in shared:
-                    parts.add("common")
-                    enhanced = True
+            if any(p == bits[2] or p.startswith(game + "-") for p in every):
+                common = common or bits[2] in shared
                 continue
         if bits[0] == "games" and len(bits) > 2:
-            # A decomp change reaches every program of the game, its releases too (PAL v1.00's
-            # memory card hang came in with a decomp import).
-            parts.update(p for p in every if p.startswith(bits[1] + "-"))
+            # A decomp: the repository job checks its tools; the games build for a dev release.
             continue
-        # Anything else the port reads: the shared part and every game it builds itself.
-        parts.update(["common", *(p for p in every if not known[p])])
-        enhanced = True
-    # Fedora and Windows build rac1-pal with the shared code.
-    port = "common" in parts or "rac1-pal" in parts
-    ordered = [part for part in ["common", *every] if part in parts]
-    return {"docs_only": False, "launcher": launcher, "pages": pages, "port": port,
-            "enhanced": enhanced, "port_parts": ordered}
+        # Anything else the port reads: the shared part and its tests.
+        common = True
+    return {"docs_only": False, "launcher": launcher, "pages": pages, "port": common,
+            "enhanced": common, "port_parts": ["common"] if common else []}
 
 
-# A change here runs both iOS jobs.
-IOS_EVERYTHING = (".github/workflows/ios.yml", "tools/ci_scope.py")
-# Files the iOS launcher job reads (core's tests are not built there).
-IOS_LAUNCHER = ("launcher/ios/", "launcher/core/", "launcher/Cargo.toml", "launcher/Cargo.lock",
-                "launcher/package.json", "launcher/src/lib/palettes.json",
-                "launcher/src-tauri/icons/icon.png", "port/ios/", "port/platform/ios.h",
-                ".github/actions/launcher-toolchain/", ".github/actions/yarn-cache/")
+# The games whose decomp has tool checks of its own in the repository job (ci.sh lint-repo).
+DECOMP_GAMES = ("rac1", "rac2", "rac4", "rac5", "rac6")
 
 
-def ios_port_reads(path, shared):
-    """True if the iOS port job reads PATH."""
-    if path.startswith(PORT_READS) or re.fullmatch(r"games/[^/]+/game\.json", path):
-        return True
-    if not path.startswith("port/") or path.endswith(".md"):
-        return False
-    bits = path.split("/")
-    if bits[1] in ("android", "tools"):
-        return False
-    if bits[1] == "game" and len(bits) > 3:
-        return bits[2] == "common" or bits[2] in shared or bits[3] == "differences.json"
-    return True
+def decomp_games(paths):
+    """The games of DECOMP_GAMES whose tool checks PATHS (None: everything) needs."""
+    if paths is None or any(path.startswith(EVERYTHING) for path in paths):
+        return list(DECOMP_GAMES)
+    return [game for game in DECOMP_GAMES
+            if any(path.startswith(f"games/{game}/") or path == ".gitmodules" for path in paths)]
 
 
-def ios_plan(paths, shared=frozenset()):
-    """Which iOS jobs PATHS need (None: both)."""
-    if paths is None or any(path in IOS_EVERYTHING for path in paths):
-        return {"ios_port": True, "ios_launcher": True}
-    return {"ios_port": any(ios_port_reads(path, shared) for path in paths),
-            "ios_launcher": any(path.startswith(IOS_LAUNCHER)
-                                or re.fullmatch(r"port/game/[^/]+/differences\.json", path)
-                                for path in paths)}
-
-
-if __name__ == "__main__":
-    pull = os.environ.get("GITHUB_EVENT_NAME") == "pull_request"
-    paths = changed_paths(os.environ.get("PR_BASE", "")) if pull else None
-    if sys.argv[1:] == ["ios"]:
-        # PUSH_BEFORE: the branch's commit before the push.
-        if not pull and os.environ.get("PUSH_BEFORE"):
-            paths = pushed_paths(os.environ["PUSH_BEFORE"])
-        result = ios_plan(paths, shared_game_dirs())
+def main(argv):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("what", nargs="?", choices=["decomp-games"])
+    parser.add_argument("--since", metavar="COMMIT")
+    args = parser.parse_args(argv)
+    paths = pushed_paths(args.since) if args.since else None
+    if args.what == "decomp-games":
+        result = {"games": decomp_games(paths)}
     else:
         removed = frozenset(path for path in paths or () if not (ROOT / path).exists())
         result = plan(paths, programs(), shared_game_dirs(), removed)
-    with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
-        for key, value in result.items():
-            print(f"{key}={json.dumps(value) if isinstance(value, list) else str(value).lower()}",
-                  file=output)
+    for key, value in result.items():
+        print(f"{key}={json.dumps(value) if isinstance(value, list) else str(value).lower()}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -3,8 +3,8 @@
 //
 // OpenGL state warm-up (gl-state-warmup, docs/port/RENDER_PERF.md). A GL driver silently
 // recompiles a program the first time it is drawn with new formats, blend, colour mask or vertex
-// formats. We save each such state per driver and draw it once at level load, into a private 4x4
-// target, so the recompile happens behind the loading screen. Not used on Vulkan.
+// formats. This file saves each such state per driver and draws it once at level load, into a
+// private 4x4 target, so the recompile happens behind the loading screen. Not used on Vulkan.
 
 #pragma once
 
@@ -24,12 +24,16 @@ void note_program(gl::GLuint program, const program_cache::Key& key);
 // if there are new states. Does nothing before install().
 void warm();
 
+// Joins the optional cache writer before a caller removes its cache or shuts down its owner.
+void finish_cache_save();
+
 // What the run did, for the tests and the log.
 struct Counts {
     int noted = 0;   // States noted since install().
     int warmed = 0;  // Draws warm() made.
 };
 
+// Returns what the run has done so far.
 Counts counts();
 
 }  // namespace openrac::renderer::gl_warmup

@@ -26,6 +26,8 @@ inline constexpr std::array kFocusedEquivalence{
     std::pair{renderer::render_opt::Opt::FsrPaletteReuse, "fsr3_frame"},
     std::pair{renderer::render_opt::Opt::FsrObjectHistoryReuse, "fsr3_frame"},
     std::pair{renderer::render_opt::Opt::FsrReactiveR8, "fsr3_frame"},
+    std::pair{renderer::render_opt::Opt::BlurOnlySkipInputs, "fsr3_frame"},
+    std::pair{renderer::render_opt::Opt::ProbeSelectionDirectDepth, "surface_normals"},
     std::pair{renderer::render_opt::Opt::FsrFloat16, "fsr3_sdk"},
     std::pair{renderer::render_opt::Opt::OverwriteDiscard, "motion_blur"},
     std::pair{renderer::render_opt::Opt::AgxDirectOutput, "fsr3_frame"},
@@ -43,16 +45,18 @@ inline constexpr std::array kFocusedEquivalence{
     std::pair{renderer::render_opt::Opt::ShadowScrollReuse, "shadow_scroll_vulkan"},
     std::pair{renderer::render_opt::Opt::PipelinePrewarm, "vulkan_prewarm"},
     std::pair{renderer::render_opt::Opt::VkProgramKeep, "render_equivalence_support"},
-    std::pair{renderer::render_opt::Opt::VkModeConstants, "vulkan_uniform"},
 };
 
 // Returns the CTest owner, or empty when the generic scene retains the comparison.
 inline std::string_view focused_equivalence_test(renderer::render_opt::Opt opt) {
+    // Look the optimisation up in the table of owners.
     for (const auto& [entry, owner] : kFocusedEquivalence) {
+        // This optimisation's own fixture owns the comparison.
         if (entry == opt) {
             return owner;
         }
     }
+
     return {};
 }
 

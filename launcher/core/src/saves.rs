@@ -26,22 +26,28 @@ pub struct SaveMod {
     pub version: Option<String>,
 }
 
-/// The mark the game writes beside a save it wrote with mods loaded (port/game/common/lib/mc.c).
+/// The mark the game writes beside a save that has mods in it (port/game/common/lib/mc.c).
 /// The save file itself is never changed: its header has no room and every section carries a CRC,
 /// and a real memory card must still take the file.
 #[derive(Debug, Clone, Deserialize)]
 struct SaveMark {
     #[serde(default)]
+    format: u32,
+    #[serde(default)]
     mods: Vec<SaveMod>,
 }
 
-/// The mods a save was played with, from `<save>.mods` beside it; `None` when there is no mark
-/// (played without mods, or saved by a build from before the mark) and when it cannot be read.
+/// The mark format that names only mods that changed the game. Older marks also named the
+/// port's built-ins and input mods, so they say nothing about the save.
+const SAVE_MARK_FORMAT: u32 = 2;
+
+/// The mods a save has in it, from `<save>.mods` beside it; `None` when there is no mark
+/// (nothing modded the game), when the mark is of an older format and when it cannot be read.
 fn save_mods(save_path: &Path) -> Option<Vec<SaveMod>> {
     let mark = PathBuf::from(format!("{}.mods", save_path.to_string_lossy()));
     let text = fs::read_to_string(mark).ok()?;
     let read: SaveMark = serde_json::from_str(&text).ok()?;
-    (!read.mods.is_empty()).then_some(read.mods)
+    (read.format == SAVE_MARK_FORMAT && !read.mods.is_empty()).then_some(read.mods)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
@@ -166,18 +172,117 @@ pub fn get_memcard_dir(serial: &str) -> PathBuf {
     card_root_in(&data_home()).join(serial)
 }
 
-/// A new save folder's first use: copies the cards in `from` (the folder used until now) into
-/// `to` that `to` does not have yet, so the player's saves come along; nothing in `to` is
-/// replaced and `from` is left as it was. Returns how many files were copied.
+/// Copies only the per-disc cards into a new save root, keeping both existing saves and the
+/// old copies. The new root may be inside the old root, but never inside one of its cards.
 pub fn copy_cards(from: &Path, to: &Path) -> Result<usize, String> {
-    if !from.is_dir() || from == to {
+    if !from.is_dir() {
         return Ok(0);
     }
-    // A folder inside the one it copies from would be copied into itself without end.
-    if to.starts_with(from) {
-        return Err(format!("The save folder can't be inside {}, the one your saves are in now.", from.display()));
+    let from = fs::canonicalize(from).map_err(|e| e.to_string())?;
+    let to = copy_destination(to)?;
+    if from == to {
+        return Ok(0);
     }
-    copy_missing(from, to)
+    // Snapshot the cards before creating anything. A home folder chosen by mistake must not
+    // bring along its documents, or the new destination itself on a later change of folder.
+    let mut cards = Vec::new();
+    let mut entries = Vec::new();
+    for entry in fs::read_dir(&from).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let name = entry.file_name();
+        if !name.to_str().is_some_and(|s| crate::save_transfer::card_folder_name(s).is_some()) {
+            continue;
+        }
+        let kind = entry.file_type().map_err(|e| e.to_string())?;
+        if kind.is_symlink() {
+            return Err(format!("{} is a link, not a memory card folder", entry.path().display()));
+        }
+        if !kind.is_dir() {
+            continue;
+        }
+        cards.push(fs::canonicalize(entry.path()).map_err(|e| e.to_string())?);
+        card_copy_entries(&from, Path::new(&name), &mut entries)?;
+    }
+    // Resolve aliases, including an existing ancestor of a not-yet-created destination.
+    // Check every card before writing: an error must not leave some cards migrated already.
+    if cards.iter().any(|card| to.starts_with(card)) {
+        return Err("The save folder can't be inside a game's memory card folder.".into());
+    }
+    for (relative, _) in &entries {
+        let mut destination = to.clone();
+        for part in relative.components() {
+            destination.push(part);
+            match fs::symlink_metadata(&destination) {
+                Ok(meta) if meta.file_type().is_symlink() => {
+                    return Err(format!("{} is a link, not a save destination", destination.display()));
+                }
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.to_string()),
+                _ => {}
+            }
+        }
+        if cards.iter().any(|card| destination.starts_with(card)) {
+            return Err("The save destination overlaps an existing memory card.".into());
+        }
+    }
+    let mut copied = 0;
+    for (relative, directory) in entries {
+        let (src, dst) = (from.join(&relative), to.join(&relative));
+        if directory {
+            fs::create_dir_all(&dst).map_err(|e| e.to_string())?;
+        } else {
+            // create_new also keeps a save created since the preflight; never overwrite it.
+            let mut output = match fs::File::options().write(true).create_new(true).open(&dst) {
+                Ok(file) => file,
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e.to_string()),
+            };
+            let mut input = fs::File::open(&src).map_err(|e| e.to_string())?;
+            std::io::copy(&mut input, &mut output).map_err(|e| e.to_string())?;
+            if let Ok(time) = input.metadata().and_then(|m| m.modified()) {
+                let _ = output.set_modified(time);
+            }
+            copied += 1;
+        }
+    }
+    Ok(copied)
+}
+
+/// Resolve existing ancestors without creating the destination, respecting links before `..`.
+fn copy_destination(path: &Path) -> Result<PathBuf, String> {
+    let mut resolved = PathBuf::new();
+    for component in std::path::absolute(path).map_err(|e| e.to_string())?.components() {
+        match component {
+            std::path::Component::ParentDir => {
+                resolved.pop();
+            }
+            std::path::Component::CurDir => {}
+            _ => resolved.push(component),
+        }
+        match fs::canonicalize(&resolved) {
+            Ok(path) => resolved = path,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    Ok(resolved)
+}
+
+/// Include backups and mod sidecars within a card, but never follow links into other data.
+fn card_copy_entries(root: &Path, relative: &Path, entries: &mut Vec<(PathBuf, bool)>) -> Result<(), String> {
+    entries.push((relative.to_path_buf(), true));
+    for entry in fs::read_dir(root.join(relative)).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let kind = entry.file_type().map_err(|e| e.to_string())?;
+        let relative = relative.join(entry.file_name());
+        if kind.is_dir() {
+            card_copy_entries(root, &relative, entries)?;
+        } else if kind.is_file() {
+            entries.push((relative, false));
+        } else {
+            return Err(format!("{} is not a regular save file or folder", root.join(relative).display()));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -352,7 +457,7 @@ pub const RAC1_LOCATIONS: &[&str] = &[
 ];
 
 /// Going Commando (NTSC-U) planet names by level number, as its level headers number them (the
-/// launcher's labels.ts and editor/games.py name them the same).
+/// launcher's labels.ts and extractor/games.py name them the same).
 pub const RAC2_PLANETS: &[(u32, &str)] = &[
     (0, "Aranos Tutorial"),
     (1, "Oozla"),
@@ -388,6 +493,52 @@ pub fn rac2_planet(level: u32) -> Option<&'static str> {
     RAC2_PLANETS.iter().find(|(id, _)| *id == level).map(|(_, name)| *name)
 }
 
+/// Up Your Arsenal's story levels by level number, as its level files number them (the launcher's
+/// labels.ts and port/game/rac3-pal/host/play.c name them the same); a save resumes on one of them.
+pub const RAC3_PLANETS: &[(u32, &str)] = &[
+    (1, "Veldin"),
+    (2, "Florana"),
+    (3, "Starship Phoenix"),
+    (4, "Marcadia"),
+    (5, "Daxx"),
+    (6, "Starship Phoenix (Under Attack)"),
+    (7, "Annihilation Nation"),
+    (8, "Aquatos"),
+    (9, "Tyhrranosis"),
+    (10, "Zeldrin Starport"),
+    (11, "Obani Moons"),
+    (12, "Rilgar"),
+    (13, "Holostar Studios Ratchet"),
+    (14, "Koros"),
+    (16, "Kerwan"),
+    (17, "Crash Site"),
+    (18, "Aridia"),
+    (19, "Thran Asteroid Belt"),
+    (20, "Final Boss"),
+    (21, "Obani Draco"),
+    (22, "Mylon"),
+    (23, "Holostar Studios Clank"),
+    (24, "Insomniac Museum"),
+    (26, "Kerwan Ranger Missions"),
+    (27, "Aquatos Base"),
+    (28, "Aquatos Sewers"),
+    (29, "Tyhrranosis Ranger Missions"),
+    (30, "Vid-Comic Unnamed"),
+    (31, "Vid-Comic 1"),
+    (32, "Vid-Comic 4"),
+    (33, "Vid-Comic 2"),
+    (34, "Vid-Comic 3"),
+    (35, "Vid-Comic 5"),
+    (36, "Vid-Comic 1 Special Edition"),
+];
+
+/// Whether `serial` is an Up Your Arsenal disc: PAL (`SCES_524.56`), whose save tables put the
+/// level in record 0, the bolts first in record 39 and the clock in record 4, as Going Commando's
+/// do (save_edit_rac3.rs), and NTSC-U (`SCUS_973.53`), read the same way.
+fn is_rac3(serial: &str) -> bool {
+    serial.contains("524.56") || serial.contains("973.53")
+}
+
 /// Whether `serial` is a Going Commando disc, whose save records the launcher reads: v1.01 and
 /// v2.00 (`SCUS_972.68`) and the PAL release (`SCES_516.07`), whose save tables are the same
 /// (`save_edit_rac2::edits_serial`).
@@ -395,9 +546,25 @@ fn is_rac2(serial: &str) -> bool {
     serial.contains("972.68") || serial.contains("516.07")
 }
 
+/// How many save slots the game on `serial` has: Going Commando and Up Your Arsenal have four
+/// (`save0.bin` to `save3.bin`), Ratchet & Clank five. Other games: five, until their saves are
+/// known.
+pub fn slot_count(serial: &str) -> usize {
+    if is_rac2(serial) || is_rac3(serial) {
+        4
+    } else {
+        5
+    }
+}
+
 pub fn get_planet_name(serial: &str, planet_id: u32) -> Option<String> {
     if serial.contains("509.16") || serial.contains("971.99") || serial.contains("150.37") {
         if let Some(&name) = RAC1_PLANETS.get(planet_id as usize) {
+            return Some(name.to_string());
+        }
+    }
+    if is_rac3(serial) {
+        if let Some((_, name)) = RAC3_PLANETS.iter().find(|(id, _)| *id == planet_id) {
             return Some(name.to_string());
         }
     }
@@ -412,7 +579,7 @@ pub fn get_planet_name(serial: &str, planet_id: u32) -> Option<String> {
 /// The save record whose first word is the bolt count: Ratchet & Clank's 1 (gBolts); Going
 /// Commando's 39 (its global save table at 0x00256138 puts g_boltCount, 0x001A79F8, there).
 fn bolts_record(serial: &str) -> i32 {
-    if is_rac2(serial) {
+    if is_rac2(serial) || is_rac3(serial) {
         39
     } else {
         1
@@ -535,8 +702,8 @@ fn inspect_card(card_dir: &Path, serial: &str) -> GameSaveStatus {
                 }
             }
 
-            // Inspect slots save0.bin through save4.bin
-            for i in 0..5 {
+            // The game's slots: save0.bin onwards.
+            for i in 0..slot_count(serial) {
                 let fname = format!("save{i}.bin");
                 let save_path = target_dir.join(&fname);
                 let (exists, size, mtime, is_empty, timestamp, bolts, planet_id, planet_name) = if save_path.is_file() {
@@ -579,7 +746,9 @@ fn inspect_card(card_dir: &Path, serial: &str) -> GameSaveStatus {
                     modified_millis: mtime,
                     editable: exists
                         && !is_empty
-                        && (crate::save_edit::edits_serial(serial) || crate::save_edit_rac2::edits_serial(serial)),
+                        && (crate::save_edit::edits_serial(serial)
+                            || crate::save_edit_rac2::edits_serial(serial)
+                            || crate::save_edit_rac3::edits_serial(serial)),
                     mods: if exists && !is_empty { save_mods(&save_path) } else { None },
                 });
             }
@@ -638,7 +807,7 @@ fn coop_saves(card_dir: &Path, serial: &str) -> Vec<CoopSaveInfo> {
     if !folder.is_dir() {
         return Vec::new();
     }
-    (0..5)
+    (0..slot_count(serial))
         .filter_map(|i| {
             let path = folder.join(format!("save{i}.bin"));
             let read = if path.is_file() { path.clone() } else { folder.join(format!("save{i}.bin.bak")) };
@@ -1021,7 +1190,76 @@ mod tests {
         );
         assert!(from.join("SCES_509.16/card/save0.bin").is_file(), "the old folder stays");
         assert_eq!(copy_cards(&home.join("none"), &sync), Ok(0));
-        assert!(copy_cards(&from, &from.join("inside")).is_err());
+        assert_eq!(copy_cards(&from, &from.join("inside")), Ok(2));
+    }
+
+    #[test]
+    fn save_root_can_leave_home_for_a_subfolder_and_return_to_default() {
+        let temp = tempfile::tempdir().unwrap();
+        let home = temp.path();
+        let card = "SCES_509.16/card/save0.bin";
+        fs::create_dir_all(home.join("SCES_509.16/card")).unwrap();
+        fs::write(home.join(card), "my save").unwrap();
+        fs::write(home.join("SCES_509.16/card/save0.mods"), "mod mark").unwrap();
+        fs::create_dir_all(home.join("Documents")).unwrap();
+        fs::write(home.join("Documents/private.txt"), "not a save").unwrap();
+        fs::write(home.join("unrelated.txt"), "not a save").unwrap();
+        let nested = home.join("My_Games/OpenRAC/Saves");
+        assert_eq!(copy_cards(home, &nested), Ok(2));
+        assert_eq!(fs::read_to_string(nested.join(card)).unwrap(), "my save");
+        assert!(!nested.join("Documents").exists());
+        assert!(!nested.join("unrelated.txt").exists());
+        assert!(!nested.join("My_Games").exists());
+        let default = home.join(".local/share/openrac/memcard");
+        assert_eq!(copy_cards(home, &default), Ok(2));
+        fs::write(default.join(card), "newer save").unwrap();
+        assert_eq!(copy_cards(&nested, &default), Ok(0));
+        assert_eq!(fs::read_to_string(default.join(card)).unwrap(), "newer save");
+        assert_eq!(fs::read_to_string(home.join(card)).unwrap(), "my save");
+        assert_eq!(copy_cards(home, &home.join(".")), Ok(0));
+    }
+
+    #[test]
+    fn a_save_root_cannot_be_inside_one_of_its_cards() {
+        let temp = tempfile::tempdir().unwrap();
+        let home = temp.path();
+        fs::create_dir_all(home.join("SCES_509.16/card")).unwrap();
+        fs::write(home.join("SCES_509.16/card/save0.bin"), "mine").unwrap();
+        let nested = home.join("SCES_509.16/card/new-root");
+        assert!(copy_cards(home, &nested).is_err());
+        assert!(!nested.exists());
+        assert!(copy_cards(home, &home.join("other/../SCES_509.16/new-root")).is_err());
+        assert!(!home.join("other").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn save_root_migration_checks_links_before_copying() {
+        use std::os::unix::fs::symlink;
+        let temp = tempfile::tempdir().unwrap();
+        let home = temp.path().join("home");
+        let outside = temp.path().join("outside");
+        fs::create_dir_all(home.join("SCES_509.16/card")).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(home.join("SCES_509.16/card/save0.bin"), "mine").unwrap();
+        symlink(&home, temp.path().join("alias")).unwrap();
+        assert_eq!(copy_cards(&home, &temp.path().join("alias")), Ok(0));
+        symlink(home.join("SCES_509.16"), temp.path().join("card-link")).unwrap();
+        assert!(copy_cards(&home, &temp.path().join("card-link/new-root")).is_err());
+        assert!(!home.join("SCES_509.16/new-root").exists());
+        let dest = temp.path().join("dest");
+        fs::create_dir_all(&dest).unwrap();
+        symlink(&outside, dest.join("SCES_509.16")).unwrap();
+        assert!(copy_cards(&home, &dest).is_err());
+        assert!(!outside.join("card").exists());
+        symlink(&outside, home.join("SCES_509.16/card/linked")).unwrap();
+        let fresh = temp.path().join("fresh");
+        assert!(copy_cards(&home, &fresh).is_err());
+        assert!(!fresh.exists());
+        fs::remove_file(home.join("SCES_509.16/card/linked")).unwrap();
+        symlink(&outside, home.join("SCUS_971.99")).unwrap();
+        assert!(copy_cards(&home, &fresh).is_err());
+        assert!(!fresh.exists());
     }
 
     /// Windows keeps the data in %LOCALAPPDATA%\openrac, as the port's data_home does.
@@ -1076,6 +1314,25 @@ mod tests {
         assert_eq!(parse_save_gameplay_info(&data, bolts_record("SCES_509.16")).bolts, None);
     }
 
+    /// Up Your Arsenal's slot 0 as the PAL game writes it on a fresh card (empty), then a save of
+    /// Veldin, as the slot list reads them.
+    #[test]
+    fn reads_up_your_arsenals_planet_and_bolts() {
+        let empty = include_bytes!("../tests/fixtures/rac3/save-empty.bin");
+        assert!(parse_save_gameplay_info(empty, bolts_record("SCES_524.56")).empty);
+        let mut bolts = [0u8; 128];
+        bolts[..4].copy_from_slice(&12345u32.to_le_bytes());
+        let clock = [0x00, 0x30, 0x15, 0x14, 0x00, 0x19, 0x11, 0x26];
+        let data = save(&[(0, &1u32.to_le_bytes()), (39, &bolts), (3, &223380u32.to_le_bytes()), (4, &clock)]);
+        let g = parse_save_gameplay_info(&data, bolts_record("SCES_524.56"));
+        assert!(!g.empty);
+        assert_eq!((g.planet_id, g.bolts), (Some(1), Some(12345)));
+        assert_eq!(g.timestamp.as_deref(), Some("2026-11-19 14:15:30"));
+        assert_eq!(get_planet_name("SCES_524.56", 1).as_deref(), Some("Veldin"));
+        assert_eq!(get_planet_name("SCES_524.56", 24).as_deref(), Some("Insomniac Museum"));
+        assert_eq!(get_planet_name("SCES_524.56", 15).as_deref(), Some("Planet #15"));
+    }
+
     #[test]
     fn an_unused_slot_is_empty() {
         let data = save(&[(0, &u32::MAX.to_le_bytes()), (4, &[0u8; 8])]);
@@ -1094,7 +1351,7 @@ mod tests {
 
         fs::write(
             card.path().join("save0.bin.mods"),
-            r#"{"format": 1, "saved": "2026-10-29T14:02:11", "mods": [{"id": "lock-strafe", "version": "1.0.0"}]}"#,
+            r#"{"format": 2, "saved": "2026-10-29T14:02:11", "mods": [{"id": "lock-strafe", "version": "1.0.0"}]}"#,
         )
         .unwrap();
         let mods = save_mods(&save).expect("the mark is read");
@@ -1103,14 +1360,21 @@ mod tests {
         assert_eq!(mods[0].version.as_deref(), Some("1.0.0"));
     }
 
-    /// A mark with no mods in it, or one that is not the file we write, is the same as no mark.
+    /// A mark with no mods in it, an older mark, or one that is not the file we write, is the
+    /// same as no mark.
     #[test]
-    fn an_empty_or_broken_mark_leaves_the_save_plain() {
+    fn an_empty_old_or_broken_mark_leaves_the_save_plain() {
         let card = tempfile::tempdir().unwrap();
         let save = card.path().join("save1.bin");
         fs::write(&save, b"not read here").unwrap();
-        fs::write(card.path().join("save1.bin.mods"), r#"{"format": 1, "mods": []}"#).unwrap();
+        fs::write(card.path().join("save1.bin.mods"), r#"{"format": 2, "mods": []}"#).unwrap();
         assert!(save_mods(&save).is_none());
+        fs::write(
+            card.path().join("save1.bin.mods"),
+            r#"{"format": 1, "mods": [{"id": "keyboard-mouse", "version": "1.0.0"}]}"#,
+        )
+        .unwrap();
+        assert!(save_mods(&save).is_none(), "format 1 also named built-ins");
         fs::write(card.path().join("save1.bin.mods"), "{ not json").unwrap();
         assert!(save_mods(&save).is_none());
     }
@@ -1220,6 +1484,22 @@ mod tests {
             find_game_folder(card.path()).and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string()))
         );
         assert_eq!(status.slots[0].path, card.path().join(&folder).join("save0.bin").to_string_lossy());
+    }
+
+    #[test]
+    fn each_game_shows_its_own_number_of_slots() {
+        // Going Commando and Up Your Arsenal have four slots, Ratchet & Clank five.
+        for (serial, folder, slots) in [
+            ("SCES_509.16", "BESCES-50916RATCHET", 5),
+            ("SCUS_972.68", "BASCUS-97268RATCHET", 4),
+            ("SCES_516.07", "BESCES-51607RATCHET", 4),
+            ("SCES_524.56", "BESCES-52456RATCHET", 4),
+            ("SCUS_973.53", "BASCUS-97353RATCHET", 4),
+        ] {
+            let card = tempfile::tempdir().unwrap();
+            fs::create_dir_all(card.path().join(folder)).unwrap();
+            assert_eq!(inspect_card(card.path(), serial).slots.len(), slots, "{serial}");
+        }
     }
 
     #[test]

@@ -40,6 +40,31 @@ struct CameraPose {
 // setting, settings.h), which shows more of the world to the sides.
 Box frame_box(int window_width, int window_height, float aspect = kTvAspect);
 
+// Ticks the scene crop takes to come in or go out (Going Commando's cutscenes in 16:9).
+constexpr int kSceneCropTicks = 15;
+
+// Ticks the scene crop waits for a camera cut before it starts to ease: a cutscene's first shot
+// often comes a few ticks after the game asks for its bars.
+constexpr int kSceneCropWaitTicks = 20;
+
+// The scene crop (Going Commando's cutscenes in 16:9): how far it is in, 0-1, and how many ticks
+// it has waited for a cut.
+struct SceneCrop {
+    float value = 0.0f;  // 0: the wide view; 1: the 4:3 view across the picture.
+    int waited = 0;      // Ticks waited for a cut since `value` last met its target.
+};
+
+// The scene crop one tick later. Where it is not at its target (1 when `wanted`, else 0): at a
+// camera cut (`cut`) it goes there at once, where nobody sees a jump; else it waits up to
+// kSceneCropWaitTicks ticks for one, then eases there in kSceneCropTicks steps.
+SceneCrop scene_crop_step(SceneCrop crop, bool wanted, bool cut);
+
+// The world view's zoom for a scene crop of `crop` (0-1) on a picture whose 4:3 part is
+// `picture_scale` of its width: 1 (the wide view) at 0, `picture_scale` (the 4:3 view's width
+// across the picture, its top and bottom cut) at 1, eased between. Both tangents are multiplied by
+// it. A picture no wider than 4:3 (`picture_scale` 1 or more) keeps 1.
+float scene_crop_zoom(float crop, float picture_scale);
+
 // The size the frame is drawn at for a picture of box_width x box_height window pixels: the
 // player's render scale of it, held to what a texture can be on any card the port runs on.
 // `render_scale`: the player's render scale in percent (settings.h), held to 25-400. The size goes
@@ -48,17 +73,48 @@ void frame_size(int box_width, int box_height, int render_scale, int& width, int
 
 // Whether `to` can be the moby `from` was a tick before: it moved at most 4 units (16 is that
 // squared) and its X axis turned by less than about 45 degrees (0.7 is that angle's cosine).
-bool same_moby(const renderer::Mat4& from, const renderer::Mat4& to);
+// `pace`, when known: the move it made the tick before (from two ticks ago to `from`). A moby that
+// moves farther in a tick but keeps its pace (this tick's move within 4 units of that one) is the
+// same moby moving fast, not a slot used again or a teleport: a ship flying through a scene.
+bool same_moby(
+    const renderer::Mat4& from, const renderer::Mat4& to, const renderer::Vec3* pace = nullptr
+);
+
+// Whether a move of `step` in a tick is one thing moving, not a jump: at most `limit` (squared) long,
+// or within `limit` of `pace`, the move the tick before, when known (kept its pace).
+bool kept_pace(const renderer::Vec3& step, float limit_squared, const renderer::Vec3* pace);
+
+// `from` turned part way to `to` with its translation, `t` from 0 (`from`) to 1 (`to`), however far
+// it moved; `to` when its X axis turned more than about 45 degrees (a cut). For what turns in place
+// and is far by its own units: a sky shell (its translation in the game's sky units).
+renderer::Mat4 blend_turning(const renderer::Mat4& from, const renderer::Mat4& to, float t);
+
+// Moves an attached world-space point from its source parent transform to the displayed one.
+// Singular source axes fall back to translation, preserving the point's finite position.
+void follow_moby(const renderer::Mat4& source, const renderer::Mat4& drawn, float point[3]);
 
 // A moby's matrix part way from the last tick's to this one's, or this one's when it moved too far
 // or turned too much in a tick to be the same thing moving (a moby slot used again, a teleport).
-// `t`: how far, from 0 (`from`) to 1 (`to`).
-renderer::Mat4 blend_matrix(const renderer::Mat4& from, const renderer::Mat4& to, float t);
+// `t`: how far, from 0 (`from`) to 1 (`to`). `pace`: as same_moby's.
+renderer::Mat4 blend_matrix(
+    const renderer::Mat4& from,
+    const renderer::Mat4& to,
+    float t,
+    const renderer::Vec3* pace = nullptr
+);
+
+// Whether a camera moving from `from` to `to` in a tick is a cut (another shot), as blend_pose
+// judges it: it moved more than 8 units off `pace`, or turned too far.
+bool camera_cut(const CameraPose& from, const CameraPose& to, const renderer::Vec3* pace = nullptr);
 
 // The camera part way from the last tick's to this one's (a cut is not blended): a camera that
 // moved more than 8 units (64 is that squared), or turned so far that its forward axes' cosine is
-// below 0.7, is `to`. `t`: how far, from 0 (`from`) to 1 (`to`).
-CameraPose blend_pose(const CameraPose& from, const CameraPose& to, float t);
+// below 0.7, is `to`. `t`: how far, from 0 (`from`) to 1 (`to`). `pace`, when known: the eye's move
+// the tick before; a camera that moved farther but kept that pace (within 8 units of it) is the same
+// shot moving fast (a flight's camera chasing the ship), not a cut.
+CameraPose blend_pose(
+    const CameraPose& from, const CameraPose& to, float t, const renderer::Vec3* pace = nullptr
+);
 
 // The farthest an eye may be from the world's origin, along any axis, and still be a camera the
 // world is drawn from (game units): far past every level, which span a few thousand units, and well

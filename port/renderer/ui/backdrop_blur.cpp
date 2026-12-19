@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the OpenRAC contributors
+//
+// The backdrop blur's code (backdrop_blur.h): the picture halved up to five times, so the Gaussian
+// runs where its sigma is about three texels, then blurred in two passes, one direction each.
 
 #include "renderer/ui/backdrop_blur.h"
 
@@ -11,92 +14,22 @@
 #include <string>
 
 #include "common/log.h"
+#include "renderer/frame/colour_transfer.h"
+#include "renderer/frame/raster_pass.h"
 #include "renderer/gl/gl.h"
 #include "renderer/gl/shader.h"
+#include "renderer/renderer.h"
+#include "renderer/ui/backdrop_blur_sources.h"
 
 namespace openrac::renderer::ui::backdrop_blur {
 namespace {
 
 using namespace openrac::gl;
 
-constexpr const char* kVertex = R"glsl(#version 410 core
-out vec2 v_uv;
-void main() {
-    const vec2 corners[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
-    v_uv = corners[gl_VertexID] * 0.5 + 0.5;
-    gl_Position = vec4(corners[gl_VertexID], 0.0, 1.0);
-}
-)glsl";
+using shader_sources::renderer_ui_backdrop_blur::kVertex;
 
-// One direction of the Gaussian: `step` is one texel along it, in texture units.
-constexpr const char* kFragment = R"glsl(#version 410 core
-in vec2 v_uv;
-uniform sampler2D tex_T0;
-uniform vec2 step;
-uniform float sigma;
-uniform float calm;
-uniform float upscale;
-uniform vec3 shade_colour;
-uniform vec4 shade;  // top, bottom, side, side width (shares of the picture)
-out vec4 out_colour;
-vec4 bspline(float v) {
-    vec4 n = vec4(1.0, 2.0, 3.0, 4.0) - v;
-    vec4 c = n * n * n;
-    float x = c.x;
-    float y = c.y - 4.0 * c.x;
-    float z = c.z - 4.0 * c.y + 6.0 * c.x;
-    return vec4(x, y, z, 6.0 - x - y - z) / 6.0;
-}
-// A cubic B-spline of the texture from four bilinear reads: smooth where a plain bilinear
-// enlargement of a small picture shows a grid of squares.
-vec4 smooth_sample(vec2 uv) {
-    vec2 size = vec2(textureSize(tex_T0, 0));
-    vec2 p = uv * size - 0.5;
-    vec2 f = fract(p);
-    p -= f;
-    vec4 xc = bspline(f.x);
-    vec4 yc = bspline(f.y);
-    vec4 c = p.xxyy + vec2(-0.5, 1.5).xyxy;
-    vec4 w = vec4(xc.xz + xc.yw, yc.xz + yc.yw);
-    vec4 o = (c + vec4(xc.yw, yc.yw) / w) / size.xxyy;
-    vec4 s0 = texture(tex_T0, o.xz);
-    vec4 s1 = texture(tex_T0, o.yz);
-    vec4 s2 = texture(tex_T0, o.xw);
-    vec4 s3 = texture(tex_T0, o.yw);
-    float sx = w.x / (w.x + w.y);
-    float sy = w.z / (w.z + w.w);
-    return mix(mix(s3, s2, sx), mix(s1, s0, sx), sy);
-}
-void main() {
-    if (upscale > 0.5) {
-        // A little noise, under one step of eight bits, so dark gradients do not band.
-        float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-        vec3 c = smooth_sample(v_uv).rgb;
-        // The first row is the bottom.
-        c = mix(c, shade_colour, mix(shade.x, shade.y, 1.0 - v_uv.y));
-        if (shade.w > 0.0) {
-            float edge = min(v_uv.x, 1.0 - v_uv.x) / shade.w;
-            c = mix(c, shade_colour, shade.z * clamp(1.0 - edge, 0.0, 1.0));
-        }
-        out_colour = vec4(c + noise * 1.5 / 255.0, 1.0);
-        return;
-    }
-    int radius = int(ceil(sigma * 2.5));
-    vec4 sum = texture(tex_T0, v_uv);
-    float total = 1.0;
-    for (int i = 1; i <= radius; ++i) {
-        float w = exp(-float(i * i) / (2.0 * sigma * sigma));
-        sum += w * (texture(tex_T0, v_uv + step * float(i)) + texture(tex_T0, v_uv - step * float(i)));
-        total += 2.0 * w;
-    }
-    vec3 c = sum.rgb / total;
-    // Calmer colours (the last pass only): a little less saturated, the brightest pulled down, so
-    // something bright under the menu does not glare through it.
-    float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    c = mix(c, mix(vec3(lum), c, 0.8) * (1.0 - 0.3 * smoothstep(0.5, 1.0, lum)), calm);
-    out_colour = vec4(c, 1.0);
-}
-)glsl";
+// One direction of the Gaussian: `texel_step` is one texel along it, in texture units.
+using shader_sources::renderer_ui_backdrop_blur::kFragment;
 
 // Halvings at most: the blur runs where its sigma is about three texels.
 constexpr int kLevels = 5;
@@ -118,16 +51,28 @@ struct State {
     bool failed = false;
 };
 
-std::unique_ptr<State> s;
+// The blur's GL objects, made by the first blur and freed by release(); null before. Only the
+// render thread uses it.
+std::unique_ptr<State>& state() {
+    static std::unique_ptr<State> s;
 
+    return s;
+}
+
+// Sizes `t` to `width` x `height`, making its texture and framebuffer on first use; false when
+// the framebuffer is incomplete.
 bool fit(Target& t, int width, int height) {
+    // A target already this size is kept as it is.
     if (t.texture != 0 && t.width == width && t.height == height) {
         return true;
     }
+
+    // A target's first use makes its texture and framebuffer.
     if (t.texture == 0) {
         glGenTextures(1, &t.texture);
         glGenFramebuffers(1, &t.framebuffer);
     }
+
     glBindTexture(GL_TEXTURE_2D, t.texture);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -139,49 +84,68 @@ bool fit(Target& t, int width, int height) {
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t.texture, 0);
     t.width = width;
     t.height = height;
+
     return glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
 }
 
+// Frees `t`'s framebuffer and texture and empties it.
 void free_target(Target& t) {
     glDeleteFramebuffers(1, &t.framebuffer);
     glDeleteTextures(1, &t.texture);
     t = Target{};
 }
 
-// One pass of the Gaussian from `from` into `to`, along (dx, dy) texels.
+// How a pass draws beyond its step and sigma.
+struct PassOptions {
+    float calm = 0.0f;     // The shader's calming of bright texels.
+    bool upscale = false;  // Enlarges with the shade and its noise (the last pass).
+    bool blend = false;    // Blends over what the target holds instead of overwriting it.
+};
+
+// One pass of the Gaussian from `from` into `to`, along `step` (dx, dy) texels.
 void pass(
     const Target& from,
     const Target& to,
-    float dx,
-    float dy,
+    std::array<float, 2> step,
     float sigma,
-    float calm = 0.0f,
-    bool upscale = false
+    PassOptions options = {}
 ) {
+    const auto& s = state();
+
     glBindFramebuffer(GL_FRAMEBUFFER, to.framebuffer);
     glViewport(0, 0, to.width, to.height);
     glBindTexture(GL_TEXTURE_2D, from.texture);
     glUniform2f(
-        s->shader.uniform("step"),
-        dx / static_cast<float>(from.width),
-        dy / static_cast<float>(from.height)
+        s->shader.uniform("texel_step"),
+        step[0] / static_cast<float>(from.width),
+        step[1] / static_cast<float>(from.height)
     );
     glUniform1f(s->shader.uniform("sigma"), sigma);
-    glUniform1f(s->shader.uniform("calm"), calm);
-    glUniform1f(s->shader.uniform("upscale"), upscale ? 1.0f : 0.0f);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glUniform1f(s->shader.uniform("calm"), options.calm);
+    glUniform1f(s->shader.uniform("upscale"), options.upscale ? 1.0f : 0.0f);
+    const RasterTexture input{from.texture};
+
+    const auto attachments =
+        options.blend ? ColourAttachments::Colour : ColourAttachments::ColourOverwrite;
+
+    raster_pass(
+        "backdrop blur", {to.framebuffer, to.width, to.height}, {{}, {&input, 1}, attachments}, [] {
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+        }
+    );
 }
 
-}  // namespace
+// Makes the shader and its vertex array on the first blur; false once a failure has turned the
+// blur off.
+bool ready() {
+    auto& s = state();
 
-Picture blur(int width, int height, int rows, float sigma, const Shade& shade) {
-    rows = std::min(rows, height);
-    if (width <= 0 || rows <= 0 || !(sigma > 0.0f)) {
-        return {};
-    }
+    // The shader and its vertex array are made on the first blur.
     if (s == nullptr) {
         s = std::make_unique<State>();
         std::string error;
+
+        // A shader that fails to build turns the blur off for the session.
         if (!s->shader.build("Backdrop blur", kVertex, kFragment, error)) {
             log::error("The menu's blur is off: {}", error);
             s->failed = true;
@@ -189,94 +153,179 @@ Picture blur(int width, int height, int rows, float sigma, const Shade& shade) {
             glGenVertexArrays(1, &s->vao);
         }
     }
-    if (s->failed) {
-        return {};
-    }
-    // Halved until the blur is a few texels wide there: each halving averages four pixels.
+
+    return !s->failed;
+}
+
+// Returns the last level to halve to: halved until the blur is a few texels wide there, each
+// halving averaging four pixels. `left` is the sigma left to blur at that level.
+int last_level(float sigma, float& left) {
     int level = 0;
-    float left = sigma / 2.0f;
+
+    left = sigma / 2.0f;
+
+    // Each halving halves the sigma that is left to blur.
     while (level + 1 < kLevels && left > 3.0f) {
         ++level;
         left /= 2.0f;
     }
-    glDisable(GL_SCISSOR_TEST);
-    glDisable(GL_BLEND);
-    glDisable(GL_DEPTH_TEST);
-    glDisable(GL_STENCIL_TEST);
-    glDisable(GL_CULL_FACE);
-    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+
+    return level;
+}
+
+// Copies the window's top `rows` of `width` x `height` into level 0, then each level from the one
+// before, down to `level`; `size` is the last level's. False, with the blur turned off, when a
+// framebuffer is incomplete.
+bool downsample(int width, int height, int rows, int level, std::array<int, 2>& size) {
+    const auto& s = state();
     int w = width;
     int h = rows;
+
+    // Each level is a half-size copy of the one before it.
     for (int i = 0; i <= level; ++i) {
         w = std::max(1, (w + 1) / 2);
         h = std::max(1, (h + 1) / 2);
+
+        // An incomplete framebuffer turns the blur off.
         if (!fit(s->levels[i], w, h)) {
             s->failed = true;
             log::error("The menu's blur is off: its framebuffer is incomplete");
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
-            return {};
+            return false;
         }
+
         // The window's top rows first, then each level from the one before.
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, i == 0 ? 0 : s->levels[i - 1].framebuffer);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, s->levels[i].framebuffer);
+        const unsigned source = i == 0 ? 0 : s->levels[i - 1].framebuffer;
         const int sx0 = 0;
         const int sy0 = i == 0 ? height - rows : 0;
         const int sx1 = i == 0 ? width : s->levels[i - 1].width;
         const int sy1 = i == 0 ? height : s->levels[i - 1].height;
-        glBlitFramebuffer(sx0, sy0, sx1, sy1, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+
+        blit_colour(
+            "backdrop downsample",
+            source,
+            s->levels[i].framebuffer,
+            {{sx0, sy0}, {sx1, sy1}, {0, 0}, {w, h}, true},
+            true
+        );
     }
-    Target& out = s->levels[level];
-    if (!fit(s->across, w, h)) {
-        s->failed = true;
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        return {};
-    }
-    glBindVertexArray(s->vao);
-    s->shader.use();
-    glActiveTexture(GL_TEXTURE0);
-    pass(out, s->across, 1.0f, 0.0f, left);
-    pass(s->across, out, 0.0f, 1.0f, left, 1.0f);
-    // Eased toward the new blur over about a tenth of a second, so a flash under the menu fades
-    // in and out instead of jumping. A new size or a menu just opened takes it at once.
+
+    size = {w, h};
+
+    return true;
+}
+
+// Enlarges the blur `out` (`size`) into the shown target, up to `width` x `rows`, with `shade`:
+// eased toward the new blur over about a tenth of a second, so a flash under the menu fades in and
+// out instead of jumping; a new size or a menu just opened takes it at once. False, with the blur
+// turned off, when the shown target cannot be made.
+bool show(const Target& out, std::array<int, 2> size, int width, int rows, const Shade& shade) {
+    const auto& s = state();
     const auto now = std::chrono::steady_clock::now();
     const float since = std::chrono::duration<float>(now - s->last).count();
+
     s->last = now;
     // Shown four times larger, enlarged smoothly: a bilinear enlargement of the small blur to
     // the window showed its texels as squares.
-    const int sw = std::min(width, w * 4);
-    const int sh = std::min(rows, h * 4);
+    const int sw = std::min(width, size[0] * 4);
+    const int sh = std::min(rows, size[1] * 4);
     const bool fresh = s->shown.width != sw || s->shown.height != sh || since > 0.25f;
+
+    // The shown target is fitted to its new size; a failure turns the blur off.
     if (!fit(s->shown, sw, sh)) {
         s->failed = true;
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        return {};
+        return false;
     }
+
+    // An update of the same size blends the new blur over the old one by the time passed.
     if (!fresh) {
         glEnable(GL_BLEND);
         glBlendFuncSeparate(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA, GL_ONE, GL_ZERO);
         glBlendEquation(GL_FUNC_ADD);
         glBlendColor(0.0f, 0.0f, 0.0f, 1.0f - std::exp(-since / 0.1f));
     }
+
     glUniform3f(s->shader.uniform("shade_colour"), shade.r, shade.g, shade.b);
     glUniform4f(s->shader.uniform("shade"), shade.top, shade.bottom, shade.side, shade.side_width);
-    pass(out, s->shown, 0.0f, 0.0f, 0.0f, 0.0f, true);
+    pass(out, s->shown, {0.0f, 0.0f}, 0.0f, {0.0f, true, !fresh});
+
+    return true;
+}
+
+}  // namespace
+
+Picture blur(int width, int height, int rows, float sigma, const Shade& shade) {
+    rows = std::min(rows, height);
+
+    // An empty window strip or no blur has nothing to draw, and after a failure the menu draws
+    // without its blur.
+    if (width <= 0 || rows <= 0 || !(sigma > 0.0f) || !ready()) {
+        return {};
+    }
+
+    const auto& s = state();
+    float left = 0.0f;
+    const int level = last_level(sigma, left);
+
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_BLEND);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_STENCIL_TEST);
+    glDisable(GL_CULL_FACE);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    std::array<int, 2> size{};
+
+    // A failed level has turned the blur off.
+    if (!downsample(width, height, rows, level, size)) {
+        return {};
+    }
+
+    const Target& out = s->levels[level];
+
+    // The horizontal pass needs a target the size of the smallest level.
+    if (!fit(s->across, size[0], size[1])) {
+        s->failed = true;
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        return {};
+    }
+
+    glBindVertexArray(s->vao);
+    s->shader.use();
+    glActiveTexture(GL_TEXTURE0);
+    pass(out, s->across, {1.0f, 0.0f}, left);
+    pass(s->across, out, {0.0f, 1.0f}, left, {1.0f});
+
+    // A shown target that cannot be made has turned the blur off.
+    if (!show(out, size, width, rows, shade)) {
+        return {};
+    }
+
     glDisable(GL_BLEND);
     glBindTexture(GL_TEXTURE_2D, 0);
     glBindVertexArray(0);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(0, 0, width, height);
+
     return {s->shown.texture, rows};
 }
 
 void release() {
+    auto& s = state();
+
+    // Nothing was made, so there is nothing to free.
     if (s == nullptr) {
         return;
     }
+
     s->shader.release();
     glDeleteVertexArrays(1, &s->vao);
+
+    // Each level's texture and framebuffer go.
     for (Target& t : s->levels) {
         free_target(t);
     }
+
     free_target(s->across);
     free_target(s->shown);
     s.reset();

@@ -1,6 +1,7 @@
 {
   "id": "rac1",
   "title": "Ratchet & Clank",
+  "short": "RAC",
   "year": 2002,
   "titles": {
     "pal": "Ratchet & Clank"
@@ -8,7 +9,7 @@
   "decomp": {
     "dir": "games/rac1/decomp",
     "name": "rac1-decomp",
-    "repo": "https://github.com/OpenRAC/rac1-decomp",
+    "repo": "https://git.openrac.dev/OpenRAC/rac1-decomp",
     "branch": "main",
     "license": "GPL-3.0 (third-party parts keep theirs)",
     "commit": "f911d6e4b9711071f0daaad95b4a04c2c8aa3c61",
@@ -19,6 +20,7 @@
     "pal": {
       "dir": "games/rac1/decomp",
       "region": "PAL (Europe)",
+      "ship": ["windows", "linux", "macos", "android"],
       "serial": "SCES_509.16",
       "bytematch": "OpenRAC/rac1-decomp",
       "disc": {
@@ -44,7 +46,7 @@
       "source": {
         "shared": "decomp",
         "name": "rac1-decomp",
-        "repo": "https://github.com/OpenRAC/rac1-decomp",
+        "repo": "https://git.openrac.dev/OpenRAC/rac1-decomp",
         "branch": "main",
         "license": "GPL-3.0 (third-party parts keep theirs)",
         "commit": "f911d6e4b9711071f0daaad95b4a04c2c8aa3c61",
@@ -152,6 +154,7 @@
     },
     "ntsc": {
       "region": "NTSC-U (North America)",
+      "ship": ["windows", "linux", "macos", "android"],
       "serial": "SCUS_971.99",
       "bytematch": "lombyte-project/Lombyte",
       "disc": {
@@ -294,6 +297,7 @@
     "pal1": {
       "dir": "games/rac1/decomp",
       "region": "PAL (Europe)",
+      "ship": ["windows", "linux", "macos", "android"],
       "serial": "SCES_509.16",
       "bytematch": "OpenRAC/rac1-decomp",
       "bytematch_version": "SCES_509.16_v1",
@@ -323,7 +327,7 @@
       "source": {
         "shared": "decomp",
         "name": "rac1-decomp",
-        "repo": "https://github.com/OpenRAC/rac1-decomp",
+        "repo": "https://git.openrac.dev/OpenRAC/rac1-decomp",
         "branch": "main",
         "license": "GPL-3.0 (third-party parts keep theirs)",
         "commit": "f911d6e4b9711071f0daaad95b4a04c2c8aa3c61",
@@ -365,6 +369,7 @@
     "jp": {
       "dir": "games/rac1/decomp",
       "region": "NTSC-J (Japan)",
+      "ship": ["windows", "linux", "macos", "android"],
       "serial": "SCPS_150.37",
       "bytematch": "OpenRAC/rac1-decomp",
       "bytematch_version": "SCPS_150.37",
@@ -394,7 +399,7 @@
       "source": {
         "shared": "decomp",
         "name": "rac1-decomp",
-        "repo": "https://github.com/OpenRAC/rac1-decomp",
+        "repo": "https://git.openrac.dev/OpenRAC/rac1-decomp",
         "branch": "main",
         "license": "GPL-3.0 (third-party parts keep theirs)",
         "commit": "f911d6e4b9711071f0daaad95b4a04c2c8aa3c61",

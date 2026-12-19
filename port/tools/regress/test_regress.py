@@ -11,6 +11,7 @@ import json
 import math
 import re
 import struct
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -24,6 +25,11 @@ import routes
 import runner
 import regress
 import survey
+
+try:
+    import PIL
+except ImportError:  # pragma: no cover
+    PIL = None
 
 
 def tick(f, c, **kw):
@@ -245,6 +251,14 @@ class Coverage(unittest.TestCase):
         files = [("g", 14, {"levels": {"14": {"programs": [setup]}}})]
         self.assertNotIn("g", coverage.merge(files))
 
+    def test_states_count_each_level_once(self):
+        def st(alpha, drawn):
+            return {"entry": "0x10", "code": "c", "alpha": alpha, "test": "0x0", "tex": "0x0",
+                    "calls": 3, "drawn": drawn}
+        files = [("g", 14, {"levels": {"14": {"states": [st("0x44", 3), st("0x48", 0)]}}}),
+                 ("g", 15, {"levels": {"14": {"states": [st("0x44", 1)]}, "15": {"states": [st("0x44", 0)]}}})]
+        self.assertEqual(coverage.states(files)["g"], {"states": 3, "never_drawn": 2, "levels": 2})
+
     def test_a_set_route_names_its_level(self):
         files = [("g", "14-fire", {"levels": {"14": {"programs": [self.program("0x10", 1, 0)]}}})]
         self.assertEqual(coverage.merge(files)["g"][0][0].routes, {"14-fire@14"})
@@ -342,7 +356,7 @@ class RouteSets(unittest.TestCase):
             routes.set_routes("nope", "rac1-pal", self.data)
 
     def test_the_wide_set_resolves_for_both_versions(self):
-        for game in routes.GAMES:
+        for game in (g for g in routes.GAMES if g != "rac3-pal"):  # its hero's words are not mapped
             rs = routes.set_routes("wide", game)
             self.assertGreater(len(rs), 40)
             for r in rs:
@@ -376,6 +390,36 @@ class RouteSets(unittest.TestCase):
             self.assertIn("04-tour", res["04-tour"].line())
             rows = reach.merge(reach.load_run(runs[0]))["rac1-pal"]
             self.assertEqual(rows[0].levels, {"04-tour", "title-menu"})
+
+
+class OtherRac1Versions(unittest.TestCase):
+    """Europe v1.00 (rac1-pal1) and Japan (rac1-jp): their data, card and addresses."""
+
+    def test_each_has_its_data_and_card(self):
+        import card
+        self.assertEqual(runner.DATA["rac1-pal1"], ("build/pal1-data", "build/pal1-levels"))
+        self.assertEqual(runner.DATA["rac1-jp"], ("build/jp-data", "build/jp-levels"))
+        self.assertEqual(card.SERIALS["rac1-pal1"], "SCES_509.16")
+        self.assertEqual(card.SERIALS["rac1-jp"], "SCPS_150.37")
+        for game in routes.GAMES:
+            self.assertIn(game, runner.DATA)
+
+    def test_the_addresses_are_the_version_maps(self):
+        # build/versionmap/rac1-pal--rac1-pal1.json and rac1-pal--rac1-jp.json pair every word
+        # "exact": Europe v1.00 has the US addresses, Japan the Europe v2.00 ones.
+        addresses = routes.load()["addresses"]
+        self.assertEqual(addresses["rac1-pal1"], addresses["rac1-ntsc"])
+        self.assertEqual(addresses["rac1-jp"], addresses["rac1-pal"])
+        self.assertEqual(set(addresses["rac1-jp"]), {"hero", "owned", "acquired", "ammo", "bolts", "planets", "quick"})
+
+    def test_the_save_prompt_takes_circle(self):
+        def presses(game):
+            new = next(r for r in routes.set_routes("wide", game) if r.key == "title-new")
+            return {b["buttons"] for b in new.boot}
+        self.assertEqual(presses("rac1-jp"), {"circle", "start"})
+        self.assertEqual(presses("rac1-pal"), {"cross", "start"})
+        pal1 = next(r for r in routes.set_routes("wide", "rac1-pal1") if r.key == "title-new")
+        self.assertEqual([b["at"] for b in pal1.boot if b["buttons"] == "circle"], [900])
 
 
 class Card(unittest.TestCase):
@@ -473,6 +517,7 @@ class Survey(unittest.TestCase):
         high = [(10.0 + i, 11.0, 20.0) for i in range(4)]
         self.assertEqual(sorted(p[2] for p in survey.places(low + high + [(30.0, 30.0, 9.0)], 5)), [1.0, 21.0])
 
+    @unittest.skipIf(PIL is None, "needs Pillow")
     def test_the_mask_keeps_the_pass_and_leaves_out_what_moves(self):
         from PIL import Image
 
@@ -539,6 +584,27 @@ class Rac2(unittest.TestCase):
         row = reach.merge(files)["rac2-ntsc"][0]
         self.assertEqual((row.name, row.kind, row.calls), ("func_00288308", "unmapped", 7))
         self.assertEqual(row.details, {"write 0x02000000"})
+
+
+class Rac3(unittest.TestCase):
+    """Up Your Arsenal's tour."""
+
+    def test_the_tour_has_a_route_per_single_player_level(self):
+        tour = routes.set_routes("rac3-tour", "rac3-pal")
+        self.assertEqual([r.level for r in tour], list(routes.RAC3_LEVELS))
+        env = tour[0].env()
+        self.assertEqual(env["OPENRAC_DIRECT"], "1")
+        self.assertEqual(env["OPENRAC_INVINCIBLE"], "1")
+        self.assertNotIn("OPENRAC_GIVE", env)  # rac3's tools do not give items yet
+        self.assertEqual(routes.load()["addresses"]["rac3-pal"], {})
+
+    def test_the_routes_are_named_after_the_disc_s_levels(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "extractor"))
+        import games
+        names = games.LEVEL_NAMES["rac3"]
+        for r in routes.set_routes("rac3-tour", "rac3-pal"):
+            self.assertIn(r.level, names)
+            self.assertEqual(r.name, "".join(c if c.isalnum() else "_" for c in names[r.level].lower()).strip("_"))
 
 
 if __name__ == "__main__":

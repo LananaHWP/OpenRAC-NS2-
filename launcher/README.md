@@ -1,11 +1,11 @@
 # OpenRAC Launcher
 
-[![checks](https://github.com/OpenRAC/OpenRAC/actions/workflows/checks.yml/badge.svg)](https://github.com/OpenRAC/OpenRAC/actions/workflows/checks.yml)
+[![checks](https://ci.openrac.dev/api/v1/badges/1/status.svg?branch=develop)](https://ci.openrac.dev/repos/1)
 [![openrac.dev](https://img.shields.io/badge/community-openrac.dev-e8a317)](https://openrac.dev/)
 [![Discord](https://img.shields.io/badge/Discord-join%20us-5865F2?logo=discord&logoColor=white)](https://discord.gg/Sfd2B54PDG)
 
 The launcher for OpenRAC's Ratchet & Clank games. It sets a game up from your
-own disc, plays its native PC port, and opens its levels in Godot for
+own disc, plays its native PC port, and opens its levels in OpenRAC Editor for
 editing. It is OpenRAC's version of
 [OpenGOAL's launcher](https://github.com/open-goal/launcher) for Jak and
 Daxter. Nothing here emulates the console.
@@ -21,7 +21,7 @@ button says what is still missing.
 An installed launcher needs only your disc image. Its installer carries the
 game built for your system, the set-up and level tools, and a Python to run
 them ([tools/bundle_standalone.py](../tools/bundle_standalone.py), put
-together by the [launcher workflow](../.github/workflows/launcher.yml)). The
+together by the [dev build](../.crow/scripts/dev-build.sh)). The
 launcher uses this copy when it finds no OpenRAC checkout; a contributor's
 checkout comes first. With the copy there is nothing to build: pick the
 disc, prepare the levels, Play.
@@ -82,28 +82,40 @@ the game you used last.
   folder: `%LOCALAPPDATA%\openrac` on Windows,
   `~/Library/Application Support/OpenRAC` on macOS, `$XDG_DATA_HOME/openrac`
   or `~/.local/share/openrac` on Linux. Each slot shows its planet, bolts and
-  save time, with backups you can restore. **Open folder** opens that
-  folder. **Edit** opens a slot in the save editor: planet, bolts, health
+  save time, with backups you can restore. Its folder is in Settings,
+  **Files**. **Edit** opens a slot in the save editor: planet, bolts, health
   upgrades, weapons, gadgets, ammo, gold weapons, gold bolts, planets and
   skill points. **Advanced save editing** adds every field and the raw bytes.
   The editor will not write while the game runs, backs up the card before
   every write, and offers Undo
   ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#the-save-editor)).
-  A slot the game wrote while mods were loaded is marked **Mods**, with the
-  mods' names on hover; the mark is a small file beside the save
-  (`save0.bin.mods`), never a change to the save itself, and it goes again
-  when the slot is saved over without mods. Ratchet & Clank (PAL) shows the
-  same mark on the game's own memory card page.
+  A slot whose save has mods in it is marked **Mods**, with the mods' names
+  on hover. Only mods that change the game count, not built-ins or input and
+  cosmetic mods. The mark is a small file beside the save (`save0.bin.mods`),
+  never a change to the save itself. Ratchet & Clank, Going Commando and Up
+  Your Arsenal show the same mark on the game's own memory card page.
   **Import saves from PCSX2**, in the game's menu, copies the game's saves
   from a PCSX2 memory card (a `.ps2` file, or a folder card's
   `_pcsx2_superblock`) onto the card, after a backup of what was there.
-  **Export** and **Import**, on the Saves panel, carry saves to another
+  Ratchet & Clank and Going Commando also offer **PCSX2 folder card (.zip)**
+  in the Export dialog. It includes all save slots and the PS2 card files
+  while keeping OpenRAC metadata on the source card. Close both games, back up
+  the existing PCSX2 folder card, and extract the game's folder into it. Replace
+  that game's old folder with
+  the exported folder rather than merging files, which can leave old metadata.
+  This is a one-time copy, not live synchronization, a `.ps2` image, or an
+  OpenRAC import file. Keep the source card and its mod data in OpenRAC.
+  Normal **Export** and **Import** carry saves and their mod data to another
   computer or phone: Export puts all saves, or one slot, in one `.zip` where
   you choose; Import on the other device shows the file's slots, planets and
   bolts first, then brings in the slots you tick (the others stay) or
   replaces every save on the card, after a backup. A file from another game
   or disc (PAL and NTSC are different discs) is refused, and so is a damaged
   one ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#saves-between-devices)).
+  **Copy from PAL** (or **Copy from NTSC-U**), on the Saves panel, brings the
+  saves of the game's other disc onto this one's card the same way: each disc
+  keeps its own card, but Ratchet & Clank's and Going Commando's discs read
+  each other's saves.
 - **Crashes**: the game page says when the game stopped unexpectedly. Your
   saves are kept. **Copy report** gives text for a
   [GitHub issue](https://github.com/OpenRAC/OpenRAC/issues) or Discord.
@@ -117,9 +129,11 @@ the game you used last.
   `.zip` or replaces it. Add a shared pack with **Add a mod**. **Make your
   own** saves the game's pictures while you play, so you can edit them
   ([docs/port/TEXTURE_PACKS.md](../docs/port/TEXTURE_PACKS.md)).
-- **Differences from the original**: for a game with a port, what it does
-  differently and why. **Game fixes** can be switched; **Kept from crashing**
-  and **Playing on a PC** are listed for the record. The list is
+- **Fixes and changes**: for a game with a port, what it does
+  differently and why. The game fixes are grouped (**Widescreen fixes**, **HUD and menu fixes**,
+  **Gameplay fixes**, **Engine limits**) and can be switched (some are always on). They are
+  switched here only, not in the game's menus. **Kept from crashing** and **Playing on a PC** are
+  listed for the record. The list is
   `port/game/<game>/differences.json`
   ([docs/port/SETTINGS.md](../docs/port/SETTINGS.md#8-game-fixes-and-the-differences-from-the-original)).
 - **Two discs of a game**: with developer tools on and both the PAL and
@@ -127,9 +141,41 @@ the game you used last.
   the one the page uses. Each disc keeps its own set-up, levels and build.
   Switching moves the other aside as `iso_data/<game>@<version>` and never
   deletes it ([core/src/disc_choice.rs](core/src/disc_choice.rs)).
+- **Files**: Settings, Files lists every folder OpenRAC keeps your files in
+  (screenshots, saves, settings, controls, mod files, recordings, and the
+  picked game's texture packs, mods, exports and logs), each with an Open
+  button. No other page opens a folder; the game menu's Files tab has the
+  same list.
+- **Controls**: Settings, Controls changes the game's shortcuts (F12 for a
+  screenshot, F11 for full screen...) and opens the picked game's Keyboard and
+  mouse page (keys, mouse, gyro).
 - **Layout**: Settings → Launcher switches between Compact (the default) and
   Classic. Compact puts the game's name and its main button side by side
   (`src/layouts/compact.css`).
+
+### Multiplayer server
+
+Settings, General, has a **Multiplayer server**: the address of the hub
+online play starts at, a host name or an IP address and a port,
+`hub.openrac.dev` and `7177` (the official OpenRAC hub) unless changed. The
+hub logs players in to their accounts and lists the game servers they pick
+from. Anyone can host one (the
+[OpenRAC/Server](https://github.com/OpenRAC/Server) repository, "The hub" and
+"Self-hosting"); everyone playing together names the same one. **Reset to
+official** puts the official hub back, and **Test connection** says whether
+a server answers there. A
+host that is not a host name or an IP address, or a port outside 1 to 65535,
+is not saved.
+
+Play gives it to every game as `OPENRAC_SERVER=host:port` (`[v6]:port` for
+an IPv6 address): Up Your Arsenal's online play and the
+[multiplayer mod](https://github.com/OpenRAC/openrac-mods/tree/master/multiplayer)
+(Ratchet & Clank and Going Commando co-op) read it. The mod's own **Server**
+setting, when set, still wins. It is kept in `launcher.json` as
+`multiplayerServerHost` and `multiplayerServerPort`; a settings file from
+before it has the official hub, and one that still names the official game
+server from before the hub (`game.openrac.dev:7770`) reads as the hub. Android has the same setting; the iOS
+app has no online play, so it does not show it.
 
 ## Mods and level editing
 
@@ -189,33 +235,42 @@ still looks whenever you ask.
 
 **Level editing** has three steps for each editable game:
 
-1. **Open the editor** and choose a level. Each level is its own Godot 4
-   project under `assets/levels/<game>`.
+1. **Download OpenRAC Editor** on the Level editor tab (once: the launcher carries
+   no editor), then **open** a level. Each level is its own project under
+   `assets/levels/<game>`.
 2. **Pack** the edits into `assets/packed/<game>`.
 3. **Play** with them.
 
 The disc image is never changed. With developer tools on, the page also shows
 the folders and commands behind the buttons
-([editor/README.md](../editor/README.md#pack-your-edits)).
+([OpenRAC Editor's guide](https://github.com/OpenRAC/OpenRAC-Editor/blob/main/docs/LEVEL_EDITOR.md)).
 
 **Audio** exports the game's music, speech and effects as WAV files, and imports
-edited ones back as a pack ([editor/AUDIO_MODDING.md](../editor/AUDIO_MODDING.md)).
+edited ones back as a pack ([extractor/AUDIO_MODDING.md](../extractor/AUDIO_MODDING.md)).
 
 **Models and textures** exports a level's models (glTF, with skeletons) and
 textures (PNG), and imports edited folders back as overrides. It also manages
 the packs: on or off, order, remove, add a `.zip` or folder, or drop one on
 the page. With the **Mods** switch under Play on, Play first combines the packed
-levels with the packs that are on ([editor/MODDING.md](../editor/MODDING.md)).
+levels with the packs that are on ([extractor/MODDING.md](../extractor/MODDING.md)).
 
 Going Commando (any of its three discs: USA v1.01, USA v2.00 and Europe's) is
 playable; Up Your Arsenal and Deadlocked (NTSC-U) are early access. Their
-levels open in Godot and **Models and textures** works, but level edits are
+levels open in OpenRAC Editor and **Models and textures** works, but level edits are
 not packed back yet. Their packs wait in Your mods
-([editor/README.md](../editor/README.md#the-later-games-early-access)). Up
+([OpenRAC Editor's guide](https://github.com/OpenRAC/OpenRAC-Editor/blob/main/docs/LEVEL_EDITOR.md)). Up
 Your Arsenal and Deadlocked are not playable yet. Going Commando's decompilation
 is whole, so every installer carries its three programs built as Ratchet &
 Clank's are: pick the disc, get the levels ready, Play. Nothing is built on
 your computer.
+
+Up Your Arsenal's (Europe's disc) is still partly in assembly. The Windows,
+Linux and macOS installers carry it built without that part, and **Build the
+game from your disc** builds the rest from your disc on your computer, with
+the Python and the Zig compiler the installer carries
+([tools/asm_part.py](../tools/asm_part.py)): some minutes and a few GB of
+memory, once for each update that changes the game. Nothing is downloaded.
+The Android app does not carry it yet.
 
 ## Develop
 
@@ -248,11 +303,11 @@ which games are set up and what a job prints (`src/lib/mock.ts`). Add
 `?setup` for the first-run screen, `?version=rac1/pal` for a game page, or
 `?page=tasks` for Tasks.
 
-GitHub builds installers for Windows, Linux and macOS on every change to
-`launcher/`, on `master` and on pull requests. They are the run's artifacts
-under Actions. A `launcher-v<version>` tag also puts them on a draft release.
+Crow CI builds the installers for Windows, Linux, macOS and Android on
+demand and for every dev release, onto a GitHub release
+([.crow/README.md](../.crow/README.md), [RELEASING.md](docs/RELEASING.md)).
 The installers are not signed
-([launcher.yml](../.github/workflows/launcher.yml)).
+([dev-build.sh](../.crow/scripts/dev-build.sh)).
 
 ## Check
 
@@ -269,7 +324,7 @@ python3 -m unittest discover -s ../tools               # includes the extractor'
 `cargo test -p openrac-launcher-core` also checks `actions.json` against the
 checkout: every version key is in a `game.json`, no id is repeated, only
 known placeholders are used, and every `docs` path exists. CI runs all of
-these in `.github/workflows/checks.yml`.
+these in `.crow/lint-launcher.yaml` and `.crow/launcher-linux.yaml`.
 
 ## Layout
 
@@ -330,7 +385,7 @@ What the launcher writes, and when it goes online:
   card), restored backups and edited slots, always after a backup of the
   whole card.
 - **Tool output**: whatever the tools it runs write in the checkout
-  (`baserom/` inputs, build output, `assets/godot` for the level editor), all
+  (`baserom/` inputs, build output, `assets/levels` for the level editor), all
   ignored by git.
 - **Linux desktop**: at every start, the launcher's icons in
   `~/.local/share/icons/hicolor/` and its two `.desktop` files in
@@ -346,10 +401,16 @@ Online:
   used.
 - **GitHub**, only when adding a mod from a link or checking for updates:
   `api.github.com`, raw files and release downloads.
+- **Test connection** (Settings, General, Multiplayer server), only when
+  pressed: one TCP connection to the server named there, closed at once, to
+  say whether it answers (5 seconds at most). The launcher itself never
+  talks to the server; the games do, while they play online.
 - **Discord**, unless switched off in Settings: Rich Presence over Discord's
   local socket (Linux, macOS) or named pipe (Windows). While a game plays it
   shows the game, planet, bolts and time, and links to openrac.dev and
-  GitHub.
+  GitHub. In multiplayer it shows the stage (menus, lobby, staging, match,
+  results), the mode, the map, the number of players and the time, never a
+  room code, a server address or a player's name.
 
 ## License and credits
 

@@ -5,34 +5,35 @@
   // (a recent crash, the logs); the level editor is under Mods. Each button runs
   // the actions the Develop tab lists (launcher/actions.json), found by their ids.
   // With developer tools on, one row of chips under the band leads there.
+  import { tick } from "svelte";
+  import { cubicOut } from "svelte/easing";
+  import { fly, slide } from "svelte/transition";
+
   import CountUp from "$components/CountUp.svelte";
   import CrashNotice from "$components/CrashNotice.svelte";
   import DifferencesBlock from "$components/DifferencesBlock.svelte";
-  import DiscSwitch from "$components/DiscSwitch.svelte";
   import FolderPrompt from "$components/FolderPrompt.svelte";
-  import GameShortcuts from "$components/GameShortcuts.svelte";
   import GamesFrame from "$components/GamesFrame.svelte";
+  import GameShortcuts from "$components/GameShortcuts.svelte";
+  import GameTiles, { type Tile } from "$components/GameTiles.svelte";
   import Icon from "$components/Icon.svelte";
-  import { toolFailure } from "$lib/toolErrors";
   import JobProgress from "$components/JobProgress.svelte";
-  import ProgressBar from "$components/ProgressBar.svelte";
   import Menu from "$components/Menu.svelte";
   import ModsSwitch from "$components/ModsSwitch.svelte";
-  import ReportsBlock from "$components/ReportsBlock.svelte";
+  import ProgressBar from "$components/ProgressBar.svelte";
+  import RegionChip from "$components/RegionChip.svelte";
+  import RendererChip from "$components/RendererChip.svelte";
   import SaveManagerBlock from "$components/SaveManagerBlock.svelte";
-  import { api, onAndroid, type ActionView, type ReportEntry } from "$lib/api";
-  import { app, clock, currentVersion, guard, jobs, openDevelop, run } from "$lib/app.svelte";
+  import TexturesSwitch from "$components/TexturesSwitch.svelte";
+  import { type ActionView, api, onAndroid } from "$lib/api";
+  import { app, clock, currentVersion, guard, openDevelop, run } from "$lib/app.svelte";
   import { choiceFor, programOf } from "$lib/discChoice";
-  import { gameMenu, pageAsks, startsPlay } from "$lib/gameMenu.svelte";
   import { pct } from "$lib/format";
-  import { SITE_URL } from "$lib/links";
+  import { gameMenu, pageAsks, startsPlay } from "$lib/gameMenu.svelte";
   import { titleLines } from "$lib/labels";
+  import { SITE_URL } from "$lib/links";
   import { gameArt, hideMissing } from "$lib/media";
   import { arrive, reduced } from "$lib/motion";
-  import { cubicOut } from "svelte/easing";
-  import { tick } from "svelte";
-  import { fly, slide } from "svelte/transition";
-  import { place, when } from "$lib/reports";
   import { isBuilt, playerAct, playerState, playerVersion, updateStep } from "$lib/player.svelte";
   import { themeStyle } from "$lib/themes";
 
@@ -43,9 +44,10 @@
   const game = $derived(app.library?.games.find((g) => g.id === opened?.game) ?? null);
   const v = $derived(game ? playerVersion(game) : opened);
   const scope = $derived({ kind: "version" as const, key: v?.key ?? "" });
-  // Developer tools on and two of the game's discs found: the switch beside Play (DiscSwitch).
-  const choice = $derived(developer && game ? choiceFor(app.discChoices, game.id) : null);
-  const action = (id: string): ActionView | null => v?.actions.find((a) => a.id === id && a.thisPlatform) ?? null;
+  // Two of the game's discs known: the region chip over the name switches (RegionChip).
+  const choice = $derived(game ? choiceFor(app.discChoices, game.id) : null);
+  const action = (id: string): ActionView | null =>
+    v?.actions.find((a) => a.id === id && a.thisPlatform) ?? null;
 
   const levels = $derived(action("port-levels"));
   const levelsCheck = $derived(action("port-levels-check"));
@@ -54,6 +56,7 @@
 
   // Each game's still picture, under its band and behind the page.
   const art = $derived(v ? gameArt(v.game) : null);
+  const name = $derived(titleLines(v?.title ?? ""));
 
   /** The game has a PC port to play (or to build and play); without one, the page says how far it is. */
   const portReady = $derived(!!action("play") && action("play")?.state !== "planned");
@@ -67,59 +70,20 @@
   const setUp = $derived(game?.install?.extracted ?? null);
   const built = $derived(!!v && !!game && isBuilt(game, v));
   /** The steps are shown while there is one left that the player can take. */
-  const showSteps = $derived(!!next && next.kind !== "play" && next.kind !== "playing" && next.kind !== "return");
+  const showSteps = $derived(
+    !!next && next.kind !== "play" && next.kind !== "playing" && next.kind !== "return",
+  );
 
-  /** The last step towards playing that stopped with an error (set-up, build, levels), while nothing
-   *  runs: the page says so under the main button, with the way to what it printed. */
-  const stopped = $derived.by(() => {
-    if (!v || next?.job) return null;
-    const ids = [
-      `install:${v.game}`,
-      "port-build",
-      "port-rebuild",
-      "port-levels",
-      "port-levels-check",
-      "overrides-stack",
-    ];
-    const mine = jobs.list.filter(
-      (j) => ids.includes(j.actionId) && (j.scope.kind === "repository" || j.scope.key === v.key),
-    );
-    const last = mine.at(-1);
-    return last?.state === "failed" ? last : null;
-  });
+  /** The open tile under the band (GameTiles). */
+  let tile = $state<Tile>("saves");
 
-  /** The newest log or crash report: "Last played today at 18:15 on Batalia", under the main button. */
-  let last = $state<ReportEntry | null>(null);
-  /** The newest read wins: switching games while one is read drops the older answer. */
-  let reading = 0;
-  $effect(() => {
-    // Again whenever the game ends (app.reportsChanged) or another game is shown.
-    const game = v?.game;
-    const mine = ++reading;
-    last = null;
-    if (!game || !setUp) return;
-    void api
-      .reportsList(game)
-      .then((entries) => {
-        if (mine === reading) last = entries[0] ?? null;
-      })
-      .catch(() => undefined);
-  });
-  const lastPlayed = $derived.by(() => {
-    if (!last) return "";
-    const day = when(last.time);
-    return `Last played ${day.charAt(0).toLowerCase()}${day.slice(1)} ${place(last)}`;
-  });
-
-  /** Android's Help, folded at the page's foot until opened. */
-  let helpOpen = $state(false);
-
-  /** The menu's way to the logs: Help, with its logs unfolded. */
+  /** The menu's way to the logs: the Logs tile, with its logs unfolded. */
   async function showLogs() {
-    helpOpen = true;
+    tile = "logs";
     await tick();
     document.getElementById("logs-list")?.setAttribute("open", "");
     const logs = document.getElementById("logs");
+
     logs?.scrollIntoView({ behavior: "smooth", block: "start" });
     logs?.focus({ preventScroll: true });
   }
@@ -183,11 +147,11 @@
             <Icon name="warn" />
             <p class="grow">
               {#if update.incremental}
-                An update is ready. Build {v.title} again to play the latest version: only what changed is built (the Incremental
-                builds setting), and your saves and levels are kept.
+                An update is ready. Build {v.title} again to play the latest version: only what changed
+                is built (the Incremental builds setting), and your saves and levels are kept.
               {:else}
-                An update is ready. Rebuild {v.title} to play the latest version: it takes a few minutes, and your saves and
-                levels are kept.
+                An update is ready. Rebuild {v.title} to play the latest version: it takes a few minutes,
+                and your saves and levels are kept.
                 {#if update.cleanBecause}
                   From scratch even with Incremental builds on, because {update.cleanBecause}.
                 {/if}
@@ -207,31 +171,36 @@
         <section class="hero" aria-label={v.title} in:fly|global={arrive()}>
           {#if art}
             <div class="hero-backdrop" aria-hidden="true">
-              <img src={art} alt="" class="hero-bg" decoding="sync" fetchpriority="high" onerror={hideMissing} />
+              <img
+                src={art}
+                alt=""
+                class="hero-bg"
+                decoding="sync"
+                fetchpriority="high"
+                onerror={hideMissing}
+              />
               <div class="hero-overlay"></div>
             </div>
           {/if}
           <div class="title box">
-            {#if onAndroid}
-              <!-- As on Games' banner: the series, then the game's own name on its own line. -->
-              {@const name = titleLines(v.title)}
-              <span>{name.series}</span>{#if name.game}<span>{name.game}</span>{/if}
-            {:else}
-              {v.title}
-            {/if}
-            {#if game.year}<small>{game.year}</small>{/if}
+            <!-- The series, then the game's own name: on its own line on Android (as on Games' banner);
+                 on the desktop it goes to a line of its own, whole, when both do not fit on one. -->
+            <span class="part">{name.series}</span>
+            {#if name.game}<span class="part">{name.game}</span>{/if}
+            <small
+              ><RegionChip {game} version={v} busy={!!next.job} /><RendererChip
+                game={game.id}
+                busy={!!next.job}
+              /></small
+            >
           </div>
 
           {#if onAndroid}
             <!-- Android: Play, the Mods switch and the menu are beside the disc on Games; the band only
-                 leads back there, and says what stopped. -->
-            <button class="back" onclick={() => (app.page = "library")}><Icon name="arrow" size={16} />Games</button>
-            {#if stopped}
-              <p class="stopped">
-                <Icon name="warn" size={14} />{stopped.title} stopped: {toolFailure(stopped.lines).title.toLowerCase()}.
-                <button class="link" onclick={() => (app.page = "tasks")}>See what it printed</button>
-              </p>
-            {/if}
+                 leads back there. -->
+            <button class="back" onclick={() => (app.page = "library")}
+              ><Icon name="arrow" size={16} />Games</button
+            >
           {:else}
             <div class="go">
               <div class="go-row">
@@ -241,29 +210,31 @@
                   disabled={next.disabled}
                   onclick={() => void playerAct(v, next)}
                 >
-                  {#if next.job}<span class="spinner"></span>{:else}<Icon name={next.icon} size={22} />{/if}{next.label}
+                  {#if next.job}<span class="spinner"></span>{:else}<Icon
+                      name={next.icon}
+                      size={22}
+                    />{/if}{next.label}
                 </button>
                 <!-- An empty menu is not shown, but keeps its place: the button does not move when it fills. -->
-                {#if menu.length}<Menu items={menu} />{:else}<span class="menu-slot" aria-hidden="true"></span>{/if}
+                {#if menu.length}<Menu items={menu} />{:else}<span
+                    class="menu-slot"
+                    aria-hidden="true"
+                  ></span>{/if}
               </div>
-              {#if choice}<DiscSwitch {game} {choice} busy={!!next.job} />{/if}
               <!-- What comes and goes under the button (a read that arrives late, a job's end)
                    opens out, so the band grows smoothly rather than jumping. -->
               {#if startsGame}
-                <div transition:slide={GROW}>
-                  <ModsSwitch version={v} setUp={!!setUp} onopen={() => (app.page = "mods")} />
+                <div class="switches" transition:slide={GROW}>
+                  <ModsSwitch compact version={v} setUp={!!setUp} />
+                  <TexturesSwitch compact version={v} />
                 </div>
               {/if}
-              {#if next.hint && !next.job}<p class="line" transition:slide={GROW}>{next.hint}</p>{/if}
-              {#if lastPlayed && next.kind === "play"}<p class="line last" transition:slide={GROW}>{lastPlayed}</p>{/if}
-              {#if stopped}
-                <p class="stopped" transition:slide={GROW}>
-                  <Icon name="warn" size={14} />{stopped.title} stopped: {toolFailure(
-                    stopped.lines,
-                  ).title.toLowerCase()}.
-                  <button class="link" onclick={() => (app.page = "tasks")}>See what it printed</button>
-                </p>
-              {/if}
+              {#if next.hint && (next.disabled || !next.primary) && !next.job}<p
+                  class="line"
+                  transition:slide={GROW}
+                >
+                  {next.hint}
+                </p>{/if}
             </div>
           {/if}
 
@@ -271,7 +242,7 @@
 
           {#if showSteps}
             <ol class="steps" aria-label="Setting the game up">
-              <li class:done={!!setUp}>Disc set up</li>
+              <li class:done={!!setUp}>Setup done</li>
               {#if next.kind !== "unavailable" && (next.kind !== "set-up" || next.primary)}
                 <li class:done={built}>Game built</li>
                 {#if levels}<li class:done={levelsReady}>Levels ready</li>{/if}
@@ -299,9 +270,10 @@
           <section class="panel coming" aria-labelledby="coming-title" in:fly|global={arrive(90)}>
             <h2 id="coming-title">Not playable yet</h2>
             <p class="muted">
-              OpenRAC is rebuilding {v.title} so it runs natively on your computer. Play appears here when it is ready{setUp
-                ? "; your disc is already set up for it."
-                : ". You can set your disc up now, so it is ready too."}
+              OpenRAC is rebuilding {v.title} so it runs natively on your computer. Play appears here
+              when it is ready{setUp
+                ? "; your setup is already done."
+                : ". You can run Setup now, so it is ready too."}
             </p>
             {#if v.progress}
               <div class="progress">
@@ -317,11 +289,15 @@
             </p>
           </section>
         {/if}
-        {#if !!setUp || portReady}
-          <!-- Android: the saves alone here; Help folds at the page's foot, as a player seldom needs it. -->
-          <div class="below" class:pair={!!setUp && !onAndroid} in:fly|global={arrive(90)}>
+        {#if setUp}
+          <!-- Saves, Backups, Logs and Storage as four tiles, the picked one open under them. -->
+          <div class="below" in:fly|global={arrive(90)}>
+            <GameTiles version={v} program={choice ? programOf(v.key) : null} bind:tab={tile} />
+          </div>
+        {:else if portReady}
+          <!-- Not set up yet, but playable: the saves alone. -->
+          <div class="below" in:fly|global={arrive(90)}>
             <SaveManagerBlock version={v} />
-            {#if setUp && !onAndroid}<ReportsBlock game={v.game} program={choice ? programOf(v.key) : null} />{/if}
           </div>
         {/if}
         {#if portReady && !onAndroid}
@@ -333,17 +309,19 @@
                Android, under a line of what it holds. -->
           <DifferencesBlock version={v} foldable={onAndroid} />
         {/if}
-        {#if setUp && onAndroid}
-          <div in:fly|global={arrive(120)}>
-            <ReportsBlock game={v.game} program={choice ? programOf(v.key) : null} foldable bind:unfolded={helpOpen} />
-          </div>
-        {/if}
       </div>
     {/key}
   {/if}
 </GamesFrame>
 
 <style>
+  /* Mods and Textures side by side under Play. */
+  .switches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
   /* What is left to do, as one line: done steps are ticked, the rest are plain. */
   .steps {
     display: flex;
@@ -402,6 +380,8 @@
     pointer-events: none;
     z-index: 0;
     overflow: hidden;
+    /* Hidden for now (user: trying the page without it). */
+    display: none;
     opacity: 0.2;
     /* Screen: the picture only adds light, so the light under the bar (app.css body::after) still
        shows through it. It fades out at its edges rather than under a coat of the page's colour,
@@ -433,7 +413,8 @@
     padding: 34px 28px 30px;
     border-radius: var(--radius);
     background:
-      radial-gradient(90% 70% at 70% 0, var(--from), transparent 70%), linear-gradient(160deg, var(--from), var(--to));
+      radial-gradient(90% 70% at 70% 0, var(--from), transparent 70%),
+      linear-gradient(160deg, var(--from), var(--to));
     /* Down more than out: the column beside the game list cuts what passes its edge, and the usual
        shadow's sides showed there as a dark band along the list. This one ends inside the margin. */
     box-shadow: 0 22px 36px -20px rgb(0 0 0 / 0.6);
@@ -524,8 +505,23 @@
     padding: 18px 30px;
   }
 
+  /* Each part stays whole: the game's own name moves to a line of its own instead of breaking.
+     A one-part name ("Secret Agent Clank") may still wrap, so it never runs under the buttons. */
+  .title .part {
+    display: inline-block;
+  }
+
+  .title .part:has(+ .part),
+  .title .part + .part {
+    white-space: nowrap;
+  }
+
+  /* The year and region, then the renderer, on one line. */
   .title small {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
     margin-top: 6px;
     font-size: 0.8125rem;
     letter-spacing: 0.04em;
@@ -583,12 +579,8 @@
     box-shadow: none;
   }
 
-  .last {
-    color: var(--lav);
-  }
-
   /* ---- Android: the band in the look of the Games tab ----
-     The picture whole and bright, sinking into the page on the left and at its foot; the name
+     The picture and its shade as on the desktop's band; the name
      written on it in two lines, no box. Play and its menu are beside the disc on Games; the band
      only leads back there. */
   :global(html[data-platform="android"]) .hero {
@@ -597,23 +589,6 @@
     align-content: end;
     padding: 20px 28px;
     border-radius: var(--radius);
-    background: var(--ink);
-  }
-
-  :global(html[data-platform="android"]) .hero-bg {
-    opacity: 1;
-  }
-
-  :global(html[data-platform="android"]) .hero-overlay {
-    background:
-      linear-gradient(90deg, var(--ink) 0%, color-mix(in srgb, var(--ink) 80%, transparent) 26%, transparent 60%),
-      linear-gradient(0deg, color-mix(in srgb, var(--ink) 92%, transparent) 0%, transparent 55%),
-      linear-gradient(
-        270deg,
-        color-mix(in srgb, var(--ink) 88%, transparent) 0%,
-        color-mix(in srgb, var(--ink) 60%, transparent) 30%,
-        transparent 50%
-      );
   }
 
   :global(html[data-platform="android"]) .hero > .title.box {
@@ -632,7 +607,8 @@
 
   :global(html[data-platform="android"]) .hero > .title small {
     order: -1;
-    margin: 0 0 6px;
+    /* 4 px more than the words alone: room for the chips, which stand out of the line. */
+    margin: 0 0 10px;
     font-family: var(--font-sans);
     font-size: 0.75rem;
     font-weight: 600;
@@ -661,21 +637,6 @@
   .notice p {
     margin: 0;
     color: var(--text);
-  }
-
-  /* The last step that failed, under the main button: what stopped, and the way to its output. */
-  .stopped {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 8px;
-    margin: 0;
-    font-size: 0.8125rem;
-    color: var(--err);
-  }
-
-  .stopped .link {
-    font-size: 0.8125rem;
   }
 
   /* A game without a port yet: what is happening, how far it is, and where to follow it. */
@@ -742,20 +703,14 @@
     color: var(--amber);
   }
 
-  /* The saves and Help: side by side where the window is wide enough, else one under the other. */
+  /* The saves (and on the desktop the tiles over them), one under the other. */
   .below {
     position: relative;
     z-index: 1;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
+    gap: 12px;
     align-items: start;
-  }
-
-  @media (min-width: 1000px) {
-    .below.pair {
-      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-    }
   }
 
   .line {

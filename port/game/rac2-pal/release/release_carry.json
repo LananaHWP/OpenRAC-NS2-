@@ -1,22 +1,42 @@
 {
  "about": "How release_carry.py paired what the primary release's port names: what rests on less than the same code, and what it found nowhere.",
  "counts": {
-  "function: by hand": 20,
+  "function: by hand": 35,
   "function: called": 28,
-  "function: changed": 69,
-  "function: near": 96,
-  "function: not found": 2,
-  "function: same": 647,
+  "function: changed": 100,
+  "function: found": 28,
+  "function: near": 152,
+  "function: same": 773,
   "global: aligned": 5,
   "global: between": 16,
-  "global: exact": 144,
-  "global: the release's build": 73
+  "global: exact": 157,
+  "global: the release's build": 106
  },
  "functions": {
   "func_001158F8": [
    "func_001158F8",
    "by hand",
    "signature"
+  ],
+  "func_001205E0": [
+   "func_001205E0",
+   "found",
+   "host C"
+  ],
+  "func_00120748": [
+   "func_00120748",
+   "found",
+   "host C"
+  ],
+  "func_00120FA4": [
+   "func_00120FA4",
+   "found",
+   "host C"
+  ],
+  "func_0012118C": [
+   "func_0012118C",
+   "found",
+   "host C"
   ],
   "func_00124418": [
    "func_00124418",
@@ -78,35 +98,25 @@
    "called",
    "host C"
   ],
+  "func_00130004": [
+   "func_00130004",
+   "found",
+   "host C"
+  ],
+  "func_00131430": [
+   "func_00131430",
+   "found",
+   "unit_aliases src/levels/14_aranos_prison/L14_003F4F98.c"
+  ],
   "func_0026EDE8": [
    "func_0026EC50",
    "changed",
    "host C 0x0026EDE8"
   ],
-  "func_0026F718": [
-   "func_0026F580",
-   "changed",
-   "level_hooks"
-  ],
-  "func_0026F730": [
-   "FUN_0026F598",
-   "changed",
-   "level_hooks"
-  ],
-  "func_0026F750": [
-   "FUN_0026F5B8",
-   "changed",
-   "level_hooks"
-  ],
   "func_0026F7A0": [
    "func_0026F610",
    "by hand",
    "host C"
-  ],
-  "func_0026F7B8": [
-   "func_0026F620",
-   "changed",
-   "level_hooks"
   ],
   "func_0027F640": [
    "func_0027FB48",
@@ -118,6 +128,11 @@
    "called",
    "host C"
   ],
+  "func_00281490": [
+   "func_00281D50",
+   "found",
+   "asm.leave"
+  ],
   "func_0028E458": [
    "func_0028ECD8",
    "changed",
@@ -127,6 +142,11 @@
    "func_002945B8",
    "changed",
    "overrides"
+  ],
+  "func_00295F60": [
+   "func_00296870",
+   "near",
+   "host C"
   ],
   "func_00298E08": [
    "func_002997A0",
@@ -139,14 +159,19 @@
    "RAC2_K PAUSE_LIST_OFFSET"
   ],
   "func_002A05A8": [
-   "func_002A0F68",
-   "near",
-   "ps2_float"
+   "game_FUN_002A0F68",
+   "by hand",
+   "host C"
+  ],
+  "func_002A6AE0": [
+   "func_002A74D8",
+   "changed",
+   "libraries.tsv Moby_CountKill"
   ],
   "func_002A6C58": [
    "func_002A7650",
    "changed",
-   "libraries.tsv Moby_RecordDeath"
+   "host C"
   ],
   "func_002A7470": [
    "func_002A7E68",
@@ -157,6 +182,31 @@
    "func_002AC3C0",
    "near",
    "unit_aliases src/levels/14_aranos_prison/L14_003F4F98.c"
+  ],
+  "func_002ADB78": [
+   "func_002AE6D8",
+   "changed",
+   "libraries.tsv Bolt_SpawnPickups"
+  ],
+  "func_002B6480": [
+   "func_002B7038",
+   "changed",
+   "host C"
+  ],
+  "func_002B85F8": [
+   "func_002B91B0",
+   "changed",
+   "host C"
+  ],
+  "func_002B88F0": [
+   "func_002B94A8",
+   "by hand",
+   "host C"
+  ],
+  "func_002CF340": [
+   "func_002D0290",
+   "near",
+   "libraries.tsv Menu_Extras"
   ],
   "func_002D5748": [
    "func_002D6320",
@@ -173,10 +223,60 @@
    "changed",
    "host C 0x002DC908"
   ],
+  "func_002DDA10": [
+   "func_002DE710",
+   "near",
+   "host C"
+  ],
+  "func_002E182C": [
+   "func_002E25FC",
+   "found",
+   "host C"
+  ],
+  "func_002E25C0": [
+   "func_002E3390",
+   "found",
+   "host C"
+  ],
+  "func_002ECB70": [
+   "func_002EDA88",
+   "changed",
+   "host C"
+  ],
+  "func_002F3C40": [
+   "func_002F4B90",
+   "found",
+   "host C"
+  ],
   "func_002F9C80": [
    "func_002FACD0",
    "near",
    "libraries.tsv Vendor_DrawList"
+  ],
+  "func_002FB1A0": [
+   "func_002FC1D0",
+   "near",
+   "libraries.tsv Vendor_Preview"
+  ],
+  "func_00301D10": [
+   "func_00302E18",
+   "near",
+   "libraries.tsv Bolt_Collect"
+  ],
+  "func_00302470": [
+   "func_00303578",
+   "near",
+   "libraries.tsv Bolt_SpawnPickup"
+  ],
+  "func_00302848": [
+   "func_00303950",
+   "near",
+   "host C"
+  ],
+  "func_00310010": [
+   "func_00311448",
+   "found",
+   "asm.leave"
   ],
   "func_003136D0": [
    "func_00314B5C",
@@ -218,6 +318,11 @@
    "near",
    "RAC2_K TEXT_WIDESCREEN"
   ],
+  "func_0033ED88": [
+   "func_00340D78",
+   "by hand",
+   "RAC2_K PLANET_INFO_COUNT_WIDGET"
+  ],
   "func_00341540": [
    "func_003435C0",
    "changed",
@@ -258,6 +363,11 @@
    "changed",
    "host C"
   ],
+  "func_0034DB98": [
+   "func_0034FD60",
+   "near",
+   "RAC2_K BOLT_PANEL_TEXT"
+  ],
   "func_0034E4F8": [
    "func_003506E0",
    "changed",
@@ -273,20 +383,55 @@
    "changed",
    "libraries.tsv Hero_TakeDamage"
   ],
+  "func_L00_002A5518": [
+   "func_L00_002A53A8",
+   "changed",
+   "host C"
+  ],
+  "func_L00_002A5840": [
+   "func_L00_002A56D0",
+   "changed",
+   "host C"
+  ],
+  "func_L00_002A6DD0": [
+   "func_L00_002A6CB8",
+   "changed",
+   "libraries.tsv Hero_Update"
+  ],
+  "func_L00_002B2120": [
+   "func_L00_002B2018",
+   "changed",
+   "host C"
+  ],
   "func_L00_002B4458": [
    "func_L00_002B4380",
    "changed",
    "unit_aliases src/levels/shared/L13_002C5760.c"
   ],
+  "func_L00_002D2168": [
+   "func_L00_002D2668",
+   "changed",
+   "host C"
+  ],
   "func_L00_002D24E8": [
    "func_L00_002D29E8",
    "near",
-   "ps2_float"
+   "host C"
+  ],
+  "func_L00_002D5EB8": [
+   "func_L00_002D6408",
+   "changed",
+   "libraries.tsv Hero_UpdateCollectionProgress"
   ],
   "func_L00_002F7568": [
    "func_L00_002F8C60",
    "changed",
    "extra_params"
+  ],
+  "func_L00_00300618": [
+   "func_L00_003021B0",
+   "near",
+   "host C"
   ],
   "func_L00_00303990": [
    "func_L00_00305570",
@@ -298,6 +443,11 @@
    "changed",
    "overrides"
   ],
+  "func_L00_00321878": [
+   "func_L00_00323918",
+   "changed",
+   "libraries.tsv Bolt_SpawnPickups"
+  ],
   "func_L00_0032A258": [
    "func_L00_0032C328",
    "changed",
@@ -308,6 +458,71 @@
    "changed",
    "overrides"
   ],
+  "func_L00_00373D40": [
+   "func_L00_00376810",
+   "changed",
+   "libraries.tsv ArmorVendor_Buy"
+  ],
+  "func_L00_00387CA8": [
+   "func_L00_0038ACC8",
+   "near",
+   "host C"
+  ],
+  "func_L00_0038D530": [
+   "func_L00_00390608",
+   "near",
+   "host C"
+  ],
+  "func_L00_00392530": [
+   "func_L00_00395680",
+   "near",
+   "host C"
+  ],
+  "func_L00_003A09F8": [
+   "func_L00_003A3FC8",
+   "by hand",
+   "host C"
+  ],
+  "func_L00_003A98E8": [
+   "func_L00_003AD088",
+   "near",
+   "host C"
+  ],
+  "func_L00_003AA4C8": [
+   "func_L00_003ADC68",
+   "near",
+   "host C"
+  ],
+  "func_L00_003AB9C0": [
+   "func_L00_003AF190",
+   "changed",
+   "host C"
+  ],
+  "func_L00_003C3D90": [
+   "func_L00_003C7B10",
+   "near",
+   "host C"
+  ],
+  "func_L00_003EED10": [
+   "func_L00_003F3090",
+   "changed",
+   "host C"
+  ],
+  "func_L00_00403730": [
+   "func_L00_00408110",
+   "near",
+   "host C"
+  ],
+  "func_L00_00408800": [
+   "func_L00_0040D328",
+   "near",
+   "host C"
+  ],
+  "func_L00_00409E48": [
+   "func_L00_0040E9F0",
+   "near",
+   "host C"
+  ],
   "func_L00_00424F98": [
    "func_L00_0042A488",
    "near",
@@ -317,6 +532,11 @@
    "func_L00_0043E770",
    "near",
    "extra_params"
+  ],
+  "func_L01_002A8C48": [
+   "func_L01_002A8B30",
+   "changed",
+   "libraries.tsv Hero_Update"
   ],
   "func_L01_002AE128": [
    "func_L01_002AE010",
@@ -348,10 +568,30 @@
    "near",
    "unit_aliases src/levels/11_joba/L11_00449330.c"
   ],
+  "func_L02_00333438": [
+   "func_L02_00335630",
+   "changed",
+   "overrides"
+  ],
+  "func_L02_003CE8B0": [
+   "func_L02_003D2898",
+   "changed",
+   "overrides"
+  ],
+  "func_L03_002AD540": [
+   "func_L03_002AD428",
+   "changed",
+   "libraries.tsv Hero_Update"
+  ],
   "func_L03_003C7018": [
    "func_L03_003CB058",
    "changed",
    "host C"
+  ],
+  "func_L03_003D20F8": [
+   "func_L03_003D6298",
+   "changed",
+   "libraries.tsv Moby_EndakoRescue_Update"
   ],
   "func_L03_003F09C0": [
    "func_L03_003F5090",
@@ -408,6 +648,21 @@
    "near",
    "host C"
   ],
+  "func_L06_00396268": [
+   "func_L13_00360CC0",
+   "found",
+   "more_places func_L00_00354DF8"
+  ],
+  "func_L06_00443DE0": [
+   "func_L06_00448968",
+   "changed",
+   "overrides"
+  ],
+  "func_L07_003F7048": [
+   "func_L07_003FB840",
+   "near",
+   "libraries.tsv Moby_SiberiusThief_Update"
+  ],
   "func_L08_002CB6E8": [
    "func_L08_002CB6E0",
    "near",
@@ -417,6 +672,11 @@
    "func_L08_003DF830",
    "near",
    "host C"
+  ],
+  "func_L08_003F6E18": [
+   "func_L08_003FB598",
+   "near",
+   "libraries.tsv Moby_TaboraWrench_Update"
   ],
   "func_L08_0040E9B8": [
    "func_L08_004137E8",
@@ -428,6 +688,11 @@
    "near",
    "host C"
   ],
+  "func_L08_0041EBF8": [
+   "func_L08_00423EA0",
+   "by hand",
+   "host C"
+  ],
   "func_L09_00404B90": [
    "func_L09_00409AC8",
    "near",
@@ -437,6 +702,11 @@
    "func_L09_00409B48",
    "near",
    "calls_as"
+  ],
+  "func_L09_00404F90": [
+   "func_L09_00409F00",
+   "changed",
+   "overrides"
   ],
   "func_L10_00421790": [
    "func_L10_00426618",
@@ -463,6 +733,11 @@
    "near",
    "calls_as"
   ],
+  "func_L12_003B5240": [
+   "func_L12_003B8918",
+   "near",
+   "libraries.tsv Moby_TodanoTrader_Update"
+  ],
   "func_L12_00402B48": [
    "func_L12_004075B8",
    "near",
@@ -472,6 +747,26 @@
    "func_L13_002C56D8",
    "near",
    "calls_as"
+  ],
+  "func_L13_0041CD18": [
+   "func_L13_00421C70",
+   "changed",
+   "libraries.tsv Moby_BoldanCutscene_Update"
+  ],
+  "func_L14_003F4F98": [
+   "func_L14_003F9660",
+   "near",
+   "overrides"
+  ],
+  "func_L14_00425CB0": [
+   "func_L14_0042B290",
+   "near",
+   "libraries.tsv Moby_PrisonPlumber_Update"
+  ],
+  "func_L14_004265B8": [
+   "func_L14_0042BC18",
+   "near",
+   "libraries.tsv Moby_PrisonController_Update"
   ],
   "func_L15_0042E1B0": [
    "func_L15_004334B0",
@@ -492,6 +787,11 @@
    "func_L18_003FF850",
    "near",
    "calls_as"
+  ],
+  "func_L18_0043FC70": [
+   "func_L18_004450C8",
+   "changed",
+   "libraries.tsv Moby_HypnomaticPart_Update"
   ],
   "func_L18_00440718": [
    "func_L18_00445BB0",
@@ -562,13 +862,9 @@
   ]
  },
  "level_hooks": {
-  "carried": 26,
-  "count": 31,
+  "carried": 31,
+  "count": 38,
   "from": "0026F580",
   "to": "0026F678"
- },
- "unpaired": {
-  "func_00131430": "unit_aliases src/levels/14_aranos_prison/L14_003F4F98.c",
-  "func_L06_00396268": "more_places func_L00_00354DF8"
  }
 }

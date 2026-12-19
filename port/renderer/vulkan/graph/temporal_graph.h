@@ -17,7 +17,8 @@
 namespace openrac::vkgl {
 // Prepares temporal work, flushing at native SDK decisions before their result is consumed.
 // Callbacks and owners live until this synchronous call returns; history commits follow success.
-// Inside an enclosing world chain, finishes its pending section before returning to the history owner.
+// Inside an enclosing world chain, finishes its pending section before returning to the history
+// owner.
 [[nodiscard]] Result<void> temporal_chain(const std::function<void()>& prepare);
 
 // Complete fullscreen outputs discard old contents; overlays and discard-based gathers preserve
@@ -64,12 +65,19 @@ struct TemporalTarget {
     TemporalConsumer consumer,
     const std::function<void()>& record
 );
+// Which stages of its own a native upscaler runs: compute only, or graphics and compute.
+enum class TemporalNativePipeline : std::uint8_t {
+    Compute,
+    GraphicsAndCompute
+};
+
 // Declares external renderer images around a native upscaler, leaving its private history/barriers
 // opaque.
 // The callback restores sampled-read/GENERAL layouts before returning.
 [[nodiscard]] bool temporal_compute(
     std::string_view name,
     std::span<const NativeImageUse> inputs,
-    const std::function<bool(VkCommandBuffer, std::span<const NativeImage>)>& record
+    const std::function<bool(VkCommandBuffer, std::span<const NativeImage>)>& record,
+    TemporalNativePipeline pipeline = TemporalNativePipeline::Compute
 );
 }  // namespace openrac::vkgl

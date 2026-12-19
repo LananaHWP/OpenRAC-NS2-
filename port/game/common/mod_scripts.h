@@ -25,10 +25,18 @@ namespace openrac::mods::scripts {
 // What the loader lends the scripts: the same functions a native mod gets (mods.cpp), and what to
 // do when a script mod stops on an error or its budget.
 struct Services {
-    int (*hook)(openrac_mod* mod, const char* name, const char* signature, void* replacement, void** original);
+    // openrac_api's hook, on_frame, on_pad and log, which every script mod gets.
+    int (*hook)(
+        openrac_mod* mod,
+        const char* name,
+        const char* signature,
+        void* replacement,
+        void** original
+    );
     int (*on_frame)(openrac_mod* mod, openrac_frame_fn fn, void* user);
     int (*on_pad)(openrac_mod* mod, openrac_pad_fn fn, void* user);
     void (*log)(openrac_mod* mod, int level, const char* text);
+    // Called with the reason when a script mod stops on an error or runs over its budget.
     void (*stopped)(openrac_mod* mod, const std::string& reason);
     // Interface 1.2: the keyboard and mouse (openrac_api's input, take_input, capture_mouse).
     const openrac_input* (*input)(void) = nullptr;
@@ -42,30 +50,45 @@ struct Services {
     int (*setting_set_string)(openrac_mod* mod, const char* key, const char* value) = nullptr;
     int (*on_settings)(openrac_mod* mod, openrac_frame_fn fn, void* user) = nullptr;
     const std::map<std::string, SettingValue>* (*settings_of)(openrac_mod* mod) = nullptr;
-    // The mod's own data folder (openrac_api's data_dir), for the omni table's save store.
+    // Interface 1.37: the pads' motors (openrac_api.set_motors) and the port's menu options
+    // (openrac_api.menu_option_set).
+    int (*set_motors)(openrac_mod* mod, int port, int small_motor, int large_motor) = nullptr;
+    int (*menu_option_set)(openrac_mod* mod, const char* option, int state) = nullptr;
+    // Interface 1.42: the version of the loaded mod `id`, null for none (openrac.mod_loaded).
+    const char* (*mod_version)(const char* id) = nullptr;
+    // For the omni table (game/common/mod_omni.luau): the mod's own data folder (openrac_api's data_dir), whether the running game has a
+    // hook point of this id or alias, drawing over the game once a frame (on_overlay, only while loading), and the mod's data for the game
+    // in progress (save_data_set, save_data_get, on_save_data).
     const char* (*data_dir)(openrac_mod* mod) = nullptr;
-    // Whether the running game has a hook point of this id or alias (the host's table, not only the binding).
     bool (*hook_exists)(const char* name) = nullptr;
-    // The mod draws over the game once a frame (openrac_api's on_overlay), for the omni table's draw list. Only while loading.
     int (*on_overlay)(openrac_mod* mod, openrac_overlay_fn fn, void* user) = nullptr;
-    // The mod's data for the game in progress (openrac_api's save_data_set, save_data_get, on_save_data): the omni table's save store.
     int (*save_data_set)(openrac_mod* mod, const void* bytes, std::uint32_t size) = nullptr;
     std::uint32_t (*save_data_get)(openrac_mod* mod, void* out, std::uint32_t size) = nullptr;
     int (*on_save_data)(openrac_mod* mod, openrac_frame_fn fn, void* user) = nullptr;
 };
 
+// One script mod as the loader hands it over: its handle, its manifest's fields and its folder.
 struct Mod {
+    // The loader's handle for the mod, passed to every service.
     openrac_mod* handle = nullptr;
+    // The manifest's id.
     std::string id;
-    std::filesystem::path folder;      // the mod's own folder: its scripts, and what require() reads
+    std::filesystem::path folder;  // the mod's own folder: its scripts, and what require() reads
     std::vector<std::string> scripts;  // the manifest's, run in order
+    // The mod's settings as the script reads them.
     std::map<std::string, SettingValue> settings;
+    // The manifest's fields the scripts read as `openrac.game`, `.version`, `.platform`, `.api`.
     std::string game, version, platform, api;
 };
 
 // Makes the mod's state and runs its scripts, which take their hooks and callbacks as they run.
 // False, and why, when a script does not compile, raises an error or runs over its budget.
-bool load(const Mod& mod, const openrac_script_binding* binding, const Services& services, std::string& reason);
+bool load(
+    const Mod& mod,
+    const openrac_script_binding* binding,
+    const Services& services,
+    std::string& reason
+);
 
 // Closes one mod's state and frees its places in the chains (after the loader has put the slots it
 // took back): a mod whose load failed.

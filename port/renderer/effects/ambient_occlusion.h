@@ -13,8 +13,6 @@
 
 #pragma once
 
-#include <functional>
-
 namespace openrac::renderer {
 
 struct FrameInput;
@@ -29,13 +27,8 @@ public:
     AmbientOcclusion(const AmbientOcclusion&) = delete;
     AmbientOcclusion& operator=(const AmbientOcclusion&) = delete;
 
-    // Records the supplied depth/normal prepass synchronously; providers may declare its dependencies.
-    virtual void render_prepass(unsigned /*framebuffer*/, const std::function<void()>& record) {
-        record();
-    }
-
     // Opts a provider into declaration-only compute preparation inside the shared surface chain.
-    virtual bool prepares_surface_chain() const { return false; }
+    [[nodiscard]] virtual bool prepares_surface_chain() const { return false; }
 
     // Evaluates the occlusion of `target`'s depth. With `apply_to_colour` it is composited over the
     // target's colour; without, it is left for the world's lighting to read (visibility_texture(),
@@ -49,13 +42,13 @@ public:
     ) = 0;
 
     // The last evaluation's packed records, a texture-buffer view (0: none yet).
-    virtual unsigned raw_texture() const = 0;
+    [[nodiscard]] virtual unsigned raw_texture() const = 0;
 
     // The last evaluation's filtered visibility, one texel a pixel of the target (0: none yet).
-    virtual unsigned visibility_texture() const = 0;
+    [[nodiscard]] virtual unsigned visibility_texture() const = 0;
 
     // The depth the last evaluation sampled: the target's own, or a copy (0: none yet).
-    virtual unsigned depth_texture() const = 0;
+    [[nodiscard]] virtual unsigned depth_texture() const = 0;
 
     // Frees its GL objects; the context is still current.
     virtual void release() = 0;

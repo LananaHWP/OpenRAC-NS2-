@@ -54,8 +54,9 @@ offers *Return to game* and *Stop the game*.
 
 - **Build.** `cmake --preset android-arm64` cross-compiles the port with the
   NDK; hostgen still runs on the build machine. The game becomes a shared
-  library and SDL3 `libSDL3.so`. `tools/build_android.py` copies both into
-  the launcher's `jniLibs/arm64-v8a`. The preset links with ThinLTO
+  library and SDL3 `libSDL3.so`. The Vulkan shaders are one library,
+  `libopenrac-shaders.so`, which every game loads, so the APK has them once.
+  `tools/build_android.py` copies them into the launcher's `jniLibs/arm64-v8a`. The preset links with ThinLTO
   (`OPENRAC_PORT_LTO`).
 - **Graphics.** The renderer targets desktop OpenGL 4.1 and asks for an
   OpenGL ES 3.2 context on Android:
@@ -133,9 +134,14 @@ image (from `chdman createdvd` or `createcd`) is unpacked to `.iso` instead
 (`launcher/core/src/chd.rs`). A CHD is known by its first bytes too, as a
 picker may drop the name's extension, and one the picker streams rather than
 opens is copied first and unpacked from the copy. A failure is shown with its
-reason, as is the extractor's when it refuses a disc.
+reason, as is the extractor's when it refuses a disc. Android lets no app
+make hard links, so the set-up keeps a symbolic link to that copy
+(`iso_data/<game>/disc.iso`, `--link-image`), not a second copy. Deleting the
+image in the Files app's Disc images undoes the set-up: the game asks for its
+disc again. A set-up made before this held a second copy; the launcher
+replaces it with the link when it starts (`install::tidy`).
 
-**The setup** is the desktop's: `tools/extractor.py`, `editor/extract.py port`
+**The setup** is the desktop's: `tools/extractor.py`, `extractor/extract.py port`
 for the levels, then the game's `--check-levels`, with their output in the
 launcher. These steps name Android in `launcher/actions.json`; building the
 game does not, as the APK carries it. Going Commando adds one: the part of its
@@ -148,7 +154,7 @@ library folder, so the APK carries them as libraries:
 |---|---|
 | `libpython3.13.so`, `libopenrac-python.so` | CPython for Android from [Chaquopy](https://github.com/chaquo/chaquopy) (MIT, pinned from Maven Central), and a small `python3` around it (`port/android/python_main.c`) |
 | `libopenrac-zig.so` | [Zig](https://ziglang.org)'s static AArch64 Linux release (MIT, pinned by SHA-256): Clang and lld (`zig clang`, `zig ld.lld`), which build Going Commando's part from the disc on the device (`tools/asm_part.py`) |
-| `libopenrac-<id>-cli.so` | the game without a window, for `--check-levels` |
+| `libopenrac-<id>-cli.so` | the game without a window, for `--check-levels`: a few lines (`port/android/game_cli.c`) that call the main of `libopenrac-<id>.so`, so each game's code is in the APK once |
 | `libopenrac-enhanced-baker.so` | Enhanced graphics' probe baker, with Embree built by the NDK (the release `tools/build_port.py` pins) |
 
 The copy of OpenRAC (`tools/bundle_standalone.py --android`) is
@@ -160,9 +166,12 @@ so if it takes more than a second.
 **Kept light for a phone:**
 
 - the image is copied by the kernel (`copy_file_range` or `sendfile`);
-- the extractor writes only `SYSTEM.CNF` and the boot executable
-  (`--boot-only`), though it still checks every file;
-- Android's Python has no process pools (no `sem_open`), so `editor/extract.py`
+- the extractor writes the disc's files once (the game reads them through
+  their sector map, `sectors.tsv`, never the image): about as much space as
+  the disc again, on top of the linked image the level tools read;
+- files that levels have alike (a moby class, a texture) are written once and
+  linked (`extractor/extract.py`, `share_identical_files`);
+- Android's Python has no process pools (no `sem_open`), so `extractor/extract.py`
   runs up to four levels in separate processes (`SubprocessPool`);
 - `openrac-enhanced-baker` schedules the largest lighting levels first and shares a bounded
   tracing pool across them. Water decoding runs in the same native
@@ -293,9 +302,11 @@ path has three parts:
    It is the default except on Mali GPUs, where OpenGL ES is until Vulkan
    is played on one: Mali's shader compiler crashes on any clip distance
    write, which the vertex stages leave out there (`shader_compiler.cpp`,
-   `vertex_clip_distance`). "Renderer" in Settings picks either (the
-   launcher sets `OPENRAC_GL_API=vulkan` for Vulkan); if Vulkan 1.3 cannot
-   start, the game falls back to OpenGL ES.
+   `vertex_clip_distance`). Samsung's Xclipse GPUs (Exynos 2200 and later,
+   found by `Build.SOC_MANUFACTURER`) also start on OpenGL ES: their Vulkan
+   driver crashes and hangs in other apps. Each game picks either beside its disc in Games (the
+   launcher sets `OPENRAC_GL_API=vulkan` or `=es`), and its GPU driver there too;
+   if Vulkan 1.3 cannot start, the game falls back to OpenGL ES.
 
 **Decided:** the Vulkan renderer stays a translation layer, measured before
 any part becomes native Vulkan. `--debug-dump` writes its numbers per frame
@@ -318,11 +329,11 @@ renderers. `OPENRAC_FRAME_COST` (`scene`, `submit`, `gpu`, `show`) and the
 the libraries and SDL's Java code into the launcher's Android project, the
 copy of OpenRAC, and the APK (`yarn tauri android build`).
 
-In CI (`.github/workflows/launcher.yml`) Android is a row of the build matrix
-on `ubuntu-latest`, which has the SDK and NDK: `build_android.py --no-apk`,
-then the APK, kept with the other installers and added to the draft release
-on a `launcher-v*` tag. `checks.yml` runs the port's OpenGL ES tests on Mesa
-and the Android launcher pages in a headless browser (`yarn test:android`).
+In CI (`.crow/dev-build-android.yaml`) Android is a build of its own on a
+Linux agent, which installs the pinned SDK and NDK: `build_android.py --no-apk`,
+then the APK, kept with the other installers and added to a stable release
+(`.crow/stable-release.yaml`). The checks run the port's OpenGL ES tests on
+Mesa and the Android launcher pages in a headless browser (`yarn test:android`).
 
 **Signing.** With the repository's `ANDROID_KEYSTORE` secrets the APK has the
 launcher's key; without them a throwaway debug key, so each build installs

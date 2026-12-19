@@ -1,9 +1,9 @@
 import "@fontsource-variable/inter";
-import "@fontsource-variable/orbitron";
-import "@fontsource/audiowide";
-import { mount } from "svelte";
 import "./app.css";
 import "./layouts/compact.css";
+
+import { mount } from "svelte";
+
 import App from "./App.svelte";
 import { onAndroid } from "./lib/api";
 import { app } from "./lib/app.svelte";
@@ -12,14 +12,17 @@ import { startPad } from "./lib/pad";
 import { applyPalette, storedPalette } from "./lib/palettes";
 import { padRipple, startRipples } from "./lib/ripple";
 import { applyAccent, storedAccent, storedGameColors } from "./lib/themes";
+import { startTitleBar } from "./lib/titleBar.svelte";
 
 const target = document.getElementById("app");
+
 if (!target) throw new Error("index.html has no #app element");
 
 // Android: its own layout and margins (app.css, Header.svelte), its panels without a blurred
 // backdrop (the WebView redraws one over moving content with a visible flicker), and a ripple
 // under the finger on each control.
 if (onIOS) document.documentElement.dataset.platform = "ios";
+
 if (onAndroid) {
   document.documentElement.dataset.platform = "android";
   startRipples();
@@ -38,6 +41,7 @@ startPad(
   () => {
     if (app.page === "library") return false;
     app.page = "library";
+
     return true;
   },
   {
@@ -48,5 +52,8 @@ startPad(
     press: onAndroid ? padRipple : undefined,
   },
 );
+
+// The window's title bar: the launcher's draws its buttons in the header (titleBar.svelte.ts).
+void startTitleBar().catch(() => undefined);
 
 export default mount(App, { target });

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 the OpenRAC contributors
 """
-Checks the port's includes against the module layering of port/docs/CODING_CONVENTIONS.md
+Checks the port's includes against the module layering of docs/CODING_CONVENTIONS.md
 (section 18).
 
   layering.py                   check port/ against rules.tsv; exit 1 on a new violation
@@ -281,6 +281,8 @@ def edge_table(rules, edges):
 
 
 def main(argv=None):
+    """Check the tree against its rules and return the exit code: 0 clean, 1 a violation, 2 bad
+    rules."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0].strip())
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT, help="the tree to check (port/)")
     parser.add_argument("--rules", type=Path, default=DEFAULT_RULES, help="its rules (rules.tsv here)")
@@ -301,7 +303,7 @@ def main(argv=None):
     sys.stdout.flush()
     print(
         f"layering: {len(report.violations)} to fix, {len(report.warnings)} warning(s), "
-        f"{len(report.edges)} includes read (port/docs/CODING_CONVENTIONS.md, section 18)",
+        f"{len(report.edges)} includes read (docs/CODING_CONVENTIONS.md, section 18)",
         file=sys.stderr,
     )
     return 1 if report.violations else 0

@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
 #include "common/log.h"
 
@@ -228,7 +229,10 @@ unsigned variant() {
 }
 
 bool patch(Rgba8Image& image) {
-    if (g_style == Style::PlayStation || !is_font_sheet(image)) {
+    if (g_style == Style::PlayStation) {
+        return false;
+    }
+    if (!is_font_sheet(image)) {
         return false;
     }
     for (std::size_t k = 0; k < kCells.size(); ++k) {

@@ -4,11 +4,13 @@
 // commands and events is docs/ARCHITECTURE.md's; keep them in step with
 // src/lib/api.ts and src/lib/mock.ts.
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
 mod android;
 mod mod_tool;
+mod title_bar;
 
 use openrac_launcher_core::actions::{Platform, Scope};
 use openrac_launcher_core::config::{self, Config};
@@ -23,21 +25,24 @@ use openrac_launcher_core::library::{self, Library};
 use openrac_launcher_core::mod_error::{ModError, ModErrorKind};
 use openrac_launcher_core::modset;
 use openrac_launcher_core::overrides::{self, PackView};
+use openrac_launcher_core::places;
 use openrac_launcher_core::plugins::{self, Installed, PluginView};
 use openrac_launcher_core::profile;
 use openrac_launcher_core::remote;
 use openrac_launcher_core::reports::{self, ReportEntry};
 use openrac_launcher_core::reset;
+use openrac_launcher_core::storage;
 use openrac_launcher_core::{deeplink, index, index_apply, resolver};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
-struct AppState {
+pub(crate) struct AppState {
     config: Mutex<Config>,
     config_file: Option<PathBuf>,
     jobs: Jobs,
-    discord: Arc<Mutex<DiscordState>>,
+    /// Discord's presence (core discord.rs), shared by the commands that change it.
+    discord: openrac_launcher_core::discord::Presence,
     /// The copy of OpenRAC this launcher carries, if it was built with one (detect::bundled_root).
     bundled: Option<PathBuf>,
     /// A mod code's link that came before the page could listen (modset_take_link).
@@ -46,15 +51,12 @@ struct AppState {
     mod_index: Mutex<Option<index::ModIndex>>,
 }
 
-struct DiscordState {
-    ipc: openrac_launcher_core::discord::DiscordIpc,
-    app_start: u64,
-}
-
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct AppInfo {
     version: String,
+    /// A build of a branch: its commit's short hash (LAUNCHER_COMMIT).
+    commit: Option<String>,
     platform: Platform,
     /// Where launcher.json is.
     config_file: Option<PathBuf>,
@@ -82,6 +84,9 @@ struct UpdateChannels {
 
 /// A build of a branch: `dev.<run>`, which its updates are compared with (update::effective_version).
 const LAUNCHER_BUILD: Option<&str> = option_env!("OPENRAC_LAUNCHER_BUILD");
+
+/// A build of a branch: its commit's short hash, shown in place of the build number.
+const LAUNCHER_COMMIT: Option<&str> = option_env!("OPENRAC_LAUNCHER_COMMIT");
 
 /// The version updates are compared with, and the one shown.
 fn launcher_version<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> String {
@@ -129,6 +134,7 @@ fn app_info(app: AppHandle, state: State<'_, AppState>) -> AppInfo {
     let updates = update_source(&app);
     AppInfo {
         version: launcher_version(&app),
+        commit: LAUNCHER_COMMIT.map(str::trim).filter(|c| !c.is_empty()).map(str::to_string),
         platform: Platform::current(),
         config_file: state.config_file.clone(),
         standalone: state
@@ -140,6 +146,30 @@ fn app_info(app: AppHandle, state: State<'_, AppState>) -> AppInfo {
         no_compositing: cfg!(target_os = "linux") && std::env::var_os("WEBKIT_DISABLE_COMPOSITING_MODE").is_some(),
         safe_rendering_after_crash: SAFE_AFTER_CRASH.load(Ordering::Relaxed),
     }
+}
+
+/// What `launcher_update_check` answers when the manifest has a newer release but no build for this
+/// system: the release's build for it failed. The page (updates.ts) says so instead of sending the
+/// player to GitHub.
+#[cfg(desktop)]
+const NO_BUILD_FOR_PLATFORM: &str = "no build for this platform";
+
+#[cfg(desktop)]
+fn update_check_error(error: tauri_plugin_updater::Error) -> String {
+    use tauri_plugin_updater::Error;
+    match error {
+        Error::TargetNotFound(_) | Error::TargetsNotFound(_) => NO_BUILD_FOR_PLATFORM.into(),
+        other => other.to_string(),
+    }
+}
+
+/// Check the copy the installer replaces, even if the game uses a different folder.
+#[tauri::command]
+async fn launcher_python_busy(state: State<'_, AppState>) -> Result<bool, String> {
+    let Some(root) = state.bundled.clone() else { return Ok(false) };
+    tauri::async_runtime::spawn_blocking(move || openrac_launcher_core::update::bundled_python_busy(&root))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// A newer launcher on the player's channel, or None: Tauri's updater asked at that channel's
@@ -165,7 +195,7 @@ async fn launcher_update_check(
             });
         }
         let updater = builder.endpoints(vec![url]).and_then(|b| b.build()).map_err(|e| e.to_string())?;
-        let Some(update) = updater.check().await.map_err(|e| e.to_string())? else { return Ok(None) };
+        let Some(update) = updater.check().await.map_err(update_check_error)? else { return Ok(None) };
         let date = update.raw_json.get("pub_date").cloned();
         let (current_version, version, body, raw_json) =
             (update.current_version.clone(), update.version.clone(), update.body.clone(), update.raw_json.clone());
@@ -204,6 +234,16 @@ static CLICKED: AtomicBool = AtomicBool::new(false);
 static SAFE_AFTER_CRASH: AtomicBool = AtomicBool::new(false);
 /// The game a `--play` start could not start (startup_game).
 static PENDING_GAME: Mutex<Option<String>> = Mutex::new(None);
+/// `--play` starts still updating their game's mods or whose game runs. The page knows nothing of
+/// such a game (it is no job of its), so its own updates (mods_auto_update) wait while there is one.
+static SHORTCUT_PLAYS: AtomicUsize = AtomicUsize::new(0);
+/// Held while a game's mods are updated, by the page or by a `--play --update-mods` start: the two
+/// never change the plugins folder at once, and a start does not play halfway through the page's.
+static MOD_UPDATES: Mutex<()> = Mutex::new(());
+/// How long a `--play --update-mods` start waits for the mod list before it plays without updates:
+/// the Play button's wait (`BEFORE_PLAY_MS`, src/lib/modAutoUpdate.svelte.ts).
+#[cfg(desktop)]
+const BEFORE_PLAY: Duration = Duration::from_secs(20);
 
 /// The page saw the player's first click, before it is drawn.
 #[tauri::command]
@@ -235,6 +275,23 @@ fn save_config(state: State<'_, AppState>, mut config: Config) -> Result<Config,
             openrac_launcher_core::multiplayer::MAX_LEN
         ));
     }
+    // The server likewise: a host name or an IP address, and a port the type keeps in range.
+    config.multiplayer_server_host = config.multiplayer_server_host.trim().to_string();
+    if !openrac_launcher_core::multiplayer::is_valid_host(&config.multiplayer_server_host)
+        || config.multiplayer_server_port == 0
+    {
+        return Err("the multiplayer server must be a host name or an IP address, and a port from 1 to 65535".into());
+    }
+    // The games, install and save folders: full paths to a folder (or none yet), as the page
+    // checks them; a relative one would follow whatever folder the launcher was started in.
+    for (name, dir) in [("games", &config.discs_dir), ("install", &config.install_dir), ("save", &config.save_dir)] {
+        if let Some(dir) = dir.as_deref().filter(|d| !d.as_os_str().is_empty()) {
+            let check = detect::check_folder(dir, true);
+            if !check.ok {
+                return Err(format!("the {name} folder {}: {}", dir.display(), check.message));
+            }
+        }
+    }
     // Developer tools switched off: back to the carried copy (detect::settle).
     detect::settle(&mut config, state.bundled.as_deref());
     // The page sends the settings back without the paths the launcher keeps its own files
@@ -260,22 +317,7 @@ fn save_config(state: State<'_, AppState>, mut config: Config) -> Result<Config,
     saves::set_card_root(config.save_dir.clone());
     *state.config.lock().unwrap() = config.clone();
 
-    let discord = state.discord.clone();
-    let target_id = config
-        .discord_client_id
-        .clone()
-        .unwrap_or_else(|| openrac_launcher_core::discord::DEFAULT_CLIENT_ID.to_string());
-    let rpc_enabled = config.discord_rpc;
-    tauri::async_runtime::spawn(async move {
-        let _ = tauri::async_runtime::spawn_blocking(move || {
-            let mut discord = discord.lock().unwrap();
-            discord.ipc.set_client_id(target_id);
-            if !rpc_enabled {
-                let _ = discord.ipc.clear();
-            }
-        })
-        .await;
-    });
+    state.discord.settings(config.discord_rpc, discord_client_id(&config));
 
     Ok(config)
 }
@@ -307,33 +349,72 @@ async fn check_root(path: PathBuf) -> Check {
 }
 
 #[tauri::command]
+async fn check_folder(path: PathBuf, may_be_missing: bool) -> Check {
+    detect::check_folder(&path, may_be_missing)
+}
+
+#[tauri::command]
 async fn check_tool(tool: Tool, path: PathBuf) -> Result<Check, String> {
     tauri::async_runtime::spawn_blocking(move || detect::check_tool(tool, &path)).await.map_err(|e| e.to_string())
 }
 
-/// Takes a Godot that works when none is set, or the one set is gone: the first run looks only
-/// once, and a player often gets Godot later, from the Mods page's link. The config as it is.
+/// OpenRAC Editor as downloaded (core editor_install.rs): its version, and why it cannot be used
+/// with this OpenRAC when it cannot.
 #[tauri::command]
-async fn adopt_godot(state: State<'_, AppState>) -> Result<Config, String> {
-    if state.config.lock().unwrap().godot.as_deref().is_some_and(Path::is_file) {
-        return Ok(state.config.lock().unwrap().clone());
-    }
-    let found = tauri::async_runtime::spawn_blocking(|| {
-        let first = detect::tool_candidates(Tool::Godot).into_iter().next()?;
-        detect::check_tool(Tool::Godot, &first.path).ok.then_some(first.path)
+fn editor_install_status(state: State<'_, AppState>) -> openrac_launcher_core::editor_install::Status {
+    let root = state.config.lock().unwrap().root.clone();
+    openrac_launcher_core::editor_install::status(root.as_deref())
+}
+
+/// The newest OpenRAC Editor's version, from its releases.
+#[tauri::command]
+async fn editor_newest() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        use openrac_launcher_core::remote::{Cached, Curl, Hosts};
+        openrac_launcher_core::editor_install::newest(&Cached::shared(Curl), &Hosts::default())
     })
     .await
-    .map_err(|e| e.to_string())?;
-    let mut config = state.config.lock().unwrap();
-    if let (Some(godot), Some(file)) = (found, state.config_file.as_deref()) {
-        if !config.godot.as_deref().is_some_and(Path::is_file) {
-            let mut next = config.clone();
-            next.godot = Some(godot);
-            config::save(file, &next)?;
-            *config = next;
-        }
-    }
-    Ok(config.clone())
+    .map_err(|e| e.to_string())?
+}
+
+/// Downloads the newest OpenRAC Editor in place of the one there, checked against its release.
+#[tauri::command]
+async fn install_editor(state: State<'_, AppState>) -> Result<openrac_launcher_core::editor_install::Status, String> {
+    let root = state.config.lock().unwrap().root.clone();
+    launcher_log::line("editor: downloading OpenRAC Editor");
+    tauri::async_runtime::spawn_blocking(move || {
+        use openrac_launcher_core::remote::{Cached, Curl, Hosts};
+        openrac_launcher_core::editor_install::install(&Cached::shared(Curl), &Hosts::default(), root.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Removes the downloaded OpenRAC Editor (the level projects stay).
+#[tauri::command]
+fn remove_editor(state: State<'_, AppState>) -> Result<openrac_launcher_core::editor_install::Status, String> {
+    openrac_launcher_core::editor_install::remove()?;
+    let root = state.config.lock().unwrap().root.clone();
+    Ok(openrac_launcher_core::editor_install::status(root.as_deref()))
+}
+
+/// Uses the OpenRAC Editor in a folder the player picked (anywhere: its folder, its app or its
+/// program); the level editor's steps come with it.
+#[tauri::command]
+fn choose_editor(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<openrac_launcher_core::editor_install::Status, String> {
+    let root = state.config.lock().unwrap().root.clone();
+    launcher_log::line(&format!("editor: using the one in {path}"));
+    openrac_launcher_core::editor_install::choose(std::path::Path::new(&path), root.as_deref())
+}
+
+/// Stops using the picked folder; the folder stays as it is.
+#[tauri::command]
+fn forget_editor(state: State<'_, AppState>) -> Result<openrac_launcher_core::editor_install::Status, String> {
+    let root = state.config.lock().unwrap().root.clone();
+    openrac_launcher_core::editor_install::forget_chosen(root.as_deref())
 }
 
 #[tauri::command]
@@ -379,14 +460,8 @@ async fn run_action(
         }
         _ => None,
     };
-    if let (Some(play), true) = (&play, config.discord_rpc) {
-        let discord = state.discord.clone();
-        let status = play.status.clone();
-        tauri::async_runtime::spawn_blocking(move || {
-            let mut discord = discord.lock().unwrap();
-            let app_start = discord.app_start;
-            let _ = discord.ipc.set_status(&status, app_start);
-        });
+    if let Some(play) = &play {
+        state.discord.status(play.status.clone());
     }
     let play_game = play.map(|p| p.game);
     // On Android the game is an activity of the launcher's own, not a program it runs.
@@ -403,17 +478,12 @@ async fn run_action(
         let _snapshot = &bake_mods;
         match &event {
             Event::Output { line, .. } => {
-                // The planet and bolts the game logs.
+                // The planet, the bolts and the multiplayer the game logs.
                 if let Some(log) =
                     play_game.as_deref().and_then(|game| openrac_launcher_core::discord::read_game_log(game, line))
                 {
                     if let Some(st) = app_handle.try_state::<AppState>() {
-                        if st.config.lock().unwrap().discord_rpc {
-                            let discord = st.discord.clone();
-                            tauri::async_runtime::spawn_blocking(move || {
-                                let _ = discord.lock().unwrap().ipc.on_game_log(log);
-                            });
-                        }
+                        st.discord.game_log(log);
                     }
                 }
             }
@@ -428,15 +498,7 @@ async fn run_action(
                 ));
                 if is_play {
                     if let Some(st) = app_handle.try_state::<AppState>() {
-                        let cfg = st.config.lock().unwrap().clone();
-                        if cfg.discord_rpc {
-                            let discord = st.discord.clone();
-                            tauri::async_runtime::spawn_blocking(move || {
-                                let mut discord = discord.lock().unwrap();
-                                let app_start = discord.app_start;
-                                let _ = discord.ipc.end_play(app_start);
-                            });
-                        }
+                        st.discord.end_play();
                     }
                 }
             }
@@ -490,12 +552,107 @@ async fn enhanced_set_enabled(
     enhanced_view(state, game, version).await
 }
 
+/// OpenGL was picked: HDR is turned off in every game, or in `game` alone when it was picked for
+/// that game, as HDR would start it with Vulkan (core hdr.rs). Returns the games' settings files it
+/// changed, such as `rac1-ntsc`.
+#[tauri::command]
+async fn hdr_off_for_opengl(game: Option<String>) -> Result<Vec<String>, String> {
+    let home = openrac_launcher_core::saves::data_home();
+    let changed = tauri::async_runtime::spawn_blocking(move || match game {
+        Some(game) => openrac_launcher_core::hdr::turn_off_for_game(&home, &game),
+        None => openrac_launcher_core::hdr::turn_off_everywhere(&home),
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    // Said in the log only when a game had HDR on.
+    if !changed.is_empty() {
+        launcher_log::line(&format!("OpenGL picked: HDR off in {}", changed.join(", ")));
+    }
+    Ok(changed)
+}
+
+/// Android: the GPU driver `game` loads with Vulkan, picked on its page: a package id, "system",
+/// or None for the one picked before per-game drivers. Saved in the settings.
+#[tauri::command]
+async fn choose_gpu_driver(state: State<'_, AppState>, game: String, driver: Option<String>) -> Result<Config, String> {
+    let file = state.config_file.clone().ok_or("no per-user config folder")?;
+    let mut config = state.config.lock().unwrap().clone();
+    match &driver {
+        Some(id) => config.game_gpu_drivers.insert(game.clone(), id.clone()),
+        None => config.game_gpu_drivers.remove(&game),
+    };
+    let saved = config.clone();
+    tauri::async_runtime::spawn_blocking(move || config::save(&file, &saved)).await.map_err(|e| e.to_string())??;
+    launcher_log::line(&format!("{game}: GPU driver {}", driver.as_deref().unwrap_or("default")));
+    *state.config.lock().unwrap() = config.clone();
+    Ok(config)
+}
+
+/// The renderer `game` starts with, picked on its page: "vulkan" or "opengl", or None for the
+/// default again. Saved in the settings.
+#[tauri::command]
+async fn choose_renderer(state: State<'_, AppState>, game: String, renderer: Option<String>) -> Result<Config, String> {
+    let file = state.config_file.clone().ok_or("no per-user config folder")?;
+    let mut config = state.config.lock().unwrap().clone();
+    config.set_game_renderer(&game, renderer.as_deref());
+    let saved = config.clone();
+    tauri::async_runtime::spawn_blocking(move || config::save(&file, &saved)).await.map_err(|e| e.to_string())??;
+    launcher_log::line(&format!("{game}: renderer {}", renderer.as_deref().unwrap_or("default")));
+    *state.config.lock().unwrap() = config.clone();
+    Ok(config)
+}
+
+/// The Mods tab's built-in Keyboard and mouse entry for a version (core keyboard_mouse.rs), or None
+/// for a version that has none.
+#[tauri::command]
+async fn keyboard_mouse_view(game: String, version: String) -> Result<Option<PluginView>, String> {
+    use openrac_launcher_core::keyboard_mouse;
+    if !keyboard_mouse::supported(&game, &version) {
+        return Ok(None);
+    }
+    let home = openrac_launcher_core::saves::data_home();
+    tauri::async_runtime::spawn_blocking(move || Some(keyboard_mouse::view(&home, &game, &version)))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Sets one of Keyboard and mouse's settings for a version, in its settings file.
+#[tauri::command]
+async fn keyboard_mouse_set_setting(
+    game: String,
+    version: String,
+    key: String,
+    value: serde_json::Value,
+) -> Result<Option<PluginView>, String> {
+    let home = openrac_launcher_core::saves::data_home();
+    let (g, v) = (game.clone(), version.clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        openrac_launcher_core::keyboard_mouse::set_setting(&home, &g, &v, &key, &value)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    keyboard_mouse_view(game, version).await
+}
+
 // ---- Texture packs (core/src/texture_packs.rs) ----
 
 /// The game's folder in the install folder (`{data}`), where its texture pack lives.
 fn game_data_dir(state: &State<'_, AppState>, game: &str) -> Result<PathBuf, String> {
     let install = state.config.lock().unwrap().install_dir.clone().ok_or("the install folder is not set (Settings)")?;
     Ok(install::data_dir(&install, game))
+}
+
+/// What a version's interface textures can be exported from (core/src/interface_runs.rs).
+#[tauri::command]
+async fn interface_runs_view(
+    state: State<'_, AppState>,
+    game: String,
+    version: String,
+) -> Result<openrac_launcher_core::interface_runs::View, String> {
+    let data = game_data_dir(&state, &game)?;
+    tauri::async_runtime::spawn_blocking(move || openrac_launcher_core::interface_runs::view(&data, &game, &version))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// A game version's Texture packs section.
@@ -506,36 +663,40 @@ async fn texture_packs_view(
     version: String,
 ) -> Result<openrac_launcher_core::texture_packs::View, String> {
     let data = game_data_dir(&state, &game)?;
+    let serial = version_serial(&state, &game, &version)?;
     let home = openrac_launcher_core::saves::data_home();
     tauri::async_runtime::spawn_blocking(move || {
-        openrac_launcher_core::texture_packs::view(&home, &data, &game, &version)
+        openrac_launcher_core::texture_packs::view(&home, &data, &game, &version, &serial)
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
-/// Switches the texture pack (`enabled`) or saving the textures at the next Play (`dumping`).
+/// Switches every texture pack (`enabled`), the player's own pack (`own_enabled`), the PCSX2 pack
+/// (`pcsx2_enabled`) or saving the textures at the next Play (`dumping`); adds a PCSX2 pack's
+/// folder (`pcsx2`; empty removes it); deletes the player's own pack (`remove_own`).
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 async fn texture_packs_set(
     state: State<'_, AppState>,
     game: String,
     version: String,
     enabled: Option<bool>,
+    own_enabled: Option<bool>,
+    pcsx2_enabled: Option<bool>,
     dumping: Option<bool>,
     pcsx2: Option<String>,
+    remove_own: Option<bool>,
 ) -> Result<openrac_launcher_core::texture_packs::View, String> {
     use openrac_launcher_core::texture_packs;
     let home = openrac_launcher_core::saves::data_home();
+    let mut check = None;
     if let Some(source) = pcsx2 {
-        let serial = {
-            let config = state.config.lock().unwrap();
-            let catalog = openrac_launcher_core::catalog::load(config.root()?)?;
-            catalog.version(&format!("{game}/{version}")).ok_or("Unknown game version")?.serial.clone()
-        };
+        let serial = version_serial(&state, &game, &version)?;
         let selected_game = game.clone();
         let selected_version = version.clone();
         let selected_home = home.clone();
-        tauri::async_runtime::spawn_blocking(move || {
+        check = tauri::async_runtime::spawn_blocking(move || {
             texture_packs::pcsx2::select(&selected_home, &selected_game, &selected_version, &serial, &source)
         })
         .await
@@ -545,27 +706,92 @@ async fn texture_packs_set(
         texture_packs::set_enabled(&home, &game, &version, on)?;
         launcher_log::line(&format!("{game}/{version}: texture pack {}", if on { "on" } else { "off" }));
     }
+    if let Some(on) = own_enabled {
+        texture_packs::set_own_enabled(&home, &game, &version, on)?;
+        launcher_log::line(&format!("{game}/{version}: own texture pack {}", if on { "on" } else { "off" }));
+    }
+    if let Some(on) = pcsx2_enabled {
+        texture_packs::pcsx2::set_enabled(&home, &game, &version, on)?;
+        launcher_log::line(&format!("{game}/{version}: PCSX2 pack {}", if on { "on" } else { "off" }));
+    }
+    if remove_own == Some(true) {
+        let data = game_data_dir(&state, &game)?;
+        let (g, v) = (game.clone(), version.clone());
+        tauri::async_runtime::spawn_blocking(move || texture_packs::remove_own(&data, &g, &v))
+            .await
+            .map_err(|e| e.to_string())??;
+        launcher_log::line(&format!("{game}/{version}: own texture pack removed"));
+    }
     if let Some(on) = dumping {
         texture_packs::set_dumping(&home, &game, &version, on)?;
         launcher_log::line(&format!("{game}/{version}: saving textures {}", if on { "on" } else { "off" }));
     }
-    texture_packs_view(state, game, version).await
+    let mut view = texture_packs_view(state, game, version).await?;
+    view.pcsx2_check = check;
+    Ok(view)
 }
 
-/// Opens a folder of the pack (`dump` false) or of the saved textures, made if it is not there.
+/// The disc serial of a version (`SCUS_971.99`), which names its PCSX2 pack's folder.
+fn version_serial(state: &State<'_, AppState>, game: &str, version: &str) -> Result<String, String> {
+    let config = state.config.lock().unwrap();
+    let catalog = openrac_launcher_core::catalog::load(config.root()?)?;
+    Ok(catalog.version(&format!("{game}/{version}")).ok_or("Unknown game version")?.serial.clone())
+}
+
+/// Unpacks a PCSX2 pack's .zip for a version and picks it (Android, where a folder cannot be
+/// picked). The .zip's copy in the app's cache is removed after.
 #[tauri::command]
-fn texture_packs_open(
+async fn texture_packs_import_pcsx2(
     app: AppHandle,
     state: State<'_, AppState>,
     game: String,
     version: String,
-    dump: bool,
-    folder: String,
-) -> Result<(), String> {
+    source: String,
+) -> Result<openrac_launcher_core::texture_packs::View, String> {
+    let serial = version_serial(&state, &game, &version)?;
+    let home = openrac_launcher_core::saves::data_home();
+    let (g, v) = (game.clone(), version.clone());
+    let check = tauri::async_runtime::spawn_blocking(move || {
+        let source = Path::new(&source);
+        let name = source.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        // How far the unpacking is (`pcsx2-unpack`), once a percent at most.
+        let mut told = None;
+        let mut progress = |copied: u64, total: u64| {
+            let percent = copied.saturating_mul(100).checked_div(total).unwrap_or(100);
+            if told != Some(percent) {
+                told = Some(percent);
+                let _ = app.emit("pcsx2-unpack", android::DiscCopy { name: name.clone(), copied, total });
+            }
+        };
+        let result =
+            openrac_launcher_core::texture_packs::pcsx2::import_zip(&home, &g, &v, &serial, source, &mut progress);
+        if Platform::current() == Platform::Android {
+            let _ = std::fs::remove_file(source);
+        }
+        result
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    launcher_log::line(&format!("{game}/{version}: PCSX2 pack unpacked, {} pictures", check.usable));
+    let mut view = texture_packs_view(state, game, version).await?;
+    view.pcsx2_check = Some(check);
+    Ok(view)
+}
+
+/// Why the PCSX2 pack changed nothing in the version's last Play, from the game's log.
+#[tauri::command]
+async fn texture_packs_pcsx2_problem(
+    state: State<'_, AppState>,
+    game: String,
+    version: String,
+) -> Result<Option<String>, String> {
     let data = game_data_dir(&state, &game)?;
     let home = openrac_launcher_core::saves::data_home();
-    let dir = openrac_launcher_core::texture_packs::folder(&home, &data, &game, &version, dump, &folder)?;
-    open_path_with_system(&app, &dir.to_string_lossy())
+    tauri::async_runtime::spawn_blocking(move || {
+        openrac_launcher_core::texture_packs::pcsx2::session_problem(&home, &data, &game, &version)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// What a pack's .zip holds, refused for another game's or one that is not a pack.
@@ -958,36 +1184,12 @@ async fn report_save(app: AppHandle, state: State<'_, AppState>, game: String, f
     Ok(reports::tidy(&out.to_string_lossy(), reports::home().as_deref()))
 }
 
-/// Opens the folder a game's logs are in (its crash reports' folder when `crashes`).
-#[tauri::command]
-fn open_reports_folder(app: AppHandle, state: State<'_, AppState>, game: String, crashes: bool) -> Result<(), String> {
-    let data = game_data(&state, &game)?;
-    let dir = if crashes && data.join("crashes").is_dir() { data.join("crashes") } else { data };
-    if !dir.is_dir() {
-        return Err("nothing has been logged for this game yet".into());
-    }
-    open_path_with_system(&app, &dir.to_string_lossy())
-}
-
 #[tauri::command]
 fn set_discord_status(
     state: State<'_, AppState>,
     status: openrac_launcher_core::discord::DiscordStatus,
 ) -> Result<(), String> {
-    let config = state.config.lock().unwrap().clone();
-    let discord = state.discord.clone();
-    tauri::async_runtime::spawn(async move {
-        let _ = tauri::async_runtime::spawn_blocking(move || {
-            let mut discord = discord.lock().unwrap();
-            if !config.discord_rpc {
-                let _ = discord.ipc.clear();
-                return;
-            }
-            let app_start = discord.app_start;
-            let _ = discord.ipc.set_status(&status, app_start);
-        })
-        .await;
-    });
+    state.discord.status(status);
     Ok(())
 }
 
@@ -1062,10 +1264,11 @@ fn open_url(app: AppHandle, url: String) -> Result<(), String> {
 fn install_game(app: AppHandle, state: State<'_, AppState>, game: String, image: PathBuf) -> Result<Started, String> {
     let config = state.config.lock().unwrap().clone();
     let install_dir = config.install_dir.clone().ok_or("no install folder (Settings)")?;
+    let image = image_into_place(&install_dir, &game, image)?;
     let plan = install::plan_extract(&config, &install_dir, &game, &image)?;
-    // A developer's other disc set up before is kept aside, not replaced, and the image is
-    // remembered as its version's, for the disc switch (disc_choice.rs).
-    if config.developer {
+    // The other region's disc set up before is kept aside, not replaced, and the image is
+    // remembered as its version's, for the region chip (disc_choice.rs).
+    {
         let catalog = openrac_launcher_core::catalog::load(config.root()?)?;
         disc_choice::before_set_up(&config, &catalog, &game, &image)?;
         let mut current = state.config.lock().unwrap();
@@ -1115,6 +1318,16 @@ struct DiscScan {
 fn scan(config: &Config) -> Result<(openrac_launcher_core::catalog::Catalog, Vec<FoundDisc>), String> {
     let catalog = openrac_launcher_core::catalog::load(config.root()?)?;
     let mut found = config.discs_dir.as_deref().map(|dir| discs::scan(dir, &catalog)).unwrap_or_default();
+    // Android copies a disc for a game going to an SD card onto the card (android.rs pick_disc).
+    if Platform::current() == Platform::Android {
+        if let Some(card) = config.install_place.as_deref().filter(|p| Some(*p) != config.install_dir.as_deref()) {
+            for disc in discs::scan(&card.join("discs"), &catalog) {
+                if !found.iter().any(|f| f.version == disc.version) {
+                    found.push(disc);
+                }
+            }
+        }
+    }
     // A developer's checkout keeps its discs in `baserom/` (and each game's `games/<game>/baserom/`):
     // those count too, after the games folder's, so the disc switch sees them without one.
     if config.developer {
@@ -1137,12 +1350,12 @@ fn scan(config: &Config) -> Result<(openrac_launcher_core::catalog::Catalog, Vec
 }
 
 /// The games OpenRAC knows among the images in the player's games folder (none when no folder
-/// is chosen), and the discs a developer can choose between: also without a games folder, from
-/// the images and set-ups of each version (disc_choice.rs).
+/// is chosen), and the discs the player can choose between (the region): also without a games
+/// folder, from the images and set-ups of each version (disc_choice.rs).
 #[tauri::command]
 async fn scan_discs(state: State<'_, AppState>) -> Result<DiscScan, String> {
     let config = state.config.lock().unwrap().clone();
-    if config.root.is_none() || (config.discs_dir.is_none() && !config.developer) {
+    if config.root.is_none() {
         return Ok(DiscScan { found: Vec::new(), choices: Vec::new() });
     }
     tauri::async_runtime::spawn_blocking(move || {
@@ -1154,7 +1367,7 @@ async fn scan_discs(state: State<'_, AppState>) -> Result<DiscScan, String> {
     .map_err(|e| e.to_string())?
 }
 
-/// Developers only: plays `version`'s disc of its game from now on. Its set-up is put in place
+/// Plays `version`'s disc of its game from now on (the region chip). Its set-up is put in place
 /// and the other kept aside (disc_choice.rs); the choice is saved in the settings.
 #[tauri::command]
 async fn choose_disc(state: State<'_, AppState>, version: String) -> Result<Config, String> {
@@ -1170,6 +1383,144 @@ async fn choose_disc(state: State<'_, AppState>, version: String) -> Result<Conf
     .map_err(|e| e.to_string())??;
     *state.config.lock().unwrap() = config.clone();
     Ok(config)
+}
+
+/// An SD card takes no links, so the disc copied onto it for `game` (android.rs pick_disc, in
+/// `<place>/discs`) moves into the set-up's folder, where the extractor keeps it as the game's
+/// image instead of copying it (tools/extractor.py, an image inside the set-up). Any other image is
+/// left where it is.
+fn image_into_place(install: &Path, game: &str, image: PathBuf) -> Result<PathBuf, String> {
+    let Some(place) = places::of(install, game).place else { return Ok(image) };
+    if Platform::current() != Platform::Android || image.parent() != Some(place.join("discs").as_path()) {
+        return Ok(image);
+    }
+    let iso_data = install::data_dir(&places::game_dir(&place, game), game).join("iso_data").join(game);
+    std::fs::create_dir_all(&iso_data).map_err(|e| format!("cannot create {}: {e}", iso_data.display()))?;
+    let dest = iso_data.join(image.file_name().ok_or("the image has no name")?);
+    // An image left there by a set-up that stopped (another disc, a wrong one) goes first: only
+    // the set-up's own disc.iso stays.
+    for entry in std::fs::read_dir(&iso_data).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("iso")) && entry.file_name() != "disc.iso" {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+    std::fs::rename(&image, &dest).map_err(|e| format!("cannot move {} into place: {e}", image.display()))?;
+    Ok(dest)
+}
+
+/// The places games can go: the install folder, other drives, SD cards (core places.rs).
+#[tauri::command]
+async fn install_places(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<places::InstallPlace>, String> {
+    let config = state.config.lock().unwrap().clone();
+    let install = config.install_dir.clone().ok_or("no install folder (Settings)")?;
+    if Platform::current() == Platform::Android {
+        let cards = android::sd_cards(&app).await;
+        return Ok(places::android_places(&install, &cards));
+    }
+    // The folder picked last time and those holding a game now are offered again by their path.
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut chosen: Vec<PathBuf> = config.install_place.into_iter().filter(|p| p.is_dir()).collect();
+        chosen.extend(places::in_use(&install));
+        places::desktop_places(&install, &chosen)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// A folder the player picked for games: its free space, whether it is FAT32, and why games cannot
+/// go there, if so.
+#[tauri::command]
+fn describe_place(state: State<'_, AppState>, place: PathBuf) -> places::InstallPlace {
+    let install = state.config.lock().unwrap().install_dir.clone().unwrap_or_default();
+    places::describe(&install, &place)
+}
+
+/// Puts `game`, not set up yet, in `place` before its set-up (core places.rs put), and remembers the
+/// place for next time.
+#[tauri::command]
+fn put_game(state: State<'_, AppState>, game: String, place: PathBuf) -> Result<Config, String> {
+    let mut config = state.config.lock().unwrap();
+    let install = config.install_dir.clone().ok_or("no install folder (Settings)")?;
+    places::put(&install, &game, &place)?;
+    config.install_place = (place != install).then_some(place);
+    if let Some(file) = state.config_file.as_deref() {
+        config::save(file, &config)?;
+    }
+    Ok(config.clone())
+}
+
+/// How far moving a game got (the `game-move` event).
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GameMove {
+    game: String,
+    copied: u64,
+    total: u64,
+}
+
+/// Moves a set-up game to `place` (core places.rs move_game), with `game-move` events as it copies.
+#[tauri::command]
+async fn move_game(app: AppHandle, state: State<'_, AppState>, game: String, place: PathBuf) -> Result<(), String> {
+    // The game's files must not change under a running game or step (a build, levels, the game).
+    if !state.jobs.running().is_empty() || android::game_status(app.clone()).await.is_ok_and(|s| s.running) {
+        return Err("close the game and wait for running steps to end, then move it".into());
+    }
+    let config = state.config.lock().unwrap().clone();
+    let install = config.install_dir.clone().ok_or("no install folder (Settings)")?;
+    let discs = config.discs_dir.clone().filter(|_| Platform::current() == Platform::Android);
+    launcher_log::line(&format!("moving {game} to {}", place.display()));
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut last = 0;
+        places::move_game(&install, &game, &place, discs.as_deref(), |copied, total| {
+            // An event per 32 MB is plenty for a bar.
+            if copied - last >= 32 << 20 || copied == total {
+                last = copied;
+                let _ = app.emit("game-move", GameMove { game: game.clone(), copied, total });
+            }
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// How much space `game` takes, by part (core storage.rs): its folder, its saves and saved
+/// textures, and apart, what every game shares (the shader cache, the mods' own files).
+#[tauri::command]
+async fn game_storage(state: State<'_, AppState>, game: String) -> Result<storage::StorageView, String> {
+    use openrac_launcher_core::{saves, texture_packs};
+    let config = state.config.lock().unwrap().clone();
+    let install = config.install_dir.clone().ok_or("no install folder (Settings)")?;
+    let catalog = openrac_launcher_core::catalog::load(config.root()?)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let versions: Vec<_> = catalog.games.iter().filter(|g| g.id == game).flat_map(|g| g.versions.iter()).collect();
+        let home = saves::data_home();
+        let card_dirs = versions.iter().map(|v| saves::card_dir_in(config.save_dir.as_deref(), &v.serial)).collect();
+        let dump_dirs = versions
+            .iter()
+            .filter_map(|v| texture_packs::id(&v.game, &v.name).ok())
+            .map(|id: String| texture_packs::dump_dir(&home, &id))
+            .collect();
+        let user_home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
+        let xdg = std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from);
+        let data = install::data_dir(&install, &game);
+        Ok(storage::of(&storage::Inputs {
+            data: &data,
+            card_dirs,
+            dump_dirs,
+            cache: user_home.map(|h| storage::cache_folder(&h, xdg.as_deref())),
+            mod_data: Some(home.join("mod-data")),
+        }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Takes a game whose place is gone (an SD card taken out) off its place: it can be set up again.
+#[tauri::command]
+fn forget_game_place(state: State<'_, AppState>, game: String) -> Result<(), String> {
+    let install = state.config.lock().unwrap().install_dir.clone().ok_or("no install folder (Settings)")?;
+    places::forget(&install, &game)
 }
 
 /// Removes what setting `game` up made (OpenGOAL's uninstall); the player's
@@ -1280,12 +1631,22 @@ async fn import_pcsx2_saves(
 #[tauri::command]
 async fn export_saves(
     app: AppHandle,
+    state: State<'_, AppState>,
     serial: String,
     slot: Option<usize>,
+    pcsx2: Option<bool>,
 ) -> Result<openrac_launcher_core::save_transfer::ExportedSaves, String> {
     use openrac_launcher_core::save_transfer::{self, ExportedSaves};
     let version = app.package_info().version.to_string();
-    let name = save_transfer::export_name(&serial, slot);
+    let pcsx2 = pcsx2.unwrap_or(false);
+    if pcsx2 && slot.is_some() {
+        return Err("PCSX2 needs the complete save folder; choose all saves".into());
+    }
+    let name = if pcsx2 {
+        format!("PCSX2 folder {}.zip", serial.replace(['/', '\\'], "_"))
+    } else {
+        save_transfer::export_name(&serial, slot)
+    };
     let backed_out = || ExportedSaves { saved: String::new(), slots: Vec::new() };
     // Android: made in the launcher's cache, then saved where the player chooses.
     #[cfg(target_os = "android")]
@@ -1297,8 +1658,12 @@ async fn export_saves(
     #[cfg(not(target_os = "android"))]
     let dest = {
         use tauri_plugin_dialog::DialogExt;
-        let mut dialog =
-            app.dialog().file().set_title("Export saves").set_file_name(&name).add_filter("OpenRAC saves", &["zip"]);
+        let mut dialog = app
+            .dialog()
+            .file()
+            .set_title("Export saves")
+            .set_file_name(&name)
+            .add_filter(if pcsx2 { "PCSX2 save folder" } else { "OpenRAC saves" }, &["zip"]);
         if let Some(dir) = reports::save_folder() {
             dialog = dialog.set_directory(dir);
         }
@@ -1309,11 +1674,17 @@ async fn export_saves(
         picked.into_path().map_err(|e| e.to_string())?
     };
     let out = dest.clone();
-    let manifest =
-        tauri::async_runtime::spawn_blocking(move || save_transfer::export_saves(&serial, slot, &version, &out))
-            .await
-            .map_err(|e| e.to_string())??;
-    let slots = manifest.slots.into_iter().filter(|s| !s.empty).collect();
+    let records = mod_records(&state);
+    let slots = tauri::async_runtime::spawn_blocking(move || {
+        if pcsx2 {
+            save_transfer::export_pcsx2_folder(&openrac_launcher_core::saves::get_memcard_dir(&serial), &serial, &out)
+        } else {
+            save_transfer::export_saves(&serial, slot, &version, &out, &records.installed()).map(|m| m.slots)
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    let slots = slots.into_iter().filter(|s| !s.empty).collect();
     if cfg!(target_os = "android") {
         let saved = android::save_as(&app, &dest, &name).await;
         let _ = std::fs::remove_file(&dest);
@@ -1344,8 +1715,62 @@ async fn preview_save_import(
 #[tauri::command]
 async fn import_saves(
     app: AppHandle,
+    state: State<'_, AppState>,
     serial: String,
     source: String,
+    choice: openrac_launcher_core::save_transfer::SaveImportChoice,
+) -> Result<openrac_launcher_core::pcsx2_card::ImportedSaves, String> {
+    let in_use = card_check(&app).await?;
+    let records = mod_records(&state);
+    tauri::async_runtime::spawn_blocking(move || {
+        let card = openrac_launcher_core::saves::get_memcard_dir(&serial);
+        if let Some(game) = in_use(&card, &serial)? {
+            return Err(format!("{game} is running with this memory card: close it first"));
+        }
+        let done = openrac_launcher_core::save_transfer::import_saves(
+            &serial,
+            Path::new(&source),
+            &choice,
+            &records.installed(),
+        )?;
+        launcher_log::line(&format!("imported saves into {serial}: {} files", done.files));
+        Ok(done)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The game's other discs whose cards hold saves this disc's game reads as its own
+/// (core/src/save_transfer.rs, "Copies between the discs of one game").
+#[tauri::command]
+async fn save_copy_sources(
+    serial: String,
+) -> Result<Vec<openrac_launcher_core::save_transfer::SaveCopySource>, String> {
+    tauri::async_runtime::spawn_blocking(move || openrac_launcher_core::save_transfer::copy_sources(&serial))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// What copying the saves of the disc `from` onto the card of `serial` would do, before anything
+/// is written: refused for another game's disc.
+#[tauri::command]
+async fn preview_save_copy(
+    from: String,
+    serial: String,
+) -> Result<openrac_launcher_core::save_transfer::SaveImportPreview, String> {
+    tauri::async_runtime::spawn_blocking(move || openrac_launcher_core::save_transfer::preview_copy(&from, &serial))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Copies the saves of the disc `from` onto the card of `serial`, after a backup: every save
+/// replaced, or the chosen slots merged. Refused while the game runs with this card, as an import
+/// is.
+#[tauri::command]
+async fn copy_saves(
+    app: AppHandle,
+    from: String,
+    serial: String,
     choice: openrac_launcher_core::save_transfer::SaveImportChoice,
 ) -> Result<openrac_launcher_core::pcsx2_card::ImportedSaves, String> {
     let in_use = card_check(&app).await?;
@@ -1354,8 +1779,8 @@ async fn import_saves(
         if let Some(game) = in_use(&card, &serial)? {
             return Err(format!("{game} is running with this memory card: close it first"));
         }
-        let done = openrac_launcher_core::save_transfer::import_saves(&serial, Path::new(&source), &choice)?;
-        launcher_log::line(&format!("imported saves into {serial}: {} files", done.files));
+        let done = openrac_launcher_core::save_transfer::copy_saves(&from, &serial, &choice)?;
+        launcher_log::line(&format!("copied saves from {from} into {serial}: {} files", done.files));
         Ok(done)
     })
     .await
@@ -1454,6 +1879,40 @@ async fn write_save_rac2(
     tauri::async_runtime::spawn_blocking(move || {
         let card = openrac_launcher_core::saves::get_memcard_dir(&serial);
         openrac_launcher_core::save_edit_rac2::write_save(&card, &serial, slot, &fingerprint, &fields, || {
+            in_use(&card, &serial)
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// One Up Your Arsenal save slot for its save editor (core/src/save_edit_rac3.rs).
+#[tauri::command]
+async fn read_save_rac3(
+    serial: String,
+    slot: usize,
+) -> Result<openrac_launcher_core::save_edit_rac3::Rac3SaveView, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let card = openrac_launcher_core::saves::get_memcard_dir(&serial);
+        openrac_launcher_core::save_edit_rac3::read_save(&card, &serial, slot)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Writes the Up Your Arsenal save editor's fields into a slot, with write_save_rac2's guards.
+#[tauri::command]
+async fn write_save_rac3(
+    app: AppHandle,
+    serial: String,
+    slot: usize,
+    fingerprint: String,
+    fields: openrac_launcher_core::save_edit_rac3::Rac3SaveFields,
+) -> Result<openrac_launcher_core::save_edit_rac3::Rac3WriteResult, String> {
+    let in_use = card_check(&app).await?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let card = openrac_launcher_core::saves::get_memcard_dir(&serial);
+        openrac_launcher_core::save_edit_rac3::write_save(&card, &serial, slot, &fingerprint, &fields, || {
             in_use(&card, &serial)
         })
     })
@@ -1588,7 +2047,63 @@ fn overrides_move(state: State<'_, AppState>, game: String, id: String, up: bool
 
 #[tauri::command]
 fn overrides_remove(state: State<'_, AppState>, game: String, id: String) -> Result<Vec<PackView>, String> {
-    overrides::remove(&overrides_dir(&state, &game)?, &id)
+    let left = overrides::remove(&overrides_dir(&state, &game)?, &id)?;
+    // A map from a repository or the mod index shows as not installed again.
+    if let Ok(dir) = plugins_dir(&state, &game) {
+        if let Err(e) = remote::forget_map_pack(&dir, &id) {
+            openrac_launcher_core::launcher_log::line(&format!("overrides remove {id}: {e}"));
+        }
+    }
+    Ok(left)
+}
+
+/// Adds a shared map (`.openrac-map`, core/src/maps.rs) to the game's packs: its planet's files made
+/// from the player's own disc and extracted levels.
+#[tauri::command]
+async fn map_add(
+    state: State<'_, AppState>,
+    version: String,
+    path: String,
+) -> Result<openrac_launcher_core::maps::MapAdded, String> {
+    let (game, edition) = version.split_once('/').ok_or_else(|| format!("{version} is not a version"))?;
+    let folders = map_folders(&state, game, edition)?;
+    let edition = edition.to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        let from =
+            openrac_launcher_core::maps::Game { levels: &folders.levels, disc: &folders.disc, version: &edition };
+        openrac_launcher_core::maps::add(std::path::Path::new(&path), &folders.overrides, &from)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Where a map of `game`'s disc `edition` is made into a pack (core/src/maps.rs).
+struct MapFolders {
+    overrides: PathBuf,
+    levels: PathBuf,
+    disc: PathBuf,
+}
+
+impl MapFolders {
+    fn target(&self) -> remote::MapTarget<'_> {
+        remote::MapTarget { overrides: &self.overrides, levels: &self.levels, disc: &self.disc }
+    }
+}
+
+fn map_folders(state: &AppState, game: &str, edition: &str) -> Result<MapFolders, String> {
+    if game != "rac1" || edition.is_empty() || edition.contains(['/', '\\', '.']) {
+        return Err("shared maps are for Ratchet & Clank".into());
+    }
+    let config = state.config.lock().unwrap().clone();
+    let root = config.root.clone().ok_or("the OpenRAC folder is not set")?;
+    let install = config.install_dir.clone().ok_or("no install folder (Settings)")?;
+    let data = install::data_dir(&install, game);
+    // The extracted levels: the checkout's assets/port, or the data folder's for the carried copy
+    // (tools/bundle_standalone.py LEVELS_ROOT).
+    let standalone = state.bundled.as_deref().is_some_and(|copy| detect::on_the_copy(Some(&root), copy));
+    let levels =
+        if standalone { data.join("port").join(edition) } else { root.join("assets/port").join(game).join(edition) };
+    Ok(MapFolders { overrides: overrides::dir(&install, game), levels, disc: data.join("iso_data").join(game) })
 }
 
 /// Where `version`'s level editor data is (core reset.rs), from the checkout and the install folder
@@ -1643,9 +2158,8 @@ async fn reset_apply(
 #[tauri::command]
 async fn editor_state(state: State<'_, AppState>, version: String) -> Result<editor_state::EditorState, String> {
     let layout = reset_layout(&state, &version)?;
-    let root = state.config.lock().unwrap().root()?.to_path_buf();
     tauri::async_runtime::spawn_blocking(move || {
-        let format = editor_state::ProjectFormat::load(&root);
+        let format = editor_state::ProjectFormat::installed();
         editor_state::inspect(&layout, format.as_ref())
     })
     .await
@@ -1654,6 +2168,24 @@ async fn editor_state(state: State<'_, AppState>, version: String) -> Result<edi
 
 /// A game's native mods' folder (`<data>/plugins`, docs/port/MODS.md), from the install folder in
 /// Settings.
+/// Where the mods' records of the saves are, for an export or an import to carry them
+/// (core/src/save_transfer.rs): the installed mods that describe one, read on the worker thread.
+struct ModRecords(Option<PathBuf>);
+
+impl ModRecords {
+    fn installed(&self) -> openrac_launcher_core::mod_save_data::RecordFiles {
+        use openrac_launcher_core::mod_save_data::{mod_data_home, RecordFiles};
+        match &self.0 {
+            Some(install) => RecordFiles::installed(install),
+            None => RecordFiles { mod_data: mod_data_home(), mods: Vec::new() },
+        }
+    }
+}
+
+fn mod_records(state: &State<'_, AppState>) -> ModRecords {
+    ModRecords(state.config.lock().unwrap().install_dir.clone())
+}
+
 fn plugins_dir(state: &State<'_, AppState>, game: &str) -> Result<PathBuf, String> {
     let install = state.config.lock().unwrap().install_dir.clone().ok_or("no install folder (Settings)")?;
     Ok(plugins::dir(&install, game))
@@ -1694,6 +2226,17 @@ async fn player_name_used(state: State<'_, AppState>, games: Vec<String>) -> Res
     })
     .await
     .map_err(|e| e.to_string())
+}
+
+/// Settings, "Test connection": whether a multiplayer server answers at `host:port` (a TCP
+/// connection within 5 seconds), or why not.
+#[tauri::command]
+async fn multiplayer_server_test(host: String, port: u32) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        openrac_launcher_core::multiplayer::reachable(&host, port, Duration::from_secs(5))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// The launcher's Multiplayer name, for the mod settings that default to it (empty when invalid).
@@ -1809,10 +2352,9 @@ fn with_remote<T>(
     #[cfg(target_os = "android")]
     let fetch = remote::Cached::shared(android::KotlinFetch { app: app.clone() });
     #[cfg(not(target_os = "android"))]
-    let fetch = {
-        let _ = app;
-        remote::Cached::shared(remote::Curl)
-    };
+    let fetch = remote::Cached::shared(remote::Curl);
+    // A map installed from a repository or the mod index is made into a pack at once (remote.rs).
+    let maps = map_folders(app.state::<AppState>().inner(), game, version).ok();
     work(&remote::Context {
         dir,
         game,
@@ -1820,6 +2362,7 @@ fn with_remote<T>(
         platform: plugins::platform_key(),
         fetch: &fetch,
         hosts: remote::Hosts::default(),
+        maps: maps.as_ref().map(MapFolders::target),
     })
 }
 
@@ -2226,11 +2769,119 @@ fn play_from_shortcut<R: tauri::Runtime>(
     let app = app.clone();
     std::thread::spawn(move || {
         let _ = child.wait();
+        SHORTCUT_PLAYS.fetch_sub(1, Ordering::SeqCst);
         if exit_after {
             app.exit(0);
         }
     });
     Ok(())
+}
+
+/// A `--play` request as the start or the open launcher got it: with `update_mods`
+/// (`--update-mods`) the game's mods are updated first, on a thread of their own, then it plays.
+/// From here until its game ends the page's own updates wait (SHORTCUT_PLAYS).
+#[cfg(desktop)]
+fn start_from_shortcut(app: &AppHandle, game: String, own: bool, update_mods: bool) {
+    SHORTCUT_PLAYS.fetch_add(1, Ordering::SeqCst);
+    if !update_mods {
+        handle_play_request(app, &game, own);
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        update_before_play(&app, &game);
+        handle_play_request(&app, &game, own);
+    });
+}
+
+/// `--update-mods`: before a `--play` start, the updates the Play button puts in by itself
+/// (src/lib/modAutoUpdate.svelte.ts `beforePlay`), when Settings has them on. The mod list is
+/// waited for at most BEFORE_PLAY; past that, or on any error, the game plays without updates.
+/// Once updates are going in they are let finish, so the game never starts on a half-changed
+/// folder. Majors and new hooks still wait for a click on the Mods tab; the log names them.
+#[cfg(desktop)]
+fn update_before_play(app: &AppHandle, arg: &str) {
+    use openrac_launcher_core::{catalog, shortcut};
+    let say = |text: String| launcher_log::line(&format!("--update-mods: {text}"));
+    let state = app.state::<AppState>();
+    let config = state.config.lock().unwrap().clone();
+    if !config.auto_update_mods {
+        say("Settings has mods updated by hand; playing as they are".to_string());
+        return;
+    }
+    // The game play_from_shortcut will start; when there is none, it says so itself.
+    let Some(key) = config
+        .root()
+        .ok()
+        .and_then(|root| catalog::load(root).ok())
+        .and_then(|catalog| shortcut::version_to_play(&config, &catalog, arg))
+    else {
+        return;
+    };
+    let Some((game, version)) = key.split_once('/') else { return };
+    let (sent, list) = std::sync::mpsc::channel();
+    let fetcher = app.clone();
+    std::thread::spawn(move || {
+        let _ = sent.send(fetch_index(&fetcher, fetcher.state::<AppState>().inner()));
+    });
+    let index = match list.recv_timeout(BEFORE_PLAY) {
+        Ok(Ok(index)) => index,
+        Ok(Err(e)) => return say(format!("no mod list ({}); playing without updates", e.detail)),
+        Err(_) => return say(format!("no mod list within {} s; playing without updates", BEFORE_PLAY.as_secs())),
+    };
+    let dir = match plugins_dir(&state, game) {
+        Ok(dir) => dir,
+        Err(e) => return say(format!("{e}; playing without updates")),
+    };
+    let prerelease = allow_prerelease(app, &state);
+    match run_mod_updates(app, &index, &dir, game, version, prerelease, None) {
+        Ok(run) => {
+            for item in &run.updated {
+                say(format!("{key}: {} {} -> {}", item.id, item.from, item.to));
+            }
+            for item in &run.plan.waiting {
+                say(format!(
+                    "{key}: {} {} -> {} waits for a click on the Mods tab ({})",
+                    item.id,
+                    item.from,
+                    item.to,
+                    hold_text(item.hold.as_ref())
+                ));
+            }
+            for item in &run.plan.held {
+                say(format!(
+                    "{key}: {} {} -> {} is held back ({})",
+                    item.id,
+                    item.from,
+                    item.to,
+                    hold_text(item.hold.as_ref())
+                ));
+            }
+            if run.updated.is_empty() && run.plan.waiting.is_empty() && run.plan.held.is_empty() {
+                say(format!("{key}: the mods are current"));
+            }
+        }
+        Err(e) => say(format!("{key}: not updated ({}); playing as they are", e.detail)),
+    }
+}
+
+/// Why an update does not go in by itself, for the launcher log.
+#[cfg(desktop)]
+fn hold_text(hold: Option<&openrac_launcher_core::mod_updates::Hold>) -> String {
+    use openrac_launcher_core::mod_updates::Hold;
+    match hold {
+        None => "no reason given".to_string(),
+        Some(Hold::Major) => "a new major version".to_string(),
+        Some(Hold::NewHooks { hooks }) => format!("new hooks: {}", hooks.join(", ")),
+        Some(Hold::HeldBack { by_name, wants, .. }) => format!("{by_name} needs {wants}"),
+        Some(Hold::Needs { id, wants }) => {
+            format!("needs {id} {}", wants.as_deref().unwrap_or("")).trim_end().to_string()
+        }
+        Some(Hold::NeedsLauncher { api }) => format!("needs a launcher with mod API {api}"),
+        Some(Hold::NeedsLauncherHooks { hooks }) => format!("needs a launcher with hooks {}", hooks.join(", ")),
+        Some(Hold::NewReach { new, .. }) => format!("can now reach: {}", new.join(", ")),
+        Some(Hold::Blocked { detail }) => detail.clone(),
+    }
 }
 
 /// A `--play` request: the game starts and the window stays away; if it cannot start, the window
@@ -2249,6 +2900,7 @@ fn handle_play_request<R: tauri::Runtime>(app: &AppHandle<R>, arg: &str, own: bo
             }
         }
         Err((key, why)) => {
+            SHORTCUT_PLAYS.fetch_sub(1, Ordering::SeqCst);
             launcher_log::line(&format!("could not play {arg}: {why}"));
             if let Some(key) = key {
                 *PENDING_GAME.lock().unwrap() = Some(key.clone());
@@ -2311,6 +2963,26 @@ async fn index_fetch(
         m.readme.truncate(cut);
     }
     Ok(view)
+}
+
+/// A mod's long texts (readme, changelogs) from its details file, checked against the signed index.
+#[tauri::command]
+async fn index_details(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<index::Details, ModError> {
+    let index = index_now(&app, &state, false).await?;
+    let m = index
+        .get(&id)
+        .cloned()
+        .ok_or_else(|| ModError::new(ModErrorKind::UserFixable, format!("{id} is not in the mod list.")))?;
+    let cache = state
+        .config_file
+        .as_deref()
+        .and_then(Path::parent)
+        .map(|dir| dir.join(index::CACHE_DIR))
+        .ok_or_else(|| hub_error("no config folder for the mod list's copy"))?;
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || index::details(hub_fetch(&handle).as_ref(), &cache, &m))
+        .await
+        .map_err(hub_error)?
 }
 
 /// Pre-release mods: the player's setting, else on for a dev build (or a local `tauri dev` run).
@@ -2398,9 +3070,17 @@ async fn index_apply(
     let index = current_index(&state)?;
     let prerelease = allow_prerelease(&app, &state);
     let dir = plugins_dir(&state, &game).map_err(hub_error)?;
+    let trusted = state.config.lock().unwrap().trusted_authors.clone();
     let handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let plan = plan_for(&index, &dir, &game, &version, &wanted, &turn_off, prerelease);
+        // A Not checked mod that runs code goes in only once the player said they trust its author.
+        if let Some(m) = resolver::needs_trust(&plan, &trusted).first() {
+            return Err(ModError::new(
+                ModErrorKind::UserFixable,
+                format!("{} is not checked by OpenRAC: say you trust {} first.", m.name, m.author),
+            ));
+        }
         let data_home = openrac_launcher_core::saves::data_home();
         let options = index_apply::Options {
             serial: serial.as_deref(),
@@ -2426,6 +3106,14 @@ async fn index_now(app: &AppHandle, state: &State<'_, AppState>, fresh: bool) ->
             return Ok(index);
         }
     }
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || fetch_index(&handle, handle.state::<AppState>().inner()))
+        .await
+        .map_err(hub_error)?
+}
+
+/// The mod index fetched now and checked (blocking), kept for this session's commands.
+fn fetch_index(app: &AppHandle, state: &AppState) -> Result<index::ModIndex, ModError> {
     let urls = index::urls(&state.config.lock().unwrap().mod_indexes);
     let cache = state
         .config_file
@@ -2433,19 +3121,14 @@ async fn index_now(app: &AppHandle, state: &State<'_, AppState>, fresh: bool) ->
         .and_then(Path::parent)
         .map(|dir| dir.join(index::CACHE_DIR))
         .ok_or_else(|| hub_error("no config folder for the mod list's copy"))?;
-    let handle = app.clone();
-    let view = tauri::async_runtime::spawn_blocking(move || {
-        let fetch = hub_fetch(&handle);
-        index::fetch(&index::Sources {
-            urls,
-            fetch: fetch.as_ref(),
-            cache,
-            key: index::INDEX_PUBLIC_KEY,
-            now: index::now(),
-        })
-    })
-    .await
-    .map_err(hub_error)??;
+    let fetch = hub_fetch(app);
+    let view = index::fetch(&index::Sources {
+        urls,
+        fetch: fetch.as_ref(),
+        cache,
+        key: index::INDEX_PUBLIC_KEY,
+        now: index::now(),
+    })?;
     *state.mod_index.lock().unwrap() = Some(view.index.clone());
     Ok(view.index)
 }
@@ -2474,9 +3157,13 @@ async fn mods_updates(
     let index = index_now(&app, &state, fresh.unwrap_or(false)).await?;
     let prerelease = allow_prerelease(&app, &state);
     let dir = plugins_dir(&state, &game).map_err(hub_error)?;
+    let maps = map_folders(&state, &game, &version).ok();
     tauri::async_runtime::spawn_blocking(move || {
         // A revoked version is turned off first, so the plan sees it off.
-        let turned_off = index::turn_off_revoked(&dir, &game, &version, &index);
+        let mut turned_off = index::turn_off_revoked(&dir, &game, &version, &index);
+        if let Some(maps) = &maps {
+            turned_off.extend(index::turn_off_revoked_maps(&dir, &version, &maps.overrides, &index));
+        }
         let installed = resolver::installed_mods(&dir, &game, &version);
         let mut plan = openrac_launcher_core::mod_updates::plan(
             &index,
@@ -2502,8 +3189,8 @@ async fn mods_auto_update(
     ids: Option<Vec<String>>,
     running: bool,
 ) -> Result<openrac_launcher_core::mod_updates::UpdateRun, ModError> {
-    use openrac_launcher_core::mod_updates;
-    if running {
+    // A game a shortcut started is no job of the page's, so `running` cannot know of it.
+    if running || SHORTCUT_PLAYS.load(Ordering::SeqCst) > 0 {
         return Err(ModError::new(ModErrorKind::UserFixable, "Mods are not updated while the game runs.")
             .with(openrac_launcher_core::mod_error::ModAction::CloseGame));
     }
@@ -2512,24 +3199,40 @@ async fn mods_auto_update(
     let dir = plugins_dir(&state, &game).map_err(hub_error)?;
     let handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let here = here_for(&game, &version, prerelease);
-        // A revoked version is turned off first, so the plan sees it off.
-        let turned_off = index::turn_off_revoked(&dir, &game, &version, &index);
-        let installed = resolver::installed_mods(&dir, &game, &version);
-        let mut plan = mod_updates::plan(&index, &installed, &remote::read_sources(&dir), &here);
-        plan.turned_off = turned_off;
-        let items: Vec<mod_updates::UpdateItem> = match &ids {
-            None => plan.silent.clone(),
-            Some(ids) => plan.silent.iter().chain(&plan.waiting).filter(|i| ids.contains(&i.id)).cloned().collect(),
-        };
-        let data_home = openrac_launcher_core::saves::data_home();
-        let (updated, result) = with_remote(&handle, &dir, &game, &version, |ctx| {
-            mod_updates::apply(ctx, &index, &installed, &here, &items, false, &data_home)
-        })?;
-        Ok(mod_updates::UpdateRun { updated, plan, result: Some(result) })
+        run_mod_updates(&handle, &index, &dir, &game, &version, prerelease, ids.as_deref())
     })
     .await
     .map_err(hub_error)?
+}
+
+/// A game's mods updated from `index`: the ones that go in by themselves, or with `ids` the ones
+/// the player clicked (waiting ones too). Blocking, and one run at a time (MOD_UPDATES).
+fn run_mod_updates(
+    app: &AppHandle,
+    index: &index::ModIndex,
+    dir: &Path,
+    game: &str,
+    version: &str,
+    prerelease: bool,
+    ids: Option<&[String]>,
+) -> Result<openrac_launcher_core::mod_updates::UpdateRun, ModError> {
+    use openrac_launcher_core::mod_updates;
+    let _one_run = MOD_UPDATES.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let here = here_for(game, version, prerelease);
+    // A revoked version is turned off first, so the plan sees it off.
+    let turned_off = index::turn_off_revoked(dir, game, version, index);
+    let installed = resolver::installed_mods(dir, game, version);
+    let mut plan = mod_updates::plan(index, &installed, &remote::read_sources(dir), &here);
+    plan.turned_off = turned_off;
+    let items: Vec<mod_updates::UpdateItem> = match ids {
+        None => plan.silent.clone(),
+        Some(ids) => plan.silent.iter().chain(&plan.waiting).filter(|i| ids.contains(&i.id)).cloned().collect(),
+    };
+    let data_home = openrac_launcher_core::saves::data_home();
+    let (updated, result) = with_remote(app, dir, game, version, |ctx| {
+        mod_updates::apply(ctx, index, &installed, &here, &items, false, &data_home)
+    })?;
+    Ok(mod_updates::UpdateRun { updated, plan, result: Some(result) })
 }
 
 /// The last run of updates (for the crash notice's "Roll back").
@@ -2619,55 +3322,6 @@ async fn plugins_remove_with(
     .await
 }
 
-/// Opens a folder inside a game's set-up folder (an export, the overrides): folders only, and
-/// only there, so the page cannot open anything else with it.
-#[tauri::command]
-fn open_game_folder(app: AppHandle, state: State<'_, AppState>, game: String, path: String) -> Result<(), String> {
-    let install = state.config.lock().unwrap().install_dir.clone().ok_or("no install folder (Settings)")?;
-    let data = install::data_dir(&install, &game);
-    let _ = std::fs::create_dir_all(data.join("exports"));
-    let data = std::fs::canonicalize(&data).map_err(|e| format!("{}: {e}", data.display()))?;
-    let wanted = Path::new(&path);
-    if !wanted.exists()
-        && !wanted.components().any(|c| c == std::path::Component::ParentDir)
-        && detect::plain(wanted).starts_with(detect::plain(&data))
-    {
-        // A folder of the set-up a tool writes (the level editor's projects, packed levels)
-        // before it first has: opened empty rather than refused.
-        std::fs::create_dir_all(wanted).map_err(|e| format!("{path}: {e}"))?;
-    }
-    let target = std::fs::canonicalize(wanted).map_err(|e| format!("{path}: {e}"))?;
-    if !target.starts_with(&data) || !target.is_dir() {
-        return Err(format!("{path} is not a folder of the game's set-up"));
-    }
-    open_path_with_system(&app, &target.to_string_lossy())
-}
-
-/// Opens a folder a job wrote (a `job-exit`'s `outputs`, a `Started`'s `output`) with the system's
-/// file manager; a file opens its folder. Only the folders the launcher's tools write: the
-/// checkout's assets/ and build/, and the per-user install folder with the games' set-up folders.
-#[tauri::command]
-fn open_output(app: AppHandle, state: State<'_, AppState>, path: String) -> Result<(), String> {
-    let (root, install) = {
-        let c = state.config.lock().unwrap();
-        (c.root.clone(), c.install_dir.clone())
-    };
-    let target = std::fs::canonicalize(&path).map_err(|e| format!("{path}: {e}"))?;
-    let target = if target.is_dir() { target } else { target.parent().map(Path::to_path_buf).unwrap_or(target) };
-    let mut allowed = Vec::new();
-    if let Some(root) = root.and_then(|r| std::fs::canonicalize(r).ok()) {
-        allowed.push(root.join("assets"));
-        allowed.push(root.join("build"));
-    }
-    if let Some(install) = install.and_then(|i| std::fs::canonicalize(i).ok()) {
-        allowed.push(install);
-    }
-    if !allowed.iter().any(|folder| target.starts_with(folder)) {
-        return Err(format!("{path} is not a folder the launcher's tools write"));
-    }
-    open_path_with_system(&app, &target.to_string_lossy())
-}
-
 /// Open a lighting diagnostic in the system's text viewer, only after checking its owning cache.
 #[tauri::command]
 fn open_bake_log(app: AppHandle, state: State<'_, AppState>, version: String, path: String) -> Result<(), String> {
@@ -2676,10 +3330,10 @@ fn open_bake_log(app: AppHandle, state: State<'_, AppState>, version: String, pa
     open_path_with_system(&app, &log.to_string_lossy())
 }
 
-/// Opens one level's Godot project in the Godot editor (the version's `editor-open` action, with
-/// its checks: Godot set up, the level extracted), for a job's result or a level's row.
+/// Opens one level's project in OpenRAC Editor (the version's `editor-open` action, with its
+/// checks: the editor downloaded, the level extracted), for a job's result or a level's row.
 #[tauri::command]
-fn open_level_in_godot(state: State<'_, AppState>, version: String, level: u32) -> Result<Started, String> {
+fn open_level_in_editor(state: State<'_, AppState>, version: String, level: u32) -> Result<Started, String> {
     let config = state.config.lock().unwrap().clone();
     let inputs = openrac_launcher_core::actions::Inputs { level: Some(level), path: None, option: None };
     let plan = library::plan(&config, &Scope::Version(version), "editor-open", &inputs)?;
@@ -2687,13 +3341,82 @@ fn open_level_in_godot(state: State<'_, AppState>, version: String, level: u32) 
     state.jobs.start(&plan, config.root.as_deref(), |_| {})
 }
 
+/// Settings, Files: the folders the player's files are in (core files.rs), with `game`/`version`'s
+/// own when one is picked. Opening goes through [`open_file_place`], by a place's id only.
+fn with_file_places<T>(
+    state: &State<'_, AppState>,
+    game: Option<String>,
+    version: Option<String>,
+    then: impl FnOnce(&openrac_launcher_core::files::Inputs) -> T,
+) -> Result<T, String> {
+    let config = state.config.lock().unwrap().clone();
+    let home = openrac_launcher_core::saves::data_home();
+    // The app's files (HOME, OpenracSetup.kt); before that is set, the folder the data home is in
+    // (files/share/openrac).
+    let android_home = cfg!(target_os = "android")
+        .then(|| {
+            std::env::var_os("HOME")
+                .map(PathBuf::from)
+                .or_else(|| home.parent().and_then(Path::parent).map(Path::to_path_buf))
+        })
+        .flatten();
+    let data = match (&game, &config.install_dir) {
+        (Some(game), Some(_)) => Some(game_data(state, game)?),
+        _ => None,
+    };
+    let standalone = state.bundled.as_deref().is_some_and(|copy| detect::on_the_copy(config.root.as_deref(), copy));
+    let checkout = config.root.as_deref().filter(|_| !standalone);
+    let version = match (&game, &version, &data) {
+        (Some(game), Some(version), Some(data)) => Some((game.as_str(), version.as_str(), data.as_path())),
+        _ => None,
+    };
+    let inputs = openrac_launcher_core::files::Inputs {
+        data_home: &home,
+        android_home: android_home.as_deref(),
+        version,
+        developer: config.developer,
+        checkout,
+    };
+    Ok(then(&inputs))
+}
+
 #[tauri::command]
-fn open_saves_folder(app: AppHandle, serial: String) -> Result<(), String> {
-    let dir = openrac_launcher_core::saves::get_memcard_dir(&serial);
-    if !dir.exists() {
-        let _ = std::fs::create_dir_all(&dir);
-    }
-    open_path_with_system(&app, &dir.to_string_lossy())
+async fn file_places(
+    state: State<'_, AppState>,
+    game: Option<String>,
+    version: Option<String>,
+) -> Result<Vec<openrac_launcher_core::files::Place>, String> {
+    with_file_places(&state, game, version, openrac_launcher_core::files::places)
+}
+
+/// Opens one place of Settings, Files, made if it is not there yet.
+#[tauri::command]
+fn open_file_place(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    game: Option<String>,
+    version: Option<String>,
+) -> Result<(), String> {
+    let folder = with_file_places(&state, game, version, |inputs| openrac_launcher_core::files::folder(inputs, &id))??;
+    open_path_with_system(&app, &folder.to_string_lossy())
+}
+
+/// Settings, Controls: the game's keyboard shortcuts (core key_shortcuts.rs).
+#[tauri::command]
+fn shortcuts_view() -> Result<Vec<openrac_launcher_core::key_shortcuts::Row>, String> {
+    openrac_launcher_core::key_shortcuts::view(&openrac_launcher_core::saves::data_home())
+}
+
+/// Binds `keys` to a shortcut ("" none); null puts its default back.
+#[tauri::command]
+fn shortcuts_set(id: String, keys: Option<String>) -> Result<Vec<openrac_launcher_core::key_shortcuts::Row>, String> {
+    openrac_launcher_core::key_shortcuts::set(&openrac_launcher_core::saves::data_home(), &id, keys.as_deref())
+}
+
+#[tauri::command]
+fn shortcuts_reset() -> Result<Vec<openrac_launcher_core::key_shortcuts::Row>, String> {
+    openrac_launcher_core::key_shortcuts::reset(&openrac_launcher_core::saves::data_home())
 }
 
 /// The launcher's icons in each size the desktop's icon theme takes (core desktop.rs).
@@ -2861,22 +3584,42 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             app_info,
             relaunch_app,
+            title_bar::title_bar_view,
+            title_bar::title_bar_apply,
+            title_bar::window_control,
             webview_clicked,
             webview_drew,
             get_config,
             save_config,
             detect,
             check_root,
+            check_folder,
             check_tool,
-            adopt_godot,
+            editor_install_status,
+            editor_newest,
+            install_editor,
+            remove_editor,
+            choose_editor,
+            forget_editor,
             library,
             run_action,
             cancel_job,
             open_path,
+            file_places,
+            open_file_place,
+            shortcuts_view,
+            shortcuts_set,
+            shortcuts_reset,
             open_url,
             install_game,
             prepare_disc,
             uninstall_game,
+            install_places,
+            describe_place,
+            put_game,
+            move_game,
+            forget_game_place,
+            game_storage,
             scan_discs,
             choose_disc,
             sync_progress_from_web,
@@ -2890,11 +3633,15 @@ pub fn run() {
             export_saves,
             preview_save_import,
             import_saves,
-            open_saves_folder,
+            save_copy_sources,
+            preview_save_copy,
+            copy_saves,
             read_save,
             write_save,
             read_save_rac2,
             write_save_rac2,
+            read_save_rac3,
+            write_save_rac3,
             read_save_rac2_extra,
             read_mod_save_data_rac2,
             write_mod_save_data_rac2,
@@ -2904,16 +3651,23 @@ pub fn run() {
             overrides_set_enabled,
             overrides_move,
             overrides_remove,
+            map_add,
             reset_preview,
             editor_state,
             reset_apply,
             plugins_list,
             player_name_used,
+            multiplayer_server_test,
             enhanced_view,
             enhanced_set_enabled,
+            hdr_off_for_opengl,
+            choose_renderer,
+            choose_gpu_driver,
             texture_packs_view,
+            interface_runs_view,
             texture_packs_set,
-            texture_packs_open,
+            texture_packs_import_pcsx2,
+            texture_packs_pcsx2_problem,
             texture_packs_preview,
             texture_packs_import,
             texture_packs_export,
@@ -2927,6 +3681,8 @@ pub fn run() {
             mod_tool::mod_tool_save_end,
             mod_tool::mod_tool_open,
             enhanced_set_setting,
+            keyboard_mouse_view,
+            keyboard_mouse_set_setting,
             enhanced_delete_bakes,
             plugins_set_enabled,
             plugins_move,
@@ -2957,6 +3713,7 @@ pub fn run() {
             index_fetch,
             index_resolve,
             index_apply,
+            index_details,
             mods_updates,
             mods_auto_update,
             mods_last_update,
@@ -2965,17 +3722,14 @@ pub fn run() {
             plugins_dependents,
             plugins_orphans,
             plugins_remove_with,
-            open_game_folder,
-            open_output,
             open_bake_log,
-            open_level_in_godot,
+            open_level_in_editor,
             reports_list,
             latest_crash,
             report_text,
             report_save,
             report_delete,
             reports_delete_all,
-            open_reports_folder,
             differences,
             set_game_fix,
             controls_view,
@@ -2988,7 +3742,7 @@ pub fn run() {
             controls_copy,
             android::pick_disc,
             android::pick_zip,
-            android::show_files,
+            android::pick_memory_card,
             android::gpu_drivers,
             android::gpu_driver_import,
             android::gpu_driver_select,
@@ -2997,6 +3751,7 @@ pub fn run() {
             android::background_status,
             android::tools_ready,
             launcher_update_check,
+            launcher_python_busy,
             android::update_check,
             android::update_install,
             android::game_status,
@@ -3041,7 +3796,8 @@ fn with_plugins(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wr
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
         // A shortcut's game starts in this launcher, and its window stays as it is.
         if let Some(game) = openrac_launcher_core::shortcut::play_arg(&args) {
-            handle_play_request(app, &game, false);
+            let update_mods = openrac_launcher_core::shortcut::update_mods_arg(&args);
+            start_from_shortcut(app, game, false, update_mods);
             return;
         }
         forward_link(app, &args);
@@ -3081,22 +3837,31 @@ fn with_plugins(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wr
 /// OpenRAC it carries, the folder and Python it works with, Discord, its log; then the state every
 /// command shares ([`AppState`]).
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let config_file = app.path().app_config_dir().ok().map(|dir| dir.join("launcher.json"));
+    let mut config = config_file.as_deref().map(config::load).unwrap_or_default();
+    // The window opens here, not by itself (tauri.conf.json), with the title bar the settings ask for.
+    title_bar::open_main_window(app, config.title_bar)?;
     set_up_desktop(app);
     // A start for one game (`--play`, a shortcut) keeps the window away until it fails to start.
     #[cfg(desktop)]
-    let play = openrac_launcher_core::shortcut::play_arg(&std::env::args().collect::<Vec<_>>());
+    let (play, update_mods) = {
+        let args = std::env::args().collect::<Vec<_>>();
+        (openrac_launcher_core::shortcut::play_arg(&args), openrac_launcher_core::shortcut::update_mods_arg(&args))
+    };
     #[cfg(desktop)]
     if play.is_some() {
         if let Some(window) = app.get_webview_window("main") {
             let _ = window.hide();
         }
     }
-    let config_file = app.path().app_config_dir().ok().map(|dir| dir.join("launcher.json"));
-    let mut config = config_file.as_deref().map(config::load).unwrap_or_default();
     config.progress_cache = progress_cache(config_file.as_deref());
     // Settings, "Save folder": where the save manager reads the cards, as Play gives the game.
     openrac_launcher_core::saves::set_card_root(config.save_dir.clone());
     settle_install_dir(app, &mut config, config_file.as_deref());
+    // A game move the launcher did not finish (closed, crashed) is put back first.
+    if let Some(install) = config.install_dir.as_deref() {
+        places::recover(install);
+    }
     // The first start (or a settings file from before it): a made-up multiplayer name, kept.
     if openrac_launcher_core::multiplayer::settle(&mut config) {
         if let Some(file) = config_file.as_deref() {
@@ -3105,9 +3870,10 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     }
     let bundled = bundled_copy(app, &mut config);
     settle_root(&mut config, bundled.as_deref());
-    let discord = start_discord(&config);
+    let discord = openrac_launcher_core::discord::Presence::start(config.discord_rpc, discord_client_id(&config));
     start_log(app, config_file.as_deref());
     migrate_install_saves(&config);
+    tidy_set_ups(&config);
     let modset_link = Arc::new(Mutex::new(None));
     listen_for_links(app, &modset_link);
     app.manage(AppState {
@@ -3122,7 +3888,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     set_up_deep_links(app);
     #[cfg(desktop)]
     if let Some(game) = play {
-        handle_play_request(app.handle(), &game, true);
+        start_from_shortcut(app.handle(), game, true, update_mods);
     }
     Ok(())
 }
@@ -3292,25 +4058,9 @@ fn settle_root(config: &mut Config, bundled: Option<&Path>) {
     }
 }
 
-/// Discord's connection, shared by the commands that change the status (`set_discord_status`,
-/// `run_action`). Discord can take seconds to answer: with the setting on, it is connected and
-/// shown idle without holding up the window.
-fn start_discord(config: &Config) -> Arc<Mutex<DiscordState>> {
-    let client_id = config
-        .discord_client_id
-        .clone()
-        .unwrap_or_else(|| openrac_launcher_core::discord::DEFAULT_CLIENT_ID.to_string());
-    let ipc = openrac_launcher_core::discord::DiscordIpc::new(client_id);
-    let app_start = openrac_launcher_core::discord::now_sec();
-    let discord = Arc::new(Mutex::new(DiscordState { ipc, app_start }));
-    if config.discord_rpc {
-        let discord = discord.clone();
-        tauri::async_runtime::spawn_blocking(move || {
-            let mut discord = discord.lock().unwrap();
-            let _ = discord.ipc.set_status(&openrac_launcher_core::discord::DiscordStatus::Idle, app_start);
-        });
-    }
-    discord
+/// The Discord application the presence is shown as: the settings' own, or OpenRAC's.
+fn discord_client_id(config: &Config) -> String {
+    config.discord_client_id.clone().unwrap_or_else(|| openrac_launcher_core::discord::DEFAULT_CLIENT_ID.to_string())
 }
 
 /// Memory cards and settings that some development builds kept in the install folder go to the
@@ -3324,6 +4074,23 @@ fn migrate_install_saves(config: &Config) {
         Ok(copied) => launcher_log::line(&format!("saves: {copied} files from {} are in migrated/", install.display())),
         Err(e) => launcher_log::line(&format!("saves: not migrated: {e}")),
     }
+}
+
+/// Frees what older set-ups hold and nothing reads (core install.rs tidy): the disc's files beside
+/// the image and, on Android, a second copy of the image. In the background: deleting gigabytes on
+/// a phone can take a moment.
+fn tidy_set_ups(config: &Config) {
+    let Some(install) = config.install_dir.clone() else { return };
+    let discs = config.discs_dir.clone().filter(|_| Platform::current() == Platform::Android);
+    std::thread::spawn(move || {
+        let done = openrac_launcher_core::install::tidy(&install, discs.as_deref());
+        for line in &done.lines {
+            launcher_log::line(&format!("set-up: {line}"));
+        }
+        if done.bytes > 0 {
+            launcher_log::line(&format!("set-up: {} MB freed", done.bytes >> 20));
+        }
+    });
 }
 
 /// The launcher's own log, beside launcher.json (core launcher_log.rs), opened with the version and

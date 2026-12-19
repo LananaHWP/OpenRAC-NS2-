@@ -35,6 +35,8 @@ layout(location = 14) in vec4
 layout(location = 15) in vec4 moby_ambient;  // ambient RGB / 128; w: 1 + glow RGB (mode 0x10), else 0
 
 uniform mat4 view_projection;
+// A moby class's texture scroll (the game moves its class's ST data each tick), in UV units.
+uniform vec2 class_uv_scroll;
 uniform mat4 view;
 uniform float picture_scale;  // the game's 4:3 picture's width as a part of the target's (1: all of it)
 // The game's fog line (LevelScene::set_fog): F = depth x slope + offset, clamped to [z, w].
@@ -60,11 +62,14 @@ vec3 vu_unit(vec3 v) {
     return d > 0.0 ? v * inversesqrt(d) : vec3(0.0);
 }
 // The game's eight point lights as it holds them (colour, falloff; position, reach), added to the
-// terrain's colours when terrain_point_lit is set (Going Commando).
-// openrac_mode: terrain_point_lit metal_pass probe_mode probe_receiver sun_shadow_enabled
+// world's colours by point_lit: 0 none, 1 Going Commando's terrain, 2 Ratchet & Clank's terrain,
+// 3 a Ratchet & Clank tie or shrub (scene/point_light_rules.h). point_lit_centre is the drawn
+// class's centre in its own space, where LightTies and LightShrubs merge the lights.
+// openrac_mode: point_lit metal_pass probe_mode probe_receiver sun_shadow_enabled
 // openrac_mode: hero_shadow_enabled hero_wetness_enabled
-uniform int terrain_point_lit;
-uniform vec4 terrain_point_lights[16];
+uniform int point_lit;
+uniform vec4 world_point_lights[16];
+uniform vec3 point_lit_centre;
 // The metal ("shine") pass (MobyProc's metal packets): texture coordinates from the view-space
 // normal, a sphere map of the level's chrome or glass picture, the vertex colour 0x70 and the
 // alpha the moby's distance gives (ReRAC moby_skinning_lighting.md 6 and 9).
@@ -96,6 +101,10 @@ out vec4 v_probe_multiplier;
 flat out vec4 v_probe_selector;
 flat out int v_lit;
 flat out int v_glow;  // a glow packet's vertex drawn in the moby's glow colour
+// A mod's render-only material on a live moby (OPENRAC_MOBY_MATERIAL_*: 2 platinum, 3 obsidian, 4 energy),
+// for mesh.frag, and the instance's tint, which holds the mod's rgb: obsidian's glow colour.
+flat out int v_mod_material;
+flat out vec3 v_mod_rgb;
 out vec3 v_script_emission;
 flat out vec3 v_probe_ambient;
 out vec3 v_emission_colour;
@@ -121,8 +130,44 @@ mat4 joint_matrix(int index) {
 }
 #endif
 
+// Ratchet & Clank's LightTies and LightShrubs third light: the point lights reaching the
+// instance's `centre` merge into one (colour and back factor times 1 - d/r each, the unit
+// directions summed, made unit when two or more), added to the lit `slot` on the normal `nw` with
+// the leaky back clamp, the sum clamped at 243 (assets/geometry/lighting.cpp merge_point_lights).
+vec3 merged_point_light(vec3 slot, vec3 centre, vec3 nw) {
+    vec4 merged = vec4(0.0);
+    vec3 away = vec3(0.0);
+    int reached = 0;
+    for (int i = 0; i < 8; ++i) {
+        vec4 c = world_point_lights[2 * i];
+        vec4 q = world_point_lights[2 * i + 1];
+        vec3 d = centre - q.xyz;
+        float dist = length(d);
+        if (q.w <= 0.0 || dist >= q.w) {
+            continue;
+        }
+        away += dist > 0.0 ? d / dist : vec3(0.0);
+        merged += c * (1.0 - dist / q.w);
+        ++reached;
+    }
+    if (reached == 0) {
+        return slot;
+    }
+    vec3 dp = reached > 1 ? vu_unit(away) : away;
+    float f = dot(-dp, nw);
+    f = max(f, merged.w * f);
+    return min(slot + merged.rgb * f, vec3(243.0 / 128.0));
+}
+
 void main() {
     vec4 p = vec4(position, 1.0);
+    // A live moby's `lights` is -1 - (its shine distance + 512 x a mod's material), the distance a
+    // byte (scene::pack_moby_lights); a lit tie's is 0 or more and has neither.
+    float moby_code = lights < -0.5 ? -lights - 1.0 : 0.0;
+    float mod_material = floor(moby_code / 512.0 + 0.001);
+    float shine_distance = moby_code - 512.0 * mod_material;
+    v_mod_material = int(mod_material + 0.5);
+    v_mod_rgb = tint.rgb;
     vec3 n = normal;
 #ifdef OPENRAC_HERO_FUR
     if (hero_fur_shell_enabled != 0 && hero_fur_shell > 0.) {
@@ -190,7 +235,7 @@ void main() {
     float depth = -(view * world).z * 1024.0;
     float fog = trunc(clamp(depth * fog_params.x + fog_params.y, fog_params.z, fog_params.w)) / 255.0;
     v_fog_w = vec2(fog, 1.0) * gl_Position.w;
-    v_uv = uv;
+    v_uv = uv + class_uv_scroll;
     v_colour = colour * tint;
     v_lit = 0;
     v_glow = 0;
@@ -198,21 +243,45 @@ void main() {
     // (0x80 = 1.0 under the GS's MODULATE).
     if (lights >= 0.0 && light_slot >= 0.0) {
         int texel = int(lights + 0.5) + int(light_slot + 0.5);
-        v_colour = texelFetch(light_texture, ivec2(texel % kLightWidth, texel / kLightWidth), 0)
-                 * (255.0 / 128.0) * tint;
+        vec4 slot = texelFetch(light_texture, ivec2(texel % kLightWidth, texel / kLightWidth), 0)
+                  * (255.0 / 128.0);
+        if (point_lit == 3) {
+            vec3 centre = (model * vec4(point_lit_centre, 1.0)).xyz;
+            slot.rgb = merged_point_light(slot.rgb, centre, normalize(normal_model * n));
+        }
+        v_colour = slot * tint;
         // Explicit static emission uses the same authored instance colour as the original surface.
         v_emission_colour = v_colour.rgb;
         v_lit = 1;
     }
-    // Going Commando's terrain (PatchTfragVertexLighting, 0x2F0468): each point light in reach
-    // adds colour x (1 - d/r) x max(N.(L - P)/d + 1 - d/r, 0) to the colour the level lit, the
-    // sum clamped at 255 (0x80 = 1.0). A light with x and y both 0 is free, as MobyProc reads it.
-    if (terrain_point_lit != 0) {
+    // Ratchet & Clank's terrain (LightTfrags): each point light in reach adds colour x
+    // N.(L - P)/d x (1 - d/r), with the light's w as the leaky back factor, to the colour the
+    // level lit, clamped at 255 (0x80 = 1.0; tfrag_lighting.cpp light_tfrag_point).
+    if (point_lit == 2) {
         vec3 nw = normalize(normal_model * n);
         vec3 lit = colour.rgb;
         for (int i = 0; i < 8; ++i) {
-            vec4 c = terrain_point_lights[2 * i];
-            vec4 q = terrain_point_lights[2 * i + 1];
+            vec4 c = world_point_lights[2 * i];
+            vec4 q = world_point_lights[2 * i + 1];
+            vec3 d = q.xyz - world.xyz;
+            float dist = length(d);
+            if (q.w <= 0.0 || dist > q.w || dist <= 0.0) {
+                continue;
+            }
+            float f = dot(nw, d) / dist * (1.0 - dist / q.w);
+            lit = min(lit + c.rgb * max(f, f * c.w), vec3(255.0 / 128.0));
+        }
+        v_colour = vec4(lit, colour.a) * tint;
+    }
+    // Going Commando's terrain (PatchTfragVertexLighting, 0x2F0468): each point light in reach
+    // adds colour x (1 - d/r) x max(N.(L - P)/d + 1 - d/r, 0) to the colour the level lit, the
+    // sum clamped at 255 (0x80 = 1.0). A light with x and y both 0 is free, as MobyProc reads it.
+    if (point_lit == 1) {
+        vec3 nw = normalize(normal_model * n);
+        vec3 lit = colour.rgb;
+        for (int i = 0; i < 8; ++i) {
+            vec4 c = world_point_lights[2 * i];
+            vec4 q = world_point_lights[2 * i + 1];
             if (q.w <= 0.0 || (q.x == 0.0 && q.y == 0.0)) {
                 continue;
             }
@@ -283,8 +352,8 @@ void main() {
         v_uv = vec2(e.x * 0.5 + 0.5, 0.5 - e.y * 0.5);
         // The shine alpha: MobyProc's gate min(((distance << 10) - depth) >> 7, 0x80), depth in raw
         // units: full up to 16 game units nearer than the moby's shine distance (+0x73, 0x18 unless the
-        // class changes it; the frontend passes it as lights = -1 - distance), none past it.
-        float reach = lights < -1.5 ? -lights - 1.0 : 24.0;
+        // class changes it; the frontend passes it in lights, above), none past it.
+        float reach = shine_distance > 0.5 ? shine_distance : 24.0;
         float centre = -(view * model[3]).z;
         float shine = clamp((reach - centre) / 16.0, 0.0, 1.0);
         v_colour = vec4(vec3(112.0 / 128.0), shine);

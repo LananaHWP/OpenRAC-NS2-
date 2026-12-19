@@ -2,6 +2,7 @@
 // Copyright (c) 2026 the OpenRAC contributors
 //
 // Enhanced compute graph execution, with OpenGL compatibility barriers.
+
 #include "enhanced/renderer/compute_graph.h"
 
 #include <utility>
@@ -31,7 +32,7 @@ Result<graph::Pass> compute_pass(
     // Output allocations stay stable through synchronous recording.
     for (const auto& output : outputs) {
         const auto handle = execution.import_buffer(
-            name,
+            "compute output",
             output.buffer,
             vkgl::InitialContents::Discard,
             output.track_shader_reads ? vkgl::BufferVisibility::TrackShaderReads
@@ -66,6 +67,7 @@ Result<graph::Pass> compute_pass(
 }  // namespace
 #endif
 
+// NOLINTNEXTLINE(readability-function-size): six parameters, a public API with defaults
 bool run_compute_graph(
     std::string_view name,
     std::span<const ComputeOutput> outputs,
@@ -88,17 +90,23 @@ bool run_compute_graph(
         }
 
         auto consumers = execution.make_pass(name);
+
         consumers.name.append(" consumers");
         graph::shader_read_export(consumers, *pass, kShaders);
+
+        // Sampled inputs can carry on from the pass before.
         if (sampled_exports == SampledInputExports::Continuation) {
+            // Each image carries on.
             for (auto& image : consumers.images) {
                 image.continuation = true;
             }
         }
+
         execution.add_pass(std::move(*pass));
         execution.add_pass(std::move(consumers));
         // The executor calls this on the render thread before returning.
-        const auto result = execution.run([&](unsigned) { record(); });
+        const auto result =
+            execution.run([&](unsigned) { record(); }, graph::PlanCache::Imports::Rebind);
 
         // Compilation and recording errors leave the caller on its existing lighting fallback.
         if (!result) {
@@ -119,6 +127,7 @@ bool run_compute_graph(
     glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_TEXTURE_FETCH_BARRIER_BIT);
     record();
     glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_TEXTURE_FETCH_BARRIER_BIT);
+
     return true;
 }
 }  // namespace openrac::enhanced

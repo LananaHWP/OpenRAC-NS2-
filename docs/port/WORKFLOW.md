@@ -118,7 +118,7 @@ What has paid off every time:
   ones that no single screenshot showed.
 - **Fresh levels when the export changed.** After a format bump the port
   reads only the new format and draws a black world from old exports. Export
-  to a scratch folder under `build/` (`editor/extract.py port <disc>
+  to a scratch folder under `build/` (`extractor/extract.py port <disc>
   build/<name> --level N`) and delete it when done.
 - **The game's state, set directly.** Teleport Ratchet, set bolts
   (`0x15EE98`), own items (`0x13D4C0 + id`, one byte each) with
@@ -136,8 +136,9 @@ answer:
 1. **The log's own words.** `X has no C in the port yet; it does nothing`
    (the function's C is missing; the count says how hot it is), `call to code
    address ..., which no function of the port has` (a pointer into code the
-   port has not bound), `two functions at ...; keeping the first` (two names
-   at one address, and the one kept may be the stub).
+   port has not bound), `two functions at ...; keeping the first` (verbose log:
+   two names at one address, and the one kept may be the stub; hostgen's
+   abicheck reports them when their code differs).
 2. **hostgen's report**, `port/build/release/games/<id>/gen/report.md`: stubs,
    functions without C, and *calls short of arguments, filled with 0*. On the
    console a register still held the caller's value; in C the callee gets 0.
@@ -199,7 +200,7 @@ Where a change goes matters as much as the change ([LAYOUT.md](../LAYOUT.md)):
 | Something the console's hardware or libraries did | The engine: `port/runtime`, `port/renderer`, `port/viewer`, `port/game/common`, shared by every game and version; data-driven per game where they differ, never forked |
 | A routine the port must answer itself (drawing, a hook) | A `wrap` or `host` row in `port/game/<id>/libraries.tsv` with its host C in `port/game/<id>/host/` |
 | Two routines the catalogue folded into one | `port/game/<id>/split_places.tsv` |
-| What the level export writes | `editor/` (the port's levels come from `editor/extract.py port`). A change the port relies on bumps the export format: `editor/port.py FORMAT`, `port/scene/level.h kManifestFormat`, the `levels-<format>.json` and `verified-<format>.json` stamps in `launcher/actions.json` and `tools/bundle_standalone.py`, and the test fixtures, in one commit. Players' levels are then read again once |
+| What the level export writes | `extractor/` (the port's levels come from `extractor/extract.py port`). A change the port relies on bumps the export format: `extractor/port.py FORMAT`, `port/scene/level.h kManifestFormat`, the `levels-<format>.json` and `verified-<format>.json` stamps in `launcher/actions.json` and `tools/bundle_standalone.py`, and the test fixtures, in one commit. Players' levels are then read again once |
 | What the launcher runs | `launcher/actions.json` (`tools/bundle_standalone.py` derives an installer's actions from it) |
 
 `port/game/<id>/` is meant to shrink: prefer the game's C when the fix is
@@ -236,9 +237,8 @@ commit.
   that shows it fixed. Regenerated output gets its own commit. Stage only
   your own files when others work in the same tree.
 - **Push and release only when asked.** Local commits are the default.
-  Releases follow [RELEASING.md](../../launcher/docs/RELEASING.md): the
-  version bumped in four files, a `launcher-vX.Y.Z` tag, the CI's draft
-  checked, then published with notes written for players.
+  Releases follow [RELEASING.md](../../launcher/docs/RELEASING.md): a dev
+  release, then Actions, `stable_release`, with the new version.
 - **Before a sync or merge from another project**, run the removal-request
   check ([CONTRIBUTING.md](../../CONTRIBUTING.md#ground-rules)) on what came in.
 
@@ -247,7 +247,7 @@ commit.
 Fixes that do not touch the same files can run at once; the port's shared
 build folder cannot. What has worked:
 
-- Give each person or agent its own area (`editor/` and `launcher/`;
+- Give each person or agent its own area (`extractor/` and `launcher/`;
   `port/game/rac1-ntsc/`; the shared engine) and name the files it must not
   touch.
 - Point each at this document, the guides above, and the exact command

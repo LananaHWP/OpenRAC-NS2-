@@ -19,7 +19,8 @@ import re
 import sys
 from pathlib import Path
 
-TOKEN = re.compile(r"\bfunc_\w+\b")
+# A function name, or one of a second executable's with its prefix (rac3's multiplayer mp_func_).
+TOKEN = re.compile(r"\b(?:mp_)?func_\w+\b")
 
 
 def read_names(path: Path) -> dict[str, str]:
@@ -49,6 +50,7 @@ def rename(text: str, names: dict[str, str]) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Write the shared host files in the release's names under --out."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--names", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)

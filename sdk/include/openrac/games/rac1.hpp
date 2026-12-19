@@ -11,30 +11,6 @@
 
 namespace openrac::rac1 {
 
-// Per-tick update of a Gold Weapon Case (moby class 304) and of its display moby (classes 1456..1465), the retail seller of gold weapons (Novalis and Gerhardt's gold weapons): it tests the bolts, the item and the player's pad and sells. The omni extension's rac1.omni.goldcase.update. Levels of the Oozla family only.
-struct Moby_GoldWeaponCase_Update {
-    static constexpr const char* id = "rac1.moby.item_offer.update";
-    static constexpr const char* name = "Moby_GoldWeaponCase_Update";
-    static constexpr const char* signature = "void(u32)";
-    using fn = void (*)(uint32_t);
-};
-
-// Creates an R.Y.N.O. rocket (class 457): height = a height offset added to the target aim point, yaw and pitch of the rocket, owner = the moby that fires, pos = its start, target = the aimed target. Returns the rocket moby. Every level. (The script is given the floats first, as the omni extension lists them.)
-struct Weapon_Ryno_Fire {
-    static constexpr const char* id = "rac1.omni.weapon.ryno.fire";
-    static constexpr const char* name = "Weapon_Ryno_Fire";
-    static constexpr const char* signature = "u32(u32,u32,u32,f32,f32,f32)";
-    using fn = uint32_t (*)(uint32_t, uint32_t, uint32_t, float, float, float);
-};
-
-// The game's moby deletion (DeleteMoby, in the executable: every level's copy of the address runs it): removes a moby (a projectile's death, a killed enemy). The only code that writes the deleted state. Every level.
-struct moby_delete {
-    static constexpr const char* id = "rac1.omni.moby.delete";
-    static constexpr const char* name = "moby_delete";
-    static constexpr const char* signature = "void(u32)";
-    using fn = void (*)(uint32_t);
-};
-
 // One pad report into the pad's state (PadState, at pad), each poll, before the tick reads it.
 struct Pad_ProcessReport {
     static constexpr const char* id = "rac1.pad.process_report";
@@ -217,6 +193,30 @@ struct Level_LoadGameplay {
     static constexpr const char* name = "Level_LoadGameplay";
     static constexpr const char* signature = "u32(i32)";
     using fn = uint32_t (*)(int32_t);
+};
+
+// The level's tick in play (handle_pause_input, game mode 0): the pause, freeze and help triggers, then the mobys, the hero, the particles, the camera, the sound, the HUD's elements and the frame counters. A replacement that returns without calling the original holds the world for that tick, as the game's own change of mode does (a mod's menu over a frozen world: the freeze mode, rac1.freeze.update).
+struct Level_UpdatePlay {
+    static constexpr const char* id = "rac1.level.update_play";
+    static constexpr const char* name = "Level_UpdatePlay";
+    static constexpr const char* signature = "void()";
+    using fn = void (*)();
+};
+
+// The freeze mode's tick (update_mode_freeze, game mode 4, entered by mode_freeze_init(kind, ...)): the help, prompt and dialog screens over a frozen world, by mode_freeze_info's kind (0 to 8 are the game's). It runs the sound and, once the mode has been left, puts the sounds and the music back on. A mod's own kind runs here, before or after the original.
+struct Freeze_Update {
+    static constexpr const char* id = "rac1.freeze.update";
+    static constexpr const char* name = "Freeze_Update";
+    static constexpr const char* signature = "void()";
+    using fn = void (*)();
+};
+
+// The freeze mode's picture (draw_dialog_background_and_text): the frozen world drawn again with the HUD (the draw mask 0x100FF), then the freeze dialog's dim and box (draw_freeze_message_box). A mod's own freeze kind draws its own here.
+struct Freeze_Draw {
+    static constexpr const char* id = "rac1.freeze.draw";
+    static constexpr const char* name = "Freeze_Draw";
+    static constexpr const char* signature = "void()";
+    using fn = void (*)();
 };
 
 // Eases the hero's ground speed (+0x194, the speed Hero_SetPlanarVelocity moves him at) toward his target speed (+0x190) by up when below it and by down when above, each tick he moves on foot, in every level.
@@ -499,6 +499,150 @@ struct GoldBolts_CountUnspent {
     using fn = int32_t (*)();
 };
 
+// Draws the Gadgetron vendor's strip of item and ammunition icons, including the selection highlight. The original also advances carousel scrolling.
+struct Vendor_DrawIconStrip {
+    static constexpr const char* id = "rac1.vendor.icon_strip.draw";
+    static constexpr const char* name = "Vendor_DrawIconStrip";
+    static constexpr const char* signature = "void()";
+    using fn = void (*)();
+};
+
+// Draws the vendor selected-item name and price panel.
+struct Vendor_DrawDetails {
+    static constexpr const char* id = "rac1.vendor.draw_details";
+    static constexpr const char* name = "Vendor_DrawDetails";
+    static constexpr const char* signature = "void()";
+    using fn = void (*)();
+};
+
+// Resolves an icon and animation frame to its HUD sprite frame.
+struct UI_IconFrame {
+    static constexpr const char* id = "rac1.ui.icon_frame";
+    static constexpr const char* name = "UI_IconFrame";
+    static constexpr const char* signature = "i32(i32,i32)";
+    using fn = int32_t (*)(int32_t, int32_t);
+};
+
+// Tests an NPC interaction request; identifies the owner of a purchase dialogue.
+struct NPC_TryDialog {
+    static constexpr const char* id = "rac1.npc.try_dialog";
+    static constexpr const char* name = "NPC_TryDialog";
+    static constexpr const char* signature = "i32(u32,u32)";
+    using fn = int32_t (*)(uint32_t, uint32_t);
+};
+
+// Draws a HUD sprite as one packed GIF packet.
+struct UI_DrawSprite {
+    static constexpr const char* id = "rac1.ui.sprite.draw";
+    static constexpr const char* name = "UI_DrawSprite";
+    static constexpr const char* signature = "void(i32,i32,i32,i32,i32,i32)";
+    using fn = void (*)(int32_t, int32_t, int32_t, int32_t, int32_t, int32_t);
+};
+
+// Reward acquisition presentation.
+struct Pickup_StartScene {
+    static constexpr const char* id = "rac1.pickup.start_scene";
+    static constexpr const char* name = "Pickup_StartScene";
+    static constexpr const char* signature = "void(i32)";
+    using fn = void (*)(int32_t);
+};
+
+// Reward acquisition presentation.
+struct GoldCase_StartDemo {
+    static constexpr const char* id = "rac1.gold_case.start_demo";
+    static constexpr const char* name = "GoldCase_StartDemo";
+    static constexpr const char* signature = "void(u32,i32)";
+    using fn = void (*)(uint32_t, int32_t);
+};
+
+// Puts the hero into a move state (+0x2084): HeroEnterMoveState in levels 0, 4, 7, 9, 10 and 13, and each other level's own copy of it (hero_set_state), one hook point. It keeps the states before it, clears the item locks (+0x20AC, and +0x20A7 when he is not in a vehicle), sets up the new state's control mode and motion, and starts its animation when force is non-zero. It refuses the change and returns 0 while the hero is dying or in a cutscene, unless force is 2, and for most states while he falls or is hurt with no health left; else it returns 1, or 0 where it passes him on to another state. Every change of his state goes through it: his update, his items, and the mobys and triggers that move him. A replacement can send him to another state by calling the original with that state (0x3F is the slow magnet walk on magnetic ground). Under a multiplayer stand-in the port's guard (hero_grab.c) takes the call first, and a mod does not see it.
+struct Hero_EnterMoveState {
+    static constexpr const char* id = "rac1.player.enter_move_state";
+    static constexpr const char* name = "Hero_EnterMoveState";
+    static constexpr const char* signature = "i32(i32,i32)";
+    using fn = int32_t (*)(int32_t, int32_t);
+};
+
+// The hero's gravity mode for the tick, which Hero_UpdateMotionInput stores at +0x20B3 as it starts: 0 pulls him along the world's down, 1 along the ground's normal (magnetic ground), 2 along the vector at +0x290. It returns +0x308, which the ground's update sets to 1 on magnetic ground with the Magneboots, but 1 in states 0x3F (the magnet walk), 0x70 and 0x71, and in state 0 on magnetic ground with the Magneboots while he has been in the air for under 4 ticks. Once a tick, in every level.
+struct Hero_ResolveGravityMode {
+    static constexpr const char* id = "rac1.player.resolve_gravity_mode";
+    static constexpr const char* name = "Hero_ResolveGravityMode";
+    static constexpr const char* signature = "i32()";
+    using fn = int32_t (*)();
+};
+
+// What the hero holds, once a tick from Hero_Update in every level: it locks item selection and use (+0x20A7, +0x20AC) while he is on magnetic ground with the Magneboots (+0x308 is 1), in control modes 0x15 and 0x16, or in water or dying, then spawns, updates, animates and lights the item mobys and runs the items (hero_update_items). Hero_EnterMoveState clears both locks on a change of state.
+struct Hero_UpdateEquippedItems {
+    static constexpr const char* id = "rac1.player.update_equipped_items";
+    static constexpr const char* name = "Hero_UpdateEquippedItems";
+    static constexpr const char* signature = "void()";
+    using fn = void (*)();
+};
+
+// Steers the hero's planar velocity (+0xE0) toward his target speed (+0x190) along his move yaw (+0x180), by at most step a tick, up to three times that as it turns him (1.7 times in state 0x81); in gravity modes 1 and 2 it eases the velocity's length along the ground toward his target speed by step instead. steer_hero_planar_velocity in levels 0, 4, 7, 9, 10, 12, 13, 14 and 17, and its copy air_accel in the others, one hook point. The move states call it after setting the target speed and the step, the Thruster-Pack's hover (state 0x81) among them, so a replacement can steer the hero at a speed and acceleration of its own.
+struct Hero_SteerPlanarVelocity {
+    static constexpr const char* id = "rac1.player.steer_planar_velocity";
+    static constexpr const char* name = "Hero_SteerPlanarVelocity";
+    static constexpr const char* signature = "void(f32)";
+    using fn = void (*)(float);
+};
+
+// The hero's movement for the state he is in (+0x2084), once a tick from Hero_UpdateMotionInput after it reads the stick: a case per state that sets his target speed and turn, steers or sets his velocity (+0xE0) and applies gravity, the Thruster-Pack's hover (state 0x81) among them. hero_update_movement in levels 0, 4, 7, 9, 10 and 13, and each other level's own build of it, one hook point. A replacement can move the hero itself in the states it wants and call the original for the others; his state's transitions come after it, later in Hero_Update.
+struct Hero_UpdateMovement {
+    static constexpr const char* id = "rac1.player.update_movement";
+    static constexpr const char* name = "Hero_UpdateMovement";
+    static constexpr const char* signature = "void()";
+    using fn = void (*)();
+};
+
+// Queues one effect quad for the effect renderer (draw_world_quad): the 0x90-byte record at quad holds four corners (+0x00, x y z w each), four RGBA words (+0x40, alpha 0x80 opaque), four ST pairs (+0x50), then the GS words CLAMP, TEX0 (the texture), TEX1 and ALPHA (+0x70, +0x78, +0x80, +0x88); the corners go through the matrix at matrix when it is not 0. Most effects' draw callbacks call it, many times a frame: glows, flames, beams, shots. A replacement can rewrite the record (its colours, say) before it calls the original; the record is the caller's, which may draw it again. The port's own C, not the game's: the executable's quad routine, which a few draws call directly, is not this hook point.
+struct FX_DrawWorldQuad {
+    static constexpr const char* id = "rac1.fx.world_quad.draw";
+    static constexpr const char* name = "FX_DrawWorldQuad";
+    static constexpr const char* signature = "void(u32,u32,i32)";
+    using fn = void (*)(uint32_t, uint32_t, int32_t);
+};
+
+// Draws one of the Thruster-Pack's two flames (flame, a class 0xA7 moby; draw_joint_aligned_beam_effect), the draw callback its update queues each frame it burns: two quads of effect texture 0xC in the colour 0x80808080 and a glow of texture 0xB in 0x7F2020FF, through rac1.fx.world_quad.draw, then a ribbon of 196 points coloured from the table joint_beam_ribbon_colors. A replacement that sets a flag around the original can tell the flame's quads from the others in rac1.fx.world_quad.draw. The flame's sparks come from its update (rac1.moby.moby167.update) through rac1.fx.burst.spawn.
+struct FX_ThrusterFlame_Draw {
+    static constexpr const char* id = "rac1.fx.thruster_flame.draw";
+    static constexpr const char* name = "FX_ThrusterFlame_Draw";
+    static constexpr const char* signature = "void(u32)";
+    using fn = void (*)(uint32_t);
+};
+
+// Spawns a spark (a type 0x15 particle; spawn_burst) at the vector at pos, moving by the vector at dir, for ticks ticks (none when 0): its RGBA colour fades from colour to fade as it shrinks from size, and while children is non-zero it throws off a spark of its current colour every other frame. Returns the particle, or 0. The sparks of many effects, explosions and debris among them; the Thruster-Pack's flames spawn theirs in 0x4F007FFF fading to 0x1FFFFFFF from their update (rac1.moby.moby167.update), so a replacement can recolour only those by swapping colour and fade while that update runs.
+struct FX_SpawnBurst {
+    static constexpr const char* id = "rac1.fx.burst.spawn";
+    static constexpr const char* name = "FX_SpawnBurst";
+    static constexpr const char* signature = "u32(u32,u32,i32,i32,i32,i32,f32)";
+    using fn = uint32_t (*)(uint32_t, uint32_t, int32_t, int32_t, int32_t, int32_t, float);
+};
+
+// Per-tick update of a Gold Weapon Case (moby class 304) and of its display moby (classes 1456..1465), the retail seller of gold weapons (Novalis and Gerhardt's gold weapons): it tests the bolts, the item and the player's pad and sells. The omni extension's rac1.omni.goldcase.update. Levels of the Oozla family only.
+struct Moby_GoldWeaponCase_Update {
+    static constexpr const char* id = "rac1.moby.item_offer.update";
+    static constexpr const char* name = "Moby_GoldWeaponCase_Update";
+    static constexpr const char* signature = "void(u32)";
+    using fn = void (*)(uint32_t);
+};
+
+// Creates an R.Y.N.O. rocket (class 457): height = a height offset added to the target aim point, yaw and pitch of the rocket, owner = the moby that fires, pos = its start, target = the aimed target. Returns the rocket moby. Every level. (The script is given the floats first, as the omni extension lists them.)
+struct Weapon_Ryno_Fire {
+    static constexpr const char* id = "rac1.omni.weapon.ryno.fire";
+    static constexpr const char* name = "Weapon_Ryno_Fire";
+    static constexpr const char* signature = "u32(u32,u32,u32,f32,f32,f32)";
+    using fn = uint32_t (*)(uint32_t, uint32_t, uint32_t, float, float, float);
+};
+
+// The game's moby deletion (DeleteMoby, in the executable: every level's copy of the address runs it): removes a moby (a projectile's death, a killed enemy). The only code that writes the deleted state. Every level.
+struct moby_delete {
+    static constexpr const char* id = "rac1.omni.moby.delete";
+    static constexpr const char* name = "moby_delete";
+    static constexpr const char* signature = "void(u32)";
+    using fn = void (*)(uint32_t);
+};
+
 // hit_desc_build: fills a hit descriptor (0x24+ bytes) for a hit on an enemy: the 16-byte direction vector at +0, attacker moby +0x10, mask +0x14, damage f32 +0x1c, +0x20 = 1. Every attack that hurts an enemy builds one (the wrench on the stack right before its swing sweep), so a hook that calls the original with another damage changes what is dealt. Checked against the wrench update's call (a0 = descriptor on the stack, a1 = attacker moby, a2 = mask, a3 = vec4 direction, f12 = damage). Every level.
 struct Damage_BuildHit {
     static constexpr const char* id = "rac1.omni.damage.build_hit";
@@ -532,25 +676,25 @@ struct Wrench_ThrowRelease {
 };
 
 // Per-tick update of the held Omniwrench (moby class 71): combo state, swing damage literals, calls the swing sweep and the hit descriptor builder. Every level.
-struct Wrench_Update {
+struct Moby_Wrench_Update {
     static constexpr const char* id = "rac1.moby.wrench.update";
-    static constexpr const char* name = "Wrench_Update";
+    static constexpr const char* name = "Moby_Wrench_Update";
     static constexpr const char* signature = "void(u32)";
     using fn = void (*)(uint32_t);
 };
 
 // Per-tick update of the held Suck Cannon (moby class 849, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
-struct Weapon_SuckCannon_Update {
+struct Moby_Suckcannon_Update {
     static constexpr const char* id = "rac1.moby.suck_cannon.update";
-    static constexpr const char* name = "Weapon_SuckCannon_Update";
+    static constexpr const char* name = "Moby_Suckcannon_Update";
     static constexpr const char* signature = "void(u32)";
     using fn = void (*)(uint32_t);
 };
 
 // Per-tick update of the held Bomb Glove (moby class 192, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
-struct Weapon_BombGlove_Update {
+struct Moby_BombGlove_Update {
     static constexpr const char* id = "rac1.moby.moby192.update";
-    static constexpr const char* name = "Weapon_BombGlove_Update";
+    static constexpr const char* name = "Moby_BombGlove_Update";
     static constexpr const char* signature = "void(u32)";
     using fn = void (*)(uint32_t);
 };
@@ -564,17 +708,17 @@ struct Weapon_Devastator_Update {
 };
 
 // Per-tick update of the held Visibomb Gun (moby class 163, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
-struct Weapon_Visibomb_Update {
+struct Moby_Visibomb_Update {
     static constexpr const char* id = "rac1.moby.moby163.update";
-    static constexpr const char* name = "Weapon_Visibomb_Update";
+    static constexpr const char* name = "Moby_Visibomb_Update";
     static constexpr const char* signature = "void(u32)";
     using fn = void (*)(uint32_t);
 };
 
 // Per-tick update of the held Taunter (moby class 175, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
-struct Weapon_Taunter_Update {
+struct Moby_Taunter_Update {
     static constexpr const char* id = "rac1.moby.moby175.update";
-    static constexpr const char* name = "Weapon_Taunter_Update";
+    static constexpr const char* name = "Moby_Taunter_Update";
     static constexpr const char* signature = "void(u32)";
     using fn = void (*)(uint32_t);
 };
@@ -588,25 +732,25 @@ struct Weapon_Blaster_Update {
 };
 
 // Per-tick update of the held Pyrocitor (moby class 176, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
-struct Weapon_Pyrocitor_Update {
+struct Moby_Pyrocitor_Update {
     static constexpr const char* id = "rac1.moby.pyrocitor.update";
-    static constexpr const char* name = "Weapon_Pyrocitor_Update";
+    static constexpr const char* name = "Moby_Pyrocitor_Update";
     static constexpr const char* signature = "void(u32)";
     using fn = void (*)(uint32_t);
 };
 
 // Per-tick update of the held Mine Glove (moby class 190, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
-struct Weapon_MineGlove_Update {
+struct Moby_MineGlove_Update {
     static constexpr const char* id = "rac1.moby.mine_glove.update";
-    static constexpr const char* name = "Weapon_MineGlove_Update";
+    static constexpr const char* name = "Moby_MineGlove_Update";
     static constexpr const char* signature = "void(u32)";
     using fn = void (*)(uint32_t);
 };
 
 // Per-tick update of the held Walloper (moby class 180, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
-struct Weapon_Walloper_Update {
+struct Moby_Walloper_Update {
     static constexpr const char* id = "rac1.moby.moby180.update";
-    static constexpr const char* name = "Weapon_Walloper_Update";
+    static constexpr const char* name = "Moby_Walloper_Update";
     static constexpr const char* signature = "void(u32)";
     using fn = void (*)(uint32_t);
 };
@@ -620,41 +764,41 @@ struct Weapon_TeslaClaw_Update {
 };
 
 // Per-tick update of the held Glove of Doom (moby class 229, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
-struct Weapon_GloveOfDoom_Update {
+struct Moby_GloveOfDoom_Update {
     static constexpr const char* id = "rac1.moby.carrier.update";
-    static constexpr const char* name = "Weapon_GloveOfDoom_Update";
+    static constexpr const char* name = "Moby_GloveOfDoom_Update";
     static constexpr const char* signature = "void(u32)";
     using fn = void (*)(uint32_t);
 };
 
 // Per-tick update of the held Morph-o-Ray (moby class 185, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
-struct Weapon_MorphORay_Update {
+struct Moby_Morphoray_Update {
     static constexpr const char* id = "rac1.moby.morphoray.update";
-    static constexpr const char* name = "Weapon_MorphORay_Update";
+    static constexpr const char* name = "Moby_Morphoray_Update";
     static constexpr const char* signature = "void(u32)";
     using fn = void (*)(uint32_t);
 };
 
 // Per-tick update of the held R.Y.N.O. (moby class 454, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
-struct Weapon_Ryno_Update {
+struct Moby_Ryno_Update {
     static constexpr const char* id = "rac1.moby.ryno.update";
-    static constexpr const char* name = "Weapon_Ryno_Update";
+    static constexpr const char* name = "Moby_Ryno_Update";
     static constexpr const char* signature = "void(u32)";
     using fn = void (*)(uint32_t);
 };
 
 // Per-tick update of the held Decoy Glove (moby class 562, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
-struct Weapon_Decoy_Update {
+struct Moby_DecoyGlove_Update {
     static constexpr const char* id = "rac1.moby.decoy_glove.update";
-    static constexpr const char* name = "Weapon_Decoy_Update";
+    static constexpr const char* name = "Moby_DecoyGlove_Update";
     static constexpr const char* signature = "void(u32)";
     using fn = void (*)(uint32_t);
 };
 
 // Per-tick update of an ammo pickup moby (Veldin 0x2c4d68, names row func_L00_002C6720; classes 204 213 214 222 223 225 226 1006 1438 1447 1449, the broken crates' ammo): physics in states 1/3/4, and in the waiting state a jump-table case INLINES the pickup (distance to the hero, AddAmmo, banner, state 2). Every ammo the hero collects by walking into a pickup is given inside this call, so a mod that wraps `original` sees AddAmmo (rac1.omni.ammo.add) run inside it and can tell a pickup from a vendor purchase. The moby's pvar (moby+0x78) holds pvar[0] = amount, pvar[2] = item id, readable before `original`. Stage AP1: this id used to be the collect helper 0x2c5590, which this path never calls (see rac1.omni.ammo.collect). Every level.
-struct Ammo_Pickup {
+struct Moby_DevestatorAmmo_Update {
     static constexpr const char* id = "rac1.moby.ammo_pickup.update";
-    static constexpr const char* name = "Ammo_Pickup";
+    static constexpr const char* name = "Moby_DevestatorAmmo_Update";
     static constexpr const char* signature = "void(u32)";
     using fn = void (*)(uint32_t);
 };
@@ -748,65 +892,65 @@ struct moby_create {
 };
 
 // Bomb Glove bomb (class 121) per-tick update (Veldin 0x2ad4d8, 6.3 KB). Every level.
-struct projectile_bomb_update {
+struct Moby_Class121_Update {
     static constexpr const char* id = "rac1.moby.hero_bomb.update";
-    static constexpr const char* name = "projectile_bomb_update";
+    static constexpr const char* name = "Moby_Class121_Update";
     static constexpr const char* signature = "void(u32)";
     using fn = void (*)(uint32_t);
 };
 
 // Mine Glove mine (class 74) per-tick update (Veldin 0x2aa018). Every level.
-struct projectile_mine_update {
+struct Moby_Mine_Update {
     static constexpr const char* id = "rac1.moby.mine.update";
-    static constexpr const char* name = "projectile_mine_update";
+    static constexpr const char* name = "Moby_Mine_Update";
     static constexpr const char* signature = "void(u32)";
     using fn = void (*)(uint32_t);
 };
 
 // Blaster shot (class 305) per-tick update (Veldin 0x2cadc0): steers to the point in pvar+0, moves 0.8 u/tick along yaw/pitch, ray test, gold bounce. Every level.
-struct projectile_blaster_shot_update {
+struct Moby_Class305_Update {
     static constexpr const char* id = "rac1.moby.moby305.update";
-    static constexpr const char* name = "projectile_blaster_shot_update";
+    static constexpr const char* name = "Moby_Class305_Update";
     static constexpr const char* signature = "void(u32)";
     using fn = void (*)(uint32_t);
 };
 
 // R.Y.N.O. rocket (class 457) per-tick update (Veldin 0x2ccb98): homes on the moby in pvar+0x28. Every level.
-struct projectile_ryno_rocket_update {
+struct Moby_Rocket_Update {
     static constexpr const char* id = "rac1.moby.rocket_steer.update";
-    static constexpr const char* name = "projectile_ryno_rocket_update";
+    static constexpr const char* name = "Moby_Rocket_Update";
     static constexpr const char* signature = "void(u32)";
     using fn = void (*)(uint32_t);
 };
 
 // Glove of Doom agent (class 186) per-tick update (Veldin 0x2bf950): state machine, state 0xb = explode. Every level.
-struct projectile_doom_agent_update {
+struct Moby_DoomBot_Update {
     static constexpr const char* id = "rac1.moby.doom_bot.update";
-    static constexpr const char* name = "projectile_doom_agent_update";
+    static constexpr const char* name = "Moby_DoomBot_Update";
     static constexpr const char* signature = "void(u32)";
     using fn = void (*)(uint32_t);
 };
 
 // Glove of Doom capsule (class 230) per-tick update (Veldin 0x2c8390). Every level.
-struct projectile_doom_capsule_update {
+struct Moby_Bomb_Update {
     static constexpr const char* id = "rac1.moby.bomb_230.update";
-    static constexpr const char* name = "projectile_doom_capsule_update";
+    static constexpr const char* name = "Moby_Bomb_Update";
     static constexpr const char* signature = "void(u32)";
     using fn = void (*)(uint32_t);
 };
 
 // Visibomb missile (class 172) per-tick update (Veldin 0x2b5ae8; player-steered missile). Every level.
-struct projectile_visibomb_update {
+struct Moby_VisibombMissile_Update {
     static constexpr const char* id = "rac1.moby.visibomb_missile.update";
-    static constexpr const char* name = "projectile_visibomb_update";
+    static constexpr const char* name = "Moby_VisibombMissile_Update";
     static constexpr const char* signature = "void(u32)";
     using fn = void (*)(uint32_t);
 };
 
 // Devastator rocket (class 153) per-tick update (Veldin 0x2afd48): steers to its target, gold bounces 3 times. Every level.
-struct projectile_devastator_rocket_update {
+struct Moby_GoldDevastatorMissile_Update {
     static constexpr const char* id = "rac1.moby.missile.update";
-    static constexpr const char* name = "projectile_devastator_rocket_update";
+    static constexpr const char* name = "Moby_GoldDevastatorMissile_Update";
     static constexpr const char* signature = "void(u32)";
     using fn = void (*)(uint32_t);
 };
@@ -5792,10 +5936,28 @@ namespace hooks {
     namespace combat {
         using get_hit = rac1::Moby_GetHitMessage;
     }  // namespace combat
+    namespace freeze {
+        using draw = rac1::Freeze_Draw;
+        using update = rac1::Freeze_Update;
+    }  // namespace freeze
+    namespace fx {
+        namespace burst {
+            using spawn = rac1::FX_SpawnBurst;
+        }  // namespace burst
+        namespace thruster_flame {
+            using draw = rac1::FX_ThrusterFlame_Draw;
+        }  // namespace thruster_flame
+        namespace world_quad {
+            using draw = rac1::FX_DrawWorldQuad;
+        }  // namespace world_quad
+    }  // namespace fx
     namespace gold_bolt {
         using count_collected = rac1::GoldBolts_CountCollected;
         using count_unspent = rac1::GoldBolts_CountUnspent;
     }  // namespace gold_bolt
+    namespace gold_case {
+        using start_demo = rac1::GoldCase_StartDemo;
+    }  // namespace gold_case
     namespace help {
         using request = rac1::Help_Request;
     }  // namespace help
@@ -5811,6 +5973,7 @@ namespace hooks {
     }  // namespace item
     namespace level {
         using load_gameplay = rac1::Level_LoadGameplay;
+        using update_play = rac1::Level_UpdatePlay;
     }  // namespace level
     namespace menu {
         namespace equipped_preview {
@@ -5862,7 +6025,7 @@ namespace hooks {
             using update = rac1::Moby_Class317_Update;
         }  // namespace ambient_stream_l07
         namespace ammo_pickup {
-            using update = rac1::Ammo_Pickup;
+            using update = rac1::Moby_DevestatorAmmo_Update;
         }  // namespace ammo_pickup
         namespace amoeboid {
             using update = rac1::Moby_LargeAmoeboid_Update;
@@ -5952,7 +6115,7 @@ namespace hooks {
             using update = rac1::Moby_BoltThief923_Update;
         }  // namespace bolt_thief
         namespace bomb_230 {
-            using update = rac1::projectile_doom_capsule_update;
+            using update = rac1::Moby_Bomb_Update;
         }  // namespace bomb_230
         namespace bomb_248 {
             using update = rac1::Moby_Bomb248_Update;
@@ -6018,7 +6181,7 @@ namespace hooks {
             using update = rac1::Moby_Class440_Update;
         }  // namespace cannon
         namespace carrier {
-            using update = rac1::Weapon_GloveOfDoom_Update;
+            using update = rac1::Moby_GloveOfDoom_Update;
         }  // namespace carrier
         namespace challenge {
             using update = rac1::Moby_Class1347_Update;
@@ -6175,7 +6338,7 @@ namespace hooks {
             using update = rac1::Moby_Class325_Update;
         }  // namespace debris_particle
         namespace decoy_glove {
-            using update = rac1::Weapon_Decoy_Update;
+            using update = rac1::Moby_DecoyGlove_Update;
         }  // namespace decoy_glove
         namespace delete_moby {
             using update = rac1::Moby_TransportShip_Update;
@@ -6184,7 +6347,7 @@ namespace hooks {
             using update = rac1::Moby_BataliaDeserter_Update;
         }  // namespace deserter
         namespace doom_bot {
-            using update = rac1::projectile_doom_agent_update;
+            using update = rac1::Moby_DoomBot_Update;
         }  // namespace doom_bot
         namespace door {
             using update = rac1::Moby_Door_Update;
@@ -6427,7 +6590,7 @@ namespace hooks {
             using update = rac1::Moby_Class558_Update;
         }  // namespace help_volume
         namespace hero_bomb {
-            using update = rac1::projectile_bomb_update;
+            using update = rac1::Moby_Class121_Update;
         }  // namespace hero_bomb
         namespace hideable_flower {
             using update = rac1::Moby_SwingshotVersatarget_Update;
@@ -6547,10 +6710,10 @@ namespace hooks {
             using update = rac1::Moby_MetropolisTrainCarriage_Update;
         }  // namespace metropolis_train_carriage
         namespace mine {
-            using update = rac1::projectile_mine_update;
+            using update = rac1::Moby_Mine_Update;
         }  // namespace mine
         namespace mine_glove {
-            using update = rac1::Weapon_MineGlove_Update;
+            using update = rac1::Moby_MineGlove_Update;
         }  // namespace mine_glove
         namespace mine_l14 {
             using update = rac1::Moby_Mine643_Update;
@@ -6565,7 +6728,7 @@ namespace hooks {
             using update = rac1::Moby_Minibomber_Update;
         }  // namespace minibomber
         namespace missile {
-            using update = rac1::projectile_devastator_rocket_update;
+            using update = rac1::Moby_GoldDevastatorMissile_Update;
         }  // namespace missile
         namespace moby1000 {
             using update = rac1::Moby_Class1000_Update;
@@ -6835,7 +6998,7 @@ namespace hooks {
             using update = rac1::Moby_Class1629_Update;
         }  // namespace moby1629
         namespace moby163 {
-            using update = rac1::Weapon_Visibomb_Update;
+            using update = rac1::Moby_Visibomb_Update;
         }  // namespace moby163
         namespace moby1632 {
             using update = rac1::Moby_Class1632_Update;
@@ -6856,7 +7019,7 @@ namespace hooks {
             using update = rac1::Moby_Class167_Update;
         }  // namespace moby167
         namespace moby175 {
-            using update = rac1::Weapon_Taunter_Update;
+            using update = rac1::Moby_Taunter_Update;
         }  // namespace moby175
         namespace moby1766 {
             using update = rac1::Moby_Shuttle1766_Update;
@@ -6871,7 +7034,7 @@ namespace hooks {
             using update = rac1::Moby_Class1799_Update;
         }  // namespace moby1799
         namespace moby180 {
-            using update = rac1::Weapon_Walloper_Update;
+            using update = rac1::Moby_Walloper_Update;
         }  // namespace moby180
         namespace moby1805 {
             using update = rac1::Moby_BlargShip1805_Update;
@@ -6922,7 +7085,7 @@ namespace hooks {
             using update = rac1::Moby_Gadgebot1906_Update;
         }  // namespace moby1906
         namespace moby192 {
-            using update = rac1::Weapon_BombGlove_Update;
+            using update = rac1::Moby_BombGlove_Update;
         }  // namespace moby192
         namespace moby209 {
             using update = rac1::Moby_SwingshotHook_Update;
@@ -6958,7 +7121,7 @@ namespace hooks {
             using update = rac1::Moby_GadgebotSpawnPad_Update;
         }  // namespace moby303
         namespace moby305 {
-            using update = rac1::projectile_blaster_shot_update;
+            using update = rac1::Moby_Class305_Update;
         }  // namespace moby305
         namespace moby309 {
             using update = rac1::Moby_Platform309_Update;
@@ -7210,7 +7373,7 @@ namespace hooks {
             using update = rac1::Moby_Class667_Update;
         }  // namespace moby_state_relay
         namespace morphoray {
-            using update = rac1::Weapon_MorphORay_Update;
+            using update = rac1::Moby_Morphoray_Update;
         }  // namespace morphoray
         namespace morphoray_chicken {
             using update = rac1::Moby_MorphorayChicken_Update;
@@ -7366,7 +7529,7 @@ namespace hooks {
             using update = rac1::Moby_ConveyorBelt_Update;
         }  // namespace pusher
         namespace pyrocitor {
-            using update = rac1::Weapon_Pyrocitor_Update;
+            using update = rac1::Moby_Pyrocitor_Update;
         }  // namespace pyrocitor
         namespace quad_moby {
             using update = rac1::Moby_Class1138_Update;
@@ -7433,7 +7596,7 @@ namespace hooks {
             using update = rac1::Moby_RocketLauncher_Update;
         }  // namespace rocket_launcher
         namespace rocket_steer {
-            using update = rac1::projectile_ryno_rocket_update;
+            using update = rac1::Moby_Rocket_Update;
         }  // namespace rocket_steer
         namespace rotate_platform {
             using update = rac1::Moby_Platform_Update;
@@ -7445,7 +7608,7 @@ namespace hooks {
             using update = rac1::Moby_Shuttle424_Update;
         }  // namespace route_platform
         namespace ryno {
-            using update = rac1::Weapon_Ryno_Update;
+            using update = rac1::Moby_Ryno_Update;
         }  // namespace ryno
         namespace sand_mouse {
             using update = rac1::Moby_SandMouse_Update;
@@ -7586,7 +7749,7 @@ namespace hooks {
             using update = rac1::Moby_Door1359_Update;
         }  // namespace stops_platform
         namespace suck_cannon {
-            using update = rac1::Weapon_SuckCannon_Update;
+            using update = rac1::Moby_Suckcannon_Update;
         }  // namespace suck_cannon
         namespace swarm {
             using update = rac1::Moby_Class86_Update;
@@ -7718,7 +7881,7 @@ namespace hooks {
             using update = rac1::Moby_Class644_Update;
         }  // namespace vendor_moby
         namespace visibomb_missile {
-            using update = rac1::projectile_visibomb_update;
+            using update = rac1::Moby_VisibombMissile_Update;
         }  // namespace visibomb_missile
         namespace wandering_helper {
             using update = rac1::Moby_Chomper_Update;
@@ -7754,9 +7917,12 @@ namespace hooks {
             using update = rac1::Moby_WoodcutBot_Update;
         }  // namespace wb_moby
         namespace wrench {
-            using update = rac1::Wrench_Update;
+            using update = rac1::Moby_Wrench_Update;
         }  // namespace wrench
     }  // namespace moby
+    namespace npc {
+        using try_dialog = rac1::NPC_TryDialog;
+    }  // namespace npc
     namespace omni {
         namespace ammo {
             using add = rac1::Ammo_Add;
@@ -7824,17 +7990,25 @@ namespace hooks {
     namespace pad {
         using process_report = rac1::Pad_ProcessReport;
     }  // namespace pad
+    namespace pickup {
+        using start_scene = rac1::Pickup_StartScene;
+    }  // namespace pickup
     namespace planet {
         using unlock = rac1::Planet_Unlock;
     }  // namespace planet
     namespace player {
         using advance_animation = rac1::Hero_AdvanceAnimation;
         using approach_speed = rac1::Hero_ApproachSpeed;
+        using enter_move_state = rac1::Hero_EnterMoveState;
+        using resolve_gravity_mode = rac1::Hero_ResolveGravityMode;
         using set_planar_velocity = rac1::Hero_SetPlanarVelocity;
+        using steer_planar_velocity = rac1::Hero_SteerPlanarVelocity;
         using take_damage = rac1::Hero_TakeDamage;
         using turn_to_heading = rac1::Hero_TurnToHeading;
         using update = rac1::Hero_Update;
+        using update_equipped_items = rac1::Hero_UpdateEquippedItems;
         using update_motion_input = rac1::Hero_UpdateMotionInput;
+        using update_movement = rac1::Hero_UpdateMovement;
     }  // namespace player
     namespace save {
         using new_game = rac1::Save_NewGame;
@@ -7853,8 +8027,18 @@ namespace hooks {
     namespace text {
         using msg_string = rac1::msg_string;
     }  // namespace text
+    namespace ui {
+        using icon_frame = rac1::UI_IconFrame;
+        namespace sprite {
+            using draw = rac1::UI_DrawSprite;
+        }  // namespace sprite
+    }  // namespace ui
     namespace vendor {
         using build_item_list = rac1::Vendor_BuildItemList;
+        using draw_details = rac1::Vendor_DrawDetails;
+        namespace icon_strip {
+            using draw = rac1::Vendor_DrawIconStrip;
+        }  // namespace icon_strip
         using init_level_stock = rac1::Vendor_InitLevelStock;
         using initialize_selected = rac1::Vendor_InitializeSelected;
         using menu_update = rac1::Vendor_MenuUpdate;

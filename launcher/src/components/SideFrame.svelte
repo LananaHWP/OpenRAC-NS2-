@@ -3,6 +3,7 @@
   // page beside it, scrolling on its own. On Android the list is a row above the page instead: the
   // navigation rail is already on the left, and two columns there leave the page too narrow.
   import type { Snippet } from "svelte";
+
   import { onAndroid } from "$lib/api";
 
   let { list, children }: { list: Snippet; children: Snippet } = $props();
@@ -43,6 +44,11 @@
     overflow-y: auto;
   }
 
+  .content {
+    min-width: 0;
+    overflow: hidden auto;
+  }
+
   /* Each column starts at the window's top, under a desktop's header: up over <main>'s room for it
      (App.svelte), its first line below the header. */
   :global(html:not([data-platform="android"])) .frame {
@@ -55,9 +61,10 @@
     padding-top: var(--nav-top);
   }
 
-  .content {
-    min-width: 0;
-    overflow: hidden auto;
+  /* Their scroll bars start under the header, clear of its buttons (Close in the corner). */
+  :global(html:not([data-platform="android"])) aside::-webkit-scrollbar-track,
+  :global(html:not([data-platform="android"])) .content::-webkit-scrollbar-track {
+    margin-top: var(--nav-top);
   }
 
   /* The list stays put while the page beside it slides (app.css). */

@@ -22,6 +22,11 @@ namespace openrac::renderer::world::gl {
 
 using namespace openrac::gl;
 
+// Use the shared entry points so world draws and uniform writes follow the installed GL hooks.
+using openrac::gl::glDrawArraysInstanced;
+using openrac::gl::glUniform1ui;
+// The GL enums the world renderers use, by their values in the GL headers.
+
 // clang-format off
 inline constexpr GLenum GL_UNIFORM_BUFFER = 0x8A11;
 inline constexpr GLenum GL_TEXTURE_BUFFER = 0x8C2A;
@@ -43,6 +48,7 @@ inline constexpr GLenum GL_LINEAR_MIPMAP_NEAREST = 0x2701;
 inline constexpr GLenum GL_TEXTURE_BASE_LEVEL = 0x813C;
 // clang-format on
 
+// The GL functions the world renderers load themselves, as X(return type, name, parameters).
 // clang-format off
 #define OPENRAC_WORLD_GL_FUNCTIONS(X)                                                              \
     X(void, glTexSubImage2D, (GLenum target, GLint level, GLint x, GLint y, GLsizei w, GLsizei h,  \
@@ -57,18 +63,19 @@ inline constexpr GLenum GL_TEXTURE_BASE_LEVEL = 0x813C;
     X(void, glStencilFunc, (GLenum func, GLint ref, GLuint mask))                                  \
     X(void, glStencilOpSeparate, (GLenum face, GLenum sfail, GLenum dpfail, GLenum dppass))        \
     X(void, glStencilMask, (GLuint mask))                                                          \
-    X(void, glClearStencil, (GLint s))                                                             \
-    X(void, glUniform1ui, (GLint location, GLuint v0))                                             \
-    X(void, glDrawArraysInstanced, (GLenum mode, GLint first, GLsizei count, GLsizei instances))
+    X(void, glClearStencil, (GLint s))
 // clang-format on
 
+// Declares a function pointer for each entry of the list.
+// NOLINTBEGIN(readability-identifier-naming, cppcoreguidelines-avoid-non-const-global-variables, bugprone-macro-parentheses): GL's own function names, filled by load(); `params` is a parameter list, not an expression
 #define OPENRAC_WORLD_GL_DECLARE(ret, name, params)                                                \
     using PFN_##name = ret(OPENRAC_GLAPI*) params;                                                 \
     extern PFN_##name name;
 OPENRAC_WORLD_GL_FUNCTIONS(OPENRAC_WORLD_GL_DECLARE)
 #undef OPENRAC_WORLD_GL_DECLARE
+// NOLINTEND(readability-identifier-naming, cppcoreguidelines-avoid-non-const-global-variables, bugprone-macro-parentheses)
 
-// Load the functions above from the current context. Returns false, and
+// Loads the functions above from the current context. Returns false, and
 // lists what is missing in `missing`, if any of them is absent.
 bool load(GetProcAddress get, std::string& missing);
 

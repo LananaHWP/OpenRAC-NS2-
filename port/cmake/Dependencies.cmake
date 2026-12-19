@@ -10,7 +10,8 @@
 #   cgltf     glTF 2.0 reader, for the level viewer (MIT)
 #   stb       stb_image and stb_image_write, for the viewer's PNGs (MIT or public domain)
 #   xxHash    PCSX2 texture replacement keys (BSD-2-Clause)
-#   nanosvg   the on-screen pad's SVG icons and texture packs' SVGs (zlib)
+#   nanosvg   the on-screen pad's SVG icons (zlib)
+#   ThorVG    texture packs' SVGs: blur, text, embedded pictures (MIT)
 #   Basis Universal  texture packs' KTX2 pictures: its transcoder and Zstandard decoder (Apache-2.0)
 #   Dear ImGui  the games' debug overlay (MIT)
 #
@@ -18,9 +19,21 @@
 #   -DFETCHCONTENT_SOURCE_DIR_SDL3=... -DFETCHCONTENT_SOURCE_DIR_CGLTF=...
 #   -DFETCHCONTENT_SOURCE_DIR_STB=... -DFETCHCONTENT_SOURCE_DIR_IMGUI=...
 #   -DFETCHCONTENT_SOURCE_DIR_NANOSVG=... -DFETCHCONTENT_SOURCE_DIR_BASIS_UNIVERSAL=...
+#   -DFETCHCONTENT_SOURCE_DIR_THORVG=...
 
 include_guard(GLOBAL)
 include(FetchContent)
+
+# SYSTEM keeps the port's warnings off a fetched library's headers (CMake 3.25 and later);
+# EXCLUDE_FROM_ALL builds only the parts the port links (3.28). For SDL, glslang and SPIRV-Tools,
+# also when SDL itself comes from the system.
+set(openrac_fetch_options)
+if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.25)
+  list(APPEND openrac_fetch_options SYSTEM)
+endif()
+if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.28)
+  list(APPEND openrac_fetch_options EXCLUDE_FROM_ALL)
+endif()
 
 # ---- SDL3 ----
 # A system SDL3 is used as it is (shared or static). A fetched one is built
@@ -46,7 +59,7 @@ if(OPENRAC_SWITCH2)
   endif()
   add_library(openrac_sdl3_shim STATIC "${CMAKE_CURRENT_LIST_DIR}/../platform_switch2/sdl3_shim.cpp")
   target_include_directories(openrac_sdl3_shim SYSTEM PUBLIC "${sdl3_SOURCE_DIR}/include")
-  target_link_libraries(openrac_sdl3_shim PUBLIC EGL nx)
+  target_link_libraries(openrac_sdl3_shim PUBLIC EGL vulkan nx)
   add_library(openrac_sdl3 INTERFACE)
   target_link_libraries(openrac_sdl3 INTERFACE openrac_sdl3_shim)
 elseif(SDL3_FOUND)
@@ -96,21 +109,15 @@ else()
         set(SDL_X11_${name} OFF CACHE BOOL "" FORCE)
       endif()
     endforeach()
-  endif()
-  # SYSTEM keeps the port's warnings off SDL's headers (CMake 3.25 and
-  # later); EXCLUDE_FROM_ALL builds only the parts the port links (3.28).
-  set(openrac_sdl_options)
-  if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.25)
-    list(APPEND openrac_sdl_options SYSTEM)
-  endif()
-  if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.28)
-    list(APPEND openrac_sdl_options EXCLUDE_FROM_ALL)
+    # SDL's own iconv is enough for the port. A system one outside libc (libiconv.so in a pixi
+    # env) would be a library players do not have.
+    set(SDL_SYSTEM_ICONV OFF CACHE BOOL "" FORCE)
   endif()
   FetchContent_Declare(SDL3
     GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
     GIT_TAG ${openrac_sdl_tag}
     GIT_SHALLOW TRUE
-    ${openrac_sdl_options}
+    ${openrac_fetch_options}
   )
   FetchContent_MakeAvailable(SDL3)
 endif()
@@ -153,9 +160,15 @@ FetchContent_MakeAvailable(openrac_xxhash)
 # nanosvg (zlib): the on-screen pad's icons are SVG (game/common/touch/icons/, and a mod's own),
 # drawn into a texture when the pad first shows (renderer/ui/touch_icons.cpp). A commit is pinned
 # (2026-07-10); it has no releases. Its implementation is compiled in openrac_nanosvg, below.
+# Patched so a group's opacity multiplies its children's own (a layer at 20% in Inkscape makes all
+# of it 20%, also objects that say opacity:1).
 FetchContent_Declare(nanosvg
   GIT_REPOSITORY https://github.com/memononen/nanosvg.git
   GIT_TAG 239e102ec2c691f2902e20ace2ed36ee4a35cfe6
+  # LF on every system, so the LF patch applies (port/cmake/.gitattributes).
+  GIT_CONFIG core.autocrlf=false
+  PATCH_COMMAND "${CMAKE_COMMAND}" -DSOURCE_DIR=<SOURCE_DIR>
+    -P "${CMAKE_CURRENT_LIST_DIR}/PatchNanosvg.cmake"
   SOURCE_SUBDIR openrac-download-only
 )
 FetchContent_MakeAvailable(nanosvg)
@@ -173,6 +186,55 @@ if(NOT TARGET openrac_nanosvg)
   if(UNIX)
     target_link_libraries(openrac_nanosvg PRIVATE m)
   endif()
+endif()
+
+# ThorVG (MIT): texture packs' SVGs (renderer/textures/pack_pictures.cpp). nanosvg draws no blur,
+# text or embedded pictures; ThorVG draws all three. Release 1.1.4 is pinned. Only its CPU
+# renderer and the SVG, PNG, JPEG and font readers are built, in openrac_thorvg, without SIMD or
+# worker threads, so a pack draws the same everywhere. Without file access (no
+# THORVG_FILE_IO_SUPPORT) an SVG cannot read other files. Patched so an image or text with
+# display:none is hidden (Inkscape keeps hidden reference pictures so).
+FetchContent_Declare(thorvg
+  GIT_REPOSITORY https://github.com/thorvg/thorvg.git
+  GIT_TAG 47658a80842f3b3182aded036190edf459beabe7  # v1.1.4
+  PATCH_COMMAND "${CMAKE_COMMAND}" -DSOURCE_DIR=<SOURCE_DIR>
+    -DPATCH=${CMAKE_CURRENT_LIST_DIR}/thorvg-display-none.patch
+    -P "${CMAKE_CURRENT_LIST_DIR}/PatchThorvg.cmake"
+  SOURCE_SUBDIR openrac-download-only
+)
+FetchContent_MakeAvailable(thorvg)
+if(NOT TARGET openrac_thorvg)
+  set(tvg "${thorvg_SOURCE_DIR}/src")
+  set(tvg_dirs common renderer renderer/cpu_engine modules/raw modules/svg modules/png/static
+               modules/jpg/static modules/sfnt)
+  set(tvg_sources "")
+  set(tvg_includes "${CMAKE_CURRENT_BINARY_DIR}/generated/thorvg")
+  foreach(dir IN LISTS tvg_dirs)
+    file(GLOB found "${tvg}/${dir}/*.cpp")
+    list(APPEND tvg_sources ${found})
+    list(APPEND tvg_includes "${tvg}/${dir}")
+  endforeach()
+  file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/thorvg/config.h"
+    CONTENT "// Generated by port/cmake/Dependencies.cmake: ThorVG's build options.\n#define THORVG_VERSION_STRING \"1.1.4\"\n#define THORVG_CPU_ENGINE_SUPPORT 1\n#define THORVG_SVG_LOADER_SUPPORT 1\n#define THORVG_PNG_LOADER_SUPPORT 1\n#define THORVG_JPG_LOADER_SUPPORT 1\n#define THORVG_SFNT_LOADER_SUPPORT 1\n#define THORVG_TTF_LOADER_SUPPORT 1\n#define THORVG_OTF_LOADER_SUPPORT 1\n"
+    @ONLY)
+  add_library(openrac_thorvg STATIC ${tvg_sources})
+  target_include_directories(openrac_thorvg SYSTEM PUBLIC "${thorvg_SOURCE_DIR}/inc")
+  target_include_directories(openrac_thorvg PRIVATE ${tvg_includes})
+  target_compile_definitions(openrac_thorvg PUBLIC TVG_STATIC)
+  if(OPENRAC_SWITCH2)
+    # ThorVG defines the global operator new and delete (tvgInitializer.cpp, tvgAllocator.h, over malloc and free); devkitA64's static
+    # libstdc++ has its own, which the linker reaches first. They are the same two calls: the first definition may stand.
+    target_link_options(openrac_thorvg INTERFACE -Wl,--allow-multiple-definition)
+  endif()
+  if(WIN32)
+    target_compile_definitions(openrac_thorvg PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+  endif()
+  if(MSVC AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    target_compile_options(openrac_thorvg PRIVATE /w)
+  else()
+    target_compile_options(openrac_thorvg PRIVATE -w)
+  endif()
+  configure_file("${thorvg_SOURCE_DIR}/LICENSE" "${CMAKE_BINARY_DIR}/licenses/thorvg/LICENSE" COPYONLY)
 endif()
 
 # Basis Universal (Apache-2.0): texture packs' KTX2 pictures (renderer/textures/pack_pictures.h).
@@ -212,10 +274,8 @@ if(NOT TARGET openrac_cgltf)
 endif()
 
 # ---- Dear ImGui: the debug overlay of the games (game/common/debug_overlay.cpp) ----
-# What OpenGOAL draws its debug windows with. The repository has no build of
-# its own: its four sources and the SDL3 and OpenGL 3 backends are compiled
-# here into one static library, without the port's warnings. The OpenGL
-# backend brings its own small loader, so it needs nothing of renderer/gl/gl.h.
+# The core and SDL3 input backend are built here. OpenRAC records the draw data
+# through its own renderer.
 FetchContent_Declare(imgui
   GIT_REPOSITORY https://github.com/ocornut/imgui.git
   GIT_TAG v1.91.9b
@@ -230,21 +290,9 @@ if(NOT TARGET openrac_imgui)
     "${imgui_SOURCE_DIR}/imgui_tables.cpp"
     "${imgui_SOURCE_DIR}/imgui_widgets.cpp"
     "${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp"
-    "${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp"
   )
   target_include_directories(openrac_imgui SYSTEM PUBLIC "${imgui_SOURCE_DIR}" "${imgui_SOURCE_DIR}/backends")
   target_link_libraries(openrac_imgui PUBLIC openrac_sdl3)
-  if(ANDROID OR OPENRAC_IOS)
-    # OpenGL ES 3 there (platform/window.h, GlApi), linked as the system's libGLESv3.
-    target_compile_definitions(openrac_imgui PUBLIC IMGUI_IMPL_OPENGL_ES3)
-    if(OPENRAC_IOS)
-      target_link_libraries(openrac_imgui PRIVATE "-framework OpenGLES")
-    else()
-      target_link_libraries(openrac_imgui PRIVATE GLESv3)
-    endif()
-  elseif(UNIX AND NOT APPLE)
-    target_link_libraries(openrac_imgui PRIVATE ${CMAKE_DL_LIBS})  # the backend's loader opens libGL
-  endif()
   if(MSVC AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     target_compile_options(openrac_imgui PRIVATE /w)
   else()
@@ -284,15 +332,34 @@ if(OPENRAC_VULKAN AND NOT TARGET openrac_vulkan)
     GIT_SHALLOW TRUE
     SOURCE_SUBDIR openrac-download-only
   )
+  # Pool temporary SPIR-V operands in the compiler's existing per-translation arena.
   FetchContent_Declare(glslang
     GIT_REPOSITORY https://github.com/KhronosGroup/glslang.git
     GIT_TAG vulkan-sdk-1.4.350.1
     GIT_SHALLOW TRUE
-    ${openrac_sdl_options}
+    PATCH_COMMAND "${CMAKE_COMMAND}" -DSOURCE_DIR=<SOURCE_DIR>
+      -P "${CMAKE_CURRENT_LIST_DIR}/PatchGlslang.cmake"
+    ${openrac_fetch_options}
   )
   # The first three are only downloaded (SOURCE_SUBDIR names no directory): their headers and
   # volk's one source are compiled below.
   FetchContent_MakeAvailable(vulkan_headers volk vma)
+  # Revisions from glslang's known_good.json; the optimizer preserves its SPIR-V dialect.
+  FetchContent_Declare(spirv_headers
+    GIT_REPOSITORY https://github.com/KhronosGroup/SPIRV-Headers.git
+    GIT_TAG 1a22b167081842915a1c78a0b5b5a353a23284aa
+    SOURCE_SUBDIR openrac-download-only)
+  FetchContent_Declare(spirv_tools
+    GIT_REPOSITORY https://github.com/KhronosGroup/SPIRV-Tools.git
+    GIT_TAG 2ec8457ab33d539b6f1fecc998360c0b8b05ed4f
+    ${openrac_fetch_options})
+  FetchContent_MakeAvailable(spirv_headers)
+  set(SPIRV-Headers_SOURCE_DIR "${spirv_headers_SOURCE_DIR}")
+  set(SPIRV_SKIP_TESTS ON CACHE BOOL "" FORCE)
+  set(SPIRV_SKIP_EXECUTABLES ON CACHE BOOL "" FORCE)
+  set(SKIP_SPIRV_TOOLS_INSTALL ON CACHE BOOL "" FORCE)
+  set(SPIRV_WERROR OFF CACHE BOOL "" FORCE)
+  # Optimization runs explicitly with performance passes after GLSL translation.
   set(ENABLE_OPT OFF CACHE BOOL "" FORCE)
   set(ENABLE_HLSL OFF CACHE BOOL "" FORCE)
   set(ENABLE_GLSLANG_BINARIES OFF CACHE BOOL "" FORCE)
@@ -303,18 +370,31 @@ if(OPENRAC_VULKAN AND NOT TARGET openrac_vulkan)
   set(BUILD_EXTERNAL OFF CACHE BOOL "" FORCE)
   set(openrac_shared_libs ${BUILD_SHARED_LIBS})
   set(BUILD_SHARED_LIBS OFF)
+  FetchContent_MakeAvailable(spirv_tools)
   FetchContent_MakeAvailable(glslang)
   set(BUILD_SHARED_LIBS ${openrac_shared_libs})
 
-  add_library(openrac_vulkan STATIC "${volk_SOURCE_DIR}/volk.c")
+  if(OPENRAC_SWITCH2)
+    # No loader on Horizon: OunceVK's libvulkan is linked in and its functions are called directly (platform_switch2/vulkan_static/volk.h).
+    add_library(openrac_vulkan STATIC "${CMAKE_CURRENT_LIST_DIR}/../platform_switch2/vulkan_static/extension_stubs.c")
+  else()
+    add_library(openrac_vulkan STATIC "${volk_SOURCE_DIR}/volk.c")
+  endif()
   target_sources(openrac_vulkan PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/../renderer/vulkan/commands/native_command_encoder.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../renderer/vulkan/commands/graph_queue.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../renderer/vulkan/graph/graph_state_translation.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../renderer/vulkan/graph/graph_buffer_execution.cpp")
-  target_include_directories(openrac_vulkan SYSTEM PUBLIC
-    "${vulkan_headers_SOURCE_DIR}/include" "${volk_SOURCE_DIR}" "${vma_SOURCE_DIR}/include")
-  target_compile_definitions(openrac_vulkan PUBLIC VK_NO_PROTOTYPES)
+  if(OPENRAC_SWITCH2)
+    target_include_directories(openrac_vulkan SYSTEM PUBLIC
+      "${CMAKE_CURRENT_LIST_DIR}/../platform_switch2/vulkan_static"
+      "${vulkan_headers_SOURCE_DIR}/include" "${vma_SOURCE_DIR}/include")
+    target_link_libraries(openrac_vulkan PUBLIC vulkan)
+  else()
+    target_include_directories(openrac_vulkan SYSTEM PUBLIC
+      "${vulkan_headers_SOURCE_DIR}/include" "${volk_SOURCE_DIR}" "${vma_SOURCE_DIR}/include")
+    target_compile_definitions(openrac_vulkan PUBLIC VK_NO_PROTOTYPES)
+  endif()
   if(ANDROID)
     target_compile_definitions(openrac_vulkan PUBLIC VK_USE_PLATFORM_ANDROID_KHR)
   endif()
@@ -327,38 +407,14 @@ if(OPENRAC_VULKAN AND NOT TARGET openrac_vulkan)
   add_library(openrac_glslang INTERFACE)
   target_link_libraries(openrac_glslang INTERFACE glslang SPIRV glslang-default-resource-limits)
 
-  # ---- Metal: the renderer's own API on Apple's systems (renderer/metal/README.md) ----
-  # SPIRV-Cross (Apache-2.0) turns the SPIR-V glslang makes of the renderer's GLSL into Metal's
-  # shading language, so that Metal draws from the same shader sources as OpenGL and Vulkan.
-  option(OPENRAC_METAL "Build the Metal renderer (OPENRAC_GL_API=metal)" ${APPLE})
-  if(OPENRAC_METAL)
-    FetchContent_Declare(spirv_cross
-      GIT_REPOSITORY https://github.com/KhronosGroup/SPIRV-Cross.git
-      GIT_TAG vulkan-sdk-1.4.350.1
-      GIT_SHALLOW TRUE
-      ${openrac_sdl_options}
-    )
-    set(SPIRV_CROSS_CLI OFF CACHE BOOL "" FORCE)
-    set(SPIRV_CROSS_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
-    set(SPIRV_CROSS_ENABLE_HLSL OFF CACHE BOOL "" FORCE)
-    set(SPIRV_CROSS_ENABLE_CPP OFF CACHE BOOL "" FORCE)
-    set(SPIRV_CROSS_ENABLE_REFLECT OFF CACHE BOOL "" FORCE)
-    set(SPIRV_CROSS_ENABLE_C_API OFF CACHE BOOL "" FORCE)
-    set(SPIRV_CROSS_ENABLE_UTIL OFF CACHE BOOL "" FORCE)
-    set(SPIRV_CROSS_SHARED OFF CACHE BOOL "" FORCE)
-    set(SPIRV_CROSS_SKIP_INSTALL ON CACHE BOOL "" FORCE)
-    FetchContent_MakeAvailable(spirv_cross)
-    add_library(openrac_spirv_cross INTERFACE)
-    target_link_libraries(openrac_spirv_cross INTERFACE spirv-cross-msl spirv-cross-glsl spirv-cross-core)
-  endif()
-
   # macOS: MoltenVK's library, copied into each application bundle's Contents/Frameworks, where
-  # the window opens it (platform/window.cpp): a player needs nothing installed. Homebrew's
+  # the window opens it (platform/window.cpp): a player needs nothing installed. pixi's, Homebrew's
   # (brew install molten-vk) or the Vulkan SDK's. Without it the game still opens a system's
   # Vulkan loader where one is installed, and otherwise draws with OpenGL.
   if(APPLE AND NOT OPENRAC_IOS)
     find_library(OPENRAC_MOLTENVK_LIBRARY NAMES libMoltenVK.dylib MoltenVK
-      HINTS "$ENV{VULKAN_SDK}/lib" /opt/homebrew/opt/molten-vk/lib /opt/homebrew/lib /usr/local/lib
+      HINTS "$ENV{CONDA_PREFIX}/lib" "$ENV{VULKAN_SDK}/lib" /opt/homebrew/opt/molten-vk/lib
+            /opt/homebrew/lib /usr/local/lib
       NO_CMAKE_SYSTEM_PATH
       DOC "libMoltenVK.dylib, carried in the games' application bundles")
     if(OPENRAC_MOLTENVK_LIBRARY MATCHES "\\.dylib$")

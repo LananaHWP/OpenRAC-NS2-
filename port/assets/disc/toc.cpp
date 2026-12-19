@@ -23,7 +23,7 @@ constexpr FieldKind kSector = FieldKind::Sector;
 
 // The RAC1 global header in table order, without the level table. The names
 // are the extracted file names (global/<name>...); they follow Wrench's
-// RacWadInfo, as ReRAC's and editor/disc.py's do, with the epilogue split by
+// RacWadInfo, as ReRAC's and extractor/disc.py's do, with the epilogue split by
 // language as ReRAC splits it.
 constexpr GlobalField kRac1GlobalFields[] = {
     {"debug_font", 0x0008, 1, kRange},
@@ -86,7 +86,7 @@ constexpr DiscLayout kRac1 = {
     19,
     kRac1LevelHeaderSize,
     kRac1GlobalFields,
-    "NTSC-U: ReRAC's docs/formats/disc_layout.md; PAL: OpenRAC's editor/disc.py",
+    "NTSC-U: ReRAC's docs/formats/disc_layout.md; PAL: OpenRAC's extractor/disc.py",
 };
 
 // No table of contents is read for these yet. games/rac4/decomp/docs/RESEARCH.md
@@ -124,6 +124,7 @@ const DiscLayout& disc_layout(const GameVersion& version) {
 std::span<const s32> SceneRecord::chunk_sectors(bool pal_region) const {
     const auto& all = pal_region ? pal : ntsc;
     const auto zero = std::find(all.begin(), all.end(), 0);
+
     return {all.data(), static_cast<std::size_t>(zero - all.begin())};
 }
 
@@ -193,6 +194,7 @@ ProbedSize probe_lump_size(ByteView head) {
     if (head.size() >= 0x30 && std::memcmp(head.data(), "VAGp", 4) == 0) {
         const u32 be = head.u32_at(0x0c);
         const u32 size = (be >> 24) | ((be >> 8) & 0xff00) | ((be << 8) & 0xff0000) | (be << 24);
+
         return {0x30 + u64{size}, true};
     }
 

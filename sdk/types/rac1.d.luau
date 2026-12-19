@@ -8,10 +8,7 @@
 -- whose names may still change; their ids do not.
 
 type HookPoint =
-      "rac1.moby.item_offer.update"
-    | "rac1.omni.weapon.ryno.fire"
-    | "rac1.omni.moby.delete"
-    | "rac1.pad.process_report"
+      "rac1.pad.process_report"
     | "rac1.player.update_motion_input"
     | "rac1.player.turn_to_heading"
     | "rac1.player.set_planar_velocity"
@@ -34,6 +31,9 @@ type HookPoint =
     | "rac1.weapon.drone.pick_target"
     | "rac1.moby.record_death"
     | "rac1.level.load_gameplay"
+    | "rac1.level.update_play"
+    | "rac1.freeze.update"
+    | "rac1.freeze.draw"
     | "rac1.player.approach_speed"
     | "rac1.ship.travel_to"
     | "rac1.moby.collect_bolt"
@@ -69,6 +69,24 @@ type HookPoint =
     | "rac1.text.msg_string"
     | "rac1.vendor.open_menu"
     | "rac1.gold_bolt.count_unspent"
+    | "rac1.vendor.icon_strip.draw"
+    | "rac1.vendor.draw_details"
+    | "rac1.ui.icon_frame"
+    | "rac1.npc.try_dialog"
+    | "rac1.ui.sprite.draw"
+    | "rac1.pickup.start_scene"
+    | "rac1.gold_case.start_demo"
+    | "rac1.player.enter_move_state"
+    | "rac1.player.resolve_gravity_mode"
+    | "rac1.player.update_equipped_items"
+    | "rac1.player.steer_planar_velocity"
+    | "rac1.player.update_movement"
+    | "rac1.fx.world_quad.draw"
+    | "rac1.fx.thruster_flame.draw"
+    | "rac1.fx.burst.spawn"
+    | "rac1.moby.item_offer.update"
+    | "rac1.omni.weapon.ryno.fire"
+    | "rac1.omni.moby.delete"
     | "rac1.omni.damage.build_hit"
     | "rac1.omni.damage.hit_victim"
     | "rac1.omni.wrench.swing"
@@ -732,30 +750,41 @@ type HookPoint =
     | "Ammo_Add"
     | "Ammo_ChooseDrop"
     | "Ammo_Collect"
-    | "Ammo_Pickup"
     | "Ammo_SpawnDrop"
     | "Damage_BuildHit"
     | "Damage_HitVictim"
     | "Damage_Resolve"
+    | "FX_DrawWorldQuad"
+    | "FX_SpawnBurst"
+    | "FX_ThrusterFlame_Draw"
     | "FollowCamera_ApplyOverrides"
+    | "Freeze_Draw"
+    | "Freeze_Update"
     | "GoldBolts_CountCollected"
     | "GoldBolts_CountUnspent"
+    | "GoldCase_StartDemo"
     | "Help_Request"
     | "HeroItems_Attach"
     | "Hero_AdvanceAnimation"
     | "Hero_ApproachSpeed"
+    | "Hero_EnterMoveState"
     | "Hero_ItemRequestApply"
+    | "Hero_ResolveGravityMode"
     | "Hero_SetPlanarVelocity"
+    | "Hero_SteerPlanarVelocity"
     | "Hero_TakeDamage"
     | "Hero_TurnToHeading"
     | "Hero_Update"
+    | "Hero_UpdateEquippedItems"
     | "Hero_UpdateMotionInput"
+    | "Hero_UpdateMovement"
     | "Hud_HealthDraw"
     | "Hud_QuickSelect_Draw"
     | "Hud_QuickSelect_Init"
     | "Hud_QuickSelect_Update"
     | "Item_Give"
     | "Level_LoadGameplay"
+    | "Level_UpdatePlay"
     | "Menu_EquippedPreview_Draw"
     | "Menu_EquippedPreview_Update"
     | "Menu_ItemAmmo_Draw"
@@ -826,6 +855,8 @@ type HookPoint =
     | "Moby_Bomb545_Update"
     | "Moby_Bomb882_Update"
     | "Moby_Bomb938_Update"
+    | "Moby_BombGlove_Update"
+    | "Moby_Bomb_Update"
     | "Moby_BomberJet_Update"
     | "Moby_BomberTank_Update"
     | "Moby_Bombomatic_Update"
@@ -883,6 +914,7 @@ type HookPoint =
     | "Moby_Class1199_Update"
     | "Moby_Class1206_Update"
     | "Moby_Class1219_Update"
+    | "Moby_Class121_Update"
     | "Moby_Class1221_Update"
     | "Moby_Class1224_Update"
     | "Moby_Class1225_Update"
@@ -1010,6 +1042,7 @@ type HookPoint =
     | "Moby_Class279_Update"
     | "Moby_Class27_Update"
     | "Moby_Class293_Update"
+    | "Moby_Class305_Update"
     | "Moby_Class313_Update"
     | "Moby_Class317_Update"
     | "Moby_Class320_Update"
@@ -1115,11 +1148,14 @@ type HookPoint =
     | "Moby_ConveyorBelt_Update"
     | "Moby_CraneArm_Update"
     | "Moby_Crane_Update"
+    | "Moby_DecoyGlove_Update"
     | "Moby_Decoy_Update"
     | "Moby_DeplanetizerGun1568_Update"
     | "Moby_DeplanetizerGun_Update"
     | "Moby_DestroyableCaveWall_Update"
+    | "Moby_DevestatorAmmo_Update"
     | "Moby_Display_Update"
+    | "Moby_DoomBot_Update"
     | "Moby_Door1359_Update"
     | "Moby_Door196_Update"
     | "Moby_Door647_Update"
@@ -1174,7 +1210,9 @@ type HookPoint =
     | "Moby_Gate_Update"
     | "Moby_GetHitMessage"
     | "Moby_GiantClankPad_Update"
+    | "Moby_GloveOfDoom_Update"
     | "Moby_GoldBolt_Update"
+    | "Moby_GoldDevastatorMissile_Update"
     | "Moby_GoldWeaponCase_Update"
     | "Moby_GrabCrane_Update"
     | "Moby_GreenMushroom_Update"
@@ -1224,11 +1262,14 @@ type HookPoint =
     | "Moby_Mine77_Update"
     | "Moby_Mine83_Update"
     | "Moby_Mine933_Update"
+    | "Moby_MineGlove_Update"
     | "Moby_MineLayer_Update"
+    | "Moby_Mine_Update"
     | "Moby_Miner_Update"
     | "Moby_Minibomber_Update"
     | "Moby_Morphoray1354_Update"
     | "Moby_MorphorayChicken_Update"
+    | "Moby_Morphoray_Update"
     | "Moby_MovingPlatformSmall_Update"
     | "Moby_MushroomUnderside_Update"
     | "Moby_Mushroom_Update"
@@ -1267,6 +1308,7 @@ type HookPoint =
     | "Moby_Puffoid_Update"
     | "Moby_PurpleShip533_Update"
     | "Moby_PurpleShip_Update"
+    | "Moby_Pyrocitor_Update"
     | "Moby_QwarkOltanis_Update"
     | "Moby_QwarkUmbris_Update"
     | "Moby_QwarksBouncer_Update"
@@ -1303,7 +1345,9 @@ type HookPoint =
     | "Moby_RocketDoor1_Update"
     | "Moby_RocketLauncher_Update"
     | "Moby_RocketTank_Update"
+    | "Moby_Rocket_Update"
     | "Moby_Rocks_Update"
+    | "Moby_Ryno_Update"
     | "Moby_Sam_Update"
     | "Moby_SandMouse_Update"
     | "Moby_SandSharkNest_Update"
@@ -1340,9 +1384,11 @@ type HookPoint =
     | "Moby_StationaryShip_Update"
     | "Moby_Statue_Update"
     | "Moby_SuckCannon_Update"
+    | "Moby_Suckcannon_Update"
     | "Moby_SwingshotHook_Update"
     | "Moby_SwingshotVersatarget_Update"
     | "Moby_TallShroom_Update"
+    | "Moby_Taunter_Update"
     | "Moby_Taxi1012_Update"
     | "Moby_Taxi1410_Update"
     | "Moby_Taxi712_Update"
@@ -1381,7 +1427,10 @@ type HookPoint =
     | "Moby_VeldinShip_Update"
     | "Moby_VendorOrb_Update"
     | "Moby_Vendor_Update"
+    | "Moby_VisibombMissile_Update"
+    | "Moby_Visibomb_Update"
     | "Moby_WallButton_Update"
+    | "Moby_Walloper_Update"
     | "Moby_Water902_Update"
     | "Moby_WaterCurrent_Update"
     | "Moby_WaterLily_Update"
@@ -1389,7 +1438,10 @@ type HookPoint =
     | "Moby_Water_Update"
     | "Moby_WhiteFlower_Update"
     | "Moby_WoodcutBot_Update"
+    | "Moby_Wrench_Update"
+    | "NPC_TryDialog"
     | "Pad_ProcessReport"
+    | "Pickup_StartScene"
     | "Planet_Unlock"
     | "Pyrocitor_FlameCreate"
     | "Save_NewGame"
@@ -1402,7 +1454,11 @@ type HookPoint =
     | "Save_UpdateState"
     | "Ship_InitTransition"
     | "Ship_TravelTo"
+    | "UI_DrawSprite"
+    | "UI_IconFrame"
     | "Vendor_BuildItemList"
+    | "Vendor_DrawDetails"
+    | "Vendor_DrawIconStrip"
     | "Vendor_InitLevelStock"
     | "Vendor_InitializeSelected"
     | "Vendor_MenuUpdate"
@@ -1411,45 +1467,25 @@ type HookPoint =
     | "Weapon_Blaster_PickTarget"
     | "Weapon_Blaster_Update"
     | "Weapon_BombGlove_Fire"
-    | "Weapon_BombGlove_Update"
-    | "Weapon_Decoy_Update"
     | "Weapon_Devastator_Fire"
     | "Weapon_Devastator_Update"
     | "Weapon_Drone_PickTarget"
     | "Weapon_GloveOfDoom_Fire"
-    | "Weapon_GloveOfDoom_Update"
     | "Weapon_GoldDevastator_PickTarget"
     | "Weapon_MineGlove_Fire"
-    | "Weapon_MineGlove_Update"
-    | "Weapon_MorphORay_Update"
-    | "Weapon_Pyrocitor_Update"
     | "Weapon_Ryno_Fire"
     | "Weapon_Ryno_PickTarget"
-    | "Weapon_Ryno_Update"
-    | "Weapon_SuckCannon_Update"
     | "Weapon_TakeAmmo"
-    | "Weapon_Taunter_Update"
     | "Weapon_TeslaClaw_Update"
     | "Weapon_Visibomb_Fire"
-    | "Weapon_Visibomb_Update"
-    | "Weapon_Walloper_Update"
     | "Wrench_SwingSweep"
     | "Wrench_ThrowRelease"
-    | "Wrench_Update"
     | "blast_apply"
     | "collide_segment"
     | "collide_sphere_mobys"
     | "moby_create"
     | "moby_delete"
     | "msg_string"
-    | "projectile_blaster_shot_update"
-    | "projectile_bomb_update"
-    | "projectile_devastator_rocket_update"
-    | "projectile_doom_agent_update"
-    | "projectile_doom_capsule_update"
-    | "projectile_mine_update"
-    | "projectile_ryno_rocket_update"
-    | "projectile_visibomb_update"
 type MemoryType = "u8" | "i8" | "u16" | "i16" | "u32" | "i32" | "f32"
 
 type Fields = {
@@ -1595,12 +1631,6 @@ type Fields = {
     },
 }
 
--- rac1.moby.item_offer.update (Moby_GoldWeaponCase_Update) void(u32): Per-tick update of a Gold Weapon Case (moby class 304) and of its display moby (classes 1456..1465), the retail seller of gold weapons (Novalis and Gerhardt's gold weapons): it tests the bolts, the item and the player's pad and sells. The omni extension's rac1.omni.goldcase.update. Levels of the Oozla family only.
-type Moby_GoldWeaponCase_UpdateFn = (moby: number) -> ()
--- rac1.omni.weapon.ryno.fire (Weapon_Ryno_Fire) u32(u32,u32,u32,f32,f32,f32): Creates an R.Y.N.O. rocket (class 457): height = a height offset added to the target aim point, yaw and pitch of the rocket, owner = the moby that fires, pos = its start, target = the aimed target. Returns the rocket moby. Every level. (The script is given the floats first, as the omni extension lists them.)
-type Weapon_Ryno_FireFn = (owner: number, pos: number, target: number, height: number, yaw: number, pitch: number) -> number
--- rac1.omni.moby.delete (moby_delete) void(u32): The game's moby deletion (DeleteMoby, in the executable: every level's copy of the address runs it): removes a moby (a projectile's death, a killed enemy). The only code that writes the deleted state. Every level.
-type moby_deleteFn = (moby: number) -> ()
 -- rac1.pad.process_report (Pad_ProcessReport) void(u32,u32,i32): One pad report into the pad's state (PadState, at pad), each poll, before the tick reads it.
 type Pad_ProcessReportFn = (pad: number, report: number, size: number) -> ()
 -- rac1.player.update_motion_input (Hero_UpdateMotionInput) void(): The stick read into the hero, early in his update each tick.
@@ -1647,6 +1677,12 @@ type Weapon_Drone_PickTargetFn = (from: number, skip: number) -> number
 type Moby_RecordDeathFn = (moby: number, flags: number, index: number) -> ()
 -- rac1.level.load_gameplay (Level_LoadGameplay) u32(i32): Loads a level's gameplay file into the level heap (LoadLevelGameplay), once per level start: the settings, the placed mobys and their pvars, the spare moby pool, the paths and the rest; returns the heap cursor. After it, every placed moby exists and none has run.
 type Level_LoadGameplayFn = (full: number) -> number
+-- rac1.level.update_play (Level_UpdatePlay) void(): The level's tick in play (handle_pause_input, game mode 0): the pause, freeze and help triggers, then the mobys, the hero, the particles, the camera, the sound, the HUD's elements and the frame counters. A replacement that returns without calling the original holds the world for that tick, as the game's own change of mode does (a mod's menu over a frozen world: the freeze mode, rac1.freeze.update).
+type Level_UpdatePlayFn = () -> ()
+-- rac1.freeze.update (Freeze_Update) void(): The freeze mode's tick (update_mode_freeze, game mode 4, entered by mode_freeze_init(kind, ...)): the help, prompt and dialog screens over a frozen world, by mode_freeze_info's kind (0 to 8 are the game's). It runs the sound and, once the mode has been left, puts the sounds and the music back on. A mod's own kind runs here, before or after the original.
+type Freeze_UpdateFn = () -> ()
+-- rac1.freeze.draw (Freeze_Draw) void(): The freeze mode's picture (draw_dialog_background_and_text): the frozen world drawn again with the HUD (the draw mask 0x100FF), then the freeze dialog's dim and box (draw_freeze_message_box). A mod's own freeze kind draws its own here.
+type Freeze_DrawFn = () -> ()
 -- rac1.player.approach_speed (Hero_ApproachSpeed) void(f32,f32): Eases the hero's ground speed (+0x194, the speed Hero_SetPlanarVelocity moves him at) toward his target speed (+0x190) by up when below it and by down when above, each tick he moves on foot, in every level.
 type Hero_ApproachSpeedFn = (up: number, down: number) -> ()
 -- rac1.ship.travel_to (Ship_TravelTo) void(i32): The ship's travel from the planet select (ShipTravelTo), once its menu closes: to the planet it is on (dest the level now), the landing again, as backing out of the select does; to another, the game saved to the card and the ship's flight out of the level, whose loop then ends and flies to dest. After the take-off; a level's only way to another planet by ship.
@@ -1717,6 +1753,42 @@ type msg_stringFn = (id: number) -> number
 type Vendor_OpenMenuFn = (moby: number) -> ()
 -- rac1.gold_bolt.count_unspent (GoldBolts_CountUnspent) i32(): Unspent gold bolts available for purchases; retail subtracts four per purchased gold weapon. Mods may separate purchases from gold weapon ownership.
 type GoldBolts_CountUnspentFn = () -> number
+-- rac1.vendor.icon_strip.draw (Vendor_DrawIconStrip) void(): Draws the Gadgetron vendor's strip of item and ammunition icons, including the selection highlight. The original also advances carousel scrolling.
+type Vendor_DrawIconStripFn = () -> ()
+-- rac1.vendor.draw_details (Vendor_DrawDetails) void(): Draws the vendor selected-item name and price panel.
+type Vendor_DrawDetailsFn = () -> ()
+-- rac1.ui.icon_frame (UI_IconFrame) i32(i32,i32): Resolves an icon and animation frame to its HUD sprite frame.
+type UI_IconFrameFn = (icon: number, frame: number) -> number
+-- rac1.npc.try_dialog (NPC_TryDialog) i32(u32,u32): Tests an NPC interaction request; identifies the owner of a purchase dialogue.
+type NPC_TryDialogFn = (moby: number, request: number) -> number
+-- rac1.ui.sprite.draw (UI_DrawSprite) void(i32,i32,i32,i32,i32,i32): Draws a HUD sprite as one packed GIF packet.
+type UI_DrawSpriteFn = (frame: number, x: number, y: number, width: number, height: number, alpha: number) -> ()
+-- rac1.pickup.start_scene (Pickup_StartScene) void(i32): Reward acquisition presentation.
+type Pickup_StartSceneFn = (scene: number) -> ()
+-- rac1.gold_case.start_demo (GoldCase_StartDemo) void(u32,i32): Reward acquisition presentation.
+type GoldCase_StartDemoFn = (moby: number, item: number) -> ()
+-- rac1.player.enter_move_state (Hero_EnterMoveState) i32(i32,i32): Puts the hero into a move state (+0x2084): HeroEnterMoveState in levels 0, 4, 7, 9, 10 and 13, and each other level's own copy of it (hero_set_state), one hook point. It keeps the states before it, clears the item locks (+0x20AC, and +0x20A7 when he is not in a vehicle), sets up the new state's control mode and motion, and starts its animation when force is non-zero. It refuses the change and returns 0 while the hero is dying or in a cutscene, unless force is 2, and for most states while he falls or is hurt with no health left; else it returns 1, or 0 where it passes him on to another state. Every change of his state goes through it: his update, his items, and the mobys and triggers that move him. A replacement can send him to another state by calling the original with that state (0x3F is the slow magnet walk on magnetic ground). Under a multiplayer stand-in the port's guard (hero_grab.c) takes the call first, and a mod does not see it.
+type Hero_EnterMoveStateFn = (state: number, force: number) -> number
+-- rac1.player.resolve_gravity_mode (Hero_ResolveGravityMode) i32(): The hero's gravity mode for the tick, which Hero_UpdateMotionInput stores at +0x20B3 as it starts: 0 pulls him along the world's down, 1 along the ground's normal (magnetic ground), 2 along the vector at +0x290. It returns +0x308, which the ground's update sets to 1 on magnetic ground with the Magneboots, but 1 in states 0x3F (the magnet walk), 0x70 and 0x71, and in state 0 on magnetic ground with the Magneboots while he has been in the air for under 4 ticks. Once a tick, in every level.
+type Hero_ResolveGravityModeFn = () -> number
+-- rac1.player.update_equipped_items (Hero_UpdateEquippedItems) void(): What the hero holds, once a tick from Hero_Update in every level: it locks item selection and use (+0x20A7, +0x20AC) while he is on magnetic ground with the Magneboots (+0x308 is 1), in control modes 0x15 and 0x16, or in water or dying, then spawns, updates, animates and lights the item mobys and runs the items (hero_update_items). Hero_EnterMoveState clears both locks on a change of state.
+type Hero_UpdateEquippedItemsFn = () -> ()
+-- rac1.player.steer_planar_velocity (Hero_SteerPlanarVelocity) void(f32): Steers the hero's planar velocity (+0xE0) toward his target speed (+0x190) along his move yaw (+0x180), by at most step a tick, up to three times that as it turns him (1.7 times in state 0x81); in gravity modes 1 and 2 it eases the velocity's length along the ground toward his target speed by step instead. steer_hero_planar_velocity in levels 0, 4, 7, 9, 10, 12, 13, 14 and 17, and its copy air_accel in the others, one hook point. The move states call it after setting the target speed and the step, the Thruster-Pack's hover (state 0x81) among them, so a replacement can steer the hero at a speed and acceleration of its own.
+type Hero_SteerPlanarVelocityFn = (step: number) -> ()
+-- rac1.player.update_movement (Hero_UpdateMovement) void(): The hero's movement for the state he is in (+0x2084), once a tick from Hero_UpdateMotionInput after it reads the stick: a case per state that sets his target speed and turn, steers or sets his velocity (+0xE0) and applies gravity, the Thruster-Pack's hover (state 0x81) among them. hero_update_movement in levels 0, 4, 7, 9, 10 and 13, and each other level's own build of it, one hook point. A replacement can move the hero itself in the states it wants and call the original for the others; his state's transitions come after it, later in Hero_Update.
+type Hero_UpdateMovementFn = () -> ()
+-- rac1.fx.world_quad.draw (FX_DrawWorldQuad) void(u32,u32,i32): Queues one effect quad for the effect renderer (draw_world_quad): the 0x90-byte record at quad holds four corners (+0x00, x y z w each), four RGBA words (+0x40, alpha 0x80 opaque), four ST pairs (+0x50), then the GS words CLAMP, TEX0 (the texture), TEX1 and ALPHA (+0x70, +0x78, +0x80, +0x88); the corners go through the matrix at matrix when it is not 0. Most effects' draw callbacks call it, many times a frame: glows, flames, beams, shots. A replacement can rewrite the record (its colours, say) before it calls the original; the record is the caller's, which may draw it again. The port's own C, not the game's: the executable's quad routine, which a few draws call directly, is not this hook point.
+type FX_DrawWorldQuadFn = (quad: number, matrix: number, mode: number) -> ()
+-- rac1.fx.thruster_flame.draw (FX_ThrusterFlame_Draw) void(u32): Draws one of the Thruster-Pack's two flames (flame, a class 0xA7 moby; draw_joint_aligned_beam_effect), the draw callback its update queues each frame it burns: two quads of effect texture 0xC in the colour 0x80808080 and a glow of texture 0xB in 0x7F2020FF, through rac1.fx.world_quad.draw, then a ribbon of 196 points coloured from the table joint_beam_ribbon_colors. A replacement that sets a flag around the original can tell the flame's quads from the others in rac1.fx.world_quad.draw. The flame's sparks come from its update (rac1.moby.moby167.update) through rac1.fx.burst.spawn.
+type FX_ThrusterFlame_DrawFn = (flame: number) -> ()
+-- rac1.fx.burst.spawn (FX_SpawnBurst) u32(u32,u32,i32,i32,i32,i32,f32): Spawns a spark (a type 0x15 particle; spawn_burst) at the vector at pos, moving by the vector at dir, for ticks ticks (none when 0): its RGBA colour fades from colour to fade as it shrinks from size, and while children is non-zero it throws off a spark of its current colour every other frame. Returns the particle, or 0. The sparks of many effects, explosions and debris among them; the Thruster-Pack's flames spawn theirs in 0x4F007FFF fading to 0x1FFFFFFF from their update (rac1.moby.moby167.update), so a replacement can recolour only those by swapping colour and fade while that update runs.
+type FX_SpawnBurstFn = (pos: number, dir: number, colour: number, fade: number, ticks: number, children: number, size: number) -> number
+-- rac1.moby.item_offer.update (Moby_GoldWeaponCase_Update) void(u32): Per-tick update of a Gold Weapon Case (moby class 304) and of its display moby (classes 1456..1465), the retail seller of gold weapons (Novalis and Gerhardt's gold weapons): it tests the bolts, the item and the player's pad and sells. The omni extension's rac1.omni.goldcase.update. Levels of the Oozla family only.
+type Moby_GoldWeaponCase_UpdateFn = (moby: number) -> ()
+-- rac1.omni.weapon.ryno.fire (Weapon_Ryno_Fire) u32(u32,u32,u32,f32,f32,f32): Creates an R.Y.N.O. rocket (class 457): height = a height offset added to the target aim point, yaw and pitch of the rocket, owner = the moby that fires, pos = its start, target = the aimed target. Returns the rocket moby. Every level. (The script is given the floats first, as the omni extension lists them.)
+type Weapon_Ryno_FireFn = (owner: number, pos: number, target: number, height: number, yaw: number, pitch: number) -> number
+-- rac1.omni.moby.delete (moby_delete) void(u32): The game's moby deletion (DeleteMoby, in the executable: every level's copy of the address runs it): removes a moby (a projectile's death, a killed enemy). The only code that writes the deleted state. Every level.
+type moby_deleteFn = (moby: number) -> ()
 -- rac1.omni.damage.build_hit (Damage_BuildHit) void(u32,u32,u32,f32,u32): hit_desc_build: fills a hit descriptor (0x24+ bytes) for a hit on an enemy: the 16-byte direction vector at +0, attacker moby +0x10, mask +0x14, damage f32 +0x1c, +0x20 = 1. Every attack that hurts an enemy builds one (the wrench on the stack right before its swing sweep), so a hook that calls the original with another damage changes what is dealt. Checked against the wrench update's call (a0 = descriptor on the stack, a1 = attacker moby, a2 = mask, a3 = vec4 direction, f12 = damage). Every level.
 type Damage_BuildHitFn = (desc: number, attacker: number, mask: number, damage: number, dir: number) -> ()
 -- rac1.omni.damage.hit_victim (Damage_HitVictim) void(u32,u32): hit_ring_write: posts a hit descriptor on the victim moby into the 64-entry hit queue at 0x178100 (stride 0x40) unless the victim already holds a stronger hit this tick (victim byte +0xa4 = queue slot); the victim reads it in MobyGetHitMessage (rac1.combat.get_hit). To hurt an enemy from a mod: build a descriptor with omni.with_stack and the build_hit function, then call this. a0 = victim, a1 = descriptor (asm of the prologue). Every level.
@@ -1725,38 +1797,38 @@ type Damage_HitVictimFn = (victim: number, desc: number) -> ()
 type Wrench_SwingSweepFn = (prev_a: number, prev_b: number, cur_a: number, cur_b: number, owner: number, attack: number, steps: number) -> number
 -- rac1.omni.wrench.throw (Wrench_ThrowRelease) void(): Comet-Strike release: aims and launches the thrown wrench (sets the wrench byte +0x20 = 10 and the byte at 0x1403fa). No arguments (the callers set none for it). Callers: the try-fire dispatcher and 0x217550 (Veldin). Every level.
 type Wrench_ThrowReleaseFn = () -> ()
--- rac1.moby.wrench.update (Wrench_Update) void(u32): Per-tick update of the held Omniwrench (moby class 71): combo state, swing damage literals, calls the swing sweep and the hit descriptor builder. Every level.
-type Wrench_UpdateFn = (moby: number) -> ()
--- rac1.moby.suck_cannon.update (Weapon_SuckCannon_Update) void(u32): Per-tick update of the held Suck Cannon (moby class 849, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
-type Weapon_SuckCannon_UpdateFn = (moby: number) -> ()
--- rac1.moby.moby192.update (Weapon_BombGlove_Update) void(u32): Per-tick update of the held Bomb Glove (moby class 192, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
-type Weapon_BombGlove_UpdateFn = (moby: number) -> ()
+-- rac1.moby.wrench.update (Moby_Wrench_Update) void(u32): Per-tick update of the held Omniwrench (moby class 71): combo state, swing damage literals, calls the swing sweep and the hit descriptor builder. Every level.
+type Moby_Wrench_UpdateFn = (moby: number) -> ()
+-- rac1.moby.suck_cannon.update (Moby_Suckcannon_Update) void(u32): Per-tick update of the held Suck Cannon (moby class 849, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
+type Moby_Suckcannon_UpdateFn = (moby: number) -> ()
+-- rac1.moby.moby192.update (Moby_BombGlove_Update) void(u32): Per-tick update of the held Bomb Glove (moby class 192, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
+type Moby_BombGlove_UpdateFn = (moby: number) -> ()
 -- rac1.omni.weapon.devastator.update (Weapon_Devastator_Update) void(u32): Per-tick update of the held Devastator (moby class 157, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
 type Weapon_Devastator_UpdateFn = (moby: number) -> ()
--- rac1.moby.moby163.update (Weapon_Visibomb_Update) void(u32): Per-tick update of the held Visibomb Gun (moby class 163, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
-type Weapon_Visibomb_UpdateFn = (moby: number) -> ()
--- rac1.moby.moby175.update (Weapon_Taunter_Update) void(u32): Per-tick update of the held Taunter (moby class 175, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
-type Weapon_Taunter_UpdateFn = (moby: number) -> ()
+-- rac1.moby.moby163.update (Moby_Visibomb_Update) void(u32): Per-tick update of the held Visibomb Gun (moby class 163, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
+type Moby_Visibomb_UpdateFn = (moby: number) -> ()
+-- rac1.moby.moby175.update (Moby_Taunter_Update) void(u32): Per-tick update of the held Taunter (moby class 175, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
+type Moby_Taunter_UpdateFn = (moby: number) -> ()
 -- rac1.omni.weapon.blaster.update (Weapon_Blaster_Update) void(u32): Per-tick update of the held Blaster (moby class 168, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
 type Weapon_Blaster_UpdateFn = (moby: number) -> ()
--- rac1.moby.pyrocitor.update (Weapon_Pyrocitor_Update) void(u32): Per-tick update of the held Pyrocitor (moby class 176, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
-type Weapon_Pyrocitor_UpdateFn = (moby: number) -> ()
--- rac1.moby.mine_glove.update (Weapon_MineGlove_Update) void(u32): Per-tick update of the held Mine Glove (moby class 190, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
-type Weapon_MineGlove_UpdateFn = (moby: number) -> ()
--- rac1.moby.moby180.update (Weapon_Walloper_Update) void(u32): Per-tick update of the held Walloper (moby class 180, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
-type Weapon_Walloper_UpdateFn = (moby: number) -> ()
+-- rac1.moby.pyrocitor.update (Moby_Pyrocitor_Update) void(u32): Per-tick update of the held Pyrocitor (moby class 176, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
+type Moby_Pyrocitor_UpdateFn = (moby: number) -> ()
+-- rac1.moby.mine_glove.update (Moby_MineGlove_Update) void(u32): Per-tick update of the held Mine Glove (moby class 190, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
+type Moby_MineGlove_UpdateFn = (moby: number) -> ()
+-- rac1.moby.moby180.update (Moby_Walloper_Update) void(u32): Per-tick update of the held Walloper (moby class 180, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
+type Moby_Walloper_UpdateFn = (moby: number) -> ()
 -- rac1.omni.weapon.tesla_claw.update (Weapon_TeslaClaw_Update) void(u32): Per-tick update of the held Tesla Claw (moby class 177, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
 type Weapon_TeslaClaw_UpdateFn = (moby: number) -> ()
--- rac1.moby.carrier.update (Weapon_GloveOfDoom_Update) void(u32): Per-tick update of the held Glove of Doom (moby class 229, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
-type Weapon_GloveOfDoom_UpdateFn = (moby: number) -> ()
--- rac1.moby.morphoray.update (Weapon_MorphORay_Update) void(u32): Per-tick update of the held Morph-o-Ray (moby class 185, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
-type Weapon_MorphORay_UpdateFn = (moby: number) -> ()
--- rac1.moby.ryno.update (Weapon_Ryno_Update) void(u32): Per-tick update of the held R.Y.N.O. (moby class 454, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
-type Weapon_Ryno_UpdateFn = (moby: number) -> ()
--- rac1.moby.decoy_glove.update (Weapon_Decoy_Update) void(u32): Per-tick update of the held Decoy Glove (moby class 562, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
-type Weapon_Decoy_UpdateFn = (moby: number) -> ()
--- rac1.moby.ammo_pickup.update (Ammo_Pickup) void(u32): Per-tick update of an ammo pickup moby (Veldin 0x2c4d68, names row func_L00_002C6720; classes 204 213 214 222 223 225 226 1006 1438 1447 1449, the broken crates' ammo): physics in states 1/3/4, and in the waiting state a jump-table case INLINES the pickup (distance to the hero, AddAmmo, banner, state 2). Every ammo the hero collects by walking into a pickup is given inside this call, so a mod that wraps `original` sees AddAmmo (rac1.omni.ammo.add) run inside it and can tell a pickup from a vendor purchase. The moby's pvar (moby+0x78) holds pvar[0] = amount, pvar[2] = item id, readable before `original`. Stage AP1: this id used to be the collect helper 0x2c5590, which this path never calls (see rac1.omni.ammo.collect). Every level.
-type Ammo_PickupFn = (moby: number) -> ()
+-- rac1.moby.carrier.update (Moby_GloveOfDoom_Update) void(u32): Per-tick update of the held Glove of Doom (moby class 229, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
+type Moby_GloveOfDoom_UpdateFn = (moby: number) -> ()
+-- rac1.moby.morphoray.update (Moby_Morphoray_Update) void(u32): Per-tick update of the held Morph-o-Ray (moby class 185, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
+type Moby_Morphoray_UpdateFn = (moby: number) -> ()
+-- rac1.moby.ryno.update (Moby_Ryno_Update) void(u32): Per-tick update of the held R.Y.N.O. (moby class 454, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
+type Moby_Ryno_UpdateFn = (moby: number) -> ()
+-- rac1.moby.decoy_glove.update (Moby_DecoyGlove_Update) void(u32): Per-tick update of the held Decoy Glove (moby class 562, the class table's update function; a mod reads omni.weapon.* fields and the hero state). Every level.
+type Moby_DecoyGlove_UpdateFn = (moby: number) -> ()
+-- rac1.moby.ammo_pickup.update (Moby_DevestatorAmmo_Update) void(u32): Per-tick update of an ammo pickup moby (Veldin 0x2c4d68, names row func_L00_002C6720; classes 204 213 214 222 223 225 226 1006 1438 1447 1449, the broken crates' ammo): physics in states 1/3/4, and in the waiting state a jump-table case INLINES the pickup (distance to the hero, AddAmmo, banner, state 2). Every ammo the hero collects by walking into a pickup is given inside this call, so a mod that wraps `original` sees AddAmmo (rac1.omni.ammo.add) run inside it and can tell a pickup from a vendor purchase. The moby's pvar (moby+0x78) holds pvar[0] = amount, pvar[2] = item id, readable before `original`. Stage AP1: this id used to be the collect helper 0x2c5590, which this path never calls (see rac1.omni.ammo.collect). Every level.
+type Moby_DevestatorAmmo_UpdateFn = (moby: number) -> ()
 -- rac1.omni.ammo.add (Ammo_Add) i32(i32,i32): AddAmmo: adds amount to the ammo int of item (0x13d428 + item * 4) and caps it at the max ammo of the price row; returns the overflow. Shared by pickups, the vendor and UnlockGadget. Every level.
 type Ammo_AddFn = (item: number, amount: number) -> number
 -- rac1.omni.weapon.select (Hero_ItemRequestApply) void(u32): Applies the requested item (0x141408 and the kind words) for hero item slot `slot`; the equip path of Square (wrench), Circle (last weapon) and the quick-select commit. Decomp name hero_item_request_apply, names tsv label UpdateWrenchSelected; 2216 bytes, callers 0x210290 and 0x229750 (Veldin). Not in the code of Rilgar (5) and Kalebo III (16): no hook there. Argument a0 = slot checked in the caller's asm and the Ghidra C.
@@ -1779,22 +1851,22 @@ type Weapon_Visibomb_FireFn = (owner: number, dir: number, f0: number, f1: numbe
 type Weapon_Blaster_FireFn = (iarg: number, vec: number, target: number, f0: number, f1: number, f2: number, f3: number) -> number
 -- rac1.omni.moby.create (moby_create) u32(u32): Retail CreateMoby (Veldin 0x24e448): allocates a moby of a class with its pvar block, returns the moby (0 when full). The class init then runs on its first update. Every level. Every dynamic spawn of the game (projectiles, sparks, glow spheres, debris) goes through it; placed mobies of a level do not (use level_loaded + mobys). Hot: hundreds of calls per second in a fight, so a mod filters by class first and returns. A hook must not spawn the same class from inside it.
 type moby_createFn = (class: number) -> number
--- rac1.moby.hero_bomb.update (projectile_bomb_update) void(u32): Bomb Glove bomb (class 121) per-tick update (Veldin 0x2ad4d8, 6.3 KB). Every level.
-type projectile_bomb_updateFn = (moby: number) -> ()
--- rac1.moby.mine.update (projectile_mine_update) void(u32): Mine Glove mine (class 74) per-tick update (Veldin 0x2aa018). Every level.
-type projectile_mine_updateFn = (moby: number) -> ()
--- rac1.moby.moby305.update (projectile_blaster_shot_update) void(u32): Blaster shot (class 305) per-tick update (Veldin 0x2cadc0): steers to the point in pvar+0, moves 0.8 u/tick along yaw/pitch, ray test, gold bounce. Every level.
-type projectile_blaster_shot_updateFn = (moby: number) -> ()
--- rac1.moby.rocket_steer.update (projectile_ryno_rocket_update) void(u32): R.Y.N.O. rocket (class 457) per-tick update (Veldin 0x2ccb98): homes on the moby in pvar+0x28. Every level.
-type projectile_ryno_rocket_updateFn = (moby: number) -> ()
--- rac1.moby.doom_bot.update (projectile_doom_agent_update) void(u32): Glove of Doom agent (class 186) per-tick update (Veldin 0x2bf950): state machine, state 0xb = explode. Every level.
-type projectile_doom_agent_updateFn = (moby: number) -> ()
--- rac1.moby.bomb_230.update (projectile_doom_capsule_update) void(u32): Glove of Doom capsule (class 230) per-tick update (Veldin 0x2c8390). Every level.
-type projectile_doom_capsule_updateFn = (moby: number) -> ()
--- rac1.moby.visibomb_missile.update (projectile_visibomb_update) void(u32): Visibomb missile (class 172) per-tick update (Veldin 0x2b5ae8; player-steered missile). Every level.
-type projectile_visibomb_updateFn = (moby: number) -> ()
--- rac1.moby.missile.update (projectile_devastator_rocket_update) void(u32): Devastator rocket (class 153) per-tick update (Veldin 0x2afd48): steers to its target, gold bounces 3 times. Every level.
-type projectile_devastator_rocket_updateFn = (moby: number) -> ()
+-- rac1.moby.hero_bomb.update (Moby_Class121_Update) void(u32): Bomb Glove bomb (class 121) per-tick update (Veldin 0x2ad4d8, 6.3 KB). Every level.
+type Moby_Class121_UpdateFn = (moby: number) -> ()
+-- rac1.moby.mine.update (Moby_Mine_Update) void(u32): Mine Glove mine (class 74) per-tick update (Veldin 0x2aa018). Every level.
+type Moby_Mine_UpdateFn = (moby: number) -> ()
+-- rac1.moby.moby305.update (Moby_Class305_Update) void(u32): Blaster shot (class 305) per-tick update (Veldin 0x2cadc0): steers to the point in pvar+0, moves 0.8 u/tick along yaw/pitch, ray test, gold bounce. Every level.
+type Moby_Class305_UpdateFn = (moby: number) -> ()
+-- rac1.moby.rocket_steer.update (Moby_Rocket_Update) void(u32): R.Y.N.O. rocket (class 457) per-tick update (Veldin 0x2ccb98): homes on the moby in pvar+0x28. Every level.
+type Moby_Rocket_UpdateFn = (moby: number) -> ()
+-- rac1.moby.doom_bot.update (Moby_DoomBot_Update) void(u32): Glove of Doom agent (class 186) per-tick update (Veldin 0x2bf950): state machine, state 0xb = explode. Every level.
+type Moby_DoomBot_UpdateFn = (moby: number) -> ()
+-- rac1.moby.bomb_230.update (Moby_Bomb_Update) void(u32): Glove of Doom capsule (class 230) per-tick update (Veldin 0x2c8390). Every level.
+type Moby_Bomb_UpdateFn = (moby: number) -> ()
+-- rac1.moby.visibomb_missile.update (Moby_VisibombMissile_Update) void(u32): Visibomb missile (class 172) per-tick update (Veldin 0x2b5ae8; player-steered missile). Every level.
+type Moby_VisibombMissile_UpdateFn = (moby: number) -> ()
+-- rac1.moby.missile.update (Moby_GoldDevastatorMissile_Update) void(u32): Devastator rocket (class 153) per-tick update (Veldin 0x2afd48): steers to its target, gold bounces 3 times. Every level.
+type Moby_GoldDevastatorMissile_UpdateFn = (moby: number) -> ()
 -- rac1.omni.collide.segment (collide_segment) u32(u32,u32,u32,u32,u32): Retail seg_collide (Veldin 0x1efbf0): segment start..end vs mobys and terrain; a3 = moby to ignore, t0 = hit descriptor (0 = none; when set and the hit moby takes hits the hit is posted into the hit ring). Returns 1 on a hit; result block at the level block RES (Veldin 0x173e40): +0x18 hit moby (0 = terrain), +0x1c record word, +0x20 contact point vec4, +0x40 surface normal vec4. Hot function (every projectile, the camera, the hero). Every level.
 type collide_segmentFn = (start: number, end: number, mask: number, self: number, attack: number) -> number
 -- rac1.omni.collide.sphere_mobys (collide_sphere_mobys) u32(f32,u32,u32,u32,u32): Retail sphere_list_mobys (Veldin 0x1f27e8): list the mobys within radius of pos (mask 0x10 = hittable); the list lands at 0x177f00 (Veldin), returns the count. Blasts call it right before blast.apply. Every level.
@@ -1843,6 +1915,14 @@ declare openrac: {
     -- interface 1.15: the mod's own settings set (for the run and in the launcher's list), and its changes heard
     set_setting: (key: string, value: any) -> boolean,
     on_settings: (fn: () -> ()) -> (),
+    -- interface 1.31: a pad button's label (an OPENRAC_PAD_* bit: 0x8000 Square) for the device in use, and its kind
+    button_label: (button: number) -> (string?, ("playstation" | "letters" | "keys")?),
+    -- interface 1.37: the pads' motors as the game's vibration drives them (small on or off, large 0 to 255)
+    set_motors: (port: number, small_motor: boolean, large_motor: number) -> boolean,
+    -- interface 1.37: an option of the port's menu greyed out or made usable, by its name (menu-options.md)
+    menu_option_set: (option: string, state: "on" | "off" | "default") -> boolean,
+    -- interface 1.42: the version of another mod when it is loaded, else nil
+    mod_loaded: (id: string) -> string?,
     -- experimental: a moby's pvars by name, from the behaviour catalogue
     pvars: (moby: number) -> { [string]: number }?,
 }

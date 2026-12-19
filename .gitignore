@@ -22,6 +22,7 @@ Thumbs.db
 .vscode/
 .idea/
 
+
 # What a sync leaves when a hunk does not apply (tools/sources.py): resolve by hand, never commit
 *.rej
 *.orig
@@ -33,6 +34,9 @@ Thumbs.db
 # Local click-picker diagnostic snapshot
 moby-picker.json
 
+# Crow CI dev builds (.crow/scripts/dev-build.sh): tools, caches and outputs in the workspace.
+/.crow-cache/
+/.crow-out/
 # Switch 2 builds and setup bundles
 /dist/
 /switch2/out/

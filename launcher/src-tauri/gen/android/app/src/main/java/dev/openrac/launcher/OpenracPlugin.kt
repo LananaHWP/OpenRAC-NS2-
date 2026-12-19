@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.os.StatFs
 import android.provider.OpenableColumns
 import android.provider.Settings
@@ -76,6 +77,9 @@ class RendererArgs {
   var renderer: String? = null
 }
 
+/** A game's own GPU driver pick in the Play action's environment (core actions.rs GPU_DRIVER_ENV). */
+private const val GPU_DRIVER_ENV = "OPENRAC_LAUNCHER_GPU_DRIVER"
+
 /**
  * What only Android's own APIs can do for the launcher (src-tauri/src/android.rs calls these):
  * pick a disc image and save a file through the system's screens (an app sees no paths outside its
@@ -85,7 +89,7 @@ class RendererArgs {
  *
  * A GPU driver package is the zip Android emulators take (Mesa's Turnip, Qualcomm's own drivers):
  * a meta.json naming the driver library ("libraryName") beside it. The launcher unpacks one into
- * files/gpu_drivers/<id>/; the one chosen is handed to the game, which loads it through
+ * files/gpu_drivers/<id>/; the one a game picked is handed to it, which loads it through
  * libadrenotools on Adreno (port/android/gpu_driver.cpp).
  */
 @TauriPlugin
@@ -99,8 +103,9 @@ class OpenracPlugin(private val activity: Activity) : Plugin(activity) {
 
   // ---- files from the system's picker ----
 
-  /** The player picks their disc image; resolves to {fd, name, size} (an open file the Rust side
-   *  copies and closes), or {} when they cancelled. */
+  /** The player picks their disc image; resolves to {fd, name, size, free} (an open file the Rust
+   *  side copies and closes), or {} when they cancelled. {path}: the folder it is copied to (an SD
+   *  card's), whose free space is checked; none: the app's own storage. */
   @Command
   fun pickDisc(invoke: Invoke) {
     startActivityForResult(invoke, openDocument(), "discPicked")
@@ -118,7 +123,8 @@ class OpenracPlugin(private val activity: Activity) : Plugin(activity) {
       // The copy goes into the app's own storage; a few hundred megabytes are left for the
       // levels the launcher writes next (about 1 GB, checked when they are written). A CHD is
       // unpacked into a larger plain image: the Rust side checks that size against `free`.
-      val free = StatFs(activity.filesDir.path).availableBytes
+      val dest = invoke.parseArgs(FolderArgs::class.java).path?.let(::File) ?: activity.filesDir
+      val free = StatFs(generateSequence(dest) { it.parentFile }.first { it.exists() }.path).availableBytes
       val packed = name.endsWith(".chd", ignoreCase = true)
       if (!packed && size > 0 && size + (256L shl 20) > free) {
         invoke.reject("$name needs ${size shr 20} MB and the device has ${free shr 20} MB free")
@@ -135,6 +141,22 @@ class OpenracPlugin(private val activity: Activity) : Plugin(activity) {
     } catch (e: Exception) {
       invoke.reject("cannot read the chosen file: ${e.message}")
     }
+  }
+
+  // ---- SD cards ----
+
+  /** {dirs}: the app's own folder on each SD card that is in and can be written (no permission
+   *  needed for it), the places games can be put besides the app's storage (core places.rs). */
+  @Command
+  fun sdCards(invoke: Invoke) {
+    val dirs = JSArray()
+    // The first one is the device's own shared storage; the rest are cards and USB drives.
+    activity.getExternalFilesDirs(null).drop(1).filterNotNull()
+      .filter { Environment.getExternalStorageState(it) == Environment.MEDIA_MOUNTED }
+      .forEach { dirs.put(it.path) }
+    val out = JSObject()
+    out.put("dirs", dirs)
+    invoke.resolve(out)
   }
 
   // ---- saving a file where the player chooses ----
@@ -346,7 +368,15 @@ class OpenracPlugin(private val activity: Activity) : Plugin(activity) {
     val environment = OpenracSetup.environment(activity).toMutableMap()
     // A package loads only on Adreno's kernel driver; elsewhere the system's driver, whatever is
     // chosen (the choice cannot be changed on such a device).
-    selectedDriver()?.takeIf { gpu() == "adreno" }?.let { (dir, meta) ->
+    // The game's own pick on its page ("system" or a package id), else the one picked before
+    // per-game drivers.
+    val picked = args.env.firstOrNull { it.startsWith("$GPU_DRIVER_ENV=") }?.substringAfter('=')
+    val driver = when (picked) {
+      null -> selectedDriver()
+      "system" -> null
+      else -> driverDir(picked)?.let { dir -> meta(dir)?.let { Pair(dir, it) } }
+    }
+    driver?.takeIf { gpu() == "adreno" }?.let { (dir, meta) ->
       environment["OPENRAC_GPU_DRIVER_DIR"] = dir.path
       environment["OPENRAC_GPU_DRIVER_LIBRARY"] = meta.getString("libraryName")
     }
@@ -357,7 +387,9 @@ class OpenracPlugin(private val activity: Activity) : Plugin(activity) {
     // only the Vulkan renderer has it.
     args.env.forEach { entry ->
       val at = entry.indexOf('=')
-      if (at > 0) environment[entry.substring(0, at)] = entry.substring(at + 1)
+      if (at > 0 && entry.substring(0, at) != GPU_DRIVER_ENV) {
+        environment[entry.substring(0, at)] = entry.substring(at + 1)
+      }
     }
     // Already playing: back to the game as it is, not a second start (unknown which runs, it is
     // the same one). Another game waits for it to end: both run in one process, which ends with
@@ -536,13 +568,13 @@ class OpenracPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
-  // The player's choice, else OpenGL ES on Mali and Vulkan elsewhere: Vulkan on Mali is not yet
-  // played on a device (its compiler crashed on clip distances; vertex_clip_distance in
-  // port/renderer/vulkan/pipelines/shader_compiler.cpp), and its OpenGL ES runs the game.
+  // The player's choice, else Vulkan on Adreno and OpenGL ES elsewhere. Vulkan on Mali crashed in
+  // its compiler (vertex_clip_distance in port/renderer/vulkan/pipelines/shader_compiler.cpp), and
+  // Samsung's Xclipse Vulkan driver crashes and hangs in other apps; their OpenGL ES runs the game.
   private fun renderer(): String {
     val chosen = if (rendererFile.isFile) rendererFile.readText().trim() else ""
     if (chosen == "gles" || chosen == "vulkan") return chosen
-    return if (gpu() == "mali") "gles" else "vulkan"
+    return if (gpu() == "mali" || gpu() == "xclipse") "gles" else "vulkan"
   }
 
   private fun selectedDriver(): Pair<File, JSONObject>? {
@@ -574,10 +606,12 @@ class OpenracPlugin(private val activity: Activity) : Plugin(activity) {
     return out
   }
 
-  // Which kernel GPU driver the device has: packages load only on Adreno's (kgsl).
+  // Which kernel GPU driver the device has: packages load only on Adreno's (kgsl). An Exynos
+  // without Mali has Samsung's Xclipse (AMD RDNA): Exynos 2200 and later, the Galaxy Z Flip 7.
   private fun gpu(): String = when {
     File("/dev/kgsl-3d0").exists() -> "adreno"
     File("/dev/mali0").exists() -> "mali"
+    Build.VERSION.SDK_INT >= 31 && Build.SOC_MANUFACTURER.equals("Samsung", ignoreCase = true) -> "xclipse"
     else -> "other"
   }
 

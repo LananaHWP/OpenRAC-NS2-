@@ -5,9 +5,11 @@ output fixes that: the game's white is shown at a brightness you pick ("paper wh
 looks like it does on an SDR screen.
 
 Bright effects get real HDR light. While HDR is on, the frame is drawn in half floats instead of
-bytes. Each draw is still clamped to 0..1, like on an 8-bit frame, so nothing changes on its own.
-Only blending can go past white: glows, explosions and lasers that stack up. That light rolls off
-smoothly towards the screen's peak. The HUD stays at paper white. This is the same idea as RenoDX.
+bytes. Most draws are still clamped to 0..1, like on an 8-bit frame. Two things go past white:
+blending (glows, explosions and lasers that stack up), and solid level and moby surfaces lit past
+white. Going Commando and later light snow, fur and metal up to twice the texture's colour, and
+the PS2 cut that at white. That light rolls off smoothly towards the screen's peak. The HUD stays
+at paper white. This is the same idea as RenoDX.
 
 HDR is off by default. When it is off, nothing here runs and the picture is the same as before,
 byte for byte.
@@ -46,8 +48,10 @@ plain HDR picture, bit for bit.
 
 ## Where it works
 
-HDR needs the Vulkan renderer, so `on` starts the game with Vulkan even if OpenGL or Metal was
-picked. If Vulkan can't start, the game falls back to OpenGL in SDR.
+HDR needs the Vulkan renderer, which the Apple launcher labels Metal. `on` starts the game with
+Vulkan if OpenGL was picked. So picking OpenGL (or OpenGL ES on Android) in the launcher turns HDR
+off in every game. On macOS, MoltenVK uses the display's EDR for scRGB output. If Vulkan cannot
+start, the desktop game falls back to OpenGL in SDR.
 
 `on` sends HDR whenever the screen offers an HDR format, even if the system says the display is
 not in HDR mode. A compositor can get that wrong (Steam Deck's gamescope). Only Android follows
@@ -70,8 +74,9 @@ paper white is 203 and the peak 1000 unless you set them.
 - the system offers no HDR format: Windows with HDR off, a Wayland compositor without colour
   management, X11 without a driver that offers one, a Steam Deck LCD, or Android saying the
   display is not in HDR mode;
-- HDR was `off` at start (restart once);
-- Vulkan can't start, or the encode pass can't be built.
+- HDR was `off` at start and the Vulkan window did not request HDR colour spaces. On Apple
+  platforms a MoltenVK window requests them at startup and can switch HDR on later.
+- Vulkan cannot start or the encode pass fails.
 
 The options drawer shows what is sent and what the display reported. The log prints the same
 line (`HDR: ...`) when it changes.
@@ -104,13 +109,20 @@ on every display, so the game goes by what the activity says, not by the formats
   `vkgl::clamp_colour_writes` makes each program use a fragment shader with a clamp at the end
   (`clamped_fragment`, built the first time it's needed). Copies into the game's 8-bit textures
   clamp as before, so the game reads back the same values.
+- Lit surfaces: the clamped shader defines `OPENRAC_FLOAT_FRAME`. The level and moby shader
+  (`viewer/shaders/mesh.frag`) then skips its cut at white on solid faces and the metal layer, and
+  defines `OPENRAC_LIGHT_ABOVE_WHITE`, so the end clamp keeps RGB above 1. Glow, translucent and
+  effect faces keep the cut. Where a mod material or the Enhanced probe lighting changes the
+  colour, the cut stays too. In SDR the shader is not changed.
 - `renderer/vulkan/presentation/surface_format.h` picks the swapchain format. SDR picks the same format as
   before. HDR picks HDR10 or scRGB if the device can write it, directly or through a blit, else falls
   back to SDR.
 - The Vulkan presentation graph encodes the frame with `shaders/hdr_encode.comp` and transitions
   the result for presentation. If encoder setup fails, the graph uses its SDR copy path.
   `hdr_output.cpp` also sends HDR metadata (peak, MaxCLL = peak,
-  MaxFALL = paper white). If the swapchain images can't be written by a shader, the pass writes
+  MaxFALL = paper white), except for scRGB on macOS: MoltenVK makes it the layer's HDR10
+  `CAEDRMetadata` with an optical output scale of 1, which shows scRGB's 1.0 as one nit (a black
+  picture), and EDR needs no metadata. If the swapchain images can't be written by a shader, the pass writes
   its own image and copies it. If the screen's format can't be stored at all (A2R10G10B10, or no
   storage support), the pass writes half floats and blits them into it.
 
@@ -120,15 +132,16 @@ on every display, so the game goes by what the activity says, not by the formats
   bright-colour keys.
 - `surface_format`: SDR picks what it did before; HDR falls back correctly.
 - `vulkan_hdr`: the GPU pass against `common/hdr.h` on lavapipe, and the float frame (clamped
-  draws, blending above white, the 8-bit frame stopping at 1), the bright-colour keys, and the
-  blit path matching the direct one.
+  draws, a draw that keeps light above white, blending above white, the 8-bit frame stopping at
+  1), the bright-colour keys, and the blit path matching the direct one.
 
 `OPENRAC_HDR_FRAME=1` draws the float frame without an HDR screen and logs how much of it is above
 white every 60 frames. Use it to compare with the normal frame.
 
 Known differences while HDR is on: blending over a pixel that is already above white starts from
-that value, not from 1. Alpha that adds up past 1 also stays there.
+that value, not from 1. Alpha that adds up past 1 also stays there. Fog and the metal layer's
+blend use the light above white too, so such a pixel can be a little brighter than in SDR even
+below white.
 
-To check on a real HDR screen: start with `hdr = on` and Vulkan, look for
-`vulkan: HDR output HDR10 at ... nits` in the log, and compare the menu's white and a dark scene
-with the same scene in SDR.
+On a real HDR screen, start with `hdr = on` and Vulkan, check the reported HDR output format
+in the log, and compare the menu's white and a dark scene with the same scene in SDR.
