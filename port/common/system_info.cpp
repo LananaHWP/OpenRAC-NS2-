@@ -7,6 +7,8 @@
 
 #include "common/system_info.h"
 
+#include "common/parallel.h"
+
 #include <cstdio>
 #include <cstdlib>
 #include <format>
@@ -255,7 +257,7 @@ std::string cpu() {
         name = "unknown processor";
     }
 
-    return std::format("{}, {} threads", name, std::thread::hardware_concurrency());
+    return std::format("{}, {} threads", name, parallel::hardware_threads());
 }
 
 std::uint64_t memory_bytes() {
