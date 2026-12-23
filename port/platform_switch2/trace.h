@@ -17,6 +17,9 @@ void openrac_switch2_trace(const char* fmt, ...) __attribute__((format(printf, 1
 // The clocks (perf.c): the CPU boost with the GPU kept at its own clock, kept up across dock changes. Idempotent.
 void openrac_switch2_perf_start(void);
 
+/* Levels read out of their archives, <levels>/<level>.pak, as their folders (paks.cpp). Idempotent. */
+void openrac_switch2_mount_paks(void);
+
 /* With debug.txt: stderr goes to stderr.txt (after the program has started). */
 void openrac_switch2_stderr_to_file(void);
 

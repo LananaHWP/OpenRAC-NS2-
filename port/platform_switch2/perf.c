@@ -202,6 +202,7 @@ void openrac_switch2_perf_start(void) {
     static int started;
     if (started) return;
     started = 1;
+    openrac_switch2_mount_paks();
     openrac_switch2_stderr_to_file();
     if (access(OPENRAC_S2_HOME "/perf_off.txt", F_OK) == 0) {
         openrac_switch2_trace("perf: perf_off.txt present, no clock is touched");

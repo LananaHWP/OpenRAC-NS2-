@@ -91,6 +91,10 @@
 #include "renderer/textures/pack_pictures.h"
 #include "renderer/textures/pcsx2_pack.h"
 #include "renderer/textures/texture_pack.h"
+#if defined(OPENRAC_SWITCH2)
+#include "../../platform_switch2/trace.h"
+extern "C" void openrac_switch2_load_env(void);
+#endif
 #include "scene/moby_pose.h"
 #include "settings.h"
 #endif
@@ -1457,6 +1461,11 @@ int main(int argc, char** argv) {
     argc = static_cast<int>(ios_argv.size());
     ios_argv.push_back(nullptr);
     argv = ios_argv.data();
+#endif
+#if defined(OPENRAC_SWITCH2)
+    openrac_switch2_trace("main: start, argc %d", argc);
+    openrac_switch2_load_env();  // sdmc:/switch/openrac/env.txt (also read, earlier, by common/env.cpp)
+    openrac_switch2_mount_paks();  // levels and custom maps read out of their archives
 #endif
     profiling::thread_name("Game");
 #if defined(_WIN32)
