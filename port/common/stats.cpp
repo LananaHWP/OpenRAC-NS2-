@@ -827,6 +827,27 @@ void restore_frame(FrameContext& context) {
     g_counters = std::exchange(context.counters, {});
 }
 
+void drop_frame(FrameContext& context) {
+    Recording* const recording = std::exchange(context.recording, nullptr);
+
+    context.counters = {};
+
+    // No frame went with it, or it is closed already.
+    if (recording == nullptr || recording->frame.closed) {
+        return;
+    }
+
+    // Its GPU times went with the render.
+    recording->frame.pending_gpu = 0;
+
+    // Closed as this thread's frame, then the thread's own frame is its own again.
+    FrameContext own = take_frame();
+
+    tls_stats.active = recording;
+    close_open(Clock::now());
+    restore_frame(own);
+}
+
 FrameBinding::FrameBinding(FrameContext& context) : m_context(context), m_previous(take_frame()) {
     restore_frame(m_context);
 }

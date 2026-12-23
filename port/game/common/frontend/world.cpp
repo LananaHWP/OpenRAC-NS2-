@@ -1316,6 +1316,14 @@ void forget_render_work() {
     // Join any in-flight render before discarding its view of future guest state. use_level() will
     // rebuild the scene and GPU renderers from the restored level on the next tick.
     g->render_worker.reset();
+
+    // The frame the render held is closed: left open, the measurements stopped for good once
+    // their ring came round to its slot (the debug overlay's numbers and the frame counter's GPU
+    // time after the multiplayer program took over, openrac_game_program_replaced).
+    if (g->pending_frame) {
+        stats::drop_frame(g->pending_frame->profile);
+    }
+
     g->pending_frame.reset();
     g->prepared_tick.reset();
     g->pending_images.clear();
