@@ -147,7 +147,8 @@ add_library(openrac_common STATIC
 )
 add_dependencies(openrac_common openrac_build_info)
 if(OPENRAC_SWITCH2)
-  target_sources(openrac_common PRIVATE platform_switch2/compat.c platform_switch2/perf.c platform_switch2/paks.cpp)
+  target_sources(openrac_common PRIVATE platform_switch2/compat.c platform_switch2/perf.c platform_switch2/paks.cpp
+                 platform_switch2/profiler.c)
   target_link_libraries(openrac_common PUBLIC EGL nx)
 endif()
 if(APPLE)

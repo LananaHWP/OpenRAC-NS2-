@@ -26,6 +26,10 @@ void openrac_switch2_stderr_to_file(void);
 /* OPENRAC_SWITCH2_CALL_RING builds only: logs the last functions the game entered (and left, marked "<") as offsets from the ring's own
  * function, to be looked up in the program's symbols. */
 void openrac_switch2_ring_dump(void);
+
+/* The sampling profiler (profiler.c), on when profile_on.txt is in the program's folder: called on the game's thread each tick, it
+ * starts sampling that thread the first time. */
+void openrac_switch2_profile_here(void);
 #ifdef __cplusplus
 }
 #endif
