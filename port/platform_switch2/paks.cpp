@@ -248,14 +248,18 @@ std::unique_ptr<Level> open_level(const std::string& path) {
 
 // The archive of the level folder `folder` (a card path), or none when the card has the level.
 const Level* level_of(const std::string& folder) {
-    std::lock_guard lock(g_mutex);
-    const auto found = g_levels.find(folder);
-
     // A level already looked at.
-    if (found != g_levels.end()) {
-        return found->second.get();
+    {
+        std::lock_guard lock(g_mutex);
+
+        if (const auto found = g_levels.find(folder); found != g_levels.end()) {
+            return found->second.get();
+        }
     }
 
+    // Looked at without the lock: opening the archive logs a line to boot.txt, which is a file on
+    // the card and so goes through this device's write, which takes the lock (held here, the
+    // program froze at the first level read from an archive).
     FsDirEntryType type{};
     const std::string manifest = folder + "/manifest.json";
     // A level whose folder has its manifest was extracted loose: the card's.
@@ -263,15 +267,22 @@ const Level* level_of(const std::string& folder) {
                        && R_SUCCEEDED(fsFsGetEntryType(g_fs, manifest.c_str(), &type))
                        && type == FsDirEntryType_File;
     auto level = loose ? nullptr : open_level(folder + ".pak");
-    const Level* const own = level.get();
 
-    // A loose level and an archive are kept; neither is looked for again next time (a map's archive
-    // put on the card while the program runs is found).
-    if (loose || own != nullptr) {
-        g_levels.emplace(folder, std::move(level));
+    // Neither a loose level nor an archive: looked for again next time (a map's archive put on the
+    // card while the program runs is found).
+    if (!loose && level == nullptr) {
+        return nullptr;
     }
 
-    return own;
+    std::lock_guard lock(g_mutex);
+    const auto [kept, added] = g_levels.try_emplace(folder, std::move(level));
+
+    // Another thread opened it meanwhile: its copy is kept, this one closed.
+    if (!added && level != nullptr) {
+        fsFileClose(&level->file);
+    }
+
+    return kept->second.get();
 }
 
 // Where a path is: in an archive (its level and its path in the level's folder), or on the card.
