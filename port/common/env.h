@@ -268,6 +268,7 @@ enum class Var : std::uint16_t {
     VkParticleTextureReuseOff,
     VkPipelineStats,
     VkRingTrimOff,
+    VkStaticMemory,
     VkSurfaceScratchOff,
     VkSurfaceScratchStats,
     VkUniformReuseOff,

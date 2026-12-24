@@ -681,6 +681,10 @@ constexpr std::array<Variable, kVariableCount> kVariables = {{
     {Var::VkRingTrimOff, "OPENRAC_VK_RING_TRIM_OFF",
      Kind::Flag, Truth::Set, "off",
      "reference: keep Vulkan upload ring chunks for the life of the device"},
+    {Var::VkStaticMemory, "OPENRAC_VK_STATIC_MEMORY",
+     Kind::Text, Truth::NotAFlag, "staged on Switch 2, else coherent",
+     "static buffers' memory: coherent (mapped, host-coherent), cached (mapped, host-cached, "
+     "flushed) or staged (device-only, filled by a GPU copy)"},
     {Var::VkSurfaceScratchOff, "OPENRAC_VK_SURFACE_SCRATCH_OFF",
      Kind::Flag, Truth::Set, "off",
      "reference: use owned depth and refraction targets instead of Vulkan scratch"},
