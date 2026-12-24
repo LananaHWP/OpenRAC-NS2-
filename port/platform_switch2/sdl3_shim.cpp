@@ -1810,6 +1810,13 @@ bool SDL_SetWindowMouseGrab(SDL_Window*, bool) {
 bool SDL_TextInputActive(SDL_Window*) {
     return g_text_input;
 }
+// No system keyboard on screen: typed text comes from a USB keyboard.
+bool SDL_HasScreenKeyboardSupport(void) {
+    return false;
+}
+bool SDL_ScreenKeyboardShown(SDL_Window*) {
+    return false;
+}
 SDL_DisplayID SDL_GetPrimaryDisplay(void) {
     return 1;
 }
