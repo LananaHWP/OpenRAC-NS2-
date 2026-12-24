@@ -25,7 +25,15 @@ function(openrac_transport_dependencies)
   if(CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "GNU")
     set(CMAKE_C_SIMULATE_ID "")
   endif()
+  # The console is neither Unix nor Windows: its entropy and clock come from the port.
+  if(OPENRAC_SWITCH2)
+    set(MBEDTLS_USER_CONFIG_FILE "${CMAKE_CURRENT_LIST_DIR}/../platform_switch2/mbedtls_config_switch2.h"
+        CACHE FILEPATH "Mbed TLS user config file (appended to default)." FORCE)
+  endif()
   FetchContent_MakeAvailable(mbedtls openrac_ca)
+  if(OPENRAC_SWITCH2)
+    target_sources(mbedcrypto PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../platform_switch2/mbedtls_switch2.c")
+  endif()
   configure_file("${mbedtls_SOURCE_DIR}/LICENSE" "${CMAKE_BINARY_DIR}/licenses/mbedtls/LICENSE.txt" COPYONLY)
   # A byte array avoids string literal size limits and needs no installed path on phones.
   file(READ "${openrac_ca_SOURCE_DIR}/cacert.pem" roots HEX)
