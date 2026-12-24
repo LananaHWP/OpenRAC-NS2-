@@ -40,3 +40,8 @@ moby-picker.json
 # Crow CI dev builds (.crow/scripts/dev-build.sh): tools, caches and outputs in the workspace.
 /.crow-cache/
 /.crow-out/
+
+# Switch 2 builds and setup bundles
+/dist/
+/switch2/out/
+/switch2/build.log
