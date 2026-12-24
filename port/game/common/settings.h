@@ -165,7 +165,11 @@ struct Settings {
     int window_width = 0;  // the window's size when last windowed; 0 x 0: the port's default
     int window_height = 0;
     // The picture's shape.
+#if defined(OPENRAC_SWITCH2)
+    Aspect aspect = Aspect::Wide16x9;  // the console's screen is 16:9
+#else
     Aspect aspect = Aspect::Standard;
+#endif
     // Aspect::Custom's width and height, 16:9 until the player sets them.
     int aspect_custom_x = 16;
     int aspect_custom_y = 9;
@@ -175,9 +179,12 @@ struct Settings {
     int gameplay_fov =
         kDefaultGameplayFov;  // Vertical field of view as a percentage of the gameplay camera.
     int render_scale = 100;   // the frame's resolution, as a percentage of the window's picture
+#if defined(OPENRAC_SWITCH2)
+    int msaa = 1;  // samples a pixel: off; the console's GPU draws the frame several times slower multisampled (the released ports had it off)
+#else
     int msaa = 4;             // samples a pixel: 1 (off), 2, 4, 8, 16
-    // Online menus can show a map while the lobby runs. Phones keep the flat picture.
-#if defined(__ANDROID__)
+    // Online menus can show a map while the lobby runs. Phones and the Switch 2 keep the flat picture.
+#if defined(__ANDROID__) || defined(OPENRAC_SWITCH2)
     bool live_map_backdrop = false;
 #else
     bool live_map_backdrop = true;
