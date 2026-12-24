@@ -7,18 +7,22 @@
 //   events              a queue; the pad (libnx HID) and the applet (home button, dock changes) feed it from SDL_PumpEvents
 //   gamepad             player 1 (any controller or handheld) as one SDL gamepad
 //   audio streams       libnx audout, 48 kHz stereo 16-bit, pulled from the stream's callback or filled by SDL_PutAudioStreamData
-//   everything else     keyboard, mouse, touch, haptics, Vulkan, clipboard, dynamic loading: present and inert
+//   keyboard, mouse     a USB keyboard (libnx HID); the Joy-Con 2 as a mouse (only while on a surface) and a USB mouse (Nmouse)
+//   gyro                the player's controller's six-axis sensor, as the gamepad's gyro and accelerometer
+//   everything else     touch, haptics, Vulkan, clipboard, dynamic loading: present and inert
 // Nothing here reads or writes any storage.
 #include <SDL3/SDL.h>
 #include <cstdint>
 #include <SDL3/SDL_vulkan.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <strings.h>
 #include <deque>
 #include <mutex>
 #include <thread>
@@ -27,6 +31,7 @@
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <switch.h>
+#include <switch2/services/nmouse.h>
 
 #include "trace.h"
 
@@ -85,6 +90,25 @@ int g_gl_attr[SDL_GL_EGL_PLATFORM + 1] = {};
 
 PadState g_pad;
 bool g_pad_ready = false;
+// The pad's side of a Joy-Con that is a mouse: its buttons that are mouse buttons, and its stick (the wheel).
+bool g_joy_mouse[2] = {};  // left, right Joy-Con is a mouse
+constexpr u64 kJoyMouseButtons[2] = {
+    HidNpadButton_L | HidNpadButton_ZL | HidNpadButton_StickL | HidNpadButton_StickLLeft
+        | HidNpadButton_StickLUp | HidNpadButton_StickLRight | HidNpadButton_StickLDown,
+    HidNpadButton_R | HidNpadButton_ZR | HidNpadButton_StickR | HidNpadButton_StickRLeft
+        | HidNpadButton_StickRUp | HidNpadButton_StickRRight | HidNpadButton_StickRDown,
+};
+// The menu cursor (openrac_switch2_mouse_now) goes at any controller input and comes back once the mouse moves kCursorBackMoved
+// pixels, clicks or scrolls: a mouse Joy-Con left on the table does not bring it back by itself.
+bool g_cursor_pad_hidden = false;
+float g_cursor_back_moved = 0.0f;
+constexpr float kCursorBackMoved = 12.0f;
+// A stick of a pad (not a mouse Joy-Con's wheel) past this counts as controller input.
+constexpr int kCursorStickDead = 8000;
+
+u64 pad_muted() {
+    return (g_joy_mouse[0] ? kJoyMouseButtons[0] : 0) | (g_joy_mouse[1] ? kJoyMouseButtons[1] : 0);
+}
 u64 g_buttons_prev = 0;
 HidAnalogStickState g_stick_prev[2] = {};
 bool g_quit_sent = false;
@@ -125,8 +149,11 @@ void ensure_pad() {
     if (g_pad_ready) {
         return;
     }
-    padConfigureInput(1, HidNpadStyleSet_NpadStandard);
-    padInitializeDefault(&g_pad);
+    // Every controller the system gives a player number (and the handheld Joy-Con), read as one:
+    // with one player and player 1 only, a Pro Controller the system put on another number, or
+    // one connected while detached Joy-Con held player 1, gave no input.
+    padConfigureInput(8, HidNpadStyleSet_NpadStandard);
+    padInitializeAny(&g_pad);
     g_pad_ready = true;
 }
 
@@ -153,13 +180,16 @@ constexpr ButtonMap kButtons[] = {
 };
 
 Sint16 stick_axis(int stick, bool y) {
+    if (g_joy_mouse[stick]) {
+        return 0;  // the stick of a Joy-Con that is a mouse is its wheel
+    }
     const HidAnalogStickState s = padGetStickPos(&g_pad, stick);
     const int v = y ? -s.y : s.x;  // SDL: +y is down
     return static_cast<Sint16>(v > 32767 ? 32767 : (v < -32768 ? -32768 : v));
 }
 
 Sint16 trigger_axis(u64 hid) {
-    return (padGetButtons(&g_pad) & hid) ? 32767 : 0;
+    return (padGetButtons(&g_pad) & ~pad_muted() & hid) ? 32767 : 0;
 }
 
 std::atomic<unsigned long> g_pad_updates{0};
@@ -169,12 +199,24 @@ std::atomic<int> g_pad_lx{0}, g_pad_ly{0};
 void pump_pad() {
     ensure_pad();
     padUpdate(&g_pad);
-    const u64 now = padGetButtons(&g_pad);
+    const u64 now = padGetButtons(&g_pad) & ~pad_muted();
     g_pad_updates++;
     g_pad_raw = now;
     g_pad_lx = padGetStickPos(&g_pad, 0).x;
     g_pad_ly = padGetStickPos(&g_pad, 0).y;
     const u64 changed = now ^ g_buttons_prev;
+    // A press of any button, or a stick pushed, hides the menu cursor.
+    bool pad_used = (changed & now) != 0;
+    for (int stick = 0; stick < 2 && !pad_used; stick++) {
+        const int x = stick_axis(stick, false);
+        const int y = stick_axis(stick, true);
+        pad_used = x > kCursorStickDead || x < -kCursorStickDead || y > kCursorStickDead
+                   || y < -kCursorStickDead;
+    }
+    if (pad_used) {
+        g_cursor_pad_hidden = true;
+        g_cursor_back_moved = 0.0f;
+    }
     if (g_gamepad_open && changed) {
         for (const ButtonMap& b : kButtons) {
             if (changed & b.hid) {
@@ -214,6 +256,656 @@ void pump_applet() {
         e.type = SDL_EVENT_WINDOW_RESIZED;
         queue_event(e);
     }
+}
+
+// ---- keyboard, mouse and motion (libnx HID, the Switch 2's Nmouse) ---------------------------------------------------------------
+// A USB keyboard; a Joy-Con 2 on a surface or a USB mouse (Nmouse); the player's controller's gyro: as SDL reports
+// them. SDL's scancodes are the keyboard's HID usages, so a key's usage is its scancode.
+bool g_keys[SDL_SCANCODE_COUNT] = {};
+SDL_Keymod g_keymod = SDL_KMOD_NONE;
+bool g_keyboard_ready = false;
+bool g_text_input = false;
+
+bool g_nmouse_ready = false;      // hidInitializeNmouse succeeded
+bool g_nmouse_failed = false;     // and gave up after a failure
+int g_nmouse_w = 0, g_nmouse_h = 0;
+unsigned g_nmouse_scan = 0;       // pumps until the devices are looked for again
+
+// One Nmouse device. A Joy-Con reports a pointer, its R/ZR (L/ZL) as buttons and its stick as a wheel even in the hand, so it
+// is a mouse only while its sensor tracks a surface; the USB mouse always is.
+struct MouseDevice {
+    HidNmouseHandle handle{};
+    u32 types = 0;            // HidNmouseType bits
+    u64 sample = 0;           // the newest sample read
+    bool synced = false;      // the first read only syncs (the samples before it are old)
+    bool mouse = false;       // its samples reach the game
+    unsigned run = 0;         // tracked samples in a row
+    s32 run_moved = 0;        // and how far they moved
+    Uint64 tracked_ns = 0;    // the newest tracked sample
+    u32 buttons = 0;          // its HidMouseButton bits held, while it is a mouse
+    u32 flags = 0xFFFFFFFFu;  // its last flag word, for the log
+};
+
+constexpr int kMaxMice = 20;
+MouseDevice g_mice[kMaxMice];
+int g_mice_count = 0;
+int g_mouse_flag_logs = 0;
+// A Joy-Con on a surface: three tracked samples that moved make it a mouse; three seconds without one (no button held) a pad again.
+constexpr unsigned kMouseEnterRun = 3;
+constexpr s32 kMouseEnterMoved = 4;
+constexpr Uint64 kMouseLeaveNs = 3000000000ull;
+u32 g_mouse_buttons = 0;          // HidMouseButton bits held
+float g_mouse_x = 0.0f, g_mouse_y = 0.0f;
+bool g_mouse_seen = false;        // the mouse has moved, clicked or scrolled since the start
+bool g_wheel_logged = false;
+bool g_cursor_shown = true;
+
+bool g_gyro_on = false;           // the gamepad's gyro is enabled (SDL_SetGamepadSensorEnabled)
+HidSixAxisSensorHandle g_six{};
+bool g_six_have = false;
+HidNpadIdType g_six_id = HidNpadIdType_No1;
+u32 g_six_style = 0;
+u64 g_six_sample = 0;
+u64 g_six_ns = 0;                 // the newest sample's time
+unsigned g_six_scan = 0;
+int g_six_logged = 0;
+
+Uint64 now_ns() {
+    return static_cast<Uint64>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - g_start).count()
+    );
+}
+
+// The key a usage types on a US layout without shift, as SDL names keys (a printable key is its character).
+SDL_Keycode keycode_of(int usage) {
+    if (usage >= SDL_SCANCODE_A && usage <= SDL_SCANCODE_Z) {
+        return static_cast<SDL_Keycode>('a' + (usage - SDL_SCANCODE_A));
+    }
+    if (usage >= SDL_SCANCODE_1 && usage <= SDL_SCANCODE_9) {
+        return static_cast<SDL_Keycode>('1' + (usage - SDL_SCANCODE_1));
+    }
+    switch (usage) {
+        case SDL_SCANCODE_0: return '0';
+        case SDL_SCANCODE_RETURN: return SDLK_RETURN;
+        case SDL_SCANCODE_ESCAPE: return SDLK_ESCAPE;
+        case SDL_SCANCODE_BACKSPACE: return SDLK_BACKSPACE;
+        case SDL_SCANCODE_TAB: return SDLK_TAB;
+        case SDL_SCANCODE_SPACE: return SDLK_SPACE;
+        case SDL_SCANCODE_MINUS: return '-';
+        case SDL_SCANCODE_EQUALS: return '=';
+        case SDL_SCANCODE_LEFTBRACKET: return '[';
+        case SDL_SCANCODE_RIGHTBRACKET: return ']';
+        case SDL_SCANCODE_BACKSLASH: return '\\';
+        case SDL_SCANCODE_NONUSHASH: return '#';
+        case SDL_SCANCODE_SEMICOLON: return ';';
+        case SDL_SCANCODE_APOSTROPHE: return '\'';
+        case SDL_SCANCODE_GRAVE: return '`';
+        case SDL_SCANCODE_COMMA: return ',';
+        case SDL_SCANCODE_PERIOD: return '.';
+        case SDL_SCANCODE_SLASH: return '/';
+        case SDL_SCANCODE_DELETE: return SDLK_DELETE;
+        default: return SDL_SCANCODE_TO_KEYCODE(usage);
+    }
+}
+
+// The character a printable key types, with shift (letters: shift or caps lock), 0 for none.
+char typed_char(int usage, bool shift, bool caps) {
+    const SDL_Keycode k = keycode_of(usage);
+    if (k >= 'a' && k <= 'z') {
+        return static_cast<char>((shift != caps) ? k - 'a' + 'A' : k);
+    }
+    if (k < 32 || k > 126) {
+        return 0;
+    }
+    if (!shift) {
+        return static_cast<char>(k);
+    }
+    static const char kFrom[] = "1234567890-=[]\\#;'`,./";
+    static const char kTo[] = "!@#$%^&*()_+{}|~:\"~<>?";
+    for (int i = 0; kFrom[i] != '\0'; i++) {
+        if (kFrom[i] == k) {
+            return kTo[i];
+        }
+    }
+    return static_cast<char>(k);
+}
+
+// A key's name as SDL's English names go: a printable key's upper-case character, else its name ("" for one without).
+const char* usage_name(int usage) {
+    static char one[2] = {};
+    const SDL_Keycode k = keycode_of(usage);
+    if (k > 32 && k <= 126) {
+        one[0] = static_cast<char>(k >= 'a' && k <= 'z' ? k - 'a' + 'A' : k);
+        return one;
+    }
+    if (usage >= SDL_SCANCODE_F1 && usage <= SDL_SCANCODE_F12) {
+        static char f[4];
+        std::snprintf(f, sizeof f, "F%d", usage - SDL_SCANCODE_F1 + 1);
+        return f;
+    }
+    switch (usage) {
+        case SDL_SCANCODE_RETURN: return "Return";
+        case SDL_SCANCODE_ESCAPE: return "Escape";
+        case SDL_SCANCODE_BACKSPACE: return "Backspace";
+        case SDL_SCANCODE_TAB: return "Tab";
+        case SDL_SCANCODE_SPACE: return "Space";
+        case SDL_SCANCODE_CAPSLOCK: return "CapsLock";
+        case SDL_SCANCODE_INSERT: return "Insert";
+        case SDL_SCANCODE_HOME: return "Home";
+        case SDL_SCANCODE_PAGEUP: return "PageUp";
+        case SDL_SCANCODE_DELETE: return "Delete";
+        case SDL_SCANCODE_END: return "End";
+        case SDL_SCANCODE_PAGEDOWN: return "PageDown";
+        case SDL_SCANCODE_RIGHT: return "Right";
+        case SDL_SCANCODE_LEFT: return "Left";
+        case SDL_SCANCODE_DOWN: return "Down";
+        case SDL_SCANCODE_UP: return "Up";
+        case SDL_SCANCODE_LCTRL: return "Left Ctrl";
+        case SDL_SCANCODE_LSHIFT: return "Left Shift";
+        case SDL_SCANCODE_LALT: return "Left Alt";
+        case SDL_SCANCODE_LGUI: return "Left GUI";
+        case SDL_SCANCODE_RCTRL: return "Right Ctrl";
+        case SDL_SCANCODE_RSHIFT: return "Right Shift";
+        case SDL_SCANCODE_RALT: return "Right Alt";
+        case SDL_SCANCODE_RGUI: return "Right GUI";
+        default: return "";
+    }
+}
+
+void pump_keyboard() {
+    if (!g_keyboard_ready) {
+        hidInitializeKeyboard();
+        g_keyboard_ready = true;
+    }
+    HidKeyboardState st{};
+    if (hidGetKeyboardStates(&st, 1) == 0) {
+        return;
+    }
+    // The modifiers, from the modifier keys (and the locks from the keyboard's own state).
+    static constexpr struct {
+        int usage;
+        SDL_Keymod mod;
+    } kMods[] = {
+        {SDL_SCANCODE_LCTRL, SDL_KMOD_LCTRL}, {SDL_SCANCODE_LSHIFT, SDL_KMOD_LSHIFT}, {SDL_SCANCODE_LALT, SDL_KMOD_LALT},
+        {SDL_SCANCODE_LGUI, SDL_KMOD_LGUI},   {SDL_SCANCODE_RCTRL, SDL_KMOD_RCTRL},   {SDL_SCANCODE_RSHIFT, SDL_KMOD_RSHIFT},
+        {SDL_SCANCODE_RALT, SDL_KMOD_RALT},   {SDL_SCANCODE_RGUI, SDL_KMOD_RGUI},
+    };
+    SDL_Keymod mod = SDL_KMOD_NONE;
+    for (const auto& m : kMods) {
+        if (hidKeyboardStateGetKey(&st, static_cast<HidKeyboardKey>(m.usage))) {
+            mod |= m.mod;
+        }
+    }
+    if (st.modifiers & HidKeyboardModifier_Control) mod |= SDL_KMOD_LCTRL;
+    if (st.modifiers & HidKeyboardModifier_Shift) mod |= SDL_KMOD_LSHIFT;
+    if (st.modifiers & HidKeyboardModifier_LeftAlt) mod |= SDL_KMOD_LALT;
+    if (st.modifiers & HidKeyboardModifier_RightAlt) mod |= SDL_KMOD_RALT;
+    if (st.modifiers & HidKeyboardModifier_Gui) mod |= SDL_KMOD_LGUI;
+    if (st.modifiers & HidKeyboardModifier_CapsLock) mod |= SDL_KMOD_CAPS;
+    if (st.modifiers & HidKeyboardModifier_NumLock) mod |= SDL_KMOD_NUM;
+    g_keymod = mod;
+
+    static char texts[8][4];
+    static int next_text = 0;
+    const Uint64 t = now_ns();
+    for (int u = 1; u < 256; u++) {
+        const bool down = hidKeyboardStateGetKey(&st, static_cast<HidKeyboardKey>(u));
+        if (down == g_keys[u]) {
+            continue;
+        }
+        g_keys[u] = down;
+        SDL_Event e{};
+        e.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+        e.key.timestamp = t;
+        e.key.windowID = g_window != nullptr ? g_window->id : 0;
+        e.key.which = 1;
+        e.key.scancode = static_cast<SDL_Scancode>(u);
+        e.key.key = keycode_of(u);
+        e.key.mod = mod;
+        e.key.raw = static_cast<Uint16>(u);
+        e.key.down = down;
+        e.key.repeat = false;
+        queue_event(e);
+        // Typed text, while text input is on and no shortcut modifier is held.
+        if (down && g_text_input && (mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI)) == 0) {
+            const char c = typed_char(u, (mod & SDL_KMOD_SHIFT) != 0, (mod & SDL_KMOD_CAPS) != 0);
+            if (c != 0) {
+                char* text = texts[next_text];
+                next_text = (next_text + 1) % 8;
+                text[0] = c;
+                text[1] = '\0';
+                SDL_Event te{};
+                te.type = SDL_EVENT_TEXT_INPUT;
+                te.text.timestamp = t;
+                te.text.windowID = e.key.windowID;
+                te.text.text = text;
+                queue_event(te);
+            }
+        }
+    }
+}
+
+// SDL's button for a HidMouseButton bit.
+Uint8 sdl_mouse_button(int bit) {
+    static constexpr Uint8 kButtons[] = {SDL_BUTTON_LEFT, SDL_BUTTON_RIGHT, SDL_BUTTON_MIDDLE, SDL_BUTTON_X2, SDL_BUTTON_X1};
+    return kButtons[bit];
+}
+
+SDL_MouseButtonFlags sdl_mouse_buttons() {
+    SDL_MouseButtonFlags f = 0;
+    for (int b = 0; b < 5; b++) {
+        if (g_mouse_buttons & (1u << b)) {
+            f |= SDL_BUTTON_MASK(sdl_mouse_button(b));
+        }
+    }
+    return f;
+}
+
+void mouse_motion_event(float dx, float dy, Uint64 t) {
+    SDL_Event e{};
+    e.type = SDL_EVENT_MOUSE_MOTION;
+    e.motion.timestamp = t;
+    e.motion.windowID = g_window != nullptr ? g_window->id : 0;
+    e.motion.which = 1;
+    e.motion.state = sdl_mouse_buttons();
+    e.motion.x = g_mouse_x;
+    e.motion.y = g_mouse_y;
+    e.motion.xrel = dx;
+    e.motion.yrel = dy;
+    queue_event(e);
+}
+
+void pump_mouse() {
+    if (g_nmouse_failed) {
+        return;
+    }
+    const int w = g_window != nullptr ? g_window->w : 1280;
+    const int h = g_window != nullptr ? g_window->h : 720;
+    if (!g_nmouse_ready) {
+        const Result rc = hidInitializeNmouse(nullptr, 0, w, h, HidNmousePointerType_Default);
+        if (R_FAILED(rc)) {
+            g_nmouse_failed = true;
+            openrac_switch2_trace("mouse: hidInitializeNmouse failed 0x%x: no Joy-Con or USB mouse", rc);
+            return;
+        }
+        hidSetMergedNmouseSourceTypes(HidNmouseType_JoyLeft | HidNmouseType_JoyRight | HidNmouseType_StandardMouse);
+        // A Joy-Con as a mouse: R (L) the left button, ZR (ZL) the right one, the stick's click the middle one; its other buttons
+        // stay the pad's.
+        const HidNmouseButtonConfigJoyRightJcms right = {{1, 2, 0, 0, 0, 0, 3, 0}};
+        const HidNmouseButtonConfigJoyLeftJcms left = {{1, 2, 0, 0, 0, 0, 3, 0}};
+        const Result rc_right = hidSetNmouseButtonConfigJoyRightJcms(&right);
+        const Result rc_left = hidSetNmouseButtonConfigJoyLeftJcms(&left);
+        if (R_FAILED(rc_right) || R_FAILED(rc_left)) {
+            openrac_switch2_trace("mouse: Joy-Con button configs 0x%x 0x%x", rc_right, rc_left);
+        }
+        g_nmouse_ready = true;
+        g_nmouse_w = w;
+        g_nmouse_h = h;
+        openrac_switch2_trace("mouse: Nmouse ready, %dx%d", w, h);
+    }
+    // The window changed size (docked, in hand): the pointer's area follows it.
+    if (w != g_nmouse_w || h != g_nmouse_h) {
+        hidSetNmousePointerRanges(w, h);
+        g_mouse_x = g_mouse_x * static_cast<float>(w) / static_cast<float>(g_nmouse_w);
+        g_mouse_y = g_mouse_y * static_cast<float>(h) / static_cast<float>(g_nmouse_h);
+        g_nmouse_w = w;
+        g_nmouse_h = h;
+    }
+    // About once a second: the devices (every Joy-Con, the USB mouse), each one's pointer turned on.
+    if (g_nmouse_scan == 0) {
+        g_nmouse_scan = 60;
+        HidNmouseHandle found[kMaxMice];
+        s32 count = 0;
+        if (R_FAILED(hidGetAllNmouseHandles(found, kMaxMice - 1, &count))) {
+            count = 0;
+        }
+        HidNmouseHandle usb{};
+        if (R_SUCCEEDED(hidGetStandardMouseNmouseHandle(&usb))) {
+            found[count++] = usb;
+        }
+        MouseDevice next[kMaxMice];
+        int n = 0;
+        for (s32 i = 0; i < count; i++) {
+            MouseDevice d{};
+            bool known = false;
+            for (int j = 0; j < g_mice_count; j++) {
+                if (g_mice[j].handle.handle == found[i].handle) {
+                    d = g_mice[j];
+                    known = true;
+                    break;
+                }
+            }
+            if (!known) {
+                d.handle = found[i];
+                if (R_FAILED(hidGetNmouseTypeSet(found[i], &d.types))) {
+                    d.types = 0;
+                }
+                if (i == count - 1 && found[i].handle == usb.handle && usb.handle != 0) {
+                    d.types |= HidNmouseType_StandardMouse;
+                }
+                d.mouse = (d.types & (HidNmouseType_JoyLeft | HidNmouseType_JoyRight)) == 0;
+                openrac_switch2_trace(
+                    "mouse: device %llx types 0x%x%s",
+                    static_cast<unsigned long long>(found[i].handle),
+                    static_cast<unsigned>(d.types),
+                    d.mouse ? " (a mouse)" : " (a Joy-Con: a mouse while on a surface)"
+                );
+            }
+            hidEnableNmousePointer(found[i], true);
+            next[n++] = d;
+        }
+        // A device that went away lets go of its buttons.
+        for (int j = 0; j < g_mice_count; j++) {
+            bool kept = false;
+            for (int i = 0; i < n; i++) {
+                kept = kept || next[i].handle.handle == g_mice[j].handle.handle;
+            }
+            if (!kept && g_mice[j].mouse) {
+                openrac_switch2_trace(
+                    "mouse: device %llx gone",
+                    static_cast<unsigned long long>(g_mice[j].handle.handle)
+                );
+            }
+        }
+        for (int i = 0; i < n; i++) {
+            g_mice[i] = next[i];
+        }
+        g_mice_count = n;
+    } else {
+        g_nmouse_scan--;
+    }
+
+    const Uint64 t = now_ns();
+    float dx = 0.0f, dy = 0.0f;
+    bool joy_mouse[2] = {};
+    u32 held = 0;
+    for (int di = 0; di < g_mice_count; di++) {
+        MouseDevice& d = g_mice[di];
+        const bool joy = (d.types & (HidNmouseType_JoyLeft | HidNmouseType_JoyRight)) != 0;
+        HidNmouseStateWithDelta s[16];
+        size_t n = 0;
+        const Result rc = hidGetNmouseStatesWithDelta(d.handle, s, 16, &n);
+        if (R_FAILED(rc)) {
+            if (g_mouse_flag_logs < 40) {
+                g_mouse_flag_logs++;
+                openrac_switch2_trace(
+                    "mouse: device %llx read failed 0x%x",
+                    static_cast<unsigned long long>(d.handle.handle),
+                    rc
+                );
+            }
+            n = 0;
+            g_nmouse_scan = 0;
+        }
+        if (n > 0 && !d.synced) {
+            // The first read takes the newest sample as where things stand.
+            d.synced = true;
+            for (size_t i = 0; i < n; i++) {
+                if (s[i].sampling_number > d.sample) {
+                    d.sample = s[i].sampling_number;
+                }
+            }
+            n = 0;
+        }
+        // The new samples, oldest first (the service gives them newest first).
+        for (size_t k = n; k-- > 0;) {
+            const HidNmouseStateWithDelta& m = s[k];
+            if (m.sampling_number <= d.sample) {
+                continue;
+            }
+            d.sample = m.sampling_number;
+            if (m.flags != d.flags && g_mouse_flag_logs < 40) {
+                g_mouse_flag_logs++;
+                openrac_switch2_trace(
+                    "mouse: device %llx flags 0x%x unk 0x%x buttons 0x%x delta %d %d",
+                    static_cast<unsigned long long>(d.handle.handle),
+                    static_cast<unsigned>(m.flags),
+                    static_cast<unsigned>(m.unk_x24),
+                    static_cast<unsigned>(m.buttons),
+                    static_cast<int>(m.delta_x),
+                    static_cast<int>(m.delta_y)
+                );
+            }
+            d.flags = m.flags;
+            // A Joy-Con: a mouse after a few tracked samples that moved, a pad again after a while without one.
+            if (joy) {
+                if (m.flags & 2u) {
+                    d.run++;
+                    d.run_moved += (m.delta_x < 0 ? -m.delta_x : m.delta_x)
+                                   + (m.delta_y < 0 ? -m.delta_y : m.delta_y);
+                    d.tracked_ns = t;
+                } else {
+                    d.run = 0;
+                    d.run_moved = 0;
+                }
+                if (!d.mouse && d.run >= kMouseEnterRun && d.run_moved >= kMouseEnterMoved) {
+                    d.mouse = true;
+                    openrac_switch2_trace(
+                        "mouse: Joy-Con %llx on a surface: a mouse",
+                        static_cast<unsigned long long>(d.handle.handle)
+                    );
+                }
+            }
+            if (!d.mouse) {
+                continue;
+            }
+            dx += static_cast<float>(m.delta_x);
+            dy += static_cast<float>(m.delta_y);
+            g_mouse_x = static_cast<float>(m.x);
+            g_mouse_y = static_cast<float>(m.y);
+            d.buttons = m.buttons & 0x1Fu;
+            // The wheel (a Joy-Con's stick): Nmouse's units are not established, so a large step counts as 120 to a notch.
+            if (m.wheel_delta_y != 0) {
+                if (!g_wheel_logged) {
+                    g_wheel_logged = true;
+                    openrac_switch2_trace(
+                        "mouse: first wheel step %d", static_cast<int>(m.wheel_delta_y)
+                    );
+                }
+                const float v = static_cast<float>(m.wheel_delta_y);
+                SDL_Event e{};
+                e.type = SDL_EVENT_MOUSE_WHEEL;
+                e.wheel.timestamp = t;
+                e.wheel.windowID = g_window != nullptr ? g_window->id : 0;
+                e.wheel.which = 1;
+                e.wheel.y = (v >= 60.0f || v <= -60.0f) ? v / 120.0f : v;
+                e.wheel.integer_y = static_cast<Sint32>(e.wheel.y);
+                e.wheel.direction = SDL_MOUSEWHEEL_NORMAL;
+                e.wheel.mouse_x = g_mouse_x;
+                e.wheel.mouse_y = g_mouse_y;
+                queue_event(e);
+                g_mouse_seen = true;
+                g_cursor_pad_hidden = false;
+            }
+        }
+        if (joy && d.mouse && d.buttons == 0 && t - d.tracked_ns > kMouseLeaveNs) {
+            d.mouse = false;
+            d.run = 0;
+            d.run_moved = 0;
+            openrac_switch2_trace(
+                "mouse: Joy-Con %llx off the surface: a pad again",
+                static_cast<unsigned long long>(d.handle.handle)
+            );
+        }
+        if (!d.mouse) {
+            d.buttons = 0;
+            continue;
+        }
+        held |= d.buttons;
+        if (d.types & HidNmouseType_JoyLeft) {
+            joy_mouse[0] = true;
+        }
+        if (d.types & HidNmouseType_JoyRight) {
+            joy_mouse[1] = true;
+        }
+    }
+    g_joy_mouse[0] = joy_mouse[0];
+    g_joy_mouse[1] = joy_mouse[1];
+
+    if (dx != 0.0f || dy != 0.0f) {
+        if (!g_mouse_seen) {
+            openrac_switch2_trace("mouse: first motion %.0f %.0f at %.0f %.0f", dx, dy, g_mouse_x, g_mouse_y);
+        }
+        g_mouse_seen = true;
+        mouse_motion_event(dx, dy, t);
+        g_cursor_back_moved += (dx < 0.0f ? -dx : dx) + (dy < 0.0f ? -dy : dy);
+        if (g_cursor_back_moved >= kCursorBackMoved) {
+            g_cursor_pad_hidden = false;
+        }
+    }
+    // The buttons of every device that is a mouse, after the motion.
+    const u32 changed = (held ^ g_mouse_buttons) & 0x1Fu;
+    for (int b = 0; b < 5; b++) {
+        if (changed & (1u << b)) {
+            const bool down = (held & (1u << b)) != 0;
+            g_mouse_buttons = down ? g_mouse_buttons | (1u << b) : g_mouse_buttons & ~(1u << b);
+            SDL_Event e{};
+            e.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+            e.button.timestamp = t;
+            e.button.windowID = g_window != nullptr ? g_window->id : 0;
+            e.button.which = 1;
+            e.button.button = sdl_mouse_button(b);
+            e.button.down = down;
+            e.button.clicks = 1;
+            e.button.x = g_mouse_x;
+            e.button.y = g_mouse_y;
+            queue_event(e);
+            g_mouse_seen = true;
+            if (down) {
+                g_cursor_pad_hidden = false;
+            }
+        }
+    }
+}
+
+// The controller whose gyro is read: the first one with a player number, else the handheld Joy-Con; its style for the sensor.
+bool gyro_target(HidNpadIdType* id, HidNpadStyleTag* style) {
+    for (int i = 0; i < 8; i++) {
+        if (g_pad.active_id_mask & BIT(i)) {
+            const u32 set = hidGetNpadStyleSet(static_cast<HidNpadIdType>(i));
+            *id = static_cast<HidNpadIdType>(i);
+            if (set & HidNpadStyleTag_NpadFullKey) *style = HidNpadStyleTag_NpadFullKey;
+            else if (set & HidNpadStyleTag_NpadJoyDual) *style = HidNpadStyleTag_NpadJoyDual;
+            else if (set & HidNpadStyleTag_NpadJoyRight) *style = HidNpadStyleTag_NpadJoyRight;
+            else if (set & HidNpadStyleTag_NpadJoyLeft) *style = HidNpadStyleTag_NpadJoyLeft;
+            else continue;
+            return true;
+        }
+    }
+    if (g_pad.active_handheld) {
+        *id = HidNpadIdType_Handheld;
+        *style = HidNpadStyleTag_NpadHandheld;
+        return true;
+    }
+    return false;
+}
+
+void gyro_stop() {
+    if (g_six_have) {
+        hidStopSixAxisSensor(g_six);
+        g_six_have = false;
+    }
+}
+
+void sensor_event(SDL_SensorType type, const float d[3], Uint64 ts) {
+    SDL_Event e{};
+    e.type = SDL_EVENT_GAMEPAD_SENSOR_UPDATE;
+    e.gsensor.timestamp = ts;
+    e.gsensor.which = g_gamepad.id;
+    e.gsensor.sensor = type;
+    e.gsensor.data[0] = d[0];
+    e.gsensor.data[1] = d[1];
+    e.gsensor.data[2] = d[2];
+    e.gsensor.sensor_timestamp = ts;
+    queue_event(e);
+}
+
+void pump_gyro() {
+    if (!g_gyro_on || !g_gamepad_open || !g_pad_ready) {
+        gyro_stop();
+        return;
+    }
+    // About twice a second: the controller in use, its sensor started when it changes.
+    if (g_six_scan == 0) {
+        g_six_scan = 30;
+        HidNpadIdType id{};
+        HidNpadStyleTag style{};
+        if (!gyro_target(&id, &style)) {
+            gyro_stop();
+            return;
+        }
+        if (!g_six_have || id != g_six_id || style != g_six_style) {
+            gyro_stop();
+            HidSixAxisSensorHandle handles[2] = {};
+            const s32 count = style == HidNpadStyleTag_NpadJoyDual ? 2 : 1;
+            if (R_SUCCEEDED(hidGetSixAxisSensorHandles(handles, count, id, style))
+                && R_SUCCEEDED(hidStartSixAxisSensor(handles[count - 1]))) {
+                g_six = handles[count - 1];  // a pair of Joy-Con: the right one's
+                g_six_have = true;
+                g_six_id = id;
+                g_six_style = style;
+                g_six_sample = 0;
+                g_six_ns = now_ns();
+                openrac_switch2_trace("gyro: controller %d style 0x%x", static_cast<int>(id), static_cast<unsigned>(style));
+            }
+        }
+    } else {
+        g_six_scan--;
+    }
+    if (!g_six_have) {
+        return;
+    }
+    HidSixAxisSensorState s[16];
+    const size_t n = hidGetSixAxisSensorStates(g_six, s, 16);
+    // The new samples, by their numbers (the service gives them newest first), spread evenly up to now.
+    size_t fresh[16];
+    size_t count = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (s[i].sampling_number > g_six_sample) {
+            fresh[count++] = i;
+        }
+    }
+    if (count == 0) {
+        return;
+    }
+    std::sort(fresh, fresh + count, [&](size_t a, size_t b) { return s[a].sampling_number < s[b].sampling_number; });
+    const bool first = g_six_sample == 0;
+    g_six_sample = s[fresh[count - 1]].sampling_number;
+    const Uint64 now = now_ns();
+    // The first read after a start: only the newest sample.
+    const size_t from = first ? count - 1 : 0;
+    const Uint64 span = now > g_six_ns ? now - g_six_ns : 0;
+    const size_t taken = count - from;
+    // nn::hid: turns a second and G, its axes x, y, z to SDL's (right, up, toward the player; radians a second and m/s^2).
+    constexpr float kTau = 6.28318530718f;
+    // The Joy-Con read is a mouse (moved on a surface): its turns do not aim.
+    const bool still = g_six_style == HidNpadStyleTag_NpadJoyLeft
+                           ? g_joy_mouse[0]
+                           : (g_six_style == HidNpadStyleTag_NpadJoyDual
+                              || g_six_style == HidNpadStyleTag_NpadJoyRight)
+                                 && g_joy_mouse[1];
+    for (size_t k = from; k < count; k++) {
+        const HidSixAxisSensorState& m = s[fresh[k]];
+        const Uint64 ts = g_six_ns + span * (k - from + 1) / taken;
+        const float gyro[3] =
+            {still ? 0.0f : m.angular_velocity.x * kTau,
+             still ? 0.0f : m.angular_velocity.z * kTau,
+             still ? 0.0f : -m.angular_velocity.y * kTau};
+        const float accel[3] = {
+            -m.acceleration.x * SDL_STANDARD_GRAVITY, -m.acceleration.z * SDL_STANDARD_GRAVITY,
+            m.acceleration.y * SDL_STANDARD_GRAVITY
+        };
+        if (g_six_logged < 3) {
+            g_six_logged++;
+            openrac_switch2_trace(
+                "gyro: sample rate %.3f %.3f %.3f accel %.3f %.3f %.3f dt %llu", m.angular_velocity.x, m.angular_velocity.y,
+                m.angular_velocity.z, m.acceleration.x, m.acceleration.y, m.acceleration.z, static_cast<unsigned long long>(m.delta_time)
+            );
+        }
+        sensor_event(SDL_SENSOR_ACCEL, accel, ts);
+        sensor_event(SDL_SENSOR_GYRO, gyro, ts);
+    }
+    g_six_ns = now;
 }
 
 // ---- audio ------------------------------------------------------------------------------------------------------------------------
@@ -410,6 +1102,9 @@ bool SDL_GetBooleanProperty(SDL_PropertiesID, const char*, bool def) {
 void SDL_PumpEvents(void) {
     pump_applet();
     pump_pad();
+    pump_keyboard();
+    pump_mouse();
+    pump_gyro();
 }
 bool SDL_PollEvent(SDL_Event* event) {
     SDL_PumpEvents();
@@ -475,54 +1170,74 @@ void SDL_RemoveEventWatch(SDL_EventFilter filter, void* userdata) {
     }
 }
 
-// -- keyboard, mouse (none) --------------------------------------------------------------------------------------------------------
+// -- keyboard, mouse (pump_keyboard, pump_mouse) --------------------------------------------------------------------------------------------------------
 SDL_Window* SDL_GetKeyboardFocus(void) {
     return g_window;
 }
 SDL_Window* SDL_GetMouseFocus(void) {
-    return nullptr;
+    return g_mouse_seen ? g_window : nullptr;
 }
 const bool* SDL_GetKeyboardState(int* numkeys) {
-    static bool keys[SDL_SCANCODE_COUNT] = {};
     if (numkeys != nullptr) {
         *numkeys = SDL_SCANCODE_COUNT;
     }
-    return keys;
+    return g_keys;
 }
 SDL_Keymod SDL_GetModState(void) {
-    return SDL_KMOD_NONE;
+    return g_keymod;
 }
 SDL_MouseButtonFlags SDL_GetMouseState(float* x, float* y) {
-    if (x) *x = 0;
-    if (y) *y = 0;
-    return 0;
+    if (x) *x = g_mouse_x;
+    if (y) *y = g_mouse_y;
+    return sdl_mouse_buttons();
 }
-const char* SDL_GetScancodeName(SDL_Scancode) {
-    return "";
+const char* SDL_GetScancodeName(SDL_Scancode sc) {
+    return usage_name(static_cast<int>(sc));
 }
-SDL_Scancode SDL_GetScancodeFromName(const char*) {
+SDL_Scancode SDL_GetScancodeFromName(const char* name) {
+    if (name == nullptr || *name == '\0') {
+        return SDL_SCANCODE_UNKNOWN;
+    }
+    for (int u = 1; u < 256; u++) {
+        const char* n = usage_name(u);
+        if (*n != '\0' && strcasecmp(n, name) == 0) {
+            return static_cast<SDL_Scancode>(u);
+        }
+    }
     return SDL_SCANCODE_UNKNOWN;
 }
-const char* SDL_GetKeyName(SDL_Keycode) {
-    return "";
+const char* SDL_GetKeyName(SDL_Keycode key) {
+    const SDL_Scancode sc = SDL_GetScancodeFromKey(key, nullptr);
+    return sc != SDL_SCANCODE_UNKNOWN ? usage_name(static_cast<int>(sc)) : "";
 }
-SDL_Keycode SDL_GetKeyFromName(const char*) {
-    return SDLK_UNKNOWN;
+SDL_Keycode SDL_GetKeyFromName(const char* name) {
+    const SDL_Scancode sc = SDL_GetScancodeFromName(name);
+    return sc != SDL_SCANCODE_UNKNOWN ? keycode_of(static_cast<int>(sc)) : SDLK_UNKNOWN;
 }
-SDL_Keycode SDL_GetKeyFromScancode(SDL_Scancode, SDL_Keymod, bool) {
-    return SDLK_UNKNOWN;
+SDL_Keycode SDL_GetKeyFromScancode(SDL_Scancode sc, SDL_Keymod, bool) {
+    return sc > SDL_SCANCODE_UNKNOWN && sc < 256 ? keycode_of(static_cast<int>(sc)) : SDLK_UNKNOWN;
 }
-SDL_Scancode SDL_GetScancodeFromKey(SDL_Keycode, SDL_Keymod*) {
+SDL_Scancode SDL_GetScancodeFromKey(SDL_Keycode key, SDL_Keymod* mod) {
+    if (mod != nullptr) {
+        *mod = SDL_KMOD_NONE;
+    }
+    for (int u = 1; u < 256; u++) {
+        if (keycode_of(u) == key) {
+            return static_cast<SDL_Scancode>(u);
+        }
+    }
     return SDL_SCANCODE_UNKNOWN;
 }
 bool SDL_ShowCursor(void) {
+    g_cursor_shown = true;
     return true;
 }
 bool SDL_HideCursor(void) {
+    g_cursor_shown = false;
     return true;
 }
 bool SDL_CursorVisible(void) {
-    return false;
+    return g_cursor_shown;
 }
 bool SDL_SetWindowRelativeMouseMode(SDL_Window* w, bool enabled) {
     if (w) w->relative_mouse = enabled;
@@ -1011,9 +1726,11 @@ bool SDL_SetCursor(SDL_Cursor*) {
     return true;
 }
 bool SDL_StartTextInput(SDL_Window*) {
+    g_text_input = true;
     return true;
 }
 bool SDL_StopTextInput(SDL_Window*) {
+    g_text_input = false;
     return true;
 }
 bool SDL_SetTextInputArea(SDL_Window*, const SDL_Rect*, int) {
@@ -1058,7 +1775,66 @@ bool SDL_Vulkan_CreateSurface(SDL_Window*, VkInstance instance, const struct VkA
     return true;
 }
 
+// -- sensors, virtual and extra joysticks, mouse, display orientation (the newer platform layer asks; the console has none of them
+//    through SDL: the pad's motion and the touch screen come through the port's own paths) --------------------------------------------
+bool SDL_GamepadHasSensor(SDL_Gamepad*, SDL_SensorType type) {
+    return type == SDL_SENSOR_GYRO || type == SDL_SENSOR_ACCEL;
+}
+bool SDL_SetGamepadSensorEnabled(SDL_Gamepad*, SDL_SensorType type, bool enabled) {
+    // The gyro and the accelerometer are one sensor: the gyro's switch starts and stops it (pump_gyro).
+    if (type == SDL_SENSOR_GYRO) {
+        g_gyro_on = enabled;
+        g_six_scan = 0;
+    }
+    return type == SDL_SENSOR_GYRO || type == SDL_SENSOR_ACCEL;
+}
+SDL_SensorID SDL_GetSensorID(SDL_Sensor*) {
+    return 0;
+}
+void SDL_CloseSensor(SDL_Sensor*) {}
+SDL_Joystick* SDL_OpenJoystick(SDL_JoystickID) {
+    return nullptr;
+}
+SDL_JoystickID SDL_AttachVirtualJoystick(const SDL_VirtualJoystickDesc*) {
+    return 0;
+}
+bool SDL_SetJoystickVirtualButton(SDL_Joystick*, int, bool) {
+    return false;
+}
+bool SDL_HasMouse(void) {
+    return g_mouse_seen;
+}
+bool SDL_SetWindowMouseGrab(SDL_Window*, bool) {
+    return true;
+}
+bool SDL_TextInputActive(SDL_Window*) {
+    return g_text_input;
+}
+SDL_DisplayID SDL_GetPrimaryDisplay(void) {
+    return 1;
+}
+SDL_DisplayOrientation SDL_GetCurrentDisplayOrientation(SDL_DisplayID) {
+    return SDL_ORIENTATION_LANDSCAPE;
+}
+SDL_DisplayOrientation SDL_GetNaturalDisplayOrientation(SDL_DisplayID) {
+    return SDL_ORIENTATION_LANDSCAPE;
+}
+
 }  // extern "C"
+
+// Whether a mouse points now (trace.h): a USB mouse, or a Joy-Con on a surface, used since any controller was.
+extern "C" int openrac_switch2_mouse_now(void) {
+    // A controller was used since the mouse last was.
+    if (g_cursor_pad_hidden) {
+        return 0;
+    }
+    for (int i = 0; i < g_mice_count; i++) {
+        if (g_mice[i].mouse) {
+            return 1;
+        }
+    }
+    return 0;
+}
 
 // The pad as the console reports it, for the freeze finder's dump (platform_switch2/compat.c): how often it was read, and what it said last.
 extern "C" void openrac_switch2_pad_state(unsigned long* updates, unsigned long long* buttons, int* lx, int* ly) {

@@ -45,14 +45,20 @@ using Clock = std::chrono::steady_clock;
 // The time a script may run each call, in milliseconds: OPENRAC_SCRIPT_BUDGET_MS, default 2. Read
 // and written on the game's thread only.
 double g_budget_ms = [] {
-    const double v = env::number(env::Var::ScriptBudgetMs, 2.0);
+#if defined(OPENRAC_SWITCH2)
+    // The console's cores are far slower than a desktop's and a write to its card can stall a tick.
+    constexpr double kDefaultBudget = 250.0;
+#else
+    constexpr double kDefaultBudget = 2.0;
+#endif
+    const double v = env::number(env::Var::ScriptBudgetMs, kDefaultBudget);
 
     // A budget of zero or less would stop every script at once, so it falls back to the default.
     if (v > 0.0) {
         return v;
     }
 
-    return 2.0;
+    return kDefaultBudget;
 }();
 
 // NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
@@ -158,8 +164,14 @@ void interrupt(lua_State* lua, int gc) {
     const State* s = state_of(lua);
 
     // The game's time in an original does not count, as `running` is false then.
-    if (s != nullptr && s->budget.running && elapsed(s->budget) * 1000.0 > g_budget_ms) {
-        luaL_error(lua, "ran over its time budget (%g ms)", g_budget_ms);
+#if defined(OPENRAC_SWITCH2)
+    // A mod's first run (its files compiled, its modules set up) is a one-off that the console's cores take far longer over.
+    const double limit = s != nullptr && s->loading ? 1000.0 : g_budget_ms;
+#else
+    const double limit = g_budget_ms;
+#endif
+    if (s != nullptr && s->budget.running && elapsed(s->budget) * 1000.0 > limit) {
+        luaL_error(lua, "ran over its time budget (%g ms)", limit);
     }
 }
 

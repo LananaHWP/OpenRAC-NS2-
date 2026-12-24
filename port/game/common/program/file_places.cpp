@@ -37,6 +37,10 @@ std::filesystem::path own_folder(const char* name) {
     std::error_code ignored;
 
     std::filesystem::create_directories(dir, ignored);
+#if defined(OPENRAC_SWITCH2)
+    // "sdmc:/..." is not an absolute path to the C library, and made absolute it would get the working folder (the program's own) in front.
+    return dir;
+#endif
     const std::filesystem::path absolute = std::filesystem::absolute(dir, ignored);
 
     // A path that cannot be made absolute is returned as it was built.

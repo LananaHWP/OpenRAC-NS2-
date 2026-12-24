@@ -30,6 +30,10 @@ void openrac_switch2_ring_dump(void);
 /* The sampling profiler (profiler.c), on when profile_on.txt is in the program's folder: called on the game's thread each tick, it
  * starts sampling that thread the first time. */
 void openrac_switch2_profile_here(void);
+
+/* Whether a mouse points now (sdl3_shim.cpp): a USB mouse, or a Joy-Con on a surface, used since the last controller input (any button,
+ * a stick pushed); a Joy-Con taken off its surface counts no more. */
+int openrac_switch2_mouse_now(void);
 #ifdef __cplusplus
 }
 #endif

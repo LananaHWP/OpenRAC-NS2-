@@ -221,6 +221,11 @@ if(NOT TARGET openrac_thorvg)
   target_include_directories(openrac_thorvg SYSTEM PUBLIC "${thorvg_SOURCE_DIR}/inc")
   target_include_directories(openrac_thorvg PRIVATE ${tvg_includes})
   target_compile_definitions(openrac_thorvg PUBLIC TVG_STATIC)
+  if(OPENRAC_SWITCH2)
+    # ThorVG defines the global operator new and delete (tvgInitializer.cpp, tvgAllocator.h, over malloc and free); devkitA64's static
+    # libstdc++ has its own, which the linker reaches first. They are the same two calls: the first definition may stand.
+    target_link_options(openrac_thorvg INTERFACE -Wl,--allow-multiple-definition)
+  endif()
   if(WIN32)
     target_compile_definitions(openrac_thorvg PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
   endif()
