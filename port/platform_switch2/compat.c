@@ -2,6 +2,7 @@
 // Copyright (c) 2026 the OpenRAC contributors
 // OpenRAC on Switch 2: the few POSIX calls Horizon's libc lacks and the port only uses for diagnostics or optional features.
 // Nothing here touches any storage.
+#include <stdatomic.h>
 #include <errno.h>
 #include <stddef.h>
 #include <string.h>
@@ -340,4 +341,14 @@ void openrac_switch2_load_env(void) {
         }
         fclose(f);
     }
+}
+
+// Horizon's sockets (BSD service and name lookup) are opened on first use: the online play asks before its first connection
+// (net/transport.c, voice/datagram.cpp), and a game that never goes online never starts the service.
+void openrac_switch2_net_init(void) {
+    static atomic_flag started = ATOMIC_FLAG_INIT;
+    if (atomic_flag_test_and_set(&started)) {
+        return;
+    }
+    socketInitializeDefault();
 }

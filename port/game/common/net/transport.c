@@ -11,6 +11,10 @@
 #include <string.h>
 #include <time.h>
 
+#ifdef OPENRAC_SWITCH2
+/* Horizon opens its socket service on request (platform_switch2/compat.c). */
+void openrac_switch2_net_init(void);
+#endif
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -422,6 +426,8 @@ openrac_transport* openrac_transport_connect(
         free(stream);
         return NULL;
     }
+#elif defined(OPENRAC_SWITCH2)
+    openrac_switch2_net_init();
 #endif
     const int official = official_host(normalized);
     /* Brackets distinguish a literal IPv6 address from the decimal port. */
