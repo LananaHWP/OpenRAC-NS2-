@@ -30,6 +30,7 @@
 #include "renderer/frame/ui_records.h"
 #include "renderer/gl/gl.h"
 #include "renderer/gl/shader.h"
+#include "renderer/textures/button_glyphs.h"
 #include "renderer/textures/interface_run.h"
 #include "renderer/textures/masked_pictures.h"
 #include "renderer/textures/pcsx2_pack.h"
@@ -1317,7 +1318,9 @@ TexturePool::Key TexturePool::key_of(const Conversion& c, const gs::Alpha* dump_
         c.texa,
         c.stored->hash ^ (static_cast<std::uint64_t>(c.offset) << 40),
         c.clut != nullptr ? c.clut->hash : 0,
-        c.border_hash,
+        // A font sheet is made in two ways while the menus trade the A and B pictures (button_glyphs.h); no other texture is told apart by it.
+        c.border_hash
+            ^ (tex0.tw == 8 && tex0.th == 7 && tex0.psm == gs::kPsmt8 ? button_glyphs::variant() * 0x9E3779B97F4A7C15ull : 0),
         region_bits(c.region),
         empty_alpha_is_invisible(tex0, dump_blend) && texture_pack::dumping(),
         c.stored->upload.generated
@@ -1724,6 +1727,11 @@ TextureHandle TexturePool::add_conversion(Conversion& c) {
         !c.packed && !c.cropped && !c.drawn
             ? sharp_upload(c.image, c.painted, c.dump, "the upload at block", c.tex0.tbp0)
             : nullptr;
+    // The button pictures of the game's text: only a sheet the game sent (a pack's own picture of the font shows its own).
+    if (!c.packed) {
+        button_glyphs::patch(c.image);
+    }
+
     const TextureHandle h = add(std::move(c.image), AlphaScale::Gs, "upload");
     auto& entry = m_entries[h - 1];
 

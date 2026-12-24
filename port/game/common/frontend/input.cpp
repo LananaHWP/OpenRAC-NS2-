@@ -35,6 +35,7 @@
 #include "mods.h"
 #include "openrac/game_host.h"
 #include "program/control.h"
+#include "renderer/textures/button_glyphs.h"
 #include "renderer/ui/touch_overlay.h"
 #include "settings.h"
 
@@ -95,6 +96,14 @@ void publish_button_device(bool keyboard_mouse) {
     }
 
     button_labels::set_device(device);
+    // The game's own button pictures follow the controller in use where the settings ask (button_glyphs.h, automatic).
+    if (count > 0) {
+        renderer::button_glyphs::set_pad_style(
+            device.pad == button_labels::Pad::PlayStation ? 0
+            : device.pad == button_labels::Pad::Nintendo  ? 2
+                                                          : 1
+        );
+    }
 }
 
 // Gives the pad the screen's safe area: its left and right margins, in screen heights.
@@ -549,6 +558,10 @@ void set_prompt_keys(const std::string* names, int count) {
         keys[static_cast<std::size_t>(i)] = names[i];
     }
 
+    // Keys in the icons: the font sheets keep the PlayStation's pictures, which they go over.
+    renderer::button_glyphs::set_keys_shown(
+        std::any_of(keys.begin(), keys.end(), [](const std::string& k) { return !k.empty(); })
+    );
     button_labels::set_key_names(keys);
 }
 
