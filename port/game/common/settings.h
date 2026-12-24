@@ -183,6 +183,7 @@ struct Settings {
     int msaa = 1;  // samples a pixel: off; the console's GPU draws the frame several times slower multisampled (the released ports had it off)
 #else
     int msaa = 4;             // samples a pixel: 1 (off), 2, 4, 8, 16
+#endif
     // Online menus can show a map while the lobby runs. Phones and the Switch 2 keep the flat picture.
 #if defined(__ANDROID__) || defined(OPENRAC_SWITCH2)
     bool live_map_backdrop = false;
