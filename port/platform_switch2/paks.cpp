@@ -40,7 +40,7 @@ namespace {
 
 // A folder whose level folders may be archives, on the card, without the device's name: the
 // extracted game's levels (<home>/data/port/<version>, any version) and the custom maps' converted
-// levels (<home>/maps/port and the other places rac3_horizon_files.cpp looks in).
+// levels (<home>/maps/port and the other map folders listed in openrac_switch2_mount_paks).
 struct Parent {
     std::string path;
     // True when the level folders are one folder further down, in any folder (the version's).
