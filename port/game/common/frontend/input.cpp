@@ -7,6 +7,7 @@
 // frame (pad), with the scripted presses of OPENRAC_PRESS and Start's skip of a scene
 // (skip_after_mods). The events themselves reach platform::Input in frontend.cpp's frame loop.
 
+#include <atomic>
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -50,6 +51,8 @@ namespace {
 // The device the labels show: -1 the one in use, 0 the gamepad's, 1 the keys (set_prompt_device).
 // Only the game's thread touches it.
 int g_prompt_device = -1;
+// The pointer is over the game's own menus (game_pointer_shown), as apply_mouse_capture last found.
+std::atomic<bool> g_game_pointer{false};
 // True while the mouse may turn the camera beside a gamepad (set_mouse_with_gamepad). Only the
 // game's thread touches it.
 bool g_mouse_with_gamepad = true;
@@ -536,6 +539,14 @@ void apply_mouse_capture() {
                          || (keyboard_mouse && g->keyboard_taken && !capture && moved != 0
                              && SDL_GetTicksNS() - moved < kCursorIdleNs);
 
+    // Where the system draws no cursor the overlay draws the game's over its menus: while the player
+    // is on the mouse and has moved it, with no idle hiding (a Joy-Con in mouse mode rests still).
+    g_game_pointer.store(
+        keyboard_mouse && g->keyboard_taken && !capture && moved != 0
+            && !debug_overlay::wants_cursor(),
+        std::memory_order_relaxed
+    );
+
     // Only a change is sent to SDL.
     if (SDL_CursorVisible() != pointer) {
         pointer ? SDL_ShowCursor() : SDL_HideCursor();
@@ -815,6 +826,10 @@ bool pad(int port, std::uint16_t* buttons, std::uint8_t analog[4]) {
     trace_input(port, buttons, analog);
 
     return true;
+}
+
+bool game_pointer_shown() {
+    return g_game_pointer.load(std::memory_order_relaxed);
 }
 
 }  // namespace openrac::frontend

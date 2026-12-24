@@ -53,6 +53,7 @@
 #include "renderer/gl/gl.h"
 #include "renderer/gl/gl_stats.h"
 #include "renderer/ui/backdrop_blur.h"
+#include "renderer/ui/game_cursor.h"
 #include "renderer/ui/imgui_gl.h"
 #include "renderer/ui/logo.h"
 #include "renderer/ui/menu_icons.h"
@@ -62,6 +63,9 @@
 
 #if defined(OPENRAC_VULKAN)
 #include "renderer/vulkan/vkgl.h"
+#endif
+#if defined(OPENRAC_SWITCH2)
+#include "../../platform_switch2/trace.h"
 #endif
 
 namespace openrac::frontend::debug_overlay {
@@ -491,8 +495,14 @@ struct PadButton {
 constexpr PadButton kButtons[] = {
     {ImGuiKey_GamepadStart, SDL_GAMEPAD_BUTTON_START},
     {ImGuiKey_GamepadBack, SDL_GAMEPAD_BUTTON_BACK},
+#if defined(OPENRAC_SWITCH2)
+    // A confirms and B goes back on a Nintendo pad (A is the button on the right).
+    {ImGuiKey_GamepadFaceDown, SDL_GAMEPAD_BUTTON_EAST},
+    {ImGuiKey_GamepadFaceRight, SDL_GAMEPAD_BUTTON_SOUTH},
+#else
     {ImGuiKey_GamepadFaceDown, SDL_GAMEPAD_BUTTON_SOUTH},
     {ImGuiKey_GamepadFaceRight, SDL_GAMEPAD_BUTTON_EAST},
+#endif
     {ImGuiKey_GamepadFaceLeft, SDL_GAMEPAD_BUTTON_WEST},
     {ImGuiKey_GamepadFaceUp, SDL_GAMEPAD_BUTTON_NORTH},
     {ImGuiKey_UpArrow, SDL_GAMEPAD_BUTTON_DPAD_UP, true, SDL_SCANCODE_UP},
@@ -1863,6 +1873,11 @@ void begin_ui_frame(const Shown& shown) {
                                         : io.ConfigFlags | ImGuiConfigFlags_NoMouseCursorChange;
     }
     follow_scale(shown.window);
+#ifdef OPENRAC_SWITCH2
+    // The console draws no pointer of its own: ImGui draws it where a window uses it, once a mouse
+    // (a Joy-Con in mouse mode, a USB mouse) has been used.
+    ImGui::GetIO().MouseDrawCursor = wants_cursor() && SDL_HasMouse();
+#endif
     ImGui_ImplSDL3_NewFrame();
 
     // After frames it skipped, ImGui's clock holds the whole gap: a menu opening then would end
@@ -2008,6 +2023,47 @@ void finish_prepared_screenshot(const Shown& shown) {
     }
 }
 
+namespace {
+
+// Whether the overlay draws the game's cursor over its menus (frontend::game_pointer_shown): only
+// where the system draws none, the Switch 2, once a mouse has been used.
+bool game_cursor_wanted() {
+#ifdef OPENRAC_SWITCH2
+    // A Joy-Con taken off its surface is a pad again: its cursor goes, though no pad button was
+    // pressed yet to switch the device.
+    return frontend::game_pointer_shown() && SDL_HasMouse() && openrac_switch2_mouse_now() != 0;
+#else
+    return false;
+#endif
+}
+
+// Draws the game's cursor at the pointer, its tip on it, a twentieth of the window high, over
+// everything else the overlay draws. The pointer is SDL's, in the window's points as ImGui's are:
+// ImGui's own sees the mouse only while one of the overlay's windows is out (event).
+void draw_game_cursor() {
+    // No cursor wanted.
+    if (!game_cursor_wanted()) {
+        return;
+    }
+
+    float x = 0.0f;
+    float y = 0.0f;
+
+    SDL_GetMouseState(&x, &y);
+    const float size = ImGui::GetIO().DisplaySize.y * 0.05f;
+    const ImVec2 low(
+        x - renderer::ui::game_cursor::tip_x() * size, y - renderer::ui::game_cursor::tip_y() * size
+    );
+
+    ImGui::GetForegroundDrawList()->AddImage(
+        static_cast<ImTextureID>(renderer::ui::game_cursor::texture()),
+        low,
+        ImVec2(low.x + size, low.y + size)
+    );
+}
+
+}  // namespace
+
 bool needs_present(SDL_Window* window, const ImDrawData* prepared) {
     s.window = window;
     update_chat();
@@ -2026,7 +2082,8 @@ bool needs_present(SDL_Window* window, const ImDrawData* prepared) {
     const bool badge = s.paused || s.stretch != 1.0 || notifications_pending()
                        || !mods::play_notice().empty() || mods::mod_cards_pending();
     const bool wanted =
-        visible() || picker_enabled() || badge || menu || capture || photo_mode_busy();
+        visible() || picker_enabled() || badge || menu || capture || photo_mode_busy()
+        || game_cursor_wanted();
 
     // A frame not drawn makes the next one restart ImGui's clock (begin_ui_frame).
     if (!wanted) {
@@ -2213,6 +2270,7 @@ void draw(const Shown& shown) {
     // Nothing over a photo or a long exposure's frames.
     if (!s.shot_tick && !s.photo.exposing && scripted_shot.empty()) {
         draw_notifications();
+        draw_game_cursor();
     }
 
     ImGui::Render();
@@ -2339,6 +2397,7 @@ void release() {
     photo_gallery_release();
     release_material_preview();
     renderer::ui::menu_icons::release();
+    renderer::ui::game_cursor::release();
 
     // ImGui exists only once the overlay was first shown.
     if (s.initialised) {

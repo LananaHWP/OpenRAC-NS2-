@@ -448,6 +448,11 @@ platform::Input* input();
 // thread on the first ask, null until they are there or when they cannot be read.
 std::shared_ptr<const scene::CameraWalls> camera_walls(int level);
 
+// The pointer is over the game's own menus where a mod points at them with the mouse (the cursor
+// let go, the player on the keyboard and mouse, the overlay's windows shut): where the system
+// draws no cursor (the Switch 2), the overlay draws the game's (renderer/ui/game_cursor.h).
+bool game_pointer_shown();
+
 // A mod asks for the cursor captured (relative mouse mode) or let go. Applied each frame, and let
 // go anyway while the window is not focused or the overlay or the debug menu is open.
 void capture_mouse(bool capture);
