@@ -143,7 +143,7 @@ struct mp_client {
      * given back to a client that says the same ones. */
     int32_t extensions;
     int32_t session, account;
-    int features;
+    int features, offer; /* the server's FEATURE_ and OFFER_ bits */
     int64_t opened, heard, pumped, alive;
 
     struct openrac_net_clock clock;

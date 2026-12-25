@@ -395,6 +395,8 @@ static void on_offer(struct mp_client* c, reader r) {
         }
     }
 
+    c->offer = offer;
+
     const char* key = openrac_transport_peer_key(c->stream);
     const int secure = key && strlen(key) == 64 && openrac_transport_secure(c->stream);
 
