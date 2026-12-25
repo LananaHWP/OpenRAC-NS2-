@@ -2436,6 +2436,7 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
     # hostgen.json "level_extents": a name the C only declares at a place strictly inside a level
     # function the catalogue sizes starts nothing there (retail.starts_of).
     program.level_extents = cfg.get("level_extents", False)
+    program.level_file_data = cfg.get("level_file_data", False)
     program.small_copies_own_data = cfg.get("small_copies_own_data", 0)
     # hostgen.json "unit_aliases": a name in one file that is another function there (a twin written
     # from another level's copy, with that level's names): unit -> {name: the function}.
