@@ -1866,12 +1866,13 @@ class Unit:
 
     def _asm_tied(self, cons: dict, outs: list, ins: list, skip: int = -1) -> list[str]:
         """Each register output of an asm statement (but SKIP) takes the input tied to it; one tied to
-        none keeps whatever it held, and is reported."""
+        none keeps whatever it held, and is reported. Of alternatives ("0,F") the first is the one the matching C
+        means: func_00534D70 of Deadlocked hides a 0.0f from the compiler that way."""
         stmts = []
         for k, (c, o) in enumerate(zip(cons["out"], outs)):
             if k == skip or c.startswith("+"):
                 continue
-            tied = [i for i, ic in enumerate(cons["in"]) if ic.strip() == str(k)]
+            tied = [i for i, ic in enumerate(cons["in"]) if ic.split(",")[0].strip() == str(k)]
             if not tied or tied[0] >= len(ins):
                 self._asm_skipped([f"(output {k} without an input)"])
                 continue
