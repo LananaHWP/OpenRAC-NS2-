@@ -1030,6 +1030,9 @@ int api_setting(lua_State* lua) {
     return 1;
 }
 
+bool read_file(const fs::path& path, std::string& out);
+void set_function(lua_State* lua, const char* name, lua_CFunction fn);
+
 // ---- the omni table (mod_omni.luau): the host helpers it stands on ----
 
 // openrac level program that is loaded, 0..18, else -1 (the title, the boot executable, no level yet).
@@ -1476,7 +1479,6 @@ int bind_named(lua_State* lua) {
 
     return bind;
 }
-    install_omni(L, st);
 
 // openrac.key(name): true while the key, mouse button or wheel direction is held.
 int api_key(lua_State* lua) {
@@ -2010,6 +2012,7 @@ void open_state(State* st) {
     make_metatables(lua);
     push_openrac(lua, st);
     lua_setglobal(lua, "openrac");
+    install_omni(lua, st);
     luaL_sandbox(lua);
     st->thread = lua_newthread(lua);
     st->thread_ref = lua_ref(lua, -1);
