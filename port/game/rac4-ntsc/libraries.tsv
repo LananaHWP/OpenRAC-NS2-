@@ -228,3 +228,20 @@ func_0013AA40	mc	sceMcGetDir	host	request 13; the shared card service
 func_0013AB98	mc	sceMcFormat	host	request 16; the shared card service
 func_0013AC68	mc	sceMcDelete	host	request 15; the shared card service
 func_0013AD98	mc	sceMcUnformat	host	request 17; the shared card service
+func_0012EEE0	libgcc	__main	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_0012EF00	libgcc	__divdi3	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_0012F650	libgcc	__fixunsdfdi	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_0012F7E0	libgcc	__moddi3	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_0012FE48	libgcc	__muldi3	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_0012FEB0	libgcc	__udivdi3	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_00130480	libgcc	__umoddi3	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_00130DD0	libgcc	__adddf3	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_00130E28	libgcc	__subdf3	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_00130E90	libgcc	__muldf3	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_00131138	libgcc	__divdf3	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_001313B8	libgcc	__cmpdf2	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_00131408	libgcc	__floatsidf	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_001314C0	libgcc	__fixdfsi	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_00131558	libgcc	__fixunsdfsi	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_00131628	libgcc	__truncdfsf2	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_00131918	libgcc	__extendsfdf2	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's

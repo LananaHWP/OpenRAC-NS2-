@@ -45,11 +45,16 @@ A strict test run: `OPENRAC_STRICT=1 OPENRAC_UNCAPPED=1 OPENRAC_AUDIO_TICKED=1`,
 - The disc has 47 level programs, 14 of them different: the split-screen numbers 21 to 35 are the
   story levels' programs again, and 42 to 74 are level 41's. `host/program.c` tells them apart by
   their entry and says which one is loaded.
-- `tables/` (calls and globals that differ between a folded function's copies) is written by
+- `tables/` (wrappers split by what they call, calls and globals that differ between a function's copies) is written by
   [copy_tables_rac4.py](../../tools/hostgen/copy_tables_rac4.py) from the program dumps in the
   decompilation's `baserom/us`. Write it again after the catalogue changes.
-- `vu0_state: program`: the C's inline VU0 instructions and the translated assembly share one set of
-  registers, and the resident VU0 programs are functions in `host/vu0_programs.c`.
+- `vu0_state: program` is the one setting rac3 does not have. Up Your Arsenal's C keeps each vector
+  value inside one inline statement, which hostgen writes as C on locals. Deadlocked's compiler has
+  vector registers as C variables: `include/vu0_reg.h` declares `$vf0`, `$vf15`, `$vf21` and the
+  accumulator as global register variables, helpers pin results to `$vf27` to `$vf29`, and one
+  statement reads what an earlier one left. With the setting those registers are the runtime's
+  `openrac_vu0`, the state rac3's translated assembly already uses; nothing is emulated beyond the
+  values, and the resident VU0 programs are plain functions in `host/vu0_programs.c`.
 
 ctest `rac4_io` tests the pad and sound adapters with mock devices (no disc). Changing a startup
 state word is not a fix for a missing input service.

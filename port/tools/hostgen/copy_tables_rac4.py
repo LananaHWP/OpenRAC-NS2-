@@ -4,13 +4,18 @@
 """Deadlocked's copy tables: what the copies of one folded function do differently.
 
 rac4-decomp's catalogue (config/us/functions.tsv) folds copies by a fingerprint that leaves address
-fields out, as Up Your Arsenal's does, so this writes the same three tables from the programs its
+fields out, as Up Your Arsenal's does, so this writes the same tables from the programs its
 setup splits off the disc (baserom/us):
 
 - variant_callees.tsv, the wrappers whose copies call different functions (variant_callees.py says
-  what its columns are);
+  what its columns are): what the split leaves, none;
 - call_copies.tsv, the longer functions' calls that differ (copycalls.py, call_copies_rac3.py);
 - data_copies.tsv, the level globals that do not pair with one address of another level.
+
+First of all it writes split_places.tsv: each wrapper (64 bytes or less) whose copies call different
+functions is as many functions as it has callees, so the places that reach another callee than the
+name's own go to a variant named after the first of them, as Up Your Arsenal's table does by hand.
+The other tables are made with the places split.
 
 Two things are Deadlocked's own. The boot program's menus are linked into every level and into
 frontbin, so the main image's copy counts with the levels' (call_copies.tsv's column exe, as
@@ -62,6 +67,43 @@ class Programs:
         if address in self.main and (program == MAIN or not LOW <= address < NET):
             return f"func_{address:08X}"
         return f"?{address:08X}"
+
+    def split(self) -> list[tuple[str, str, list[tuple[int, int]]]]:
+        """Splits each wrapper by what its copies call: (function, variant, places) of each variant. A split
+        can part the copies of a wrapper that calls it, so it goes on until none is left to part."""
+        found: dict[str, tuple[str, list]] = {}
+        origin: dict[str, str] = {}
+        while True:
+            parted = {}
+            for name, size, places in self.table:
+                if not 8 <= size <= MAX_WRAPPER:
+                    continue
+                groups: dict[tuple, list] = {}
+                for program, at, code in self.copies(name, size, places):
+                    called = tuple(self.name(program, t) for t in map(jal_target, code) if t is not None)
+                    groups.setdefault(called, []).append((program, at))
+                if len(groups) < 2:
+                    continue
+                own = (int(name[6:8]), int(name[9:17], 16)) if name.startswith("func_L") else (MAIN, int(name[5:13], 16))
+                kept = next((g for g in groups.values() if own in g), next(iter(groups.values())))
+                parted[name] = [g for g in groups.values() if g is not kept]
+            if not parted:
+                break
+            table = []
+            for name, size, places in self.table:
+                gone = {place for group in parted.get(name, ()) for place in group}
+                table.append((name, size, [p for p in places if p not in gone]))
+                for group in parted.get(name, ()):
+                    variant = f"func_L{group[0][0]:02d}_{group[0][1]:08X}"
+                    root = origin.get(name, name)
+                    origin[variant] = root
+                    found[variant] = (root, group)
+                    if name in found:  # a variant parted again
+                        found[name] = (root, [p for p in found[name][1] if p not in gone])
+                    self.names.update(dict.fromkeys(group, variant))
+                    table.append((variant, size, group))
+            self.table = table
+        return [(root, variant, places) for variant, (root, places) in sorted(found.items(), key=lambda f: (f[1][0], f[0]))]
 
     def copies(self, name: str, size: int, places: list) -> list[tuple[int, int, tuple[int, ...]]]:
         """(program, address, words) of each copy, the lowest level's first and the main image's last."""
@@ -144,7 +186,7 @@ def data(programs: Programs, low: int, high: int, gp: int) -> list[tuple[str, in
 
 
 def main() -> int:
-    """Writes the three tables beside the game's hostgen.json."""
+    """Writes the tables beside the game's hostgen.json."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--source", type=Path, required=True)
     ap.add_argument("--game", type=Path, required=True, help="the game's hostgen.json: its relocated range and $gp")
@@ -153,15 +195,18 @@ def main() -> int:
     programs = Programs(args.source)
     folder = args.game.parent / "tables"
     folder.mkdir(exist_ok=True)
+    split = programs.split()
     variants, copies = tables(programs)
     globals_ = data(programs, *config["relocate"], int(config["asm"]["gp"], 0))
+    (folder / "split_places.tsv").write_text(f"# function\tvariant\tplaces -- {NAME}\n" + "".join(
+        f"{name}\t{variant}\t{','.join(f'{level:02d}:{at:08X}' for level, at in places)}\n" for name, variant, places in split))
     (folder / "variant_callees.tsv").write_text(VARIANT_HEADER.replace("port/tools/hostgen/variant_callees.py", NAME)
                                                 + "".join(row + "\n" for row in variants))
     (folder / "call_copies.tsv").write_text(f"# caller\tcallee\thome\tcanon\tsize\town\texe\twords -- {NAME}\n"
                                             + "".join(row + "\n" for row in copies))
     (folder / "data_copies.tsv").write_text(f"# Written by {NAME} from the level programs; do not edit.\n"
                                             + "".join(f"{name}\t{address:08X}\n" for name, address in globals_))
-    print(f"variant_callees: {len(variants)} rows; call_copies: {len(copies)} rows, "
+    print(f"split_places: {len(split)} variants of {len({name for name, *_ in split})} functions; variant_callees: {len(variants)} rows; call_copies: {len(copies)} rows, "
           f"{len({r.split(chr(9))[0] for r in copies})} callers; data_copies: {len(globals_)} rows", file=sys.stderr)
     return 0
 

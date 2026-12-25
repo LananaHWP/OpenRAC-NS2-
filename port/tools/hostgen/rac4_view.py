@@ -58,12 +58,18 @@ def _rows(path: Path) -> list[list[str]]:
 def catalogue(source: Path) -> str:
     """The level catalogue with frontbin's places."""
     sizes = {(program, int(address, 16)): size for program, _section, address, size, *_ in _rows(source / INVENTORY)}
+    remnants = {(program, int(address, 16)) for program, _section, address, _size, kind in _rows(source / INVENTORY)
+                if kind == "remnant"}
     twin = {}      # a main image function -> frontbin's address of it
     for theirs, ours in _rows(source / PAIRS):
-        twin[ours] = int(theirs.removeprefix("func_FB_"), 16)
+        at = int(theirs.removeprefix("func_FB_"), 16)
+        if ("frontbin", at) not in remnants:
+            twin[ours] = at
     lines = [line for line in (source / CATALOGUE).read_text(encoding="utf-8").splitlines() if line.startswith("#")]
     seen, placed = set(), set(twin.values())
     for name, kind, size, fingerprint, remnant, levels, where in _rows(source / CATALOGUE):
+        if remnant == "1":
+            continue  # bytes the linker left behind a function it dropped: nothing calls them
         at = twin.get(name)
         if name.startswith("func_FB_"):
             at = int(name.removeprefix("func_FB_"), 16)
@@ -78,15 +84,16 @@ def catalogue(source: Path) -> str:
             size = sizes.get(("main", int(name.removeprefix("func_"), 16))) or sizes.get(("frontbin", at), "")
             lines.append("\t".join([name, "main", size, "-", "0", "1", f"{FRONT_END}:{at:08X}"]))
     for (program, at), size in sorted(sizes.items()):
-        if program == "frontbin" and at not in placed:
+        if program == "frontbin" and at not in placed and (program, at) not in remnants:
             lines.append("\t".join([f"func_L{FRONT_END}_{at:08X}", "level", size, "-", "0", "1", f"{FRONT_END}:{at:08X}"]))
     return "\n".join(lines) + "\n"
 
 
 def executable(source: Path) -> str:
-    """The main image's functions: name, address, size."""
+    """The main image's functions: name, address, size (without the linker's remnants)."""
     return "".join(f"func_{int(address, 16):08X}\t0x{int(address, 16):08X}\t{size}\n"
-                   for program, _section, address, size, *_ in _rows(source / INVENTORY) if program == "main")
+                   for program, _section, address, size, kind in _rows(source / INVENTORY)
+                   if program == "main" and kind != "remnant")
 
 
 def export(source: Path, folder: Path) -> None:

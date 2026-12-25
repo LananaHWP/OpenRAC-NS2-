@@ -163,10 +163,10 @@ class DeadlockedView(unittest.TestCase):
                 "config/us/functions.tsv": "# name\nfunc_00401000\tmain\t0x10\tab\t0\t2\t00:00501000,01:00511000\n"
                                            "func_L00_00500000\tshared\t0x20\tcd\t0\t1\t00:00500000\n",
                 "config/us/frontend_pairs.tsv": "func_FB_00400D80\tfunc_00401000\nfunc_FB_00402000\tfunc_00402280\n",
-                "config/us/inventory.tsv": "main\t.text\t0x401000\t0x10\t-\nmain\t.text\t0x402280\t0x18\t-\n"
-                                           "frontbin\t.text\t0x400D80\t0x10\t-\n"
-                                           "frontbin\t.text\t0x402000\t0x18\t-\n"
-                                           "frontbin\t.text\t0x437C30\t0x30\t-\n",
+                "config/us/inventory.tsv": "main\t.text\t0x401000\t0x10\tfunction\nmain\t.text\t0x402280\t0x18\tfunction\n"
+                                           "frontbin\t.text\t0x400D80\t0x10\tfunction\n"
+                                           "frontbin\t.text\t0x402000\t0x18\tfunction\n"
+                                           "frontbin\t.text\t0x437C30\t0x30\tfunction\n",
             }
             for rel, text in files.items():
                 path = source / rel
