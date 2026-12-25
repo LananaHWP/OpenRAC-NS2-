@@ -3,7 +3,7 @@
 # Copyright (c) 2026 the OpenRAC contributors
 """Draws every online screen of Deadlocked with mpui_shots and lays them out on sheets.
 
-    uv run --with pillow sheet.py PROGRAM PACK OUT [--only NAME,NAME] [--language N]
+    uv run --with pillow sheet.py PROGRAM PACK OUT [--only NAME,NAME] [--language N] [--touch]
 
 PROGRAM is the built mpui_shots, PACK pack.py's folder, OUT a folder for the pictures: one sheet per
 width (43, 169, 219), each screen full size in OUT/shots.
@@ -73,7 +73,9 @@ def main() -> None:
     parser.add_argument("--language", type=int, default=1)
     parser.add_argument("--widths", default="43,169,219")
     parser.add_argument("--columns", type=int, default=4)
+    parser.add_argument("--touch", action="store_true", help="as a phone's touch screen shows it")
     args = parser.parse_args()
+    ending = "-touch" if args.touch else ""
     names = [name for name in args.only.split(",") if name] or list(SCREENS)
     shots = args.out / "shots"
     shots.mkdir(parents=True, exist_ok=True)
@@ -81,10 +83,10 @@ def main() -> None:
     def shoot(job: tuple[str, str]) -> Image.Image:
         name, width = job
         screen, presses = SCREENS[name]
-        raw = shots / f"{name}-{width}-{args.language}.ppm"
+        raw = shots / f"{name}-{width}-{args.language}{ending}.ppm"
         subprocess.run(
             [args.program, args.pack, raw, screen, str(WIDTHS[width]), str(args.language)]
-            + [",".join(map(str, presses))],
+            + [",".join(map(str, presses)), "touch" if args.touch else "pad"],
             check=True,
         )
         picture = Image.open(raw).convert("RGB")
@@ -105,7 +107,7 @@ def main() -> None:
             x, y = n % columns * (wide + 8), n // columns * (high + 24)
             draw.text((x + 4, y + 6), name, fill=(255, 255, 255))
             sheet.paste(picture.resize((wide, high), Image.LANCZOS), (x, y + 20))
-        sheet.save(args.out / f"sheet-{width}-{args.language}.png")
+        sheet.save(args.out / f"sheet-{width}-{args.language}{ending}.png")
 
 
 if __name__ == "__main__":

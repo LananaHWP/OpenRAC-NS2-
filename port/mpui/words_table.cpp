@@ -2736,6 +2736,16 @@ constexpr Words kWords[]{
      "Das ist keine Serveradresse.",
      "Esta no es la dirección de un servidor.",
      "Questo non è l'indirizzo di un server."},
+    {"The server takes no more passwords from you now.",
+     "Le serveur n'accepte plus tes mots de passe pour l'instant.",
+     "Der Server nimmt vorerst keine Passwörter mehr von dir an.",
+     "El servidor ya no acepta más contraseñas tuyas por ahora.",
+     "Per ora il server non accetta altre password da te."},
+    {"Shared addresses can ban other players too, especially on mobile networks (CGNAT).",
+     "Une adresse partagée peut bannir d'autres joueurs, surtout sur réseau mobile (CGNAT).",
+     "Geteilte Adressen können auch andere Spieler sperren, vor allem im Mobilfunk (CGNAT).",
+     "Una dirección compartida puede bloquear a otros jugadores, sobre todo en redes móviles (CGNAT).",
+     "Un indirizzo condiviso può bloccare altri giocatori, soprattutto su rete mobile (CGNAT)."},
 };
 
 }  // namespace
