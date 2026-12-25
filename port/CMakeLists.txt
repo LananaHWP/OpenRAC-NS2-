@@ -788,6 +788,7 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     INCLUDES tests/rac3_host game/rac3-pal/host game/common/include runtime/include . ../sdk/include
     LIBS openrac_words)
   target_sources(rac3_mp_netcore_test PRIVATE game/common/lib/social.c
+    game/common/net/frame.c game/common/net/pulse.c
     game/rac3-pal/host/mp_front_records.c tests/rac3_mp_records_test.c
     game/rac3-pal/host/mp_front_settings.c tests/rac3_mp_settings_test.c
     game/rac3-pal/host/mp_known.c game/rac3-pal/host/mp_rules.c game/rac3-pal/host/mp_status.c)
@@ -804,6 +805,10 @@ endif()
 openrac_add_c_test(rac3_mp_known INCLUDES game/rac3-pal/host game/common/include runtime/include)
 openrac_add_c_test(rac3_mp_text SOURCES tests/rac3_mp_text_test.c game/rac3-pal/host/mp_text.c
   INCLUDES game/rac3-pal/host)
+# Deadlocked's online play: every message checked, and consoles against a slow, lossy server in memory.
+openrac_add_c_test(rac4_mp SOURCES tests/rac4_mp_test.c game/rac4-ntsc/mp/mp_validate.c
+  game/common/net/frame.c game/common/net/pulse.c
+  INCLUDES game/common/include runtime/include game/rac4-ntsc/mp MATH LIBS Threads::Threads)
 # Build the disc's login code against the same generated-prototype stand-in as the keyboard.
 add_library(rac3_mp_login_host OBJECT EXCLUDE_FROM_ALL
   game/rac3-pal/host/mp_link.c game/rac3-pal/host/mp_packets.c)

@@ -3884,7 +3884,7 @@ static void policy_packets(void) {
     on_frame(PACKET_TIME, &r);
     r = (reader){srv.out, srv.out_len};
     assert(mp_net_rd_i32(&r) == 17 && mp_net_rd_u8(&r) == PACKET_TIME);
-    assert(read_time(&r) == UINT64_MAX && r.n == 8 && !memcmp(r.p, challenge + 16, 8));
+    assert(openrac_net_read_u64(&r) == UINT64_MAX && r.n == 8 && !memcmp(r.p, challenge + 16, 8));
     srv.out_len = 0;
 
     /* A complete TIME suffix replaces all samples at once, including expired measurements. */

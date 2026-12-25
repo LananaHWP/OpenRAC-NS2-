@@ -36,10 +36,13 @@ function(openrac_transport_dependencies)
 endfunction()
 openrac_transport_dependencies()
 
-add_library(openrac_transport STATIC game/common/net/transport.c game/common/net/pins.cpp)
+# The parts of a link every game's online play shares: frames, clock, keep-alive (openrac/net_frame.h).
+# Tests compile them against a stream of their own.
+add_library(openrac_transport STATIC game/common/net/transport.c game/common/net/pins.cpp
+            game/common/net/frame.c game/common/net/pulse.c)
 target_include_directories(openrac_transport PUBLIC game/common/include
                            PRIVATE game/common "${CMAKE_CURRENT_BINARY_DIR}/generated")
-target_link_libraries(openrac_transport PRIVATE MbedTLS::mbedtls)
+target_link_libraries(openrac_transport PRIVATE MbedTLS::mbedtls Threads::Threads)
 if(WIN32)
   target_link_libraries(openrac_transport PRIVATE ws2_32)
 endif()
