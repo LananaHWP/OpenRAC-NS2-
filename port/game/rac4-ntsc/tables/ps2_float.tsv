@@ -1,4 +1,14 @@
 # Functions that compute with floats: by the EE's rules (hostgen.json "ps2_float") -- port/tools/hostgen/float_functions.py
+__ieee754_expf
+__ieee754_powf
+__ieee754_rem_pio2f
+__kernel_cosf
+__kernel_rem_pio2f
+__kernel_sinf
+ceilf
+cosf
+expf
+floorf
 func_00128698
 func_00132EB0
 func_00133250
@@ -23,13 +33,10 @@ func_00136C90
 func_0013C410
 func_0013C478
 func_0013C4A0
-func_0013C518
 func_0013C5C0
 func_0013C668
 func_00147098
 func_001471C0
-func_00147300
-func_001473E8
 func_00147D10
 func_00147D50
 func_00147D88
@@ -107,7 +114,6 @@ func_0014E3B8
 func_0014E5A0
 func_0014E7D0
 func_0014EAA0
-func_0014EEB8
 func_0014F0B8
 func_0014F150
 func_0014F278
@@ -328,6 +334,7 @@ func_004420A0
 func_00442EC0
 func_00443A38
 func_00444710
+func_00444C98
 func_00444CA8
 func_00444CE8
 func_00444ED0
@@ -1228,6 +1235,7 @@ func_L00_005DCC30
 func_L00_005DE380
 func_L00_005DF428
 func_L00_005E0158
+func_L00_005E0FE0
 func_L00_005E1E20
 func_L00_005E3688
 func_L00_005E3940
@@ -2644,6 +2652,7 @@ func_L01_005014F8
 func_L01_005017D8
 func_L01_005018A0
 func_L01_00501C18
+func_L01_00501C98
 func_L01_00501DC8
 func_L01_00501E90
 func_L01_00502A58
@@ -3330,6 +3339,7 @@ func_L08_004B6818
 func_L08_004B7420
 func_L08_004B7DB8
 func_L08_004B81B8
+func_L08_004B82C0
 func_L08_004CC308
 func_L08_004CC9F8
 func_L08_004CF998
@@ -3615,3 +3625,7 @@ func_L41_00625CC0
 func_L41_00626338
 func_L99_00437C30
 func_L99_00547028
+log10f
+logf
+powf
+sqrtf

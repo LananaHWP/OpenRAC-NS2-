@@ -1,4 +1,14 @@
 # rac4-ntsc's list in PAL's names, and PAL's own C. Written by port/tools/hostgen/release_rac4.py; do not edit.
+__ieee754_expf
+__ieee754_powf
+__ieee754_rem_pio2f
+__kernel_cosf
+__kernel_rem_pio2f
+__kernel_sinf
+ceilf
+cosf
+expf
+floorf
 func_00128698
 func_00132EB0
 func_00133250
@@ -23,13 +33,10 @@ func_00136C90
 func_0013C410
 func_0013C478
 func_0013C4A0
-func_0013C518
 func_0013C5C0
 func_0013C668
 func_00147098
 func_001471C0
-func_00147300
-func_001473E8
 func_00147D10
 func_00147D50
 func_00147D88
@@ -107,7 +114,6 @@ func_0014E3B8
 func_0014E5A0
 func_0014E7D0
 func_0014EAA0
-func_0014EEB8
 func_0014F0B8
 func_0014F150
 func_0014F278
@@ -345,6 +351,7 @@ func_004426C8
 func_004434E8
 func_00444060
 func_00444D38
+func_004452C0
 func_004452D0
 func_00445310
 func_004454F8
@@ -1283,6 +1290,7 @@ func_L00_005D6C40
 func_L00_005DF5B0
 func_L00_005E0D20
 func_L00_005E1DC8
+func_L00_005E3980
 func_L00_005E47C0
 func_L00_005E6028
 func_L00_005E62E0
@@ -2766,6 +2774,7 @@ func_L01_00503548
 func_L01_00503828
 func_L01_005038F0
 func_L01_00503C68
+func_L01_00503CE8
 func_L01_00503E18
 func_L01_00503EE0
 func_L01_00504B40
@@ -3734,3 +3743,7 @@ func_L41_0062AC10
 func_L99_004381F0
 func_L99_004A2A40
 func_L99_005484B8
+log10f
+logf
+powf
+sqrtf

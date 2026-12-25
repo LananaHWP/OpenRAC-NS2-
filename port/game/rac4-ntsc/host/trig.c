@@ -17,7 +17,8 @@ static const openrac_vu0_sine_program program = {
     .pi = 0x1.921fb6p+1f,
     .minus_pi = -0x1.921fb6p+1f,
     .series = {-0x1.555548p-3f, 0x1.110e7cp-7f, -0x1.9f643ep-13f, 0x1.5d3828p-19f},
-    .order = OPENRAC_VU0_SINE_HALVES,
+    /* In the EE's arithmetic: the program's numbers bit for bit, and an angle that is a NaN to the host is large. */
+    .order = OPENRAC_VU0_SINE_HALVES_EE,
 };
 
 /* Returns the cosine of `angle` (radians) as the game's VU0 routine computes it. */

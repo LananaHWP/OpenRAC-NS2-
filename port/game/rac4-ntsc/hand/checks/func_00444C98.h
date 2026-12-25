@@ -35,7 +35,7 @@ static void vec_at(uint32_t at, float x, float y, float z, float w) {
     WF(at + 12, w);
 }
 
-static void seed(uint32_t* a) {
+static void seed_(uint32_t* a) {
     uint32_t list = arena(16) + 0x8000, data = arena(16) + 0x10000, pos = arena(16) + 0x100;
     const int c = 6400;
     int big = rnd(5) == 0;
@@ -76,4 +76,4 @@ static void seed(uint32_t* a) {
     a[1] = pos + 0x10;
 }
 
-#define SEED(a) seed(a)
+#define SEED(a) seed_(a)

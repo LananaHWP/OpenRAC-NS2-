@@ -1595,15 +1595,27 @@ uint64_t openrac_guest_cache_generation(void) {
 void openrac_ee_dma_register(const char*, uint32_t, uint32_t) {}
 #endif
 
-/** A text of the C: where the function's own code keeps it (rac3-decomp's DNAS_STRING). */
+/** A text of the C: where the function's own code keeps it (rac3-decomp's DNAS_STRING), or the program's data. */
 uint32_t openrac_guest_string(const char* text, size_t size) {
+    static std::map<const char*, uint32_t> found;
+
+    if (const auto known = found.find(text); known != found.end()) {
+        return known->second;
+    }
+
     for (uint32_t at = ENTRY; at + size <= ENTRY + SIZE; at += 4) {
         if (memcmp(mem(at), text, size) == 0) {
-            return at;
+            return found[text] = at;
         }
     }
 
-    printf("%s: the disc keeps the text \"%s\" outside the function\n", NAME, text);
+    for (uint32_t at = 0x00100000u; at + size <= kStackLow; at += 8) {
+        if (memcmp(mem(at), text, size) == 0) {
+            return found[text] = at;
+        }
+    }
+
+    printf("%s: the disc has no text \"%s\"\n", NAME, text);
     exit(1);
 }
 
@@ -1643,6 +1655,14 @@ uint64_t openrac_guest_call_regs(
         int integers = 0, floats = 0;
 
         for (const char* k = c.kinds; *k != '\0' && integers < 8 && floats < 8; ++k) {
+            if (*k == 'o') {  // a vector: its four words as one, as a stub has them (discdiff.py)
+                const uint64_t low = general[integers];
+                const uint64_t high = openrac_guest_hi_pending && integers < 4 ? openrac_guest_hi_args[integers] : 0;
+                args.push_back(static_cast<uint32_t>(low ^ low >> 32 ^ high ^ high >> 32));
+                ++integers;
+                continue;
+            }
+
             args.push_back(
                 *k == 'f' ? fbits(single[floats++]) : static_cast<uint32_t>(general[integers++])
             );
@@ -1651,7 +1671,14 @@ uint64_t openrac_guest_call_regs(
         break;
     }
 
+    openrac_guest_hi_pending = 0;
     const uint64_t v = discdiff_call(a, kind, static_cast<int>(args.size()), args.data());
+
+    if (kind == 'o') {  // as Disc::call gives one
+        const uint32_t t = static_cast<uint32_t>(v);
+        openrac_guest_hi_result = (t ^ 0x80000000u) | static_cast<uint64_t>(t) << 32;
+        return t | static_cast<uint64_t>(t ^ 0x00400000u) << 32;
+    }
 
     if (r != nullptr) {
         const uint32_t bits = kind == 'f' ? static_cast<uint32_t>(v) : 0;
@@ -1834,6 +1861,10 @@ uint32_t openrac_call_in_copy(int, uint32_t, uint32_t, uint32_t, uint32_t target
 }
 
 uint32_t openrac_data_in_copy(int, uint32_t, uint32_t, uint32_t, uint32_t target) {
+    return target;
+}
+
+uint32_t openrac_code_formed(int, uint32_t, uint32_t, uint32_t, uint32_t target, uint32_t) {
     return target;
 }
 
@@ -2068,12 +2099,12 @@ struct Search {
 int main(int argc, char** argv) {
     constexpr int shown = 3;  // the trials that differ to print before giving up
 #ifdef DISCDIFF_LINKED
-    const uint64_t seed = 1;
+    const uint64_t random_seed = 1;
 #else
     const int trials = atoi(argv[1]);
-    const uint64_t seed = strtoull(argv[2], nullptr, 0);
+    const uint64_t random_seed = strtoull(argv[2], nullptr, 0);
 #endif
-    rng ^= seed * 0x2545F4914F6CDD1Dull;
+    rng ^= random_seed * 0x2545F4914F6CDD1Dull;
     void* space = mmap(
         nullptr,
         0x100000000ull,
@@ -2159,7 +2190,8 @@ int main(int argc, char** argv) {
     static Search search;
 
     const time_t began = time(nullptr);
-    guide.begin(before, seed);
+    const time_t enough = !GROUPS.empty() || trials > 10000 ? 600 : GUIDED ? 90 : 40;
+    guide.begin(before, random_seed);
 #ifdef DISCDIFF_LINKED
     int kinds_of[kWrong + 1] = {};
     int left[3] = {};
@@ -2169,7 +2201,7 @@ int main(int argc, char** argv) {
 #endif
 
     for (int t = 0; t < trials && bad < shown; ++t) {
-        if (DECOMPILED && time(nullptr) - began > (!GROUPS.empty() ? 600 : GUIDED ? 90 : 40)) {
+        if (DECOMPILED && time(nullptr) - began > enough) {
             break;  // most of its data makes it loop: what ran says enough
         }
 

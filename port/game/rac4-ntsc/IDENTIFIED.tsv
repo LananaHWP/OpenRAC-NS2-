@@ -185,6 +185,8 @@ code	func_00453538	0x00453538	timer_tick_u16	a countdown halfword: 1 idle, 0 run
 code	func_004538B8	0x004538B8	pack_colour	four floats truncated to bytes, as rac3-pal func_0038D058
 code	func_00453C68	0x00453C68	blend_colours	two packed colours mixed by a float, as rac3-pal func_0038DBD8
 code	func_00469840	0x00469840	scratchpad_to_memory	the pose's copy out of the scratchpad (DMA on the console); 0x00469880 waits for it
+code	func_004697C0	0x004697C0	memory_to_scratchpad	the copy the other way, main memory to the scratchpad (channel 9, 0x1000D400: the decompilation's comment has the direction reversed)
+code	func_00534D70	0x00534D70	hero_update_state	the hero's update: each state's (+0x25CC) way out, by the pad, the ground and the clip, to the next state; its C agrees with the disc's instructions (hand/c_checks.tsv)
 code	func_004FE028	0x004FE028	limit_xy	a vector's x and y scaled down to a length; 0x004FE080 is x, y and z
 code	func_004FE178	0x004FE178	matrix_turn_x	four rows that turn about x; 0x004FE1B8 about y
 code	func_004FE1F0	0x004FE1F0	matrix_turn_z	three rows that turn about z
@@ -288,3 +290,61 @@ code	func_001353B8	0x001353B8	rint	to the nearest whole number, by adding 2^52: 
 data	D_00193ED0	0x00193ED0	__infinity	newlib's HUGE_VAL, a double
 data	D_00193ED8	0x00193ED8	__fdlib_version	which convention the maths library reports errors by (-1 IEEE, 0 SVID, 1 X/Open, 2 POSIX)
 code	func_004F6498	0x004F6498	sector_place	rounds an offset up to the next 0x2000, moves it on by a size and gives back where the block starts
+code	func_0013C478	0x0013C478	mat_identity	the unit matrix; the decompilation has it inside func_0013C410, whose first 0x68 bytes nothing calls
+code	func_0013C5C0	0x0013C5C0	mat_rotate_x	each row of a matrix through a turn about x (sine and cosine by func_0013C4A0's series)
+code	func_001633D0	0x001633D0	rand31	steps func_00163408's seed, returns 31 bits
+code	func_0044BFA8	0x0044BFA8	quad_draw_clipped	the textured quad with its clipper; does the work of func_0044BD10, 0044BE88, 0044C568, 0044C5E8 and 0044C628
+code	func_004700C8	0x004700C8	moby_get_colour	splits the colour at +0x3C into red, green and blue
+code	func_004723E0	0x004723E0	moby_light_from_volumes	lights a moby from the first lighting volume it is in; says whether there is one
+code	func_004DD548	0x004DD548	shadow_shapes_write	the listed mobys' shadow shapes: a header, the points and the segments of each in the world, then a quadword of 0
+code	func_004EE4A8	0x004EE4A8	shape_blend_frames	a 2D shape's points between two frames, scaled and moved, into the scratchpad
+code	func_004FE080	0x004FE080	vec_limit_length	a vector cut to a length; w stays
+code	func_004FE4A0	0x004FE4A0	save_caller_registers	parks $16-$23 and $vf1-$vf14 in VU0's memory; func_004FE4D8 gets them back; nothing to do in C
+code	func_01EAD5D8	0x01EAD5D8	big_bit_count	bits of a 4096-bit number, the lowest word first (32 for 0)
+code	func_01EAD988	0x01EAD988	big_add	a += b over 128 words
+code	func_01EADA78	0x01EADA78	big_mod	number %= modulus; retail loses the shifted modulus' top when a subtraction takes off several words
+code	func_01EADF8C	0x01EADF8C	big_mul_mod	out = a * b % modulus
+code	func_01EAE460	0x01EAE460	stream_cipher_encrypt	the byte cipher with two indices, the second moved by each byte
+code	func_01EB0C70	0x01EB0C70	words_swap_bytes	turns round the bytes of each word, two words at a time
+code	func_01EB1E90	0x01EB1E90	md5_transform	MD5's block step
+code	func_L00_005A7230	0x005A7230	func_00443A38_l00	the same code with level 0's data
+code	func_0011A5D0	0x0011A5D0	string_append	newlib's strcat, by eight bytes when both ends are aligned
+code	func_0011AC48	0x0011AC48	string_append_at_most	newlib's strncat
+code	func_001480F8	0x001480F8	clear_memory	(at, not looked at, count): both even
+code	func_004420A0	0x004420A0	sphere_touches	a sphere against the level's cells and the mobys near it: the nearest touch in D_00239740, or every one in D_00221348 (flag 0x40); rac3 func_L01_003FB640
+code	func_00443A38	0x00443A38	objects_in_sphere	the mobys a sphere touches, listed at D_0023EC00; those that take damage get the caller's record in one of 64 at D_002397C0, whose number the moby keeps at +0x2C and whose +0x3C names the moby; rac3 func_003D4D00
+code	func_00444710	0x00444710	sphere_touches_pieces	a sphere against the collision pieces D_00221340 names; rac3 func_L01_003FDCA0
+code	func_00444C98	0x00444C98	segment_crosses_pieces	a segment against the pieces D_00221344 names, from a face's front
+code	func_00444CA8	0x00444CA8	sphere_touches_second_pieces	func_00444710 for D_00221344
+code	func_00444CE8	0x00444CE8	sphere_touches_triangles	a sphere against triangles collected before; rac3 func_L01_003FE1E8
+code	func_004450F0	0x004450F0	sphere_sweeps_triangle	a moving sphere against one collected triangle; rac3 func_L01_003FE540
+code	func_00453718	0x00453718	copy_pairs	a forward copy in pairs of quadwords, words or bytes
+code	func_0046DB50	0x0046DB50	attachment_joints	the joint numbers of a class's attachment (table at +0x1C)
+code	func_004700F0	0x004700F0	moby_blocks_free	rac3 func_003C7310
+code	func_004DDA50	0x004DDA50	shadow_points_to_plane	a shadow volume's points along the light onto a plane, and the sphere around them; nothing calls it that runs
+code	func_004EE3F0	0x004EE3F0	sprite_points_place	a sprite shape's points scaled and moved into the scratchpad
+code	func_004FE2B0	0x004FE2B0	quat_part_way	part of the way from one quaternion to another, the shorter way
+code	func_01EAD840	0x01EAD840	big_shift_left	a shift of the online library's 4096-bit numbers
+code	func_01EA9C98	0x01EA9C98	random_seed_pool	14 words of chance from the cycle counter and the Random register
+code	func_L00_005B4DD8	0x005B4DD8	tube_begin	the matrix and the step of a tube's rings, which func_L00_005B4E08 takes
+code	func_L00_005B4E08	0x005B4E08	tube_ring	a ring of a tube: places, colours and second texture coordinates
+code	func_L00_005E3940	0x005E3940	moby_update_list	the mobys near a camera by class slot; those of flags 0x1000 and 0x100000 in lists of their own at D_L00_0026A7E0 and D_L00_0026AFE0; rac3 func_L39_005ACB68
+code	func_L00_006735D8	0x006735D8	texture_upload_list	the uploads of the frame's objects; nothing calls it that runs; rac3 func_003DCBF0
+code	func_L01_003EA770	0x003EA770	weapon_fire_shot	a shot at a target or along a direction, from in front of a wall that is in the way
+code	func_L01_00493350	0x00493350	link_sparks_update	the two sparks between two players, and the seconds left as a text
+code	func_01EAD714	0x01EAD714	bignum_shift_right	online log-in: number >>= bits; numbers are 128 words, lowest first (func_01EAD5D8 gives the bits in use)
+code	func_01EADA00	0x01EADA00	bignum_subtract	online log-in: a -= b
+code	func_01EADE5C	0x01EADE5C	bignum_multiply	online log-in: product = a * b, schoolbook
+code	func_01EADFBC	0x01EADFBC	bignum_montgomery_multiply	online log-in: a * b / 2^(32 words) mod m, with -1/m mod 2^32 as the last argument
+code	func_01EAE360	0x01EAE360	cipher_set_key	online log-in: sets up a cipher of RC4's kind with a word and a 64-byte key
+code	func_01EAED20	0x01EAED20	sha1_transform	online log-in: SHA-1 (FIPS 180-1) of the block at +0x00 into the hash at +0x40; the block is used up
+code	func_01EB0CA0	0x01EB0CA0	copy_words_swapped	copies words with their bytes in reverse, for SHA-1's big-endian block
+code	func_01EB2C50	0x01EB2C50	copy_doubles	copies eight bytes at a time
+code	func_00442EC0	0x00442EC0	coll_line_touches	every moby a line touches, up to a list (records of 0x30 bytes: hit, normal, moby, how far along)
+code	func_00444ED0	0x00444ED0	coll_line_triangles	a line through the triangles collected near a sphere (D_00221348); keeps the face's kind, rac3's func_L01_003FE378 its address
+code	func_L00_005A5730	0x005A5730	coll_sphere_push	an upright capsule pushed out of the world and the mobys (rac3 func_L01_003FC480); flags in hand/overlay_5A5730.c
+code	func_L00_005A7B18	0x005A7B18	coll_line_mesh_groups	a line through the mesh groups of the list at D_L00_00222320
+code	func_0046E8A0	0x0046E8A0	moby_anim_no_pose	a trap: a moby that keeps a whole pose of its own (flag 4) does not occur
+code	func_L00_00619EA8	0x00619EA8	part_update_swirl	a particle that goes round its way, with radius, colour and size from first to last over its life
+code	func_L02_004CA368	0x004CA368	flyer_lean_pose	the nine joints of a flyer from how it leans and steers; the second joint of a bend turns by the sine of the first's half angle (the disc's code does not load the angle again)
+code	func_L00_00671744	0x00671744	tie_wait_scratchpad	waits for a scratchpad transfer
