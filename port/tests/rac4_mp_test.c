@@ -1767,6 +1767,42 @@ static void test_compact(void) {
     }
 }
 
+/* The clock behind a line whose way up is often late, then a console that slept. */
+static void test_clock(void) {
+    struct openrac_net_clock clock = {0};
+    int64_t now = 1000, ahead = 50000, worst = 0;
+
+    srand(12);
+
+    for (int i = 0; i < 400; i++, now += 2000) {
+        const int up = 20 + (rand() % 4 ? rand() % 6 : rand() % 400), down = 20 + rand() % 6;
+        uint8_t answer[16];
+        size_t n = 0;
+
+        if (i == 200) {
+            ahead += 30000;
+        }
+
+        clock.probe = now;
+        openrac_net_put_i32(answer, &n, 0), openrac_net_put_i32(answer, &n, (int32_t)now);
+        openrac_net_put_i32(answer, &n, 0);
+        openrac_net_put_i32(answer, &n, (int32_t)(now + up + ahead));
+        assert(openrac_net_clock_reply(&clock, (openrac_net_reader){answer, n}, now + up + down));
+        assert(!openrac_net_clock_reply(&clock, (openrac_net_reader){answer, n}, now + up + down));
+
+        if (i > 10 && (i < 200 || i > 230)) {
+            const int64_t off = llabs(clock.offset - ahead);
+
+            worst = off > worst ? off : worst;
+        }
+
+        assert(i < 200 || llabs(clock.offset - ahead) < 250);
+    }
+
+    printf("clock: %d ms off at worst\n", (int)worst);
+    assert(worst <= 10);
+}
+
 static void test_wanted(void) {
     struct openrac_net_wanted w = {0};
     struct openrac_net_interest of[24] = {0};
@@ -1859,6 +1895,7 @@ int main(void) {
     test_samples(1);
     test_compact();
     test_wanted();
+    test_clock();
     test_parts();
     puts("rac4_mp: ok");
     return 0;
