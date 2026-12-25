@@ -2068,12 +2068,12 @@ struct Search {
 int main(int argc, char** argv) {
     constexpr int shown = 3;  // the trials that differ to print before giving up
 #ifdef DISCDIFF_LINKED
-    const uint64_t seed = 1;
+    const uint64_t first_seed = 1;
 #else
     const int trials = atoi(argv[1]);
-    const uint64_t seed = strtoull(argv[2], nullptr, 0);
+    const uint64_t first_seed = strtoull(argv[2], nullptr, 0);
 #endif
-    rng ^= seed * 0x2545F4914F6CDD1Dull;
+    rng ^= first_seed * 0x2545F4914F6CDD1Dull;
     void* space = mmap(
         nullptr,
         0x100000000ull,
@@ -2159,7 +2159,7 @@ int main(int argc, char** argv) {
     static Search search;
 
     const time_t began = time(nullptr);
-    guide.begin(before, seed);
+    guide.begin(before, first_seed);
 #ifdef DISCDIFF_LINKED
     int kinds_of[kWrong + 1] = {};
     int left[3] = {};
