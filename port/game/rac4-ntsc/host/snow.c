@@ -26,6 +26,7 @@
 
 /* The effect's state (level 0's). Lengths are in 1024ths of the world's unit. */
 #define SNOW OPENRAC_LDATA(0, 0x00270EC0u)
+
 enum {
     SNOW_CLIP = 0xC0,      /* world to clip, without the camera's place: four rows */
     SNOW_EYE = 0x110,      /* the camera */
@@ -394,8 +395,8 @@ static void draw_cells(const picture* s, float reach, int turn) {
         first[i] = (int)floorf((eye[i] - reach - s_drift[i]) / s->side);
         last[i] = (int)floorf((eye[i] + reach - s_drift[i]) / s->side);
         /* The noise takes a flake out of its cell by half its reach. */
-        around[i] = (half + 0.5f * s->sway)
-                    * (fabsf(column[0]) + fabsf(column[4]) + fabsf(column[8]));
+        around[i] =
+            (half + 0.5f * s->sway) * (fabsf(column[0]) + fabsf(column[4]) + fabsf(column[8]));
     }
 
     for (at[0] = first[0]; at[0] <= last[0]; ++at[0]) {
@@ -419,8 +420,11 @@ static void draw_cells(const picture* s, float reach, int turn) {
 
                 draw_cell(
                     s,
-                    (const int[3]
-                    ){at[0] + s_turns[0] * turn, at[1] + s_turns[1] * turn, at[2] + s_turns[2] * turn},
+                    (
+                        const int[3]
+                    ){at[0] + s_turns[0] * turn,
+                      at[1] + s_turns[1] * turn,
+                      at[2] + s_turns[2] * turn},
                     low
                 );
             }

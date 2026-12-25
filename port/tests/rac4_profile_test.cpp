@@ -28,6 +28,7 @@ gaddr openrac_relocate_level_data(int /*from*/, gaddr address) {
 
 // The loading screen a test plays (host/tools.c).
 static int loading_scene = 1;
+
 int rac4_loading_scene(void) {
     return loading_scene;
 }

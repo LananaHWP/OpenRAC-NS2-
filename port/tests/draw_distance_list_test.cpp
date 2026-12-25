@@ -45,7 +45,9 @@ void places_read() {
     CHECK(!rac4.has(1, {500.0f, 600.0f, 400.0f}));
     CHECK(!rac4.has(3, {500.0f, 600.0f, 512.0f}));
 
-    const openrac::host::DrawDistancePlaces bad{"1\t0 0 0\t1 1\t3\nx\t0 0 0\t1 1 1\t3\n2\t0 0 0\t9 9 9\t3\n"};
+    const openrac::host::DrawDistancePlaces bad{
+        "1\t0 0 0\t1 1\t3\nx\t0 0 0\t1 1 1\t3\n2\t0 0 0\t9 9 9\t3\n"
+    };
 
     CHECK(bad.size() == 1 && bad.errors().size() == 2);
 }

@@ -22,7 +22,12 @@ uint8_t* openrac_guest_base;
 uint32_t openrac_guest_ram_size = 0x02000000u;
 gaddr openrac_relocate_low, openrac_relocate_high;
 
-enum { SNOW = 0x00270EC0, CONTEXT = 0x00237240, VIEW = 0x0021DD9C, PICTURE = 0x00274D9C };
+enum {
+    SNOW = 0x00270EC0,
+    CONTEXT = 0x00237240,
+    VIEW = 0x0021DD9C,
+    PICTURE = 0x00274D9C
+};
 
 /* The weather's cell and period, and the camera's tangents and near distance, in the game's units. */
 #define SIDE 3500.0f
@@ -76,7 +81,9 @@ openrac_strip_settings openrac_strip_state_now(void) {
     return (openrac_strip_settings){.depth = 0x31000118u};
 }
 
-enum { MOST = 20000 };
+enum {
+    MOST = 20000
+};
 
 static openrac_game_quad quads[2][MOST];
 static int counts[2], now;
@@ -101,7 +108,8 @@ void func_L00_005E1E20__game(void) {
 
 /* Looks along x from the origin: y goes to the left, z up. */
 static void set_up(void) {
-    const float across[3] = {0.0f, -1.0f, 0.0f}, down[3] = {0.0f, 0.0f, -1.0f}, in[3] = {1.0f, 0.0f, 0.0f};
+    const float across[3] = {0.0f, -1.0f, 0.0f}, down[3] = {0.0f, 0.0f, -1.0f},
+                in[3] = {1.0f, 0.0f, 0.0f};
 
     for (int i = 0; i < 3; ++i) {
         const gaddr row = SNOW + 0xC0u + 16u * (gaddr)i;
@@ -156,7 +164,8 @@ static int picture(void) {
 
 /* The middle of a quad, along `axis`. */
 static float middle(const openrac_game_quad* q, int axis) {
-    return 0.25f * (q->corner[0][axis] + q->corner[1][axis] + q->corner[2][axis] + q->corner[3][axis]);
+    return 0.25f
+           * (q->corner[0][axis] + q->corner[1][axis] + q->corner[2][axis] + q->corner[3][axis]);
 }
 
 /* How far to the side the picture's flakes go, for each unit ahead. */
@@ -166,7 +175,9 @@ static float widest(void) {
     for (int i = 0; i < counts[now]; ++i) {
         const openrac_game_quad* q = &quads[now][i];
 
-        CHECK(middle(q, 0) > 0.0f && (q->rgba[0] & 0xFFFFFFu) == 0x5A78A0u && q->rgba[0] >> 24 <= 48);
+        CHECK(
+            middle(q, 0) > 0.0f && (q->rgba[0] & 0xFFFFFFu) == 0x5A78A0u && q->rgba[0] >> 24 <= 48
+        );
         most = fmaxf(most, fabsf(middle(q, 1)) / middle(q, 0));
     }
 
@@ -206,7 +217,10 @@ int main(void) {
             for (int j = 0; j < counts[now ^ 1]; ++j) {
                 const float moved = middle(&quads[now][i], 0) - middle(&quads[now ^ 1][j], 0);
 
-                CHECK(quads[now][i].id != quads[now ^ 1][j].id || fabsf(moved - 60.0f / 1024.0f) < 0.02f);
+                CHECK(
+                    quads[now][i].id != quads[now ^ 1][j].id
+                    || fabsf(moved - 60.0f / 1024.0f) < 0.02f
+                );
             }
         }
     }

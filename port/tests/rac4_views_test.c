@@ -25,7 +25,12 @@ uint32_t openrac_guest_ram_size = 0x02000000u;
 gaddr openrac_relocate_low = 0xFFFFFFFFu, openrac_relocate_high = 0;
 
 /* The game's words: its rows, its view context and its 2D's rectangle. */
-enum { ROWS = 0x003D74B0, CONTEXT = 0x00237240, RECT = 0x001D3F40, SPLIT = 0x0021EDC8 };
+enum {
+    ROWS = 0x003D74B0,
+    CONTEXT = 0x00237240,
+    RECT = 0x001D3F40,
+    SPLIT = 0x0021EDC8
+};
 
 #define WIDTH 512.0f
 #define HEIGHT 416.0f
@@ -148,16 +153,21 @@ static void check_points(void) {
     const float tan_y = GREF(float, CONTEXT + 0xB4), tan_x = GREF(float, CONTEXT + 0xB0);
     const float across = over.rect[2] - over.rect[0], down = over.rect[3] - over.rect[1];
     const float shown = tan_x * rac4_view_wider();
-    const float game_x = middle_x + 0.1f / tan_x * half_w, game_y = middle_y - 0.1f / tan_y * half_h;
-    const float at_x = game_x + (over.rect[0] + over.rect[2] - over.canvas[0] - over.canvas[2]) * 0.5f;
-    const float at_y = game_y + (over.rect[1] + over.rect[3] - over.canvas[1] - over.canvas[3]) * 0.5f;
+    const float game_x = middle_x + 0.1f / tan_x * half_w,
+                game_y = middle_y - 0.1f / tan_y * half_h;
+    const float at_x =
+        game_x + (over.rect[0] + over.rect[2] - over.canvas[0] - over.canvas[2]) * 0.5f;
+    const float at_y =
+        game_y + (over.rect[1] + over.rect[3] - over.canvas[1] - over.canvas[3]) * 0.5f;
     const float drawn_x = (over.rect[0] + over.rect[2] + across * 0.1f / shown) * 0.5f;
     const float drawn_y = (over.rect[1] + over.rect[3] - down * 0.1f / tan_y) * 0.5f;
 
     CHECK(fabsf(at_x - drawn_x) < 0.05f * across * 0.1f / shown);
     CHECK(fabsf(at_y - drawn_y) < 0.5f);
     /* The game's canvas is as large as what the view covers. */
-    CHECK(NEAR(over.canvas[2] - over.canvas[0], across) && NEAR(over.canvas[3] - over.canvas[1], down));
+    CHECK(
+        NEAR(over.canvas[2] - over.canvas[0], across) && NEAR(over.canvas[3] - over.canvas[1], down)
+    );
 }
 
 static int rect_is(int w, int h, int x0, int y0) {

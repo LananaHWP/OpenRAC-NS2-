@@ -348,7 +348,11 @@ static const openrac_front_end front_end = {
  * none: 1 the story's trips, a sky, a ship and a planet; 2 the one to the last level; 3 the pictures to
  * and from the menus and the matches, with one moby in a window of the screen. */
 #define LOADING_PACK 0x001DFC4Eu
-enum { LOADING_FIRST = 1, LOADING_PICTURES = 3 };
+
+enum {
+    LOADING_FIRST = 1,
+    LOADING_PICTURES = 3
+};
 
 int rac4_loading_scene(void);
 
@@ -375,7 +379,7 @@ static int loading_draws_world(void) {
 /* From the startup (entry.c), not a constructor: the game is a static library, and nothing else
  * names this file, so a constructor here is dropped with it at the link. */
 void rac4_tools_install(void);
-void rac4_loading_skip(void); /* loading.c */
+void rac4_loading_skip(void);                                                     /* loading.c */
 int rac4_touch(const char** context, const char* hints[OPENRAC_TOUCH_HINTS_MAX]); /* touch.c */
 
 void rac4_tools_install(void) {

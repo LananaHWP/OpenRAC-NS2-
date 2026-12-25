@@ -30,7 +30,14 @@ static void check(int ok, int line) {
 
 #define CHECK(value) check((value), __LINE__)
 
-enum { FROM = 0x1000, TO = 0x1010, HIT = 0x2000, MOBYS = 0x3000, MOBY = 0x100, ANSWER = 77 };
+enum {
+    FROM = 0x1000,
+    TO = 0x1010,
+    HIT = 0x2000,
+    MOBYS = 0x3000,
+    MOBY = 0x100,
+    ANSWER = 77
+};
 
 /* The calls that reached the query, and the last one's end. */
 static int calls, last_to;

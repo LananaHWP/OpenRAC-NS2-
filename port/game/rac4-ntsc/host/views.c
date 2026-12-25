@@ -42,7 +42,12 @@ typedef struct view_layout {
 _Static_assert(sizeof(view_layout) == 0x28, "a row of the view layouts' table");
 
 /* The layouts: one view, then the first of two, three and four players'. */
-enum { WHOLE = 0, TWO = 1, THREE = 3, FOUR = 6 };
+enum {
+    WHOLE = 0,
+    TWO = 1,
+    THREE = 3,
+    FOUR = 6
+};
 
 /* The view context: the tangents of half the view. */
 #define VIEW_CONTEXT 0x00237240u
@@ -166,12 +171,13 @@ static int first_of(int layout) {
 static void write_row(int layout, int player) {
     const float wider = openrac_game_picture_wider();
     const float half = player == 0 ? 0.0f : 0.5f, middle = player == 0 ? -0.25f : 0.25f;
-    view_layout v =
-        {0.0f, 1.0f, half, half + 0.5f, LOW_WIDTH, 0.5f, 0.0f, middle, 1, LOW_ANGLE};
+    view_layout v = {0.0f, 1.0f, half, half + 0.5f, LOW_WIDTH, 0.5f, 0.0f, middle, 1, LOW_ANGLE};
 
     /* A tall view is the whole screen's about the middle of its half of the picture. */
     if (s.beside) {
-        v = (view_layout){half, half + 0.5f, 0.0f, 1.0f, 1.0f, 1.0f, middle * wider, 0.0f, 0, TALL_ANGLE};
+        v = (view_layout){
+            half, half + 0.5f, 0.0f, 1.0f, 1.0f, 1.0f, middle * wider, 0.0f, 0, TALL_ANGLE
+        };
     }
 
     memcpy(G(func_00448A20(layout)), &v, sizeof v);

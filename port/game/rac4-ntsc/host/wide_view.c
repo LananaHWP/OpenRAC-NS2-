@@ -125,9 +125,10 @@ int func_00453CB0(gaddr sphere, float far) {
  * camera_test_sphere asks for each of several players, opened as wide as their views. */
 int func_00453DA8(gaddr sphere, gaddr camera, float radius, gaddr out) {
     float taller;
-    const float wider = g_effects > 0 && wide_wider_for(&g_fix_effects, "fix_wide_moby_effects", &taller) > 1.0f
-                            ? rac4_views_wider() * taller
-                            : 1.0f;
+    const float wider =
+        g_effects > 0 && wide_wider_for(&g_fix_effects, "fix_wide_moby_effects", &taller) > 1.0f
+            ? rac4_views_wider() * taller
+            : 1.0f;
 
     if (!(wider > 1.0f)) {
         return func_00453DA8__game(sphere, camera, radius, out);

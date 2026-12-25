@@ -9,9 +9,10 @@
  * picture drawn in, the quads' texture 0x0021DA58), and its packets go nowhere. gfx_put_draw_env
  * (0x00459430, ui2d.c) closes the panel.
  */
+#include "../../common/lib/render_panel.h"
+
 #include <stdint.h>
 
-#include "../../common/lib/render_panel.h"
 #include "openrac/guest.h"
 #include "textures.h"
 

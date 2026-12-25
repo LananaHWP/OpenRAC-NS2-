@@ -11,10 +11,11 @@
  *
  *   int coll_line(const vec4 *from, const vec4 *to, int flags, int moby, int x)
  */
+#include "../../common/lib/coll_line.h"
+
 #include <rac3_version.h>
 #include <stdint.h>
 
-#include "../../common/lib/coll_line.h"
 #include "mp_log.h"
 #include "openrac/guest.h"
 #include "rac3_coll_line.h"
@@ -88,8 +89,6 @@ int func_003D3CB0__frontbin(int from, int to, int flags, int moby, int x) {
 
 /* Runs the single-player levels' coll_line on a line the scratchpad can hold. */
 int func_L01_003FA5F0(int from, int to, int flags, int moby, int x) {
-    openrac_coll_line_skip_unbounded(
-        GREF(gaddr, MOBY_FIRST), GREF(gaddr, MOBY_END), LINE_HIT
-    );
+    openrac_coll_line_skip_unbounded(GREF(gaddr, MOBY_FIRST), GREF(gaddr, MOBY_END), LINE_HIT);
     return rac3_coll_line(0, func_L01_003FA5F0__game, from, to, flags, moby, x);
 }
