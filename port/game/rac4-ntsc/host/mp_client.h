@@ -112,6 +112,10 @@ struct mp_events {
     /* The rules of a server, by the digest it offers and its TLS key. Returns whether the player
      * accepted them. NULL accepts none that a server names. */
     int (*rules)(void* user, const char* key, const char* policy);
+    /* A packet this client does not know, once logged in: chat, friends, a list with filters. One of
+     * the room comes with its opcode first, in order with the room's messages. The bytes are the
+     * server's own words, unchecked. Returns whether somebody took it. */
+    int (*packet)(void* user, int packet, openrac_net_reader body);
     /* NULL functions: everything goes over TCP. */
     struct mp_datagrams datagrams;
 };
@@ -135,8 +139,11 @@ struct mp_client {
     openrac_net_pulse pulse;
     char host[254], port[8], name[17];
     int locals; /* this console's players, 1 or 2 */
+    /* EXT_ bits beside this file's own. Set between mp_client_init and mp_client_open: a seat is
+     * given back to a client that says the same ones. */
+    int32_t extensions;
     int32_t session, account;
-    int features;
+    int features, offer; /* the server's FEATURE_ and OFFER_ bits */
     int64_t opened, heard, pumped, alive;
 
     struct openrac_net_clock clock;
@@ -206,8 +213,19 @@ void mp_client_deliver(struct mp_client* c);
 int mp_client_list(struct mp_client* c);
 int mp_client_create(struct mp_client* c, const struct mp_advert* advert);
 int mp_client_join(struct mp_client* c, const char* code);
+/* The same with a room's filters and password: `rest` is all that PARTY_CREATE2, JOIN2 or LIST2
+ * carry after their opcode. The answer to a list goes to the `packet` event. */
+int mp_client_create2(
+    struct mp_client* c, const struct mp_advert* advert, const uint8_t* rest, size_t size
+);
+int mp_client_join2(struct mp_client* c, const uint8_t* rest, size_t size);
+int mp_client_list2(struct mp_client* c, const uint8_t* rest, size_t size);
 int mp_client_leave(struct mp_client* c);
 int mp_client_kick(struct mp_client* c, int client);
+
+/* Sends a packet this client has no function for. One it does have is refused, as is one that is too
+ * long or comes before the login. */
+int mp_client_packet(struct mp_client* c, int packet, const uint8_t* body, size_t size);
 
 /* The host's word on the match: the server then admits nobody. */
 int mp_client_started(struct mp_client* c, int started);

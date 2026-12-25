@@ -61,6 +61,7 @@ static struct {
     uint8_t advert[512];
     size_t advert_size;
     int relayed, thinned, resumes;
+    int32_t extensions; /* of the last HELLO */
 
     /* Secure datagrams: each may be lost, and each end repeats what is not confirmed. */
     int samples; /* it offers them */
@@ -439,6 +440,8 @@ static void s_frame(int link, int packet, openrac_net_reader r) {
         assert(openrac_net_read_field(&r, text, sizeof text) && !strcmp(text, MP_VERSION));
         assert(openrac_net_read_field(&r, t->name, sizeof t->name));
         t->session = ++server.next_session;
+        r.p += r.n - 4, r.n = 4;
+        server.extensions = openrac_net_read_i32(&r);
         s_begin(PACKET_HELLO), s_i32(t->session), s_send(link);
         s_offer(link);
     } else if (packet == PACKET_ACCOUNT) {
@@ -485,8 +488,27 @@ static void s_frame(int link, int packet, openrac_net_reader r) {
                 s_send(server.member[i].link);
             }
         }
+    } else if (packet == PACKET_WHISPER) {
+        s_begin(PACKET_WHISPER), s_bytes(r.p, r.n), s_send(link);
     } else if (packet == PACKET_PARTY) {
         switch (openrac_net_read_u8(&r)) {
+            case PARTY_CREATE2:
+                assert(r.n == 5 && !memcmp(r.p, "rows4", 5));
+                server.capacity = 4;
+                server.host = t->session;
+                server.epoch = 1;
+                s_enter(link), s_info(link), s_slots();
+                break;
+            case PARTY_JOIN2:
+                assert(r.n == 6 && !memcmp(r.p, "secret", 6));
+                s_enter(link), s_info(link), s_slots();
+                break;
+            case PARTY_LIST2:
+                s_begin(PACKET_PARTY), s_u8(PARTY_LIST2), s_bytes(r.p, r.n), s_send(link);
+                break;
+            case PARTY_ROLES:
+                s_begin(PACKET_PARTY), s_u8(PARTY_ROLES), s_bytes(r.p, r.n), s_send(link);
+                break;
             case PARTY_CREATE:
                 openrac_net_read_field(&r, text, sizeof text);
                 assert(openrac_net_read_field(&r, text, sizeof text) && !strcmp(text, MP_FAMILY));
@@ -598,6 +620,9 @@ static void s_run(void) {
 struct console {
     struct mp_client client;
     struct mp_objects objects;
+    int packets, packet;
+    size_t packet_size;
+    uint8_t packet_bytes[64];
     uint8_t memory[MP_OBJECTS][GAME_SETTINGS_BYTES];
     int ready, closed, refused, listed, entered, left, kicked, departed, host_now;
     int created, destroyed, messages, moves, last_channel;
@@ -744,6 +769,17 @@ static const struct mp_world* world_of(void* u) {
     return &world;
 }
 
+static int on_packet(void* u, int packet, openrac_net_reader body) {
+    struct console* c = u;
+
+    c->packets++;
+    c->packet = packet;
+    c->packet_size = body.n < sizeof c->packet_bytes ? body.n : sizeof c->packet_bytes;
+    memcpy(c->packet_bytes, body.p, c->packet_size);
+
+    return 1;
+}
+
 static enum mp_takes on_takes(void* u, int client, int channel) {
     (void)client;
     return channel < CHANNEL_ROOM_JOIN_REQUEST && ((struct console*)u)->loading ? MP_TAKES_LATER
@@ -772,6 +808,7 @@ static void console_init(struct console* c) {
          .world = world_of,
          .takes = on_takes,
          .rules = accept_rules,
+         .packet = on_packet,
          .datagrams = {.send = send_datagram, .receive = take_datagram}};
     const struct mp_object_host host = {c, memory_of, on_created, on_updated, on_destroyed};
 
@@ -1537,12 +1574,73 @@ static void test_samples(void) {
     }
 }
 
+static int last_packet(const struct console* c, int packet, const char* bytes, size_t size) {
+    return c->packet == packet && c->packet_size == size && !memcmp(c->packet_bytes, bytes, size);
+}
+
+/* The menus' and the chat's own packets, and rooms with filters and a password. */
+static void test_parts(void) {
+    struct console *a = &console[0], *b = &console[1];
+    struct mp_advert game =
+        {.mode = MODE_CONQUEST, .level = 41, .players = 1, .capacity = 4, .name = "Locked"};
+    const uint8_t roles[] = {PARTY_ROLES, 7, 8};
+    static uint8_t large[MP_FRAME_SEND];
+
+    memset(&server, 0, sizeof server);
+    console_init(a), console_init(b), console_init(&console[2]);
+    console[2].client.events.user = NULL;
+    a->client.extensions = EXT_ADMIN | EXT_INVITES;
+    assert(!mp_client_packet(&a->client, PACKET_WHISPER, roles, 3)); /* no link yet */
+    assert(mp_client_open(&a->client, "play.example:7200", "Al", 1));
+    run(2000);
+    assert(server.extensions == (EXTENSIONS | EXT_ADMIN | EXT_INVITES));
+    assert(mp_client_open(&b->client, "play.example:7200", "Bea", 1));
+    run(2000);
+    assert(server.extensions == EXTENSIONS && a->packets == 0);
+
+    assert(mp_client_packet(&a->client, PACKET_WHISPER, (const uint8_t*)"hello", 5));
+    run(500);
+    assert(a->packets == 1 && last_packet(a, PACKET_WHISPER, "hello", 5) && b->packets == 0);
+    /* What the client counts or keeps state of is its own. */
+    assert(!mp_client_packet(&a->client, PACKET_RELAY, roles, 3));
+    assert(!mp_client_packet(&a->client, PACKET_HELLO, roles, 3));
+    assert(!mp_client_packet(&a->client, PACKET_PARTY, (const uint8_t*)"", 1));
+    assert(!mp_client_packet(&a->client, PACKET_PARTY, NULL, 0));
+    assert(
+        !mp_client_packet(&a->client, -1, roles, 3) && !mp_client_packet(&a->client, 256, roles, 3)
+    );
+    assert(!mp_client_packet(&a->client, PACKET_WHISPER, large, sizeof large));
+    assert(!mp_client_create2(&a->client, &game, large, sizeof large) && !a->client.entering);
+
+    assert(mp_client_create2(&a->client, &game, (const uint8_t*)"rows4", 5));
+    assert(!mp_client_create2(&a->client, &game, (const uint8_t*)"rows4", 5));
+    run(500);
+    assert(a->client.room.in && mp_client_host(&a->client) == 0);
+    assert(mp_client_list2(&b->client, (const uint8_t*)"list", 4));
+    assert(!mp_client_list2(&b->client, (const uint8_t*)"list", 4)); /* too soon */
+    run(500);
+    assert(last_packet(b, PACKET_PARTY, "\x13list", 5));
+    assert(mp_client_join2(&b->client, (const uint8_t*)"secret", 6));
+    run(500);
+    assert(b->client.room.in && mp_client_index(&b->client) == 1);
+
+    /* A packet of the room waits its turn behind the room's messages. */
+    assert(mp_client_packet(&b->client, PACKET_PARTY, roles, sizeof roles));
+    run(500);
+    assert(last_packet(b, PACKET_PARTY, (const char*)roles, sizeof roles));
+
+    for (int i = 0; i < CONSOLES; i++) {
+        mp_client_close(&console[i].client);
+    }
+}
+
 int main(void) {
     test_ids();
     test_checks();
     test_broken_frames();
     test_play();
     test_samples();
+    test_parts();
     puts("rac4_mp: ok");
     return 0;
 }

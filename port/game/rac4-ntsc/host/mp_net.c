@@ -28,6 +28,10 @@ static struct {
     struct mp_objects objects;
     struct mp_world world;
     int open, ended;
+    struct rac4_mp_part part[RAC4_MP_PARTS];
+    int parts;
+    int (*rules)(void* user, const char* key, const char* policy);
+    void* rules_user;
 } net;
 
 struct mp_client* mp_net_client(void) {
@@ -251,6 +255,38 @@ static size_t udp_receive(void* user, uint8_t* body, size_t capacity) {
                                         : 0;
 }
 
+static int packet(void* user, int kind, openrac_net_reader body) {
+    (void)user;
+
+    for (int i = 0; i < net.parts; i++) {
+        if (net.part[i].packet && net.part[i].packet(net.part[i].user, kind, body)) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+static int rules(void* user, const char* key, const char* policy) {
+    (void)user;
+    return net.rules && net.rules(net.rules_user, key, policy);
+}
+
+int rac4_mp_part(const struct rac4_mp_part* part) {
+    if (net.parts == RAC4_MP_PARTS) {
+        return 0;
+    }
+
+    net.part[net.parts++] = *part;
+
+    return 1;
+}
+
+void rac4_mp_rules(int (*ask)(void* user, const char* key, const char* policy), void* user) {
+    net.rules = ask;
+    net.rules_user = user;
+}
+
 static const struct mp_events events = {
     .closed = closed,
     .refused = refused,
@@ -262,6 +298,8 @@ static const struct mp_events events = {
     .takes = takes,
     .world = world_now,
     .object = object,
+    .rules = rules,
+    .packet = packet,
     .datagrams = {udp_setup, udp_send, udp_receive},
 };
 
@@ -324,6 +362,11 @@ int rac4_mp_open(const char* address, const char* name, int locals) {
     }
 
     mp_client_init(net.client, &events);
+
+    for (int i = 0; i < net.parts; i++) {
+        net.client->extensions |= net.part[i].extensions;
+    }
+
     mp_objects_init(&net.objects, net.client, &mp_netobj_host);
     openrac_net_playback_layout(&layout);
     mp_dme_reset();
