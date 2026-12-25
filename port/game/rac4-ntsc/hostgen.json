@@ -41,6 +41,7 @@
   "places": "config/us/functions.tsv",
   "level_short_names": "^func_(?P<addr>[0-9A-F]{6,8})$",
   "level_extents": true,
+  "level_file_data": true,
   "overlay_hook": true,
   "relocate": [
     2220416,

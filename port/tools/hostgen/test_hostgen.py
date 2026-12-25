@@ -3995,6 +3995,31 @@ class Places(unittest.TestCase):
             self.assertNotIn("OPENRAC_DATA(", text)
 
     @unittest.skipUnless(have_compiler(), "needs Clang on a POSIX host")
+    def test_level_file_data_makes_a_static_helpers_datum_the_levels(self):
+        # Deadlocked's func_L00_005D3C40: its helper reads the table's pointer the function stored.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "game"
+            (src / "src" / "levels" / "shared").mkdir(parents=True)
+            (src / "src" / "levels" / "shared" / "L00_005D3C40.c").write_text(
+                "extern char *D_00222358;\n"
+                "static char *entry(int i) { return D_00222358 + i * 0x30; }\n"
+                "int func_L00_005D3C40(char *p) { D_00222358 = p; return entry(1)[0x30]; }\n")
+            (src / "functions.tsv").write_text(
+                "func_L00_005D3C40\tshared\t8\tfingerprint\t2\t00:005D3C40,01:0057C7E0\n")
+            (root / "hostgen.json").write_text(json.dumps({
+                "sources": ["src"], "includes": [], "places": "functions.tsv",
+                "relocate": [0x21E180, 0x780000], "level_file_data": True,
+            }))
+            out = root / "gen"
+            self.assertEqual(hostgen.main(["--game", str(root / "hostgen.json"),
+                                           "--source", str(src), "--out", str(out),
+                                           "--jobs", "1", "--quiet"]), 0)
+            text = (out / "levels" / "shared" / "L00_005D3C40.c").read_text()
+            self.assertEqual(text.count("OPENRAC_LDATA(0, 0x00222358u)"), 2)
+            self.assertNotIn("OPENRAC_DATA(", text)
+
+    @unittest.skipUnless(have_compiler(), "needs Clang on a POSIX host")
     def test_another_levels_derived_name_is_that_levels_address(self):
         # Going Commando's fade_set_level (func_L00_0037E670) stores the Shield Charger's strength
         # as ref_L02_00385E18_00, the address level 2's build derived (0x001B3DB0). Read as level
