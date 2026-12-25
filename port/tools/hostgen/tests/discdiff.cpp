@@ -2048,6 +2048,8 @@ uint64_t discdiff_call_regs(
         memcpy(r, kind == 'f' || c == nullptr ? &back[0] : &back[1], 4);
     }
 
+    openrac_guest_hi_result = kind == 'o' ? back[2] | uint64_t{back[3]} << 32 : 0;
+
     return kind == 'q' || kind == 'd' || kind == 'o'
                ? back[0] | uint64_t{back[1]} << 32
                : static_cast<uint64_t>(static_cast<int64_t>(static_cast<int32_t>(back[0])));
