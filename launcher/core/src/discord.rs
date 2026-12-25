@@ -477,7 +477,7 @@ pub fn read_game_log(game: &str, line: &str) -> Option<GameLog> {
             None => GameLog::Scene(Scene::Level(places::place(game, level))),
         });
     }
-    multiplayer::from_log(line).map(GameLog::Multiplayer).or_else(|| bolts_from_log(line).map(GameLog::Bolts))
+    multiplayer::from_log(game, line).map(GameLog::Multiplayer).or_else(|| bolts_from_log(line).map(GameLog::Bolts))
 }
 
 /// The presence of a play job: its game and the status it starts with.
@@ -893,7 +893,7 @@ mod tests {
     /// Discord refuses a line shorter than 2 or longer than 128 characters.
     #[test]
     fn every_line_fits_what_discord_takes() {
-        let games = [("rac1", 0..19), ("rac2", 0..31), ("rac3", 0..60)];
+        let games = [("rac1", 0..19), ("rac2", 0..31), ("rac3", 0..60), ("rac4", 0..76)];
         for (game, level) in games.into_iter().flat_map(|(game, levels)| levels.map(move |level| (game, level))) {
             let mut ipc = playing(game);
             log(&mut ipc, game, &format!("[info] now playing level {level}"));
