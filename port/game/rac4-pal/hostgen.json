@@ -537,14 +537,8 @@
   "misnamed_calls": "tables/misnamed_calls.tsv",
   "data_copies": "tables/data_copies.tsv",
   "from_assembly": [
-    "func_0011AC48",
     "func_00434418",
-    "func_0047A110",
-    "func_0048D078",
-    "func_L00_0061CF10",
     "func_L00_006F0088",
-    "func_L01_00494B48",
-    "func_L01_004C01D8",
     "func_L01_00503828"
   ],
   "aliases": [

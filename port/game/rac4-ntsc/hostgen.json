@@ -372,10 +372,7 @@
   "data_copies": "tables/data_copies.tsv",
   "from_assembly": [
     "func_00433F30",
-    "func_004797D8",
-    "func_L00_00619EA8",
     "func_L00_006EC4C8",
-    "func_L01_004BE540",
     "func_L01_005017D8"
   ],
   "aliases": ["config/us/library_names.h"],

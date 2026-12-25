@@ -515,12 +515,13 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
         symbol, tab, rest = line.partition("\t")
         overrides.append((names.word(symbol, MAIN) if NAME.fullmatch(symbol) else symbol) + tab + rest)
 
-    # Which functions compute with floats: the primary's, and PAL's own C (float_functions.py says why the list).
-    floats = {names.word(r[0], MAIN) for r in rows(PRIMARY / "tables/ps2_float.tsv")}
-    floats |= {name for (file, _), name in kept.items() if own_tree(file)}
-
     def said(name: str) -> str:
         return names.word(name, MAIN) if NAME.fullmatch(name) else name
+
+    # Which functions compute with floats: the primary's, and PAL's own C (float_functions.py says why the list).
+    floats = {said(r[0]) for r in rows(PRIMARY / "tables/ps2_float.tsv")}
+    floats |= {name for (file, _), name in kept.items() if own_tree(file)}
+
     # What nothing reaches there (never_run.py): the same program, the same calls. hostgen's guard names a caller PAL has besides.
     never = [(said(name), why, ",".join(sorted(said(c) for c in more[0].split(",") if c) if more else ()))
              for name, why, *more in rows(PRIMARY / "tables/never_run.tsv")]
