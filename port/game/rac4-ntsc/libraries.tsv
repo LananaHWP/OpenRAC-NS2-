@@ -25,7 +25,7 @@ func_00138D70	graph	sceGsSyncV	host	libgraph.a strict relocation-field compariso
 func_00139130	graph	sceGsExecLoadImage	host	libgraph.a strict relocation-field comparison; upload pixels through native renderer
 func_00139940	graph	sceGsSyncVCallback	host	libgraph.a strict relocation-field comparison
 func_00139AE0	dma	sceDmaReset	host	libdma.a strict relocation-field comparison
-func_00139DA0	dma	rac4DmaSendNative	host	NTSC DMA hand-off; completes the VIF0/VIF1 title-frame pair synchronously	int (unsigned int, unsigned int)
+func_00139DA0	dma	rac4DmaSend	host	the library's DMA send: no list is sent (host/dma.c); its callers, the frame's end and the movie player, are native	int (unsigned int, unsigned int)
 func_00129D90	sif	sceSifInitRpc	host	libkernl.a strict relocation-field comparison
 func_0012A538	sif	sceSifBindRpc	host	bypasses the PS2 SIF bind queue; binds immediately in the native IOP service
 func_0012A718	sif	sceSifCallRpc	host	synchronous native IOP service for the retail RPC client
@@ -118,7 +118,7 @@ func_0012D8A8	kernel	SetSyscall	host	retail simple syscall wrapper 0x74; ps2tek/
 func_0012DA50	kernel	SetSyscall	host	retail simple syscall wrapper 0x74; ps2tek/kernel.c
 func_0012DA60	kernel	Copy	host	retail simple syscall wrapper 0x5a; ps2tek/kernel.c
 func_0012DAA8	kernel	GetEntryAddress	host	retail simple syscall wrapper 0x5b; ps2tek/kernel.c
-func_004E7450	dma	rac4Vif0SendChain	host	VIF0 DMA chain submission; native DMA handoff preserves chain cache	int (int)
+func_004E7450	dma	rac4LoadVu0Programs	host	a chain of VU0 programs loaded: they are native functions, the chain is only remembered (host/dma.c)	void (int)
 func_001381B8	cdvd	sceCdMmode	host	one media argument, S-command 0x22; replace media selection instead of shared command initializer
 func_00139EC8	mc	sceMcInit	host	no-argument card initialization; sceMc_sema_regs diagnostic and RPC 0x80000400
 func_0013A8C0	mc	sceMcGetInfo	host	retail RPC command 1; port/slot and three optional type/free/format outputs; native card query
@@ -158,3 +158,43 @@ func_0013C210	pad	rac4PadEnterPressMode	host	libpad.a strict relocation-field id
 func_0013C280	pad	rac4PadGetModVersion	host	libpad.a strict relocation-field identification; native API version	int (void)
 func_004EEEB0	mpeg	rac4PlayMovie	host	retail sector/byte-count entry, EE allocator, audio channel and display mode; native movie player and development skip option	int (int, int, int, int, int)
 func_001579A0	boot	load_next_program	wrap	copies the next program in (a level or frontbin) and returns its entry; the port then says which program is loaded (host/program.c)
+# The 2D layer and the frame, recorded natively: every program carries these routines, so a row serves them all.
+func_004E7990	draw	SetSetting	host	one drawing setting by its name and word, read into the native 2D state (host/draw_state.c); rac3 func_003A97F8	void (int, unsigned long long, int)
+func_004E7A70	draw	SetScissor	host	the 2D layer's cut, x0, x1, y0, y1 (host/draw_state.c); rac3 func_003A98B8	void (int, int, int, int)
+func_00448788	draw	FrameSettings	wrap	a frame's first settings, a view's cut and fog: followed (host/draw_state.c)	void (void)
+func_0044D1B8	draw	RestoreDepthBuffer	wrap	the usual depth settings when others were set: followed (host/draw_state.c)	void (int)
+func_0044D238	draw	RestoreFilter	wrap	the usual filter when another was set: followed (host/draw_state.c)	void (int)
+func_0044D2B8	draw	SetBlendMode	wrap	a prepared blend by its number, and a wrap: followed (host/draw_state.c)	void (unsigned int, int, int, int)
+func_0044D6D0	draw	SetWrapMode	wrap	a prepared wrap by its number: followed (host/draw_state.c)	void (unsigned int, int)
+func_00459430	draw	PutDrawEnv	host	the frame's drawing environment: the whole screen and the usual settings (host/draw_state.c); rac3 func_00392698	void (void)
+func_004E7638	draw	ListInit	wrap	the display list started over: a new recording (host/screen.c); rac3 func_003A94C0	void (void)
+func_004E7688	draw	ListSwap	wrap	the other list buffer: a new recording (host/screen.c); rac3 func_003A9508	void (void)
+func_004E7708	draw	ListSend	host	the frame's end: the recording is the frame, no list is sent (host/screen.c); rac3 func_003A9588	void (void)
+func_004594C8	draw	ClearView	host	the view and its depth cleared, to the frame's colour or black (host/screen.c); rac3 func_00392730	void (int)
+func_004596E0	draw	PutDisplayBuffer	host	drawing pointed at the shown buffer: nothing, the window shows what was drawn (host/screen.c); rac3 func_003927B0	void (void)
+func_004597B8	draw	FrameHandOver	host	the drawn frame copied to the shown buffer: nothing (host/screen.c)	void (int)
+func_004F5428	draw	FrameHandOverTransition	host	the same during a transition: nothing (host/screen.c)	void (void)
+func_00459758	draw	FrameCopy	host	the drawn frame copied for the next one's effects: nothing (host/screen.c)	void (void)
+func_004494E8	draw	FadeToBlack	host	the picture faded to black over a number of frames, the sound with it (host/screen.c); rac3 func_0038A618	void (int, int)
+func_00449BF8	draw	CoverView	host	r, g, b, a over the view by the blend that holds (host/screen.c); rac3 func_0038B200	void (int, int, int, int)
+func_004DCCB8	draw	ResetViewAlpha	host	the view's alpha set to full, its colour kept (host/screen.c); rac3 func_003D13E8	void (void)
+func_004E7E58	draw	LoadPicture	host	a 32-bit picture put in video memory: drawn at once when it goes into the frame, else kept against its handle (host/screen.c); rac3 func_003A9BE8	unsigned long long (unsigned int, int, int, int)
+func_00448F98	draw	EffectTex0	wrap	an effect texture's handle by its number: its picture and palette noted (host/textures.c); rac3 func_00389978	unsigned long long (int)
+func_0045EC28	draw	HudTextureTex0	wrap	a HUD texture's handle by its number: its picture and palette noted (host/textures.c); rac3 func_00396E18	unsigned long long (int)
+func_00464778	draw	PictureTex0	wrap	a picture file's handle: its texels and palette noted (host/textures.c); rac3 func_0039B088	unsigned long long (unsigned int)
+func_00449120	draw	PlacePicture	wrap	a font page's picture given its place: noted (host/textures.c)	int (int, int, int, int)
+func_00449298	draw	PlacePalette	wrap	a font page's palette given its place: noted (host/textures.c)	int (int, int)
+func_0045F200	draw	SendImage	host	a picture sent once from a buffer used again: its bytes kept (host/textures.c); rac3 func_00397D60	void (int, int, int, int, int, int)
+func_00449E98	draw	DrawFlatBox	host	a box of flat colour, y0, y1, x0, x1 (host/ui2d.c); rac3 func_0038B310	void (int, int, int, int, unsigned long long)
+func_0044A080	draw	DrawSprite	host	a textured sprite of whole pixels (host/ui2d.c); rac3 func_0038B8B0	void (int, int, int, int, int, int, int, int, unsigned long long, unsigned long long)
+func_0044A238	draw	DrawSpriteFloat	host	the same at fractions of a pixel (host/ui2d.c)	void (int, int, int, int, unsigned long long, unsigned long long, float, float, float, float)
+func_0044A410	draw	DrawGlyph	host	a glyph kept to its cell, in one colour (host/ui2d.c); rac3 func_0038BA50	int (int, int, int, int, unsigned long long, unsigned long long, int, float, float, float, float)
+func_0044A5C8	draw	DrawGlyphShaded	host	a glyph with a colour a corner (host/ui2d.c); rac3 func_0038BC30	int (int, int, int, int, unsigned int, unsigned long long, int, float, float, float, float)
+func_0044A7D0	draw	DrawGlyphShadowed	host	a glyph over its drop shadow (host/ui2d.c); rac3 func_0038BE10	int (int, int, int, int, unsigned long long, unsigned long long, unsigned long long, int, float, float, float, float, float, float)
+func_0044AA58	draw	DrawShadedBox	host	a box shaded from left to right (host/ui2d.c); rac3 func_0038C628	void (unsigned int, unsigned int)
+func_0044B278	draw	DrawScreenQuad	host	the interface's quad: four points, a colour each, its image or none (host/ui2d.c)	void (unsigned int, unsigned int, unsigned long long)
+func_0044B800	draw	DrawScreenPicture	host	a picture on a parallelogram over the interface's part of the screen (host/ui2d.c)	void (unsigned int, unsigned int, unsigned long long)
+func_0045EE90	draw	DrawTurnedSprite	host	a sprite turned about its centre (host/ui2d.c); rac3 func_00397A18	void (float, float, float, float, float, int, int, unsigned long long)
+func_004EE5C0	draw	DrawShapePart	host	a sprite file's shape: filled quads or lines of points in the scratchpad (host/ui2d.c)	void (unsigned int, unsigned int, int)
+func_00454A70	draw	FontPrint	wrap	a string: what its glyphs draw is text (host/ui2d.c); rac3 func_0038EBC8	void (float, float, float, float, unsigned long long, unsigned int, int, int, int, unsigned long long, float, float)
+func_004553D8	draw	FontPrintShaded	wrap	a string with a colour a corner (host/ui2d.c); rac3 func_0038F458	void (unsigned int, unsigned int, int, int, int, unsigned long long, float, float, float, float, float, float)

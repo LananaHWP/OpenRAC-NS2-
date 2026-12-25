@@ -5,6 +5,7 @@
 // the 256-colour palette's stored order, the content hash and the cache's reuse.
 #include <array>
 #include <cstdint>
+#include <numeric>
 #include <vector>
 
 #include "game/common/frontend/game_image_sources.h"
@@ -75,6 +76,42 @@ void test_eight_bits_stored_palette() {
 }
 
 // 32 bits a pixel: copied as they are; a short buffer decodes to nothing.
+// Deadlocked's stored order of texels: the byte of each place, as extractor/level.py's unswizzle
+// reads a 16 x 4 image whose bytes count up.
+void test_tiled_texels() {
+    constexpr std::array<std::uint8_t, 64> kRows = {
+        0, 4, 8, 12, 16, 20, 24, 28, 2, 6, 10, 14, 18, 22, 26, 30,
+        32, 36, 40, 44, 48, 52, 56, 60, 34, 38, 42, 46, 50, 54, 58, 62,
+        17, 21, 25, 29, 1, 5, 9, 13, 19, 23, 27, 31, 3, 7, 11, 15,
+        49, 53, 57, 61, 33, 37, 41, 45, 51, 55, 59, 63, 35, 39, 43, 47,
+    };
+    openrac_game_ui_image image{};
+
+    image.width = 16;
+    image.height = 4;
+    image.bits = 8;
+    image.palette = 16;
+    image.swizzled = OPENRAC_UI_IMAGE_TILED;
+
+    std::vector<std::uint8_t> pixels(64);
+    std::vector<std::uint8_t> palette(1024);
+
+    // Byte i holds i, and colour i has i as its red.
+    for (std::size_t i = 0; i < 256; ++i) {
+        palette[i * 4] = static_cast<std::uint8_t>(i);
+    }
+
+    std::iota(pixels.begin(), pixels.end(), std::uint8_t{0});
+
+    const auto out = openrac::frontend::decode_ui_image(image, pixels, palette);
+
+    CHECK(out.rgba.size() == 256);
+
+    for (std::size_t i = 0; i < kRows.size() && out.rgba.size() == 256; ++i) {
+        CHECK(out.rgba[i * 4] == kRows[i]);
+    }
+}
+
 void test_thirty_two_bits_and_short_input() {
     openrac_game_ui_image image{};
 
@@ -181,6 +218,7 @@ void test_kept_sources() {
 int main() {
     test_four_bits_low_nibble_first();
     test_eight_bits_stored_palette();
+    test_tiled_texels();
     test_thirty_two_bits_and_short_input();
     test_cache_by_content();
     test_kept_sources();

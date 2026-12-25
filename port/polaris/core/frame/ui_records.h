@@ -115,4 +115,10 @@ inline constexpr std::uint32_t kUiItemMask = 64;
 // sides: cut to the view and placed within it.
 inline constexpr std::uint32_t kUiItemView = 128;
 
+// UiItem::flags: its shape alone (the texels with any alpha), kept in the target's depth and not
+// seen; drawn only outside the shapes kept since the depth's last clear; added to what is there.
+inline constexpr std::uint32_t kUiItemShape = 256;
+inline constexpr std::uint32_t kUiItemOutside = 512;
+inline constexpr std::uint32_t kUiItemAdd = 1024;
+
 }  // namespace openrac::renderer

@@ -529,6 +529,12 @@ openrac_add_c_test(rac4_host NO_FP_CONTRACT MATH
           game/common/lib/vu0_sine.c
   INCLUDES . runtime/include game/common/include
   LIBS openrac_ps2float)
+# Deadlocked's 2D layer: what its draw routines, settings and frame calls hand the recorder.
+openrac_add_c_test(rac4_ui2d NO_FP_CONTRACT MATH
+  SOURCES tests/rac4_ui2d_test.c game/rac4-ntsc/host/draw_state.c game/rac4-ntsc/host/screen.c
+          game/rac4-ntsc/host/textures.c game/rac4-ntsc/host/ui2d.c game/common/lib/ui_state.c
+          game/common/lib/strip_state.c
+  INCLUDES . runtime/include game/common/include)
 openrac_add_c_test(graph_dma INCLUDES runtime/include game/common/include)
 # Program-table selection at the real rac3 loader boundary, using synthetic records.
 openrac_add_test(rac3_program

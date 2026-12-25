@@ -1,0 +1,450 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (c) 2026 the OpenRAC contributors
+ *
+ * Deadlocked's 2D layer with no disc and no window: its draw routines are called as the game calls
+ * them, on game memory laid out as the game lays it, and what reaches the shared 2D layer and the
+ * recorder is checked.
+ */
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "openrac/frame.h"
+#include "openrac/game_host.h"
+#include "openrac/guest.h"
+#include "openrac/ui.h"
+
+/* The routines under test, by the game's names. */
+void func_00449E98(int y0, int y1, int x0, int x1, unsigned long long rgba);
+void func_0044A080(
+    int x, int y, int w, int h, int u, int v, int tw, int th, unsigned long long rgba,
+    unsigned long long texture
+);
+int func_0044A410(
+    int u, int v, int tw, int th, unsigned long long rgba, unsigned long long texture, int snap,
+    float x, float y, float w, float h
+);
+void func_00454A70(
+    float x, float y, float scale_x, float scale_y, unsigned long long colour, gaddr text, int length,
+    int align, int shadow, unsigned long long shadow_colour, float shadow_x, float shadow_y
+);
+void func_0044B278(gaddr points, gaddr colours, unsigned long long texture);
+void func_0044B800(gaddr points, gaddr colours, unsigned long long texture);
+void func_0045EE90(
+    float x, float y, float w, float h, float angle, int tw, int th, unsigned long long texture
+);
+void func_004EE5C0(gaddr shape, unsigned rgba, int lines);
+void func_004E7990(int name, unsigned long long word, int unused);
+void func_004E7A70(int x0, int x1, int y0, int y1);
+void func_004E7708(void);
+void func_004594C8(int black);
+unsigned long long func_004E7E58(gaddr data, int at, int width, int height);
+unsigned long long func_00448F98(int number);
+unsigned long long func_0045EC28(int number);
+
+static uint8_t* memory;
+uint8_t* openrac_guest_base;
+uint32_t openrac_guest_ram_size = 0x02000000u;
+gaddr openrac_relocate_low, openrac_relocate_high;
+gaddr openrac_guest_sp = 0x01F00000u;
+
+gaddr openrac_relocate_data(gaddr address) {
+    return address;
+}
+
+gaddr openrac_guest_frame(uint32_t size) {
+    openrac_guest_sp -= (size + 15u) & ~15u;
+    return openrac_guest_sp;
+}
+
+static void check(int ok, int line) {
+    if (!ok) {
+        fprintf(stderr, "rac4 2D check failed at line %d\n", line);
+        exit(1);
+    }
+}
+
+#define CHECK(value) check((value), __LINE__)
+#define NEAR(a, b) (fabsf((a) - (b)) < 0.001f)
+
+/* What reached the shared layer and the recorder last, and how often. */
+static openrac_ui_quad quad;
+static openrac_ui_glyph glyph;
+static openrac_game_ui_image picture;
+static float scissor[4];
+static int quads, glyphs, fills, clears, pictures, scissors, whole_scissors, sends, ends;
+static uint32_t fill_colour, clear_colour, sent_chain = 1;
+static int fill_blend;
+
+int openrac_ui_draw_quad(const openrac_ui_quad* q) {
+    quad = *q;
+    ++quads;
+    return 1;
+}
+
+int openrac_ui_draw_glyph(const openrac_ui_glyph* g) {
+    glyph = *g;
+    ++glyphs;
+    return 1;
+}
+
+void openrac_ui_scissor(const float* rect) {
+    if (rect != NULL) {
+        memcpy(scissor, rect, sizeof scissor);
+        ++scissors;
+    } else {
+        ++whole_scissors;
+    }
+}
+
+void openrac_ui_set_adapter(const openrac_ui_adapter* adapter) {
+    float width = 0.0f, height = 0.0f;
+
+    adapter->screen(&width, &height);
+    CHECK(width == 512.0f && height == 416.0f);
+}
+
+void openrac_frame_screen(float width, float height) {
+    CHECK(width == 512.0f && height == 416.0f);
+}
+
+void openrac_frame_begin(void) {}
+
+void openrac_frame_end(void) {
+    ++ends;
+}
+
+void openrac_frame_fill(const float* rect, uint32_t rgba, int blend) {
+    CHECK(rect == NULL);
+    fill_colour = rgba;
+    fill_blend = blend;
+    ++fills;
+}
+
+int openrac_frame_fill_depth(
+    const float* rect, uint32_t rgba, int blend, uint32_t depth, int depth_bits, int depth_test,
+    unsigned writes
+) {
+    (void)rect, (void)rgba, (void)blend, (void)depth, (void)depth_bits, (void)depth_test, (void)writes;
+    return 1;
+}
+
+void openrac_frame_clear(uint32_t rgba, int what) {
+    CHECK(what == (OPENRAC_CLEAR_COLOUR | OPENRAC_CLEAR_DEPTH));
+    clear_colour = rgba;
+    ++clears;
+}
+
+void openrac_frame_picture_image(
+    const openrac_game_ui_image* image, const float* rect, uint32_t rgba, int blend
+) {
+    CHECK(rect == NULL && rgba == 0x80808080u && blend == OPENRAC_BLEND_OPAQUE);
+    picture = *image;
+    ++pictures;
+}
+
+void openrac_game_dma_send(gaddr channel, gaddr chain) {
+    CHECK(channel == 0x10009000u);
+    sent_chain = chain;
+    ++sends;
+}
+
+/* No strip is drawn here: only the settings it would be drawn with are followed. */
+int openrac_frame_strip(const openrac_frame_strip_desc* strip) {
+    (void)strip;
+    return 0;
+}
+
+void openrac_game_image_keep(gaddr data, uint32_t bytes) {
+    (void)data, (void)bytes;
+}
+
+/* The game's own routines the replacements run or call. */
+float func_00453928(float angle) {
+    return sinf(angle);
+}
+
+float func_00453940(float angle) {
+    return cosf(angle);
+}
+
+/* The interface's part of the screen: all of it. */
+void func_00501E20(gaddr left, gaddr right, gaddr top, gaddr bottom) {
+    GREF(int32_t, left) = 0;
+    GREF(int32_t, right) = 512;
+    GREF(int32_t, top) = 0;
+    GREF(int32_t, bottom) = 416;
+}
+
+void func_00448B40(int view, gaddr left, gaddr top, gaddr right, gaddr bottom) {
+    (void)view, (void)right, (void)bottom;
+    GREF(int32_t, left) = 0;
+    GREF(int32_t, top) = 0;
+}
+
+/* The handle of a page at places 0x100 and 0x200: 8 bits, 64 by 32. */
+#define PAGE                                                                                       \
+    (0x100ull | (1ull << 14) | (0x13ull << 20) | (6ull << 26) | (5ull << 30) | (1ull << 34)        \
+     | (0x200ull << 37))
+
+/* A print of one glyph. */
+void func_00454A70__game(
+    float x, float y, float scale_x, float scale_y, unsigned long long colour, gaddr text, int length,
+    int align, int shadow, unsigned long long shadow_colour, float shadow_x, float shadow_y
+) {
+    (void)scale_x, (void)scale_y, (void)text, (void)length, (void)align, (void)shadow;
+    (void)shadow_colour, (void)shadow_x, (void)shadow_y;
+    CHECK(func_0044A410(8, 4, 10, 12, colour, PAGE, 0, x, y, 10.0f, 12.0f) == 1);
+}
+
+void func_004553D8__game(
+    gaddr colours, gaddr text, int length, int align, int shadow, unsigned long long shadow_colour,
+    float x, float y, float scale_x, float scale_y, float shadow_x, float shadow_y
+) {
+    (void)colours, (void)text, (void)length, (void)align, (void)shadow, (void)shadow_colour;
+    (void)x, (void)y, (void)scale_x, (void)scale_y, (void)shadow_x, (void)shadow_y;
+}
+
+unsigned long long func_00448F98__game(int number) {
+    return number < 0 ? 0x27020000ull : PAGE;
+}
+
+unsigned long long func_0045EC28__game(int number) {
+    (void)number;
+    return PAGE;
+}
+
+unsigned long long func_00464778__game(gaddr header) {
+    (void)header;
+    return PAGE;
+}
+
+int func_00449120__game(int data, int width_log2, int height_log2, int kind) {
+    (void)data, (void)width_log2, (void)height_log2, (void)kind;
+    return 0x100;
+}
+
+int func_00449298__game(int data, int kind) {
+    (void)data, (void)kind;
+    return 0x200;
+}
+
+void func_00448788__game(void) {}
+void func_0044D1B8__game(int a) {
+    (void)a;
+}
+void func_0044D238__game(int a) {
+    (void)a;
+}
+void func_0044D2B8__game(gaddr a, int blend, int wrap, int b) {
+    (void)a, (void)blend, (void)wrap, (void)b;
+}
+void func_0044D6D0__game(gaddr a, int wrap) {
+    (void)a, (void)wrap;
+}
+void func_004E7638__game(void) {}
+void func_004E7688__game(void) {}
+void func_004E7830(int mask) {
+    (void)mask;
+}
+int func_004E0858(void) {
+    return 0;
+}
+int func_00138D70(int mode) {
+    return mode;
+}
+
+/* The usual settings of the front end: mixed by alpha, nothing masked. */
+static void usual(void) {
+    func_004E7990(0x42, 0x8000000044ull, 0);
+    func_004E7990(0x47, 0x33001ull, 0);
+    func_004E7990(0x4C, 0, 0);
+    func_004E7990(0x08, 5, 0);
+}
+
+/* The screen as the front end sets it: 512 x 416, its middle at 2048. */
+static void set_screen(void) {
+    GREF(int16_t, 0x00206A40u + 0x150u) = 512;
+    GREF(int16_t, 0x00206A40u + 0x152u) = 416;
+    GREF(int32_t, 0x001D3F40u) = 512;
+    GREF(int32_t, 0x001D3F44u) = 416;
+    GREF(int32_t, 0x001D3F48u) = 256;
+    GREF(int32_t, 0x001D3F4Cu) = 208;
+    GREF(int32_t, 0x001D3F50u) = (2048 - 256) * 16;
+    GREF(int32_t, 0x001D3F54u) = (2048 - 208) * 16;
+}
+
+/* An effect texture (number 2): its texels 64 bytes a step after the data's start, in the game's
+ * own order, and its palette. */
+static void test_textures(void) {
+    GREF(gaddr, 0x0022120Cu) = 0x00400000u;
+    GREF(uint16_t, 0x00237D40u + 32u + 8u) = 3;
+    GREF(uint16_t, 0x00237D40u + 32u + 10u) = 1;
+    usual();
+    func_0044A080(10, 20, 30, 40, 0, 0, 64, 32, 0x80402010u, func_00448F98(2));
+    CHECK(quads == 1 && quad.image.pixels == 0x004000C0u && quad.image.palette == 0x00400040u);
+    CHECK(quad.image.width == 64 && quad.image.height == 32 && quad.image.bits == 8);
+    CHECK(quad.image.swizzled == (OPENRAC_UI_IMAGE_PALETTE_ORDER | OPENRAC_UI_IMAGE_TILED));
+    CHECK(NEAR(quad.x[0], 9.5f) && NEAR(quad.y[0], 19.5f));
+    CHECK(NEAR(quad.x[3], 39.5f) && NEAR(quad.y[3], 59.5f));
+    CHECK(quad.u[1] == 64.0f && quad.v[2] == 32.0f && quad.rgba[3] == 0x80402010u);
+    CHECK(quad.flags == 0);
+
+    /* A HUD texture's are plain; its tables lead to it. */
+    GREF(gaddr, 0x0023F444u) = 0x00500000u;
+    GREF(gaddr, 0x0023F448u) = 0x00501000u;
+    GREF(gaddr, 0x0023F44Cu) = 0x00502000u;
+    GREF(int16_t, 0x00500000u + 4u) = 1;
+    GREF(int16_t, 0x00500000u + 6u) = 2;
+    GREF(gaddr, 0x00501000u + 16u) = 0x00600000u;
+    GREF(gaddr, 0x00502000u + 8u) = 0x00610000u;
+    func_0044A080(0, 0, 8, 8, 0, 0, 8, 8, 0x80808080u, func_0045EC28(1));
+    CHECK(quads == 2 && quad.image.pixels == 0x00600000u && quad.image.palette == 0x00610000u);
+    CHECK(quad.image.swizzled == OPENRAC_UI_IMAGE_PALETTE_ORDER);
+
+    /* A buffer of the frame's is no image. */
+    func_0044A080(0, 0, 8, 8, 0, 0, 8, 8, 0x80808080u, func_00448F98(-5));
+    CHECK(quads == 2);
+}
+
+/* A clamped sprite is text only inside a print; off the console's window it is not drawn. */
+static void test_glyphs(void) {
+    const int before = quads;
+
+    CHECK(func_0044A410(8, 4, 10, 12, 0x80808080u, PAGE, 0, 5.0f, 6.0f, 10.0f, 12.0f) == 1);
+    CHECK(quads == before + 1 && glyphs == 0 && quad.u[0] == 8.0f && quad.v[3] == 16.0f);
+    func_00454A70(5.0f, 6.0f, 1.0f, 1.0f, 0x80112233u, 0, -1, 0, 0, 0, 0.0f, 0.0f);
+    CHECK(quads == before + 1 && glyphs == 1 && glyph.rgba[2] == 0x80112233u);
+    CHECK(glyph.cell[0] == 8.0f && glyph.cell[1] == 4.0f && glyph.cell[2] == 18.0f);
+    CHECK(NEAR(glyph.rect[0], 4.5f) && NEAR(glyph.rect[3], 17.5f));
+    CHECK(func_0044A410(0, 0, 8, 8, 0x80808080u, PAGE, 0, 9000.0f, 0.0f, 8.0f, 8.0f) == 0);
+}
+
+/* Boxes: a cover of the screen fills the window by the blend that holds; any other is a flat quad. */
+static void test_boxes(void) {
+    const int before = quads;
+
+    func_00449E98(0, 416, 0, 512, 0x40000000u);
+    CHECK(fills == 1 && fill_colour == 0x40000000u);
+    CHECK(fill_blend == (OPENRAC_BLEND_MIX | OPENRAC_PICTURE_WHOLE));
+    func_004E7990(0x42, 0x8000000048ull, 0);
+    func_00449E98(0, 416, 0, 512, 0x80202020u);
+    CHECK(fills == 2 && fill_blend == (OPENRAC_BLEND_ADD | OPENRAC_PICTURE_WHOLE));
+    func_00449E98(10, 20, 30, 50, 0x80202020u);
+    CHECK(quads == before + 1 && quad.flags == (OPENRAC_UI_FLAT | OPENRAC_UI_ADD));
+    CHECK(NEAR(quad.x[1], 49.5f) && NEAR(quad.y[2], 19.5f));
+    usual();
+}
+
+/* The interface's quad, its masks and its cut. */
+static void test_interface(void) {
+    const gaddr points = 0x00700000u, colours = 0x00700100u;
+    const float corners[8] = {10.0f, 10.0f, 110.0f, 10.0f, 10.0f, 60.0f, 110.0f, 60.0f};
+
+    memcpy(G(points), corners, sizeof corners);
+
+    for (gaddr i = 0; i < 4; ++i) {
+        GREF(uint32_t, colours + 4u * i) = 0x80000000u + i;
+    }
+
+    func_0044B278(points, colours, PAGE);
+    CHECK(quad.flags == OPENRAC_UI_SHADED && quad.rgba[2] == 0x80000002u);
+    CHECK(quad.u[3] == 64.0f && quad.v[3] == 32.0f && NEAR(quad.x[3], 109.5f));
+
+    /* No colour written: a shape. Then only nearer: outside it. */
+    func_004E7990(0x4C, 0xFFFFFFFF00080000ull, 0);
+    func_0044B278(points, colours, 0);
+    CHECK(quad.flags == (OPENRAC_UI_SHADED | OPENRAC_UI_FLAT | OPENRAC_UI_SHAPE));
+    func_004E7990(0x4C, 0x80000ull, 0);
+    func_004E7990(0x47, 0x7000Dull, 0);
+    func_0044B278(points, colours, 0);
+    CHECK(quad.flags == (OPENRAC_UI_SHADED | OPENRAC_UI_FLAT | OPENRAC_UI_OUTSIDE));
+    usual();
+
+    /* A picture lying on the same rectangle, drawn over the whole screen: its texels run on. */
+    func_0044B800(points, colours, PAGE);
+    CHECK(NEAR(quad.x[0], -0.5f) && NEAR(quad.y[3], 415.5f));
+    CHECK(NEAR(quad.u[0], -6.4f) && NEAR(quad.v[0], -6.4f));
+    CHECK(NEAR(quad.u[3], (512.0f - 10.0f) / 100.0f * 64.0f));
+
+    /* The cut, and the whole screen again. */
+    func_004E7A70(16, 99, -5, 1000);
+    CHECK(scissors == 1 && scissor[0] == 16.0f && scissor[1] == 0.0f && scissor[2] == 100.0f);
+    CHECK(scissor[3] == 416.0f);
+    func_004E7A70(0, 511, 0, 415);
+    CHECK(whole_scissors >= 1);
+}
+
+/* A turned sprite with no turn: its sides along x and y about its centre. */
+static void test_turned(void) {
+    func_0045EE90(160.0f, 320.0f, 32.0f, 64.0f, 0.0f, 64, 32, PAGE);
+    CHECK(NEAR(quad.x[0], 10.0f + 4.0f - 0.5f) && NEAR(quad.y[0], 20.0f - 2.0f - 0.5f));
+    CHECK(NEAR(quad.x[3], 10.0f - 4.0f - 0.5f) && NEAR(quad.y[3], 20.0f + 2.0f - 0.5f));
+    CHECK(quad.u[0] == 64.0f && quad.v[0] == 0.0f && quad.u[3] == 0.0f && quad.v[3] == 32.0f);
+}
+
+/* A sprite file's shape: one quad of four numbered points of the scratchpad, then its outline. */
+static void test_shapes(void) {
+    const gaddr shape = 0x00710000u, numbers = 0x00710100u;
+    const int before = quads;
+
+    GREF(gaddr, shape + 0xCu) = numbers;
+    GREF(uint16_t, shape + 0x12u) = 1;
+
+    for (gaddr i = 0; i < 4; ++i) {
+        const uint32_t x = (2048u - 256u + 8u * i) * 16u, y = (2048u - 208u + 4u) * 16u;
+
+        GREF(uint8_t, numbers + i) = (uint8_t)(3u - i);
+        GREF(uint32_t, GUEST_SCRATCHPAD + 4u * i) = x | y << 16;
+    }
+
+    func_004EE5C0(shape, 0x80FF0000u, 0);
+    CHECK(quads == before + 1 && quad.x[0] == 24.0f && quad.x[3] == 0.0f && quad.y[0] == 4.0f);
+    func_004EE5C0(shape, 0x80FF0000u, 1);
+    CHECK(quads == before + 2 && NEAR(quad.x[0], 24.0f) && NEAR(quad.x[2], 16.0f));
+    CHECK(NEAR(fabsf(quad.y[0] - quad.y[1]), 1.0f));
+}
+
+/* The frame: its clear, a picture put straight into it, and its end, which sends no list. */
+static void test_frame(void) {
+    GREF(uint32_t, 0x0020C428u) = 0x80332211u;
+    func_004594C8(0);
+    CHECK(clears == 1 && clear_colour == 0x80332211u);
+    func_004594C8(1);
+    CHECK(clears == 2 && clear_colour == 0);
+
+    GREF(int32_t, 0x001DFCF4u) = 0x00080000;
+
+    const unsigned long long handle = func_004E7E58(0x00900010u, 0x00080000, 512, 416);
+
+    CHECK(pictures == 1 && picture.pixels == 0x00900010u && picture.bits == 32);
+    CHECK(picture.width == 512 && picture.height == 416);
+    CHECK(handle == (0x800ull | (8ull << 14) | (9ull << 26) | (9ull << 30) | (1ull << 34)));
+
+    /* Put elsewhere it is an image of its own rows. */
+    func_0044A080(0, 0, 512, 416, 0, 0, 512, 416, 0x80808080u, func_004E7E58(0x00900010u, 0x300000, 512, 416));
+    CHECK(pictures == 1 && quad.image.height == 416 && quad.image.pixels == 0x00900010u);
+
+    GREF(int32_t, 0x002206E8u) = 0x7F;
+    func_004E7708();
+    CHECK(sends == 1 && sent_chain == 0 && ends == 1 && GREF(int32_t, 0x002206E8u) == 0x60);
+}
+
+int main(void) {
+    /* The console's memory and its scratchpad, at their own addresses from one base. */
+    memory = calloc(1, 0x70004000u);
+    CHECK(memory != NULL);
+    openrac_guest_base = memory;
+    set_screen();
+    test_textures();
+    test_glyphs();
+    test_boxes();
+    test_interface();
+    test_turned();
+    test_shapes();
+    test_frame();
+    free(memory);
+    return 0;
+}

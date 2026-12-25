@@ -616,6 +616,47 @@ void test_recorded_frame() {
     }
 }
 
+// The stencil of the 2D layer: a shape goes into the depth alone, a quad outside it is tested
+// against it, and a quad may add its colour.
+void test_shapes() {
+    TexturePool textures;
+    UiPainter painter(textures);
+    FrameRecording r;
+    std::vector<FrameSplice> splices;
+
+    for (const std::uint32_t flags : {kUiItemShape, kUiItemOutside, kUiItemAdd}) {
+        UiItem item;
+
+        item.flags = kUiItemFlat | flags;
+        item.x[1] = item.x[3] = 512.0f;
+        item.y[2] = item.y[3] = 448.0f;
+
+        FrameCommand command;
+
+        command.op = FrameOp::UiItem;
+        command.index = static_cast<std::uint32_t>(r.ui_items.size());
+        splices.push_back({0, command.index});
+        r.ui_items.push_back(item);
+        r.commands.push_back(command);
+    }
+
+    painter.run(r, splices);
+    CHECK(painter.draws().size() == 3);
+
+    // Each kind keeps a state of its own.
+    if (painter.draws().size() == 3) {
+        const DirectState& shape = painter.draws()[0].state;
+        const DirectState& outside = painter.draws()[1].state;
+        const DirectState& added = painter.draws()[2].state;
+
+        CHECK(shape.colour_writes == 0 && shape.depth_write && shape.depth.enabled);
+        CHECK(shape.alpha_test.compare == Compare::Greater && shape.alpha_test.reference == 0);
+        CHECK(outside.depth.enabled && outside.depth.compare == DepthCompare::Greater);
+        CHECK(!outside.depth_write);
+        CHECK(added.blend == Blend::of(BlendMode::Add) && !added.depth.enabled);
+    }
+}
+
 // A screen warp: a mask writes the target's alpha alone, then the frame kept so far goes over
 // itself by that alpha, a part of it over the whole of the target.
 void test_masked_zoom() {
@@ -1245,6 +1286,7 @@ int main() {
     test_image_that_runs_over_a_panel();
     test_panel_left_open();
     test_recorded_frame();
+    test_shapes();
     test_masked_zoom();
     test_recorded_screen_effect();
     test_flat_item_to_the_edges();

@@ -1,0 +1,260 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 the OpenRAC contributors */
+
+/*
+ * Deadlocked: the frame as a whole (libraries.tsv): its start and end, its clear, the covers and
+ * fades over it, and the pictures put straight into it.
+ *
+ * The console's frame is a display list the game builds in one of two buffers while the hardware
+ * draws the other, and a drawn frame is copied to the buffer shown. The port records what the game
+ * draws as it draws it (openrac/frame.h) and hands the window the recording: the list is not sent,
+ * and the copies between the console's buffers do nothing.
+ */
+#include <stdint.h>
+#include <string.h>
+
+#include "draw_state.h"
+#include "openrac/frame.h"
+#include "openrac/game_host.h"
+#include "openrac/ui.h"
+#include "textures.h"
+
+/* The display list: its write pointer, its two buffers, the one being built, their size, and the
+ * bytes used last and at most (seen in game code: 0x004E7708). */
+#define LIST_CURSOR 0x00221E20u
+#define LIST_BUFFERS 0x00221E18u
+#define LIST_CURRENT 0x00221E2Cu
+#define LIST_USED 0x00221E30u
+#define LIST_MOST 0x00221E38u
+/* What the game waits for: a bit for the list and for each part the hardware has yet to draw. */
+#define LIST_BUSY 0x002206E8u
+#define LIST_BUSY_BITS 0x1F
+/* The console's drawing channel, which a tick of the port is paced by. */
+#define DRAWING_CHANNEL 0x10009000u
+
+/* The view: width, height, and its centre's place from the screen's (0x00449BF8). */
+#define VIEW 0x001D3F40u
+/* The places of the console's buffers, in bytes: shown, drawn into, depth. */
+#define BUFFERS 0x001DFCF0u
+/* The colour the frame is cleared to (0x004594C8). */
+#define CLEAR_COLOUR 0x0020C428u
+/* The frames since the program started. */
+#define FRAME_COUNT 0x002211CCu
+/* The six sound groups' volumes the fade turns down (0x004494E8). */
+#define VOLUMES 0x00171FC8u
+#define VOLUME_GROUPS 6
+
+void func_004E7638__game(void);
+void func_004E7688__game(void);
+void func_004E7638(void);
+void func_004E7688(void);
+void func_004E7708(void);
+void func_004E7830(int mask);
+void func_00459430(void);
+int func_004E0858(void);
+void func_004E7990(int name, unsigned long long word, int unused);
+int func_00138D70(int mode);
+
+/* 0x004E7638: the list started over in its first buffer. */
+void func_004E7638(void) {
+    func_004E7638__game();
+    openrac_frame_begin();
+    rac4_ui_install();
+}
+
+/* 0x004E7688: the other buffer: the next frame's drawing starts. */
+void func_004E7688(void) {
+    func_004E7688__game();
+    openrac_frame_begin();
+    rac4_ui_install();
+}
+
+/* 0x004E7708: the frame is drawn. The game's own count of what it wrote is kept; nothing of it is
+ * sent, and the parts it would wait for are done. */
+void func_004E7708(void) {
+    const int current = RAC4_WORD(int32_t, LIST_CURRENT);
+    const gaddr buffer = GREF(gaddr, OPENRAC_DATA(LIST_BUFFERS) + 4u * (gaddr)current);
+    const int32_t used = (int32_t)(RAC4_WORD(gaddr, LIST_CURSOR) - buffer);
+
+    RAC4_WORD(int32_t, LIST_USED) = used;
+
+    if (RAC4_WORD(int32_t, LIST_MOST) < used) {
+        RAC4_WORD(int32_t, LIST_MOST) = used;
+    }
+
+    openrac_frame_end();
+    /* No list: the window draws the recording. */
+    openrac_game_dma_send(DRAWING_CHANNEL, 0);
+    RAC4_WORD(int32_t, LIST_BUSY) &= ~LIST_BUSY_BITS;
+}
+
+/* The view's rectangle on the screen, in pixels; whether it is the whole screen. */
+static int view_rect(float rect[4]) {
+    const gaddr view = OPENRAC_DATA(VIEW);
+    const int w = GREF(int32_t, view), h = GREF(int32_t, view + 4u);
+    const int x = GREF(int32_t, view + 8u), y = GREF(int32_t, view + 0xCu);
+    int width, height;
+
+    rac4_screen_size(&width, &height);
+    rect[0] = (float)x - (float)w * 0.5f;
+    rect[1] = (float)y - (float)h * 0.5f;
+    rect[2] = rect[0] + (float)w;
+    rect[3] = rect[1] + (float)h;
+
+    return w == width && h == height;
+}
+
+/* 0x004594C8: the view cleared, its depth too: to the frame's colour, or with `black` to black. */
+void func_004594C8(int black) {
+    const uint32_t rgba = black ? 0 : RAC4_WORD(uint32_t, CLEAR_COLOUR);
+    float rect[4];
+
+    rac4_ui_install();
+
+    if (view_rect(rect)) {
+        openrac_frame_clear(rgba, OPENRAC_CLEAR_COLOUR | OPENRAC_CLEAR_DEPTH);
+        return;
+    }
+
+    openrac_frame_fill_depth(
+        rect, rgba, OPENRAC_BLEND_OPAQUE, 0, 24, OPENRAC_DEPTH_ALWAYS,
+        OPENRAC_WRITE_COLOUR | OPENRAC_WRITE_DEPTH
+    );
+}
+
+/* 0x00449BF8: the view covered with a colour, by the blend that holds. */
+void func_00449BF8(int red, int green, int blue, int alpha) {
+    const uint32_t rgba = ((uint32_t)red & 0xFFu) | ((uint32_t)green & 0xFFu) << 8
+                          | ((uint32_t)blue & 0xFFu) << 16 | ((uint32_t)alpha & 0xFFu) << 24;
+    float rect[4];
+
+    rac4_ui_install();
+
+    /* A cover of the whole screen is one of the whole window. */
+    if (view_rect(rect)) {
+        openrac_frame_fill(NULL, rgba, rac4_blend() | OPENRAC_PICTURE_WHOLE);
+    } else {
+        openrac_frame_fill(rect, rgba, rac4_blend());
+    }
+}
+
+/* 0x004DCCB8: the view's alpha set to full, its colour kept (the blend adds none of the source):
+ * what the shadows are marked in. */
+void func_004DCCB8(void) {
+    openrac_ui_quad quad;
+    float rect[4];
+
+    memset(&quad, 0, sizeof quad);
+    rac4_ui_install();
+    view_rect(rect);
+
+    for (int i = 0; i < 4; ++i) {
+        quad.x[i] = rect[(i & 1) != 0 ? 2 : 0];
+        quad.y[i] = rect[(i & 2) != 0 ? 3 : 1];
+        quad.rgba[i] = 0x80808080u;
+    }
+
+    quad.flags = OPENRAC_UI_FLAT | OPENRAC_UI_MASK;
+    openrac_ui_draw_quad(&quad);
+}
+
+/* A frame of the fade ends: drawn, shown, and counted. */
+static void fade_frame_done(void) {
+    func_004E7830(1);
+    func_00138D70(0);
+    RAC4_WORD(int32_t, FRAME_COUNT) += 1;
+}
+
+/* 0x004494E8: the picture faded to black over `frames` frames, the sound too with `sound`. Each frame
+ * darkens the picture shown, which the window keeps. */
+void func_004494E8(int frames, int sound) {
+    const int step = frames != 0 ? 1024 / frames : 0;
+
+    fade_frame_done();
+    func_004E7638();
+
+    for (int i = frames - 1; i >= 0; --i) {
+        for (gaddr group = 0; sound && group < VOLUME_GROUPS; ++group) {
+            int32_t* volume = &GREF(int32_t, OPENRAC_DATA(VOLUMES) + 4u * group);
+
+            *volume = *volume > step ? *volume - step : 0;
+        }
+
+        if (sound) {
+            func_004E0858();
+        }
+
+        func_00459430();
+        func_004E7990(0x42, 0x8000000044ull, 0);
+        openrac_frame_fill(
+            NULL,
+            (uint32_t)(0x80 - (i << 7) / (i + 1)) << 24,
+            OPENRAC_BLEND_MIX | OPENRAC_PICTURE_WHOLE
+        );
+        /* A blank with no list sent keeps the last picture; this step's is ended here for it. */
+        openrac_frame_end();
+        fade_frame_done();
+        func_004E7708();
+        func_004E7688();
+    }
+
+    fade_frame_done();
+    func_004E7638();
+    func_00459430();
+    func_004594C8(1);
+}
+
+/* 0x004E7E58: a picture of `width` by `height` 32-bit pixels at `data` put in the place `at` (bytes).
+ * In the buffer the frame is drawn in it is drawn at once, over all there is; anywhere else its handle
+ * names it. Returns its handle. */
+unsigned long long func_004E7E58(gaddr data, int at, int width, int height) {
+    unsigned width_log2 = 0, height_log2 = 0;
+
+    while ((1 << width_log2) < width) {
+        ++width_log2;
+    }
+
+    while ((1 << height_log2) < height) {
+        ++height_log2;
+    }
+
+    rac4_texture_place_rows(at >> 8, data, height);
+
+    if (at == GREF(int32_t, OPENRAC_DATA(BUFFERS + 4u))) {
+        const openrac_game_ui_image image = {
+            .pixels = data, .width = (uint16_t)width, .height = (uint16_t)height, .bits = 32
+        };
+        const float rect[4] = {0.0f, 0.0f, (float)width, (float)height};
+        int screen_width, screen_height;
+
+        rac4_ui_install();
+        rac4_screen_size(&screen_width, &screen_height);
+        openrac_frame_picture_image(
+            &image,
+            width == screen_width && height == screen_height ? NULL : rect,
+            0x80808080u,
+            OPENRAC_BLEND_OPAQUE
+        );
+    }
+
+    return (unsigned long long)(unsigned)(at >> 8) | ((unsigned long long)(width >> 6) << 14)
+           | ((unsigned long long)width_log2 << 26) | ((unsigned long long)height_log2 << 30)
+           | (1ull << 34);
+}
+
+/* The console's copies of the drawn frame to the one shown, and the environment that points at it:
+ * the window shows what was drawn. */
+
+/* 0x004596E0: the shown buffer drawn into from here on. */
+void func_004596E0(void) {}
+
+/* 0x004597B8: the drawn frame put on the shown one. */
+void func_004597B8(int alternate) {
+    (void)alternate;
+}
+
+/* 0x004F5428: the same, by the transitions' own setting. */
+void func_004F5428(void) {}
+
+/* 0x00459758: the drawn frame copied where the next one's effects read it. */
+void func_00459758(void) {}

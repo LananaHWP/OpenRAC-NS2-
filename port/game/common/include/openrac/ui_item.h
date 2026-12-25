@@ -21,7 +21,12 @@ extern "C" {
  * for 32-bit pixels), `bits` 4, 8 or 32 per pixel in rows top first (4: the low nibble first), the
  * palette 16 or 256 32-bit colours (RGBA, alpha 0x80 opaque); `swizzled`: a 256-colour palette in
  * the game's stored order, whose entries 8 to 15 and 16 to 23 of each 32 trade places.
+ * Deadlocked keeps the texels of some images in an order of its own too: `swizzled` then has
+ * OPENRAC_UI_IMAGE_TILED beside the palette's 1.
  * For a glyph only, zero bits names a host picture set by openrac_frame_picture_set in pixels. */
+#define OPENRAC_UI_IMAGE_PALETTE_ORDER 1u
+#define OPENRAC_UI_IMAGE_TILED 2u
+
 typedef struct openrac_game_ui_image {
     uint32_t pixels;
     uint32_t palette;
@@ -48,6 +53,14 @@ typedef struct openrac_game_ui_image {
 /* The quad belongs to one view of a split screen (`view`), which may reach past the screen's sides
  * in a wider picture: it is cut to the view, and placed within it. */
 #define OPENRAC_UI_VIEW 128u
+/* A stencil for the quads after it: the quad's shape alone is kept (its texels with any alpha, or
+ * all of a flat one), nothing of it is seen. The target's depth holds the shapes, until its next
+ * clear (openrac_frame_clear). */
+#define OPENRAC_UI_SHAPE 256u
+/* Drawn only where no such shape is. */
+#define OPENRAC_UI_OUTSIDE 512u
+/* Added to what is drawn already, by its alpha, not mixed with it. */
+#define OPENRAC_UI_ADD 1024u
 
 /* A quad of the 2D layer: four corners in strip order (0-1-2, 1-2-3) in the game's screen pixels,
  * from the top left of the screen the game draws its 2D in (`screen_width` x `screen_height`: 512 x

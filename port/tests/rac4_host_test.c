@@ -18,7 +18,7 @@
 #include "openrac/guest.h"
 
 /* The functions under test, by the names hostgen binds them by. */
-int func_004E7450(int address);
+void func_004E7450(int chain);
 int func_00139DA0(gaddr channel, gaddr chain);
 gaddr func_00126B80(void);
 gaddr func_00127298(int increment);
@@ -77,15 +77,11 @@ static void set_word(gaddr address, uint32_t value) {
     memcpy(memory + address, &value, sizeof value);
 }
 
-/* The sends dma.c made: how many, and the last channel and chain. */
-static int sends;
-static gaddr sent_channel, sent_chain;
+/* No level's program is loaded: every address is the boot program's. */
+gaddr openrac_relocate_low, openrac_relocate_high;
 
-/* Records a send instead of running a DMA channel. */
-void openrac_lib_sceDmaSend(gaddr channel, gaddr chain) {
-    ++sends;
-    sent_channel = channel;
-    sent_chain = chain;
+gaddr openrac_relocate_data(gaddr address) {
+    return address;
 }
 
 /* The order entry.c ran the game's startup steps in, one letter a step, and their arguments. */
@@ -129,37 +125,13 @@ int func_00157C58(int count, int entries) {
     return 0x5A;
 }
 
-/* A VIF0 chain goes out once with its segment bits dropped, retires bit 0 of the wait mask and is
- * kept; the same chain again is not sent and returns its own address. */
-static void test_vif0_send(void) {
-    const gaddr chain = 0x80123450u;
-
-    /* Before the first send the kept word is not trusted, even when it matches. */
-    set_word(LAST_CHAIN, chain);
-    set_word(WAIT_MASK, 0x3u);
-    CHECK(func_004E7450((int)chain) == 0);
-    CHECK(sends == 1 && sent_channel == 0x10008000u && sent_chain == 0x00123450u);
-    CHECK(word(WAIT_MASK) == 0x2u && word(LAST_CHAIN) == chain);
-
-    set_word(WAIT_MASK, 0x3u);
-    CHECK(func_004E7450((int)chain) == (int)chain);
-    CHECK(sends == 1 && word(WAIT_MASK) == 0x3u);
-
-    CHECK(func_004E7450(0x00200000) == 0);
-    CHECK(sends == 2 && sent_chain == 0x00200000u);
-    CHECK(word(WAIT_MASK) == 0x2u && word(LAST_CHAIN) == 0x00200000u);
-}
-
-/* A VIF1 send retires the paired VIF0 wait; a send on another channel leaves the mask alone. */
-static void test_vif1_send(void) {
+/* The hardware sends reach nothing: a chain is only remembered, and no wait is touched. */
+static void test_sends(void) {
     set_word(WAIT_MASK, 0x7u);
+    func_004E7450(0x00200000);
+    CHECK(word(LAST_CHAIN) == 0x00200000u && word(WAIT_MASK) == 0x7u);
     CHECK(func_00139DA0(0x10009000u, 0x00300000u) == 0);
-    CHECK(sends == 3 && sent_channel == 0x10009000u && sent_chain == 0x00300000u);
-    CHECK(word(WAIT_MASK) == 0x6u);
-
-    set_word(WAIT_MASK, 0x7u);
-    CHECK(func_00139DA0(0x1000A000u, 0x00300000u) == 0);
-    CHECK(sends == 4 && sent_channel == 0x1000A000u && word(WAIT_MASK) == 0x7u);
+    CHECK(word(WAIT_MASK) == 0x7u);
 }
 
 /* The break moves by the increment and returns the old break, up to the heap's end and no
@@ -258,8 +230,7 @@ static void test_vu0_programs(void) {
 }
 
 int main(void) {
-    test_vif0_send();
-    test_vif1_send();
+    test_sends();
     test_program_break();
     test_startup();
     test_sine();

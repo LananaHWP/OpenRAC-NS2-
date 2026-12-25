@@ -1389,6 +1389,23 @@ DirectState UiPainter::item_state(const UiItem& item, const UiImage* image) {
         s.colour_writes = kWriteAlpha;
     }
 
+    // Added to the target, not mixed with it.
+    if ((item.flags & kUiItemAdd) != 0) {
+        s.blend = Blend::of(BlendMode::Add);
+    }
+
+    // A shape goes into the depth alone, where the image has any alpha, at the 2D layer's own
+    // depth: the nearest there is.
+    if ((item.flags & kUiItemShape) != 0) {
+        s.colour_writes = 0;
+        s.depth = {true, DepthCompare::Always};
+        s.depth_write = true;
+        s.alpha_test = {Compare::Greater, 0, FailWrites::Nothing};
+    } else if ((item.flags & kUiItemOutside) != 0) {
+        // Never nearer than a shape, and nearer than all else.
+        s.depth = {true, DepthCompare::Greater};
+    }
+
     // A textured item samples its image, coloured by its corners.
     if (image != nullptr) {
         s.texture = m_textures.ui_image(image->hash, *image->image, image->indexed.get());

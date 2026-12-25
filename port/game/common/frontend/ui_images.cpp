@@ -99,6 +99,82 @@ std::uint64_t tick_key(
     return key;
 }
 
+// Whether the 256 colours of `image` are in the game's stored order.
+bool palette_in_stored_order(const openrac_game_ui_image& image) {
+    return (image.swizzled & OPENRAC_UI_IMAGE_PALETTE_ORDER) != 0;
+}
+
+// Whether the texels of `image` are in Deadlocked's stored order.
+bool texels_tiled(const openrac_game_ui_image& image) {
+    return image.bits != 32 && (image.swizzled & OPENRAC_UI_IMAGE_TILED) != 0;
+}
+
+// Returns the texels of a 4-bit image Deadlocked stores tiled, in row order, two to a byte: blocks of
+// 32 by 16 texels in rows, each of four columns 4 texels tall kept in 64 bytes, laid down as a
+// picture of half the sides whose texels have 16 bits (its font pages).
+std::vector<std::uint8_t> untiled_pairs(
+    const openrac_game_ui_image& image, std::span<const std::uint8_t> pixels
+) {
+    // Where the eight texels of a group lie in their column, in half bytes.
+    constexpr std::array<std::size_t, 8> kGroup = {0, 8, 32, 40, 64, 72, 96, 104};
+    const std::size_t width = image.width;
+    std::vector<std::uint8_t> rows(pixels.size());
+
+    for (std::size_t y = 0; y < image.height; ++y) {
+        for (std::size_t x = 0; x < width; ++x) {
+            const std::size_t column = (y & 15) >> 2;
+            const std::size_t line = y & 3;
+            // Every other pair of lines is turned by half a group.
+            const std::size_t turn = (((line >> 1) ^ column) & 1) * 4;
+            const std::size_t half = kGroup[(x & 7) ^ turn] + (((x & 31) >> 3) * 2)
+                                     + ((line & 1) * 16) + (line >> 1);
+            // The 16-bit texel that holds it, and that texel's place in the stored picture.
+            const std::size_t wide = half / 4;
+            const std::size_t stored_x = ((x >> 5) * 16) + ((wide >> 2) * 2) + (wide & 1);
+            const std::size_t stored_y = ((y >> 4) * 8) + (column * 2) + ((wide >> 1) & 1);
+            const std::size_t at = (((stored_y * (width / 2)) + stored_x) * 4) + (half & 3);
+
+            // A side smaller than a block has no texel there.
+            if (at / 2 >= pixels.size()) {
+                continue;
+            }
+
+            const auto texel = static_cast<std::uint8_t>((pixels[at / 2] >> ((at & 1) * 4)) & 0xFu);
+            const std::size_t to = (y * width) + x;
+
+            rows[to / 2] |= static_cast<std::uint8_t>(texel << ((to & 1) * 4));
+        }
+    }
+
+    return rows;
+}
+
+// Returns the texels of an 8-bit image Deadlocked stores tiled, in row order: each 32-byte run of a
+// pair of rows holds blocks of four columns by four rows, every other run turned by one byte
+// (extractor/level.py's unswizzle, the same order).
+std::vector<std::uint8_t> untiled(const openrac_game_ui_image& image, std::span<const std::uint8_t> pixels) {
+    const std::size_t width = image.width;
+    const std::size_t count = width * image.height;
+    std::vector<std::uint8_t> rows(count);
+
+    // Each stored byte goes to the texel it is.
+    for (std::size_t i = 0; i < count; ++i) {
+        const std::size_t pair = i / (width * 2);
+        const std::size_t row = pair % 2 == 0 ? pair * 2 : (pair - 1) * 2 + 1;
+        const std::size_t block = i % (width * 2) / 32;
+        const std::size_t quad = i / 4 % 4;
+        const std::size_t odd = i % 2;
+        const std::size_t turn = (i / 16 + pair / 2) % 2;
+        const std::size_t lane = (i % 4 + (odd == 0 ? turn : 4 - turn)) % 4;
+        const std::size_t x = quad + (lane + block * 4) * 4;
+        const std::size_t y = row + odd * 2;
+
+        rows[std::min(x % width + y * width, count - 1)] = pixels[i];
+    }
+
+    return rows;
+}
+
 // Returns the indices of a 256-colour `image` and its palette in index order, undoing the stored
 // order, for a PCSX2-format pack's names.
 std::shared_ptr<renderer::UiIndexed> indices_of(
@@ -108,12 +184,18 @@ std::shared_ptr<renderer::UiIndexed> indices_of(
 ) {
     auto indexed = std::make_shared<renderer::UiIndexed>();
 
-    indexed->indices.assign(pixels.begin(), pixels.end());
+    // The names are of the texels in rows.
+    if (texels_tiled(image)) {
+        indexed->indices = untiled(image, pixels);
+    } else {
+        indexed->indices.assign(pixels.begin(), pixels.end());
+    }
+
     indexed->palette.resize(256);  // one entry a colour
 
     // The palette is copied in index order, undoing the stored order.
     for (std::uint32_t i = 0; i < 256; ++i) {
-        const std::uint32_t at = image.swizzled != 0 ? stored_entry(i) : i;
+        const std::uint32_t at = palette_in_stored_order(image) ? stored_entry(i) : i;
 
         std::memcpy(&indexed->palette[i], palette.data() + static_cast<std::size_t>(at) * 4, 4);
     }
@@ -161,6 +243,14 @@ UiPixels decode_ui_image(
     const std::size_t count = std::size_t{image.width} * image.height;
 
     out.rgba.resize(count * 4);
+    std::vector<std::uint8_t> rows;
+
+    // Texels in a stored order of their own are put in rows first.
+    if (texels_tiled(image)) {
+        rows = image.bits == 8 ? untiled(image, pixels)
+                               : untiled_pairs(image, pixels.first(ui_image_pixel_bytes(image)));
+        pixels = rows;
+    }
 
     // Each texel becomes 4 bytes of RGBA.
     for (std::size_t i = 0; i < count; ++i) {
@@ -179,7 +269,7 @@ UiPixels decode_ui_image(
             index = pixels[i];
 
             // The 256-colour palette is in the game's stored order unless the description says not.
-            if (image.swizzled != 0) {
+            if (palette_in_stored_order(image)) {
                 index = stored_entry(index);
             }
         } else {
@@ -240,7 +330,7 @@ bool UiImageCache::keep_decoded(
     // An interface texture run (polaris/assets/textures/interface_run.h) notes a 256-colour image whose
     // palette is in the stored (CSM1) order: rebuilt from those bytes as an effect's texture is, it
     // is this picture, so the export can make it from the disc.
-    if (renderer::interface_run::recording() && image.bits == 8 && image.swizzled != 0
+    if (renderer::interface_run::recording() && image.bits == 8 && palette_in_stored_order(image) && !texels_tiled(image)
         && palette.size() == std::size_t{256} * 4) {
         renderer::interface_run::note_indexed8(
             *rgba,
