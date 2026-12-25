@@ -1517,7 +1517,7 @@ void report(const Disc& disc, int same, int bad, int skipped) {
     );
 
     if (!own.missed.empty()) {
-        printf("  never run:%s\n", own.missed.substr(0, 600).c_str());
+        printf("  never run:%s\n", own.missed.substr(0, 6000).c_str());
     }
 
 #ifdef WIDE
@@ -1528,7 +1528,7 @@ void report(const Disc& disc, int same, int bad, int skipped) {
         const Coverage helper = coverage(disc, r[0], r[1]);
 
         if (&r < &RUN[OWN] && r[0] != ENTRY && helper.ran != 0 && !helper.missed.empty()) {
-            printf("  in %08X, never run:%s\n", r[0], helper.missed.substr(0, 600).c_str());
+            printf("  in %08X, never run:%s\n", r[0], helper.missed.substr(0, 6000).c_str());
         }
     }
 }

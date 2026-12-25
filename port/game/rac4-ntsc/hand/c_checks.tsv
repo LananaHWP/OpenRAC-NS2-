@@ -2,6 +2,7 @@
 # with hostgen's output; discdiff.py says what the columns mean), for functions that were translated from their
 # instructions before: checks.tsv has the port's own.
 # name	instructions that must have run (0: all)	args	seed file	run for real	note
+func_00534D70	2800	p	func_00534D70.h		the hero: with --trials 1000000 (129,469 in ten minutes) 6,513 of its 6,611 instructions, none differing
 func_01EB5018	217	pippp	func_01EB5018.h		the other 7: X
 func_L00_0059FC78	0	opf	func_L00_0059FC78.h
 func_L00_005DF428	0	p	func_L00_005DF428.h
