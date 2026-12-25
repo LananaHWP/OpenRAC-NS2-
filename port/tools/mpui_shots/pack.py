@@ -64,8 +64,8 @@ def main() -> None:
         add(f"picture {WEAPON + n}", f"hud/{number}.png")
     add(f"picture {BANNER}", "menu/menu_12.png")
     add(f"picture {BACKGROUND}", "menu/menu_16.png")
-    # The front end's fonts: its wide one is the disc's third, its plain one the first.
-    for mine, theirs in ((0, 2), (1, 0)):
+    # The front end's fonts: its wide one is the disc's second, its plain one the first (mp_front.c).
+    for mine, theirs in ((0, 1), (1, 0)):
         font = listing["fonts"][theirs]
         for page, file in font["pages"].items():
             add(f"page {mine} {page}", file)

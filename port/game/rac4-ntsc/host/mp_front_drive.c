@@ -138,7 +138,11 @@ static void connect_to(const char* address) {
     rac4_mp_rules(rules_accepted, NULL);
     mp_rules_close();
     mp_rules_forget_answer();
-    snprintf(g_drive.address, sizeof g_drive.address, "%s", address);
+    /* It is often the last one again, and a text is not copied over itself. */
+    if (address != g_drive.address) {
+        snprintf(g_drive.address, sizeof g_drive.address, "%s", address);
+    }
+
     g_drive.online = 1;
     g_drive.told = 0;
     g_drive.listed = g_drive.quick = 0;
