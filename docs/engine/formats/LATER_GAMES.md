@@ -310,7 +310,7 @@ the level's own wins; at most 40 can be added. Some entries have no blob.
 
 | Offset | Block |
 |---|---|
-| +0x00 | not read by the code below (a list of classes, by its look) |
+| +0x00 | not read by the code below (a list of classes, by its look); 0x20, right after the header |
 | +0x04 | moby instances: the count in 16 bytes, then the level's 0x70-byte records |
 | +0x08 | groups: count, data size, 8 bytes, an offset per group (-1: none), the data: s16 instance numbers, bit 15 on the last |
 | +0x0C | shared data: size, count, 8 bytes, the data, then (u16 pvar, s16 offset in it; offset in the data) pairs to point there |
@@ -340,11 +340,35 @@ one-player and multiplayer levels looked at closer the range at +0x60 is the
 unpacked instances byte for byte. All 11,881 sequences of the missions'
 classes decode.
 
-The export adds each level's mission classes to its own models
-(`level.mission_classes`). In levels 1, 6, 21 and 26 some class numbers stand
-for different blobs in different missions (DreadZone Station's 10, 8484 and 8486
-even with other joint counts): the first is taken and the rest are listed in
-`stats.problems`. The missions' instances are not exported.
+An instance number in a group or a link counts the level's own mobys first:
+below the level's count it is one of those, from there on the mission's
+(`func_L00_005D2BE8` appends the mission's to the list of the level's). A
+group the level has too stays the level's (`func_L00_005D33D8`, `D_004C8F48`).
+
+**The export** ([missions.py](../../../extractor/missions.py)). A level's
+`manifest.json` lists its missions, each with a file
+`missions/mission_NN.json`: `mobys`, records like those of `placements.json`;
+`first_instance`, the level's own moby count; `groups`; `pvars` (hex) with
+`instance_links`, `own_links` and `shared_links`, what the game writes into
+them at load; and `classes`, from the class numbers it brings to their entries
+in the manifest's class table. The level with a mission is the level's placements
+and the mission's together.
+
+A class number can be another model in another mission: 21 in level 1 (missions
+37 to 43 against the rest; 10, 8484 and 8486 even with other joint counts) and
+6 in level 6 (mission 8). The first mission's model keeps the number; any other is
+the class 1000000 × (mission + 1) + number, by the first mission that has it.
+A mission's placement names the model in `class` and, where that is not the
+number the game uses, the game's in `game_class`.
+
+Measured on both discs (2026-12-25), the same on both: 323 missions with
+instances or classes, 43,461 mobys, each with its own mission's number in its record;
+all 104,795 self links inside their pvars; no instance link and no shared data is
+used by any. 24 numbers in groups name the level's own mobys and 39 none at all
+(six groups, in levels 6, 8, 15, 48 and copies). 22,611 mobys are of the level's own classes, 16,340 of
+the mission's, 4,510 of classes with no model there. Four files (level 4's 44, 13's 24 and 44, and
+level 41's 0 on NTSC-U only) are whole gameplay files with a header of 0x90 bytes, which the game's
+loader would misread; they are left out and listed in `stats.problems`.
 
 ## 3. What the editor reads, per game
 
@@ -372,7 +396,7 @@ has 16,198 textures (16,196 on PAL) and 6,925 moby models of 9,616 classes.
 | Collision (core and chunks) | yes | yes | yes |
 | Lighting at load, tie ambient colours | no | no | no |
 | Moby class names | no | no | no |
-| Missions (RAC4's per-mission instances and classes) | | | the classes |
+| Missions (RAC4's per-mission instances and classes) | | | yes |
 | Packing back | no | no | no |
 
 What a level could not read is listed in its `level.json` (OpenRAC Editor) or
@@ -387,7 +411,5 @@ What a level could not read is listed in its `level.json` (OpenRAC Editor) or
   RAC1 only.
 - Where the later games' chrome map is, and the pictures of the moby classes whose
   texture slots are empty.
-- RAC4's missions: their instances in the export, and the classes that differ
-  between missions of a level.
 - The level packer for the later games: their gameplay records, the level
   header's ranges and RAC4's two instance files.

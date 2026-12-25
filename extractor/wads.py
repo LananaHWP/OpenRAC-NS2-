@@ -339,21 +339,23 @@ class WadDisc:
             lumps.append(self.disc.sectors(scene["lba"] + sector, end - sector))
         return lumps
 
-    def mission_class_lumps(self, entry: dict) -> list[tuple[int, bytes]]:
-        """(mission, its moby classes as stored) for each of a Deadlocked level's missions that has
-        some (LATER_GAMES.md, section 2.11). The game reads the mission's range of the level file
-        (func_004FE9A0): two (offset, size) pairs, from the file's start: instances and classes."""
+    def mission_files(self, entry: dict) -> list[tuple[int, bytes, bytes]]:
+        """(mission, its instances, its moby classes) for each of a Deadlocked level's missions that
+        has either, as stored, empty for none (LATER_GAMES.md, section 2.11). The game reads the
+        mission's range of the level file (func_004FE9A0): two (offset, size) pairs, from the file's
+        start: instances and classes."""
         part = entry[LEVEL]
-        lumps = []
+        result = []
         for mission in range(MISSIONS):
             sector, count = unpack("<2i", part["header"], MISSION_DATA + mission * 8)
             if sector <= 0 or count <= 0:
                 continue
             data = self.disc.sectors(part["lba"] + sector, count)
-            _, _, start, size = unpack("<4i", data)
-            if start and size:
-                lumps.append((mission, span(data, start - sector * SECTOR, size)))
-        return lumps
+            files = [span(data, start - sector * SECTOR, size) if start > 0 and size > 0 else b""
+                     for start, size in (unpack("<2i", data, at) for at in (0, 8))]
+            if any(files):
+                result.append((mission, *files))
+        return result
 
     def ship_body(self, number: int = 0) -> bytes:
         """His ship's hull as func_002925F0 reads it on every level's and flight's load: a class, of
