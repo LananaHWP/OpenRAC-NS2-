@@ -288,6 +288,10 @@ class Disc:
         places = self.level_places.get(name) or self.level_copies.get((home, address)) or {home: address}
         return places.get(level)
 
+    def called_at(self, name: str, place: Place) -> int | None:
+        """Where a call of PLACE's program to a function goes. None: not there."""
+        return self.address_in(name, place.level)
+
     def moved_from(self, name: str, place: Place, text: str) -> list[tuple[int, int, int]]:
         """Where the addresses of another level that a function's C has (OPENRAC_LDATA(16, ...), OPENRAC_LCODE) are
         in PLACE's program: (the level, its address, this one's). A function several levels carry can be written
@@ -444,8 +448,9 @@ class DiscRac4(Disc):
     def __init__(self, source: Path, baserom: Path, game: Path, work: Path):
         cfg = json.loads((game / "hostgen.json").read_text(encoding="utf-8"))
         self.baserom, self.work, self.source, self.core = baserom / "us", work, source, "main"
-        self.sizes = {("main", int(r[2], 16)): int(r[3]) for r in rows(source / rac4_view.INVENTORY) if r[0] == "main"}
-        catalogue = rows(source / rac4_view.CATALOGUE)
+        inventory = rows(source / rac4_view.INVENTORY.format("us"))
+        self.sizes = {("main", int(r[2], 16)): int(r[3]) for r in inventory if r[0] == "main"}
+        catalogue = rows(source / rac4_view.CATALOGUE.format("us"))
         self.level_sizes = {r[0]: int(r[2]) for r in catalogue}
         self.level_places = {r[0]: {int(p.split(":")[0]): int(p.split(":")[1], 16) for p in r[6].split(",")}
                              for r in catalogue}
@@ -457,13 +462,15 @@ class DiscRac4(Disc):
         self.compiler = {int(r[0][-8:], 16) for r in rows(game / cfg["libraries"]) if r[1:2] == ["libgcc"]}
         self.wide = self.wide_table = self.wide_source = None
 
+    def called_at(self, name: str, place: Place) -> int | None:
+        """A main function runs at a place of its own in each level (its menu code), which the level's calls go to."""
+        if place.program == "levels" and re.fullmatch(r"func_[0-9A-F]{8}", name):
+            return self.level_places.get(name, {}).get(place.level, int(name[5:], 16))
+        return self.address_in(name, place.level)
+
     def pointer(self, place: Place) -> int:
         """The programs' $gp."""
         return self.gp
-
-    def address_in(self, name: str, level: int | None) -> int | None:
-        """The function's address in a level's program, which has its own copy of the main image's menu code."""
-        return self.level_places.get(name, {}).get(level) or super().address_in(name, level)
 
     def image(self, place: Place) -> Path:
         """A file of the memory the function's program runs in: the main image, a level's program over it."""
@@ -754,7 +761,7 @@ def compile_case(check: Check, disc: Disc, gen: Path, unit: Path, seed: Path | N
     # The functions it calls through their addresses too (openrac_guest_call_regs).
     by_address = {at: n for n in sorted(protos, key=own_name)
                   if n.endswith("__frontbin") == (place.program == "frontbin")
-                  or n.startswith("func_L") if (at := disc.address_in(n, place.level))}
+                  or n.startswith("func_L") if (at := disc.called_at(n, place))}
     # (With --gen the unit is this function and its static helpers, which call them for it.)
     taken = {int(a, 16) for a in re.findall(r"0x([0-9A-Fa-f]{8})u?\b",
                                             text if decompiled else m[0] + text[m.end():].partition("\n}\n")[0])}
@@ -764,7 +771,7 @@ def compile_case(check: Check, disc: Disc, gen: Path, unit: Path, seed: Path | N
         taken |= {int(p, 16) & 0xFFFFFF for p in re.findall(r"0x([0-9A-Fa-f]+)", places)
                   if int(p, 16) >> 24 in (0, (place.level or 0) + 1)}
 
-    named = {disc.address_in(s, place.level) for s in symbols([work / "c.o"], "-u")}
+    named = {disc.called_at(s, place) for s in symbols([work / "c.o"], "-u")}
 
     for at in sorted((taken & by_address.keys()) - named):
         row, body = stub(f"discdiff_at_{at:08X}", protos[by_address[at]], at)
@@ -773,7 +780,7 @@ def compile_case(check: Check, disc: Disc, gen: Path, unit: Path, seed: Path | N
         pointers.append(at)
 
     for s in sorted(symbols([work / "c.o"], "-u") - known):
-        if address := disc.address_in(s, place.level):
+        if address := disc.called_at(s, place):
             called.add(address)
             row, body = stub(s, protos.get(s, ("int", "")), address)
             callees.append(row)
@@ -785,7 +792,7 @@ def compile_case(check: Check, disc: Disc, gen: Path, unit: Path, seed: Path | N
     # The file's other routines run for real on both sides.
     own = [s for s in symbols([work / "c.o"], "--defined-only") if re.fullmatch(r"func_(L\d\d_)?[0-9A-F]{8}(__frontbin)?", s)]
     runs = [disc.place(n) for n in dict.fromkeys([name, *own, *filter(None, check.run.split(","))])]
-    runs = [p._replace(address=disc.address_in(n, place.level) or p.address)
+    runs = [p._replace(address=disc.called_at(n, place) or p.address)
             for n, p in zip(dict.fromkeys([name, *own, *filter(None, check.run.split(","))]), runs)]
     compilers = [p for p in disc.compilers(runs) if p.address not in called]  # (C can call one by its name)
     loads = "".join(f"uint64_t v{i} = static_cast<uint64_t>(static_cast<int64_t>(static_cast<int32_t>(a[{i}]))); "
