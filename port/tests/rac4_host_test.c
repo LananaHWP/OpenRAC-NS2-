@@ -101,6 +101,14 @@ int func_0012D690(void) {
     return 0;
 }
 
+/* The card library's switch (common/lib/mc.c), which the entry turns on. */
+int openrac_lib_card_announced;
+
+/* Another program is never asked for here (exec.c). */
+void rac4_exec_reload(void) {
+    CHECK(0);
+}
+
 /* Stands in for the game's cache step, recording `cache`. */
 void func_00126E20(int cache) {
     record_step('b');
