@@ -4603,7 +4603,7 @@ class Unit:
         if not sig.prototyped:
             return [self.rv(a) for a in args]
         classes = [self._arg_class(a) for a in args]
-        if len(args) == len(sig.params):
+        if getattr(self.program, "ps2_double", False) and len(args) == len(sig.params):
             # A float given for a double is made one (`rint(y)`), in an integer register as any double.
             classes = ["i" if c == "f" and self.sig_cls(p) == "double" else c for c, p in zip(classes, sig.params)]
         pcls = [("agg" if self.sig_cls(p) == "rec" else self._reg_class(self.sig_cls(p))) for p in sig.params]

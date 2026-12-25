@@ -3,11 +3,12 @@
 # Copyright (c) 2026 the OpenRAC contributors
 """Deadlocked's online client against a real game server on this computer, without the game.
 
-rac4_mp_live.py PROGRAM JAR [--java JAVA] [--players 2 8 24] [--seconds 10] [--leave] [--sleep]
+rac4_mp_live.py PROGRAM JAR [--java JAVA] [--players 2 8 24] [--seconds 10] [--leave] [--sleep] [--talk]
 Runs the OpenRAC Server's jar on loopback ports of its own, then PROGRAM (tests/rac4_mp_live_test.c) once
 for each player, and prints what every room measured. Fails when a console does not hear all others,
 movement runs backwards, or a shot is lost or comes twice. --leave takes the host away in the middle, --sleep
-stops the last console long enough to lose its link, which it must get back with its seat."""
+stops the last console long enough to lose its link, which it must get back with its seat. --talk
+has each console chat and mark a place too: a line for everybody reaches everybody, a team's its team."""
 from __future__ import annotations
 
 import argparse
@@ -23,7 +24,24 @@ from menus import LocalServer  # noqa: E402
 SHOT_EVERY = 10
 
 
-def room(program: Path, server: LocalServer, home: Path, players: int, seconds: int, leave: bool, sleep: bool) -> bool:
+def talked(lines: list[list[str]], players: int) -> list[str]:
+    """What is missing of, or too much in, one console's chat and marks. Teams are the odd and even slots."""
+    me = next((int(x[2]) for x in lines if x[0] == "room" and int(x[2]) >= 0), 0)
+    team = [i for i in range(players) if i % 2 == me % 2]
+    chat = [" ".join(x[2:]) for x in lines if x[0] == "line" and x[1] != "0"]
+    problems = [f"no line of {i}" for i in range(players) if f"hello from {i}" not in chat]
+    if sorted(x for x in chat if x.startswith("team of")) != [f"team of {i}" for i in team]:
+        problems.append("wrong team lines")
+    if len(chat) != 2 * players + len(team):
+        problems.append(f"{len(chat)} lines")
+    if sorted(int(x[1]) for x in lines if x[0] == "mark") != team:
+        problems.append(f"marks of {[x[1] for x in lines if x[0] == 'mark']}, not {team}")
+    if ["voice", str(players), "of", str(players)] not in lines:
+        problems.append("a voice is missing")
+    return problems
+
+
+def room(program: Path, server: LocalServer, home: Path, players: int, seconds: int, leave: bool, sleep: bool, talk: bool) -> bool:
     runs = []
     for i in range(players):
         env = {**os.environ, "OPENRAC_LIVE_HOME": str(home), "OPENRAC_LIVE_GUEST": f"{players:032x}{i + 1:032x}"}
@@ -31,6 +49,8 @@ def room(program: Path, server: LocalServer, home: Path, players: int, seconds: 
             env["OPENRAC_LIVE_LEAVE"] = str(seconds // 2)
         if sleep and i == players - 1:
             env["OPENRAC_LIVE_SLEEP"] = "2"
+        if talk:
+            env["OPENRAC_LIVE_TALK"] = "1"
         runs.append(subprocess.Popen(
             [program, "join" if i else "host", server.endpoint, f"Live{i + 1}", str(players), str(seconds)],
             env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True))
@@ -55,6 +75,8 @@ def room(program: Path, server: LocalServer, home: Path, players: int, seconds: 
             want = sent.get(who, 0) // SHOT_EVERY
             if abs(int(x[4]) - want) > 1 and not leave and not (sleep and who == str(players - 1)):
                 problems.append(f"client {who}: {x[4]} shots of {want}")
+        if talk:
+            problems += talked(ln, players)
         if problems:
             good = False
             print(f"  Live{i + 1}: " + "; ".join(problems[:6]))
@@ -74,6 +96,7 @@ def main() -> int:
     p.add_argument("--seconds", type=int, default=10)
     p.add_argument("--leave", action="store_true")
     p.add_argument("--sleep", action="store_true")
+    p.add_argument("--talk", action="store_true")
     a = p.parse_args()
     with tempfile.TemporaryDirectory() as folder:
         # What the server gives a game it holds full rooms of, should this one be older than that.
@@ -81,7 +104,7 @@ def main() -> int:
         server = LocalServer(a.jar, a.java, Path(folder) / "server")
         server.start()
         try:
-            good = [room(a.program.resolve(), server, Path(folder), n, a.seconds, a.leave, a.sleep) for n in a.players]
+            good = [room(a.program.resolve(), server, Path(folder), n, a.seconds, a.leave, a.sleep, a.talk) for n in a.players]
         finally:
             server.stop()
         log = (Path(folder) / "server/server.log").read_text().splitlines()

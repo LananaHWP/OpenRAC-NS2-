@@ -5055,16 +5055,16 @@ class Places(unittest.TestCase):
     def test_a_place_whose_c_has_another_programs_name_answers_calls(self):
         # hostgen.json "other_spelling_answers": Deadlocked's func_00433098, a class's callback in the main image's
         # data. Its C is in the decompilation under level 0's name for it.
-        def executables(config):
+        def executables(config, caller="extern int func_00433098(int a);\n"
+                                       "int func_00433200(int a) { return func_00433098(a); }\n"):
             with tempfile.TemporaryDirectory() as tmp:
                 out = self.generate(Path(tmp),
-                    "extern int func_00433098(int a);\n"
-                    "int func_00433200(int a) { return func_00433098(a); }\n"
-                    "int func_L00_00581AB8(int a) { return a + 3; }\n",
+                    caller + "int func_L00_00581AB8(int a) { return a + 3; }\n",
                     "func_00433098\tmain\t176\tfp\t0\t1\t00:00581AB8\n", config)
                 return (out / "functions.c").read_text().split("k_exe[] = {", 1)[1].split("};", 1)[0]
         self.assertNotIn("0x00433098u", executables({}))
         self.assertIn("{0x00433098u, (openrac_host_fn)func_L00_00581AB8", executables({"other_spelling_answers": True}))
+        self.assertIn("{0x00433098u, (openrac_host_fn)func_L00_00581AB8", executables({"other_spelling_answers": True}, ""))
 
     def test_a_release_catalogues_boot_place_answers_calls_in_the_executable(self):
         # NTSC-J's card menu calls 0x0020A448, a copy of func_L00_0024BAE8. A copy that uses level
@@ -7849,6 +7849,39 @@ class StubGuard(unittest.TestCase):
         self.assertEqual(got["stub_reached"]["func_A"], ["func_X"])
         self.assertEqual(got["stub_unallowed"], ["func_A", "func_L01_0032FE90"])
         self.assertEqual(got["stub_allow_unused"], ["func_C"])
+
+
+class ChangedSince(unittest.TestCase):
+    """hostgen.py --changed-since: the units a change can have made unreadable, read alone before a whole run."""
+
+    def run_on(self, root: Path, *more: str) -> tuple[int, str]:
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(err):
+            code = hostgen.main(["--game", str(root / "hostgen.json"), "--source", str(root), "--jobs", "1", *more])
+        return code, err.getvalue()
+
+    def test_only_what_changed_is_read(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "src").mkdir()
+            (root / "functions.tsv").write_text("")
+            (root / "hostgen.json").write_text(json.dumps({"sources": ["src"], "includes": ["src"], "places": "functions.tsv"}))
+            (root / "src/h.h").write_text("#define ONE 1\nint two(void);\n")
+            (root / "src/a.c").write_text('#include "h.h"\nint func_00100000(void) { return ONE; }\n')
+            (root / "src/b.c").write_text('#include "h.h"\nint func_00100010(void) { return 2; }\n')
+            self.assertEqual(self.run_on(root, "--out", str(root / "gen"))[0], 0)
+            check = ("--out", str(root / "check"), "--changed-since", str(root / "gen/prepared.json"))
+            self.assertIn("read the 0 units", self.run_on(root, *check)[1])
+            # A header's change: the unit that uses the changed name. Its other lines are no reason.
+            (root / "src/h.h").write_text("#define ONE (\nint two(void);\n")
+            code, said = self.run_on(root, *check)
+            self.assertEqual(code, 1)
+            self.assertIn("src/a.c: Clang could not read it", said)
+            self.assertNotIn("src/b.c", said)
+            # The whole run stops on it too, before it translates, and leaves the last good list.
+            old = (root / "gen/prepared.json").read_text()
+            self.assertEqual(self.run_on(root, "--out", str(root / "gen"))[0], 1)
+            self.assertEqual((root / "gen/prepared.json").read_text(), old)
 
 
 class NeverRun(unittest.TestCase):

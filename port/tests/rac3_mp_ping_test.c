@@ -32,8 +32,9 @@ static void* test_addr(gaddr address) {
 
 #undef G
 #define G(a) test_addr((gaddr)(a))
-#include "../game/rac3-pal/host/mp_ping_hud.c"
 #include "../game/common/lib/mp_ping_draw.c"
+#include "../game/common/lib/mp_ping_look.c"
+#include "../game/rac3-pal/host/mp_ping_hud.c"
 
 gaddr openrac_guest_frame(uint32_t size) {
     openrac_guest_sp -= size;
@@ -230,9 +231,13 @@ static void hud_test(PingCamera camera) {
          {{{18000, 0, 16384}}, 2, 3, 2, 6000},
          {{{18000, 16384, 16384}}, 1, 4, 3, 0}};
     select_font(7);
-    const MpHud hud = {
-        .font_now = test_font, .marker = marker, .font = select_font, .print = print, .width = measure, .text = ping_text
-    };
+    const MpHud hud =
+        {.font_now = test_font,
+         .marker = marker,
+         .font = select_font,
+         .print = print,
+         .width = measure,
+         .text = ping_text};
     expected_label = "Go here";
     expected_id = 0x10FC;
     strcpy(G(0x7100), "Paradox ERR");

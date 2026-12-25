@@ -20,21 +20,21 @@ typedef void (*mp_ping_print)(
 );
 
 typedef struct {
-    mp_ping_marker marker;              /* a reticle record, drawn at a place */
-    mp_ping_font font;                  /* makes a font the current one */
-    mp_ping_print print;                /* FontPrint */
-    int (*width)(int, int, float);      /* a text's width in the current font */
-    int (*text)(int);                   /* the disc's text of an id */
-    int (*team)(int);                   /* a team's colour */
+    mp_ping_marker marker;                               /* a reticle record, drawn at a place */
+    mp_ping_font font;                                   /* makes a font the current one */
+    mp_ping_print print;                                 /* FontPrint */
+    int (*width)(int, int, float);                       /* a text's width in the current font */
+    int (*text)(int);                                    /* the disc's text of an id */
+    int (*team)(int);                                    /* a team's colour */
     void (*box)(int, int, int, int, unsigned long long); /* top, bottom, left, right, colour */
-    int (*font_now)(void);              /* the font that is current */
+    int (*font_now)(void);                               /* the font that is current */
 } MpHud;
 
 /* A player's view: the canvas the HUD is laid out on and where it lies in the picture. */
 typedef struct {
     float w, h;
-    float side;               /* how far the HUD's sides lie outside the canvas */
-    float beside_match;       /* where the lists at the right start: the side, or by the match's HUD */
+    float side;         /* how far the HUD's sides lie outside the canvas */
+    float beside_match; /* where the lists at the right start: the side, or by the match's HUD */
     float corner_x, corner_y; /* the canvas's top left in the picture */
     float middle_x, middle_y; /* its middle there */
     float shrink;             /* how many of the picture's pixels one of its own takes */
@@ -61,9 +61,9 @@ typedef struct {
 
 /* What the match HUD asks of a game. */
 typedef struct {
-    int (*view)(mp_hud_view* view); /* measures the view being drawn; 0: draw nothing */
+    int (*view)(mp_hud_view* view);             /* measures the view being drawn; 0: draw nothing */
     uint32_t normal, selected, disabled, focus; /* the colours of a panel's rows */
-    uint32_t kill_ink, notice_ink;  /* of the game's kill lines and its departure lines */
+    uint32_t kill_ink, notice_ink; /* of the game's kill lines and its departure lines */
 
     /* The game's panel: its chamfered body and its frame. */
     void (*box)(const MpHud* hud, int top, int bottom, int left, int right);
@@ -87,11 +87,11 @@ typedef struct {
 
     /* The game's own match HUD, off (0) while a full page covers the view. */
     void (*game_hud)(int local, int shown);
-    void (*radar)(int local, const MpHud* hud); /* marks on the game's radar; may be NULL */
-    void (*sound)(int id);                      /* 3: a cursor moves, 4: a choice */
-    int (*lost_connection)(void);               /* the game's box about the lost link is up */
+    void (*radar)(int local, const MpHud* hud);    /* marks on the game's radar; may be NULL */
+    void (*sound)(int id);                         /* 3: a cursor moves, 4: a choice */
+    int (*lost_connection)(void);                  /* the game's box about the lost link is up */
     float (*feed_bottom)(const mp_hud_view* view); /* the top of the row above the game's lines */
-    int (*scores)(int local, MpBoard* board);   /* 0 while no board is up */
+    int (*scores)(int local, MpBoard* board);      /* 0 while no board is up */
     /* A team's name in the game's bytes; NULL for "Team 1". */
     void (*team_name)(char* out, unsigned size, int team);
 } mp_hud_game;

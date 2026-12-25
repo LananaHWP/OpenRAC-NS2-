@@ -12,8 +12,8 @@
 #include "mp_pings.h"
 #include "mp_text.h"
 #include "mpui/words.h"
-#include "openrac/net_wire.h"
 #include "openrac/host_env.h"
+#include "openrac/net_wire.h"
 #include "openrac/openrac_mod.h"
 #include "openrac/social.h"
 
@@ -210,9 +210,8 @@ int mp_talk_send(int team, int quick, const char* text) {
     const mp_talk_state at = here();
     const int channel = team ? MP_TALK_TEAM : at.in_room ? MP_TALK_PARTY : MP_TALK_LOBBY;
     char clean[129];
-    if (!openrac_online.active || !at.ready
-        || !openrac_game_option("game_chat", 1) || quick < -1 || quick > 7
-        || (!at.extended && (channel != MP_TALK_PARTY || quick >= 0))
+    if (!openrac_online.active || !at.ready || !openrac_game_option("game_chat", 1) || quick < -1
+        || quick > 7 || (!at.extended && (channel != MP_TALK_PARTY || quick >= 0))
         || (at.extended && (!sender_of(at.session) || !!roster.host != !!at.in_room))
         || (team && (!at.in_room || sender_of(at.session)->team < 0))) {
         chat_log("drop=audience", at.session, channel);
@@ -355,7 +354,8 @@ static int refused(int reason, reader r) {
     }
     if (!said[reason] || now - said[reason] > REFUSAL_QUIET_MS) {
         said[reason] = now;
-        chat_line line = {.team = -1, .quick = -1, .channel = here().in_room ? MP_TALK_PARTY : MP_TALK_LOBBY};
+        chat_line line =
+            {.team = -1, .quick = -1, .channel = here().in_room ? MP_TALK_PARTY : MP_TALK_LOBBY};
         snprintf(line.text, sizeof line.text, "%s", openrac_say(why[reason]));
         history(line);
     }
@@ -477,7 +477,8 @@ static int read_card(reader* r, chat_card* card) {
     }
     if (card->visibility != 2 || !r->n || (card->platform = openrac_net_read_u8(r)) > 4
         || !ascii_field(r, card->other, sizeof card->other, card->platform == 4)
-        || (card->platform != 4 && *card->other) || !r->n || (card->input = openrac_net_read_u8(r)) > 5
+        || (card->platform != 4 && *card->other) || !r->n
+        || (card->input = openrac_net_read_u8(r)) > 5
         || !ascii_field(r, card->version, sizeof card->version, 1)
         || !ascii_field(r, card->build, sizeof card->build, 1) || !r->n
         || (card->official = openrac_net_read_u8(r)) > 1) {
@@ -787,8 +788,7 @@ static int voice_roster(reader r) {
     }
     for (int i = 0; i < roster.count; i++) {
         roster.members[i].voice = states[i];
-        openrac_online.members[i].voice =
-            silenced(roster.members[i].session) ? 0 : states[i];
+        openrac_online.members[i].voice = silenced(roster.members[i].session) ? 0 : states[i];
     }
     openrac_online.voice.revision = (uint32_t)revision;
     openrac_online.voice.mode = mode;
@@ -802,8 +802,8 @@ const mp_room_list* mp_rooms(void) {
 
 int mp_room_join(int index) {
     const mp_talk_state at = here();
-    if (!at.rooms || !at.ready || at.in_room || index < 0
-        || index >= city_rooms.count || city_rooms.rows[index].players >= 64) {
+    if (!at.rooms || !at.ready || at.in_room || index < 0 || index >= city_rooms.count
+        || city_rooms.rows[index].players >= 64) {
         return 0;
     }
     city_rooms.notice = NULL;
@@ -837,8 +837,8 @@ int mp_whisper(int32_t session, const char* text) {
     char clean[129];
     const chat_member* peer = sender_of(session);
     const mp_talk_state at = here();
-    if (!at.rooms || !at.ready || session <= 0 || session == at.session || !text || !openrac_game_option("game_chat", 1)
-        || openrac_game_option("game_quick_only", 0)
+    if (!at.rooms || !at.ready || session <= 0 || session == at.session || !text
+        || !openrac_game_option("game_chat", 1) || openrac_game_option("game_quick_only", 0)
         || (talk->blocked && talk->blocked(session, peer ? peer->account : 0))
         || !mp_text_clean(clean, (const uint8_t*)text, strlen(text), 0)
         || !spend(talk->now(), clean, -1)) {
@@ -921,7 +921,8 @@ static int city_line(reader r, int whisper) {
     chat_member peer = {.team = -1};
     char name[129];
     peer.session = openrac_net_read_i32(&r);
-    if (peer.session <= 0 || !openrac_net_read_field(&r, name, sizeof name) || r.n < (whisper ? 17u : 14u)
+    if (peer.session <= 0 || !openrac_net_read_field(&r, name, sizeof name)
+        || r.n < (whisper ? 17u : 14u)
         || !mp_text_clean(peer.name, (const uint8_t*)name, strlen(name), filtering())) {
         return 0;
     }
@@ -934,9 +935,7 @@ static int city_line(reader r, int whisper) {
     const int format = whisper ? 0 : openrac_net_read_u8(&r);
     read_mutes(&peer);
     if (!message || format > 1
-        || (whisper
-            && (to <= 0 || to == peer.session
-                || (to != self && peer.session != self)))
+        || (whisper && (to <= 0 || to == peer.session || (to != self && peer.session != self)))
         || peer.muted || (talk->blocked && talk->blocked(peer.session, peer.account))
         || !openrac_game_option("game_chat", 1)
         || (whisper && openrac_game_option("game_quick_only", 0))) {

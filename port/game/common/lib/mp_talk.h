@@ -28,12 +28,12 @@ typedef struct {
     int rooms;       /* it has named chat rooms and private messages */
     int32_t session; /* this console's */
     int in_room, started, loading;
-    int32_t host;    /* the room's */
-    int menu;        /* the program with the online menus is loaded */
-    int map;         /* a match's map is loaded */
-    int placed;      /* every player of the match has a character */
-    int locals;      /* the players of this console */
-    int quick;       /* the set of quick phrases: enum mp_quick_mode */
+    int32_t host; /* the room's */
+    int menu;     /* the program with the online menus is loaded */
+    int map;      /* a match's map is loaded */
+    int placed;   /* every player of the match has a character */
+    int locals;   /* the players of this console */
+    int quick;    /* the set of quick phrases: enum mp_quick_mode */
 } mp_talk_state;
 
 /* A member as a server without ROSTER tells it. */
@@ -70,7 +70,7 @@ typedef struct {
     int (*replayed)(int32_t sender, int32_t message);
 
     void (*named)(int32_t session, const char* name); /* a roster names a player; may be NULL */
-    void (*settled)(void);     /* the lobby's roster came; may be NULL */
+    void (*settled)(void);                            /* the lobby's roster came; may be NULL */
     /* A line was put in the history; may be NULL. */
     void (*said)(const struct openrac_chat_member* player, int channel, const char* text);
     void (*frame)(void); /* once per tick; may be NULL */

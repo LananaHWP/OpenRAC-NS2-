@@ -79,6 +79,16 @@ gaddr openrac_guest_static(uint32_t size) {
     return at;
 }
 
+/* The chat's part of the link's life (mp_chat.c, rac4_mp_match_test.c). */
+void rac4_talk_open(void) {
+}
+
+void rac4_talk_tick(void) {
+}
+
+void rac4_talk_close(void) {
+}
+
 int rac4_in_level(void) {
     return in_level;
 }
@@ -88,6 +98,11 @@ openrac_transport* openrac_transport_connect(
 ) {
     (void)host, (void)port, (void)wait, (void)plain, (void)ticket;
     return (openrac_transport*)&statics;
+}
+
+/* mp_controls.c's, tested in rac4_mp_match_test.c */
+void rac4_mp_controls_start(int locals) {
+    (void)locals;
 }
 
 int openrac_transport_write(openrac_transport* t, const uint8_t* data, size_t size) {

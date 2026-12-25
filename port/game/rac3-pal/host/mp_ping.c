@@ -114,7 +114,8 @@ static const rac3_coll_line_fn ping_lines[56] = {
  * before changing the camera, scissor or player. No callback runs inside a ray. */
 void mp_ping_view(int map, int local, const MpHud* hud) {
     int slot;
-    const PingMarker* marks = map == openrac_game_loaded_overlay() ? mp_ping_marks(local, &slot) : NULL;
+    const PingMarker* marks =
+        map == openrac_game_loaded_overlay() ? mp_ping_marks(local, &slot) : NULL;
     if (!marks) {
         return;
     }
