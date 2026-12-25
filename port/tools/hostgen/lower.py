@@ -1878,6 +1878,8 @@ class Unit:
             if k == skip or c.startswith("+"):
                 continue
             tied = [i for i, ic in enumerate(cons["in"]) if ic.split(",")[0].strip() == str(k)]
+            if not ins:
+                continue  # `__asm__("" : "=l"(acc))`: a place in the compiler's order, whose output holds nothing
             if not tied or tied[0] >= len(ins):
                 self._asm_skipped([f"(output {k} without an input)"])
                 continue

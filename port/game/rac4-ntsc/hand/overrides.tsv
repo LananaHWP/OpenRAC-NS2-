@@ -12,6 +12,7 @@ get_place	overlay_52DF68_get_place.c
 func_L01_00501C98	overlay_501C98.c
 copy_settings	core_15F4A0_copy_settings.c
 func_L01_004BE540	overlay_4BE540.c
+func_L01_005017D8	overlay_5017D8.c
 func_00142380	s32 func_00142380(Type2 *p, s32 b, s32 c) { return p->x40->x184 != 3 ? ((s32 (*)(Type2 *, s32, s32))func_00141EC8)(p, b, c) : ((s32 (*)(Type2 *, s32, s32))func_00141D58)(p, b, c); }
 func_0015DD78	s32 func_0015DD78(void) { s32 r = func_0015DDF0(); return r != 0 ? r : func_0015E848(); }
 func_00408528	s32 func_00408528(s32 a0, s32 a1, s32 a2) { S *p; s32 r = func_003FE8B0(a0, &p, 8); if (r != 0) return r; p->a = a1; p->b = a2; return ((s32 (*)(s32, s32, S *))func_003FE6F0)(a0, (s32)D_003CCEE0, p); }

@@ -1,14 +1,4 @@
 # rac4-ntsc's list in PAL's names, and PAL's own C. Written by port/tools/hostgen/release_rac4.py; do not edit.
-__ieee754_expf
-__ieee754_powf
-__ieee754_rem_pio2f
-__kernel_cosf
-__kernel_rem_pio2f
-__kernel_sinf
-ceilf
-cosf
-expf
-floorf
 func_00128698
 func_00132EB0
 func_00133250
@@ -3743,7 +3733,3 @@ func_L41_0062AC10
 func_L99_004381F0
 func_L99_004A2A40
 func_L99_005484B8
-log10f
-logf
-powf
-sqrtf
