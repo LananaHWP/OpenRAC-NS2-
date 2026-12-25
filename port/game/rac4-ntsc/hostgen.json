@@ -155,22 +155,56 @@
   ],
   "asm": {
     "enabled": true,
-    "discover_entries": true,
     "forward_unprototyped": true,
     "dirs": [],
     "gp": "0x0022597F",
     "retail": {
-      "exe": "baserom/SCUS_974.65.elf"
+      "image": "baserom/SCUS_974.65.iso",
+      "levels": [
+        0,
+        1,
+        2,
+        4,
+        5,
+        6,
+        7,
+        8,
+        10,
+        11,
+        13,
+        14,
+        15,
+        41,
+        99
+      ],
+      "programs": {
+        "frontbin": 99
+      }
     },
     "signatures": {
       "func_0044A410": "int (int, int, int, int, int, unsigned long long, int, float, float, float, float)",
       "func_0044A5C8": "int (int, int, int, int, int, unsigned long long, int, float, float, float, float)",
       "func_0044A7D0": "int (int, int, int, int, int, unsigned long long, unsigned long long, int, float, float, float, float, float, float)"
-    }
+    },
+    "vu0_programs": {
+      "0xC60": "rac4_vu0_sine_cosine",
+      "0xC78": "rac4_vu0_cosine",
+      "0xC88": "rac4_vu0_sine",
+      "0xD28": "rac4_vu0_quaternion_rows",
+      "0xDA0": "rac4_vu0_arc_sine",
+      "0xE10": "rac4_vu0_keep_temporaries",
+      "0xE50": "rac4_vu0_keep_all",
+      "0xE90": "rac4_vu0_keep_low",
+      "0xF00": "rac4_vu0_restore_temporaries",
+      "0xF40": "rac4_vu0_restore_low"
+    },
+    "discover_entries": true,
+    "files": 64
   },
   "returns_64": [
     "func_00448F98",
     "func_004FB4E0",
     "func_00449350"
-  ]
+  ],
+  "vu0_assembly_from_retail": true
 }

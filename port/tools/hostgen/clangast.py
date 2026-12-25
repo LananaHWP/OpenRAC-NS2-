@@ -184,6 +184,15 @@ def fix_from_diagnostics(text: str, stderr: str, rel: str) -> tuple[str, list[st
         msg = d["msg"]
         line = int(d["line"]) - 1
         col = int(d["col"]) - 1
+        m = re.match(r"unsupported inline asm: input with type '[^']*'(?: \(aka 'float'\))? matching output with type '[^']*'(?: \(aka '(\w+)'\))?", msg)
+        if m and "'float'" in msg:
+            # A float in the general register of an integer output (`"=r"(r) : "0"(x)`): its word.
+            tie = next((t for t in re.finditer(r'("\d+"\s*\()(\w+)\)', lines[line]) if t.start(1) <= col < t.end()), None)
+            if tie is not None:
+                kind = "openrac_ti" if m.group(1) == "__int128" else "int"
+                lines[line] = (lines[line][:tie.end(1)] + f"({kind})(*(int *)&({tie.group(2)})))" + lines[line][tie.end():])
+                fixes.append(f"line {line + 1}: the word of the float {tie.group(2)} in an integer register")
+                continue
         m = re.match(r"redeclaration of '(\w+)' with a different type", msg)
         # an extern of a variable: plain, of an anonymous struct ({...}), or with attributes
         if m and re.match(r"^\s*extern\b(?:[^;{}]|\{[^{}]*\})*;\s*$", lines[line]) \
