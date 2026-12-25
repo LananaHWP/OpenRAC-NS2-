@@ -1,0 +1,35 @@
+# How each function of hand.tsv is checked against the disc's instructions (port/tools/hostgen/discdiff.py,
+# which says what the columns are): only functions that are the same with every reachable instruction run.
+# name	instructions run	args	seed file (checks/)	run on the disc's side	note
+func_0011A5D0	76	pp	core_strcat.h
+func_0011AC48	109	ppi	core_strcat.h
+func_00147E20	10
+func_001480F8	0	pwi	func_001480F8.h
+func_001633C0	3
+func_004420A0	0	pipf	func_004420A0.h	func_00440FE8,func_0046D5B8	the lanes of the caller's VU0 registers are zero (the seed zeroes them); func_00440FE8 is a static in the C
+func_00443A38	0	piipf	func_00443A38.h
+func_00444710	0	ppf	func_00444710.h		the w lanes are what earlier VU0 code left; the C keeps its own
+func_00444CA8	0	ppf	func_00444CA8.h	func_00444710	the w lanes are what earlier VU0 code left; the C keeps its own
+func_00444CE8	0	ppi	func_00444CE8.h		the w lanes are what earlier VU0 code left; the C keeps its own
+func_004450F0	0	ppffp	func_004450F0.h		the w lanes are what earlier VU0 code left; the C keeps its own
+func_00453718	46
+func_004539F0	70
+func_00453BA0	22
+func_00453DA8	0	pppf	func_00453DA8.h
+func_00453EB0	16	w	func_00453EB0.h
+func_0046DB50	0	ip	func_0046DB50.h
+func_0046E470	173	p	func_0046E470.h
+func_004700F0	0	w	func_004700F0.h	func_00470230,func_00470238
+func_00490968	0	i	func_00490968.h
+func_004DDA50	0	pi	func_004DDA50.h
+func_004EE3F0	46
+func_004FE2B0	0	oof	func_004FE2B0.h
+func_01EAD840	82	pi	func_01EAD840.h
+func_01EAE2C0	40
+func_L00_005BCA48	11
+func_L00_005BD188	14
+func_L00_005E3940	0	p	func_L00_005E3940.h
+func_L00_00669130	94	ppip	func_L00_00669130.h
+func_L00_00670020	98	ppip	func_L00_00670020.h
+func_L00_006735D8	0	w	func_L00_006735D8.h
+func_L01_0055D570	0	pp
