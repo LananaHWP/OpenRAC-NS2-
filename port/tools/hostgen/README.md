@@ -348,6 +348,21 @@ Where a game's tables get more slots (`"asm"` `"wide"`), both sides run with tho
 ([tests/discdiff_wide.h](tests/discdiff_wide.h)), and the report lists the edits no trial took past the
 game's own slots.
 
+### Checking a whole game against the disc
+
+[discgate.py](discgate.py) does the same with every function of Deadlocked that hostgen wrote C for, before anyone
+plays: the test program is built once, each function is a shared object, and the port's own `runtime/guest.cpp` finds
+what a level's program moved. It needs x86-64 Linux and hostgen's output (`games/rac4-ntsc/gen` of a build).
+
+```sh
+python3 port/tools/hostgen/discgate.py --gen GEN --source <rac4-decomp> --work DIR --reuse run   # what changed since
+python3 port/tools/hostgen/discgate.py --gen GEN --source <rac4-decomp> --work DIR show func_00422320
+python3 port/tools/hostgen/discgate.py --gen GEN --source <rac4-decomp> --work DIR check
+```
+
+`check` fails on a function that differs and has no row with a reason in the game's `checks/discgate.tsv`, and on a row
+whose function no longer differs that way. The verdicts are at the head of the file.
+
 Work in that order: read what the routine does, write the C, run the second command on it alone
 (seconds, no build), then add its rows to `hand.tsv`, `checks.tsv` and `"ps2_float"`. When it
 says an instruction never ran, write a seed file that leads there. Build the port once for a
@@ -658,6 +673,7 @@ and a function's per-caller alias is the function at its place (`"words"`):
 | [tests/assembler.py](tests/assembler.py) | the tests' small assembler: assembly files written the way the setup writes them |
 | [wide_c.py](wide_c.py), [test_wide_c.py](test_wide_c.py) | more players than the game's tables have slots for, in the functions' C: where the edits of `"asm"` `"wide"` (rac3-pal's `mp/wide.json`) go |
 | [test_hostgen.py](test_hostgen.py), [tests/harness.c](tests/harness.c) | small programs in the console's C, translated, built, run and checked |
+| [discgate.py](discgate.py), [tests/discdiff_linked.h](tests/discdiff_linked.h), [test_discgate.py](test_discgate.py) | Every function's C against the disc's instructions (above). |
 | [discdiff.py](discdiff.py), [tests/discdiff.cpp](tests/discdiff.cpp), [tests/discdiff_calls.h](tests/discdiff_calls.h), [tests/discdiff_guide.h](tests/discdiff_guide.h), [tests/discdiff_wide.h](tests/discdiff_wide.h) | hand C against the disc's own instructions, for `hand/checks.tsv` ([above](#checking-hand-c-against-the-disc)) |
 | [release_hand.py](release_hand.py), [rac3_hand_pairs.py](rac3_hand_pairs.py), [test_rac3_hand_pairs.py](test_rac3_hand_pairs.py) | the primary release's hand C read in another release's names (`hand_shared`); rac3's names, paired from both discs |
 | [game_copies_rac3.py](game_copies_rac3.py), [test_game_copies_rac3.py](test_game_copies_rac3.py) | Up Your Arsenal's multiplayer functions that run the main game's C: `mp/game_copies.tsv` |
