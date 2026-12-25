@@ -538,6 +538,10 @@ openrac_add_c_test(rac4_options
   SOURCES tests/rac4_options_test.c game/rac4-ntsc/host/options.c
   INCLUDES . runtime/include game/common/include
   LIBS openrac_words)
+# Deadlocked's play calls, the window's tools and the saves, on memory laid out here.
+openrac_add_c_test(rac4_play
+  SOURCES tests/rac4_play_test.c game/rac4-ntsc/host/play.c game/rac4-ntsc/host/tools.c
+  INCLUDES . runtime/include game/common/include)
 # Deadlocked's 2D layer: what its draw routines, settings and frame calls hand the recorder.
 openrac_add_c_test(rac4_ui2d NO_FP_CONTRACT MATH
   SOURCES tests/rac4_ui2d_test.c game/rac4-ntsc/host/draw_state.c game/rac4-ntsc/host/hud.c

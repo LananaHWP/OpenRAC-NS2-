@@ -113,3 +113,9 @@ code	func_L00_005B0A10	0x005B0A10	letterbox_draw	the cutscenes' bars (level 0's 
 code	func_004FA8D0	0x004FA8D0	screen_glow_begin	the frame copied at 256 x 256, its alpha above 0x7F as the weight, shrunk and blurred (rac3 func_L01_004DE670)
 code	func_004FAAA8	0x004FAAA8	screen_glow_draw	the glow added over the frame by the word at 0x002209D0 (rac3 func_L01_004DE6F0)
 code	func_004FAFE8	0x004FAFE8	screen_soften_draw	the frame blurred and mixed back by a table of the depth (rac3 func_L01_004DF310); no C sets its switch (0x002209D8, 0x002202D8 in level 0)
+data	-	0x0021DDB4	game_mode	what a program's loop runs: 0 play, 1 a movie, 2 a scene in the level, 3 the pause menu, 4 an overlay (its kind at 0x0021ED20), 6 between levels, 7 a moby's own screen, 15 a match waiting for its players (func_0047EFA8, func_L00_00594458)
+data	-	0x0021EDBC	level_change_pending	1 once a level is asked for; the word at 0x002212E0 says which (func_0045CA60)
+data	-	0x00171B40	progress	+0 the bolts (a pickup adds to it, func_L01_0046AE78), +0xC the score a mission of 400,000 points counts (func_004FCE78)
+data	-	0x003D80F0	save_global_table	28 rows {address, size, id, state}, 37,132 bytes packed; the table at 0x003D82D0 is a level's (796 bytes, 15 times)
+code	func_L00_005D2BE8	0x005D2BE8	moby_instances_create	the level's placed mobys: +0xB0 the mission, +0xB2 the number in the level's file, +0xBC the class
+code	func_0051FDC0	0x0051FDC0	hero_teleport	place, rotation, state, then whether the camera and the pad start again

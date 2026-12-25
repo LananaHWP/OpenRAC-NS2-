@@ -112,6 +112,9 @@ int func_0011EAD0(int callback) {
 static int options_installed;
 
 /* The options' part of the port, started before the main loop. */
+void rac4_play_host_install(void) {}
+void rac4_play_install(void) {}
+void rac4_tools_install(void) {}
 void rac4_options_install(void) {
     options_installed = 1;
 }
