@@ -25,7 +25,9 @@ The port's code is in [port/game/rac4-ntsc/](../../port/game/rac4-ntsc/).
 
 The PAL disc, *Ratchet: Gladiator* (`SCES_532.85`), is the decomp's second version and is
 read by the launcher's disc tools like NTSC-U's: set-up, the level editor, and texture and
-model packs, which apply to either disc. The port builds NTSC-U only for now. Deadlocked's
+model packs, which apply to either disc. The port builds NTSC-U only for now, and the launcher
+offers neither disc's Play until `unready` leaves [game.json](game.json)
+([launcher/docs/INTEGRATION.md](../../launcher/docs/INTEGRATION.md#a-game-that-is-not-ready-yet)). Deadlocked's
 online public beta (`SCUS_974.87`) is a pre-release format the tools do not read
 ([LATER_GAMES.md](../../docs/engine/formats/LATER_GAMES.md)).
 

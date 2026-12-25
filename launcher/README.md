@@ -276,7 +276,9 @@ programs too, the multiplayer game's included: get the levels ready and choose
 Up Your Arsenal and Deadlocked levels open in OpenRAC Editor. **Models and
 textures** works, but level edits are not packed back yet. Their packs wait
 in Your mods ([OpenRAC Editor's guide](https://git.openrac.dev/OpenRAC/openrac-editor/src/branch/main/docs/LEVEL_EDITOR.md)).
-Deadlocked is not playable yet.
+Deadlocked is not playable yet: its discs (NTSC-U `SCUS_974.65`, Europe's _Ratchet:
+Gladiator_, `SCES_532.85`) can be set up, and Play comes with its port
+([docs/INTEGRATION.md](docs/INTEGRATION.md#a-game-that-is-not-ready-yet)).
 
 ## Develop
 

@@ -45,6 +45,24 @@ When you connect an action: set `state`, narrow `platforms` to what you ran it
 on, delete its `todo` (or leave one for the platforms still unchecked), and
 say in the commit body what you ran, where, and what it printed at the end.
 
+### A game that is not ready yet
+
+A game whose port does not play yet says so in one place, `"unready"` in its
+`games/<game>/game.json`: a sentence on why. Its actions stay complete in
+`actions.json`. While the line is there:
+
+- the launcher takes the port's steps out of the list (build, rebuild, the
+  disc's files, the lighting bake, playing with edits) and shows Play as
+  planned: "Not playable yet" (`core/src/actions.rs`, `hold_back`). Set-up, the
+  levels, exports and packs still work;
+- no installer or APK carries it, and CI does not build it on Windows
+  (`tools/openrac_common/games.py`, `shipped`; `tools/ci_scope.py`,
+  `ready_parts`).
+
+Deadlocked (`games/rac4/game.json`) is held back this way. To offer it, take the
+line out and run `python3 -m unittest discover -s tools`:
+`tools/test_shipped_games.py` names whatever the game still lacks.
+
 ## actions.json
 
 ```jsonc
