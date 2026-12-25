@@ -365,6 +365,16 @@ def read_aliases(source: Path, cfg: dict) -> dict[str, str]:
     return out
 
 
+def read_unit_data(config_dir: Path, cfg: dict) -> dict[tuple[str, str], str]:
+    """hostgen.json "unit_data": a table of the globals a file defines under a name of its own that gives no
+    address (unit, name, the name with the address: D_00193AC0, D_L00_002213D4)."""
+    if not cfg.get("unit_data"):
+        return {}
+    rows = [line.split("\t") for line in (config_dir / cfg["unit_data"]).read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.startswith("#")]
+    return {(unit, name): symbol for unit, name, symbol, *_ in rows}
+
+
 def read_drafts(config_dir: Path, cfg: dict) -> tuple[str, set[str]] | None:
     """The files whose own pending C is read in place of their assembly stub (hostgen.json
     "drafts": {"guard": the macro the decompilation keeps it under, "units": a list beside the
@@ -2415,6 +2425,7 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
     # from another level's copy, with that level's names): unit -> {name: the function}.
     program.aliases.update({(unit, name): symbol for unit, names in cfg.get("unit_aliases", {}).items()
                             for name, symbol in names.items()})
+    program.unit_data = read_unit_data(args.game.parent, cfg)
     program.global_views = bool(cfg.get("global_views", False))
     # hostgen.json "sda": {"story_gp": ..., "gp": ...}: $gp slots named under another program's $gp
     # (rac3-decomp's D_XXXXXXXX_sda) are at this program's (Program.data_address).

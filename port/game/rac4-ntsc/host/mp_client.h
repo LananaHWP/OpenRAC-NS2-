@@ -15,6 +15,7 @@
 #include "mp_protocol.h"
 #include "mp_validate.h"
 #include "openrac/net_frame.h"
+#include "openrac/net_state.h"
 #include "openrac/net_wire.h"
 
 #define MP_IN_BYTES 0x20000
@@ -68,6 +69,22 @@ enum mp_phase {
     MP_READY
 };
 
+/* The secure datagrams of this link (openrac_online's voice_setup, state_send, state_receive). */
+struct mp_datagrams {
+    void (*setup)(void* user, openrac_transport* link, const uint8_t* offer, size_t size);
+    /* Returns whether the datagram went out. */
+    int (*send)(void* user, const uint8_t* body, size_t size);
+    /* Returns the bytes of the next one, 0 for none. */
+    size_t (*receive)(void* user, uint8_t* body, size_t capacity);
+};
+
+/* Whether the game can take a message now. */
+enum mp_takes {
+    MP_TAKES_NEVER = -1, /* it belongs to a map that is over */
+    MP_TAKES_LATER, /* the map is loading: it waits, and so does what this member sent after it */
+    MP_TAKES_NOW
+};
+
 /* What the client tells the game. Any may be NULL. */
 struct mp_events {
     void* user;
@@ -86,18 +103,26 @@ struct mp_events {
     void (*host)(void* user, int before, int now);
     /* A checked message of the game's from the member `client`. */
     void (*message)(void* user, int client, int channel, const uint8_t* body, size_t size);
+    /* Asked before a message of the game's is handed over. NULL: always now. */
+    enum mp_takes (*takes)(void* user, int client, int channel);
+    /* The loaded map, asked for each message, as a message changes it. NULL or NULL's: none. */
+    const struct mp_world* (*world)(void* user);
     /* A net object's record (mp_objects.c) or its end. */
     void (*object)(void* user, int32_t session, int kind, openrac_net_reader body);
     /* The rules of a server, by the digest it offers and its TLS key. Returns whether the player
      * accepted them. NULL accepts none that a server names. */
     int (*rules)(void* user, const char* key, const char* policy);
+    /* NULL functions: everything goes over TCP. */
+    struct mp_datagrams datagrams;
 };
 
 struct mp_queued {
     struct mp_queued* next;
-    int packet;       /* PACKET_RELAY or PACKET_PARTY */
+    int packet; /* PACKET_RELAY or PACKET_PARTY */
     int32_t from;
-    int stream;       /* a player's movement, 1 + its local number, 0 for anything else */
+    int stream;          /* a player's movement, 1 + its local number, 0 for anything else */
+    int channel;         /* of a game message, else -1 */
+    uint32_t generation; /* of a sample, else 0 */
     size_t size;
     uint8_t bytes[];
 };
@@ -109,20 +134,36 @@ struct mp_client {
     openrac_ticket* ticket;
     openrac_net_pulse pulse;
     char host[254], port[8], name[17];
-    int locals;        /* this console's players, 1 or 2 */
+    int locals; /* this console's players, 1 or 2 */
     int32_t session, account;
     int features;
     int64_t opened, heard, pumped, alive;
 
     struct openrac_net_clock clock;
 
+    /* Movement and copies of events beside TCP (openrac/net_state.h). */
     struct {
-        int armed;             /* a token to come back with */
+        int granted, repeats; /* the server's offer: samples at all, and their bundles */
+        int one_way;          /* the last went over UDP that is answered, or over TCP only */
+        uint32_t sequence;
+        struct openrac_net_match match;
+        struct openrac_net_repeat repeat;
+        struct openrac_net_stream from[MP_ROOM_MAX];  /* by DME client */
+        struct openrac_net_notes* notes[MP_ROOM_MAX]; /* made with the first event */
+        unsigned doubles, twins, overtaken;
+    } state;
+
+    struct openrac_net_replay replay;
+
+    struct {
+        int armed; /* a token to come back with */
         uint8_t token[OFFER_RESUME_BYTES];
         char key[65];
         int32_t session;
-        int64_t until, retry;  /* `until` nonzero: the seat is being asked back */
+        int64_t until, retry; /* `until` nonzero: the seat is being asked back */
         int sent;
+        int repeats;        /* the server counts frames too */
+        uint32_t delivered; /* so many of ours it had */
     } resume;
 
     struct mp_game games[MP_GAMES];
@@ -130,14 +171,15 @@ struct mp_client {
     int64_t listed;
 
     struct mp_room room;
-    struct mp_room pending;    /* PARTY_INFO, waiting for its seats */
-    int entering;              /* a create or join is out */
-    struct mp_advert advert;   /* of the room this console hosts */
+    struct mp_room pending;           /* PARTY_INFO, waiting for its seats */
+    int entering;                     /* a create or join is out */
+    struct mp_advert advert;          /* of the room this console hosts */
     uint8_t slot_client[MP_ROOM_MAX]; /* the settings object's clients: who speaks for a slot */
 
     struct mp_queued *first, *last;
     size_t queued;
-    unsigned dropped;          /* messages refused or without a sender */
+    unsigned edits;   /* rows left it outside of mp_client_deliver */
+    unsigned dropped; /* messages refused or without a sender */
 
     uint8_t in[MP_IN_BYTES];
     size_t in_len;
@@ -151,7 +193,7 @@ void mp_client_init(struct mp_client* c, const struct mp_events* events);
 /* Connects to `address` ("host", "host:port", "[v6]:port") as `name`. Returns 0 when it cannot. */
 int mp_client_open(struct mp_client* c, const char* address, const char* name, int locals);
 
-/* Leaves and closes on purpose. No event is told. */
+/* Leaves and closes on purpose, and frees what the client keeps. No event is told. */
 void mp_client_close(struct mp_client* c);
 
 /* Reads and sends what the link takes. Call every frame. */
@@ -178,6 +220,10 @@ int mp_client_send(
     struct mp_client* c, int flags, int to, int channel, const uint8_t* body, size_t size
 );
 
+/* Sends the first ticks of a movement packet to everyone who can use them (openrac_net_layout's
+ * send_part). Returns whether it went out. */
+int mp_client_send_part(struct mp_client* c, const uint8_t* packet, size_t size, int spare);
+
 /* Sends a relay of a net object: `head` big-endian words, then `size` bytes. */
 int mp_client_relay(
     struct mp_client* c,
@@ -189,8 +235,8 @@ int mp_client_relay(
     size_t size
 );
 
-/* Takes the clients of the settings object's ten slots, 0xFF for a free one. */
-void mp_client_slots(struct mp_client* c, const uint8_t clients[MP_ROOM_MAX]);
+/* Takes the clients of the settings object's first `count` slots, 0xFF for a free one. */
+void mp_client_slots(struct mp_client* c, const uint8_t* clients, int count);
 
 const struct mp_member* mp_client_member(const struct mp_client* c, int32_t session);
 const struct mp_member* mp_client_member_at(const struct mp_client* c, int client);

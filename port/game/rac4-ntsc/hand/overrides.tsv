@@ -37,3 +37,5 @@ func_L00_005940A0	overlay_5940A0.c
 func_00477F80	quad func_00477F80(quad a, quad b, long c, float d) { return ((quad (*)(void *, quad, quad, float, float, int, int))func_004FE4E8)(D_00222010, a, b, d, 0.0f, c, 0); }
 func_L01_0059F420	s128 func_L01_0059F420(void *arg0, s32 toward) { return ((s128 (*)(s128, s32))func_0047ACC0)(*(s128 *)((u8 *)arg0 + 0x10), toward); }
 func_L01_0059F500	s128 func_L01_0059F500(void *arg0, s128 point, f32 distance) { return ((s128 (*)(s128, s128, f32))func_0047ADF0)(*(s128 *)((u8 *)arg0 + 0x10), point, distance); }
+# The decompilation declares the string it copies (0x004C1D30, the lobby's server entry) as a function, which has no code there.
+func_L00_0077CBA8	void func_L00_0077CBA8(void *r) { extern char D_L00_004C1D30[]; ((void (*)(void *, char *))func_0011A8A0)(r, D_L00_004C1D30); }
