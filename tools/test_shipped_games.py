@@ -53,6 +53,16 @@ class ShippedGames(unittest.TestCase):
                     self.assertIn(step, listed)
                     self.assertNotEqual(listed[step].get("state"), "planned", step)
 
+    def test_each_disc_has_the_games_pc_features(self):
+        # One path whatever the disc: the keyboard and mouse and the differences list name them all.
+        manifest = ROOT / "port/game/common/keyboard_mouse/openrac-mod.json"
+        keyboard = json.loads(manifest.read_text(encoding="utf-8"))["games"]
+        for program, game, version in SHIPPED:
+            with self.subTest(program):
+                self.assertIn(version, keyboard[game])
+                lists = json.loads((ROOT / f"port/game/{game}/differences.json").read_text(encoding="utf-8"))
+                self.assertTrue([d for d in lists["differences"] if version in d["discs"]])
+
     def test_each_is_built_by_ci(self):
         linux, windows = (
             [part.strip() for part in re.search(r"PART: \[([^\]]*)\]", (ROOT / ".crow" / name).read_text(
