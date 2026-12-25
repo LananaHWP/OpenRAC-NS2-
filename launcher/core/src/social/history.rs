@@ -1,6 +1,7 @@
 //! Keep personal counters separate from ranked totals. Consume only a signed
 //! result containing this account. A repeated delivery cannot add another game.
 use super::{homes::Lists, Device, Hub, Result, Roster, INVALID};
+use crate::discord::places::{rac3_map, rac4_map};
 use crate::player::key_bytes;
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde::{Deserialize, Serialize};
@@ -111,9 +112,27 @@ pub(super) fn find_names(hub: &Hub<'_>, lists: &mut Lists, asked: &mut std::coll
     }
 }
 
-const DOMAIN: &[u8] = b"OpenRAC/SIGNED_RESULT\0\x01";
-const FAMILY: &[u8] = b"rac3-60-1";
-const SEAT: usize = 58;
+/// What every signed result begins with; one byte with its layout's number follows.
+const DOMAIN: &[u8] = b"OpenRAC/SIGNED_RESULT\0";
+/// Up to the match's id.
+const HEAD: usize = DOMAIN.len() + 1;
+const FAMILY_LEN: usize = 9;
+
+/// How a game's results are laid out.
+struct Layout {
+    family: &'static [u8; FAMILY_LEN],
+    map: fn(u32) -> Option<&'static str>,
+    modes: u8,
+    reasons: u8,
+    teams: usize,
+    /// The bytes of a player.
+    seat: usize,
+}
+
+const LAYOUTS: [Layout; 2] = [
+    Layout { family: b"rac3-60-1", map: rac3_map, modes: 3, reasons: 5, teams: 2, seat: 58 },
+    Layout { family: b"rac4-60-1", map: rac4_map, modes: 5, reasons: 10, teams: 10, seat: 59 },
+];
 
 pub(super) struct Match {
     pub id: String,
@@ -134,16 +153,17 @@ pub(super) fn parse(bytes: &[u8], owner: &str) -> Option<Match> {
     }
     let (body, sig) = bytes.split_at_checked(bytes.len().checked_sub(64)?)?;
     let mut data = body.strip_prefix(DOMAIN)?;
+    let layout = LAYOUTS.get(usize::from(take(&mut data, 1)?[0]).checked_sub(1)?)?;
     let id = hex::encode(take(&mut data, 16)?);
     let issuer = VerifyingKey::from_bytes(take(&mut data, 32)?.try_into().ok()?).ok()?;
-    data = data.strip_prefix(FAMILY)?;
+    data = data.strip_prefix(layout.family.as_slice())?;
     let header = take(&mut data, 25)?;
-    let map = crate::discord::places::rac3_map(header[0].into())?;
+    let map = (layout.map)(header[0].into())?;
     let start = u64::from_be_bytes(header[8..16].try_into().ok()?);
     let end = u64::from_be_bytes(header[16..24].try_into().ok()?);
     let hosts = usize::from(header[24]);
     if !(1..=24).contains(&hosts)
-        || header[1] > 2
+        || header[1] >= layout.modes
         || header[6] > 1
         || end <= start
         || end - start > 21_600_000
@@ -152,13 +172,15 @@ pub(super) fn parse(bytes: &[u8], owner: &str) -> Option<Match> {
         return None;
     }
     take(&mut data, 5 * hosts)?;
-    let outcome = take(&mut data, 7)?;
-    let count = usize::from(outcome[6]);
-    if !(2..=24).contains(&count) || data.len() != count * SEAT || outcome[0] > 5 {
+    let reason = take(&mut data, 1)?[0];
+    take(&mut data, 2 * layout.teams)?;
+    let outcome = take(&mut data, 2)?;
+    let (winner, count) = (outcome[0], usize::from(outcome[1]));
+    if !(2..=24).contains(&count) || data.len() != count * layout.seat || reason > layout.reasons {
         return None;
     }
     let mut rows = Vec::new();
-    for row in data.as_chunks::<SEAT>().0 {
+    for row in data.chunks_exact(layout.seat) {
         let key = hex::encode(&row[12..44]);
         if row[0] >= 24 || row[1] >= 24 || row[2] > 1 || row[48] > 3 {
             return None;
@@ -169,7 +191,9 @@ pub(super) fn parse(bytes: &[u8], owner: &str) -> Option<Match> {
         if rows.iter().any(|(k, _)| k == &key) {
             return None;
         }
-        let won = outcome[0] != 0 && outcome[5] != 255 && row[3] == outcome[5] && row[48] == 0;
+        // Deadlocked's players without a team are sides of their own, by their slots.
+        let side = if layout.teams > 2 && header[6] == 1 { row[0] } else { row[3] };
+        let won = reason != 0 && winner != 255 && side == winner && row[48] == 0;
         rows.push((key, won));
     }
     let mine = rows.iter().find(|(k, _)| k == owner)?.1;
@@ -210,9 +234,9 @@ impl Match {
     }
 }
 
-/// Only enumerate the player's own two card folders. Verify both the filename and issuer.
+/// Only enumerate the player's own card folders of the two online games. Verify both the filename and issuer.
 pub(super) fn files() -> impl Iterator<Item = PathBuf> {
-    ["SCES_524.56", "SCUS_973.53"].into_iter().flat_map(|serial| {
+    ["SCES_524.56", "SCUS_973.53", "SCUS_974.65", "SCES_532.85"].into_iter().flat_map(|serial| {
         std::fs::read_dir(crate::saves::get_memcard_dir(serial).join("results"))
             .into_iter()
             .flatten()
@@ -273,13 +297,13 @@ pub(super) fn merge(
         let Some(bytes) = receipt(&path) else {
             continue;
         };
-        let Some(id) = bytes.get(DOMAIN.len()..DOMAIN.len() + 16) else {
+        let Some(id) = bytes.get(HEAD..HEAD + 16) else {
             continue;
         };
         if lists.matches.contains(&hex::encode(id)) {
             continue;
         }
-        let offset = DOMAIN.len() + 16 + 32 + FAMILY.len() + 16;
+        let offset = HEAD + 16 + 32 + FAMILY_LEN + 16;
         let Some(end) = bytes.get(offset..offset + 8).and_then(|v| v.try_into().ok()).map(u64::from_be_bytes) else {
             continue;
         };
@@ -408,15 +432,16 @@ mod tests {
     fn signed_team_win_counts_once_and_rejects_bad_frames() {
         let signer = SigningKey::from_bytes(&[9; 32]);
         let mut bytes = DOMAIN.to_vec();
+        bytes.push(1);
         bytes.extend([4; 16]);
         bytes.extend(signer.verifying_key().as_bytes());
-        bytes.extend(FAMILY);
+        bytes.extend(b"rac3-60-1");
         bytes.extend([40, 0, 0, 0, 0, 0, 0, 0]);
         bytes.extend(1000u64.to_be_bytes());
         bytes.extend(3000u64.to_be_bytes());
         bytes.extend([1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 3]);
         for i in 1..=3u8 {
-            let mut seat = [0; SEAT];
+            let mut seat = [0; 58];
             seat[0] = i;
             seat[1] = i;
             seat[3] = u8::from(i < 3);
@@ -440,5 +465,35 @@ mod tests {
         }
         bytes[50] ^= 1;
         assert!(parse(&bytes, &owner).is_none());
+    }
+
+    #[test]
+    fn a_deadlocked_result_counts_too() {
+        // Everybody for themselves, in slot 0 and 11 of a room of 24; then the same in teams.
+        for (alone, winner, teams) in [(1u8, 11u8, [255u8, 255, 255]), (0, 9, [9, 2, 9])] {
+            let signer = SigningKey::from_bytes(&[9; 32]);
+            let mut bytes = DOMAIN.to_vec();
+            bytes.push(2);
+            bytes.extend([4; 16]);
+            bytes.extend(signer.verifying_key().as_bytes());
+            bytes.extend(b"rac4-60-1");
+            bytes.extend([42, 4, 0, 0, 0, 0, alone, 0]);
+            bytes.extend(1000u64.to_be_bytes());
+            bytes.extend(3000u64.to_be_bytes());
+            bytes.extend([1, 0, 0, 0, 0, 0, 9]);
+            bytes.extend([0; 20]);
+            bytes.extend([winner, 3]);
+            for (i, slot) in [0u8, 5, 11].into_iter().enumerate() {
+                let mut seat = [0; 59];
+                (seat[0], seat[1], seat[3], seat[11]) = (slot, slot, teams[i], slot + 1);
+                seat[12..44].fill(slot + 1);
+                bytes.extend(seat);
+            }
+            bytes.extend(signer.sign(&bytes).to_bytes());
+            let game = parse(&bytes, &"0c".repeat(32)).unwrap();
+            assert_eq!(game.map, "Catacrom Graveyard");
+            // The two of team 9 won together; alone, nobody else did.
+            assert_eq!(game.peers, [("01".repeat(32), alone == 0), ("06".repeat(32), false)]);
+        }
     }
 }
