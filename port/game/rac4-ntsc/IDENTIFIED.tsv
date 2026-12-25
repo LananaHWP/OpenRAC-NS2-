@@ -279,3 +279,15 @@ code	func_00128310	0x00128310	serial_putc	a character to the development serial 
 code	func_01EA9D28	0x01EA9D28	random_seed	the online library's random numbers from the timers, whose registers are plain memory in the port
 code	func_004FD268	0x004FD268	script_read_line	splits a line of a script into words, numbers, signs and texts and lists its commands
 code	func_004FDC78	0x004FDC78	script_read_number	the number at a place in the text (atof) and the place after it; its matching C cuts the double to an int
+code	func_L00_00719430	0x00719430	mp_menu_change_page	the main menu asks for one of its pages; page 0xE is ONLINE, which the port answers with its own screens
+code	func_L00_00718910	0x00718910	mp_menu_manager_update	one tick of the main menu's page manager; stands still while the port's online screens are open
+code	func_L00_00707F28	0x00707F28	mp_menu_draw_frame	the main menu's frame and background, then the open page of the manager at 0x00220D14
+data	D_00220D14	0x00220D14	mp_menu_manager	the main menu's page manager; with 0 here mp_menu_draw_frame draws the background alone
+code	func_L00_0072A948	0x0072A948	mp_create_build	builds the rows of the game's own CREATE GAME screen: the options each mode has and their limits
+code	func_L00_0072D1E0	0x0072D1E0	mp_create_apply	writes the chosen options of CREATE GAME into the game's rules
+data	D_L00_004EE678	0x004EE678	mp_weapon_rules	the weapons a match can allow, in the order of the rules' bits
+data	D_L00_004EE6B8	0x004EE6B8	mp_map_vehicles	the vehicles each online map has
+data	D_L00_00764B20	0x00764B20	mp_mode_order	the online modes in the order CREATE GAME lists them
+data	D_003D8D30	0x003D8D30	menu_colours	the menus' colours, eight bits a channel with alpha to 0x80
+data	D_001C2040	0x001C2040	disc_contents	the disc's table of contents: the map photos' rows start at +0xC3CC, the online banner's at +0xBAD8
+code	func_0045EB60	0x0045EB60	hud_icon_index	the number of a HUD picture from its id
