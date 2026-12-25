@@ -308,12 +308,15 @@ def gcc_only_constraints(text: str) -> str:
         text = text.replace(f'"0"({name})', f'"0"(({kind})(*(int *)&({name})))')
     # A value where the statement loads a word from memory (vu0.h's vu0_load_pair and vu0_load_xy, given a
     # literal), which GCC puts in the constant pool: a variable that holds it.
-    for declared, given, name in (("s32 hi_, lo_;", '"m#X"(hi)', "hi"), ("s32 x_, y_;", '"m"(y)', "y")):
+    for declared, given, name in (("s32 hi_, lo_;", '"m"(lo), "m#X"(hi)', "hi"), ("s32 x_, y_;", '"m"(y)', "y")):
         at = text.find(given)
         before = text.rfind(declared, 0, max(at, 0))  # its own macro's, not another's of the same words
         if before >= 0:
-            text = (text[:before] + f"{declared} __typeof__({name}) given_ = ({name});"
-                    + text[before + len(declared):at] + '"m"(given_)' + text[at + len(given):])
+            held, operand = f"__typeof__({name}) given_ = ({name});", '"m"(given_)'
+            if name == "hi":
+                held, operand = held + " __typeof__(lo) low_ = (lo);", '"m"(low_), "m"(given_)'
+            text = (text[:before] + f"{declared} {held}" + text[before + len(declared):at] + operand
+                    + text[at + len(given):])
     out, last = [], 0
     for m in _ANY_ASM.finditer(text):
         if m.start() < last:

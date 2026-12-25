@@ -2437,6 +2437,7 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
                 program.derived_code[name] = int(value, 0)
     if cfg.get("level_twins"):
         read_level_twins(args.game.parent / cfg["level_twins"], program)
+    program.short_names_without_c = cfg.get("short_names_without_c", False)
     short_names = cfg.get("level_short_names")
     program.level_short_names = re.compile(short_names) if short_names else None
     # hostgen.json "vu0_state": "program": the C's VU0 assembly works on the program's one vector unit (vu0asm.py).

@@ -183,6 +183,7 @@ class Program:
     # hostgen.json "place_levels": the levels whose programs this executable loads, or None for every
     # level the catalogue has (keep_place_levels).
     place_levels: frozenset | None = None
+    placed: dict = field(default_factory=dict)  # (overlay, address) -> the catalogue's function (index_places)
     by_place: dict = field(default_factory=dict)  # (overlay, address) -> the symbol defined there
     level_names: dict = field(default_factory=dict)  # a level's build's name -> (overlay, address)
     splits_keep_names: bool = False  # hostgen.json: a level's name of a split place is the variant
@@ -482,6 +483,13 @@ class Program:
             if f.unit is not None:
                 for place in self.code_places(sym):
                     self.by_place.setdefault(place, sym)
+        # hostgen.json "short_names_without_c": a level's short name also reaches a function that has no C
+        # there (hand-written assembly, a wrapper split_places.tsv parted).
+        self.placed = {}
+        if getattr(self, "short_names_without_c", False):
+            for sym, places in sorted(self.places.items()):
+                for place in places:
+                    self.placed.setdefault(place, sym)
 
     def code_tables(self) -> dict[int, list[tuple[int, str]]]:
         """Every function with a code address, per overlay, as functions.c registers them for GFN:
@@ -591,7 +599,7 @@ class Program:
         if own is None and len(sym) == 13 and sym.startswith("func_80") and address in self.executable_starts:
             # An uncached spelling of the address (func_80122B00, the double helpers L14 calls).
             return self.by_place.get((-1, address), f"func_{address:08X}")
-        return own or sym
+        return own or self.placed.get((int(found.group(1)), address)) or sym
 
     def level_short_miss(self, unit: str, sym: str, function: str = "") -> str | None:
         """Level 0's function a six-digit name in a level's file would call when its own level has

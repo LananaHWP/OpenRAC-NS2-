@@ -2909,6 +2909,8 @@ class Unit:
     def rv_ExprWithCleanups(self, n: dict) -> str:
         return self.rv(_inner(n)[0])
 
+    rv_MaterializeTemporaryExpr = rv_ExprWithCleanups
+
     def rv_UnaryExprOrTypeTraitExpr(self, n: dict) -> str:
         name = n.get("name")
         if name not in ("sizeof", "alignof", "__alignof"):
