@@ -396,6 +396,53 @@ void read_swapped_texture(
     }
 }
 
+// Reads the player's paint jobs (Deadlocked, manifest "paints"; extractor/deadlocked.py): a list of
+// pictures for each job, the first of which the classes that wear them are exported with. Picture n
+// of every job is one swapped texture.
+void read_player_paints(LevelLoad& load) {
+    const json::Value& paints = load.manifest["paints"];
+
+    // Only Deadlocked's levels have them.
+    if (!paints.is_array() || paints.items().empty()) {
+        return;
+    }
+
+    LevelData& out = load.out;
+    const std::size_t pictures = std::min(paints.items()[0].items().size(), kPlayerPaintPictures);
+
+    // Each picture of the first job, when some face uses it.
+    for (std::size_t n = 0; n < pictures; ++n) {
+        const json::Value& own = paints.items()[0].items()[n];
+
+        if (!own.is_string()) {
+            continue;
+        }
+
+        const std::string used =
+            override_of(load.dir / own.string(), out, nullptr).lexically_normal().generic_string();
+
+        if (std::find(out.image_paths.begin(), out.image_paths.end(), used)
+            == out.image_paths.end()) {
+            continue;
+        }
+
+        SwappedTexture& swapped = out.swapped_textures[kPlayerPaintSwap + n];
+
+        swapped.image = image_index(load.dir / own.string(), out);
+
+        // The same picture of each job; -1 for a job with fewer.
+        for (const json::Value& paint : paints.items()) {
+            const auto& files = paint.items();
+
+            swapped.images.push_back(
+                n < files.size() && files[n].is_string()
+                    ? image_index(load.dir / files[n].string(), out)
+                    : -1
+            );
+        }
+    }
+}
+
 // Reads the moby classes' other palettes (Up Your Arsenal, manifest "moby_palettes"; extractor/
 // moby_class.py, class_palettes): the game uploads one of a class's palettes over its textures'
 // CLUTs for a moby that picks it (+0x7E), as the multiplayer troopers pick their team's. Each
@@ -628,6 +675,7 @@ void finish_level(LevelLoad& load, void (*prepare_geometry)(LevelData&)) {
     level_bounds(out);
     read_swapped_texture(load, "ship_paints", "paints", out.swapped_textures[kShipPaintSwap]);
     read_swapped_texture(load, "clank_skins", "skins", out.swapped_textures[kClankSkinSwap]);
+    read_player_paints(load);
 
     // Log how much a mod replaced, when it replaced anything.
     if (out.overridden_models > 0 || out.overridden_images > 0) {

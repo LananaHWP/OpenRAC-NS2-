@@ -885,7 +885,8 @@ public:
     ) const override {
         return {
             scene::known_variant(host::read_guest<std::int32_t>(ram, kShipPaint), kShipPaints),
-            scene::known_variant(host::read_guest<std::int32_t>(ram, kClankSkin), kClankSkins)
+            scene::known_variant(host::read_guest<std::int32_t>(ram, kClankSkin), kClankSkins),
+            -1
         };
     }
 

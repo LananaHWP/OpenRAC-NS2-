@@ -201,6 +201,16 @@ void shows_the_loading_screens_world() {
     loading_scene = -1;
     CHECK(profile().loading_world() == 95);
 }
+
+// The paint job loaded, one of twelve, picks the player's pictures.
+void binds_the_paint_job() {
+    Ram ram = memory();
+
+    put(ram, 0x001DFCA0, 11);
+    CHECK((profile().texture_variants(ram) == scene::TextureVariants{-1, -1, 11}));
+    put(ram, 0x001DFCA0, 12);
+    CHECK((profile().texture_variants(ram) == scene::TextureVariants{-1, -1, -1}));
+}
 }  // namespace
 
 // Runs the checks; the exit status is how many failed.
@@ -210,6 +220,7 @@ int main() {
     draws_each_player_in_his_skin();
     names_the_models_drawn();
     shows_the_loading_screens_world();
+    binds_the_paint_job();
 
     return openrac::test::result();
 }

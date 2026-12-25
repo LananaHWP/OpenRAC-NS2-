@@ -536,6 +536,9 @@ public:
 
     [[nodiscard]] std::optional<std::uint32_t> pause_mode() const override { return 3; }
 
+    // Frontbin, the front end's own program, is level 99 here: 2D alone.
+    [[nodiscard]] bool level_is_menus(int number) const override { return number == 99; }
+
     [[nodiscard]] std::optional<std::uint32_t> freeze_mode() const override { return 4; }
 
     // The world of the loading screen that plays, a pack of its own on the disc (level_change_begin,
@@ -545,6 +548,19 @@ public:
         constexpr int kBeforeFirst = 94;
 
         return kBeforeFirst + std::clamp(rac4_loading_scene(), 1, 3);
+    }
+
+    // The player's paint job, over the first set of ready-made pictures: func_00462080 loads job n
+    // of 12 and keeps n (-1 before the first).
+    [[nodiscard]] scene::TextureVariants texture_variants(
+        std::span<const std::uint8_t> ram
+    ) const override {
+        constexpr std::uint32_t kPaintLoaded = 0x001DFCA0;
+        constexpr int kPaints = 12;
+
+        return {
+            -1, -1, scene::known_variant(host::read_guest<std::int32_t>(ram, kPaintLoaded), kPaints)
+        };
     }
 
     // The first player's hero (host/rac4_game.h HERO_POINTERS; 0 in the menus), whose short at

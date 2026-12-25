@@ -200,7 +200,7 @@ struct Kept {
     std::vector<TargetMoby> target_mobys;
     // The picture of each of the level's swapped textures the game has loaded
     // (GameProfile::texture_variants; -1 keeps the one bound).
-    scene::TextureVariants texture_variants{-1, -1};
+    scene::TextureVariants texture_variants{-1, -1, -1};
     // The world layers drawn this tick: bit n for renderer::Bucket n (kWorldLayers).
     std::uint32_t draws = 0;
     // The tick's camera has a forward axis.

@@ -220,7 +220,7 @@ static void test_tools(void) {
 }
 
 /* A loading screen draws its pack's world, but for the pictures; play draws the level. */
-static void test_loading(void) {
+static void test_loading_world(void) {
     const gaddr pack = 0x001DFC4Eu;
 
     GREF(int16_t, pack) = 1;
@@ -412,7 +412,7 @@ int main(void) {
     rac4_tools_install();
     test_play();
     test_tools();
-    test_loading();
+    test_loading_world();
     test_save();
     test_marks();
     test_loading();

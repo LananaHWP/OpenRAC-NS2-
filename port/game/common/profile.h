@@ -372,13 +372,14 @@ public:
     [[nodiscard]] virtual std::uint32_t occlusion_mask() const { return 0; }
 
     // Which picture of each of the level's swapped textures (scene::LevelData::swapped_textures)
-    // the game has loaded: Going Commando's ship paint job, Up Your Arsenal's and Clank's skin.
+    // the game has loaded: Going Commando's ship paint job, Up Your Arsenal's and Clank's skin,
+    // Deadlocked's paint job for the player.
     // Every -1, none, keeps the one bound.
     [[nodiscard]] virtual scene::TextureVariants texture_variants(
         std::span<const std::uint8_t> ram
     ) const {
         (void)ram;
-        return {-1, -1};
+        return {-1, -1, -1};
     }
 
     // Whether a frame drawn between ticks moves each effect quad that carries an id (a particle's
