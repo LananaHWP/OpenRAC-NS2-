@@ -162,6 +162,19 @@ int main(void) {
     /* The game's folder and its files, as Going Commando makes them on a new card. */
     CHECK(openrac_lib_sceMcGetInfo(0, 0, 0, 0, 0) == 0);
     CHECK(result(MC_GET_INFO) == 0);
+
+    /* Announced, a card is new once: again after the library's start, and after it was out. */
+    openrac_lib_card_announced = 1;
+    openrac_lib_sceMcInit();
+    static const int answers[] = {-1, 0, 0, -10, -1, 0};
+
+    for (size_t i = 0; i < sizeof answers / sizeof answers[0]; i++) {
+        openrac_game_no_card = answers[i] == -10;
+        CHECK(openrac_lib_sceMcGetInfo(0, 0, 0, 0, 0) == 0);
+        CHECK(result(MC_GET_INFO) == answers[i]);
+    }
+
+    openrac_lib_card_announced = 0;
     CHECK(openrac_lib_sceMcMkdir(0, 0, name("/BASCUS-97268RATCHET")) == 0);
     CHECK(result(MC_MKDIR) == 0);
     snprintf(path, sizeof path, "%s/../escaped.bin", card);

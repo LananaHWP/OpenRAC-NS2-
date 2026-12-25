@@ -184,6 +184,9 @@ int openrac_lib_sceMcRead(int, gaddr, int);
 int openrac_lib_sceMcWrite(int, gaddr, int);
 int openrac_lib_sceMcSync(int, gaddr, gaddr);
 int openrac_lib_sceMcGetInfo(int, int, gaddr, gaddr, gaddr);
+/* 1: the first sceMcGetInfo of a card put in answers "new card" (-1), as the console's library does,
+ * and the next ones 0. 0, the default: always 0. Deadlocked empties its list of saves on it. */
+extern int openrac_lib_card_announced;
 int openrac_lib_sceMcGetDir(int, int, gaddr, unsigned int, int, gaddr);
 int openrac_lib_sceMcFormat(int, int);
 int openrac_lib_sceMcDelete(int, int, gaddr);
