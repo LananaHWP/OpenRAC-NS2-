@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 the OpenRAC contributors
+"""Plays a Deadlocked online match with hidden consoles and a server on this computer.
+
+    python3 port/tools/game_checks/rac4/online.py --exe <openrac-rac4-ntsc> --data <data> --levels <levels>
+        --server-jar <server.jar> [--java JAVA] [--out build/rac4-online] [--players 2] [--map 44] [--mode 2]
+        [--link "delay=80 jitter=20 loss=3"] [--seconds 58] [--pictures 2900,3100] [--room-only]
+
+The first console opens MULTIPLAYER, makes a room and starts the match when everybody is in it; the others
+join. Nobody chooses anything by hand (OPENRAC_RAC4_MP_PLAY, port/game/rac4-ntsc/host/mp_probe.c). In the
+match every console runs about on its left stick and writes where it sees each hero. From those lines this
+prints, for every console's view of every other hero:
+
+    late     how far behind that hero's own console the view is, in ms
+    off      the mean distance to the hero's own path once that delay is taken away, in game units
+    worst    the largest such distance
+    still    the share of the time the view stood still while the hero ran
+
+It fails when a console does not reach the match, or never sees another hero move. --link puts every console
+but the first behind a bad line of its own (rac3/badlink.py has the words; Linux only). --room-only ends well
+once everybody is in the room.
+
+OUT has a folder for each console (run.log, its pictures, sheet.png), the server's log, and online.json with
+the numbers, so that two builds can be compared.
+"""
+
+from __future__ import annotations
+
+import argparse
+import bisect
+import json
+import math
+import os
+import re
+import shutil
+import statistics
+import sys
+import threading
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE.parent), str(HERE.parent / "rac3")]
+import hidden_run  # noqa: E402
+
+# The title, then MULTIPLAYER in the main menu.
+MENU = "760:40:4,790:40:4,830:4000:4"
+RUN_FROM, RUN_TO, TURN = 1500, 3500, 60  # frames: when the consoles run about, and how long one way
+STICKS = ((128, 0), (255, 128), (128, 255), (0, 128), (255, 0), (0, 255))
+SEE = re.compile(r"mp-probe see t=(-?\d+) slot=(\d+) client=(\d+) state=(-?\d+) (\S+) (\S+) (\S+)")
+STATE = re.compile(r"mp-probe link=(-?\d+) ended=\d+ match=(-?\d+) .*members=(\d+) me=(-?\d+)")
+PLAYING = 6      # enum mp_match_phase's MATCH_PLAYING
+LATEST = 1000    # ms: the longest delay looked for
+STEP = 10        # ms between two tried delays
+MOVED = 0.02     # units between two looks below which a hero stands
+
+
+def presses(console: int) -> str:
+    """The way into the menu, then a run about, each console on its own way round."""
+    runs = []
+    for i, frame in enumerate(range(RUN_FROM, RUN_TO, TURN)):
+        x, y = STICKS[(i * (console % 5 + 1) + console) % len(STICKS)]
+        runs.append(f"{frame}:0:{TURN}:{x}:{y}")
+    return ",".join([MENU, *runs])
+
+
+class View:
+    """What one console printed: its own client number, how far it came, and the path of every hero it saw."""
+
+    def __init__(self, text: str):
+        self.me, self.phase, self.members = -1, -1, 0
+        self.paths: dict[int, list[tuple[int, tuple[float, ...]]]] = {}
+        for line in text.splitlines():
+            if m := SEE.search(line):
+                place = tuple(float(v) for v in m.group(5, 6, 7))
+                path = self.paths.setdefault(int(m[3]), [])
+                if all(map(math.isfinite, place)) and (not path or int(m[1]) > path[-1][0]):
+                    path.append((int(m[1]), place))
+            elif m := STATE.search(line):
+                self.phase = max(self.phase, int(m[2]))
+                self.members = max(self.members, int(m[3]))
+                self.me = int(m[4]) if int(m[4]) >= 0 else self.me
+
+
+def at(path: list, t: float) -> tuple[float, ...] | None:
+    """Where a path is at T, between its two looks; None outside of it."""
+    i = bisect.bisect_right(path, t, key=lambda p: p[0])
+    if i == 0 or i == len(path):
+        return None
+    (a, p), (b, q) = path[i - 1], path[i]
+    return tuple(u + (v - u) * (t - a) / (b - a) for u, v in zip(p, q))
+
+
+def compare(own: list, seen: list) -> dict | None:
+    """The numbers of a hero SEEN by another console against its OWN path."""
+    best = None
+    for late in range(0, LATEST + 1, STEP):
+        off = [math.dist(p, q) for t, p in seen if (q := at(own, t - late))]
+        if len(off) >= 10 and (best is None or statistics.fmean(off) < best["off"]):
+            best = {"late": late, "off": statistics.fmean(off), "worst": max(off), "looks": len(off)}
+    if best is None:
+        return None
+    ran = still = 0
+    for (t, p), (u, q) in zip(seen, seen[1:]):
+        a, b = at(own, t - best["late"]), at(own, u - best["late"])
+        if a and b and math.dist(a, b) > 5 * MOVED:
+            ran += 1
+            still += math.dist(p, q) < MOVED
+    return best | {"ran": ran, "still": still / ran if ran else 0.0}
+
+
+def play(a: argparse.Namespace, server, links: list) -> list:
+    """Every console's run, all at the same time."""
+    results: list = [None] * a.players
+
+    def one(i: int) -> None:
+        folder = a.out / f"console{i + 1}"
+        address = links[i].endpoint if links[i] else server.endpoint
+        what = f"join {address} Guest{i + 1}" if i else f"host {address} Host {a.players} {a.map} {a.mode}"
+        env = {"OPENRAC_RAC4_MP_PLAY": what, "XDG_DATA_HOME": str(folder / "home"), "OPENRAC_UNCAPPED": None}
+        results[i] = hidden_run.run(a.exe, a.data, a.levels, folder, press=presses(i), frames=100000,
+                                    shots=None, every=a.every, start=RUN_FROM, seconds=a.seconds, env=env,
+                                    alone=False)
+
+    hidden_run.nobody_plays()
+    threads = [threading.Thread(target=one, args=(i,)) for i in range(a.players)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    return results
+
+
+def judge(views: list[View], room_only: bool) -> tuple[list[dict], list[str]]:
+    """The numbers of every pair, and what is wrong."""
+    wrong = []
+    for i, v in enumerate(views):
+        if v.members < len(views):
+            wrong.append(f"console {i + 1}: {v.members} of {len(views)} players in its room")
+        elif v.phase < PLAYING and not room_only:
+            wrong.append(f"console {i + 1}: never in the match (phase {v.phase})")
+    pairs = []
+    if room_only or wrong:
+        return pairs, wrong
+    for i, v in enumerate(views):
+        for j, other in enumerate(views):
+            if i == j:
+                continue
+            got = compare(other.paths.get(other.me, []), v.paths.get(other.me, []))
+            if not got or not got["ran"] or got["still"] == 1:
+                wrong.append(f"console {i + 1} never saw the hero of console {j + 1} run")
+            if got:
+                pairs.append({"viewer": i + 1, "hero": j + 1} | got)
+    return pairs, wrong
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    for name in ("--exe", "--data", "--levels", "--server-jar"):
+        p.add_argument(name, type=Path, required=True)
+    p.add_argument("--java", default="java")
+    p.add_argument("--out", type=Path, default=Path("build/rac4-online"))
+    p.add_argument("--players", type=int, default=2)
+    p.add_argument("--map", type=int, default=44, help="the level's number, 41 to 53")
+    p.add_argument("--mode", type=int, default=2, help="the disc's mode number: 2 is Deathmatch")
+    p.add_argument("--link", default="")
+    p.add_argument("--seconds", type=float, default=58)
+    p.add_argument("--every", type=int, default=200, help="frames between two pictures")
+    p.add_argument("--room-only", action="store_true")
+    a = p.parse_args()
+    from menus import LocalServer  # rac3's, which the lab there uses too
+
+    for name in ("exe", "data", "levels", "server_jar", "out"):
+        setattr(a, name, getattr(a, name).resolve())
+    if a.out.exists() and not (a.out / "online.json").exists() and any(a.out.iterdir()):
+        raise SystemExit(f"{a.out} holds something else than an earlier run of this check")
+    if a.out.exists():
+        shutil.rmtree(a.out)
+    a.out.mkdir(parents=True)
+    (a.out / "online.json").write_text("{}\n")
+    # What the server gives a game it holds full rooms of, should this jar be older than that.
+    os.environ.update(FAMILY_PARTY_SIZES="rac3-60-1:24,rac4-60-1:24", HOST_ELECTION_FAMILIES="rac3-60-1,rac4-60-1")
+    server = LocalServer(a.server_jar, a.java, a.out / "server")
+    links: list = [None] * a.players
+    try:
+        server.start()
+        if a.link:
+            from badlink import BadLink
+            for i in range(1, a.players):
+                links[i] = BadLink(("127.0.0.1", server.port), a.link, seed=i, address=f"127.0.0.{i + 1}").start()
+                links[i].endpoint = f"127.0.0.{i + 1}:{server.port}"
+        runs = play(a, server, links)
+    finally:
+        for link in filter(None, links):
+            link.stop()
+        server.stop()
+    texts = [r.log.read_text(errors="replace") if r else "" for r in runs]
+    pairs, wrong = judge([View(t) for t in texts], a.room_only)
+    wrong += [f"console {i + 1} crashed (exit {r.exit_code})" if r else f"console {i + 1} did not start"
+              for i, r in enumerate(runs) if not r or r.status == "crash"]
+    for x in pairs:
+        print(f"console {x['viewer']} sees {x['hero']}: late {x['late']} ms, off {x['off']:.2f}, "
+              f"worst {x['worst']:.2f}, still {x['still']:.0%} of {x['ran']} looks")
+    (a.out / "online.json").write_text(json.dumps(
+        {"players": a.players, "map": a.map, "mode": a.mode, "link": a.link, "pairs": pairs, "wrong": wrong},
+        indent=1) + "\n")
+    print("\n".join(wrong) if wrong else "ok", f"({a.out})")
+    return 1 if wrong else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

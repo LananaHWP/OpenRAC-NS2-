@@ -20,7 +20,7 @@
 #include "openrac/host_env.h"
 #include "rac4_game.h"
 
-#define LOOK_MS 500
+#define LOOK_MS 50  /* game_checks/rac4/online.py measures from these */
 #define ASK_MS 2500 /* between two lists, or two tries */
 
 static struct {
