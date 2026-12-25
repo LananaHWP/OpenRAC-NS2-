@@ -354,12 +354,38 @@ pub fn load(root: &Path) -> Result<ActionFile, String> {
     Ok(file)
 }
 
-/// The checkout's actions.json alone.
+/// The checkout's actions.json alone, without what a game that is not ready would start.
 pub fn load_own(root: &Path) -> Result<ActionFile, String> {
+    let mut file = load_all(root)?;
+    let games: std::collections::BTreeSet<String> =
+        file.versions.keys().filter_map(|key| key.split('/').next()).map(str::to_string).collect();
+    for game in games {
+        if let Some(why) = crate::catalog::unready(root, &game) {
+            file.hold_back(&game, &why);
+        }
+    }
+    Ok(file)
+}
+
+/// actions.json as it is written, a game that is not ready included.
+fn load_all(root: &Path) -> Result<ActionFile, String> {
     let path = under(root, FILE);
     let text = std::fs::read_to_string(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     parse(&text).map_err(|e| format!("{}: {e}", path.display()))
 }
+
+/// The steps that build, prepare or start a game's port: a game that is not ready has none of them
+/// ([`ActionFile::hold_back`]). Reading its levels, its exports and its packs work without it.
+const PORT_STEPS: &[&str] = &[
+    "disc-files",
+    "port-build",
+    "port-rebuild",
+    "port-part",
+    "probe-bake",
+    "interface-export",
+    "interface-run",
+    "play-edited",
+];
 
 pub fn parse(text: &str) -> Result<ActionFile, String> {
     let file: ActionFile = serde_json::from_str(text).map_err(|e| e.to_string())?;
@@ -370,6 +396,22 @@ pub fn parse(text: &str) -> Result<ActionFile, String> {
 }
 
 impl ActionFile {
+    /// Holds back the port of `game`, whose game.json says it is not ready (`unready`: `why`): its
+    /// steps leave the list and its Play is planned, so no page, shortcut or saved request offers
+    /// or starts it. The entries stay whole in actions.json: taking `unready` out of game.json is
+    /// all it takes to offer the game (tools/openrac_common/games.py ships it by the same line).
+    pub fn hold_back(&mut self, game: &str, why: &str) {
+        let of_game = |key: &str| key.split('/').next() == Some(game);
+        for list in self.versions.iter_mut().filter(|(key, _)| of_game(key)).map(|(_, list)| list) {
+            list.retain(|a| !PORT_STEPS.contains(&a.id.as_str()));
+            for play in list.iter_mut().filter(|a| a.kind == Kind::Play) {
+                play.state = State::Planned;
+                play.todo = Some(why.to_string());
+                play.warning = None;
+            }
+        }
+    }
+
     pub fn find(&self, scope: &Scope, id: &str) -> Option<&Action> {
         let list = match scope {
             Scope::Repository => &self.repository,
@@ -913,6 +955,43 @@ mod tests {
         }
     }
 
+    /// A game whose game.json says "unready" keeps its packs' steps and loses its port's; without
+    /// that line it has them all, on both discs.
+    #[test]
+    fn a_game_that_is_not_ready_offers_nothing_of_its_port() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(tmp.path().join("launcher")).unwrap();
+        std::fs::create_dir_all(tmp.path().join("games/rac4")).unwrap();
+        std::fs::copy(checkout().join(FILE), tmp.path().join(FILE)).unwrap();
+        let manifest = std::fs::read_to_string(checkout().join("games/rac4/game.json")).unwrap();
+        let mut manifest: serde_json::Value = serde_json::from_str(&manifest).unwrap();
+        let mut load = |unready: Option<&str>| {
+            match unready {
+                Some(why) => manifest["unready"] = why.into(),
+                None => drop(manifest.as_object_mut().unwrap().remove("unready")),
+            }
+            std::fs::write(tmp.path().join("games/rac4/game.json"), manifest.to_string()).unwrap();
+            load_own(tmp.path()).unwrap()
+        };
+        let (held, ready) = (load(Some("It does not start yet.")), load(None));
+        for key in ["rac4/ntsc", "rac4/pal"] {
+            let scope = Scope::Version(key.into());
+            let play = held.find(&scope, "play").unwrap();
+            assert_eq!(play.state, State::Planned, "{key}");
+            assert_eq!(play.todo.as_deref(), Some("It does not start yet."), "{key}");
+            for id in ["disc-files", "port-build", "port-rebuild", "probe-bake", "play-edited"] {
+                assert!(held.find(&scope, id).is_none(), "{key} {id}");
+                assert!(ready.find(&scope, id).is_some(), "{key} {id}");
+            }
+            for id in ["port-levels", "assets-export", "overrides-add", "overrides-stack"] {
+                assert_ne!(held.find(&scope, id).unwrap().state, State::Planned, "{key} {id}");
+            }
+            assert_ne!(ready.find(&scope, "play").unwrap().state, State::Planned, "{key}");
+        }
+        // The other games are not touched.
+        assert_eq!(held.versions["rac3/pal"].len(), ready.versions["rac3/pal"].len());
+    }
+
     #[test]
     fn structured_options_stay_one_argument_and_require_opt_in() {
         let config = Config::default();
@@ -944,6 +1023,8 @@ mod tests {
         let catalog = crate::catalog::load(&root).unwrap();
         let file = load(&root).expect("launcher/actions.json parses");
         assert_eq!(file.problems(&catalog), Vec::<String>::new());
+        let file = load_all(&root).unwrap();
+        assert_eq!(file.problems(&catalog), Vec::<String>::new(), "a game that is not ready included");
         // Every version has an entry, even if all its actions are planned.
         for key in catalog.version_keys() {
             assert!(file.versions.contains_key(&key), "launcher/actions.json has no entry for {key}");
@@ -960,7 +1041,7 @@ mod tests {
     /// for a step the platform never offers (rac1 on Android waited for the disc's files).
     #[test]
     fn every_need_is_made_on_the_platforms_that_need_it() {
-        let file = load_own(&checkout()).unwrap();
+        let file = load_all(&checkout()).unwrap();
         let platforms = [Platform::Windows, Platform::Linux, Platform::Macos, Platform::Android];
         let mut missing = Vec::new();
         for (key, list) in &file.versions {

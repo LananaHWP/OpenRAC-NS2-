@@ -60,11 +60,14 @@ SYSTEMS = ("windows", "linux", "macos", "android")
 def shipped(system: str | None = None, root: Path | str | None = None) -> list[str]:
     """The port's programs an installed launcher carries (rac1-pal, ...), the one list CI builds
     them by (.github/workflows/launcher.yml, tools/bundle_standalone.py, tools/build_android.py):
-    every version whose manifest's "ship" names SYSTEM (any system when None), in game order."""
+    every version whose manifest's "ship" names SYSTEM (any system when None), in game order. A
+    game whose manifest says "unready" (why, in words: its port cannot be played yet) has none:
+    taking that one line out ships it, and the launcher then offers its Play
+    (launcher/core/src/actions.rs, hold_back)."""
     if system is not None and system not in SYSTEMS:
         raise ValueError(f"{system} is none of {', '.join(SYSTEMS)}")
     return [f"{game['id']}-{name}" for game, name, version in versions(root)
-            if version.get("ship") and (system is None or system in version["ship"])]
+            if not game.get("unready") and version.get("ship") and (system is None or system in version["ship"])]
 
 
 def version_dir(game: dict, name: str) -> str:
