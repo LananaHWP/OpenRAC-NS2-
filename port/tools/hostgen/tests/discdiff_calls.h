@@ -31,8 +31,8 @@ bool does_nothing(uint32_t at) {
     return code[0] == 0x03E00008 && code[1] == 0;  // jr $ra, nop
 }
 
-#ifdef DISCDIFF_LINKED
 bool filling = false;  // whether a call leaves something in its caller's locals it is given the addresses of
+#ifdef DISCDIFF_LINKED
 bool differ(uint32_t disc, uint32_t c);
 #else
 bool differ(uint32_t disc, uint32_t c) {
