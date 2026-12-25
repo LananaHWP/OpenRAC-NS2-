@@ -306,6 +306,11 @@ also gives all items; Up Your Arsenal's has no item tool yet, so it only presses
 are not mapped, `addresses` is empty). A run of `rac3-pal` starts from `frame_rate = original`, so
 the presses land on the same game ticks each time. The multiplayer maps are not routes yet.
 
+`routes_rac4.json` holds Deadlocked's two sets: `rac4-tour`, a tour of each of the twelve story
+levels, and `rac4-missions`, the start of every mission their data holds (160 routes), entered with
+`OPENRAC_RAC4_NEXT` as the game's mission list enters one. No route places the hero: the game's own
+mission mobys do. The split-screen copies of the levels and the online maps are not routes.
+
 ```sh
 python3 port/tools/regress/regress.py run --game rac3-pal --set rac3-tour --build port/build/release \
     --data <data> --level-data <assets/port/rac3/pal> --only 01-tour
