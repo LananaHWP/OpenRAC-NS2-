@@ -39,7 +39,7 @@ SCREENS = {
         for page in ("staging", "loading", "results")
         for who in ("full", "alone", "teams")
     },
-    "staging-last": ("staging-full", [DOWN] + [UP] * 2),
+    "staging-last": ("staging-full", [DOWN] * 27),
     "friends": ("friends", []),
     "friends-2": ("friends", [R1]),
     "friends-3": ("friends", [R1, R1]),
