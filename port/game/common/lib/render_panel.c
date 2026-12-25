@@ -22,6 +22,14 @@
 
 static int s_open; /* 1 while a panel is open. */
 
+/* What follows is recorded at the list's place, or, for a game with no list (cursor 0), where it is
+ * called. */
+static void anchor(gaddr cursor) {
+    if (cursor != 0) {
+        openrac_frame_anchor_at(cursor);
+    }
+}
+
 /* Records a clear of the whole target at the list's place: its depth to the farthest, and the colour
  * channels `writes` names (OPENRAC_WRITE_*) to `rgba`. */
 static void clear(uint32_t rgba, unsigned writes) {
@@ -44,7 +52,7 @@ void openrac_panel_open(gaddr cursor, int tw, int th, int tbp) {
 
     const uint32_t page = ((uint32_t)tbp >> 13) & 0xFFFFu;
 
-    openrac_frame_anchor_at(cursor);
+    anchor(cursor);
     openrac_frame_target_begin(PANEL_BASE | page, 1 << tw, 1 << th, page * PAGE_BLOCKS);
     s_open = 1;
     /* The game's packet ends with a sprite over the whole panel: black, see-through, depth 0. */
@@ -62,7 +70,7 @@ void openrac_panel_open(gaddr cursor, int tw, int th, int tbp) {
 }
 
 void openrac_panel_clear_depth(gaddr cursor) {
-    openrac_frame_anchor_at(cursor);
+    anchor(cursor);
     /* The game's strips keep the colour by their blend, which the alpha they carry is no part of. */
     clear(OPAQUE, OPENRAC_WRITE_ALPHA);
 }
@@ -74,6 +82,6 @@ void openrac_panel_close(gaddr cursor) {
     }
 
     s_open = 0;
-    openrac_frame_anchor_at(cursor);
+    anchor(cursor);
     openrac_frame_target_end();
 }

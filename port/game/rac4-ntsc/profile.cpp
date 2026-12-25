@@ -23,11 +23,16 @@
 #include <string_view>
 #include <vector>
 
+#include "draw_distance_lists.h"
+#include "game/common/draw_distance_list.h"
 #include "game/common/guest_read.h"
 #include "game/common/moby_proc.h"
 #include "game/common/scenery_sway.h"
 #include "openrac/guest.h"
 #include "polaris/core/math.h"
+
+// The pack of the loading screen that plays (host/tools.c).
+extern "C" int rac4_loading_scene(void);
 
 namespace openrac::game::rac4 {
 namespace {
@@ -515,13 +520,57 @@ public:
         return essential_moby(class_id);
     }
 
+    // The places in draw_distance_places.tsv, where the levels keep a mission's mobys in store. The
+    // split-screen numbers 21 to 35 are the story's levels 1 to 15 again (host/program.c).
+    [[nodiscard]] bool keeps_game_draw_distance_at(
+        int level, const renderer::Vec3& at
+    ) const override {
+        static const host::DrawDistancePlaces places{host::kRac4DrawDistancePlaces};
+
+        return places.has(level > 20 && level <= 35 ? level - 20 : level, at);
+    }
+
     // The game's state (0x0021DDB4, host/rac4_game.h): 2 a scene, 3 the pause menu, 4 an overlay
     // (vendor, quick select and messages) over the world as it stopped.
     [[nodiscard]] std::optional<std::uint32_t> cutscene_mode() const override { return 2; }
 
     [[nodiscard]] std::optional<std::uint32_t> pause_mode() const override { return 3; }
 
+    // Frontbin, the front end's own program, is level 99 here: 2D alone.
+    [[nodiscard]] bool level_is_menus(int number) const override { return number == 99; }
+
     [[nodiscard]] std::optional<std::uint32_t> freeze_mode() const override { return 4; }
+
+    // The world of the loading screen that plays, a pack of its own on the disc (level_change_begin,
+    // 0x004F3DA8, picks it by the trip): exported as levels 95 to 97 (extractor/level.py,
+    // load_wad_loading).
+    [[nodiscard]] int loading_world() const override {
+        constexpr int kBeforeFirst = 94;
+
+        return kBeforeFirst + std::clamp(rac4_loading_scene(), 1, 3);
+    }
+
+    // The player's paint job, over the first set of ready-made pictures: func_00462080 loads job n
+    // of 12 and keeps n (-1 before the first).
+    [[nodiscard]] scene::TextureVariants texture_variants(
+        std::span<const std::uint8_t> ram
+    ) const override {
+        constexpr std::uint32_t kPaintLoaded = 0x001DFCA0;
+        constexpr int kPaints = 12;
+
+        return {
+            -1, -1, scene::known_variant(host::read_guest<std::int32_t>(ram, kPaintLoaded), kPaints)
+        };
+    }
+
+    // The first player's hero (host/rac4_game.h HERO_POINTERS; 0 in the menus), whose short at
+    // +0x2FE counts the updates off the ground: Up Your Arsenal's +0x36E (func_0051C940 adds to it
+    // and func_00534D70 lets him fall from 5 on, as that game's hero_ground_probe and transitions).
+    [[nodiscard]] std::uint32_t hero_state() const override { return 0x003367B8; }
+
+    [[nodiscard]] bool hero_state_is_pointer() const override { return true; }
+
+    [[nodiscard]] std::uint32_t hero_air_frames() const override { return 0x2FE; }
 
     [[nodiscard]] bool interpolates_effect_quads() const override { return true; }
 

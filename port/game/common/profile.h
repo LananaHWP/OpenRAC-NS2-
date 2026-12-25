@@ -372,13 +372,14 @@ public:
     [[nodiscard]] virtual std::uint32_t occlusion_mask() const { return 0; }
 
     // Which picture of each of the level's swapped textures (scene::LevelData::swapped_textures)
-    // the game has loaded: Going Commando's ship paint job, Up Your Arsenal's and Clank's skin.
+    // the game has loaded: Going Commando's ship paint job, Up Your Arsenal's and Clank's skin,
+    // Deadlocked's paint job for the player.
     // Every -1, none, keeps the one bound.
     [[nodiscard]] virtual scene::TextureVariants texture_variants(
         std::span<const std::uint8_t> ram
     ) const {
         (void)ram;
-        return {-1, -1};
+        return {-1, -1, -1};
     }
 
     // Whether a frame drawn between ticks moves each effect quad that carries an id (a particle's
@@ -456,6 +457,10 @@ public:
     // game without one.
     [[nodiscard]] virtual std::uint32_t hero_state() const { return 0; }
 
+    // Whether that address holds a pointer to the record (0 while there is none) instead of the
+    // record itself.
+    [[nodiscard]] virtual bool hero_state_is_pointer() const { return false; }
+
     // Returns the offset in the hero's state record of its air-frames counter (a short: game
     // updates off the ground, 0 on landing), which the hero's shadow map tilts down by.
     [[nodiscard]] virtual std::uint32_t hero_air_frames() const { return 0x30E; }
@@ -489,6 +494,14 @@ public:
     // game parks out of sight or far away and hides only by its distance. Each game lists them,
     // with the reason, in port/game/<game>/draw_distance.tsv (game/common/draw_distance_list.h).
     [[nodiscard]] virtual bool keeps_game_draw_distance(int /*class_id*/) const { return false; }
+
+    // Whether a moby at `at` in `level` keeps the game's own draw distance in the same way: one the
+    // game keeps in store away from the world (Deadlocked's draw_distance_places.tsv).
+    [[nodiscard]] virtual bool keeps_game_draw_distance_at(
+        int /*level*/, const renderer::Vec3& /*at*/
+    ) const {
+        return false;
+    }
 
     // The tie classes that keep the game's own draw distance in the same way, from
     // port/game/<game>/draw_distance_ties.tsv; null for a game that lists none.

@@ -332,6 +332,11 @@ class GamesTests(TempDir):
         self.assertEqual(games.shipped(None, self.dir), ["rac8-ntsc", "rac9-ntsc"])
         with self.assertRaises(ValueError):
             games.shipped("ios", self.dir)
+        # A game that is not ready ships nothing, whatever its versions' lists say.
+        nine["unready"] = "Its port does not start yet."
+        self.write("games/rac9/game.json", json.dumps(nine))
+        self.assertEqual(games.shipped(None, self.dir), ["rac8-ntsc"])
+        self.assertEqual(games.shipped("android", self.dir), [])
 
     def test_version_dir_takes_dir_or_the_default(self):
         self.assertEqual(games.version_dir(RAC8, "pal"), "games/rac8")

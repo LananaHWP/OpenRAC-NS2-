@@ -5,14 +5,17 @@
 from pathlib import Path
 import subprocess
 import io
+import json
 import unittest
 from unittest.mock import patch
 
-from ci_scope import carried, decomp_games, main, plan, programs, pushed_paths
+from ci_scope import carried, decomp_games, main, plan, programs, pushed_paths, ready_parts
 
 
 PROGRAMS = {"rac1-pal": False, "rac1-ntsc": False, "rac1-pal1": True, "rac2-ntsc": False,
             "rac2-pal": True, "rac3-ntsc": False}
+# Deadlocked's Windows part, once its game.json no longer says "unready".
+DEADLOCKED = ready_parts(["rac4-ntsc"])
 SHARED = ["common", "rac1-ntsc", "rac1-pal", "rac2-ntsc", "rac3-ntsc"]
 
 
@@ -95,7 +98,7 @@ class WindowsAndLauncherTest(unittest.TestCase):
         self.assertTrue(plan(None, PROGRAMS)["windows"])
 
     def test_up_your_arsenal_builds_on_windows_when_it_changes(self):
-        self.assertEqual(plan(None, PROGRAMS)["windows_parts"], ["rac1-pal", "rac2-pal", "rac3-pal", "rac3-ntsc"])
+        self.assertEqual(plan(None, PROGRAMS)["windows_parts"], ["rac1-pal", "rac2-pal", "rac3-pal", "rac3-ntsc", *DEADLOCKED])
         for path in ("port/game/rac3-pal/host/mp_net.c", "port/game/rac3-ntsc/tables/x.tsv",
                      "port/game/rac3/parity.tsv", "games/rac3/decomp"):
             result = plan([path], PROGRAMS)
@@ -107,13 +110,21 @@ class WindowsAndLauncherTest(unittest.TestCase):
             self.assertEqual(result["windows_parts"], [], path)
             self.assertFalse(result["windows"], path)
 
+    def test_a_game_that_is_not_ready_is_not_built_on_windows(self):
+        with patch("ci_scope.ready_parts", return_value=["rac1-pal", "rac4-ntsc"]):
+            self.assertEqual(plan(["port/game/rac4-ntsc/host/x.c"], PROGRAMS)["windows_parts"], ["rac4-ntsc"])
+        with patch("ci_scope.ready_parts", return_value=["rac1-pal"]):
+            self.assertEqual(plan(["port/game/rac4-ntsc/host/x.c"], PROGRAMS)["windows_parts"], [])
+            self.assertEqual(plan(None, PROGRAMS)["windows_parts"], ["rac1-pal"])
+
     def test_going_commando_builds_on_windows_when_it_changes(self):
         for path in ("port/game/rac2-pal/host/x.c", "port/game/rac2-ntsc2/libraries.tsv", "games/rac2/decomp"):
             self.assertEqual(plan([path], PROGRAMS)["windows_parts"], ["rac2-pal"], path)
         # What every game's Windows build reads builds them all.
         for path in ("port/tools/hostgen/asmc.py", "port/cmake/Games.cmake", "tools/build_port.py",
                      "tools/openrac_common/proc.py", ".crow/scripts/lib.sh", ".crow/port-windows.yaml"):
-            self.assertEqual(plan([path], PROGRAMS)["windows_parts"], ["rac2-pal", "rac3-pal", "rac3-ntsc"], path)
+            self.assertEqual(plan([path], PROGRAMS)["windows_parts"], ["rac2-pal", "rac3-pal", "rac3-ntsc", *DEADLOCKED],
+                             path)
 
     def test_the_launcher_on_windows_runs_with_everything(self):
         self.assertEqual(plan(["launcher/core/src/lib.rs"], PROGRAMS)["launcher_systems"], ["Linux"])
@@ -134,7 +145,8 @@ class WindowsAndLauncherTest(unittest.TestCase):
     def test_the_command_line(self):
         with patch("sys.stdout", new_callable=io.StringIO) as out:
             self.assertEqual(main([]), 0)
-        self.assertIn('windows_parts=["rac1-pal", "rac2-pal", "rac3-pal", "rac3-ntsc"]', out.getvalue())
+        parts = json.dumps(["rac1-pal", "rac2-pal", "rac3-pal", "rac3-ntsc", *DEADLOCKED])
+        self.assertIn(f"windows_parts={parts}", out.getvalue())
         with patch("ci_scope.subprocess.check_output", return_value=b"docs/x.md\0") as git, \
                 patch("sys.stdout", new_callable=io.StringIO) as out:
             self.assertEqual(main(["--since", "base"]), 0)

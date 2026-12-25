@@ -127,8 +127,8 @@ PY
                 || { say "not needed: the change does not build $part on Windows"; exit 0; }
 import json, sys
 sys.path.insert(0, "tools")
-from ci_scope import WINDOWS_PARTS
-parts = json.loads(sys.argv[1]) if sys.argv[1] != "null" else list(WINDOWS_PARTS)
+from ci_scope import windows_parts
+parts = json.loads(sys.argv[1]) if sys.argv[1] != "null" else windows_parts(None)
 sys.exit(0 if sys.argv[2] in parts else 1)
 PY
             ;;

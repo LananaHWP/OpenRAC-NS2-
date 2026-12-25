@@ -23,7 +23,7 @@
  * Invulnerability is the game's own count, the hurt hero's blinking one (Hero.invulnerable_frames,
  * +0x1C0), down a tick.
  */
-#include "hero_place.h"
+#include "game/common/lib/hero_place.h"
 
 #include <math.h>
 
