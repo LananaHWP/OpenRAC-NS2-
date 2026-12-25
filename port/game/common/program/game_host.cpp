@@ -209,7 +209,7 @@ void openrac_game_moby_colour(gaddr object, unsigned colour) {
 #ifdef OPENRAC_FRONTEND
         // Without a window there is no moby to colour.
         if (g_window) {
-            frontend::moby_colour(object, colour, openrac_game_loaded_overlay());
+            frontend::moby_colour(object, colour, openrac_game_loaded_level());
         }
 #else
         (void)object;

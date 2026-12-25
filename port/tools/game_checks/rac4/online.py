@@ -5,7 +5,7 @@
 
     python3 port/tools/game_checks/rac4/online.py --exe <openrac-rac4-ntsc> --data <data> --levels <levels>
         --server-jar <server.jar> [--java JAVA] [--out build/rac4-online] [--players 2] [--map 44] [--mode 2]
-        [--link "delay=80 jitter=20 loss=3"] [--seconds 58] [--pictures 2900,3100] [--room-only]
+        [--link "delay=80 jitter=20 loss=3"] [--seconds 58] [--every 200] [--room-only]
 
 The first console opens MULTIPLAYER, makes a room and starts the match when everybody is in it; the others
 join. Nobody chooses anything by hand (OPENRAC_RAC4_MP_PLAY, port/game/rac4-ntsc/host/mp_probe.c). In the

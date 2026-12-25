@@ -46,8 +46,6 @@ enum {
 #define OMEGA_BYTES (9 * 0x38)
 #define SPECIAL_MODS 0x003E56A8u
 #define SPECIAL_BYTES (7 * 0x28)
-/* The rules of the match, as the host sent them (channel 23). */
-#define RULES 0x001737E8u
 #define RULES_SIZE 0x58
 
 #define ACTIVITY_MS 5000
@@ -87,7 +85,7 @@ static void make_digests(uint8_t out[2 * DIGEST_BYTES], const uint8_t check[CHEC
     add(data, &n, check, CHECK_KEY);
     add(data, &n, G(settings + SETTINGS_LEVEL), 2);
     add(data, &n, G(settings + SETTINGS_MODE), 1);
-    add(data, &n, G(RULES), RULES_SIZE);
+    add(data, &n, G(RAC4_HERE(gaddr, NET_RULES)), RULES_SIZE);
 
     for (gaddr i = 0; i < ITEM_COUNT; i++) {
         const gaddr item = OPENRAC_DATA(ITEMS) + i * ITEM_BYTES;
@@ -196,7 +194,7 @@ void rac4_mp_integrity_tick(void) {
 
     if ((!integrity.pending && !integrity.activity) || !c || c->phase != MP_READY || !c->room.in
         || !c->room.started || GREF(int32_t, CURRENT_LEVEL) == 0 || !rac4_in_level()
-        || !RAC4_HERE(gaddr, NET_SETTINGS)) {
+        || !RAC4_HERE(gaddr, NET_SETTINGS) || !RAC4_HERE(gaddr, NET_RULES)) {
         return;
     }
 

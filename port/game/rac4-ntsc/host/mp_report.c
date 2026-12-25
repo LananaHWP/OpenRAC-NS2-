@@ -27,7 +27,6 @@
 #define END_TEAM 0x02Cu
 #define END_SLOT 0x030u
 #define FINAL 0x82
-#define LIVE_RULES 0x001737E8u
 
 struct column {
     unsigned end; /* in the message, for the first ten slots */
@@ -151,7 +150,7 @@ static void send_report(struct mp_client* c, const uint8_t* end) {
     }
 
     if (end != NULL) {
-        const int alone = !rac4_front_teams(mode, G(LIVE_RULES));
+        const int alone = !rac4_front_teams(mode, G(RAC4_HERE(gaddr, NET_RULES)));
 
         memcpy(&winner, end + (alone ? END_SLOT : END_TEAM), sizeof winner);
 
