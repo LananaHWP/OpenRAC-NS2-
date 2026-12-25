@@ -28,7 +28,8 @@
 struct server {
     char host[254];
     int port, own, hub;
-    int asked, live; /* 1 once it answered */
+    int asked; /* 1 while a question is due, 2 after it */
+    int live;  /* 1 once it answered */
     int players, capacity, games, admins, flags, ping;
     char name[64], region[32], about[200];
 };
@@ -94,7 +95,9 @@ static struct server* put(const char* host, int port, int own, const char* name)
 
     if (s == NULL && servers.count < SERVERS) {
         s = &servers.row[servers.count++];
-        *s = (struct server){.port = port, .capacity = 0, .games = -1, .admins = -1, .ping = -1};
+        *s = (struct server){
+            .port = port, .asked = 1, .games = -1, .admins = -1, .ping = -1 /* asked at once */
+        };
         snprintf(s->host, sizeof s->host, "%s", host);
         snprintf(s->name, sizeof s->name, "%s", name[0] != 0 ? name : host);
     }

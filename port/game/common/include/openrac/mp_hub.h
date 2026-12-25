@@ -51,6 +51,8 @@ enum openrac_hub_state openrac_hub_state(void);
 int32_t openrac_hub_account(void);
 /* Why it refused, an enum openrac_net_error, and in its words, "" for none. */
 int openrac_hub_reason(const char** words);
+/* Whether its first servers may still come: it is not signed in, or was a moment ago. */
+int openrac_hub_waits(void);
 const openrac_hub_server* openrac_hub_servers(int* count);
 /* Whether the hub keeps a ladder over signed results. */
 int openrac_hub_index(void);

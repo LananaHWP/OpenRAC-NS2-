@@ -422,7 +422,9 @@ int main(int count, char** values) {
 
         openrac_front_input input{};
         input.seconds = 1.0f / 60.0f;
-        input.device = OPENRAC_FRONT_DEVICE_PLAYSTATION;
+        input.device = count > 7 && std::string_view(values[7]) == "touch"
+                           ? OPENRAC_FRONT_DEVICE_TOUCH
+                           : OPENRAC_FRONT_DEVICE_PLAYSTATION;
         input.has_pointer = 0;
         if (n >= settle && (n - settle) % 12 == 0 && (n - settle) / 12 < presses.size()) {
             input.presses = presses[(n - settle) / 12];
