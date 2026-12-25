@@ -18,6 +18,7 @@
  * (split_view, below).
  */
 #include "draw_state.h"
+#include "mp_chat.h"
 #include "openrac/frame.h"
 #include "openrac/game_host.h"
 #include "openrac/ui.h"
@@ -151,11 +152,37 @@ void func_L00_005940A0(void) {
     s_frame = 0;
 }
 
+/* Whether the element in `slot` is of the HUD and the view shows a full page of the port's instead:
+ * the online chat's composer, or the scores (mp_hud.c). Messages and menus stay. */
+static int covered(int slot) {
+    const gaddr manager = RAC4_WORD(gaddr, INTERFACE_PAGES);
+
+    switch (slot) {
+    case SLOT_COUNTERS:
+    case SLOT_DPAD:
+    case SLOT_RADAR:
+    case SLOT_WEAPON:
+    case SLOT_METER:
+    case SLOT_QUICK_SELECT:
+    case SLOT_POPUPS:
+    case SLOT_PROMPTS:
+        return manager != 0 && rac4_match_hud_covered(GREF(int32_t, manager + CURRENT_PLAYER));
+    default:
+        return 0;
+    }
+}
+
 /* 0x0050C2B0: draws an element of the interface, one of the page's slots or a group's part. `rect` (its
  * parent's rectangle) and `arg` stay in $a1 and $a2 for the element's own draw function, so the game's C
  * does not name them (hostgen.json extra_params). */
 void func_0050C2B0(gaddr element, float opacity, int rect, int arg) {
-    switch (slot_of(element)) {
+    const int slot = slot_of(element);
+
+    if (covered(slot)) {
+        return;
+    }
+
+    switch (slot) {
     case SLOT_COUNTERS:
     case SLOT_DPAD:
     case SLOT_RADAR:

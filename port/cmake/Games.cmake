@@ -56,6 +56,8 @@ add_library(openrac_game_common STATIC ${openrac_game_common_sources})
 # recorder these replacements hold.
 target_sources(openrac_game_common PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../ui/ui.cpp")
 target_include_directories(openrac_game_common PUBLIC "${OPENRAC_GAME_DIR}/common/include")
+# lib/mp_front_input.c includes the SDK's header.
+target_include_directories(openrac_game_common PRIVATE "${PROJECT_SOURCE_DIR}/../sdk/include")
 # openrac_ps2float: the console's float arithmetic, for the functions hostgen.json "ps2_float" names
 # and the port's own C that computes as the console does (openrac/ps2float.h).
 target_link_libraries(openrac_game_common PUBLIC openrac_runtime openrac_ps2float)

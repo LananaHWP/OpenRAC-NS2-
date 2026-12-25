@@ -15,6 +15,7 @@ func_00477F80	0
 func_0048C5C0	560	ppp	func_0048C5C0.h		+1C8..+2A0 and +958..+A28: the waits when the graph does not fit, 70 million counts some 5 and 10 times, which no trial lasts for; read by hand
 func_004F6498	0
 func_004FDC78	0
+func_00534D70	2800	p	func_00534D70.h		the hero: with --trials 1000000 (129,469 in ten minutes) 6,513 of its 6,611 instructions, none differing
 func_01EB5018	217	pippp	func_01EB5018.h		the other 7: X
 func_01EB8488	0
 func_01F00D68	0

@@ -114,7 +114,8 @@ static void ping_announce(reader r) {
         return;
     }
     mp_ping_clear();
-    if (generation && map >= ping_rules->first_map && map <= ping_rules->last_map && openrac_online.host) {
+    if (generation && map >= ping_rules->first_map && map <= ping_rules->last_map
+        && openrac_online.host) {
         pings.generation = generation;
         pings.map = map;
     }

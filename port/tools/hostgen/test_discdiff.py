@@ -127,6 +127,7 @@ CALLS = """
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <string>
 #include <vector>
 
 constexpr uint32_t kRam = 0x1000, kStack = 0x1000, kStackLow = 0x800;
@@ -150,6 +151,32 @@ int main() {
     for (const bool s : same) {
         putchar(s ? '1' : '0');
     }
+
+    // To an address that is no function's: the disc's registers, and what the C's call sets.
+    const auto open = [](const char* kinds, size_t at, uint32_t word) {
+        std::vector<uint32_t> disc(kOpen, 7), c(kOpen, 7);
+        disc[4] = 0x99;  // no argument: it differs in every call
+        disc[at] = word;
+        std::vector<Call> two;
+        note(two, 0x120, disc, memory, "?");
+        note(two, 0x120, c, memory, kinds);
+        putchar(same_call(two[0], two[1]) ? '1' : '0');
+    };
+    putchar(' ');
+    const std::string cast = "u32 (*)(gaddr, float, u8, unsigned long long)";
+    printf("%s %s ", kinds_of(cast).c_str(), kinds_of("void (*)(void)").c_str());
+    const std::string regs = registers_of(
+        "GREF(gaddr, (at) + 4), (const uint64_t[8]){a0_, (uint64_t)a2_, (uint64_t)moby, 0, 0, 0, 0, 0}, "
+        "(const float[8]){a1_, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f}, &fr_, 0");
+    printf("[%s] ", regs.c_str());
+    open(regs.c_str(), 0, 7);
+    open(regs.c_str(), 1, 8);
+    open(regs.c_str(), 2, 8);
+    open(regs.c_str(), 16, 8);
+    open(regs.c_str(), 17, 8);
+    open("B               ", 0, 0x107);
+    open("w               ", 8, 8);
+    open("q               ", 8, 8);
 }
 """
 
@@ -167,7 +194,9 @@ class CallsTest(unittest.TestCase):
             told = subprocess.run([str(program)], check=True, capture_output=True, text=True).stdout
         # Empty functions (func_L39_00587458's call), the first against one that does something and the other way
         # round, empty ones with other arguments; a local the C has not set, and one only the disc's code has not.
-        self.assertEqual(told, "100010")
+        # A call through a pointer that is no function's: what the call's type or its arguments' locals say is compared,
+        # not what else the registers hold.
+        self.assertEqual(told, "100010 wfBq  [ww      f       ] 10101110")
 
 
 if __name__ == "__main__":

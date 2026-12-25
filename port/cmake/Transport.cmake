@@ -61,8 +61,10 @@ set_tests_properties(transport PROPERTIES TIMEOUT 30)
 
 # Deadlocked's online client without the game, for tests/rac4_mp_live.py and a server's jar.
 openrac_add_c_test(rac4_mp_live NO_TEST
-  SOURCES tests/rac4_mp_live_test.c tests/rac4_mp_live_udp.cpp voice/transport.cpp
+  SOURCES tests/rac4_mp_live_test.c tests/rac4_mp_live_talk.c tests/rac4_mp_live_udp.cpp
+          voice/transport.cpp game/common/lib/mp_talk.c game/common/lib/mp_pings.c game/common/lib/mp_text.c
           voice/datagram.cpp game/rac4-ntsc/host/mp_client.c game/rac4-ntsc/host/mp_validate.c
-          game/rac4-ntsc/host/mp_ids.c
+          game/rac4-ntsc/host/mp_ids.c game/rac4-ntsc/host/mp_objects.c
   INCLUDES game/rac4-ntsc/host game/common/include runtime/include game/common "${PROJECT_SOURCE_DIR}"
-  LIBS openrac_transport MbedTLS::mbedtls Threads::Threads)
+           "${PROJECT_SOURCE_DIR}/../sdk/include"
+  LIBS openrac_words openrac_transport MbedTLS::mbedtls Threads::Threads)

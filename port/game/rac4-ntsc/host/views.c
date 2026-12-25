@@ -121,6 +121,26 @@ float rac4_views_wider(void) {
     return fmaxf(s.tan_x / x, openrac_game_picture_wider());
 }
 
+int rac4_split_canvas(rac4_view_canvas* canvas) {
+    if (s.view < 0) {
+        return 0;
+    }
+
+    *canvas = (rac4_view_canvas){
+        .player = s.view,
+        .left = s.over.canvas[0],
+        .top = s.over.canvas[1],
+        .width = s.rect[2] - s.rect[0],
+        .height = s.rect[3] - s.rect[1],
+        .middle_x = (s.rect[0] + s.rect[2]) * 0.5f,
+        .middle_y = (s.rect[1] + s.rect[3]) * 0.5f,
+        .beside = s.beside,
+        .views = 1 + RAC4_WORD(int32_t, SPLIT_SCREEN),
+    };
+
+    return 1;
+}
+
 /* Moves the game's 2D to `r` (left, top, right, bottom on its screen). */
 static void place_2d(const float r[4]) {
     const int left = (int)floorf(r[0] + 0.5f), top = (int)floorf(r[1] + 0.5f);

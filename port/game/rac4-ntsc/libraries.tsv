@@ -468,3 +468,12 @@ func_0012D058	kernel	_InitTLB	host	on a 32 MB console the library writes the TLB
 func_L00_00719430	menu	MenuChangePage	wrap	mp_menu_change_page: the port's online screens in place of the network setup (host/mp_front.c)	void (unsigned int)
 func_L00_00718910	menu	MenuUpdate	wrap	mp_menu_manager_update: stands still while the online screens are up (host/mp_front.c)	void (unsigned int)
 func_L00_00707F28	menu	MenuDrawFrame	wrap	mp_menu_draw_frame: the picture behind the menus, then the online screens (host/mp_front.c)	void (void)
+# What a player sees during an online match (rac4/m3).
+func_L00_0059F8E8	hud	ViewReticles	wrap	reticles_draw: a view's reticles, then the port's match HUD and marks (host/mp_hud.c); rac3 func_L39_00588CE0	void (int)
+func_00541060	hud	KillLines	wrap	the last kills, at the HUD's side and not under the port's pages (host/mp_hud.c); rac3 func_L39_0066FC08	int (void)
+func_005419D0	hud	DepartureLines	wrap	who left, the same (host/mp_hud.c); rac3 func_L39_006702A0	int (void)
+func_00457648	draw	TextLine	wrap	a line with a shadow: those two's are moved (host/mp_hud.c)	void (unsigned long long, unsigned int, int, float, float, float)
+func_L00_006B1190	hud	PlayerNames	wrap	the names over the players' heads (host/mp_hud.c)	void (unsigned int)
+func_004572E0	draw	TextCentred	wrap	a line about its middle: a name gets its team's badge (host/mp_hud.c)	int (int, int, int, unsigned int, int)
+func_00513018	hero	CameraRecord	wrap	what a player's camera reads of his hero, or of the one he watches (host/mp_spectate.c)	void (unsigned int)
+func_0045CC28	game	OptionsBack	wrap	the end of a match takes its players' look and camera options back; changed ones are kept (host/mp_controls.c)	void (void)

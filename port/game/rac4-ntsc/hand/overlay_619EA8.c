@@ -19,7 +19,7 @@ typedef struct {
     u16 last_size;
     s16 side[3];
     u16 life; /* ten bits, and six for how much its own angle turns a frame */
-} Swirl;
+} SwirlWords;
 
 typedef struct {
     u8 pad0[4];
@@ -29,8 +29,8 @@ typedef struct {
     s16 age;
     f32 size;
     f32 position[4];
-    Swirl swirl;
-} Particle;
+    SwirlWords swirl;
+} SwirlParticle;
 
 typedef union {
     f32 f;
@@ -41,7 +41,7 @@ extern f32 func_00453BA0(f32);           /* an angle in -pi to pi */
 extern s32 func_00453C68(s32, s32, f32); /* a colour between two */
 extern s32 func_004756A8(s32, s32, f32); /* a number between two */
 extern f32 func_004756D0(f32, f32, f32); /* the same for floats */
-extern void func_00490AC8(Particle *);   /* the particle is done */
+extern void func_00490AC8();             /* the particle is done; the decompilation's file has its own type for it */
 
 /* A colour of four bits a channel as one of eight. */
 static s32 wide_color(s32 color) {
@@ -70,8 +70,8 @@ static void turn_vector(f32 *v, const f32 *turn) {
 
 /* Moves a particle along its way and around it: the angle and the distance from the way run from their first to their
  * last value over its life, as its colour and its size do. */
-void func_L00_00619EA8(Particle *p) {
-    Swirl *s = &p->swirl;
+void func_L00_00619EA8(SwirlParticle *p) {
+    SwirlWords *s = &p->swirl;
     s32 life = s->life & 0x3FF;
     f32 way[3], side[3], turn[4], half[2];
     f32 t, step, stretch, radius, first, angle;

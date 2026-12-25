@@ -753,7 +753,7 @@ def compile_case(check: Check, disc: Disc, gen: Path, unit: Path, seed: Path | N
     (work / "literals.h").write_text("extern const char openrac_literal_is[]; extern const double openrac_literal[];\n"
                                      "#define OPENRAC_LITERAL(k, v) "
                                      "(openrac_literal_is[k] ? (__typeof__(v))openrac_literal[k] : (v))\n")
-    include += ["-include", work / "literals.h"]
+    include += ["-include", work / "literals.h", "-include", Path(__file__).parent / "tests/discdiff_pointers.h"]
     shell(["clang", "-std=gnu11", "-O1", "-w", "-fno-strict-aliasing", "-fwrapv", "-fsigned-char", "-ffp-contract=off",
            "-fno-pic", *include, "-c", unit, "-o", work / "c.o"])
     callees, bodies, pointers, called = [], [], [], set()
