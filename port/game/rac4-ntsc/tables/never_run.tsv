@@ -64,6 +64,7 @@ func_004DFAE8	what calls it never runs	func_004DF0F8
 func_004DFDD8	what calls it never runs	func_004DF0F8,func_004DF2B8
 func_004E3038	nothing calls it, and no data holds its address
 func_004E3DA8	what calls it never runs	func_004E2D20
+func_004FE148	by hand: only the disc's code of func_004FE178, func_004FE1B8 and func_004FE1F0 calls it, whose C (hand/hand.tsv) does its work itself
 func_004FE350	what calls it never runs
 func_004FE3F8	what calls it never runs
 func_01E9EBD8	nothing calls it, and no data holds its address
