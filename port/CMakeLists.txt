@@ -581,6 +581,7 @@ openrac_add_c_test(rac4_play MATH
   SOURCES tests/rac4_play_test.c game/rac4-ntsc/host/play.c game/rac4-ntsc/host/save_marks.c
           game/rac4-ntsc/host/loading.c game/rac4-ntsc/host/tools.c
           game/rac4-ntsc/host/mod_calls.c
+          runtime/ps2float.cpp common/ps2_float.cpp
   INCLUDES . runtime/include game/common/include)
 # Deadlocked's scripted runs: the log of its interface and the levels asked for.
 openrac_add_c_test(rac4_walk
@@ -601,6 +602,7 @@ openrac_add_c_test(rac4_ui2d NO_FP_CONTRACT MATH
           game/common/lib/picture_sides.c
           game/rac4-ntsc/host/world_quad.c game/common/lib/ui_state.c
           game/common/lib/strip_state.c game/common/lib/world_quad.c
+          runtime/ps2float.cpp common/ps2_float.cpp
   INCLUDES . runtime/include game/common/include)
 # Deadlocked's world: what its passes, mobys, particles, strips and draw callbacks hand the recorder.
 openrac_add_c_test(rac4_render NO_FP_CONTRACT MATH
@@ -894,6 +896,9 @@ openrac_add_c_test(rac4_mp SOURCES tests/rac4_mp_test.c game/rac4-ntsc/host/mp_v
 openrac_add_c_test(rac4_mp_front NO_STRICT_ALIASING
   SOURCES tests/rac4_mp_front_test.c game/rac4-ntsc/host/mp_front_state.c
   game/rac4-ntsc/host/mp_front_drive.c game/rac4-ntsc/host/mp_front_servers.c
+  game/rac4-ntsc/host/mp_front_link.c game/rac4-ntsc/host/mp_front_person.c
+  game/common/lib/mp_server.c game/common/lib/mp_staff.c game/common/lib/mp_listing.c
+  game/common/lib/mp_ladder.c
   game/rac4-ntsc/host/mp_front_words.c game/rac4-ntsc/host/mp_front_create.c
   game/rac4-ntsc/host/mp_front_filter.c game/rac4-ntsc/host/mp_front_letters.c
   game/common/lib/mp_front_people.c game/common/lib/mp_front_settings.c
@@ -901,6 +906,12 @@ openrac_add_c_test(rac4_mp_front NO_STRICT_ALIASING
   game/common/lib/mp_text.c game/common/net/frame.c
   INCLUDES . game/common/include runtime/include ../sdk/include game/rac4-ntsc/host
   LIBS openrac_words Threads::Threads)
+# What a server says beside the game: its staff, notices, invitations and ladder, from packets here.
+openrac_add_c_test(mp_server NO_STRICT_ALIASING
+  SOURCES tests/mp_server_test.c game/common/lib/mp_server.c game/common/lib/mp_staff.c
+  game/common/lib/mp_listing.c game/common/lib/mp_ladder.c game/common/lib/mp_filter_rows.c
+  game/common/lib/mp_text.c game/common/net/frame.c
+  INCLUDES . game/common/include runtime/include ../sdk/include LIBS openrac_words Threads::Threads)
 # The game's calls into DME, its objects and Medius, on a room written in the test.
 openrac_add_c_test(rac4_mp_net NO_STRICT_ALIASING
   SOURCES tests/rac4_mp_net_test.c game/rac4-ntsc/host/mp_net.c game/rac4-ntsc/host/mp_dme.c
@@ -912,7 +923,8 @@ openrac_add_c_test(rac4_mp_net NO_STRICT_ALIASING
           game/common/net/repeat.c game/common/net/compact.c
           game/common/net/wanted.c game/common/net/hits.c game/common/net/stream.c game/common/net/replay.c
           game/common/net/timeline.c game/common/net/playback.c
-  INCLUDES game/common/include runtime/include game/rac4-ntsc/host MATH LIBS Threads::Threads)
+          runtime/ps2float.cpp common/ps2_float.cpp
+  INCLUDES . game/common/include runtime/include game/rac4-ntsc/host MATH LIBS Threads::Threads)
 # Remote players' movement over bad lines, on the packet queues of Up Your Arsenal and Deadlocked.
 openrac_add_c_test(net_playback NO_STRICT_ALIASING MATH
   SOURCES tests/net_playback_test.c game/common/net/timeline.c

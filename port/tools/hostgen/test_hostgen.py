@@ -2901,6 +2901,17 @@ class HandTable(unittest.TestCase):
                              "void func_00100020(void) { D_00200080 = *(int *)0x00200084u + 0x2000040; }")
             self.assertEqual(read["own"], "void func_00100010(void) { D_00200000 = 1; }")
 
+    def test_an_address_written_as_a_number_is_made_a_pointer(self):
+        """hostgen.json "hand_addresses": those the levels' programs move, not masks, nor when the key is off."""
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            (home / "a.c").write_text("#define GRID 0x002480E0u\nint f(void) { return GRID + 0x00161000 + 0x400000; }")
+            (home / "hand.tsv").write_text("f\ta.c\n")
+            cfg = {"hand": "hand.tsv", "relocate": [0x21E180, 0x780000]}
+            self.assertIn("GRID 0x002480E0u\n", hostgen.read_hand(home, cfg)["f"])
+            self.assertEqual(hostgen.read_hand(home, cfg | {"hand_addresses": True})["f"],
+                             "#define GRID ((u32)(u8 *)0x002480E0u)\nint f(void) { return GRID + 0x00161000 + 0x400000; }")
+
 
 class InputsDigest(unittest.TestCase):
     """The fingerprint that lets a build skip a translation it already has."""

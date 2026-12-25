@@ -1,10 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (c) 2026 the OpenRAC contributors
  *
- * SERVERS: those the player added by address, those whose rules were accepted (common/lib/mp_known.c)
- * and the one OPENRAC_SERVER names. Each is asked for its status over a connection of its own
- * (mp_status.c), one after another. Up Your Arsenal's mp_servers.c does the same beside the hub's
- * list, which this game does not read yet. */
+ * SERVERS: those the hub lists (openrac/mp_hub.h), those the player added by address and those whose
+ * rules were accepted (common/lib/mp_known.c). Each is asked for its status over a connection of its
+ * own (mp_status.c), one after another. Up Your Arsenal's mp_servers.c does the same. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,7 +11,7 @@
 #include "../../common/lib/mp_known.h"
 #include "../../common/lib/mp_status.h"
 #include "mp_front_live.h"
-#include "openrac/host_env.h"
+#include "openrac/mp_hub.h"
 #include "openrac/net_frame.h"
 #include "openrac/net_wire.h"
 #include "openrac/social.h"
@@ -20,7 +19,7 @@
 #define DEFAULT_PORT "7770"
 #define HOST_CHARACTERS "0123456789abcdefghijklmnopqrstuvwxyz.:-_"
 #define ASK_MS 5000
-#define SERVERS 32
+#define SERVERS 64
 /* The flags of an answer. */
 #define STATUS_VOICE 1
 #define STATUS_RANKED 2
@@ -28,7 +27,7 @@
 
 struct server {
     char host[254];
-    int port, own;
+    int port, own, hub;
     int asked, live; /* 1 once it answered */
     int players, capacity, games, admins, flags, ping;
     char name[64], region[32], about[200];
@@ -39,7 +38,6 @@ static struct {
     int count;
     openrac_front_server shown[SERVERS];
     mp_status_job* job;
-    int asking; /* the row the job is for */
     int64_t asked;
 } servers;
 
@@ -91,7 +89,7 @@ static struct server* find(const char* host, int port) {
     return NULL;
 }
 
-static void put(const char* host, int port, int own, const char* name) {
+static struct server* put(const char* host, int port, int own, const char* name) {
     struct server* s = find(host, port);
 
     if (s == NULL && servers.count < SERVERS) {
@@ -101,27 +99,53 @@ static void put(const char* host, int port, int own, const char* name) {
         snprintf(s->name, sizeof s->name, "%s", name[0] != 0 ? name : host);
     }
     if (s != NULL) {
-        s->own = own;
+        s->own |= own;
     }
+
+    return s;
+}
+
+/* The hub keeps counting its servers; how far one is, only the server itself can say. */
+static void put_listed(const openrac_hub_server* from) {
+    struct server* s = put(from->host, from->port, 0, from->name);
+
+    if (s == NULL) {
+        return;
+    }
+
+    s->hub = s->live = 1;
+    s->players = from->players;
+    s->games = from->games;
+    s->capacity = from->capacity;
+    s->flags = from->flags;
+    s->admins = from->capacity > 0 ? from->admins : -1;
+    snprintf(s->region, sizeof s->region, "%s", from->region);
+    snprintf(s->about, sizeof s->about, "%s", from->about);
 }
 
 /* Lists the servers. What is known of one that stays is kept. */
 static void list(void) {
     static struct server old[SERVERS];
     const int before = servers.count;
-    const char* named = openrac_env_string("OPENRAC_SERVER");
+    const char* named = rac4_front_hub_direct();
     char host[254];
     int count;
 
     memcpy(old, servers.row, sizeof old);
     servers.count = 0;
 
-    if (named != NULL && named[0] != 0) {
+    if (named[0] != 0) {
         const int port = rac4_front_split(named, host);
 
         if (port != 0) {
             put(host, port, 0, "");
         }
+    }
+
+    const openrac_hub_server* listed = openrac_hub_servers(&count);
+
+    for (int n = 0; n < count; n++) {
+        put_listed(&listed[n]);
     }
 
     const mp_known_server* known = mp_known(&count);
@@ -136,10 +160,21 @@ static void list(void) {
         struct server* s = find(old[n].host, old[n].port);
 
         if (s != NULL) {
-            const int own = s->own;
+            const struct server now = *s;
 
             *s = old[n];
-            s->own = own;
+            s->own = now.own;
+            s->hub = now.hub;
+
+            /* What the hub says is newer than the last answer; an older hub says less. */
+            if (now.hub) {
+                s->live = 1;
+                s->players = now.players;
+                s->games = now.capacity > 0 ? now.games : s->games;
+                s->capacity = now.capacity > 0 ? now.capacity : s->capacity;
+                s->flags = now.capacity > 0 ? now.flags : s->flags;
+                s->admins = now.capacity > 0 ? now.admins : s->admins;
+            }
         }
     }
 }
@@ -188,12 +223,11 @@ static void ask_next(void) {
             return;
         }
 
-        struct server* s = &servers.row[servers.asking];
-
         /* The list may have changed since the question. */
-        if (servers.asking < servers.count && servers.job->port == s->port
-            && strcmp(servers.job->host, s->host) == 0) {
-            s->live = read_answer(s, servers.job);
+        struct server* s = find(servers.job->host, servers.job->port);
+
+        if (s != NULL) {
+            s->live = read_answer(s, servers.job) || s->hub;
             s->asked = 2;
         }
 
@@ -203,7 +237,6 @@ static void ask_next(void) {
 
     for (int n = 0; n < servers.count && servers.job == NULL; n++) {
         if (servers.row[n].asked == 1) {
-            servers.asking = n;
             servers.job = mp_status_ask(servers.row[n].host, servers.row[n].port, "", STATUS_BROWSER);
             servers.row[n].asked = servers.job != NULL ? 1 : 2;
         }
@@ -238,10 +271,7 @@ static int is_listed(const char list[][261], int count, const char* address) {
 void rac4_front_fill_servers(openrac_front_state* state, const char* here) {
     const openrac_social_profile* profile = openrac_social_read();
 
-    if (servers.asked == 0) {
-        list();
-    }
-
+    list();
     ask_next();
 
     for (int n = 0; n < servers.count; n++) {
@@ -258,6 +288,7 @@ void rac4_front_fill_servers(openrac_front_state* state, const char* here) {
                                       .admins = s->admins};
         out->flags |= strcmp(address, here) == 0 ? OPENRAC_FRONT_SERVER_HERE : 0;
         out->flags |= s->own ? OPENRAC_FRONT_SERVER_OWN : 0;
+        out->flags |= s->hub ? OPENRAC_FRONT_SERVER_OFFICIAL : 0;
         out->flags |= s->asked == 2 && !s->live ? OPENRAC_FRONT_SERVER_AWAY : 0;
         out->flags |= s->flags & STATUS_VOICE ? OPENRAC_FRONT_SERVER_VOICE : 0;
         out->flags |= s->flags & STATUS_RANKED ? OPENRAC_FRONT_SERVER_RANKED : 0;

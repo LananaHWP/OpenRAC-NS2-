@@ -194,12 +194,15 @@ int openrac_sound_playing(uint32_t sound) {
     return sound == 3u;
 }
 
+/* How many tracks the stream still has, the one playing with them. */
+static int32_t stream_tracks = 1;
+
 int openrac_stream_live(uint32_t stream) {
-    return stream == STREAM;
+    return stream == STREAM && stream_tracks > 0;
 }
 
-int32_t openrac_stream_remaining_ms(uint32_t stream) {
-    return stream == STREAM ? 1234 : 0;
+int32_t openrac_stream_track_count(uint32_t stream) {
+    return stream == STREAM ? stream_tracks : 0;
 }
 
 void openrac_stream_stop(uint32_t stream) {
@@ -365,12 +368,21 @@ int main(void) {
         CHECK(func_00158C60(0x4C, 28, 32, 0x200, 0) == 1 && func_00157F98() == 0);
         CHECK(callback_last_reply == 0);
 
-        /* What the game asks of a stream it plays: whether it goes on, and its time left. */
+        /* What the game asks of a stream it plays: whether it goes on, and how many tracks it
+         * still has. A song that has ended answers 0 to both, and the game starts another. */
         GREF(uint32_t, 32u) = STREAM;
         CHECK(func_00158C60(0x19, 4, 32, 0x200, 0) == 1 && func_00157F98() == 0);
         CHECK(callback_last_reply == STREAM);
-        CHECK(func_00158C60(0x30, 4, 32, 0x200, 0) == 1 && func_00157F98() == 0);
-        CHECK(callback_last_reply == 1234);
+
+        for (stream_tracks = 2; stream_tracks >= 0; stream_tracks--) {
+            CHECK(func_00158C60(0x30, 4, 32, 0x200, 0) == 1 && func_00157F98() == 0);
+            CHECK(callback_last_reply == stream_tracks);
+        }
+
+        stream_tracks = 0;
+        CHECK(func_00158C60(0x19, 4, 32, 0x200, 0) == 1 && func_00157F98() == 0);
+        CHECK(callback_last_reply == 0);
+        stream_tracks = 1;
         GREF(uint32_t, 32u) = 5u;
         CHECK(func_00158A30(0x19, 4, 32) == 0);
         CHECK(func_00158C60(6, 4, 32, 0, 0) == 1 && unloaded == 5u);

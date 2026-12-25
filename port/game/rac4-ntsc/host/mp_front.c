@@ -28,6 +28,10 @@
 #define MANAGER_NEXT 0x118u
 #define PAGE_NETWORK_SETUP 0xE
 #define MENU_OVERLAY 0
+/* The loading screen (0x00355320): whether it shows two players' halves, and a match's texts. */
+#define LOADING_SCREEN 0x00355320u
+#define LOADING_SPLIT 0xA68u
+#define LOADING_MATCH 0xA69u
 
 /* The fonts' headers, glyphs and kerning, by font (func_00454350 takes them from here). */
 #define FONT_HEADERS 0x0021DE98u
@@ -57,9 +61,12 @@ void func_L00_007647B0(int sound);
 void func_L00_00719430__game(gaddr manager);
 void func_L00_00718910__game(gaddr manager);
 void func_L00_00707F28__game(void);
+void func_0054C8C0__game(void);
+void func_0054CC60__game(void);
 
 static int g_open;    /* the online screens stand in the menu's place */
 static int g_drawing; /* they drew the last frame of this program */
+static int g_loading; /* the frame being drawn is of LOADING */
 static uint32_t g_program;
 static openrac_front_state g_state;
 
@@ -240,8 +247,8 @@ void rac4_front_close(void) {
     openrac_game_text_input(0);
 }
 
-static void draw_front(void) {
-    /* A match in between has read other programs over the fonts and the pictures. */
+/* A match in between has read other programs over the fonts and the pictures. */
+static void follow_program(void) {
     if (!g_drawing || g_program != rac4_program_loads()) {
         g_drawing = 1;
         g_program = rac4_program_loads();
@@ -249,6 +256,10 @@ static void draw_front(void) {
         openrac_front_program_changed();
         rac4_front_pictures_reset();
     }
+}
+
+static void draw_front(void) {
+    follow_program();
 
     const int demo = rac4_front_demo(&g_state);
 
@@ -306,4 +317,46 @@ void func_L00_00707F28(void) {
     func_L00_00707F28__game();
     GREF(gaddr, place) = manager;
     draw_front();
+}
+
+/* ---- LOADING ---- */
+
+/* 0x0054C8C0, loading_screen_draw. A match of the port's own menus keeps the picture of its map, and
+ * the port's page stands in the place of the texts. */
+void func_0054C8C0(void) {
+    const gaddr screen = OPENRAC_DATA(LOADING_SCREEN);
+    const uint8_t split = GREF(uint8_t, screen + LOADING_SPLIT);
+
+    if (!g_open || GREF(uint8_t, screen + LOADING_MATCH) == 0) {
+        func_0054C8C0__game();
+        return;
+    }
+
+    g_loading = 1;
+    GREF(uint8_t, screen + LOADING_MATCH) = 0;
+    GREF(uint8_t, screen + LOADING_SPLIT) = 0;
+    func_0054C8C0__game();
+    GREF(uint8_t, screen + LOADING_MATCH) = 1;
+    GREF(uint8_t, screen + LOADING_SPLIT) = split;
+    g_loading = 0;
+}
+
+/* 0x0054CC60: the bars above and below the texts, drawn last. */
+void func_0054CC60(void) {
+    static const openrac_front_input NOTHING = {.seconds = 1.0f / 60.0f};
+
+    if (!g_loading) {
+        func_0054CC60__game();
+        return;
+    }
+
+    /* The room's last frame says who plays and where. */
+    follow_program();
+    openrac_game_text_input(0);
+    g_state.stage = OPENRAC_FRONT_STAGE_LOADING;
+    openrac_front_frame(&g_state, &NOTHING);
+
+    /* Nothing is chosen here, so nothing is carried out. */
+    for (openrac_front_command command; openrac_front_take(&command) != 0;) {
+    }
 }

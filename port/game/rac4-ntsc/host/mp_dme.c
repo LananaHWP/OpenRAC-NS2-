@@ -387,7 +387,13 @@ int func_01E9E198(int flags, int connection, int to, int group, int id, int size
         openrac_net_playback_own_send(bytes, (size_t)size);
     }
 
-    return mp_client_send(c, flags, to, id, bytes, (size_t)size) ? DME_OK : DME_NO_CONNECTION;
+    if (!mp_client_send(c, flags, to, id, bytes, (size_t)size)) {
+        return DME_NO_CONNECTION;
+    }
+
+    rac4_mp_report_sent(flags, to, id, bytes, (size_t)size);
+
+    return DME_OK;
 }
 
 int func_01E9E270(int flags, int connection, int to, int channel, int size, gaddr body) {
