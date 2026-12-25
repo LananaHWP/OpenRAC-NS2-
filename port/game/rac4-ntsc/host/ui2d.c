@@ -15,7 +15,9 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "../../common/lib/picture_sides.h"
 #include "draw_state.h"
+#include "menu_font.h"
 #include "openrac/frame.h"
 #include "openrac/game_host.h"
 #include "openrac/ui.h"
@@ -145,6 +147,49 @@ static void draw(openrac_ui_quad* quad, uint64_t texture) {
     openrac_ui_draw_quad(quad);
 }
 
+/* Whether a sprite of `w` by `h` at (`x`, `y`) covers the whole screen. */
+static int covers(int x, int y, int w, int h) {
+    int width, height;
+
+    rac4_screen_size(&width, &height);
+
+    return x <= 0 && y <= 0 && x + w >= width && y + h >= height;
+}
+
+/* Whether it is a quarter of the screen, drawn from its corner to the middle: the game shades the
+ * screen's corners by four of one texture (0x00420FB8 of level 1 and its like). */
+static int is_corner(int x, int y, int w, int h) {
+    int width, height;
+
+    rac4_screen_size(&width, &height);
+
+    return (x == 0 || x == width) && (y == 0 || y == height) && 2 * w == (x == 0 ? width : -width)
+           && 2 * h == (y == 0 ? height : -height);
+}
+
+/* The shaded corners reach a wider window's corners (game fix fix_wide_scope, as Up Your Arsenal's
+ * scope). */
+static int corners_wide(void) {
+    static const unsigned char* fix;
+
+    if (fix == NULL) {
+        fix = openrac_game_fix("fix_wide_scope");
+    }
+
+    return *fix;
+}
+
+/* A full-screen picture of 32-bit pixels gets the window's sides filled from it. */
+static void picture_sides(uint64_t texture) {
+    openrac_game_ui_image image;
+
+    if (rac4_texture_image(texture, &image) && image.bits == 32) {
+        openrac_picture_sides(
+            RAC4_PICTURE_SIDES, G(image.pixels & 0x01FFFFFFu), image.width, image.height
+        );
+    }
+}
+
 /* 0x00449E98: a box of flat colour, lines y0 to y1 and columns x0 to x1. */
 void func_00449E98(int y0, int y1, int x0, int x1, unsigned long long rgba) {
     openrac_ui_quad quad;
@@ -164,7 +209,20 @@ void func_00449E98(int y0, int y1, int x0, int x1, unsigned long long rgba) {
 
     place(&quad, chip_x(x0), chip_y(y0), chip_x(x1), chip_y(y1));
     colour(&quad, (uint32_t)rgba);
+
+    /* A line or a bar from side to side (between the views of a split screen) goes on to the
+     * window's. */
+    const int wide = x0 <= 0 && x1 >= width;
+
+    if (wide) {
+        openrac_frame_wide(1);
+    }
+
     draw(&quad, 0);
+
+    if (wide) {
+        openrac_frame_wide(0);
+    }
 }
 
 /* 0x0044A080: a sprite of whole pixels, `w` by `h` at (x, y), of the tw by th texels at (u, v). */
@@ -178,6 +236,18 @@ void func_0044A080(
     place(&quad, chip_x(x), chip_y(y), chip_x(x + w), chip_y(y + h));
     sample(&quad, (float)u, (float)v, (float)tw, (float)th);
     colour(&quad, (uint32_t)rgba);
+
+    if (is_corner(x, y, w, h) && corners_wide()) {
+        openrac_frame_wide(1);
+        draw(&quad, texture);
+        openrac_frame_wide(0);
+        return;
+    }
+
+    if (covers(x, y, w, h)) {
+        picture_sides(texture);
+    }
+
     draw(&quad, texture);
 }
 
@@ -246,6 +316,15 @@ static void draw_cell(
 
     /* A page the font has not sent yet draws nothing. */
     if (rac4_texture_image(texture, &glyph.page)) {
+        /* The button icons are in the font's 8-bit picture: a letter's cell in the other is none. */
+        const int icon = glyph.page.bits == 8;
+
+        openrac_menu_text_glyph(icon ? u : -1, v, glyph.rect);
+
+        if (icon && rac4_key_cap(u, v, glyph.rect, rgba[0] >> 24)) {
+            return;
+        }
+
         memcpy(glyph.rgba, rgba, sizeof glyph.rgba);
         rac4_ui_install();
         openrac_ui_draw_glyph(&glyph);
@@ -321,16 +400,27 @@ int func_0044A7D0(
     return 1;
 }
 
+/* A print of `text` starts, and ends: what is drawn in between is text, kept for the mouse too. */
+static void print_begin(gaddr text, int length) {
+    ++s_prints;
+    openrac_menu_text_begin(&rac4_menu_font, text, length);
+}
+
+static void print_end(void) {
+    openrac_menu_text_end();
+    --s_prints;
+}
+
 /* 0x00454A70: a string in one colour. The game lays it out; its glyphs are text. */
 void func_00454A70(
     float x, float y, float scale_x, float scale_y, unsigned long long colour, gaddr text, int length,
     int align, int shadow, unsigned long long shadow_colour, float shadow_x, float shadow_y
 ) {
-    ++s_prints;
+    print_begin(text, length);
     func_00454A70__game(
         x, y, scale_x, scale_y, colour, text, length, align, shadow, shadow_colour, shadow_x, shadow_y
     );
-    --s_prints;
+    print_end();
 }
 
 /* 0x004553D8: a string with a colour for each corner of its glyphs. */
@@ -338,11 +428,11 @@ void func_004553D8(
     gaddr colours, gaddr text, int length, int align, int shadow, unsigned long long shadow_colour,
     float x, float y, float scale_x, float scale_y, float shadow_x, float shadow_y
 ) {
-    ++s_prints;
+    print_begin(text, length);
     func_004553D8__game(
         colours, text, length, align, shadow, shadow_colour, x, y, scale_x, scale_y, shadow_x, shadow_y
     );
-    --s_prints;
+    print_end();
 }
 
 /* 0x0044AA58: a box shaded from its left colour to its right one; its corners are the console's
@@ -388,6 +478,21 @@ void func_0044B278(gaddr points, gaddr colours, unsigned long long texture) {
         (float)(1u << ((texture >> 30) & 0xFu))
     );
     quad.flags = OPENRAC_UI_SHADED;
+
+    /* Colour alone over the whole screen, a page's shade: the whole window's. */
+    if (texture == 0
+        && covers(
+            (int)ceilf(quad.x[0]),
+            (int)ceilf(quad.y[0]),
+            (int)ceilf(quad.x[3] - quad.x[0]),
+            (int)ceilf(quad.y[3] - quad.y[0])
+        )) {
+        openrac_frame_wide(1);
+        draw(&quad, 0);
+        openrac_frame_wide(0);
+        return;
+    }
+
     draw(&quad, texture);
 }
 

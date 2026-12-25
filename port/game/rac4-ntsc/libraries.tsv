@@ -186,6 +186,7 @@ func_004BA958	menu	BuildVideoOptions	wrap	the audio and video options' page: the
 func_004B9DF8	menu	CloseVideoOptions	wrap	the page goes: the port's Video page with it (host/options.c)	void (void)
 func_004BA888	menu	VideoOptionsButtons	wrap	the page's buttons, the port's rows' while they show (host/options.c); rac3 func_L01_00490970	void (void)
 func_004BA338	menu	WidePictureRow	host	the wide picture's row opens the port's Video page; the byte stays off (host/options.c); rac3 func_003B6588	void (int)
+func_L00_005940A0	draw	DrawSplitFrame	wrap	the lines between a split screen's views and the panels beside them, over the whole of a wider window (host/hud.c)	void (void)
 func_L00_005B0A10	draw	DrawLetterbox	wrap	the cutscenes' bars, drawn by the window (host/letterbox.c); rac3 func_L01_004054F0	void (void)
 func_004FA8D0	draw	StartScreenGlow	host	the frame's glowing pixels copied and blurred: the window's own passes (host/screen.c); rac3 func_L01_004DE670	void (void)
 func_004FAAA8	draw	DrawScreenGlow	host	the glow added over the frame (host/screen.c); rac3 func_L01_004DE6F0	void (void)

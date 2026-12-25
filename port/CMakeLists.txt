@@ -554,6 +554,8 @@ openrac_add_c_test(rac4_ui2d NO_FP_CONTRACT MATH
   SOURCES tests/rac4_ui2d_test.c game/rac4-ntsc/host/draw_state.c game/rac4-ntsc/host/hud.c
           game/rac4-ntsc/host/letterbox.c game/rac4-ntsc/host/screen.c
           game/rac4-ntsc/host/textures.c game/rac4-ntsc/host/ui2d.c
+          game/rac4-ntsc/host/key_caps.c game/rac4-ntsc/host/menu_font.c game/common/lib/menu_texts.c
+          game/common/lib/picture_sides.c
           game/rac4-ntsc/host/world_quad.c game/common/lib/ui_state.c
           game/common/lib/strip_state.c game/common/lib/world_quad.c
   INCLUDES . runtime/include game/common/include)
