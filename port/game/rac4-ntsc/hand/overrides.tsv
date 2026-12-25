@@ -29,3 +29,4 @@ func_L01_00417050	overlay_417050.c
 func_L01_0064EF90	f32 func_L01_0064EF90(s32 most, f32 scale) { s32 was = D_0021DF64; f32 r; if (most < was) D_0021DF64 = most; r = ((f32 (*)(f32))func_L01_0064EEA8)(scale); D_0021DF64 = was; return r; }
 func_L01_0064F680	overlay_64F680.c
 func_L01_00594A10	f32 func_L01_00594A10(f32 from, f32 to, f32 part) { return ((f32 (*)(f32, f32))func_L00_005BCFE8)(from, func_L00_005BD030(to, from) * part); }
+func_004797D8	game_4797D8.c

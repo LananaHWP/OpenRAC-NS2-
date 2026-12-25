@@ -1,0 +1,25 @@
+# How each function of hand.tsv and overrides.tsv is checked against the disc's instructions (port/tools/hostgen/discdiff.py,
+# which says what the columns are): only functions that are the same with every reachable instruction run.
+# name	instructions run	args	seed file (checks/)	run on the disc's side	note
+func_00147E00	8
+func_001481C0	68		copy.h
+func_00148348	48		random_floats.h
+func_00148648	20
+func_00445488	12		collision_hit.h
+func_004537D0	14		quads.h
+func_00453808	12		quads.h
+func_00453EF0	40	ppp	camera.h
+func_00469968	132		texture_queue.h		+210..+2D4 are the ends of other routines after its jr ra
+func_004797D8	16	ppfff
+func_004963C8	46		points.h
+func_004EE370	32		shifted_points.h
+func_004FE0E0	26	pp
+func_004FE1B8	14	pf		func_004FE148
+func_L00_00695700	14	pf		func_L00_00695658:48
+func_L01_00652110	16	pf		func_L01_006520A0:48
+func_00442EC0	0	ppiipp	line_touches.h	func_00440FE8	the caller's VU0 lanes taken as zero
+func_00444ED0	0	ppfi	segment_triangles.h		the w lanes are what earlier VU0 code left; the C keeps its own
+func_00470260	52		blocks_free.h		+60..+68 is the trap for a block that is not there
+func_L00_005A7B18	0	pp	segment_groups.h		the w lanes are what earlier VU0 code left; the C keeps its own
+func_L00_005E3688	0	
+func_L00_006753F8	0	ppip	light_slots.h
