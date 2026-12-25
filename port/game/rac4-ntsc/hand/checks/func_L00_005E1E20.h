@@ -30,7 +30,7 @@ static void seed_(uint32_t*) {
         }
     }
     for (int i = 0; i < 3; i++) {
-        WF(view + 0x140 + 4 * i, rndf(50, 900));
+        WF(view + 0x140 + 4 * i, rnd(4) ? rndf(50, 900) : rndf(-20, 5));
         WF(snow + 0x120 + 4 * i, rndf(-0.1f, 1.1f) * 8 * cell);
         WF(snow + 0x3EF0 + 4 * i, rndf(-0.7f, 0.7f));
     }
