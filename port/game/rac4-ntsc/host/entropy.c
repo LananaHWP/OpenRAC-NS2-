@@ -21,7 +21,7 @@ void func_01EA9C98(gaddr pool) {
         unsigned int word = 0;
 
         rand_s(&word);
-        OPENRAC_W32(pool + 4 * i) = word;
+        ((unsigned int*)G(pool))[i] = word;
     }
 #else
     FILE* chance = fopen("/dev/urandom", "rb");

@@ -110,3 +110,6 @@ func_004700F0	#include "port/game/rac3-pal/hand/frontbin_3C6FB0_blocks.c" func_0
 func_00490968	game_490968.c
 func_L00_005E3940	overlay_5E3940.c
 func_L00_006735D8	overlay_6735D8.c
+func_004FE4D8	game_4FE4D8.c
+func_L00_005B4DD8	overlay_5B4DD8.c
+func_L00_005B4E08	overlay_5B4DD8.c

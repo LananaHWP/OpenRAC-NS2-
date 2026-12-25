@@ -15,7 +15,7 @@ static void seed_(uint32_t* a) {
 }
 
 template <typename Registers>
-static void before(Registers& vf) {
+static void registers(Registers& vf) {
     for (int i = 0; i < 4; i++) {
         memcpy(vf[20 + i].data(), mem(TUBE + 16 * i), 16);
     }
@@ -26,4 +26,4 @@ static void before(Registers& vf) {
 }
 
 #define SEED(a) seed_(a)
-#define VU0_BEFORE(vf) before(vf)
+#define VU0_BEFORE(vf) registers(vf)

@@ -6,19 +6,26 @@
 #include "vu0.h"
 
 /* What the first leaves: the matrix the rings are placed by, then the cosine and the sine of a ring's step. */
-static struct {
+typedef struct {
     vu0_f4 row[4];
     f32 cosine, sine;
-} tube;
+} Tube;
+
+static Tube *tube(void) {
+    static Tube held;
+
+    return &held;
+}
 
 void func_L00_005B4DD8(const vu0_f4 *matrix, f32 cosine, f32 sine) {
+    Tube *held = tube();
     s32 i;
 
     for (i = 0; i < 4; i++) {
-        tube.row[i] = matrix[i];
+        held->row[i] = matrix[i];
     }
-    tube.cosine = cosine;
-    tube.sine = sine;
+    held->cosine = cosine;
+    held->sine = sine;
 }
 
 static f32 along(f32 base, f32 m0, f32 x, f32 m1, f32 y) {
@@ -28,7 +35,8 @@ static f32 along(f32 base, f32 m0, f32 x, f32 m1, f32 y) {
 /* Writes `count` points of the ring at `depth` along the tube, the first in the direction (x, y): the places to
  * `place` (32 bytes apart), the colour to `tint` (8 apart), and `v` as the second texture coordinate (16 apart). */
 void func_L00_005B4E08(s32 count, u32 colour, vu0_f4 *place, s32 *tint, f32 *texture, f32 x, f32 v, f32 y) {
-    const vu0_f4 *row = tube.row;
+    const Tube *held = tube();
+    const vu0_f4 *row = held->row;
     f32 depth = y, across = 0.0f;
     vu0_f4 base;
 
@@ -38,7 +46,7 @@ void func_L00_005B4E08(s32 count, u32 colour, vu0_f4 *place, s32 *tint, f32 *tex
     base.w = row[2].w * depth + row[3].w * 1.0f;
 
     do {
-        f32 next = tube.cosine * x + tube.sine * across;
+        f32 next = held->cosine * x + held->sine * across;
 
         place->x = along(base.x, row[0].x, x, row[1].x, across);
         place->y = along(base.y, row[0].y, x, row[1].y, across);
@@ -47,7 +55,7 @@ void func_L00_005B4E08(s32 count, u32 colour, vu0_f4 *place, s32 *tint, f32 *tex
         *tint = colour;
         texture[1] = v;
 
-        across = (0.0f - tube.sine) * x + tube.cosine * across;
+        across = (0.0f - held->sine) * x + held->cosine * across;
         x = next;
         place += 2;
         tint += 2;

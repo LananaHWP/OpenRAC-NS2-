@@ -12,3 +12,8 @@ static void after(uint8_t* ram, const Registers& vf) {
 }
 
 #define AFTER_DISC(ram, vf) after(ram, vf)
+#define SEED(a)                                                                                    \
+    do {                                                                                           \
+        const float angle[2] = {rndf(-1, 1), rndf(-1, 1)};                                         \
+        memcpy(&(a)[1], angle, 8);                                                                 \
+    } while (0)
