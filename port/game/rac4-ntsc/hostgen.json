@@ -22,6 +22,7 @@
     "."
   ],
   "defines": [
+    "vu0_resize(v,length)=(v)",
     "ASM_FUNC_H",
     "ASM_FUNC(NAME,BODY)=extern int openrac_asm_##NAME",
     "DNAS_H",
@@ -221,6 +222,23 @@
     "result_flow": true,
     "variant_callees": "tables/variant_callees.tsv",
     "signatures": {
+      "__ieee754_expf": "float (float)",
+      "__kernel_cosf": "float (float, float)",
+      "__kernel_rem_pio2f": "int (unsigned int, unsigned int, int, int, int, unsigned int)",
+      "__kernel_sinf": "float (float, float, int)",
+      "ceilf": "float (float)",
+      "copysignf": "float (float, float)",
+      "cosf": "float (float)",
+      "fabsf": "float (float)",
+      "finitef": "int (float)",
+      "floorf": "float (float)",
+      "isnanf": "int (float)",
+      "expf": "float (float)",
+      "logf": "float (float)",
+      "log10f": "float (float)",
+      "powf": "float (float, float)",
+      "sqrtf": "float (float)",
+      "_fpadd_parts": "unsigned int (unsigned int, unsigned int, unsigned int)",
       "func_L00_005BCE30": "float (float)",
       "func_004F6498": "int (unsigned int, int)",
       "func_L01_00677E70": "int (unsigned int)",
@@ -244,6 +262,7 @@
       "func_00130B90": "unsigned int (unsigned int, unsigned int, unsigned int)"
     },
     "signature_allow": {
+      "__ieee754_expf": "k is left unset on the path that `huge + x > one` always leaves",
       "func_00133250": "__ieee754_expf: k is left unset on the path that `huge + x > one` always leaves",
       "func_0044BFA8": "a hand-written clipper whose helpers (0x0044C568, 0x0044C5E8, 0x0044C628) work on its registers; every caller passes its three arguments",
       "func_0046E078": "hand-written, reached only by a branch inside the joint decoder, whose registers it works on",
