@@ -21,6 +21,7 @@
 #include "openrac/mp_badges.h"
 #include "openrac/mp_ui.h"
 #include "openrac/openrac_mod.h"
+#include "ui_state.h"
 
 #define GOLD v->in->normal
 #define WHITE 0x80FFFFFFu
@@ -186,7 +187,8 @@ static float card_badges(
     if (*marks.label) {
         used += hud_label(v, marks.label, x + used, y, label_width, size / 24, ink, 0);
     }
-    return used + 2;
+    /* The pictures fill their cells: keep the text clear of the last one. */
+    return used + 2 + size * 0.25f;
 }
 
 /* Place the accent over the actual kerned glyph. FontPrint can narrow long lines in x only. */
@@ -1035,7 +1037,7 @@ static void notice(const View* v) {
     }
 }
 
-void mp_match_hud_draw(int local, const MpHud* game, const mp_hud_game* in) {
+static void draw_view(int local, const MpHud* game, const mp_hud_game* in) {
     struct openrac_match_hud* hud = &openrac_online.hud;
     if ((unsigned)local >= 2 || !openrac_online.active || !openrac_online.match) {
         return;
@@ -1048,6 +1050,7 @@ void mp_match_hud_draw(int local, const MpHud* game, const mp_hud_game* in) {
     if (!in->view(&v.at)) {
         return;
     }
+    openrac_ui_room(v.at.side);
     v.w = v.at.w;
     v.h = v.at.h;
     v.scale = v.at.scale;
@@ -1112,6 +1115,11 @@ void mp_match_hud_draw(int local, const MpHud* game, const mp_hud_game* in) {
         }
     }
     game->font(saved);
+}
+
+void mp_match_hud_draw(int local, const MpHud* game, const mp_hud_game* in) {
+    draw_view(local, game, in);
+    openrac_ui_room(0);
 }
 
 unsigned mp_board_page(unsigned pages) {

@@ -14,15 +14,18 @@
 
 #include "../game/common/lib/mp_pings.h"
 #include "../game/common/lib/mp_talk.h"
+#include "../game/common/lib/ui_state.h"
 #include "../game/rac4-ntsc/host/mp_chat.h"
 #include "../game/rac4-ntsc/host/mp_controls.h"
 #include "../game/rac4-ntsc/host/mp_match.h"
 #include "../game/rac4-ntsc/host/mp_net.h"
+#include "../game/rac4-ntsc/host/mp_wide.h"
 #include "../game/rac4-ntsc/host/rac4_game.h"
 #include "../game/rac4-ntsc/host/views.h"
 #include "mpui/badge_sheet.h"
 #include "mpui/words.h"
 #include "openrac/ee.h"
+#include "openrac/frame.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
 #include "openrac/mp_server.h"
@@ -124,8 +127,17 @@ void openrac_game_set_option(const char* key, int value) {
     saved.count++;
 }
 
+int openrac_frame_strip(const openrac_frame_strip_desc* strip) {
+    (void)strip;
+    return 0;
+}
+
 int openrac_game_hud_side(void) {
     return side;
+}
+
+float openrac_game_picture_wider(void) {
+    return 1 + (float)side / 256;
 }
 
 float openrac_game_view_opened(void) {
@@ -246,6 +258,7 @@ static int arrives(int packet) {
 
 #define HEROES 0x00339500u
 #define HERO_BYTES 0x31F0u
+#define WIDE_HEROES 0x00700000u
 #define PADS 0x00500000u
 #define SETTINGS 0x00510000u
 #define RULES_AT 0x00511000u
@@ -346,6 +359,8 @@ static struct {
     gaddr message;
     int message_frames;
     char texts[8192];
+    int cut, senders;
+    float badge_right;
 } drawn;
 
 static FILE* shot;
@@ -474,6 +489,22 @@ void func_00454A70(
     drawn.prints++;
     drawn.last_x = x;
     drawn.last_y = y;
+
+    if (canvas.width == 0 && n > 0) {
+        /* Neither end of a line may be past what the 2D layer draws. */
+        const float width = (float)func_00454780(text, (int)n, scale_x);
+        const float left = x - (float)(align % 3) * width / 2;
+        const int first = 0x7000 + (int)(left * 16), last = first + (int)(width * 16);
+
+        drawn.cut += openrac_ui_glyph_outside((const int[4]){first, 0x8000, first, 0x8000}, 0)
+                     || openrac_ui_glyph_outside((const int[4]){last, 0x8000, last, 0x8000}, 0);
+
+        /* A name stands clear of the pictures before it. */
+        if (n > 2 && align == 0 && strcmp(bytes + n - 2, ": ") == 0) {
+            drawn.senders++;
+            CHECK(x >= drawn.badge_right + 2);
+        }
+    }
     memcpy(drawn.last, bytes, n + 1);
 
     if (strlen(drawn.texts) + n + 2 < sizeof drawn.texts) {
@@ -552,6 +583,7 @@ int openrac_ui_draw_glyph(const openrac_ui_glyph* glyph) {
     const float* place = glyph->rect;
 
     drawn.badges++;
+    drawn.badge_right = place[2];
 
     if (shot != NULL) {
         fprintf(
@@ -742,6 +774,7 @@ static void end(void) {
     }
 
     CHECK(openrac_guest_sp == 0x01F00000u);
+    CHECK(drawn.cut == 0);
 }
 
 static int shows(const char* text) {
@@ -749,6 +782,10 @@ static int shows(const char* text) {
 }
 
 /* ---- The tests ---- */
+
+uint32_t rac4_program_loads(void) {
+    return 1;
+}
 
 enum mp_match_phase rac4_mp_match_phase(void) {
     return MATCH_PLAYING;
@@ -1156,10 +1193,13 @@ static void split(void) {
     GREF(uint8_t, hero_at(1) + HERO_LOCAL) = 0;
     GREF(int32_t, CURRENT_LEVEL) = 44;
     side = 85;
+    says(501, MP_TALK_TEAM, "On my way");
+    says(503, MP_TALK_PARTY, "Hello from the other side");
     begin("wide");
     func_L00_0059F8E8(0);
     func_00541060();
     CHECK(drawn.last_x == 13.0f - 85.0f);
+    CHECK(drawn.senders > 0 && shows("Split screen here"));
     end();
     side = 0;
 }
@@ -1214,6 +1254,53 @@ static void controls(void) {
     GREF(int32_t, 0x00171D50u + 0x70u) = 0;
     rac4_mp_controls_start(1);
     CHECK(GREF(uint8_t, 0x00171DE7u) == 2 && GREF(int32_t, 0x00171D50u + 0x70u) == 64);
+}
+
+/* The other fourteen of a room of 24: their rows are the port's own. */
+static void wide_room(void) {
+    mp_wide_open(24);
+    set_match(MODE_DEATHMATCH, 2, 10);
+
+    for (int slot = 10; slot < 24; slot++) {
+        const gaddr hero = WIDE_HEROES + HERO_BYTES * (gaddr)slot;
+        char* name = (char*)G(mp_wide_at(WIDE_GS_NAMES, slot));
+
+        snprintf(name, 16, "Wide %d", slot);
+        GREF(gaddr, mp_wide_at(WIDE_HERO_LIST, slot)) = hero;
+        GREF(int32_t, hero + HERO_PLAYER) = slot;
+        GREF(int32_t, hero + 0x2F14u) = slot % 2;
+        GREF(uint8_t, hero + HERO_LOCAL) = 0;
+        GREF(int32_t, hero + HERO_STATE) = 0;
+        GREF(int16_t, mp_wide_at(WIDE_SCORE_KILLS, slot)) = (int16_t)(100 + slot);
+        GREF(int16_t, mp_wide_at(WIDE_SCORE_DEATHS, slot)) = 5;
+        GREF(int16_t, mp_wide_at(WIDE_SCORE_SUICIDES, slot)) = 0;
+        GREF(float, hero + HERO_HEALTH) = 50;
+    }
+
+    linked = 1;
+    client =
+        (struct mp_client){.phase = MP_READY, .locals = 1, .session = 501, .offer = OFFER_CHAT};
+    client.room.in = 1;
+    client.room.host = 501;
+    rac4_talk_open();
+    openrac_online.active = openrac_online.match = openrac_online.hud.visible = 1;
+    openrac_online.hud.views = 1;
+    openrac_online.count = 1;
+    openrac_online.members[0].session = openrac_online.session = 501;
+    CHECK(rac4_match_hero(23) == WIDE_HEROES + HERO_BYTES * 23 && rac4_match_hero(24) == 0);
+
+    /* Three pages; whichever is up has names past the disc's ten, and the teams' totals count all. */
+    health(0, 0);
+    begin("room_of_24");
+    func_L00_0059F8E8(0);
+    CHECK(openrac_online.hud.scores[0] && openrac_online.hud.score_pages == 3);
+    CHECK(shows("Wide ") && shows("872") && shows("869"));
+    end();
+
+    rac4_talk_close();
+    linked = 0;
+    mp_wide_open(0);
+    CHECK(rac4_match_hero(10) == 0);
 }
 
 int main(int argc, char** argv) {
@@ -1272,6 +1359,8 @@ int main(int argc, char** argv) {
     enter(MODE_JUGGERNAUT, 0, 6);
     CHECK(openrac_online.lines < 50);
     leave();
+
+    wide_room();
 
     /* Without a link the hooks only pass on. */
     begin("off");

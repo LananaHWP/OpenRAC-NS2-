@@ -687,7 +687,7 @@ void view_camera(std::span<const std::uint8_t> ram) {
     }
 
     // The world of the open view is drawn now: the camera the game holds is the view's.
-    const host::GameState state = g->render.profile->read_state(ram, openrac_game_loaded_overlay());
+    const host::GameState state = g->render.profile->read_state(ram, openrac_game_loaded_level());
     renderer::FrameViewCamera camera;
 
     camera.position = state.camera_position;

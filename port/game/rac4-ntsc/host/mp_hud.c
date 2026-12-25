@@ -11,10 +11,12 @@
 
 #include "../../common/lib/mp_talk.h"
 #include "../../common/lib/mp_text.h"
+#include "../../common/lib/ui_state.h"
 #include "draw_state.h"
 #include "mp_chat.h"
 #include "mp_front_parts.h"
 #include "mp_net.h"
+#include "mp_wide.h"
 #include "mpui/words.h"
 #include "openrac/game_host.h"
 #include "openrac/mp_badges.h"
@@ -30,12 +32,6 @@
 #define MATCH 0x00354630u
 #define MATCH_LINES (MATCH + 0x1Cu) /* kill lines shown */
 #define MATCH_OVER (MATCH + 0x64u)  /* the time it ended, 0 before */
-#define MATCH_KILLS (MATCH + 0x418u)
-#define MATCH_DEATHS (MATCH + 0x42Cu)
-#define MATCH_SUICIDES (MATCH + 0x440u)
-#define MATCH_CAPTURES (MATCH + 0x4B8u)
-#define MATCH_HILL (MATCH + 0x4CCu)     /* seconds, a float */
-#define MATCH_CONQUEST (MATCH + 0x56Cu) /* points */
 /* The lines about players who left. */
 #define DEPARTURES 0x00222060u
 
@@ -268,7 +264,7 @@ static float feed_bottom(const mp_hud_view* v) {
 static void team_name(char* out, unsigned size, int team) {
     static const uint16_t NAMES[] =
         {0xF1A, 0xF1B, 0xF1C, 0xF1D, 0xF20, 0xF1F, 0x1644, 0xF1E, 0x3526, 0x3525};
-    const gaddr text = team >= 0 && team < MP_CHAT_SLOTS ? func_0045E038(NAMES[team]) : 0;
+    const gaddr text = team >= 0 && team < MP_CHAT_TEAMS ? func_0045E038(NAMES[team]) : 0;
 
     out[0] = 0;
 
@@ -283,23 +279,23 @@ static void team_name(char* out, unsigned size, int team) {
 /* ---- The scores ---- */
 
 static void read_points(mpui_score* row, int mode) {
-    const gaddr s = (gaddr)row->slot;
+    const int s = row->slot;
 
-    row->deaths = RAC4_HERE(int16_t, MATCH_DEATHS + 2 * s);
+    row->deaths = GREF(int16_t, mp_wide_at(WIDE_SCORE_DEATHS, s));
 
     switch (mode) {
         case MODE_CONQUEST:
-            row->score = RAC4_HERE(int16_t, MATCH_CONQUEST + 2 * s);
+            row->score = GREF(int16_t, mp_wide_at(WIDE_SCORE_LAST_2, s)); /* points */
             break;
         case MODE_CAPTURE_THE_FLAG:
-            row->score = RAC4_HERE(uint8_t, MATCH_CAPTURES + s);
+            row->score = GREF(uint8_t, mp_wide_at(WIDE_SCORE_CAPTURES, s));
             break;
         case MODE_KING_OF_THE_HILL:
-            row->score = (int)RAC4_HERE(float, MATCH_HILL + 4 * s);
+            row->score = (int)GREF(float, mp_wide_at(WIDE_SCORE_HILL, s));
             break;
         default: /* Deathmatch and Juggernaut */
-            row->score = RAC4_HERE(int16_t, MATCH_KILLS + 2 * s)
-                         - RAC4_HERE(int16_t, MATCH_SUICIDES + 2 * s);
+            row->score = GREF(int16_t, mp_wide_at(WIDE_SCORE_KILLS, s))
+                         - GREF(int16_t, mp_wide_at(WIDE_SCORE_SUICIDES, s));
             break;
     }
 }
@@ -331,7 +327,7 @@ static int read_scores(int local, MpBoard* board) {
     board->heads[1] = "Deaths";
     board->clocks = mode == MODE_KING_OF_THE_HILL ? 1u : 0u;
 
-    for (int slot = 0; slot < MP_CHAT_SLOTS; slot++) {
+    for (int slot = 0; slot < mp_wide_slots(); slot++) {
         const gaddr hero = rac4_match_hero(slot);
 
         if (hero == 0) {
@@ -357,8 +353,7 @@ static int read_scores(int local, MpBoard* board) {
     board->rows = mpui_live_board(players, count, board->teams, board->page, MPUI_BY_SCORE);
 
     for (int i = 0; i < board->rows.player_count; i++) {
-        const gaddr name =
-            settings + SETTINGS_NAMES + NAME_BYTES * (gaddr)board->rows.players[i].slot;
+        const gaddr name = mp_wide_at(WIDE_GS_NAMES, board->rows.players[i].slot);
         uint8_t raw[NAME_BYTES + 1] = {0};
         char utf8[3 * NAME_BYTES + 1];
 
@@ -461,11 +456,15 @@ void func_00457648(
             /* A tall view's lines stand as far from its bottom as a low one's. */
             y += canvas.height - HALF_VIEW;
         } else {
-            x -= (float)openrac_game_hud_side();
+            const float side = (float)openrac_game_hud_side();
+
+            x -= side;
+            openrac_ui_room(side);
         }
     }
 
     func_00457648__game(colour, text, length, x, y, scale);
+    openrac_ui_room(0);
 }
 
 /* ---- The names over the heads ---- */
@@ -477,8 +476,8 @@ static int slot_of(gaddr text) {
     size_t longest = 0;
     int found = -1;
 
-    for (int slot = 0; settings != 0 && slot < MP_CHAT_SLOTS; slot++) {
-        const char* name = (const char*)G(settings + NAME_BYTES * (gaddr)slot);
+    for (int slot = 0; settings != 0 && slot < mp_wide_slots(); slot++) {
+        const char* name = (const char*)G(mp_wide_at(WIDE_GS_NAMES, slot));
         const size_t length = strnlen(name, NAME_BYTES - 1);
 
         if (length > longest && rac4_match_hero(slot) != 0
@@ -529,7 +528,16 @@ void func_L00_006B1190(gaddr moby) {
 
 /* 0x004572E0: a line about its middle. A name is printed twice, its shadow first. */
 int func_004572E0(int x, int y, int colour, gaddr text, int length) {
+    if (h.names) {
+        /* A player may stand anywhere in a wide picture. */
+        int width, height;
+
+        rac4_screen_size(&width, &height);
+        openrac_ui_room((float)width / 2 * (openrac_game_picture_wider() - 1));
+    }
+
     const int result = func_004572E0__game(x, y, colour, text, length);
+    openrac_ui_room(0);
 
     if (h.names && (colour & 0xFFFFFF) != 0) {
         name_badge(x, y, (uint32_t)colour, text, length);

@@ -659,7 +659,7 @@ void menus_after_mods(int port, std::uint16_t& buttons) {
     if (port == 0) {
         mod_menu::filter_pad(buttons);  // a mod's menu page has the pad while it is open
         mod_ui::filter_pad(buttons);    // and a mod's page of the game's widgets while shown
-        debug_menu::filter_pad(buttons, openrac_game_loaded_overlay());
+        debug_menu::filter_pad(buttons, openrac_game_loaded_level());
     }
 }
 

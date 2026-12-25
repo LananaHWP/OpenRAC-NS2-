@@ -72,7 +72,7 @@ void sample_state() {
     crash::GameState s;
 
     s.frame = g_frame;
-    const int level = openrac_game_loaded_overlay();
+    const int level = openrac_game_loaded_level();
 
     s.level = level == OPENRAC_OVERLAY_EXE ? -1 : level;
 
@@ -159,7 +159,7 @@ void report_stall(bool sent) {
         return;
     }
 
-    const int level = openrac_game_loaded_overlay();
+    const int level = openrac_game_loaded_level();
     std::uint32_t mode = 0;
     const bool has_mode = openrac_game_mode != nullptr && openrac_game_mode(&mode) != 0;
 
@@ -377,7 +377,7 @@ void capture_picture(TickPicture& p) {
         scene::set_moby_class_region({ram + GUEST_PORT_LOW, GUEST_PORT_LOW_SIZE}, GUEST_PORT_LOW);
         // Undrawn ticks preserve the last picture.
         static UndrawnTicks undrawn;
-        const bool in_level = openrac_game_loaded_overlay() != OPENRAC_OVERLAY_EXE;
+        const bool in_level = openrac_game_loaded_level() != OPENRAC_OVERLAY_EXE;
 
         p.keep = undrawn.keep(g_reports_draws, p.draws, in_level);
         const bool capture = !p.keep_unsent && !p.keep;
@@ -497,7 +497,7 @@ void say_level_and_bolts() {
     static long bolts_frame = 0;
 
     // A new level, or the return to the menus, shows its bolts again.
-    if (const int level = openrac_game_loaded_overlay(); level != shown_level) {
+    if (const int level = openrac_game_loaded_level(); level != shown_level) {
         shown_level = level;
         shown_bolts = -1;
 

@@ -34,6 +34,7 @@ SCREENS = {
     "staging-map": ("staging-map", []),
     "loading": ("loading", []),
     "results": ("results", []),
+    "results-draw": ("results-draw", []),
     **{
         f"{page}-{who}": (f"{page}-{who}", [])
         for page in ("staging", "loading", "results")

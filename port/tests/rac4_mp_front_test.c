@@ -776,6 +776,28 @@ static void test_results(void) {
     CHECK(strcmp(state.result_title, "Red team wins") == 0);
     CHECK(strcmp(state.results[0].cells[1], "9") == 0);
     CHECK((state.results[1].person.flags & OPENRAC_FRONT_SELF) != 0);
+
+    /* A player who won is named before his team, as on the disc's screen. */
+    results.winning_slot = 2;
+    rac4_front_live(&state);
+    CHECK(strcmp(state.result_title, "Bob wins") == 0);
+    results.mode = MODE_DEATHMATCH;
+    results.teams = 0;
+    results.winning_team = -1;
+    results.winning_slot = 0;
+    rac4_front_live(&state);
+    CHECK(strcmp(state.result_title, "Ann wins") == 0 && state.results[0].team == -1);
+
+    /* He has left since; then nobody won, in a draw or a match that ended early. */
+    results.winning_slot = 5;
+    rac4_front_live(&state);
+    CHECK(state.result_title[0] == 0);
+    results.winning_slot = -1;
+    rac4_front_live(&state);
+    CHECK(strcmp(state.result_title, "DRAW") == 0);
+    results.teams = 1;
+    rac4_front_live(&state);
+    CHECK(strcmp(state.result_title, "DRAW") == 0);
     give(OPENRAC_FRONT_DO_LEAVE_GAME, 0, 0, 0, "");
     rac4_front_live(&state);
     CHECK(state.stage == OPENRAC_FRONT_STAGE_MENU);

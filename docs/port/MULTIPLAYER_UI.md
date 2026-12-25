@@ -666,6 +666,22 @@ python3 port/tools/mpui_shots/pack.py DISC.iso assets/rac4-pictures PACK
 python3 port/tools/mpui_shots/sheet.py build/mpui_shots PACK OUT --widths 43,169,219 --language 1
 ```
 
+`--only staging-full,results-teams` draws just those, `--touch` as a phone shows them. A name that ends
+in `-full`, `-alone` or `-teams` has 24 players: in two teams, without teams, in all ten.
+
+**Against a server on this computer**, still without the game. `rac4_mp_front_live_test` drives the same
+screens over the real client, one process for each console:
+
+```
+python3 port/tests/rac4_mp_front_live.py build/rac4_mp_front_live_test openrac-server.jar --only hub,staff
+```
+
+It starts the server itself (Python needs `cryptography`) and runs the hub's list and sign-in, a
+locked server, chat rooms, a room of 24, the staff's actions, and the ranking after a match.
+
+**A list with 24 rows** closes its rows up before it scrolls, but never under 25 units on a touch
+screen. STAGING, LOADING and GAME OVER do this.
+
 ## 11. Not done yet
 
 - **The login, the profiles and local play** are still the game's own screens.

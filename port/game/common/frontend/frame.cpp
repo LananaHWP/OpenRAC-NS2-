@@ -77,7 +77,7 @@ bool route_window_events() {
         }
 
         const bool consumed = window_key(event) || debug_overlay::event(event)
-                              || debug_menu::event(event, openrac_game_loaded_overlay());
+                              || debug_menu::event(event, openrac_game_loaded_level());
         debug_overlay::camera_debug_event(event);
 
         // Consumed by the port's own keys or menus, the event never reaches the game.
@@ -116,7 +116,7 @@ bool read_window_events() {
     // The port's rows on the game's Video options page (options_menu.h), and the overlay's drawer
     // and menus: a changed one is applied. Before the debug menu, which adds its entry to the
     // Options list options_menu gives the game.
-    const bool changed = options_menu::update(openrac_game_loaded_overlay());
+    const bool changed = options_menu::update(openrac_game_loaded_level());
 
     // A setting changed in the overlay or on the Video options page is applied now, and so is a
     // swap that no longer fits: a refresh rate read since may draw one frame a tick (wanted_swap).
@@ -124,14 +124,14 @@ bool read_window_events() {
         apply_settings();
     }
 
-    debug_menu::update(openrac_game_loaded_overlay(), g->index);
+    debug_menu::update(openrac_game_loaded_level(), g->index);
     // A start or travel a mod asked for (interface 1.8), where the developer menu starts a level.
     mods::play_update();
     debug_overlay::meat_proxy_review_update();
     // The mods' entries go after the Planets entry debug_menu put in the same list (mod_menu.h).
-    mod_menu::update(openrac_game_loaded_overlay());
+    mod_menu::update(openrac_game_loaded_level());
     // The mods' items in the main menu and their pages of the game's widgets (mod_ui.h).
-    mod_ui::update(openrac_game_loaded_overlay());
+    mod_ui::update(openrac_game_loaded_level());
 
     return true;
 }
@@ -842,7 +842,7 @@ bool prepare_frame(std::span<const std::uint8_t> ram, std::uint32_t chain) try {
         return true;
     }
 
-    const int level = openrac_game_loaded_overlay();
+    const int level = openrac_game_loaded_level();
 
     // Loading and flight transitions need exclusive graphics ownership before changing level resources.
     if (level < 0 || g->backdrop.requested || g->backdrop.drawing
@@ -899,7 +899,7 @@ bool frame(std::span<const std::uint8_t> ram, std::uint32_t chain, std::uint32_t
     std::optional<stats::Scope> scene(std::in_place, "scene");
 
     // The level program loaded now (-1: the boot program, title and menus), as the port knows it.
-    const int level = openrac_game_loaded_overlay();
+    const int level = openrac_game_loaded_level();
 
     begin_backdrop_tick(level);
     use_world(ram, level);
