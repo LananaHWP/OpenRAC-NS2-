@@ -3487,6 +3487,17 @@ gaddr relocate_data_slow(gaddr address, int overlay) {
                 how = "moved as the pairs around it";
             }
 
+            // The end of a program rounded up to a page (`end + 0xFFF`) is one constant in its
+            // code, which names the sum and never the end itself (Deadlocked's memory layout,
+            // 0x0045F700: kept as the executable's, a level's heap lay over the level's code).
+            if (at == 0) {
+                constexpr gaddr kPageRounding = 0xFFF;
+                const gaddr sum = search_pair(address + kPageRounding, overlay);
+
+                at = sum != 0 ? sum - kPageRounding : 0;
+                how = "found by its code, rounded up,";
+            }
+
             s = found.searched.emplace(address, at).first;
 
             // OPENRAC_TRACE_RELOCATION: say how the search went, once per address.
