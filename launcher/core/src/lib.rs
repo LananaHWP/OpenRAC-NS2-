@@ -82,6 +82,7 @@ pub mod mod_tools;
 pub mod mod_updates;
 pub mod modset;
 pub mod multiplayer;
+pub mod online;
 pub mod overrides;
 pub mod pcsx2_card;
 pub mod places;

@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use zeroize::Zeroize;
 
+use crate::online::OnlineGame;
 use crate::player::{hub::Hub, key_bytes, random, Device, Result};
 use friends::{Person, PublicClan, Roster};
 use homes::Local;
@@ -176,6 +177,8 @@ struct Session {
     address: String,
     last: Option<(Instant, u64)>,
     pending: Option<Target>,
+    /// The game that asks now.
+    playing: OnlineGame,
 }
 
 /// The game server the player asked for last. The game reads it, shows the server's rules and goes
@@ -185,6 +188,8 @@ struct Target {
     serial: u64,
     address: String,
     code: Option<String>,
+    /// The game it is in, when that is known. The other game does not follow it.
+    game: Option<OnlineGame>,
     at: Instant,
 }
 
@@ -228,15 +233,20 @@ impl Session {
 
     /// The first serial is the time, so one a launcher gave before it was started again is not
     /// given twice.
-    fn follow(&mut self, address: String, code: Option<String>) {
+    fn follow(&mut self, address: String, code: Option<String>, game: Option<OnlineGame>) {
         let serial = self.pending.as_ref().map_or_else(crate::index::now, |last| last.serial + 1);
-        self.pending = Some(Target { serial, address, code, at: Instant::now() });
+        self.pending = Some(Target { serial, address, code, game, at: Instant::now() });
     }
 
     fn run(&mut self, hub: &Hub<'_>, d: &Device, file: &Path, req: &Request) -> Result<View> {
         let address = crate::multiplayer::address(hub.host, hub.port);
         if self.address != address {
-            *self = Self { address: address.clone(), pending: self.pending.take(), ..Self::default() };
+            *self = Self {
+                address: address.clone(),
+                pending: self.pending.take(),
+                playing: self.playing,
+                ..Self::default()
+            };
         }
         self.file = file.to_owned();
         let moved =
@@ -318,7 +328,7 @@ impl Session {
         let mut has_backup = !info.backup.is_empty();
         match action {
             "refresh" | "poll" | "profile" | "clear" | "import" | "move" | "discover" | "announce" => {}
-            "choose" => self.follow(crate::multiplayer::normalize(&req.value)?, None),
+            "choose" => self.follow(crate::multiplayer::normalize(&req.value)?, None, OnlineGame::find(&req.extra)),
             // A friend's game invitation. One without a room code leads to the server's lobby.
             "open" => {
                 let note = roster
@@ -326,12 +336,12 @@ impl Session {
                     .iter()
                     .find(|m| m.kind == "join" && m.id == req.value.trim() && m.expires > info.now)
                     .ok_or("This invitation has expired.")?;
-                let (address, code) = invitation(&note.text).ok_or(INVALID)?;
+                let (address, code, game) = invitation(&note.text).ok_or(INVALID)?;
                 let code = code.map(|c| c.to_ascii_uppercase());
                 if code.as_ref().is_some_and(|c| !friends::is_room_code(c)) {
                     return Err(INVALID.into());
                 }
-                self.follow(crate::multiplayer::normalize(&address)?, code);
+                self.follow(crate::multiplayer::normalize(&address)?, code, game);
             }
             "export" => output = local.export(),
             "approve" => output = backup::approve(hub, d, req.value.trim())?,
@@ -441,7 +451,7 @@ impl Session {
             if op == "index2" {
                 return Ok(format!("ok {}", u8::from(!address.is_empty())));
             }
-            return indexer::rank(address, d, value).map(|row| format!("ok {row}"));
+            return indexer::rank(address, d, value, self.playing).map(|row| format!("ok {row}"));
         }
         if matches!(op, "social2" | "change2" | "activity2" | "met2") {
             return self.bridge(d, &hub, op, value).map(|s| format!("ok {s}"));
@@ -541,7 +551,7 @@ impl Session {
                 let found = roster.inbox.iter().any(|m| {
                     m.kind == "join"
                         && self.last.is_some_and(|(at, now)| m.expires > now + at.elapsed().as_secs())
-                        && invitation(&m.text).is_some_and(|(address, room)| {
+                        && invitation(&m.text).is_some_and(|(address, room, _)| {
                             server.as_ref().is_none_or(|s| same_endpoint(&address, s))
                                 && room.is_some_and(|room| room.eq_ignore_ascii_case(code))
                         })
@@ -552,7 +562,7 @@ impl Session {
             "invitation" if request == op => self
                 .pending
                 .as_ref()
-                .filter(|target| target.at.elapsed() <= FOLLOW)
+                .filter(|t| t.at.elapsed() <= FOLLOW && t.game.is_none_or(|game| game == self.playing))
                 .map(|t| [&t.serial.to_string(), &t.address, t.code.as_deref().unwrap_or_default()].join(" "))
                 .unwrap_or_default()
                 .trim_end()
@@ -644,13 +654,20 @@ fn note_id(hash: &str) -> u32 {
     hash.get(..7).and_then(|s| u32::from_str_radix(s, 16).ok()).unwrap_or(0) + 1
 }
 
-// A game invitation carries "address code", hex-encoded on the wire. The code is optional.
-fn invitation(text: &str) -> Option<(String, Option<String>)> {
+// A game invitation carries "address code game", hex-encoded on the wire. The code and the game are
+// optional: a code without a game is from before Deadlocked, so for Up Your Arsenal.
+fn invitation(text: &str) -> Option<(String, Option<String>, Option<OnlineGame>)> {
     let plain = hex::decode(text).ok().and_then(|b| String::from_utf8(b).ok()).unwrap_or_else(|| text.to_owned());
-    let mut parts = plain.split_whitespace();
-    let address = parts.next()?.to_owned();
-    let code = parts.next().map(str::to_owned);
-    parts.next().is_none().then_some((address, code))
+    let mut parts = plain.split_whitespace().collect::<Vec<_>>();
+    let game = parts.last().and_then(|last| OnlineGame::ALL.into_iter().find(|game| game.id() == *last));
+    if game.is_some() {
+        parts.pop();
+    }
+    match parts[..] {
+        [address] => Some((address.into(), None, game)),
+        [address, code] => Some((address.into(), Some(code.into()), game.or(Some(OnlineGame::Rac3)))),
+        _ => None,
+    }
 }
 
 // The game names its server in lowercase hex ("host:port" or "[v6]:port").
@@ -767,12 +784,21 @@ mod tests {
 
     #[test]
     fn an_invitation_without_a_code_names_only_its_server() {
-        assert_eq!(invitation(&hex::encode("[::1]:7770")), Some(("[::1]:7770".into(), None)));
+        assert_eq!(invitation(&hex::encode("[::1]:7770")), Some(("[::1]:7770".into(), None, None)));
         assert_eq!(
             invitation(&hex::encode("game.test:7770 ABC234")),
-            Some(("game.test:7770".into(), Some("ABC234".into())))
+            Some(("game.test:7770".into(), Some("ABC234".into()), Some(OnlineGame::Rac3)))
         );
         assert_eq!(invitation(&hex::encode("game.test:7770 ABC234 extra")), None);
+        assert_eq!(
+            invitation(&hex::encode("game.test:7770 ABC234 rac4")),
+            Some(("game.test:7770".into(), Some("ABC234".into()), Some(OnlineGame::Rac4)))
+        );
+        assert_eq!(
+            invitation(&hex::encode("game.test:7770 rac4")),
+            Some(("game.test:7770".into(), None, Some(OnlineGame::Rac4)))
+        );
+        assert_eq!(invitation(&hex::encode("rac4")), None);
         assert!(same_endpoint("[0:0::1]:7770", &("::1".into(), 7770)));
         assert!(!same_endpoint("game.test", &("game.test".into(), 7771)));
     }

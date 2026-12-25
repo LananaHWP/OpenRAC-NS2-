@@ -36,7 +36,15 @@
   import { SITE_URL } from "$lib/links";
   import { gameArt, hideMissing } from "$lib/media";
   import { arrive, reduced } from "$lib/motion";
-  import { isBuilt, playerAct, playerState, playerVersion, updateStep } from "$lib/player.svelte";
+  import { isOnlineGame } from "$lib/onlineGames";
+  import {
+    hasPort,
+    isBuilt,
+    playerAct,
+    playerState,
+    playerVersion,
+    updateStep,
+  } from "$lib/player.svelte";
   import { fitName } from "$lib/sideList.svelte";
   import { themeStyle } from "$lib/themes";
 
@@ -307,7 +315,7 @@
           {/if}
         </section>
 
-        {#if v.game === "rac3" && app.info?.platform !== "ios"}
+        {#if isOnlineGame(v.game) && hasPort(v) && app.info?.platform !== "ios"}
           <section class="panel">
             <PlayerProfile>
               {#if startsGame}

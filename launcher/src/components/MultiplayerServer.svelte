@@ -2,7 +2,7 @@
   // Settings: the multiplayer hub every game's online play starts at (core/src/multiplayer.rs),
   // the official one unless the player names another, as anyone can host one (OpenRAC/Server).
   // The hub logs players in and lists the game servers they pick from. Play gives it to the game
-  // as OPENRAC_SERVER=host:port; the multiplayer mod and Up Your Arsenal's online play read it.
+  // as OPENRAC_SERVER=host:port; the multiplayer mod and the games' own online play read it.
   // "Test connection" makes a short TCP connection to it.
   import { api, errorText } from "$lib/api";
   import {

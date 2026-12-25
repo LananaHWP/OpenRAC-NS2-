@@ -18,6 +18,9 @@ pub(super) struct Activity {
     pub platform: i8,
     pub input: i8,
     pub label: String,
+    /// The online game it is, empty from launchers and hubs from before Deadlocked.
+    #[serde(default)]
+    pub game: String,
 }
 
 #[derive(Deserialize)]

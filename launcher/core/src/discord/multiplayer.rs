@@ -1,7 +1,7 @@
 //! What the player does in a game's multiplayer, as the game logs it and the presence shows it.
 //!
 //! The game says it on one line, once per change (port/game/common/program/vsync.cpp; the words are
-//! port/game/rac3-pal/host/mp_presence.c's):
+//! Up Your Arsenal's port/game/rac3-pal/host/mp_presence.c's, and Deadlocked says the same):
 //!
 //! ```text
 //! [info] presence multiplayer stage=match map=41 mode=ctf players=3 max=8
@@ -12,7 +12,7 @@
 //! over, so a newer game's line still shows what can be read of it. The line holds no name, room
 //! code or address, and none is shown.
 
-use super::places::rac3_map;
+use crate::online::OnlineGame;
 
 /// How far the player is in the multiplayer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,8 +52,6 @@ pub struct Multiplayer {
 
 /// The number Up Your Arsenal's multiplayer menus have as a level; its maps follow.
 const RAC3_MENUS: u32 = 39;
-/// The first of the maps' split-screen copies.
-const RAC3_SPLIT_SCREEN: u32 = 50;
 
 impl Multiplayer {
     /// The multiplayer at `stage`, with nothing else known.
@@ -64,26 +62,28 @@ impl Multiplayer {
     /// The multiplayer that level `level` of `game` is, for a game that logs its levels and no more;
     /// none for a story level.
     pub fn from_level(game: &str, level: u32) -> Option<Self> {
-        if game != "rac3" || level < RAC3_MENUS {
+        let game = OnlineGame::find(game)?;
+        if game == OnlineGame::Rac3 && level == RAC3_MENUS {
+            return Some(Self::at(Stage::Menus));
+        }
+        let map = game.map(level);
+        // Up Your Arsenal has nothing but its multiplayer from its menus on.
+        if map.is_none() && (game != OnlineGame::Rac3 || level < RAC3_MENUS) {
             return None;
         }
-        let stage = match level {
-            RAC3_MENUS => Stage::Menus,
-            RAC3_SPLIT_SCREEN.. => Stage::LocalMatch,
-            _ => Stage::Match,
-        };
-        Some(Self { map: rac3_map(level), ..Self::at(stage) })
+        let stage = if game.is_split_screen(level) { Stage::LocalMatch } else { Stage::Match };
+        Some(Self { map, ..Self::at(stage) })
     }
 
-    /// The multiplayer the words after "presence multiplayer" give.
-    fn from_words(words: &str) -> Self {
+    /// The multiplayer the words after "presence multiplayer" give for `game`.
+    fn from_words(game: OnlineGame, words: &str) -> Self {
         let mut read = Self::at(Stage::Menus);
 
         for (key, value) in words.split_whitespace().filter_map(|word| word.split_once('=')) {
             match key {
                 "stage" => read.stage = stage(value),
-                "mode" => read.mode = mode(value),
-                "map" => read.map = value.parse().ok().and_then(rac3_map),
+                "mode" => read.mode = game.mode(value),
+                "map" => read.map = value.parse().ok().and_then(|level| game.map(level)),
                 "players" => read.players = value.parse().ok().filter(|n| *n > 0),
                 "max" => read.max = value.parse().ok(),
                 _ => {}
@@ -150,24 +150,14 @@ fn stage(word: &str) -> Stage {
     }
 }
 
-/// The name of the mode the game calls `word`, as its staging screen writes it.
-fn mode(word: &str) -> Option<&'static str> {
-    match word {
-        "siege" => Some("Siege"),
-        "ctf" => Some("Capture the Flag"),
-        "deathmatch" => Some("Deathmatch"),
-        "team-deathmatch" => Some("Team Deathmatch"),
-        _ => None,
-    }
-}
-
-/// What a log line says of the multiplayer: none for a line that says nothing of it, `Some(None)`
+/// What a log line of `game` says of the multiplayer: none for a line that says nothing of it, `Some(None)`
 /// for the one that says the player left it.
-pub fn from_log(line: &str) -> Option<Option<Multiplayer>> {
+pub fn from_log(game: &str, line: &str) -> Option<Option<Multiplayer>> {
     let (_, said) = line.split_once("] presence ")?;
+    let game = OnlineGame::find(game).unwrap_or_default();
 
     match said.trim().split_once(' ') {
-        Some(("multiplayer", words)) => Some(Some(Multiplayer::from_words(words))),
+        Some(("multiplayer", words)) => Some(Some(Multiplayer::from_words(game, words))),
         None if said.trim() == "none" => Some(None),
         // Another kind of presence, from a newer game.
         _ => None,
@@ -180,7 +170,7 @@ mod tests {
 
     /// The two lines shown for the words the game says.
     fn lines(words: &str) -> (String, String) {
-        let read = from_log(&format!("[info] presence multiplayer {words}")).unwrap().unwrap();
+        let read = from_log("rac3", &format!("[info] presence multiplayer {words}")).unwrap().unwrap();
         (read.details(), read.state())
     }
 
@@ -215,7 +205,8 @@ mod tests {
 
     #[test]
     fn the_party_needs_both_numbers() {
-        let party = |words: &str| from_log(&format!("[info] presence multiplayer {words}")).unwrap().unwrap().party();
+        let party =
+            |words: &str| from_log("rac3", &format!("[info] presence multiplayer {words}")).unwrap().unwrap().party();
         assert_eq!(party("stage=staging players=3 max=8"), Some([3, 8]));
         assert_eq!(party("stage=staging players=3"), None);
         assert_eq!(party("stage=staging max=8"), None);
@@ -225,9 +216,9 @@ mod tests {
 
     #[test]
     fn reads_only_the_presence_lines() {
-        assert_eq!(from_log("[info] presence none"), Some(None));
-        assert_eq!(from_log("[info] presence racing lap=2"), None);
-        assert_eq!(from_log("[info] rac3: online: a player joined the party"), None);
+        assert_eq!(from_log("rac3", "[info] presence none"), Some(None));
+        assert_eq!(from_log("rac3", "[info] presence racing lap=2"), None);
+        assert_eq!(from_log("rac3", "[info] rac3: online: a player joined the party"), None);
     }
 
     #[test]
@@ -238,5 +229,17 @@ mod tests {
         assert_eq!(read(52), Some(("Outpost X12".into(), "In a local match".into())));
         assert_eq!(read(29), None);
         assert_eq!(Multiplayer::from_level("rac2", 40), None);
+    }
+
+    #[test]
+    fn deadlocked_has_its_own_maps_and_modes() {
+        let words = "[info] presence multiplayer stage=match map=54 mode=king-of-the-hill players=9 max=24";
+        let read = from_log("rac4", words).unwrap().unwrap();
+        assert_eq!((read.details(), read.state()), ("King of the Hill · Ghost Station".into(), "In a match".into()));
+        assert_eq!(read.party(), Some([9, 24]));
+        let read = |level| Multiplayer::from_level("rac4", level).map(|m| (m.details(), m.state()));
+        assert_eq!(read(41), Some(("Battledome Tower".into(), "In a match".into())));
+        assert_eq!(read(65), Some(("Dark Cathedral".into(), "In a local match".into())));
+        assert_eq!((read(15), read(43)), (None, None));
     }
 }
