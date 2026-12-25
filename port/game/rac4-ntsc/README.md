@@ -1,8 +1,8 @@
 # openrac-rac4-ntsc: Ratchet: Deadlocked, NTSC-U
 
 Deadlocked's NTSC-U disc (`SCUS_974.65`), built by [hostgen](../../tools/hostgen/README.md) from
-[games/rac4](../../../games/rac4/decomp). It starts and its main menu answers the pad, but nothing
-is drawn yet, and gameplay is not reached.
+[games/rac4](../../../games/rac4/decomp). It starts, draws the credits, the main menu
+and the save menu, and makes a save; a level has not been played yet.
 
 ```sh
 python3 tools/build_port.py rac4-ntsc
