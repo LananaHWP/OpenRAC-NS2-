@@ -178,8 +178,10 @@ def main() -> int:
         shutil.rmtree(a.out)
     a.out.mkdir(parents=True)
     (a.out / "online.json").write_text("{}\n")
-    # What the server gives a game it holds full rooms of, should this jar be older than that.
-    os.environ.update(FAMILY_PARTY_SIZES="rac3-60-1:24,rac4-60-1:24", HOST_ELECTION_FAMILIES="rac3-60-1,rac4-60-1")
+    # What the server gives a game it holds full rooms of, should this jar be older than that, and every
+    # console here has one address.
+    os.environ.update(FAMILY_PARTY_SIZES="rac3-60-1:24,rac4-60-1:24", HOST_ELECTION_FAMILIES="rac3-60-1,rac4-60-1",
+                      MAX_CONNECTIONS_PER_ADDRESS="64")
     server = LocalServer(a.server_jar, a.java, a.out / "server")
     links: list = [None] * a.players
     try:
