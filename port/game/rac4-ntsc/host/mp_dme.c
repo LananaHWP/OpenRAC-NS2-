@@ -8,7 +8,9 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "mp_ids.h"
 #include "mp_net.h"
+#include "mp_wide.h"
 #include "openrac/net_playback.h"
 
 /* The library's own answers: 0x17 for a missing pointer, 8 for a connection that is none, 12 for
@@ -26,6 +28,9 @@ static struct {
     int connected, joining, joined;
     gaddr on_joined, on_member, on_host;
     uint32_t told; /* the clients the game knows, a bit each */
+    /* The rows past ten of the match state that comes next, and whose. */
+    int32_t rows_from;
+    uint8_t rows[MP_MATCH_WIDE_ROW * (MP_ROOM_MAX - MP_DISC_SLOTS)];
 } dme;
 
 int func_01E9DE38(gaddr config, gaddr result);
@@ -95,6 +100,53 @@ void mp_dme_host(int client) {
     call(dme.on_host, MP_CONNECTION, client, 0);
 }
 
+void mp_dme_wide_match(int32_t session, const uint8_t* body, size_t size) {
+    const struct mp_client* c = mp_net_client();
+    const int slots = mp_slots(c->room.capacity);
+
+    dme.rows_from = 0;
+
+    if (session == c->room.host && size > 1 && body[0] == slots
+        && mp_wide_match_valid(body + 1, size - 1, slots)) {
+        memcpy(dme.rows, body + 1, size - 1);
+        dme.rows_from = session;
+    }
+}
+
+/* The result's scores past ten go where the game's handler puts the ten. In a room that is wider the
+ * result is nothing without them. */
+static int take_rows(int client, const uint8_t* body) {
+    const struct mp_client* c = mp_net_client();
+    const int slots = mp_wide_slots();
+    const struct mp_member* from = mp_client_member_at(c, client);
+
+    if (slots <= MP_DISC_SLOTS || body[MATCH_STATE_KIND] != MATCH_FINAL) {
+        return 1;
+    }
+
+    return from && from->session == dme.rows_from
+           && mp_wide_match_read(
+               dme.rows, (size_t)(slots - MP_DISC_SLOTS) * MP_MATCH_WIDE_ROW, slots
+           );
+}
+
+/* The scores past ten, before each match state and to the same players. */
+static int send_rows(struct mp_client* c, int to) {
+    const int slots = mp_wide_slots();
+    const struct mp_member* m = to == -1 || to == 0xFFFE ? NULL : mp_client_member_at(c, to);
+    uint8_t rows[1 + sizeof dme.rows];
+
+    if (slots <= MP_DISC_SLOTS) {
+        return 1;
+    }
+
+    rows[0] = (uint8_t)slots;
+
+    const size_t size = 1 + mp_wide_match_write(rows + 1, sizeof rows - 1, slots);
+
+    return mp_client_relay(c, m ? m->session : 0, RELAY_WIDE_MATCH, NULL, 0, rows, size);
+}
+
 void mp_dme_message(int client, int channel, const uint8_t* body, size_t size) {
     static gaddr buffer;
 
@@ -103,11 +155,20 @@ void mp_dme_message(int client, int channel, const uint8_t* body, size_t size) {
         return;
     }
 
+    if (channel == CHANNEL_MATCH_STATE && !take_rows(client, body)) {
+        return;
+    }
+
     if (!buffer) {
         buffer = openrac_guest_static(MP_PACKET_MAX);
     }
 
     memcpy(G(buffer), body, size);
+
+    /* Who sent an event is who it came from. */
+    if (channel == CHANNEL_GUBER_EVENT && mp_wide_slots() > MP_NARROW) {
+        mp_event_sender(G(buffer), client);
+    }
 
     const int movement = channel == CHANNEL_PLAYER_STATE_STREAM;
 
@@ -136,6 +197,8 @@ static void join_now(void) {
 
     dme.joined = 1;
     dme.told = 0;
+    dme.rows_from = 0;
+    mp_wide_open(c->room.capacity);
     call(dme.on_joined, 0, MP_CONNECTION, 0);
 
     for (int i = 0; i < c->room.count; i++) {
@@ -385,6 +448,14 @@ int func_01E9E198(int flags, int connection, int to, int group, int id, int size
 
     if (id == CHANNEL_PLAYER_STATE_STREAM) {
         openrac_net_playback_own_send(bytes, (size_t)size);
+    }
+
+    if (id == CHANNEL_KNOCKBACK && size == 16) {
+        mp_push_whole(bytes);
+    }
+
+    if (id == CHANNEL_MATCH_STATE && !send_rows(c, to)) {
+        return DME_NO_CONNECTION;
     }
 
     if (!mp_client_send(c, flags, to, id, bytes, (size_t)size)) {

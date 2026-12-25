@@ -1,0 +1,228 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (c) 2026 the OpenRAC contributors
+ *
+ * See mp_wide.h. */
+#include <math.h>
+#include <string.h>
+
+#include "mp_ids.h"
+#include "mp_net.h"
+#include "mp_wide.h"
+#include "openrac/game_host.h"
+#include "rac4_game.h"
+
+/* Where the game has a table: in the settings object, at one address in every program, or in the data
+ * of the map, whose place each program has its own of. */
+enum place {
+    IN_SETTINGS,
+    IN_CORE,
+    IN_MAP
+};
+
+#define MAP_DATA 0x0021E180u /* below it, and from the libraries on, nothing moves */
+#define MAP_DATA_END 0x00780000u
+
+static const struct {
+    uint32_t at;
+    uint16_t bytes;
+} tables[WIDE_TABLES] = {
+
+#define X(name, at, bytes) {at, bytes},
+    MP_WIDE_SETTINGS(X) MP_WIDE_NET(X) MP_WIDE_MATCH(X)
+#undef X
+};
+
+static struct {
+    int slots;               /* 0: never set, as 10 */
+    uint32_t loads;          /* the program `at` is for, and one more */
+    gaddr at[WIDE_TABLES];   /* this program's address of each table that is not the settings' */
+    gaddr rows[WIDE_TABLES]; /* the port's rows */
+} wide;
+
+static enum place place_of(int table) {
+    return table < WIDE_NET_KEPT_PLACES                                      ? IN_SETTINGS
+           : tables[table].at >= MAP_DATA && tables[table].at < MAP_DATA_END ? IN_MAP
+                                                                             : IN_CORE;
+}
+
+/* The port's rows, one block in the order of the tables: the settings' columns are together, as they
+ * go out. */
+static void make_rows(void) {
+    size_t size = 0;
+
+    for (int i = 0; i < WIDE_TABLES; i++) {
+        size = (size + 15) & ~(size_t)(i >= WIDE_NET_KEPT_PLACES ? 15 : 0);
+        size += (size_t)tables[i].bytes * MP_WIDE_ROWS;
+    }
+
+    gaddr next = openrac_guest_static(size + 16);
+
+    for (int i = 0; i < WIDE_TABLES; i++) {
+        next = i >= WIDE_NET_KEPT_PLACES ? (next + 15) & ~15u : next;
+        wide.rows[i] = next;
+        next += (gaddr)tables[i].bytes * MP_WIDE_ROWS;
+    }
+}
+
+static gaddr port_rows(int table) {
+    if (!wide.rows[0]) {
+        make_rows();
+    }
+
+    return wide.rows[table];
+}
+
+static gaddr game_rows(int table) {
+    if (place_of(table) == IN_SETTINGS) {
+        const gaddr settings = GREF(gaddr, NET_SETTINGS);
+
+        return settings ? settings + tables[table].at : 0;
+    }
+
+    if (wide.loads != rac4_program_loads() + 1) {
+        for (int i = WIDE_NET_KEPT_PLACES; i < WIDE_TABLES; i++) {
+            wide.at[i] = place_of(i) == IN_MAP ? OPENRAC_DATA(tables[i].at) : tables[i].at;
+        }
+
+        wide.loads = rac4_program_loads() + 1;
+    }
+
+    return wide.at[table];
+}
+
+int mp_wide_slots(void) {
+    return wide.slots ? wide.slots : MP_DISC_SLOTS;
+}
+
+void mp_wide_open(int capacity) {
+    const int slots = mp_slots(capacity);
+
+    if (slots == mp_wide_slots()) {
+        return;
+    }
+
+    /* The rows of the last match are nobody's. */
+    for (int i = 0; i < WIDE_TABLES; i++) {
+        memset(G(port_rows(i)), 0, (size_t)tables[i].bytes * MP_WIDE_ROWS);
+    }
+
+    mp_wide_settings_clear(mp_wide_settings());
+    wide.slots = slots;
+}
+
+gaddr mp_wide_at(enum mp_wide_table table, int row) {
+    return row < MP_DISC_SLOTS
+               ? game_rows(table) + (gaddr)row * tables[table].bytes
+               : port_rows(table) + (gaddr)(row - MP_DISC_SLOTS) * tables[table].bytes;
+}
+
+/* The number of a player that the game's code cut to four bits. */
+static uint32_t whole(uint32_t cut, int what) {
+    static uint32_t seen;
+
+    if (what == WIDE_SEEN) {
+        seen = cut;
+        return cut;
+    }
+
+    return what == WIDE_WHOLE     ? seen
+           : what == WIDE_CREATOR ? (uint32_t)mp_uid_creator(seen, wide.slots)
+                                  : (seen >> 10 & 15) | (seen >> 14 & 1) << 4;
+}
+
+uint32_t rac4_mp_wide_address(uint32_t address, int table) {
+    if (wide.slots <= MP_DISC_SLOTS) {
+        return address;
+    }
+
+    if (table >= WIDE_TABLES) {
+        return wide.slots > MP_NARROW ? whole(address, table) : address;
+    }
+
+    /* An access of the game's own ten, or one that has been here before, stays. */
+    const gaddr first = game_rows(table) + MP_DISC_SLOTS * (gaddr)tables[table].bytes;
+    const gaddr past = address - first;
+
+    return past < MP_WIDE_ROWS * (gaddr)tables[table].bytes ? port_rows(table) + past : address;
+}
+
+int rac4_mp_wide_bound(int count) {
+    return count + mp_wide_slots() - MP_DISC_SLOTS;
+}
+
+/* ---- What goes over the network ---- */
+
+uint8_t* mp_wide_settings(void) {
+    return G(port_rows(WIDE_GS_NAMES));
+}
+
+/* As the game leaves a free slot (0x0015F4A0). */
+void mp_wide_settings_clear(uint8_t rows[MP_SETTINGS_WIDE]) {
+    const float nobody = -1.0f;
+
+    memset(rows, 0, MP_SETTINGS_WIDE);
+
+    for (int i = 0; i < MP_WIDE_ROWS; i++) {
+        rows[MP_WIDE_ROWS * WIDE_SKINS_AT + i] = 0xFF;
+        rows[MP_WIDE_ROWS * WIDE_TEAMS_AT + i] = 0xFF;
+        rows[MP_WIDE_ROWS * WIDE_CLIENTS_AT + i] = 0xFF;
+        memcpy(rows + MP_WIDE_ROWS * WIDE_RANKS_AT + 4 * i, &nobody, 4);
+        memcpy(rows + MP_WIDE_ROWS * WIDE_RANKS_AFTER_AT + 4 * i, &nobody, 4);
+        memset(rows + MP_WIDE_ROWS * WIDE_ACCOUNTS_AT + 4 * i, 0xFF, 4);
+    }
+}
+
+size_t mp_wide_match_write(uint8_t* out, size_t capacity, int slots) {
+    const size_t rows = (size_t)(slots - MP_DISC_SLOTS);
+    size_t n = 0;
+
+    if (slots <= MP_DISC_SLOTS || slots > MP_ROOM_MAX || capacity < rows * MP_MATCH_WIDE_ROW) {
+        return 0;
+    }
+
+    for (int i = WIDE_SCORE_WEAPONS_A; i <= WIDE_SCORE_LAST_2; i++) {
+        memcpy(out + n, G(port_rows(i)), rows * tables[i].bytes);
+        n += rows * tables[i].bytes;
+    }
+
+    return n;
+}
+
+int mp_wide_match_valid(const uint8_t* in, size_t size, int slots) {
+    const size_t rows = (size_t)(slots - MP_DISC_SLOTS);
+
+    if (slots <= MP_DISC_SLOTS || slots > MP_ROOM_MAX || size != rows * MP_MATCH_WIDE_ROW) {
+        return 0;
+    }
+
+    for (int i = WIDE_SCORE_WEAPONS_A; i <= WIDE_SCORE_LAST_2; i++) {
+        for (size_t k = 0; (i == WIDE_SCORE_HILL || i == WIDE_SCORE_REAL) && k < rows; k++) {
+            float value;
+
+            memcpy(&value, in + 4 * k, 4);
+
+            if (!isfinite(value)) {
+                return 0;
+            }
+        }
+
+        in += rows * tables[i].bytes;
+    }
+
+    return 1;
+}
+
+int mp_wide_match_read(const uint8_t* in, size_t size, int slots) {
+    const size_t rows = (size_t)(slots - MP_DISC_SLOTS);
+
+    if (!mp_wide_match_valid(in, size, slots)) {
+        return 0;
+    }
+
+    for (int i = WIDE_SCORE_WEAPONS_A; i <= WIDE_SCORE_LAST_2; i++) {
+        memcpy(G(port_rows(i)), in, rows * tables[i].bytes);
+        in += rows * tables[i].bytes;
+    }
+
+    return 1;
+}

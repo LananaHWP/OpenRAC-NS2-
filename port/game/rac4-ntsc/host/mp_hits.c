@@ -45,11 +45,6 @@ static int on(void) {
     return c && c->room.in && c->state.repeats && c->state.match.generation;
 }
 
-static gaddr player(int slot) {
-    return slot >= 0 && slot < MP_DISC_SLOTS ? RAC4_HERE(gaddr, HERO_POINTERS + 4u * (unsigned)slot)
-                                             : 0;
-}
-
 /* A client's number and one, as 0 is nobody. */
 static int32_t member(gaddr hero) {
     const gaddr link = GREF(gaddr, hero + HERO_NET);
@@ -96,7 +91,7 @@ const struct openrac_net_hits_game mp_hits_game = {
          [MAGMA_CANNON] = {.burst = 24, .rate = 24, .pellets = 1}},
     .flags = FLAGS,
     .on = on,
-    .player = player,
+    .player = mp_hero,
     .member = member,
     .damage = damage,
     .attack = attack,

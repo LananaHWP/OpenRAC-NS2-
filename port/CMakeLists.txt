@@ -891,7 +891,8 @@ openrac_add_c_test(rac4_mp SOURCES tests/rac4_mp_test.c game/rac4-ntsc/host/mp_v
   game/rac4-ntsc/host/mp_ids.c game/common/net/frame.c game/common/net/pulse.c
   game/common/net/repeat.c game/common/net/compact.c
           game/common/net/wanted.c game/common/net/hits.c game/common/net/stream.c game/common/net/replay.c
-  INCLUDES game/common/include runtime/include game/rac4-ntsc/host MATH LIBS Threads::Threads)
+  INCLUDES game/common/include runtime/include game/rac4-ntsc/host DEFINITIONS MP_ROOM_LIMIT=24
+  MATH LIBS Threads::Threads)
 # The online screens' state and commands, on a client and a room written in the test.
 openrac_add_c_test(rac4_mp_front NO_STRICT_ALIASING
   SOURCES tests/rac4_mp_front_test.c game/rac4-ntsc/host/mp_front_state.c
@@ -919,12 +920,15 @@ openrac_add_c_test(rac4_mp_net NO_STRICT_ALIASING
           game/rac4-ntsc/host/mp_match.c game/rac4-ntsc/host/mp_results.c
           game/rac4-ntsc/host/mp_probe.c game/rac4-ntsc/host/mp_hits.c
           game/rac4-ntsc/host/mp_objects.c game/rac4-ntsc/host/mp_validate.c
+          game/rac4-ntsc/host/mp_wide.c game/rac4-ntsc/host/mp_wide_ids.c
+          game/rac4-ntsc/host/mp_wide_room.c
           game/rac4-ntsc/host/mp_ids.c game/common/net/frame.c game/common/net/pulse.c
           game/common/net/repeat.c game/common/net/compact.c
           game/common/net/wanted.c game/common/net/hits.c game/common/net/stream.c game/common/net/replay.c
           game/common/net/timeline.c game/common/net/playback.c
           runtime/ps2float.cpp common/ps2_float.cpp
-  INCLUDES . game/common/include runtime/include game/rac4-ntsc/host MATH LIBS Threads::Threads)
+  INCLUDES . game/common/include runtime/include game/rac4-ntsc/host
+  DEFINITIONS MP_ROOM_LIMIT=24 MATH LIBS Threads::Threads)
 # Remote players' movement over bad lines, on the packet queues of Up Your Arsenal and Deadlocked.
 openrac_add_c_test(net_playback NO_STRICT_ALIASING MATH
   SOURCES tests/net_playback_test.c game/common/net/timeline.c

@@ -8,6 +8,7 @@
 
 #include "mp_match.h"
 #include "mp_net.h"
+#include "mp_wide.h"
 #include "openrac/net_hits.h"
 #include "rac4_game.h"
 
@@ -95,6 +96,9 @@ static void enter(enum mp_match_phase phase) {
 static gaddr settings(void) {
     return GREF(gaddr, NET_SETTINGS);
 }
+
+/* A byte of a slot in the settings, to read or to write. */
+#define slot_byte(table, slot) GREF(uint8_t, mp_wide_at(table, slot))
 
 static int is_host(void) {
     return GREF(uint8_t, NET_IS_HOST) != 0;
@@ -247,10 +251,8 @@ static void follow_start(void) {
 
 /* Whether the slots of this console, known by its client, are in the settings. */
 static int has_slot(void) {
-    const gaddr s = settings();
-
-    for (gaddr i = 0; i < MP_DISC_SLOTS; i++) {
-        if (GREF(uint8_t, s + SETTINGS_CLIENTS + i) == GREF(int32_t, NET_CLIENT)) {
+    for (int i = 0; i < mp_wide_slots(); i++) {
+        if (slot_byte(WIDE_GS_CLIENTS, i) == GREF(int32_t, NET_CLIENT)) {
             return 1;
         }
     }
@@ -440,9 +442,9 @@ int rac4_mp_match_change(int slot, int team, int skin, int ready) {
     const gaddr s = settings();
     uint8_t body[SLOT_BYTES] = {0};
 
-    if (match.phase != MATCH_STAGING || slot < 0 || slot >= MP_DISC_SLOTS || skin < 0
-        || skin >= MP_SKINS || team < 0 || team >= MP_DISC_SLOTS
-        || GREF(uint8_t, s + SETTINGS_CLIENTS + (gaddr)slot) != GREF(int32_t, NET_CLIENT)) {
+    if (match.phase != MATCH_STAGING || slot < 0 || slot >= mp_wide_slots() || skin < 0
+        || skin >= MP_SKINS || team < 0 || team >= mp_wide_slots()
+        || slot_byte(WIDE_GS_CLIENTS, slot) != GREF(int32_t, NET_CLIENT)) {
         return 0;
     }
 
@@ -450,9 +452,9 @@ int rac4_mp_match_change(int slot, int team, int skin, int ready) {
     match.player.skin = skin;
 
     if (is_host()) {
-        GREF(uint8_t, s + SETTINGS_TEAMS + (gaddr)slot) = (uint8_t)team;
-        GREF(uint8_t, s + SETTINGS_SKINS + (gaddr)slot) = (uint8_t)skin;
-        GREF(uint8_t, s + SETTINGS_STATES + (gaddr)slot) = ready ? SLOT_READY : SLOT_JOINED;
+        slot_byte(WIDE_GS_TEAMS, slot) = (uint8_t)team;
+        slot_byte(WIDE_GS_SKINS, slot) = (uint8_t)skin;
+        slot_byte(WIDE_GS_STATES, slot) = ready ? SLOT_READY : SLOT_JOINED;
         return 1;
     }
 
@@ -485,13 +487,13 @@ int rac4_mp_match_can_start(void) {
         return 0;
     }
 
-    for (gaddr i = 0; i < MP_DISC_SLOTS; i++) {
-        const int client = GREF(uint8_t, s + SETTINGS_CLIENTS + i);
+    for (int i = 0; i < mp_wide_slots(); i++) {
+        const int client = slot_byte(WIDE_GS_CLIENTS, i);
 
         if (client != 0xFF && client != GREF(int32_t, NET_CLIENT)) {
             others++;
 
-            if (GREF(uint8_t, s + SETTINGS_STATES + i) != SLOT_READY) {
+            if (slot_byte(WIDE_GS_STATES, i) != SLOT_READY) {
                 return 0;
             }
         }

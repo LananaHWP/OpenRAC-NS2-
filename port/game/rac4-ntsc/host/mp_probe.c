@@ -16,6 +16,7 @@
 #include "mp_net.h"
 #include "mp_probe.h"
 #include "mp_results.h"
+#include "mp_wide.h"
 #include "openrac/game_host.h"
 #include "openrac/host_env.h"
 #include "rac4_game.h"
@@ -94,12 +95,12 @@ static void enter_room(struct mp_client* c) {
 static void get_ready(const struct mp_client* c) {
     const gaddr s = RAC4_HERE(gaddr, NET_SETTINGS);
 
-    for (int i = 0; s && i < MP_DISC_SLOTS; i++) {
-        if (GREF(uint8_t, s + SETTINGS_CLIENTS + (gaddr)i) == mp_client_index(c)) {
+    for (int i = 0; s && i < mp_wide_slots(); i++) {
+        if (GREF(uint8_t, mp_wide_at(WIDE_GS_CLIENTS, i)) == mp_client_index(c)) {
             probe.ready |= rac4_mp_match_change(
                 i,
-                GREF(uint8_t, s + SETTINGS_TEAMS + (gaddr)i),
-                GREF(uint8_t, s + SETTINGS_SKINS + (gaddr)i),
+                GREF(uint8_t, mp_wide_at(WIDE_GS_TEAMS, i)),
+                GREF(uint8_t, mp_wide_at(WIDE_GS_SKINS, i)),
                 1
             );
         }
@@ -115,8 +116,8 @@ static void look(const struct mp_client* c) {
 
     probe.look = now + LOOK_MS;
 
-    for (int i = 0; i < MP_DISC_SLOTS; i++) {
-        const gaddr hero = RAC4_HERE(gaddr, HERO_POINTERS + 4u * (unsigned)i);
+    for (int i = 0; i < mp_wide_slots(); i++) {
+        const gaddr hero = mp_hero(i);
 
         if (hero && c->slot_client[i] != 0xFF) {
             const float* place = &GREF(float, hero + 0xA0);

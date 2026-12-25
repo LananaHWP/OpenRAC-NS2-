@@ -23,7 +23,8 @@
 /* The game's network state (0x00172160, online_session_state). */
 #define NET_STATE 0x00172160u
 #define NET_CONNECTION (NET_STATE + 0x08u)
-#define NET_ALONE (NET_STATE + 0x258u) /* 1: a match with no network */
+#define NET_CONSOLE (NET_STATE + 0x10u) /* this console's DME client */
+#define NET_ALONE (NET_STATE + 0x258u)  /* 1: a match with no network */
 #define NET_LINK_LOST (NET_STATE + 0x1681u)
 /* A pointer to the settings object's data, of the program loaded. */
 #define NET_SETTINGS 0x0021DFE8u
@@ -82,6 +83,17 @@ void mp_dme_handlers_reset(void);
 void mp_dme_member(int client, int leaves);
 void mp_dme_host(int client);
 void mp_dme_message(int client, int channel, const uint8_t* body, size_t size);
+
+/* The rows past ten of the match state that `session` sends next. */
+void mp_dme_wide_match(int32_t session, const uint8_t* body, size_t size);
+
+/* The hero in a slot, 0 for none, and whether he takes messages. */
+gaddr mp_hero(int slot);
+int mp_hero_live(int slot);
+
+/* mp_wide_ids.c: what a message of a room past 16 needs besides the game's own bytes. */
+void mp_push_whole(uint8_t body[16]);
+void mp_event_sender(uint8_t* event, int client);
 
 /* mp_hits.c */
 extern const struct openrac_net_hits_game mp_hits_game;

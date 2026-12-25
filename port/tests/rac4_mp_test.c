@@ -795,6 +795,7 @@ struct console {
     size_t packet_size;
     uint8_t packet_bytes[64];
     uint8_t memory[MP_OBJECTS][GAME_SETTINGS_BYTES];
+    uint8_t wide[MP_SETTINGS_WIDE];
     int ready, closed, refused, listed, entered, left, kicked, departed, host_now;
     int created, destroyed, messages, moves, last_channel;
     unsigned last_move;
@@ -930,6 +931,10 @@ static size_t take_datagram(void* u, uint8_t* body, size_t capacity) {
     return size;
 }
 
+static uint8_t* wide_of(void* u) {
+    return ((struct console*)u)->wide;
+}
+
 static int accept_rules(void* u, const char* peer, const char* policy) {
     (void)u;
     return !strcmp(peer, key) && !strcmp(policy, rules);
@@ -981,7 +986,8 @@ static void console_init(struct console* c) {
          .rules = accept_rules,
          .packet = on_packet,
          .datagrams = {.send = send_datagram, .receive = take_datagram}};
-    const struct mp_object_host host = {c, memory_of, on_created, on_updated, on_destroyed};
+    const struct mp_object_host host =
+        {c, memory_of, wide_of, on_created, on_updated, on_destroyed};
 
     mp_client_init(&c->client, &events);
     mp_objects_init(&c->objects, &c->client, &host);
@@ -1948,6 +1954,119 @@ static void test_parts(void) {
     }
 }
 
+/* A room of 24: the settings of slots 10 to 23 come beside the object, or it is not taken. */
+static void test_wide(void) {
+    struct console *a = &console[0], *b = &console[1];
+    struct mp_advert game =
+        {.mode = MODE_DEATHMATCH, .level = 44, .players = 1, .capacity = 24, .name = "Many"};
+
+    enum {
+        ROWS = MP_ROOM_MAX - MP_DISC_SLOTS
+    };
+
+    memset(&server, 0, sizeof server);
+    console_init(a), console_init(b), console_init(&console[2]);
+    console[2].client.events.user = NULL;
+    assert(mp_client_open(&a->client, "play.example:7200", "Al", 1));
+    assert(mp_client_open(&b->client, "play.example:7200", "Bea", 1));
+    run(2000);
+    assert(mp_client_create(&a->client, &game));
+    run(500);
+    assert(a->client.room.in && a->client.room.capacity == 24);
+
+    const int settings = mp_objects_create(&a->objects, OBJECT_GAME_SETTINGS);
+
+    settings_fill(a->memory[settings], 1);
+    a->memory[settings][SETTINGS_PLAYERS] = 2;
+    memset(a->wide + ROWS * WIDE_CLIENTS_AT, 0xFF, ROWS);
+    memset(a->wide + ROWS * WIDE_TEAMS_AT, 0xFF, ROWS);
+    memset(a->wide + ROWS * WIDE_SKINS_AT, 0xFF, ROWS);
+    a->wide[ROWS * WIDE_CLIENTS_AT + 7] = 1; /* slot 17 */
+    a->wide[ROWS * WIDE_TEAMS_AT + 7] = 17;
+    memcpy(a->wide + ROWS * WIDE_NAMES_AT + 16 * 7, "Bea", 4);
+    assert(mp_client_join(&b->client, "ABCD"));
+    run(500);
+    mp_objects_send_all(&a->objects, b->client.session);
+    run(1000);
+    assert(b->created == 1 && !memcmp(b->wide, a->wide, sizeof a->wide));
+    assert(b->client.slot_client[17] == 1 && a->client.slot_client[17] == 1);
+    assert(mp_client_sender(&a->client, b->client.session).slots == 1u << 17);
+
+    /* A change in a row past ten alone goes out too. */
+    a->wide[ROWS * WIDE_STATES_AT + 7] = SLOT_READY;
+    run(500);
+    assert(b->wide[ROWS * WIDE_STATES_AT + 7] == SLOT_READY);
+
+    /* The player in slot 17 speaks for it and for no other. */
+    uint8_t fire[0x28] = {0};
+    const int before = a->messages;
+    const unsigned dropped = a->client.dropped;
+
+    fire[2] = 17;
+    assert(mp_client_send(&b->client, MP_RELIABLE, -1, CHANNEL_WEAPON_FIRE, fire, sizeof fire));
+    fire[2] = 1;
+    assert(mp_client_send(&b->client, MP_RELIABLE, -1, CHANNEL_WEAPON_FIRE, fire, sizeof fire));
+    run(500);
+    assert(a->messages == before + 1 && a->client.dropped == dropped + 1);
+
+    /* Broken rows, and an object whose rows are missing or another's. */
+    const int32_t id = a->objects.row[settings].id;
+    const int32_t head[4] = {id, OBJECT_GAME_SETTINGS, 0, 0};
+    uint8_t rows[MP_SETTINGS_WIDE];
+
+    for (int k = 0; k < 6; k++) {
+        const int at[] =
+            {ROWS * WIDE_CLIENTS_AT,
+             ROWS * WIDE_TEAMS_AT,
+             ROWS * WIDE_STATES_AT,
+             ROWS * WIDE_SKINS_AT,
+             ROWS * WIDE_RANKS_AT + 3};
+
+        memcpy(rows, a->wide, sizeof rows);
+
+        if (k < 5) {
+            rows[at[k]] = k == 4 ? 0x7F : 24;
+            rows[ROWS * WIDE_RANKS_AT + 2] = k == 4 ? 0x80 : 0;
+        } else {
+            memset(rows, 'x', 16);
+        }
+
+        const unsigned refused = b->client.dropped;
+
+        assert(mp_client_relay(&a->client, 0, RELAY_WIDE_SETTINGS, &id, 1, rows, sizeof rows));
+        assert(mp_client_relay(
+            &a->client, 0, RELAY_OBJECT, head, 4, a->memory[settings], GAME_SETTINGS_BYTES
+        ));
+        run(200);
+        assert(b->client.dropped == refused + 2);
+    }
+
+    for (size_t n = 0; n < 2; n++) {
+        const int32_t other = id + (n ? 1 : 0);
+        const unsigned refused = b->client.dropped;
+
+        assert(mp_client_relay(
+            &a->client, 0, RELAY_WIDE_SETTINGS, &other, 1, a->wide, sizeof a->wide - 1 + n
+        ));
+        assert(mp_client_relay(
+            &a->client, 0, RELAY_OBJECT, head, 4, a->memory[settings], GAME_SETTINGS_BYTES
+        ));
+        run(200);
+        assert(b->client.dropped == refused + 2 - n);
+    }
+
+    /* A guest has no settings to send. */
+    const unsigned refused = a->client.dropped;
+
+    assert(mp_client_relay(&b->client, 0, RELAY_WIDE_SETTINGS, &id, 1, a->wide, sizeof a->wide));
+    run(200);
+    assert(a->client.dropped == refused + 1);
+
+    for (int i = 0; i < CONSOLES; i++) {
+        mp_client_close(&console[i].client);
+    }
+}
+
 int main(void) {
     test_ids();
     test_checks();
@@ -1959,6 +2078,7 @@ int main(void) {
     test_wanted();
     test_clock();
     test_parts();
+    test_wide();
     puts("rac4_mp: ok");
     return 0;
 }

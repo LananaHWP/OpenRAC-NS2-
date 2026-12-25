@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "mp_net.h"
+#include "mp_wide.h"
 
 /* The record the game gets: type, three flags, owner, creator, name, and the data at +0x1C. */
 #define RECORD_BYTES 0x30u
@@ -87,6 +88,11 @@ static uint8_t* data(void* user, int row, int type) {
     return G(data_at(row));
 }
 
+static uint8_t* wide(void* user) {
+    (void)user;
+    return mp_wide_settings();
+}
+
 /* The callbacks look their object up again, and some leave the id out of that call: the register
  * still has it on the console. */
 static void tell(gaddr function, const struct mp_object* o, int field) {
@@ -130,6 +136,7 @@ static void destroyed(void* user, int row, const struct mp_object* o) {
 
 const struct mp_object_host mp_netobj_host = {
     .data = data,
+    .wide = wide,
     .created = created,
     .updated = updated,
     .destroyed = destroyed,

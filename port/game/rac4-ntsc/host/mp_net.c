@@ -11,6 +11,7 @@
 #include "mp_match.h"
 #include "mp_net.h"
 #include "mp_probe.h"
+#include "mp_wide.h"
 #include "openrac/game_host.h"
 #include "openrac/net_playback.h"
 #include "rac4_game.h"
@@ -82,10 +83,14 @@ gaddr mp_net_words(int32_t a, int32_t b, int32_t c) {
 #define KILLS_MOST 30
 #define EVENTS_ENOUGH 2 /* mp_validate.c asks for no more */
 
+gaddr mp_hero(int slot) {
+    return slot >= 0 && slot < mp_wide_slots() ? GREF(gaddr, mp_wide_at(WIDE_HERO_LIST, slot)) : 0;
+}
+
 /* Whether the hero in slot `slot` takes messages: the game's own test in its receivers
  * (L00_00703320). */
-static int hero_live(int slot) {
-    const gaddr hero = RAC4_HERE(gaddr, HERO_POINTERS + 4u * (unsigned)slot);
+int mp_hero_live(int slot) {
+    const gaddr hero = mp_hero(slot);
 
     if (!hero || GREF(int32_t, hero + HERO_STATE) == 0x9B) {
         return 0;
@@ -114,8 +119,8 @@ static const struct mp_world* world_now(void* user) {
 
     memset(w, 0, sizeof *w);
 
-    for (int i = 0; i < MP_DISC_SLOTS; i++) {
-        w->heroes |= (unsigned)hero_live(i) << i;
+    for (int i = 0; i < mp_wide_slots(); i++) {
+        w->heroes |= (unsigned)mp_hero_live(i) << i;
     }
 
     if (first && end > first && (end - first) / MOBY_BYTES <= MOBY_MOST) {
@@ -157,8 +162,8 @@ static enum mp_takes takes(void* user, int client, int channel) {
         return MP_TAKES_LATER;
     }
 
-    for (int i = 0; i < MP_DISC_SLOTS; i++) {
-        if (slots[i] == client && hero_live(i)) {
+    for (int i = 0; i < mp_wide_slots(); i++) {
+        if (slots[i] == client && mp_hero_live(i)) {
             return MP_TAKES_NOW;
         }
     }
@@ -199,24 +204,24 @@ static void choose_wanted(void) {
         return;
     }
 
-    for (int i = 0; i < MP_DISC_SLOTS; i++) {
+    for (int i = 0; i < mp_wide_slots(); i++) {
         const int client = clients[i];
 
-        if (client >= MP_ROOM_MAX || client == me || !hero_live(i)) {
+        if (client >= MP_ROOM_MAX || client == me || !mp_hero_live(i)) {
             continue;
         }
 
         struct openrac_net_interest* o = &of[client];
-        const gaddr other = RAC4_HERE(gaddr, HERO_POINTERS + 4u * (unsigned)i);
+        const gaddr other = mp_hero(i);
 
         /* A console with two players is as near as the nearer one. */
         o->distance = o->there ? o->distance : INFINITY;
         o->there = 1;
         o->urgent = net.fought >> client & 1;
 
-        for (int k = 0; k < MP_DISC_SLOTS; k++) {
-            if (clients[k] == me && hero_live(k)) {
-                look_at(RAC4_HERE(gaddr, HERO_POINTERS + 4u * (unsigned)k), other, o);
+        for (int k = 0; k < mp_wide_slots(); k++) {
+            if (clients[k] == me && mp_hero_live(k)) {
+                look_at(mp_hero(k), other, o);
             }
         }
     }
@@ -301,6 +306,11 @@ static void message(void* user, int client, int channel, const uint8_t* body, si
 static void object(void* user, int32_t session, int kind, openrac_net_reader body) {
     (void)user;
 
+    if (kind == RELAY_WIDE_MATCH) {
+        mp_dme_wide_match(session, body.p, body.n);
+        return;
+    }
+
     /* What comes before this console's game is in the room is asked for again when it is. */
     if (mp_dme_joined()) {
         mp_objects_receive(&net.objects, session, kind, body);
@@ -381,11 +391,6 @@ static const struct mp_events events = {
 
 /* ---- The players' movement ---- */
 
-static gaddr hero_of(int slot) {
-    return slot >= 0 && slot < MP_DISC_SLOTS ? RAC4_HERE(gaddr, HERO_POINTERS + 4u * (unsigned)slot)
-                                             : 0;
-}
-
 static int send_part(const uint8_t* packet, size_t size, int spare) {
     return net.open && mp_client_send_part(net.client, packet, size, spare);
 }
@@ -426,7 +431,7 @@ void func_L00_006E8DC8(gaddr hero) {
 
 int rac4_mp_open(const char* address, const char* name, int locals) {
     static const struct openrac_net_layout layout =
-        {RAC4_NET_LAYOUT, .player = hero_of, .send_part = send_part};
+        {RAC4_NET_LAYOUT, .player = mp_hero, .send_part = send_part};
 
     rac4_mp_close();
 
@@ -491,6 +496,11 @@ void rac4_mp_pump(void) {
 int func_0015ADA8(void) {
     rac4_mp_probe();
     rac4_mp_pump();
+
+    /* A match that goes on alone keeps its rows until its map is left. */
+    if (!mp_dme_joined() && !in_match()) {
+        mp_wide_open(0);
+    }
 
     const int result = func_0015ADA8__game();
 
