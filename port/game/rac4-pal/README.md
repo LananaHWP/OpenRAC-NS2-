@@ -35,8 +35,9 @@ It stops at an address or a function of the shared host C that PAL has no known 
 |---|---|---|
 | `hostgen.json`, `libraries.tsv`, `hand/*.tsv`, `host/rac4_names.tsv`, `release/release_names.json`, `skip.txt`, `release_carry.json` | `release_rac4.py` | the decompilation's tables |
 | `release/addresses.tsv`, `twins.tsv`, `measured_names.tsv` | `version_relocs_rac4.py` | a built decompilation and both discs' programs |
-| `tables/*.tsv` | `copy_tables_rac4.py` | PAL's programs |
-| `host/pal60_words.h` | `rac4_pal60.py` | both discs' programs |
+| `hand/*.tsv`, `tables/unit_data.tsv`, `ps2_float.tsv` | `release_rac4.py` | NTSC-U's tables, `release/variant_calls.tsv` |
+| the other `tables/*.tsv`, `release/variant_calls.tsv` | `copy_tables_rac4.py` | PAL's programs |
+| `host/pal60_words.h` | `rac4_pal60.py` | both discs' programs and level files |
 | `release/release.json`, `host/rac4_version.h`, `pal60.c`, `scene60.c` | by hand | |
 
 ## 60 frames a second
@@ -48,8 +49,10 @@ PAL's program runs NTSC-U's function wherever that is all there is to it. The sa
 (`host/pal60.c`). The front end's scenes, 80 frames a block on PAL and 96 on NTSC-U, are spread over 96
 ticks (`host/scene60.c`, with Up Your Arsenal's arithmetic: common/lib/scene_spread.h).
 
-PAL's C converts the levels' own times from 60 Hz as it reads them, so the level data needs no change.
-Up Your Arsenal's vehicle handling, which its PAL levels hold at 50 Hz, has not been looked for here.
+PAL's C converts most of the levels' own times from 60 Hz as it reads them. The level files of both discs
+were compared (47 gameplay files and every mission's): 29 different ones of PAL's hold 172 numbers 6:5 (0.44 for
+0.36667) or, for two missions' vehicles, the handling Up Your Arsenal's PAL has. They are set as a file is unpacked. The
+durations of the classes' animations are the same on both discs (755 classes of six levels).
 
 ## What is not proven
 

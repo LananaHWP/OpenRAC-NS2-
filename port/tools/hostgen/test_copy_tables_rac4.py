@@ -136,5 +136,49 @@ class CopyTables(unittest.TestCase):
         self.assertEqual(tables.callees(0x1000, (jal(0x2000), j(0x1008), j(0x3000), JR_RA)), [0x2000, 0x3000])
 
 
+class FakeAddresses:
+    """Every address of level 1 moves by 0x100 in the release, every other by 0x200."""
+
+    def at(self, program, address):
+        return address + (0x100 if program == 1 else 0x200)
+
+
+class FakeRelease:
+    """One function in levels 1 and 2 that forms one global of each."""
+
+    table = [("func_L02_00600300", 80, [(1, 0x500300), (2, 0x600300)])]
+
+    def __init__(self, first, second):
+        self.codes = {1: (*load(first), JR_RA, NOP), 2: (*load(second), JR_RA, NOP)}
+
+    def copies(self, _name, _size, places):
+        return [(level, at, self.codes[level]) for level, at in places]
+
+
+class Release(unittest.TestCase):
+    """The first release's rows of four columns in another's addresses."""
+
+    NAMES = (FakeAddresses(), {"func_L01_00500300": "func_L02_00600300"}, {})
+
+    def test_a_strayed_global_is_where_the_releases_copy_forms_it(self):
+        row = ("func_L01_00500300", 0x21E700, 2, 0x21E700, 1)
+        with mock.patch.object(tables, "first_names", return_value=self.NAMES):
+            self.assertEqual(tables.strayed_in(FakeRelease(0x21F000, 0x21E900), [row], GP),
+                             [("func_L02_00600300", 0x21E800, 2, 0x21E900)])
+            with self.assertRaises(SystemExit):
+                tables.strayed_in(FakeRelease(0x21F000, 0x21F000), [row], GP)
+
+    def test_a_function_named_after_another_level_keeps_its_files_globals(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(tables, "first_names", return_value=self.NAMES):
+            source = Path(folder)
+            (source / "config/us").mkdir(parents=True)
+            (source / "src/overlays/shared").mkdir(parents=True)
+            (source / "src/overlays/shared/L01_00500300.c").write_text("extern int D_0021E800;\n")
+            (source / "config/us/map.tsv").write_text("func_L01_00500300\tsrc/overlays/shared/L01_00500300.c\tmatch\n")
+            found = tables.refiled(FakeRelease(0x21E900, 0x21F000), source, 0x21E000, 0x400000, GP)
+            self.assertEqual(found, [("func_L02_00600300", 0x21E900, 1, 0x21E900)])
+            self.assertEqual(tables.refiled(FakeRelease(0x21E900, 0x21E900), source, 0x21E000, 0x400000, GP), [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -5,8 +5,9 @@
  * Deadlocked (PAL) at NTSC-U's 60 Hz. The port runs NTSC-U's code wherever PAL's is the same with
  * the numbers of 50 frames a second (tools/hostgen/release_rac4.py), so the speeds, rates and tick
  * counts the programs hold as data have to be NTSC-U's too. Each is set as the program comes into
- * game memory, before the game reads it (Up Your Arsenal's is rac3-pal/host/pal60_data.c). The
- * scenes are scene60.c's.
+ * game memory, before the game reads it (Up Your Arsenal's is rac3-pal/host/pal60_data.c), and so is
+ * each number a level's or a mission's instance file holds, as it is unpacked. The scenes are
+ * scene60.c's.
  */
 #include <stddef.h>
 
@@ -23,6 +24,39 @@ void rac4_program_loaded(int program) {
         /* Every program's words are in the one table. */
         if (row->program == program && GREF(uint32_t, row->at) == row->pal) {
             GREF(uint32_t, row->at) = row->ntsc;
+        }
+    }
+}
+
+/* Whether each of the table's words in the file of `size` bytes at `file` is PAL's. */
+static int is_pal_file(gaddr file, uint32_t size) {
+    int rows = 0;
+
+    for (size_t i = 0; i < sizeof kFileWords / sizeof kFileWords[0]; ++i) {
+        const Pal60FileWord* row = &kFileWords[i];
+
+        if (row->size != size) {
+            continue;
+        }
+        if (GREF(uint32_t, file + row->at) != row->pal) {
+            return 0;
+        }
+        ++rows;
+    }
+    return rows != 0;
+}
+
+/* Sets NTSC-U's numbers in the file of `size` bytes just unpacked at `file`, where it is one of the
+ * table's: the discs' instance files are known by their size and by every number they hold. */
+void rac4_file_unpacked(gaddr file, uint32_t size) {
+    if (!is_pal_file(file, size)) {
+        return;
+    }
+    for (size_t i = 0; i < sizeof kFileWords / sizeof kFileWords[0]; ++i) {
+        const Pal60FileWord* row = &kFileWords[i];
+
+        if (row->size == size) {
+            GREF(uint32_t, file + row->at) = row->ntsc;
         }
     }
 }

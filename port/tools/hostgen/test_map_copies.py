@@ -184,6 +184,11 @@ class SecondW(unittest.TestCase):
 class OwnName(unittest.TestCase):
     """src/levels/shared/L03_003DA010.c's func_L03_003DA0E0, which that file calls func_L03_003DA0E0_probe."""
 
+    def test_a_cpp_files_linkage_is_left_out(self):
+        text = '/* cflags: -x c++ */\nextern "C" {\n#include "common.h"\n}\nextern "C" {\nvoid f(void);\n}\n'
+        self.assertEqual(prep.without_linkage(text), '/* cflags: -x c++ */\n#include "common.h"\nvoid f(void);\n')
+        self.assertEqual(prep.without_linkage(text[22:]), text[22:])
+
     def test_a_labelled_definition_goes_by_its_label(self):
         text = ('extern f32 D_L03_001DF0B4;\nvoid func_L03_003DA0E0_probe(s32 i) __asm__("func_L03_003DA0E0");\n'
                 "void func_L03_003DA0E0_probe(s32 i) {\n}\n")
