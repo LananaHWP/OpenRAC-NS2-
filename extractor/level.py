@@ -374,14 +374,14 @@ def load_wad_level(source, entry: dict) -> Level:
     level.textures = textures(level, sections["gs_ram"])
     if version.hero_packs:
         hero_files(level, source)
-    if version.scene_classes:
-        scene_classes(level, source.scene_class_lumps(entry))
     if version.missions:
         import deadlocked  # here: they import this module
         import missions
 
         deadlocked.read(level, source)
         missions.read(level, source.mission_files(entry))
+    if version.scene_classes:
+        scene_classes(level, source.scene_class_lumps(entry))
     scene = entry.get(wads.SCENE)
     if level.game == "rac2" and scene is not None:
         level.cutscene_cameras = rac2_scene_cameras(
@@ -398,16 +398,18 @@ PIF_SIZE, PIF_CLUT, PIF_PIXELS = 0x08, 0x20, 0x420
 
 
 def scene_classes(level: Level, lumps: list[bytes]) -> None:
-    """Up Your Arsenal's scenes play with moby classes of their own, which the scene loads into
+    """Up Your Arsenal's and Deadlocked's scenes play with moby classes of their own, which the scene loads into
     free class slots while it plays (Veldin's first: Clank as class 10, slot 153, and the gun the
     Ranger hands over, 7322, slot 154). Each lump (wads.WadDisc.scene_class_lumps) opens with
     16-byte entries up to a word -1: the class number, the offset of its pictures (0 for none),
     the offset of its blob, 0. The pictures are a count and each one's offset from there (PIF).
     A class without pictures is Clank's, class 10 in every scene: its GS blocks were seen holding
     his picture's TEX0 (0x001D4BA8), as class 601's do. Each class is taken once, from the first
-    scene that loads it, and only where the level has no class of that number of its own."""
+    scene that loads it, and only where the level, or a mission of Deadlocked's, has no class of that
+    number of its own."""
     own = {unpack("<i", entry, 4)[0] for entry in level.table(0x18, 32)}
-    place = SCENE_TEXTURES
+    # Past the pictures of Deadlocked's missions, which come first.
+    place = max((n + 1 for kind, n in level.textures if kind == "moby" and n >= SCENE_TEXTURES), default=SCENE_TEXTURES)
     for raw in lumps:
         try:
             lump = decoded(raw)
@@ -430,6 +432,9 @@ def scene_classes(level: Level, lumps: list[bytes]) -> None:
             if class_id in own or class_id in level.scene_classes:
                 continue
             blob = lump[start:bounds[bounds.index(start) + 1]]
+            if not pictures and level.game == "rac4":
+                level.scene_classes[class_id] = (blob, [255] * 16)  # none (func_004640A0)
+                continue
             if not pictures:
                 if ("moby", CLANK_TEXTURE) not in level.textures:
                     continue

@@ -303,6 +303,14 @@ class SceneClassTests(unittest.TestCase):
         self.assertEqual(set(classes[10].mesh.faces), {("moby", CLANK_TEXTURE)})
         self.assertEqual(set(classes[7322].mesh.faces), {("moby", SCENE_TEXTURES)})
 
+    def test_deadlocked_scene_classes_follow_the_missions(self):
+        level = BoundTextureTests.Level("rac4", [BoundTextureTests.entry(500, 0)])
+        level.textures[("moby", SCENE_TEXTURES)] = None  # a mission's
+        scene_classes(level, [self.lump()])
+        self.assertEqual(level.scene_classes[10][1], [255] * 16)  # no pictures: not Clank's
+        self.assertEqual(level.scene_classes[7322][1][0], SCENE_TEXTURES + 1)
+        self.assertEqual(level.textures[("moby", SCENE_TEXTURES + 1)].width, 4)
+
 
 class MobySceneTests(unittest.TestCase):
     def test_vertex_normals_make_an_indexed_glb(self):
