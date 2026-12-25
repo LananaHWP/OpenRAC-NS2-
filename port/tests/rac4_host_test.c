@@ -8,6 +8,7 @@
  * and for trig.c the C library's sine within the series' error.
  */
 #include <math.h>
+#include <setjmp.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -41,6 +42,7 @@ openrac_vu0_state openrac_vu0;
 /* Guest memory up to just past the wait word at 0x002206E8. */
 static uint8_t memory[0x00220800];
 uint8_t* openrac_guest_base = memory;
+gaddr openrac_guest_sp = 0x01FF0000u;
 
 /* The guest words the files read and write, as dma.c, heap.c and entry.c name them. */
 #define WAIT_MASK 0x002206E8u
@@ -104,7 +106,13 @@ int func_0012D690(void) {
 /* The card library's switch (common/lib/mc.c), which the entry turns on. */
 int openrac_lib_card_announced;
 
-/* Another program is never asked for here (exec.c). */
+/* Another program is never asked for here (exec.c): the entry arms its return and starts. */
+jmp_buf* openrac_load_exec_jump(void) {
+    static jmp_buf entry;
+
+    return &entry;
+}
+
 void rac4_exec_reload(void) {
     CHECK(0);
 }

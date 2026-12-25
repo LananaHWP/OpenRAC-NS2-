@@ -56,6 +56,14 @@ static int callback_calls, callback_last_reply;
 static long long callback_last_userdata;
 static int motor_port = -1, motor_small = -1, motor_large = -1;
 
+/* No bank is loaded here. */
+unsigned int openrac_lib_snd_BankLoadByLoc(int sector, int offset) {
+    (void)sector;
+    (void)offset;
+
+    return 0;
+}
+
 /* The shared client's start over (common/lib/snd.c), which LoadExecPS2 alone asks for. */
 void openrac_snd_client_reset(void) {
 }
