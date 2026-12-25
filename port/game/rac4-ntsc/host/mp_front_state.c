@@ -369,23 +369,27 @@ static int fill_results(openrac_front_state* state) {
     );
     state->result_heads[4] = openrac_say("column|SUICIDES");
 
-    const char* winner = results.teams && results.winning_team >= 0
+    /* As the disc's screen: a player if one won, else a team, else a draw, however the match ended. */
+    const int alone = results.winning_slot >= 0;
+    const char* winner = !alone && results.winning_team >= 0
                              ? rac4_front_team_name(results.winning_team)
                              : "";
 
-    for (int n = 0; !results.teams && n < count && n < COUNT(g_results); n++) {
+    for (int n = 0; alone && n < count && n < COUNT(g_results); n++) {
         winner = results.player[n].slot == results.winning_slot ? g_results[n].person.name : winner;
     }
 
-    if (winner[0] == 0) {
+    if (!alone && results.winning_team < 0) {
         rac4_front_copy(state->result_title, sizeof state->result_title, openrac_say("DRAW"));
-    } else {
+    } else if (winner[0] != 0) {
         openrac_say_with(
             state->result_title,
             sizeof state->result_title,
-            results.teams ? "{0} team wins" : "{0} wins",
+            alone ? "{0} wins" : "{0} team wins",
             (const char* const[]){winner, NULL}
         );
+    } else {
+        state->result_title[0] = 0; /* the winner has left: the screen's own title */
     }
 
     return count;

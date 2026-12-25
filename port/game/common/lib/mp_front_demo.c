@@ -250,6 +250,7 @@ static void show_server_rules(uint64_t key, int review) {
 
 static openrac_front_person g_crowd[FULL];
 static openrac_front_result g_crowd_results[FULL];
+static int g_draw; /* nobody won */
 static int g_full; /* 1: two teams, 2: no teams, 3: ten teams */
 
 static void fill_crowd(void) {
@@ -307,6 +308,7 @@ static void start(const char* wanted) {
         {"staging-map", OPENRAC_FRONT_STAGE_ROOM, OPENRAC_FRONT_CLOSED},
         {"loading", OPENRAC_FRONT_STAGE_LOADING, OPENRAC_FRONT_CLOSED},
         {"results", OPENRAC_FRONT_STAGE_RESULTS, OPENRAC_FRONT_CLOSED},
+        {"results-draw", OPENRAC_FRONT_STAGE_RESULTS, OPENRAC_FRONT_CLOSED},
         {"staging-full", OPENRAC_FRONT_STAGE_ROOM, OPENRAC_FRONT_CLOSED},
         {"staging-alone", OPENRAC_FRONT_STAGE_ROOM, OPENRAC_FRONT_CLOSED},
         {"staging-teams", OPENRAC_FRONT_STAGE_ROOM, OPENRAC_FRONT_CLOSED},
@@ -338,6 +340,7 @@ static void start(const char* wanted) {
     }
 
     g_map_wait = strcmp(wanted, "staging-map") == 0;
+    g_draw = strcmp(wanted, "results-draw") == 0;
     g_full = strstr(wanted, "-full") != NULL    ? 1
              : strstr(wanted, "-alone") != NULL ? 2
              : strstr(wanted, "-teams") != NULL ? 3
@@ -486,9 +489,21 @@ int openrac_front_demo(
     openrac_say_with(
         state->result_title,
         sizeof state->result_title,
-        "{0} team wins",
-        (const char* const[]){match->team_names[0], NULL}
+        g_full == 2 ? "{0} wins" : "{0} team wins",
+        (const char* const[]){g_full == 2 ? g_crowd[0].name : match->team_names[0], NULL}
     );
+
+    if (g_draw) {
+        snprintf(state->result_title, sizeof state->result_title, "%s", openrac_say("DRAW"));
+
+        for (int n = 0; n < state->result_count; n++) {
+            g_crowd_results[n] = state->results[n];
+            g_crowd_results[n].won = 0;
+        }
+
+        state->results = g_crowd_results;
+    }
+
     state->skins = g->skins;
     state->skin_ids = g->skin_ids;
     state->skin_count = g->skin_count;
