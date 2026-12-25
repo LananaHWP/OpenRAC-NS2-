@@ -5,13 +5,13 @@
 the bundle it copies onto the SD card (the program, the pictures, the optional mods).
 
     python tools/make_switch2_bundle.py [--nro PATH/openrac.nro] [--nro-rac2 PATH/openrac-rac2.nro] [--nro-rac3 PATH/openrac-rac3.nro]
-                                        [--textures DIR] [--mods DIR] [--version 0.4] [--out DIR]
+                                        [--textures DIR] [--mods DIR] [--version 0.5] [--out DIR]
 
   --nro       Ratchet & Clank's program; --nro-rac2 Going Commando's, --nro-rac3 Ratchet & Clank 3's (PAL). At least one; the setup
               installs only the games whose program the bundle holds
   --textures  the texture pack folder (its rac1-ntsc/Interface/*.png: the Switch button prompts' help screen, the preview and the logo)
   --mods      a folder of mod folders (each with its openrac-mod.json: arsenal-mastery, quickselect-pause, steady-strafe, rac3-health), each a choice
-              in the setup; left out of the bundle when not given. --mod DIR adds one mod folder, under the folder's own name
+              in the setup (default: switch2/mods); --no-mods leaves them out. --mod DIR adds one mod folder, under the folder's own name
 
 The folder holds nothing of the game itself, only OpenRAC's own program and the pictures made for it.
 """
@@ -85,6 +85,9 @@ switch/openrac-rac2 (Going Commando) or switch/openrac-rac3 (Ratchet & Clank 3).
 
 Ratchet & Clank 3's levels are packed into one file each (level_01.pak, ...) in its data/port/pal folder: a card copies them far faster.
 
+All three programs draw with the Vulkan renderer and keep their memory cards in one shared folder on the SD card, sdmc:/openrac-memcard.
+Levels exported by an earlier version of this setup may not load: run the setup again for each game you update.
+
 The mods are optional, each its own tick box in the setup (all unticked is the original game).
   Ratchet & Clank:
     Arsenal Mastery     weapon and health levels as in Ratchet & Clank 3 (from rac-rs)
@@ -133,10 +136,11 @@ def main():
     ap.add_argument("--nro")
     ap.add_argument("--nro-rac2")
     ap.add_argument("--nro-rac3")
-    ap.add_argument("--version", default="0.4")
+    ap.add_argument("--version", default="0.5")
     ap.add_argument("--textures")
     ap.add_argument("--mod")
-    ap.add_argument("--mods")
+    ap.add_argument("--mods", default=str(ROOT / "switch2" / "mods"))
+    ap.add_argument("--no-mods", action="store_true")
     ap.add_argument("--out", default=str(ROOT / "dist" / "OpenRAC-Switch2-Setup"))
     args = ap.parse_args()
     if not (args.nro or args.nro_rac2 or args.nro_rac3):
@@ -170,7 +174,7 @@ def main():
         shutil.copytree(args.textures, bundle / "texture_packs", ignore=SKIP, dirs_exist_ok=True)
     if args.mod:
         shutil.copytree(args.mod, bundle / "mods" / pathlib.Path(args.mod).name, ignore=SKIP, dirs_exist_ok=True)
-    if args.mods:
+    if args.mods and not args.no_mods:
         for folder in sorted(pathlib.Path(args.mods).iterdir()):
             if (folder / "openrac-mod.json").is_file():
                 shutil.copytree(folder, bundle / "mods" / folder.name, ignore=SKIP, dirs_exist_ok=True)
