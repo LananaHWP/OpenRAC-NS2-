@@ -125,7 +125,11 @@ static void go_next(unsigned frame) {
     }
 
     fprintf(
-        stderr, "[info] rac4: walk: level %d, mission %d at frame %u\n", next.level, next.mission, frame
+        stderr,
+        "[info] rac4: walk: level %d, mission %d at frame %u\n",
+        next.level,
+        next.mission,
+        frame
     );
 }
 

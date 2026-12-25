@@ -224,6 +224,7 @@ std::vector<interiors::LightingSource> read_placed_sources(
     for (const auto& placed : lights) {
         const auto& colour = placed.colour;
         const bool lit = std::ranges::any_of(colour, [](int channel) { return channel != 0; });
+
         const bool valid =
             placed.light >= 0 && placed.light < static_cast<int>(kInteriorLightSetCount)
             && std::ranges::all_of(
@@ -397,7 +398,8 @@ Result<std::string> interior_source_identity(
         bake_json::hash_file(hash, gameplay);
         bake_json::hash_file(hash, bake_input(level / "collision.glb", overrides));
 
-        if (const auto missions = level / kMissionMobys; std::filesystem::is_regular_file(missions)) {
+        if (const auto missions = level / kMissionMobys;
+            std::filesystem::is_regular_file(missions)) {
             bake_json::hash_file(hash, missions);
         }
 

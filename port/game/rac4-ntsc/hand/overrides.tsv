@@ -30,5 +30,12 @@ func_L01_00417050	overlay_417050.c
 func_L01_0064EF90	f32 func_L01_0064EF90(s32 most, f32 scale) { s32 was = D_0021DF64; f32 r; if (most < was) D_0021DF64 = most; r = ((f32 (*)(f32))func_L01_0064EEA8)(scale); D_0021DF64 = was; return r; }
 func_L01_0064F680	overlay_64F680.c
 func_L01_00594A10	f32 func_L01_00594A10(f32 from, f32 to, f32 part) { return ((f32 (*)(f32, f32))func_L00_005BCFE8)(from, func_L00_005BD030(to, from) * part); }
+# The number a text starts with, for the script reader: its matching C has atof's double in an s32.
+func_004FDC78	u8 *func_004FDC78(u8 *text, f32 *number) { s32 c; *number = ((f32 (*)(f64))func_00131628)(((f64 (*)(u8 *))func_0011EB70)(text)); while (c = *text, (u32)(c - '0') < 10 || (u8)c == '.' || (u8)c == '-') text++; return text; }
+func_L00_005940A0	overlay_5940A0.c
+# Vectors handed up through functions whose matching C returns 64 bits: the console keeps all four numbers.
+func_00477F80	quad func_00477F80(quad a, quad b, long c, float d) { return ((quad (*)(void *, quad, quad, float, float, int, int))func_004FE4E8)(D_00222010, a, b, d, 0.0f, c, 0); }
+func_L01_0059F420	s128 func_L01_0059F420(void *arg0, s32 toward) { return ((s128 (*)(s128, s32))func_0047ACC0)(*(s128 *)((u8 *)arg0 + 0x10), toward); }
+func_L01_0059F500	s128 func_L01_0059F500(void *arg0, s128 point, f32 distance) { return ((s128 (*)(s128, s128, f32))func_0047ADF0)(*(s128 *)((u8 *)arg0 + 0x10), point, distance); }
 # The decompilation declares the string it copies (0x004C1D30, the lobby's server entry) as a function, which has no code there.
 func_L00_0077CBA8	void func_L00_0077CBA8(void *r) { extern char D_L00_004C1D30[]; ((void (*)(void *, char *))func_0011A8A0)(r, D_L00_004C1D30); }

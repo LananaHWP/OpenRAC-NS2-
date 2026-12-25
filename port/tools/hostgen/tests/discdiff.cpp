@@ -667,7 +667,7 @@ bool Disc::run(const uint32_t* args) {
         rng = save;
     }
 
-#ifdef VU0_PACKET
+#if defined(VU0_PACKET) && !defined(NO_VU0_PROGRAMS)  // (a seed file can leave them out: what they keep in VU0's memory is no result)
     memcpy(micro.data() + VU0_ADDRESS, mem(VU0_PACKET), VU0_BYTES);  // the game's own programs
 #endif
     ee.facc = 0;
