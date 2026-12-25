@@ -32,4 +32,6 @@ void rac4_load_boot_program(void) {
         fprintf(stderr, "rac4: %s holds no game (not Deadlocked's?)\n", RAC4_BOOT_RECORDS);
         exit(1);
     }
+
+    rac4_program_loaded(OPENRAC_OVERLAY_EXE);
 }
