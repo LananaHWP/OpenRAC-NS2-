@@ -43,6 +43,7 @@ struct TickFacts {
     std::size_t before_world = 0;  // of those, the bytes before the world
     bool has_picture = false;      // a frame has been drawn to stand or go over
     int level = -1;                // the level program loaded (-1: the boot program)
+    bool whole_without_list = false;  // a world with no list is a finished frame of this game
 };
 
 // Decides each tick's start from it and the ticks before. A value, used by the game's thread.
@@ -62,7 +63,7 @@ public:
         // Drawn, it showed the world unfaded for a frame between the fade's black.
         const bool nothing_after_world = tick.packets <= tick.before_world;
 
-        const bool unfinished = tick.has_camera && world
+        const bool unfinished = tick.has_camera && world && !tick.whole_without_list
                                 && (tick.packets == 0 || (nothing_after_world && !m_last_world));
 
         // Another level program loaded forgets this level's pictures: what was shown last is

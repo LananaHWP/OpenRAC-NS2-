@@ -351,3 +351,9 @@ data	D_L00_00764B20	0x00764B20	mp_mode_order	the online modes in the order CREAT
 data	D_003D8D30	0x003D8D30	menu_colours	the menus' colours, eight bits a channel with alpha to 0x80
 data	D_001C2040	0x001C2040	disc_contents	the disc's table of contents: the map photos' rows start at +0xC3CC, the online banner's at +0xBAD8
 code	func_0045EB60	0x0045EB60	hud_icon_index	the number of a HUD picture from its id
+code	func_001582A8	0x001582A8	snd_BankLoadByLoc_CB	starts reading a sound bank at a disc sector and offset; the callback gets the loaded bank (rac3's by the same place in the sound library)
+code	func_L00_00595DB8	0x00595DB8	level_restart	starts the level again from its last checkpoint after the hero's death (the main loop, 0x00594458, when 0x00346950+0x18 is set) or on request
+code	func_004F4558	0x004F4558	level_change_loop	the loading flight's loop: each frame draws the flight and does a step of the load (0x004636C8) until both are over
+code	func_L00_005D3C40	0x005D3C40	areas_fix_pointers	turns the offsets of the level's area table (0x00222358) into addresses at load
+data	-	0x0021DA20	load_step	the step of the level's load, 10 when it is over (0x004636C8)
+data	-	0x00222358	level_areas	the level's table of areas, offsets on the disc, addresses after 0x005D3C40
