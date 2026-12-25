@@ -11,7 +11,7 @@
 
 #include "mp_filters.h"
 #include "mp_front_parts.h"
-#include "mp_text.h"
+#include "game/common/lib/mp_text.h"
 #include "openrac/game_host.h"
 #include "openrac/social.h"
 
@@ -45,7 +45,7 @@ static int device(int input, int key, int by, char label[128]) {
 /* A fresh state reflects changes from either editor. */
 static void fill(void) {
     state = (openrac_front_state){0};
-    rac3_front_fill_settings(&state);
+    openrac_front_fill_settings(&state);
     assert(state.setting_count == 73 && state.setting_page_count == 5);
 }
 
@@ -53,7 +53,7 @@ static void fill(void) {
 static void step(int id, int by, float share) {
     const openrac_front_command command =
         {.kind = OPENRAC_FRONT_DO_SETTING, .id = id, .value = by, .share = share};
-    assert(rac3_front_settings_command(&command));
+    assert(openrac_front_settings_command(&command));
     fill();
 }
 
@@ -61,7 +61,7 @@ static void step(int id, int by, float share) {
 static void write_text(int id, const char* text) {
     openrac_front_command command = {.kind = OPENRAC_FRONT_DO_SETTING_TEXT, .id = id};
     snprintf(command.text, sizeof command.text, "%s", text);
-    assert(rac3_front_settings_command(&command));
+    assert(openrac_front_settings_command(&command));
     fill();
 }
 
@@ -256,12 +256,12 @@ static void test_limits(void) {
     write_text(text, "\xc3");
     openrac_front_command command = {.kind = OPENRAC_FRONT_DO_SETTING_TEXT, .id = text};
     memset(command.text, 'q', sizeof command.text);
-    assert(rac3_front_settings_command(&command));
+    assert(openrac_front_settings_command(&command));
     assert(strlen(openrac_game_quick_phrase(0, NULL)) == 128);
     step(-1, 1, 0);
     step(state.setting_count, 1, 0);
     command.kind = OPENRAC_FRONT_DO_RANKS;
-    assert(!rac3_front_settings_command(&command));
+    assert(!openrac_front_settings_command(&command));
 }
 
 /* Every list and host choice steps through mp_filters and keeps its final platform. */

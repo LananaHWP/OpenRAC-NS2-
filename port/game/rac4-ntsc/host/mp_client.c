@@ -23,18 +23,26 @@ typedef openrac_net_reader reader;
 /* A lost link's seat is held by the server for two minutes. */
 #define RESUME_MS 120000
 #define RESUME_RETRY_MS 2000
-#define CLOCK_FIRST_MS 250
+#define CLOCK_FIRST_MS 500 /* The server takes two TIMEs a second and closes a link that floods. */
 /* Each movement packet carries input no other one has, so a burst keeps this many of a player
  * instead of only the newest. More is over half a second old. */
 #define MOVEMENT_BACKLOG 32
-#define SPARE_PLAYERS 8       /* In a larger room a packet for each tick is too many. */
+/* With more players a packet for each tick is too many, unless each says whose he wants. */
+#define SPARE_PLAYERS 8
 #define SECURE_OFFER_BYTES 81 /* PACKET_SECURE_UDP: version, extensions, session, keys */
 #define MP_PACKET_SEND (MP_FRAME_SEND - 64)
-#define MP_RELAY_WORDS 4 /* The most words before a relay's bytes. */
-#define ACK_MS 1000      /* A source this long silent has nothing left to confirm. */
+/* PARTY_CREATE2, JOIN2 and RESERVED: the version of the rules, and masks that let everybody in. */
+#define MP_POLICY_VERSION 1
+#define MP_EVERY_PLATFORM 31
+#define MP_EVERY_INPUT 63
+#define TIME_ANSWER_BYTES 16 /* the time asked with, and the server's */
+#define MP_RELAY_WORDS 4     /* The most words before a relay's bytes. */
+#define ACK_MS 1000          /* A source this long silent has nothing left to confirm. */
 /* What HELLO asks for: secure datagrams with movement and its repeats, private rooms and filters.
  * A resume compares it, so it never changes. */
-#define EXTENSIONS (EXT_SECURE_UDP | EXT_RELAY_STATE | EXT_FILTERS | EXT_ROOMS | EXT_STATE_REPEAT)
+#define EXTENSIONS                                                                                 \
+    (EXT_SECURE_UDP | EXT_RELAY_STATE | EXT_FILTERS | EXT_ROOMS | EXT_STATE_REPEAT                 \
+     | EXT_STATE_COMPACT)
 /* The channels whose messages are of no use after a broken link: movement and what goes with a
  * moment of it. */
 #define MOMENTARY                                                                                  \
@@ -177,7 +185,7 @@ static void state_clear(struct mp_client* c) {
 }
 
 static void state_close(struct mp_client* c) {
-    c->state.granted = c->state.repeats = c->state.one_way = 0;
+    c->state.granted = c->state.repeats = c->state.compact = c->state.one_way = 0;
     c->state.match = (struct openrac_net_match){0};
     state_clear(c);
 }
@@ -288,6 +296,7 @@ void mp_client_init(struct mp_client* c, const struct mp_events* events) {
     c->events = *events;
     c->replay.momentary = MOMENTARY;
     memset(c->slot_client, 0xFF, sizeof c->slot_client);
+    c->state.wanted = UINT32_MAX;
 }
 
 int mp_client_open(struct mp_client* c, const char* address, const char* name, int locals) {
@@ -456,6 +465,28 @@ static void on_offer(struct mp_client* c, reader r) {
         give_up(c, ERROR_SESSION_INVALID);
     } else {
         login_ready(c, 0);
+    }
+}
+
+/* TIME: this client's own question and the server's clock. A server that measures its players adds
+ * 8 bytes, which go back after a -1, and may add the pings of the room after them. */
+static void on_time(struct mp_client* c, reader r) {
+    const reader whole = r;
+
+    if (r.n >= TIME_ANSWER_BYTES + 8 && begin(c, PACKET_TIME, -1)) {
+        put_i32(c, -1);
+        put_i32(c, -1);
+        put_bytes(c, r.p + TIME_ANSWER_BYTES, 8);
+        end(c);
+        r.n = TIME_ANSWER_BYTES;
+    }
+
+    openrac_net_clock_reply(&c->clock, r, openrac_net_ms());
+
+    if (whole.n > TIME_ANSWER_BYTES + 8 && c->phase == MP_READY) {
+        const size_t at = TIME_ANSWER_BYTES + 8;
+
+        TELL(c, packet, PACKET_TIME, (reader){whole.p + at, whole.n - at});
     }
 }
 
@@ -899,6 +930,15 @@ static void on_party(struct mp_client* c, reader r) {
         case PARTY_LIST:
             on_list(c, r);
             break;
+        case PARTY_RESERVED:
+            /* The seat this client asked for is free. It is taken by saying so. */
+            if (r.n == 8 && c->entering && begin(c, PACKET_PARTY, PARTY_RESERVED)) {
+                put_u8(c, MP_POLICY_VERSION);
+                put_bytes(c, r.p, r.n);
+                end(c);
+            }
+
+            break;
         default:
             TELL(c, packet, PACKET_PARTY, whole);
             break;
@@ -1078,6 +1118,38 @@ static int on_sample(struct mp_client* c, const uint8_t* sample, size_t size) {
     return enqueue(c, PACKET_RELAY, from, generation, r);
 }
 
+/* Who sits where, and what came of them. */
+static void seats_read(struct mp_client* c) {
+    for (int i = 0; i < MP_ROOM_MAX; i++) {
+        const struct mp_member* m = mp_client_member_at(c, i);
+
+        openrac_net_seat_set(&c->state.seat[i], m ? m->session : 0, &c->state.from[i]);
+    }
+}
+
+/* A datagram in the short form. Returns 0 when the link ended with it. */
+static int on_compact(struct mp_client* c, const uint8_t* body, size_t size) {
+    const uint32_t generation = c->state.match.generation;
+    size_t at =
+        openrac_net_compact_open(&c->state.repeat, generation, body, size, openrac_net_ms());
+    uint8_t sample[OPENRAC_NET_SAMPLE];
+    size_t n;
+
+    c->dropped += !at;
+    seats_read(c);
+
+    while (at
+           && (n = openrac_net_compact_next(
+                   c->state.seat, MP_ROOM_MAX, generation, body, size, &at, sample
+               ))) {
+        if (!on_sample(c, sample, n)) {
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
 /* What the datagrams brought. Bounded, as a flood must not hold the frame. */
 static void read_samples(struct mp_client* c) {
     uint8_t body[OPENRAC_NET_STATE_BODY];
@@ -1087,6 +1159,14 @@ static void read_samples(struct mp_client* c) {
 
         if (!size || size > sizeof body) {
             return;
+        }
+
+        if (c->state.compact && openrac_net_compact(body, size)) {
+            if (!on_compact(c, body, size)) {
+                return;
+            }
+
+            continue;
         }
 
         if (!openrac_net_bundle(body, size)) {
@@ -1283,10 +1363,7 @@ static int send_state_tcp(struct mp_client* c, const uint8_t* sample, size_t siz
     return end(c);
 }
 
-/* Sends the newest sample with every one the server has not confirmed, and confirms the others'
- * movement. Without UDP, or without an answer, they all go over TCP once. */
-static int send_repeats(struct mp_client* c, const uint8_t* sample, size_t size) {
-    const int64_t now = openrac_net_ms();
+static size_t pack_bundle(struct mp_client* c, uint8_t* out, size_t capacity, int64_t now) {
     struct openrac_net_ack acks[MP_ROOM_MAX];
     int count = 0;
 
@@ -1299,12 +1376,34 @@ static int send_repeats(struct mp_client* c, const uint8_t* sample, size_t size)
         }
     }
 
+    return openrac_net_repeat_pack(&c->state.repeat, acks, count, out, capacity, now);
+}
+
+static size_t pack_compact(struct mp_client* c, uint8_t* out, size_t capacity, int64_t now) {
+    seats_read(c);
+
+    return openrac_net_compact_pack(
+        &c->state.repeat,
+        c->state.seat,
+        MP_ROOM_MAX,
+        c->state.match.generation,
+        c->state.wanted,
+        out,
+        capacity,
+        now
+    );
+}
+
+/* Sends the newest sample with every one the server has not confirmed, and confirms the others'
+ * movement. Without UDP, or without an answer, they all go over TCP once. */
+static int send_repeats(struct mp_client* c, const uint8_t* sample, size_t size) {
+    const int64_t now = openrac_net_ms();
     uint8_t bundle[OPENRAC_NET_STATE_BODY];
 
     openrac_net_repeat_add(&c->state.repeat, sample, size, now);
 
-    const size_t n =
-        openrac_net_repeat_pack(&c->state.repeat, acks, count, bundle, sizeof bundle, now);
+    const size_t n = c->state.compact ? pack_compact(c, bundle, sizeof bundle, now)
+                                      : pack_bundle(c, bundle, sizeof bundle, now);
     const int udp = c->events.datagrams.send && c->events.datagrams.send(c->events.user, bundle, n);
     const int answered = udp && !openrac_net_repeat_unanswered(&c->state.repeat, now);
 
@@ -1348,6 +1447,20 @@ static int send_sample(
            || send_state_tcp(c, sample, n);
 }
 
+void mp_client_wanted(struct mp_client* c, uint32_t clients) {
+    c->state.wanted = clients;
+}
+
+int mp_client_players(const struct mp_client* c) {
+    int players = 0;
+
+    for (int i = 0; i < MP_ROOM_MAX; i++) {
+        players += c->slot_client[i] != 0xFF;
+    }
+
+    return players > c->room.count ? players : c->room.count;
+}
+
 int mp_client_send_part(struct mp_client* c, const uint8_t* packet, size_t size, int spare) {
     uint8_t message[2 + 128] = {MP_CLASS_GAME, CHANNEL_PLAYER_STATE_STREAM};
 
@@ -1355,7 +1468,7 @@ int mp_client_send_part(struct mp_client* c, const uint8_t* packet, size_t size,
     if (c->phase != MP_READY || !c->room.in || !c->state.repeats || !c->state.match.generation
         || c->out_len || size > sizeof message - 2 || !mp_pad_bytes(packet, size)
         || (spare
-            && (!c->state.one_way || c->room.capacity > SPARE_PLAYERS
+            && (!c->state.one_way || (!c->state.compact && mp_client_players(c) > SPARE_PLAYERS)
                 || openrac_net_repeat_crowded(&c->state.repeat, openrac_net_ms())))) {
         return 0;
     }
@@ -1476,7 +1589,7 @@ static void on_frame(struct mp_client* c, int packet, reader r) {
             break;
         }
         case PACKET_TIME:
-            openrac_net_clock_reply(&c->clock, r, openrac_net_ms());
+            on_time(c, r);
             break;
         case PACKET_PARTY:
             if (c->phase != MP_READY) {
@@ -1539,6 +1652,7 @@ static void on_frame(struct mp_client* c, int packet, reader r) {
 
             c->state.granted = 1;
             c->state.repeats = (extensions & EXT_STATE_REPEAT) != 0;
+            c->state.compact = c->state.repeats && (extensions & EXT_STATE_COMPACT);
             c->resume.repeats |= c->state.repeats;
             openrac_net_repeat_reset(&c->state.repeat);
 
@@ -1717,15 +1831,46 @@ static int begin_create(struct mp_client* c, const struct mp_advert* advert, int
     return 1;
 }
 
+/* A server with filters refuses the first form of a request to a client that knows them. */
+static int filtered(const struct mp_client* c) {
+    return (c->offer & OFFER_FILTERS) != 0;
+}
+
+static void put_policy(struct mp_client* c) {
+    put_u8(c, MP_POLICY_VERSION);
+    put_text(c, MP_FAMILY);
+    put_u8(c, c->locals);
+}
+
 int mp_client_create(struct mp_client* c, const struct mp_advert* advert) {
-    if (!begin_create(c, advert, PARTY_CREATE)) {
+    if (!begin_create(c, advert, filtered(c) ? PARTY_CREATE2 : PARTY_CREATE)) {
         return 0;
     }
 
-    put_text(c, c->advert.name);
-    put_text(c, MP_FAMILY);
-    put_u8(c, c->locals);
-    put_u8(c, c->advert.capacity);
+    if (filtered(c)) {
+        /* A room for everybody: no flags, every platform and input, nobody barred or named. */
+        put_policy(c);
+        put_u8(c, c->advert.capacity);
+        put_text(c, c->advert.name);
+        put_u8(c, 0);
+        put_u8(c, MP_EVERY_PLATFORM);
+        put_u8(c, MP_EVERY_INPUT);
+        put_u8(c, 0);
+        put_u8(c, 0);
+
+        /* No ping limit, no voice, idle players stay. */
+        if (c->extensions & EXT_ADMIN) {
+            put_i32(c, 0);
+        }
+
+        put_text(c, "");
+    } else {
+        put_text(c, c->advert.name);
+        put_text(c, MP_FAMILY);
+        put_u8(c, c->locals);
+        put_u8(c, c->advert.capacity);
+    }
+
     end(c);
     /* The server takes it after the create it made room for. */
     send_advert(c);
@@ -1783,7 +1928,7 @@ static int own_packet(int packet, const uint8_t* body, size_t size) {
         case PACKET_UDP:
             return 1;
         case PACKET_PARTY:
-            return size < 1 || body[0] <= PARTY_LIST2;
+            return size < 1 || body[0] <= PARTY_LIST2 || body[0] == PARTY_RESERVED;
         default:
             return packet < 0 || packet > 255;
     }
@@ -1800,14 +1945,25 @@ int mp_client_packet(struct mp_client* c, int packet, const uint8_t* body, size_
 }
 
 int mp_client_join(struct mp_client* c, const char* code) {
-    if (!code[0] || strlen(code) >= MP_CODE || c->entering || !request(c, 0, PARTY_JOIN)) {
+    if (!code[0] || strlen(code) >= MP_CODE || c->entering
+        || !request(c, 0, filtered(c) ? PARTY_JOIN2 : PARTY_JOIN)) {
         return 0;
     }
 
     c->entering = 1;
-    put_text(c, code);
-    put_text(c, MP_FAMILY);
-    put_u8(c, c->locals);
+
+    if (filtered(c)) {
+        put_policy(c);
+        put_u8(c, 0); /* by its code */
+        put_text(c, code);
+        put_i32(c, 0); /* any revision of its rules */
+        put_text(c, "");
+    } else {
+        put_text(c, code);
+        put_text(c, MP_FAMILY);
+        put_u8(c, c->locals);
+    }
+
     return end(c);
 }
 

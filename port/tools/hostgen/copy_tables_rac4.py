@@ -232,6 +232,34 @@ def borrowed(programs: Programs, source: Path, low: int, high: int, gp: int) -> 
     return sorted(out)
 
 
+def strayed(programs: Programs, source: Path, low: int, high: int, gp: int) -> list[tuple[str, int, int, int]]:
+    """data_copies.tsv's rows of four columns too: a global the C of a level function names in a level whose copy of
+    the function does not form it, when another level's copy does: the file is named after one level and its globals
+    after another's code (func_L01_00577C70 says level 0's D_0023EB40, the collision's place, for level 1's
+    0x00242340). A copy that forms the start of a record only with a field's offset added counts as forming it."""
+    placed = {name: (size, places) for name, size, places in programs.table}
+    c = {rac4_view.own_name(row[0]): row[1] for row in rac4_view._rows(source / "config/us/map.tsv") if row[2] == "match"}
+    out = []
+    for name, file in sorted(c.items()):
+        if not name.startswith("func_L") or name not in placed:
+            continue
+        home = int(name[6:8])
+        said = {(int(level or home), int(a, 16)) for level, a in
+                re.findall(r"\bD_(?:L(\d\d)_)?([0-9A-F]{8})", (source / file).read_text())}
+        said = {(level, address) for level, address in said if low <= address < high}
+        if not said:
+            continue
+        size, places = placed[name]
+        forms = {level: set(formed(code, gp).values()) for level, _, code in programs.copies(name, size, places)}
+        for level, address in sorted(said):
+            if any(address <= a < address + 0x100 for a in forms.get(level, ())):
+                continue
+            theirs = sorted(other for other, found in forms.items() if address in found and other != MAIN)
+            if theirs:
+                out.append((name, address, theirs[0], address))
+    return out
+
+
 def misnamed(programs: Programs, source: Path, text: str) -> list[str]:
     """misnamed_calls.tsv for a release, from the primary's (TEXT): the calls of the same C at the release's own
     addresses, at the words its code has the calls at."""
@@ -284,7 +312,12 @@ def main() -> int:
     split = programs.split()
     variants, copies = tables(programs)
     moved = (*config["relocate"], int(config["asm"]["gp"], 0))
-    globals_, borrowed_ = data(programs, *moved), borrowed(programs, args.source, *moved)
+    globals_ = data(programs, *moved)
+    borrowed_ = set(borrowed(programs, args.source, *moved))
+    if not config.get("release"):
+        # The C says the first release's addresses, which only its own programs can be asked about.
+        borrowed_ |= set(strayed(programs, args.source, *moved))
+    borrowed_ = sorted(borrowed_)
     (folder / "split_places.tsv").write_text(f"# function\tvariant\tplaces -- {NAME}\n" + "".join(
         f"{name}\t{variant}\t{','.join(f'{level:02d}:{at:08X}' for level, at in places)}\n" for name, variant, places in split))
     (folder / "variant_callees.tsv").write_text(VARIANT_HEADER.replace("port/tools/hostgen/variant_callees.py", NAME)

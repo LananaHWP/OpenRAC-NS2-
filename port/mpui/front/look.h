@@ -36,7 +36,7 @@ struct Colours {
     Colour scrim;  // Over the screen under a popup.
     Colour bar;  // The bar behind the selected row.
     Colour bar_hover;  // Behind the row under the pointer.
-    Colour teams[8];  // In the game's order.
+    Colour teams[10];  // In the game's order.
 };
 
 // The colours in use (theme.h names them).

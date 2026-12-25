@@ -10,8 +10,10 @@
 #include <string.h>
 
 #include "mp_known.h"
-#include "mp_net_internal.h"
 #include "mp_text.h"
+#include "openrac/game_host.h"
+#include "openrac/net_frame.h"
+#include "openrac/net_wire.h"
 
 /* The bits of a status answer's flags. */
 #define STATUS_LOCKED 2
@@ -73,7 +75,10 @@ static void open_question(const char* host, int port, const char* key, int revie
 }
 
 void mp_rules_ask(const char* host, int port, const char* key) {
-    rac3_mp_log("[info] rac3: online: the rules of %s:%d are not accepted yet\n", host, port);
+    char line[300];
+
+    snprintf(line, sizeof line, "online: the rules of %s:%d are not accepted yet", host, port);
+    openrac_game_note(line);
     open_question(host, port, key, 0);
 }
 
@@ -106,22 +111,22 @@ void mp_rules_forget_answer(void) {
 }
 
 /* Reads one of the two texts. One that is blank or does not print cannot be agreed to. */
-static int read_text(reader* r, char out[RULES_BYTES]) {
-    return mp_net_field(r, out, RULES_BYTES) && mp_text_prints(out);
+static int read_text(openrac_net_reader* r, char out[RULES_BYTES]) {
+    return openrac_net_read_field(r, out, RULES_BYTES) && mp_text_prints(out);
 }
 
 int mp_rules_read(mp_rules_view* view, const mp_status_job* job) {
-    reader r = {job->reply, (size_t)job->size};
+    openrac_net_reader r = {job->reply, (size_t)job->size};
     char region[64];
 
-    if (r.n < 7 || mp_net_rd_u8(&r) != PACKET_STATUS || mp_net_rd_u8(&r) != STATUS_RULES) {
+    if (r.n < 7 || openrac_net_read_u8(&r) != PACKET_STATUS || openrac_net_read_u8(&r) != STATUS_RULES) {
         return 0;
     }
 
-    view->locked = !!(mp_net_rd_u8(&r) & STATUS_LOCKED);
-    mp_net_rd_i32(&r); /* the players */
+    view->locked = !!(openrac_net_read_u8(&r) & STATUS_LOCKED);
+    openrac_net_read_i32(&r); /* the players */
 
-    if (!mp_net_field(&r, view->name, sizeof view->name) || !mp_net_field(&r, region, sizeof region)
+    if (!openrac_net_read_field(&r, view->name, sizeof view->name) || !openrac_net_read_field(&r, region, sizeof region)
         || !read_text(&r, view->rules) || !read_text(&r, view->privacy)) {
         view->rules[0] = view->privacy[0] = 0;
         return 0;

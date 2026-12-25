@@ -47,6 +47,11 @@ static void copy(char* out, size_t size, const char* text) {
     out[length] = 0;
 }
 
+/* The number of the map of `level`. */
+static int map_of(int level) {
+    return g->map_of != NULL ? g->map_of(level) : level - g->first_map;
+}
+
 /* Adds a line to the talk, over the oldest once it is full. */
 static void add_line(
     int kind, uint32_t flags, int32_t session, int team, const char* name, const char* text
@@ -204,7 +209,7 @@ static void start_rules(const char* wanted) {
     const int is_long = strcmp(wanted, "rules-long") == 0;
 
     show_rules(
-        is_long ? "Metropolis Nights" : "OpenRAC server",
+        is_long ? g->community : "OpenRAC server",
         "play.example.org:7770",
         is_long ? RULES_LONG : RULES_SHORT,
         0
@@ -302,6 +307,7 @@ int openrac_front_demo(
         started++;
 
         if (started == 2) {
+            g_shown_map = map_of(g->games[0].map);
             start(wanted);
         }
     }
@@ -343,7 +349,7 @@ int openrac_front_demo(
     match->download = 87;
     match->minutes = 20;
     snprintf(match->name, sizeof match->name, "%s", g->room_name);
-    copy(match->map_name, sizeof match->map_name, g->map_name(0));
+    copy(match->map_name, sizeof match->map_name, g->map_name(map_of(g->first_map)));
     copy(match->mode_name, sizeof match->mode_name, g->mode_name(0, 1));
     copy(match->rules, sizeof match->rules, g->games[0].rules);
     copy(match->voice, sizeof match->voice, openrac_say("Team only"));
@@ -441,7 +447,7 @@ int openrac_front_demo(
     /* CREATE GAME shows the map of the game being made. */
     if (openrac_front_screen() != OPENRAC_FRONT_CREATE) {
         state->map_picture = g->map_picture(g_shown_map);
-        state->map_plan = g->map_plan(g_shown_map);
+        state->map_plan = g->map_plan != NULL ? g->map_plan(g_shown_map) : 0;
     }
 
     return 1;
@@ -451,8 +457,9 @@ void openrac_front_demo_command(const openrac_front_command* command) {
     switch (command->kind) {
         case OPENRAC_FRONT_DO_SHOW_MAP:
             for (int n = 0; n < g->game_count; n++) {
-                g_shown_map =
-                    g->games[n].key == command->key ? g->games[n].map - g->first_map : g_shown_map;
+                if (g->games[n].key == command->key) {
+                    g_shown_map = map_of(g->games[n].map);
+                }
             }
 
             break;

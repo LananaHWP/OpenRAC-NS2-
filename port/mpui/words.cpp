@@ -145,6 +145,10 @@ void openrac_say_in(int language) {
     openrac::mpui::g_language.store(language, std::memory_order_relaxed);
 }
 
+int openrac_said_in(void) {
+    return openrac::mpui::g_language.load(std::memory_order_relaxed);
+}
+
 const char* openrac_say(const char* english) {
     using namespace openrac::mpui;
     const Words* const found = find(english);

@@ -16,7 +16,7 @@
 #include "mp_hud_panel.h"
 #include "mp_ping.h"
 #include "mp_score_hud.h"
-#include "mp_text.h"
+#include "../../common/lib/mp_text.h"
 #include "mpui/words.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"

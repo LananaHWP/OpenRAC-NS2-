@@ -6,6 +6,7 @@
  * small server in memory, whose links are slow, cut frames into pieces and drop movement. */
 #undef NDEBUG
 #include <assert.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,6 +21,8 @@ static int64_t now_ms = 1000;
 #undef openrac_net_ms
 #include "openrac/game_host.h"
 #include "openrac/net_timeline.h"
+
+uint8_t* openrac_guest_base; /* claims are checked here, never done */
 
 #define CONSOLES 3
 #define LATENCY 180
@@ -65,6 +68,9 @@ static struct {
 
     /* Secure datagrams: each may be lost, and each end repeats what is not confirmed. */
     int samples; /* it offers them */
+    int compact; /* and their short form */
+    uint32_t wanted[16];
+    size_t up_bytes, down_bytes;
     uint32_t generation;
     int loss, udp_down, lost, bundles; /* percent; no datagram passes */
 
@@ -84,6 +90,7 @@ static struct {
     } kept[256];
 
     int keeps;
+    int asked, answered; /* the round trips it measures */
 } server;
 
 static void pipe_put(struct pipe* p, const uint8_t* bytes, size_t size) {
@@ -251,7 +258,11 @@ static void s_state(int link) {
     static const uint8_t keys[72];
 
     s_begin(PACKET_SECURE_UDP);
-    s_u8(1), s_i32(EXT_SECURE_UDP | EXT_RELAY_STATE | EXT_STATE_REPEAT);
+    s_u8(1);
+    s_i32(
+        EXT_SECURE_UDP | EXT_RELAY_STATE | EXT_STATE_REPEAT
+        | (server.compact ? EXT_STATE_COMPACT : 0)
+    );
     s_i32(server.links[link].session), s_bytes(keys, sizeof keys);
     s_send(link);
     s_begin(PACKET_STATE_GENERATION), s_i32((int32_t)server.generation), s_send(link);
@@ -282,7 +293,7 @@ static void s_offer(int link) {
         s_text(rules);
     }
 
-    s_u8(OFFER_CHAT | OFFER_FILTERS | OFFER_ROOMS | OFFER_RECONNECT);
+    s_u8(OFFER_CHAT | (server.samples ? OFFER_FILTERS : 0) | OFFER_ROOMS | OFFER_RECONNECT);
     s_send(link);
 }
 
@@ -371,6 +382,45 @@ static void s_keep(int32_t session) {
     memcpy(server.kept[server.keeps++].bytes, frame, frame_len);
 }
 
+static int s_seat(int32_t session) {
+    for (int i = 0; i < server.members; i++) {
+        if (server.member[i].session == session) {
+            return server.member[i].seat;
+        }
+    }
+
+    return -1;
+}
+
+/* Writes a bundle of the older form in the short one, by the text of MP_PROTOCOL.md alone. */
+static size_t s_shorten(uint8_t* body, size_t size) {
+    uint8_t out[OPENRAC_NET_STATE_BODY] = {0, 0, 0, 0, 0x82, body[12], 1, body[15], body[16]};
+    size_t n = 9;
+
+    assert(body[4] == 1); /* its one ack: source 0, generation, sequence */
+
+    for (size_t at = 5 + 12; at < size;) {
+        const size_t length = (size_t)body[at] << 8 | body[at + 1];
+        const uint8_t* p = body + at + 2;
+        openrac_net_reader source = {p + 8, 4};
+
+        out[n++] = (uint8_t)((length - 10) >> 8);
+        out[n++] = (uint8_t)(length - 10);
+        out[n++] = (uint8_t)s_seat(openrac_net_read_i32(&source));
+        out[n++] = p[3];
+        out[n++] = p[6];
+        out[n++] = p[7];
+        out[n++] = p[13];
+        memcpy(out + n, p + 15, length - 15);
+        n += length - 15;
+        at += 2 + length;
+    }
+
+    memcpy(body, out, n);
+
+    return n;
+}
+
 /* A sample of a console: the others get it with its source, in a bundle of their own. */
 static void s_sample(int link, const uint8_t* sample, size_t size) {
     const struct openrac_transport* t = &server.links[link];
@@ -404,8 +454,11 @@ static void s_sample(int link, const uint8_t* sample, size_t size) {
         }
 
         const struct openrac_net_ack ack = {0, server.generation, server.udp[to].high};
-        const size_t n =
+        size_t n =
             openrac_net_repeat_pack(&server.udp[to].repeat, &ack, 1, body, sizeof body, now_ms);
+
+        n = server.compact ? s_shorten(body, n) : n;
+        server.down_bytes += n;
 
         if (!server.udp_down && rand() % 100 >= server.loss) {
             pipe_put(&server.udp[to].down, body, n);
@@ -415,8 +468,70 @@ static void s_sample(int link, const uint8_t* sample, size_t size) {
     }
 }
 
+static int32_t s_word(const uint8_t* p) {
+    openrac_net_reader r = {p, 4};
+
+    return openrac_net_read_i32(&r);
+}
+
+static void s_short_datagram(int link, const uint8_t* body, size_t size) {
+    size_t at = 14;
+    int samples = 0;
+
+    assert(size > at && !s_word(body) && body[4] == 0x81);
+    server.bundles++;
+    server.wanted[link] = (uint32_t)s_word(body + 6);
+
+    for (int i = 0, acked = s_word(body + 10); i < 24; i++) {
+        if (acked >> i & 1) {
+            assert(s_seat(server.links[link].session) != i && at + 2 <= size);
+            at += 2;
+        }
+    }
+
+    while (at < size) {
+        const size_t length = (size_t)body[at] << 8 | body[at + 1];
+        const uint8_t* p = body + at + 2;
+        const uint32_t high = server.udp[link].high;
+        uint8_t full[OPENRAC_NET_SAMPLE] = {0};
+        size_t n = 0;
+        int32_t target = 0;
+
+        assert(length > 6 && at + 2 + length <= size);
+
+        for (int i = 0; i < server.members; i++) {
+            target = server.member[i].seat == p[0] ? server.member[i].session : target;
+        }
+
+        assert((p[0] == 0xFF) == !target);
+        openrac_net_put_i32(full, &n, (int32_t)((server.generation & ~0xFFu) | p[1]));
+        openrac_net_put_i32(
+            full,
+            &n,
+            (int32_t)(high + (uint32_t)(int16_t)((p[2] << 8 | p[3]) - (int)(high & 0xFFFF)))
+        );
+        openrac_net_put_i32(full, &n, target);
+        full[n++] = RELAY_TYPED;
+        full[n++] = p[4];
+        full[n++] = MP_CLASS_GAME;
+        memcpy(full + n, p + 5, length - 5);
+        s_sample(link, full, n + length - 5);
+        at += 2 + length;
+        samples++;
+    }
+
+    assert(samples);
+}
+
 /* A console's datagram arrives at once: only the way down is slow here. */
 static int s_datagram(int link, const uint8_t* body, size_t size) {
+    server.up_bytes += size;
+
+    if (server.compact) {
+        s_short_datagram(link, body, size);
+        return 1;
+    }
+
     struct openrac_net_repeat acks = {0};
     size_t at = openrac_net_bundle_open(&acks, body, size, now_ms);
     const uint8_t* sample;
@@ -430,6 +545,26 @@ static int s_datagram(int link, const uint8_t* body, size_t size) {
     }
 
     return 1;
+}
+
+static void s_join(int link) {
+    const struct openrac_transport* t = &server.links[link];
+
+    for (int i = 0; i < server.members; i++) {
+        s_begin(PACKET_PARTY), s_u8(PARTY_JOINED), s_i32(t->session), s_text(t->name);
+        s_send(server.member[i].link);
+    }
+
+    s_enter(link), s_info(link), s_slots();
+}
+
+/* What CREATE2 and JOIN2 begin with. */
+static void s_policy(openrac_net_reader* r) {
+    char family[32];
+
+    assert(openrac_net_read_u8(r) == 1);
+    assert(openrac_net_read_field(r, family, sizeof family) && !strcmp(family, MP_FAMILY));
+    openrac_net_read_u8(r);
 }
 
 static void s_frame(int link, int packet, openrac_net_reader r) {
@@ -465,7 +600,20 @@ static void s_frame(int link, int packet, openrac_net_reader r) {
     } else if (packet == PACKET_TIME && r.n == 8) {
         s_begin(PACKET_TIME), s_bytes(r.p, 8);
         s_i32((int32_t)((now_ms + 50000) >> 32)), s_i32((int32_t)(now_ms + 50000));
+
+        /* The server's own question, and the pings of others, which are for somebody else. */
+        if (server.samples) {
+            s_bytes("QUESTION", 8), s_bytes("pings", 5);
+            server.asked++;
+        }
+
         s_send(link);
+    } else if (packet == PACKET_TIME) {
+        static const uint8_t mark[8] = {255, 255, 255, 255, 255, 255, 255, 255};
+
+        assert(server.samples && r.n == 16);
+        assert(!memcmp(r.p, mark, 8) && !memcmp(r.p + 8, "QUESTION", 8));
+        server.answered++;
     } else if (packet == PACKET_RELAY_STATE) {
         s_sample(link, r.p, r.n);
     } else if (packet == PACKET_RELAY) {
@@ -493,15 +641,36 @@ static void s_frame(int link, int packet, openrac_net_reader r) {
     } else if (packet == PACKET_PARTY) {
         switch (openrac_net_read_u8(&r)) {
             case PARTY_CREATE2:
-                assert(r.n == 5 && !memcmp(r.p, "rows4", 5));
-                server.capacity = 4;
+                if (r.n == 5 && !memcmp(r.p, "rows4", 5)) {
+                    server.capacity = 4;
+                } else {
+                    static const uint8_t everybody[] = {0, 31, 63, 0, 0, 255, 255};
+
+                    s_policy(&r);
+                    server.capacity = openrac_net_read_u8(&r);
+                    assert(openrac_net_read_field(&r, text, sizeof text) && text[0]);
+                    assert(r.n == sizeof everybody && !memcmp(r.p, everybody, r.n));
+                    server.in_room = 1;
+                }
+
                 server.host = t->session;
                 server.epoch = 1;
                 s_enter(link), s_info(link), s_slots();
                 break;
             case PARTY_JOIN2:
-                assert(r.n == 6 && !memcmp(r.p, "secret", 6));
-                s_enter(link), s_info(link), s_slots();
+                if (r.n != 6 || memcmp(r.p, "secret", 6)) {
+                    s_policy(&r);
+                    assert(openrac_net_read_u8(&r) == 0);
+                    assert(openrac_net_read_field(&r, text, sizeof text) && !strcmp(text, "ABCD"));
+                    assert(openrac_net_read_i32(&r) == 0 && r.n == 2);
+                }
+
+                /* A seat is kept, to be taken by a word. */
+                s_begin(PACKET_PARTY), s_u8(PARTY_RESERVED), s_bytes("SEATSEAT", 8), s_send(link);
+                break;
+            case PARTY_RESERVED:
+                assert(r.n == 9 && r.p[0] == 1 && !memcmp(r.p + 1, "SEATSEAT", 8));
+                s_join(link);
                 break;
             case PARTY_LIST2:
                 s_begin(PACKET_PARTY), s_u8(PARTY_LIST2), s_bytes(r.p, r.n), s_send(link);
@@ -510,6 +679,7 @@ static void s_frame(int link, int packet, openrac_net_reader r) {
                 s_begin(PACKET_PARTY), s_u8(PARTY_ROLES), s_bytes(r.p, r.n), s_send(link);
                 break;
             case PARTY_CREATE:
+                assert(!server.samples);
                 openrac_net_read_field(&r, text, sizeof text);
                 assert(openrac_net_read_field(&r, text, sizeof text) && !strcmp(text, MP_FAMILY));
                 openrac_net_read_u8(&r);
@@ -539,12 +709,7 @@ static void s_frame(int link, int packet, openrac_net_reader r) {
                     break;
                 }
 
-                for (int i = 0; i < server.members; i++) {
-                    s_begin(PACKET_PARTY), s_u8(PARTY_JOINED), s_i32(t->session), s_text(t->name);
-                    s_send(server.member[i].link);
-                }
-
-                s_enter(link), s_info(link), s_slots();
+                s_join(link);
                 break;
             case PARTY_LEAVE:
                 s_drop(t->session);
@@ -1379,7 +1544,7 @@ static int row_player(const struct console* c, int client) {
 /* The same room on a server with secure datagrams: movement at 60 packets a second in parts and whole
  * over a line that loses a third, copies of shots, a dead UDP path, a load, and a broken link whose
  * lasting messages come again. */
-static void test_samples(void) {
+static void test_samples(int compact) {
     struct console *a = &console[0], *b = &console[1];
     struct mp_advert game =
         {.mode = MODE_CONQUEST, .level = 41, .players = 1, .capacity = 8, .name = "Tower"};
@@ -1387,6 +1552,7 @@ static void test_samples(void) {
 
     memset(&server, 0, sizeof server);
     server.samples = 1;
+    server.compact = compact;
     server.loss = 33;
     srand(24);
     console_init(a), console_init(b), console_init(&console[2]);
@@ -1438,6 +1604,9 @@ static void test_samples(void) {
 
     run(1500);
     assert(server.lost > 100 && server.bundles > 100);
+    assert(a->client.clock.known && server.asked > 4 && server.answered + 2 >= server.asked);
+    assert(!!b->client.state.compact == compact);
+    printf("300 packets: %zu bytes up, %zu down\n", server.up_bytes, server.down_bytes);
     assert(a->last_move == 300 && a->moves == 300);
     /* Each shot once, whichever way it came first. */
     assert(a->messages - a->moves == shots && a->client.state.twins >= (unsigned)shots - 1);
@@ -1574,6 +1743,143 @@ static void test_samples(void) {
     }
 }
 
+/* The short form by itself: numbers that wrap, acks twice, a leaver's packets, and broken bytes. */
+static void test_compact(void) {
+    static struct openrac_net_repeat repeat;
+    struct openrac_net_seat seat[24] = {0};
+    struct openrac_net_stream stream =
+        {.from = 77, .generation = 0x1FF, .seen = 1, .high = 0x1FFFE};
+    uint8_t full[40], out[OPENRAC_NET_STATE_BODY], sample[OPENRAC_NET_SAMPLE];
+    const uint8_t down[] = {0, 0, 0, 0, 0x82, 0xFF, 1, 0, 3, 0, 8, 5, 0, 0, 2, 0x80, 9, 'a', 'b'};
+    size_t n = 0;
+
+    openrac_net_repeat_reset(&repeat);
+    openrac_net_seat_set(&seat[5], 77, &stream);
+    openrac_net_put_i32(full, &n, 0x1FF), openrac_net_put_i32(full, &n, 0x10003);
+    openrac_net_put_i32(full, &n, 77);
+    memcpy(full + n, "\x0A\x80\x02\x03xy", 6);
+    openrac_net_repeat_add(&repeat, full, 18, 1000);
+    full[11] = 99; /* nobody is session 99 */
+    openrac_net_repeat_add(&repeat, full, 18, 1000);
+
+    for (int i = 0; i < 3; i++) {
+        n = openrac_net_compact_pack(&repeat, seat, 24, 0x1FF, 0x21, out, sizeof out, 1001);
+        assert(
+            n == (i < 2 ? 16u : 14u) + 2 + 8 && out[4] == 0x81 && out[5] == 0xFF && out[9] == 0x21
+        );
+        assert(out[13] == (i < 2 ? 0x20 : 0));
+        assert(!memcmp(out + n - 8, "\x05\xFF\x00\x03\x80\x03xy", 8));
+    }
+
+    stream.high++;
+    openrac_net_seat_set(&seat[5], 77, &stream);
+    assert(!seat[5].acks);
+
+    /* Generation 0x200 is told by its low byte alone, one past the known. */
+    assert(openrac_net_compact(down, sizeof down));
+    size_t at = openrac_net_compact_open(&repeat, 0x1FF, down, sizeof down, 1002);
+    assert(at == 9 && repeat.count == 0); /* 0x10003 is confirmed */
+    n = openrac_net_compact_next(seat, 24, 0x1FF, down, sizeof down, &at, sample);
+    assert(
+        n == 18 && s_word(sample) == 0x200 && s_word(sample + 4) == 2 && s_word(sample + 8) == 77
+    );
+    assert(!memcmp(
+        sample + 12,
+        "\x0A\x80\x02\x09"
+        "ab",
+        6
+    ));
+    assert(!openrac_net_compact_next(seat, 24, 0x1FF, down, sizeof down, &at, sample));
+
+    for (size_t cut = 0; cut < sizeof down; cut++) {
+        uint8_t* exact = malloc(cut + 1);
+
+        memcpy(exact, down, cut);
+        assert(!openrac_net_compact_open(&repeat, 0x1FF, exact, cut, 1003) || cut == 9);
+        free(exact);
+    }
+
+    for (int round = 0; round < 200000; round++) {
+        const size_t size = (size_t)rand() % 64;
+        uint8_t* bytes = calloc(1, size + 1);
+
+        for (size_t i = 4; i < size; i++) {
+            bytes[i] = (uint8_t)(rand() & 1 ? rand() % 12 : rand());
+        }
+
+        if (size > 6) {
+            bytes[4] = 0x82, bytes[6] &= 1;
+        }
+
+        at = openrac_net_compact_open(&repeat, (uint32_t)rand(), bytes, size, 1004);
+
+        while (at && (n = openrac_net_compact_next(seat, 24, 7, bytes, size, &at, sample))) {
+            assert(n <= sizeof sample && at <= size);
+        }
+
+        free(bytes);
+    }
+}
+
+/* The clock behind a line whose way up is often late, then a console that slept. */
+static void test_clock(void) {
+    struct openrac_net_clock clock = {0};
+    int64_t now = 1000, ahead = 50000, worst = 0;
+
+    srand(12);
+
+    for (int i = 0; i < 400; i++, now += 2000) {
+        const int up = 20 + (rand() % 4 ? rand() % 6 : rand() % 400), down = 20 + rand() % 6;
+        uint8_t answer[16];
+        size_t n = 0;
+
+        if (i == 200) {
+            ahead += 30000;
+        }
+
+        clock.probe = now;
+        openrac_net_put_i32(answer, &n, 0), openrac_net_put_i32(answer, &n, (int32_t)now);
+        openrac_net_put_i32(answer, &n, 0);
+        openrac_net_put_i32(answer, &n, (int32_t)(now + up + ahead));
+        assert(openrac_net_clock_reply(&clock, (openrac_net_reader){answer, n}, now + up + down));
+        assert(!openrac_net_clock_reply(&clock, (openrac_net_reader){answer, n}, now + up + down));
+
+        if (i > 10 && (i < 200 || i > 230)) {
+            const int64_t off = llabs(clock.offset - ahead);
+
+            worst = off > worst ? off : worst;
+        }
+
+        assert(i < 200 || llabs(clock.offset - ahead) < 250);
+    }
+
+    printf("clock: %d ms off at worst\n", (int)worst);
+    assert(worst <= 10);
+}
+
+static void test_wanted(void) {
+    struct openrac_net_wanted w = {0};
+    struct openrac_net_interest of[24] = {0};
+
+    for (int i = 0; i < 24; i++) {
+        of[i] = (struct openrac_net_interest){.there = i != 3, .distance = 10.0f * (float)i};
+    }
+
+    assert(openrac_net_wanted_update(&w, of, 24, 8, 0) == UINT32_MAX);
+    memset(&w, 0, sizeof w);
+    assert(openrac_net_wanted_update(&w, of, 24, 24, 0) == 0xFFFFF7); /* all have just come */
+    assert(openrac_net_wanted_update(&w, of, 24, 24, 3000) == 0x1F7); /* the eight nearest */
+    of[20].urgent = 1;
+    of[9].distance = 79; /* hardly nearer than the eighth */
+    of[23].distance = NAN;
+    assert(openrac_net_wanted_update(&w, of, 24, 24, 3016) == (1u << 20 | 0xF7));
+    of[20].urgent = 0;
+    assert(openrac_net_wanted_update(&w, of, 24, 24, 4000) >> 20 & 1);
+    assert(!(openrac_net_wanted_update(&w, of, 24, 24, 6000) >> 20 & 1));
+    of[22].seen = 1, of[22].distance = 100;
+    assert(openrac_net_wanted_update(&w, of, 24, 24, 7000) >> 22 & 1);
+}
+
 static int last_packet(const struct console* c, int packet, const char* bytes, size_t size) {
     return c->packet == packet && c->packet_size == size && !memcmp(c->packet_bytes, bytes, size);
 }
@@ -1639,7 +1945,11 @@ int main(void) {
     test_checks();
     test_broken_frames();
     test_play();
-    test_samples();
+    test_samples(0);
+    test_samples(1);
+    test_compact();
+    test_wanted();
+    test_clock();
     test_parts();
     puts("rac4_mp: ok");
     return 0;

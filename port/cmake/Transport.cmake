@@ -40,7 +40,8 @@ openrac_transport_dependencies()
 # Tests compile them against a stream of their own.
 add_library(openrac_transport STATIC game/common/net/transport.c game/common/net/pins.cpp
             game/common/net/frame.c game/common/net/pulse.c game/common/net/repeat.c
-            game/common/net/stream.c game/common/net/replay.c game/common/net/timeline.c
+            game/common/net/compact.c game/common/net/wanted.c game/common/net/hits.c game/common/net/stream.c
+            game/common/net/replay.c game/common/net/timeline.c
             game/common/net/playback.c)
 target_include_directories(openrac_transport PUBLIC game/common/include
                            PRIVATE runtime/include game/common "${CMAKE_CURRENT_BINARY_DIR}/generated")
@@ -57,3 +58,11 @@ add_test(NAME transport COMMAND "${Python3_EXECUTABLE}"
   "${PROJECT_SOURCE_DIR}/tests/transport_loopback.py" "$<TARGET_FILE:transport_test>"
   "${mbedtls_root}/framework/data_files")
 set_tests_properties(transport PROPERTIES TIMEOUT 30)
+
+# Deadlocked's online client without the game, for tests/rac4_mp_live.py and a server's jar.
+openrac_add_c_test(rac4_mp_live NO_TEST
+  SOURCES tests/rac4_mp_live_test.c tests/rac4_mp_live_udp.cpp voice/transport.cpp
+          voice/datagram.cpp game/rac4-ntsc/host/mp_client.c game/rac4-ntsc/host/mp_validate.c
+          game/rac4-ntsc/host/mp_ids.c
+  INCLUDES game/rac4-ntsc/host game/common/include runtime/include game/common "${PROJECT_SOURCE_DIR}"
+  LIBS openrac_transport MbedTLS::mbedtls Threads::Threads)

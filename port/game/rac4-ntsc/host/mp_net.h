@@ -18,6 +18,7 @@
 #include "mp_client.h"
 #include "mp_objects.h"
 #include "openrac/guest.h"
+#include "openrac/net_hits.h"
 
 /* The game's network state (0x00172160, online_session_state). */
 #define NET_STATE 0x00172160u
@@ -72,6 +73,9 @@ void mp_dme_handlers_reset(void);
 void mp_dme_member(int client, int leaves);
 void mp_dme_host(int client);
 void mp_dme_message(int client, int channel, const uint8_t* body, size_t size);
+
+/* mp_hits.c */
+extern const struct openrac_net_hits_game mp_hits_game;
 
 /* mp_netobj.c */
 void mp_netobj_reset_types(void);

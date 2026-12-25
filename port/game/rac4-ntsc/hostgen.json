@@ -10,15 +10,20 @@
     "src"
   ],
   "skip": [
-    "src/core/00131E80.c",
+    "src/core/001315F8.c",
+    "src/core/001318E8.c",
     "src/libgcc",
-    "src/libm",
+    "src/libm/er_gamma.c",
+    "src/libm/erf_gamma.c",
+    "src/libm/w_drem.c",
+    "src/libm/wf_drem.c",
     "src/loader",
     "src/pal"
   ],
   "includes": [
     "include",
     "src",
+    "src/libm",
     "."
   ],
   "defines": [
@@ -42,6 +47,7 @@
   "level_short_names": "^func_(?P<addr>[0-9A-F]{6,8})$",
   "level_extents": true,
   "level_file_data": true,
+  "hand_addresses": true,
   "overlay_hook": true,
   "relocate": [
     2220416,
@@ -168,6 +174,7 @@
     "forward_unprototyped": true,
     "dirs": [],
     "gp": "0x0022597F",
+    "never_run": "tables/never_run.tsv",
     "retail": {
       "image": "baserom/SCUS_974.65.iso",
       "levels": [
@@ -224,48 +231,9 @@
     "result_flow": true,
     "variant_callees": "tables/variant_callees.tsv",
     "signatures": {
-      "__ieee754_expf": "float (float)",
-      "__kernel_cosf": "float (float, float)",
-      "__kernel_rem_pio2f": "int (unsigned int, unsigned int, int, int, int, unsigned int)",
-      "__kernel_sinf": "float (float, float, int)",
-      "ceilf": "float (float)",
-      "copysignf": "float (float, float)",
-      "cosf": "float (float)",
-      "fabsf": "float (float)",
-      "finitef": "int (float)",
-      "floorf": "float (float)",
-      "isnanf": "int (float)",
-      "expf": "float (float)",
-      "logf": "float (float)",
-      "log10f": "float (float)",
-      "powf": "float (float, float)",
-      "sqrtf": "float (float)",
-      "_fpadd_parts": "unsigned int (unsigned int, unsigned int, unsigned int)",
-      "func_L00_005BCE30": "float (float)",
-      "func_004F6498": "int (unsigned int, int)",
-      "func_L01_00677E70": "int (unsigned int)",
-      "func_00133250": "float (float)",
-      "func_00134708": "float (float, float)",
-      "func_00134860": "int (unsigned int, unsigned int, int, int, int, unsigned int)",
-      "func_001351B0": "float (float, float, int)",
-      "func_00135770": "float (float)",
-      "func_00135848": "float (float, float)",
-      "func_00135878": "float (float)",
-      "func_00135960": "float (float)",
-      "func_00135980": "int (float)",
-      "func_001359A8": "float (float)",
-      "func_00135A90": "int (float)",
-      "func_00136378": "float (float)",
-      "func_001364F0": "float (float)",
-      "func_00136638": "float (float)",
-      "func_00136788": "float (float, float)",
-      "func_00136C90": "float (float)",
-      "func_0015DB88": "int (unsigned int)",
-      "func_00130B90": "unsigned int (unsigned int, unsigned int, unsigned int)"
+      "func_L00_005BCE30": "float (float)"
     },
     "signature_allow": {
-      "__ieee754_expf": "k is left unset on the path that `huge + x > one` always leaves",
-      "func_00133250": "__ieee754_expf: k is left unset on the path that `huge + x > one` always leaves",
       "func_0044BFA8": "a hand-written clipper whose helpers (0x0044C568, 0x0044C5E8, 0x0044C628) work on its registers; every caller passes its three arguments",
       "func_0046E078": "hand-written, reached only by a branch inside the joint decoder, whose registers it works on",
       "func_00470B38": "hand-written: it keeps its two arguments in $f0 and $f1 across the calls, which leave them alone",
@@ -395,6 +363,7 @@
   "unit_data": "tables/unit_data.tsv",
   "ps2_float": "tables/ps2_float.tsv",
   "ps2_float_helpers": true,
+  "ps2_double": true,
   "quad_registers": true,
   "caller_aliases": true,
   "folded_wrappers": "tables/variant_callees.tsv",
@@ -402,17 +371,13 @@
   "call_copies_same_shape": true,
   "misnamed_calls": "tables/misnamed_calls.tsv",
   "data_copies": "tables/data_copies.tsv",
-  "from_assembly": [
-    "func_0011AC48",
-    "func_00433F30",
-    "func_004797D8",
-    "func_0048C5C0",
-    "func_L00_00619EA8",
-    "func_L00_006EC4C8",
-    "func_L01_00493350",
-    "func_L01_004BE540",
-    "func_L01_005017D8"
-  ],
+  "aliases": ["config/us/library_names.h"],
+  "unit_aliases": {
+    "src/levels/shared/L41_0040DD68.c": {
+      "func_004D7488": "func_00453B10"
+    }
+  },
+  "headers": "headers",
   "overrides": "hand/overrides.tsv",
   "own_units": "hand/units.tsv",
   "hand": "hand/hand.tsv",

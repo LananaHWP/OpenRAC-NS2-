@@ -3,8 +3,8 @@
  *
  * The game servers this player added by address, and those whose rules they accepted, kept on this
  * computer, the newest first. */
-#ifndef OPENRAC_RAC3_MP_KNOWN_H
-#define OPENRAC_RAC3_MP_KNOWN_H
+#ifndef OPENRAC_MP_KNOWN_H
+#define OPENRAC_MP_KNOWN_H
 
 #define KNOWN_MOST 64
 /* The added ones: they share the game's 32 cities with the hub's. */
@@ -18,6 +18,9 @@ typedef struct {
     char policy[65];
     char name[33];
 } mp_known_server;
+
+/* Names the game's own file of them, before anything else here. Up Your Arsenal's without. */
+void mp_known_use(const char* file);
 
 /* Returns the servers and sets `count`. The list stands until the next change. */
 const mp_known_server* mp_known(int* count);

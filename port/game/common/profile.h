@@ -351,6 +351,11 @@ public:
     // on a tick that draws no world, so the tick was taken for a menu's gap and its images lost.
     [[nodiscard]] virtual bool repeated_ticks_send_images() const { return false; }
 
+    // Whether the game's 2D reaches the window through the recorder alone, never as a list of
+    // packets: a tick that draws its world and no 2D is then a whole frame (Deadlocked's loading
+    // flight), not a list the game has not finished (frontend/tick_picture.h).
+    [[nodiscard]] virtual bool world_without_list_is_whole() const { return false; }
+
     // How the game's point lights light the mobys (a third directional light from the lights in
     // reach of a moby's sphere centre), the terrain, the ties and the shrubs; None: not at all.
     [[nodiscard]] virtual scene::PointLightRules point_light_rules() const {

@@ -11,14 +11,19 @@
     "src"
   ],
   "skip": [
-    "src/core/00131E80.c",
+    "src/core/001315F8.c",
+    "src/core/001318E8.c",
     "src/libgcc",
-    "src/libm",
+    "src/libm/er_gamma.c",
+    "src/libm/erf_gamma.c",
+    "src/libm/w_drem.c",
+    "src/libm/wf_drem.c",
     "src/loader"
   ],
   "includes": [
     "include",
     "src",
+    "src/libm",
     "."
   ],
   "defines": [
@@ -41,12 +46,15 @@
   "places": "config/pal/functions.tsv",
   "level_short_names": "^func_(?P<addr>[0-9A-F]{6,8})$",
   "level_extents": true,
+  "level_file_data": true,
+  "hand_addresses": true,
   "overlay_hook": true,
   "relocate": [
     2220544,
     7864320
   ],
   "vu0_state": "program",
+  "mask_shifts": true,
   "host_functions": [
     "func_0012D580",
     "func_0012DC30",
@@ -166,6 +174,7 @@
     "forward_unprototyped": true,
     "dirs": [],
     "gp": "0x002259FF",
+    "never_run": "tables/never_run.tsv",
     "retail": {
       "image": "baserom/SCES_532.85.iso",
       "levels": [
@@ -222,48 +231,9 @@
     "result_flow": true,
     "variant_callees": "tables/variant_callees.tsv",
     "signatures": {
-      "__ieee754_expf": "float (float)",
-      "__kernel_cosf": "float (float, float)",
-      "__kernel_rem_pio2f": "int (unsigned int, unsigned int, int, int, int, unsigned int)",
-      "__kernel_sinf": "float (float, float, int)",
-      "ceilf": "float (float)",
-      "copysignf": "float (float, float)",
-      "cosf": "float (float)",
-      "fabsf": "float (float)",
-      "finitef": "int (float)",
-      "floorf": "float (float)",
-      "isnanf": "int (float)",
-      "expf": "float (float)",
-      "logf": "float (float)",
-      "log10f": "float (float)",
-      "powf": "float (float, float)",
-      "sqrtf": "float (float)",
-      "_fpadd_parts": "unsigned int (unsigned int, unsigned int, unsigned int)",
-      "func_00454170": "float (float)",
-      "func_004F7518": "int (unsigned int, int)",
-      "func_L01_0067D0D8": "int (unsigned int)",
-      "func_00133250": "float (float)",
-      "func_00134708": "float (float, float)",
-      "func_00134860": "int (unsigned int, unsigned int, int, int, int, unsigned int)",
-      "func_001351B0": "float (float, float, int)",
-      "func_00135770": "float (float)",
-      "func_00135848": "float (float, float)",
-      "func_00135878": "float (float)",
-      "func_00135960": "float (float)",
-      "func_00135980": "int (float)",
-      "func_001359A8": "float (float)",
-      "func_00135A90": "int (float)",
-      "func_00136378": "float (float)",
-      "func_001364F0": "float (float)",
-      "func_00136638": "float (float)",
-      "func_00136788": "float (float, float)",
-      "func_00136C90": "float (float)",
-      "func_0015DB98": "int (unsigned int)",
-      "func_00130B90": "unsigned int (unsigned int, unsigned int, unsigned int)"
+      "func_00454170": "float (float)"
     },
     "signature_allow": {
-      "__ieee754_expf": "k is left unset on the path that `huge + x > one` always leaves",
-      "func_00133250": "__ieee754_expf: k is left unset on the path that `huge + x > one` always leaves",
       "func_0044C650": "a hand-written clipper whose helpers (0x0044C568, 0x0044C5E8, 0x0044C628) work on its registers; every caller passes its three arguments",
       "func_0046E958": "hand-written, reached only by a branch inside the joint decoder, whose registers it works on",
       "func_00471418": "hand-written: it keeps its two arguments in $f0 and $f1 across the calls, which leave them alone",
@@ -282,10 +252,284 @@
   "keep_spent_arguments": true,
   "fallen_results": true,
   "unpassed_registers": true,
+  "params_from_declarations": [
+    "func_0013B320",
+    "func_003FE5F0",
+    "func_00403230",
+    "func_004071B0",
+    "func_00407408",
+    "func_004074A8",
+    "func_0040A0E8",
+    "func_0050D348",
+    "func_00513820",
+    "func_01EA7D70",
+    "func_01EA7D98",
+    "func_01EA8DC8",
+    "func_01EF04A4",
+    "func_01EFB8A8",
+    "func_L00_004F7EA0",
+    "func_L00_004F7EE8",
+    "func_L00_004F7F30",
+    "func_L00_004F7F78",
+    "func_L00_004F8008",
+    "func_L00_004F8050",
+    "func_L00_004F8098",
+    "func_L00_004F80E0",
+    "func_L00_004F8170",
+    "func_L00_004F81B8",
+    "func_L00_004F8208",
+    "func_L00_004F8250",
+    "func_L00_004F8420",
+    "func_L00_004F8450",
+    "func_L00_004F85B8",
+    "func_L00_004F8648",
+    "func_L00_004F8690",
+    "func_L00_004F86D8",
+    "func_L00_004F8768",
+    "func_L00_004F87B0",
+    "func_L00_004FAFC0",
+    "func_L00_004FB1D8",
+    "func_L00_004FB200",
+    "func_L00_004FB228",
+    "func_L00_0051F300",
+    "func_L00_0051F328",
+    "func_L00_00521470",
+    "func_L00_005214C0",
+    "func_L00_00521560",
+    "func_00403230",
+    "func_L00_00540D40",
+    "func_L00_00542178",
+    "func_L00_005421B8",
+    "func_L00_00566DD8",
+    "func_L00_00566E10",
+    "func_L00_007732C0",
+    "func_L01_00588328"
+  ],
+  "extra_params": {
+    "func_0013B320": [
+      "int"
+    ],
+    "func_003FE5F0": [
+      "int"
+    ],
+    "func_00403230": [
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int"
+    ],
+    "func_004071B0": [
+      "int"
+    ],
+    "func_00407408": [
+      "int"
+    ],
+    "func_004074A8": [
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int"
+    ],
+    "func_0040A0E8": [
+      "int"
+    ],
+    "func_0050D348": [
+      "int",
+      "int"
+    ],
+    "func_00513820": [
+      "int"
+    ],
+    "func_01EA7D70": [
+      "int"
+    ],
+    "func_01EA7D98": [
+      "int",
+      "int"
+    ],
+    "func_01EA8DC8": [
+      "int",
+      "int",
+      "int"
+    ],
+    "func_01EF04A4": [
+      "int",
+      "int",
+      "int",
+      "int",
+      "int"
+    ],
+    "func_01EFB8A8": [
+      "int"
+    ],
+    "func_L00_004F7EA0": [
+      "int"
+    ],
+    "func_L00_004F7EE8": [
+      "int",
+      "int"
+    ],
+    "func_L00_004F7F30": [
+      "int",
+      "int"
+    ],
+    "func_L00_004F7F78": [
+      "int",
+      "int",
+      "int"
+    ],
+    "func_L00_004F8008": [
+      "int"
+    ],
+    "func_L00_004F8050": [
+      "int"
+    ],
+    "func_L00_004F8098": [
+      "int"
+    ],
+    "func_L00_004F80E0": [
+      "int"
+    ],
+    "func_L00_004F8170": [
+      "int",
+      "int"
+    ],
+    "func_L00_004F81B8": [
+      "int",
+      "int",
+      "int"
+    ],
+    "func_L00_004F8208": [
+      "int"
+    ],
+    "func_L00_004F8250": [
+      "int",
+      "int"
+    ],
+    "func_L00_004F8420": [
+      "int",
+      "int"
+    ],
+    "func_L00_004F8450": [
+      "int",
+      "int",
+      "int",
+      "int"
+    ],
+    "func_L00_004F85B8": [
+      "int",
+      "int",
+      "int",
+      "int",
+      "int"
+    ],
+    "func_L00_004F8648": [
+      "int",
+      "int",
+      "int",
+      "int",
+      "int"
+    ],
+    "func_L00_004F8690": [
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int"
+    ],
+    "func_L00_004F86D8": [
+      "int",
+      "int"
+    ],
+    "func_L00_004F8768": [
+      "int",
+      "int",
+      "int",
+      "int"
+    ],
+    "func_L00_004F87B0": [
+      "int"
+    ],
+    "func_L00_004FAFC0": [
+      "int",
+      "int",
+      "int",
+      "int"
+    ],
+    "func_L00_004FB1D8": [
+      "int"
+    ],
+    "func_L00_004FB200": [
+      "int",
+      "int",
+      "int"
+    ],
+    "func_L00_004FB228": [
+      "int"
+    ],
+    "func_L00_0051F300": [
+      "int"
+    ],
+    "func_L00_0051F328": [
+      "int",
+      "int",
+      "int"
+    ],
+    "func_L00_00521470": [
+      "int",
+      "int",
+      "int"
+    ],
+    "func_L00_005214C0": [
+      "int"
+    ],
+    "func_L00_00521560": [
+      "int",
+      "int",
+      "int"
+    ],
+    "func_L00_00540D40": [
+      "int",
+      "int",
+      "int"
+    ],
+    "func_L00_00542178": [
+      "int",
+      "int",
+      "int",
+      "int"
+    ],
+    "func_L00_005421B8": [
+      "int",
+      "int",
+      "int"
+    ],
+    "func_L00_00566DD8": [
+      "int"
+    ],
+    "func_L00_00566E10": [
+      "int"
+    ],
+    "func_L00_007732C0": [
+      "int"
+    ],
+    "func_L01_00588328": [
+      "int"
+    ]
+  },
   "records_by_address": true,
   "records_in_registers": true,
+  "unit_data": "tables/unit_data.tsv",
   "ps2_float": "tables/ps2_float.tsv",
   "ps2_float_helpers": true,
+  "ps2_double": true,
   "quad_registers": true,
   "caller_aliases": true,
   "folded_wrappers": "tables/variant_callees.tsv",
@@ -293,49 +537,15 @@
   "call_copies_same_shape": true,
   "misnamed_calls": "tables/misnamed_calls.tsv",
   "data_copies": "tables/data_copies.tsv",
-  "from_assembly": [
-    "func_0011AC48",
-    "func_00133250",
-    "func_00133960",
-    "func_001341F0",
-    "func_001353B8",
-    "func_00434418",
-    "func_0047A110",
-    "func_0048D078",
-    "func_004F7518",
-    "func_00535F90",
-    "func_01F08B94",
-    "func_L00_00507558",
-    "func_L00_005A0BF8",
-    "func_L00_005CCB40",
-    "func_L00_005E1DC8",
-    "func_L00_005E47C0",
-    "func_L00_0060FE30",
-    "func_L00_00615D70",
-    "func_L00_0061CF10",
-    "func_L00_006F0088",
-    "func_L00_0072C290",
-    "func_L00_00757640",
-    "func_L00_0076A638",
-    "func_L00_00781F88",
-    "func_L00_00782908",
-    "func_L01_00491F08",
-    "func_L01_00494B48",
-    "func_L01_004A92C8",
-    "func_L01_004A9490",
-    "func_L01_004A9B80",
-    "func_L01_004A9D60",
-    "func_L01_004C01D8",
-    "func_L01_00503828",
-    "func_L01_00571090",
-    "func_L01_0067D0D8",
-    "func_L02_00554A30",
-    "func_L08_004D2AA8",
-    "func_L15_004D8550",
-    "func_L15_004D8970",
-    "func_L15_004D8AC8",
-    "func_L41_00446748"
+  "aliases": [
+    "config/us/library_names.h"
   ],
+  "unit_aliases": {
+    "src/levels/shared/L41_0040DD68.c": {
+      "func_004D83A0": "func_00454328"
+    }
+  },
+  "headers": "headers",
   "overrides": "hand/overrides.tsv",
   "own_units": "hand/units.tsv",
   "hand": "hand/hand.tsv",

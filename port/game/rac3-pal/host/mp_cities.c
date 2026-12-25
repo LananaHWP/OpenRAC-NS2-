@@ -8,9 +8,9 @@
  * Owns the table of region names. The list itself lives in `lobby` (mp_lobby.c); the hub's
  * PACKET_SERVERS and PACKET_REGIONS fill it (mp_packets.c). */
 
-#include "mp_known.h"
+#include "../../common/lib/mp_known.h"
 #include "mp_net_internal.h"
-#include "mp_rules.h"
+#include "../../common/lib/mp_rules.h"
 #include "mpui/words.h"
 
 /* ---- What the city list shows: the game server's name and its region ---- */

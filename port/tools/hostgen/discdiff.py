@@ -85,7 +85,7 @@ VU0_PROGRAMS = {"rac4": (0x0010F1F0, 0xB10, 148 * 8)}
 # What a hand file is translated with: the settings of hostgen.json that say how C is read.
 SETTINGS = ("id", "title", "game", "serial", "frame_rate", "tick_rate", "variadic_thunks", "includes", "defines",
             "groups", "overlay_hook", "relocate", "headers", "returns_64", "level_short_names", "records_by_address",
-            "records_in_registers", "quad_registers", "vu0_state")
+            "records_in_registers", "quad_registers", "ps2_double", "vu0_state")
 
 
 class Check(NamedTuple):

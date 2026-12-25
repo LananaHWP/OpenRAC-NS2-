@@ -51,6 +51,9 @@ VA_NAMES = {"va_list", "__builtin_va_list", "__gnuc_va_list"}
 # The EE's float operations in software (openrac/ps2float.h), by C operator: the functions
 # hostgen.json "ps2_float" names (Unit._ps2).
 PS2_ARITH = {"+": "openrac_ps2_add", "-": "openrac_ps2_sub", "*": "openrac_ps2_mul", "/": "openrac_ps2_div"}
+# A double's operations in software, as libgcc did them on the console (openrac/ps2double.h): with hostgen.json
+# "ps2_double", in every function (Unit._ps2_doubles).
+PS2_DOUBLE = {"+": "openrac_ps2_dadd", "-": "openrac_ps2_dsub", "*": "openrac_ps2_dmul", "/": "openrac_ps2_ddiv"}
 FLOAT_LITERAL = re.compile(r"\(*(-?\d[\d.]*(?:[eE][+-]?\d+)?)f\)*")
 
 
@@ -700,6 +703,8 @@ class Unit:
                 lead = asmc.PS2_LEAD
             at = out.index("#include \"openrac/guest.h\"") + 1
             out[at:at] = lead
+        if getattr(self, "uses_ps2_doubles", False):
+            out.insert(out.index("#include \"openrac/guest.h\"") + 1, "#include \"openrac/ps2double.h\"")
         if getattr(self, "uses_ee", False):
             # VU0 inline assembly written as C (vu0asm.py): the EE's float helpers and openrac_vu0_state.
             out.insert(out.index("#include \"openrac/guest.h\"") + 1, "#include \"openrac/ee.h\"")
@@ -1873,6 +1878,8 @@ class Unit:
             if k == skip or c.startswith("+"):
                 continue
             tied = [i for i, ic in enumerate(cons["in"]) if ic.split(",")[0].strip() == str(k)]
+            if not ins:
+                continue  # `__asm__("" : "=l"(acc))`: a place in the compiler's order, whose output holds nothing
             if not tied or tied[0] >= len(ins):
                 self._asm_skipped([f"(output {k} without an input)"])
                 continue
@@ -2334,6 +2341,12 @@ class Unit:
                 and self._ps2_int_source(t) and self._ps2()):
             # cvt.w.s: saturating by the sign, also for an exponent of 255 (a NaN to the host).
             return f"(({self.host(ctype.strip_quals(t))})openrac_ps2_ftoi({v}))"
+        if kind == "FloatingCast" and tc == "float" and self.cls(self.ty(child)) == "double" and self._ps2_doubles():
+            number = _strip_parens(child)
+            if number.get("kind") == "UnaryOperator" and number.get("opcode") == "-":
+                number = _strip_parens(_inner(number)[0])
+            if number.get("kind") != "FloatingLiteral":  # a constant is rounded to the nearest when it compiles
+                return f"openrac_ps2_dtof({v})"
         if kind == "FloatingToIntegral" and tc == "int":
             # The EE's own conversion (guest.h): C leaves a value out of the target's range
             # undefined, and the hosts differ there (x86 wraps a negative float into an unsigned
@@ -2643,6 +2656,13 @@ class Unit:
             return self.function_value(n)
         return self.lv(n).text
 
+    def _ps2_doubles(self) -> bool:
+        """Whether the C's doubles are worked out as the console's (hostgen.json "ps2_double")."""
+        if not getattr(self.program, "ps2_double", False):
+            return False
+        self.uses_ps2_doubles = True
+        return True
+
     def _ps2(self) -> bool:
         """Whether this function's float arithmetic is the EE's (hostgen.json "ps2_float")."""
         if self.fn is None:
@@ -2890,6 +2910,8 @@ class Unit:
         if (self.cls(self.ty(a)) == "float" and self.cls(self.ty(b)) == "float"
                 and op in (*PS2_ARITH, "<", ">", "<=", ">=", "==", "!=") and self._ps2()):
             return self._ps2_binary(op, self.rv(a), self.rv(b))
+        if op in PS2_DOUBLE and self.cls(self.ty(n)) == "double" and self._ps2_doubles():
+            return f"{PS2_DOUBLE[op]}({self.rv(a)}, {self.rv(b)})"
         if op == "/" and self.cls(self.ty(n)) == "float":
             return f"openrac_fdiv({self.rv(a)}, {self.rv(b)})"  # the EE's divide (guest.h)
         helper = self._int_divide(op, self.ty(n), b)
@@ -2941,6 +2963,16 @@ class Unit:
                 place, ref = f"gaddr pa_ = (gaddr)({lv.addr}); ", self.gref(ta, "pa_")
             value = f"{PS2_ARITH[op[:-1]]}(openrac_ps2_itof((int32_t)({ref})), {self.rv(b)})"
             return f"({{ {place}{ref} = ({self.host(ctype.strip_quals(ta))})openrac_ps2_ftoi({value}); }})"
+        if op[:-1] in PS2_DOUBLE and self.cls(self.ty(b)) == "double" and self._ps2_doubles():
+            # Worked out in doubles, whatever the variable is, and converted to what it is.
+            place, ref = "", lv.text
+            if lv.addr is not None:  # read and written once, through its address
+                place, ref = f"gaddr pa_ = (gaddr)({lv.addr}); ", self.gref(ta, "pa_")
+            value = f"{PS2_DOUBLE[op[:-1]]}((double){ref}, {self.rv(b)})"
+            unsigned = self.canon(ctype.strip_quals(ta)) in ("unsigned int", "u32")
+            value = {"float": f"openrac_ps2_dtof({value})", "double": value}.get(
+                self.cls(ta), f"({self.host(ctype.strip_quals(ta))})openrac_f2{'u' if unsigned else 'i'}({value})")
+            return f"({{ {place}{ref} = {value}; }})"
         if op == "/=" and self.cls(ta) == "float" and self.cls(self.ty(b)) == "float":
             return f"({lv.text} = openrac_fdiv({lv.text}, {self.rv(b)}))"
         helper = self._int_divide(op[:-1], ta, b) if self.cls(self.ty(b)) != "float" else None
@@ -4571,6 +4603,9 @@ class Unit:
         if not sig.prototyped:
             return [self.rv(a) for a in args]
         classes = [self._arg_class(a) for a in args]
+        if len(args) == len(sig.params):
+            # A float given for a double is made one (`rint(y)`), in an integer register as any double.
+            classes = ["i" if c == "f" and self.sig_cls(p) == "double" else c for c, p in zip(classes, sig.params)]
         pcls = [("agg" if self.sig_cls(p) == "rec" else self._reg_class(self.sig_cls(p))) for p in sig.params]
         if "agg" in classes or "agg" in pcls:
             if len(args) != len(sig.params):
