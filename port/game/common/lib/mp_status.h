@@ -3,8 +3,8 @@
  *
  * One question to a game server over a connection of its own (PACKET_STATUS), on a thread of its
  * own, so the game never waits. No player is named and nobody logs in. */
-#ifndef OPENRAC_RAC3_MP_STATUS_H
-#define OPENRAC_RAC3_MP_STATUS_H
+#ifndef OPENRAC_MP_STATUS_H
+#define OPENRAC_MP_STATUS_H
 
 #include <stdatomic.h>
 #include <stdint.h>

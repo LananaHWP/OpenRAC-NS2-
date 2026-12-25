@@ -8,6 +8,7 @@
 
 #include "mp_match.h"
 #include "mp_net.h"
+#include "openrac/net_hits.h"
 #include "rac4_game.h"
 
 /* online_session_state, as online_session_create and 0x0076EDD8 fill it. */
@@ -208,6 +209,7 @@ static void start_map(void) {
     }
 
     match.played = 0;
+    openrac_net_hits_reset();
     mp_client_loading(rac4_mp_client(), MAP_LOAD_S);
     func_L00_00707A98();
     func_L00_0075C110();

@@ -87,6 +87,8 @@ struct openrac_net_clock {
     unsigned accepted;
     double smoothed; /* the offset before it is rounded to the millisecond */
     int known;
+    int64_t late_best; /* the fastest of the last samples, */
+    unsigned late;     /* so many of them: the line may have become a longer one for good */
 };
 
 /* Takes a PACKET_TIME reply. Returns 0 for a late echo or one that answers no probe. */

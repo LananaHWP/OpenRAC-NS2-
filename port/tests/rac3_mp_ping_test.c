@@ -438,7 +438,7 @@ int openrac_ui_draw_glyph(const openrac_ui_glyph* glyph) {
     return 1;
 }
 
-#include "../game/rac3-pal/host/mp_text.c"
+#include "../game/common/lib/mp_text.c"
 
 static int64_t clock_ms;
 static int warnings, speakers, chat_off, player_buttons;

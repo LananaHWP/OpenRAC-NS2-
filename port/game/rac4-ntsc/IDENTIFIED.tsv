@@ -339,3 +339,15 @@ code	func_0046E8A0	0x0046E8A0	moby_anim_no_pose	a trap: a moby that keeps a whol
 code	func_L00_00619EA8	0x00619EA8	part_update_swirl	a particle that goes round its way, with radius, colour and size from first to last over its life
 code	func_L02_004CA368	0x004CA368	flyer_lean_pose	the nine joints of a flyer from how it leans and steers; the second joint of a bend turns by the sine of the first's half angle (the disc's code does not load the angle again)
 code	func_L00_00671744	0x00671744	tie_wait_scratchpad	waits for a scratchpad transfer
+code	func_L00_00719430	0x00719430	mp_menu_change_page	the main menu asks for one of its pages; page 0xE is ONLINE, which the port answers with its own screens
+code	func_L00_00718910	0x00718910	mp_menu_manager_update	one tick of the main menu's page manager; stands still while the port's online screens are open
+code	func_L00_00707F28	0x00707F28	mp_menu_draw_frame	the main menu's frame and background, then the open page of the manager at 0x00220D14
+data	D_00220D14	0x00220D14	mp_menu_manager	the main menu's page manager; with 0 here mp_menu_draw_frame draws the background alone
+code	func_L00_0072A948	0x0072A948	mp_create_build	builds the rows of the game's own CREATE GAME screen: the options each mode has and their limits
+code	func_L00_0072D1E0	0x0072D1E0	mp_create_apply	writes the chosen options of CREATE GAME into the game's rules
+data	D_L00_004EE678	0x004EE678	mp_weapon_rules	the weapons a match can allow, in the order of the rules' bits
+data	D_L00_004EE6B8	0x004EE6B8	mp_map_vehicles	the vehicles each online map has
+data	D_L00_00764B20	0x00764B20	mp_mode_order	the online modes in the order CREATE GAME lists them
+data	D_003D8D30	0x003D8D30	menu_colours	the menus' colours, eight bits a channel with alpha to 0x80
+data	D_001C2040	0x001C2040	disc_contents	the disc's table of contents: the map photos' rows start at +0xC3CC, the online banner's at +0xBAD8
+code	func_0045EB60	0x0045EB60	hud_icon_index	the number of a HUD picture from its id

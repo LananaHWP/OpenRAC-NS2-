@@ -5,7 +5,7 @@
  * ladders use the same packets but put different numbers in the same columns. */
 #include "mp_front_parts.h"
 #include "mp_net_internal.h"
-#include "mp_text.h"
+#include "../../common/lib/mp_text.h"
 #include "mpui/words.h"
 #include "openrac/game_host.h"
 

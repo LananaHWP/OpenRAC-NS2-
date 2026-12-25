@@ -20,11 +20,13 @@ how to add a screen, a popup, an option or a command, and how to try it.
 - `ui.h`: `Ui`, the controls and the selection. `text_edit.h`: the line being typed.
 - `painter.h`, `geometry.h`: drawing, and cutting areas into pieces.
 - `theme.h`, `icons.h`, `keys.h`: every colour and measure; the icons; the keyboard's keys.
+- `look.h`, `look_deadlocked.cpp`: a game's colours, frame and boxes.
 - `canvas.h`, `input.h`: what a game's drawing and input have to give.
 
 A game's C reaches it through `game/common/include/openrac/mp_front.h`, whose canvas on the native
 2D layer is `game/common/lib/mp_front.cpp`. Up Your Arsenal's side is
-`game/rac3-pal/host/mp_front*.c`.
+`game/rac3-pal/host/mp_front*.c`, Deadlocked's `game/rac4-ntsc/host/mp_front*.c`; what both use is
+`game/common/lib/mp_front_*.c`.
 
 ## words.h: the texts' languages
 

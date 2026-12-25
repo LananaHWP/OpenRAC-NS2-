@@ -37,7 +37,7 @@ typedef struct openrac_front_demo_game {
     const openrac_front_demo_line* lines;
     int friend_count, people_count, server_count, game_count, room_count, fact_count, term_count;
     int board_count, rank_count, result_count, head_count, fact_page_count, skin_count, line_count;
-    int first_map;   /* the level of the game's first map */
+    int first_map;   /* the level of the map of the room shown, the first `map_name` has */
     int room_most;   /* players of the room shown */
     int weapons;     /* symbols on LOADING */
     uint32_t weapons_on;
@@ -48,7 +48,9 @@ typedef struct openrac_front_demo_game {
     /* The game's words, called once before the first frame. */
     void (*say)(void);
     const char* (*map_name)(int map);
+    int (*map_of)(int level); /* the map of a level, NULL when they follow the first */
     const char* (*mode_name)(int mode, int teams);
+    const char* community; /* the server that is not OpenRAC's */
     int (*map_picture)(int map);
     int (*map_plan)(int map);
     int (*weapon_picture)(int n);

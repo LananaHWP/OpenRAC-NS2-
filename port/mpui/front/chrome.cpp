@@ -205,6 +205,8 @@ constexpr Look kUpYourArsenal{
             {176, 112, 246, 1.0f},
             {86, 220, 224, 1.0f},
             {248, 140, 200, 1.0f},
+            {162, 170, 72, 1.0f},
+            {186, 78, 104, 1.0f},
         },
     },
     .widest = kPictureHeight * 16.0f / 9.0f,

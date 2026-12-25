@@ -10,7 +10,7 @@
 
 #include "mp_hud_panel.h"
 #include "mp_ping.h"
-#include "mp_text.h"
+#include "../../common/lib/mp_text.h"
 #include "mp_wide.h"
 #include "mpui/words.h"
 #include "openrac/ee.h"

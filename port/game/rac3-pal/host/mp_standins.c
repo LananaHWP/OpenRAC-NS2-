@@ -10,7 +10,7 @@
  * and the rows of mp/libraries.tsv that name this file say how the generated code calls it. */
 
 #include "mp_net_internal.h"
-#include "mp_text.h"
+#include "../../common/lib/mp_text.h"
 #include "mpui/words.h"
 #include "openrac/game_host.h"
 

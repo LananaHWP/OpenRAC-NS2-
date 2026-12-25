@@ -7,10 +7,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "mp_net_internal.h"
+#include "openrac/net_frame.h"
+#include "openrac/net_wire.h"
 
 #ifndef _WIN32
 #include <pthread.h>
+#include <time.h>
 #endif
 
 #define CONNECT_MS 1500
@@ -27,12 +29,12 @@ enum {
  * time measured is that of the question alone, after the handshake. */
 static int read_reply(openrac_transport* stream, mp_status_job* job) {
     const uint8_t request[] = {0, 0, 0, 2, PACKET_STATUS, (uint8_t)job->version};
-    const int64_t deadline = mp_net_host_ms() + ANSWER_MS;
+    const int64_t deadline = openrac_net_ms() + ANSWER_MS;
     uint8_t head[4];
     size_t written = 0, have = 0, size = 0;
     int64_t sent = 0;
 
-    while (mp_net_host_ms() < deadline) {
+    while (openrac_net_ms() < deadline) {
         int n;
 
         if (written < sizeof request) {
@@ -40,7 +42,7 @@ static int read_reply(openrac_transport* stream, mp_status_job* job) {
 
             if (n > 0) {
                 written += (size_t)n;
-                sent = mp_net_host_ms();
+                sent = openrac_net_ms();
                 continue;
             }
         } else if (have < sizeof head) {
@@ -53,8 +55,8 @@ static int read_reply(openrac_transport* stream, mp_status_job* job) {
                     continue;
                 }
 
-                reader length = {head, sizeof head};
-                const int32_t bytes = mp_net_rd_i32(&length);
+                openrac_net_reader length = {head, sizeof head};
+                const int32_t bytes = openrac_net_read_i32(&length);
 
                 if (bytes < 2 || bytes > (int32_t)sizeof job->reply) {
                     return 0;
@@ -75,7 +77,7 @@ static int read_reply(openrac_transport* stream, mp_status_job* job) {
                     continue;
                 }
 
-                job->ping = (int)(mp_net_host_ms() - sent);
+                job->ping = (int)(openrac_net_ms() - sent);
                 return openrac_transport_secure(stream) ? (int)size : 0;
             }
         }

@@ -10,6 +10,7 @@
 #include "mp_ids.h"
 #include "mp_protocol.h"
 #include "mp_validate.h"
+#include "openrac/net_hits.h"
 
 static const struct rac4_mp_map maps[MP_MAPS] = {
     {41, "Battledome Tower"},
@@ -266,6 +267,9 @@ static int body_valid(
             /* Without a free node the game writes the event to address zero. */
             return size >= 12 && size == 12 + (le32(body) >> 4 & 0x3F) && guber(world, body + 8)
                    && world->events_free > 1;
+        case CHANNEL_HIT_CLAIM:
+            return size == OPENRAC_NET_CLAIM && owns(from, body[1])
+                   && openrac_net_hits_valid(body, size);
         case CHANNEL_WEAPON_FIRE:
             return size == 0x28 && owns(from, (unsigned)mp_shot_slot(body, from->capacity))
                    && guber(world, body + 8);

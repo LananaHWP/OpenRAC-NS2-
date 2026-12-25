@@ -90,7 +90,7 @@ void band(Painter& paint, const Area& area, int art) {
 
 Frame places(float width) {
     const float w = width - 2.0f * kSide;
-    const float third = w * 0.34f;
+    const float third = w * 0.27f;
     Frame out;
     out.body =
         Area{kSide, kBodyTop, w, kBodyBottom - kBodyTop}.inset(kMargin, kMargin);
@@ -170,7 +170,7 @@ constinit const Look kDeadlocked{
             .whisper = {206, 176, 248, 1.0f},
             .warning = {240, 220, 64, 1.0f},
             .shadow = {0, 0, 0, 0.56f},
-            .line = {142, 9, 9, 0.62f},
+            .line = {168, 11, 11, 0.50f},
             .line_hot = {200, 24, 18, 1.0f},
             .panel = {84, 15, 7, 0.80f},
             .popup = {24, 5, 4, 1.0f},
@@ -188,6 +188,8 @@ constinit const Look kDeadlocked{
                     {176, 112, 246, 1.0f},
                     {86, 220, 224, 1.0f},
                     {248, 140, 200, 1.0f},
+                    {162, 170, 72, 1.0f},
+                    {186, 78, 104, 1.0f},
                 },
         },
     .widest = kPictureHeight * 64.0f / 27.0f,

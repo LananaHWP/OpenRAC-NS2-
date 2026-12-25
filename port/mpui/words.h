@@ -19,6 +19,9 @@ extern "C" {
  * call it. */
 void openrac_say_in(int language);
 
+/* Returns the language set. */
+int openrac_said_in(void);
+
 /* Returns the text the table has for `english` in the language set, UTF-8 and never freed. A text
  * the table lacks comes back as it is.
  *
