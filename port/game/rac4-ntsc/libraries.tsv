@@ -450,3 +450,9 @@ func_01ED7948	medius	mediusTimeRequest	host	the lobby's time, asked each second 
 func_L00_006EC4C8	hero	NetRemoteInput	wrap	hero_net_remote_input_update: a remote player's pad for this tick (common/net/playback.c)	void (unsigned int)
 func_L00_006ED1F8	hero	NetRemoteUpdate	wrap	a remote player's update, held or repeated as the packets come (common/net/playback.c)	void (unsigned int)
 func_L00_006E8DC8	hero	LocalUpdate	wrap	a local player's update, which sends his movement (common/net/playback.c)	void (unsigned int)
+# The C library's hand-written assembly and the 32 MB console's memory map, as Up Your Arsenal's rows (rac4/h3).
+func_0011A518	libc	memset	host	rac3-pal func_0011A264
+func_0011A700	libc	strchr	host	the vector C library's search for a byte
+func_0011AB04	libc	strlen	host	rac3-pal func_0011B868
+func_0011AFC8	libc	strncpy	host	rac3-pal func_0011BB58
+func_0012D058	kernel	_InitTLB	host	on a 32 MB console the library writes the TLB itself (func_0012D098, the code of rac3-pal's 0x001245A0), else the system call (func_00127010): the port has no TLB
