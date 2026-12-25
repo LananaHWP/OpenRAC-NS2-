@@ -45,7 +45,7 @@ import ctype
 import patched_c
 import wide_c
 from program import level_unit as program_level_unit  # noqa: E402
-from program import BUILTINS, SDA_VIEW, UNIT_LEVEL, Program, call_copy as program_call_copy, call_copy_expr, canon, cname, foreign_level, has_body, record_sizes, symbol_of
+from program import BUILTINS, SDA_VIEW, UNIT_LEVEL, Program, call_copy as program_call_copy, call_copy_expr, canon, cname, foreign_level, has_body, record_sizes, register_records, symbol_of
 
 VA_NAMES = {"va_list", "__builtin_va_list", "__gnuc_va_list"}
 # The EE's float operations in software (openrac/ps2float.h), by C operator: the functions
@@ -360,6 +360,7 @@ class Unit:
         self.program = program
         self.unit = unit
         self._least_sizes = None  # record_sizes, when a call asks (_records_by_address)
+        self._register_type = None  # register_records, when a call asks (_in_register)
         self._ps2_statics_cache: set[str] | None = None  # _ps2_statics
         self.ast = ast
         self.report = report
@@ -930,6 +931,13 @@ class Unit:
             # points at in the frame, as the console's function takes one before anything else (_function_body).
             sig_t = ctype.Func(sig_t.ret, tuple(ctype.Ptr(ctype.Base("void")) if i in addressed else t
                                                for i, t in enumerate(sig_t.params)), sig_t.variadic, sig_t.prototyped)
+        registered = getattr(known, "in_registers", frozenset()) if known is not None and not static and inline is None else ()
+        if registered:
+            # Records its callers pass in the argument register (program.py in_registers): the integer it holds
+            # here, and the record from it in the frame.
+            first = getattr(known, "record_result", "") == "place"
+            sig_t = ctype.Func(sig_t.ret, tuple(known.sig.params[i + first] if i in registered else t
+                                               for i, t in enumerate(sig_t.params)), sig_t.variadic, sig_t.prototyped)
         inherits = known is not None and getattr(known, "inherits", False) and self.cls(sig_t.ret) == "void"
         if inherits:
             sig_t = ctype.Func(known.sig.ret, sig_t.params, sig_t.variadic, sig_t.prototyped)
@@ -939,10 +947,17 @@ class Unit:
             sig_t = ctype.Func(known.sig.ret, sig_t.params, sig_t.variadic, sig_t.prototyped)
         own = inline[0] if inline is not None else sym
         copies_before = len(self.inline_copies)
-        proto = self.signature(own, sig_t, names, static)
+        gives = getattr(known, "record_result", "") if known is not None and not static and inline is None else ""
+        if gives:
+            # A record given back in the register, or in the caller's place (program.py record_result).
+            place = (known.sig.params[0],) if gives == "place" else ()
+            sig_t = ctype.Func(known.sig.ret, place + tuple(sig_t.params), sig_t.variadic, sig_t.prototyped)
+        proto = self.signature(own, sig_t, ["result_"] * (gives == "place") + names, static)
         report = FnReport(own, "translated")
         self.fn = _Fn(own, sig_t, params, report=report, static=static)
         self.fn.by_address = {names[i] for i in addressed}
+        self.fn.in_registers = {names[i] for i in registered}
+        self.fn.record_result = gives
         self.fn.extra_params = [(t_, n) for t_, n in zip(extra, names[len(params):])]
         if inline is not None:
             # The caller's code: its address, size and level, and its counts of the calls to each folded
@@ -1047,11 +1062,13 @@ class Unit:
     def _function_body(self, decl: dict, body: dict, params: list, names: list[str]) -> str:
         fn = self.fn
         memory_ids = self._memory_resident(body, params)
+        if getattr(fn, "record_result", "") == "place":
+            fn.int_params.append("result_")
         for p, n in zip(params, names):
             fn.host[p["id"]] = n
             c = self.cls(self.ty(p))
             (fn.float_params if c == "float" else fn.int_params).append(n)
-            if c == "rec" and n not in getattr(fn, "by_address", ()):
+            if c == "rec" and n not in getattr(fn, "by_address", ()) and n not in getattr(fn, "in_registers", ()):
                 fn.record_params.add(n)
         for t_, n in getattr(fn, "extra_params", ()):
             (fn.float_params if self.cls(t_) == "float" else fn.int_params).append(n)
@@ -1106,6 +1123,8 @@ class Unit:
             for p, n in zip(params, names):
                 if p["id"] in fn.memory and n in getattr(fn, "by_address", ()):
                     prologue.append(f"    memcpy(G({self._mem_addr(p['id'])}), G({n}), sizeof({self.host(self.ty(p))}));")
+                elif p["id"] in fn.memory and n in getattr(fn, "in_registers", ()):
+                    prologue.append(f"    memcpy(G({self._mem_addr(p['id'])}), &{n}, sizeof({self.host(self.ty(p))}));")
                 elif p["id"] in fn.memory:
                     prologue.append(f"    {self._mem_text(p['id'])} = {n};")
             if fn.arg_area is not None:
@@ -1459,6 +1478,11 @@ class Unit:
                 return [pad + "return;"]
             if self.cls(self.fn.sig.ret) == "void":
                 return [pad + f"{self._discarded_rv(kids[0])};", pad + "return;"]
+            if gives := getattr(self.fn, "record_result", ""):
+                if gives == "register":
+                    return [pad + f"return {self._record_bits(kids[0], self.fn.sig.ret.name)};"]
+                return [pad + f"{{ {self.declare(self.ty(kids[0]), 'rec_')} = {self.rv(kids[0])}; "
+                              "memcpy(G(result_), &rec_, sizeof rec_); return result_; }"]
             value = (self._wide_value(kids[0], self.fn.sig.ret) if self.fn.wide_result
                      else self.convert(kids[0], self.fn.sig.ret))
             return [pad + f"return {value};"]
@@ -3557,6 +3581,55 @@ class Unit:
             self.fn.report.zeroed_results.add(sym)
 
     def _call(self, n: dict) -> str:
+        """A call. hostgen.json "records_in_registers": one that passes or gives back records, of a function that is
+        not this unit's own static one, is written as the EE's compiler has it: each record the integer its register
+        holds (what it is, or a copy's address), and a result from the register or from the place handed over
+        before the arguments (program.py in_registers, record_result)."""
+        rec, (callee, *args) = self.ty(n), _inner(n)
+        gives = self.cls(rec) == "rec"
+        if (not self.program.records_in_registers or not gives and all(self._arg_class(a) != "agg" for a in args)
+                or not self._called_as_the_console(callee)):
+            return self._call_through(n)
+        args = [self._as_scalar(a) if self._arg_class(a) == "agg" else a for a in args]
+        call = {**n, "inner": [callee, *args], "_records": True}
+        if not gives:
+            return self._call_through(call)
+        if register := self._in_register(rec):
+            text = self._call_through({**call, "type": {"qualType": register}})
+            return (f"({{ {register} bits_ = ({register})({text}); {self.declare(rec, 'rec_')}; "
+                    f"memcpy(&rec_, &bits_, sizeof rec_); rec_; }})")
+        place = self._record_copy_slot(rec)
+        pointer = {"qualType": "void *"}
+        text = self._call_through({**call, "type": pointer, "_place": True,
+                                   "inner": [callee, {"kind": "HostText", "text": place, "type": pointer}, *args]})
+        return f"({{ (void)({text}); GREF({self.host(ctype.strip_quals(rec))}, {place}); }})"
+
+    def _called_as_the_console(self, callee: dict) -> bool:
+        """Whether a call goes by the console's registers: not to a builtin, a function the program does not know or
+        this unit's own static function, which is a C function of the host's."""
+        while callee.get("kind") in ("ImplicitCastExpr", "ParenExpr") and _inner(callee):
+            if callee.get("castKind") == "BuiltinFnToFnPtr":
+                return False
+            callee = _inner(callee)[0]
+        if callee.get("kind") != "DeclRefExpr" or callee["referencedDecl"].get("kind") != "FunctionDecl":
+            return True
+        f = self.program.lookup(self.unit, self._callee_symbol(callee))
+        return f is not None and not f.static
+
+    def rv_HostText(self, n: dict) -> str:
+        """An argument _call has written already."""
+        return n["text"]
+
+    def _as_scalar(self, a: dict) -> dict:
+        """A record argument as the integer the EE's register has for it: what it holds, or a copy's address."""
+        if register := self._in_register(self.ty(a)):
+            return {"kind": "HostText", "text": self._record_bits(a, register), "type": {"qualType": register}, "inner": [a]}
+        copy = self._record_copy_slot(self.ty(a))
+        text = (f"({{ {self.declare(self.ty(a), 'rec_')} = {self.rv(a)}; "
+                f"memcpy(G({copy}), &rec_, sizeof rec_); {copy}; }})")
+        return {"kind": "HostText", "text": text, "type": {"qualType": "void *"}, "inner": [a]}
+
+    def _call_through(self, n: dict) -> str:
         kids = _inner(n)
         callee, args = kids[0], kids[1:]
         result_t = self.ty(n)
@@ -3766,6 +3839,11 @@ class Unit:
         ft = self.resolve(pt.to) if isinstance(pt, ctype.Ptr) else pt
         if not isinstance(ft, ctype.Func):
             raise Unsupported("a call through something that is not a function pointer")
+        if n.get("_records"):
+            given = tuple(self.ty(a) if a.get("kind") == "HostText" else None for a in args)
+            place = bool(n.get("_place"))
+            types = tuple(given[i + place] or p for i, p in enumerate(ft.params)) if len(given) - place >= len(ft.params) else ft.params
+            ft = ctype.Func(result_t if self.cls(ft.ret) == "rec" else ft.ret, given[:place] + types, ft.variadic, ft.prototyped)
         hostft = ctype.Func(self._canon_type(ft.ret), tuple(self._canon_type(p) for p in ft.params),
                             ft.variadic, ft.prototyped)
         if wide_ret is not None and self.cls(hostft.ret) == "int" and self.cls(wide_ret) == "int":
@@ -3839,6 +3917,19 @@ class Unit:
             else:
                 values.append(self.rv(a))
         return ctype.Func(hostft.ret, tuple(params), hostft.variadic, hostft.prototyped), values
+
+    def _in_register(self, t: ctype.Type) -> str | None:
+        """The integer type whose register the EE passes a record of type T in, or None (register_records)."""
+        if not self.program.records_in_registers:
+            return None
+        if self._register_type is None:
+            self._register_type = register_records(self.ast)
+        return self._register_type(ctype.strip_quals(t))
+
+    def _record_bits(self, a: dict, register: str) -> str:
+        """The value of a record argument as REGISTER, the integer type _in_register gives, holds it."""
+        return (f"({{ {self.declare(self.ty(a), 'rec_')} = {self.rv(a)}; {register} bits_ = 0; "
+                f"memcpy(&bits_, &rec_, sizeof rec_); bits_; }})")
 
     def _forwards_unpassed(self, ft: ctype.Func) -> bool:
         """Whether a call through a computed address of type FT hands on the caller's own argument
