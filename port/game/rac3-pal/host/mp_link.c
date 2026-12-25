@@ -14,7 +14,7 @@
 #include "mp_fairplay.h"
 #include "mp_net_internal.h"
 #include "mp_replay.h"
-#include "mp_text.h"
+#include "../../common/lib/mp_text.h"
 #include "mpui/words.h"
 #include "openrac/game_host.h"
 

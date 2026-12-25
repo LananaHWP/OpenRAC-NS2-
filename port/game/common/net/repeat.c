@@ -103,6 +103,29 @@ void openrac_net_repeat_add(
     t->count++;
 }
 
+size_t openrac_net_repeat_trim(struct openrac_net_repeat* t, size_t room, int extra, int64_t now) {
+    unsigned first = t->count;
+    size_t total = 0;
+    const int64_t oldest =
+        now - (openrac_net_repeat_crowded(t, now) ? CROWDED_REPEAT_MS : OLDEST_MS);
+
+    /* The newest packets go first into the room there is, the rest is dropped. */
+    while (first && t->sample[first - 1].since > oldest) {
+        const size_t next = (size_t)((ptrdiff_t)t->sample[first - 1].length + extra);
+
+        if (total + next > room) {
+            break;
+        }
+
+        total += next;
+        first--;
+    }
+
+    drop_oldest(t, first);
+
+    return total;
+}
+
 size_t openrac_net_repeat_pack(
     struct openrac_net_repeat* t,
     const struct openrac_net_ack* acks,
@@ -112,18 +135,8 @@ size_t openrac_net_repeat_pack(
     int64_t now
 ) {
     size_t n = BUNDLE_HEADER;
-    size_t total = n + (size_t)count * ACK_BYTES;
-    unsigned first = t->count;
-    const int64_t oldest =
-        now - (openrac_net_repeat_crowded(t, now) ? CROWDED_REPEAT_MS : OLDEST_MS);
 
-    /* The newest packets go first into the room there is, the rest is dropped. */
-    while (first && t->sample[first - 1].since > oldest
-           && total + 2 + t->sample[first - 1].length <= capacity) {
-        total += 2 + t->sample[--first].length;
-    }
-
-    drop_oldest(t, first);
+    openrac_net_repeat_trim(t, capacity - n - (size_t)count * ACK_BYTES, 2, now);
     memset(out, 0, 4);
     out[4] = (uint8_t)count;
 

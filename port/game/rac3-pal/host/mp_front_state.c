@@ -21,7 +21,7 @@
 #include "mp_rooms.h"
 #include "mp_rules.h"
 #include "mp_servers.h"
-#include "mp_text.h"
+#include "../../common/lib/mp_text.h"
 #include "mpui/words.h"
 #include "openrac/game_host.h"
 #include "openrac/social.h"
@@ -1353,10 +1353,10 @@ static void fill_room(openrac_front_state* state) {
         )
     );
 
-    for (int team = 0; team < COUNT(match->team_names); team++) {
-        /* The eight teams' names, in the order of func_L39_0066C7D8's table. */
-        static const int TEXTS[] = {0x0F1A, 0x0F1B, 0x0F1C, 0x0F1D, 0x0F20, 0x0F1F, 0x1644, 0x0F1E};
+    /* The eight teams' names, in the order of func_L39_0066C7D8's table. */
+    static const int TEXTS[] = {0x0F1A, 0x0F1B, 0x0F1C, 0x0F1D, 0x0F20, 0x0F1F, 0x1644, 0x0F1E};
 
+    for (int team = 0; team < COUNT(TEXTS); team++) {
         rac3_front_text(match->team_names[team], sizeof match->team_names[team], TEXTS[team]);
     }
 }
@@ -1923,7 +1923,7 @@ int rac3_front_live(openrac_front_state* state) {
     fill_map(state);
     rac3_front_fill_create(state);
     rac3_front_fill_records(state);
-    rac3_front_fill_settings(state);
+    openrac_front_fill_settings(state);
     rac3_front_fill_messages(state);
     fill_moderation(state);
 

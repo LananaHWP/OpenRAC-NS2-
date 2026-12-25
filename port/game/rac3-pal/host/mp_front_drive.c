@@ -19,7 +19,7 @@
 #include "mp_rooms.h"
 #include "mp_rules.h"
 #include "mp_servers.h"
-#include "mp_text.h"
+#include "../../common/lib/mp_text.h"
 #include "mpui/words.h"
 #include "openrac/game_host.h"
 #include "openrac/social.h"
@@ -1362,7 +1362,7 @@ static void quick_match(void) {
 static void carry_out(const openrac_front_command* command) {
     gaddr screen = 0;
 
-    if (rac3_front_settings_command(command) || person_command(command) || asks_rules(command)) {
+    if (openrac_front_settings_command(command) || person_command(command) || asks_rules(command)) {
         return;
     }
 

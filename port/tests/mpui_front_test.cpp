@@ -15,6 +15,7 @@
 #include <string_view>
 #include <vector>
 
+#include "mpui/front/look.h"
 #include "mpui/front/front.h"
 #include "mpui/front/keys.h"
 #include "mpui/front/theme.h"
@@ -59,15 +60,19 @@ public:
         const Area box{
             corners[0].x, corners[0].y, corners[3].x - corners[0].x, corners[3].y - corners[0].y
         };
-        if (ink.r == theme::kBar.r && ink.g == theme::kBar.g && ink.b == theme::kBar.b) {
-            // Rules have the same ink, but are much thinner than a selected control.
-            if (box.w > 8 && box.h > 5 && std::abs(ink.a - theme::kBar.a) < 0.001f) {
-                focus = box;
-            }
-            // The list uses a three-unit thumb, bright while held.
-            if (box.w == 3 && box.h > 10 && ink.a > 0.74f) {
-                thumb = box;
-            }
+        const auto drawn_in = [ink](const Colour& colour) {
+            return ink.r == colour.r && ink.g == colour.g && ink.b == colour.b;
+        };
+        // Deadlocked's selection is a light bar under a shaded one.
+        const float bar = theme::kBar.a * (&look() == &kDeadlocked ? 0.55f : 1.0f);
+
+        // Rules may have the same ink, but are much thinner than a selected control.
+        if (drawn_in(theme::kBar) && box.w > 8 && box.h > 5 && std::abs(ink.a - bar) < 0.001f) {
+            focus = box;
+        }
+        // The list uses a three-unit thumb, bright while held.
+        if (drawn_in(theme::kLineHot) && box.w == 3 && box.h > 10 && ink.a > 0.74f) {
+            thumb = box;
         }
         for (const Point corner : corners) {
             broken += std::isfinite(corner.x) && std::isfinite(corner.y) ? 0 : 1;
@@ -1417,7 +1422,7 @@ void test_a_servers_page_in_a_room() {
 }
 
 void test_loading() {
-    for (const float width : {kNarrowWidth, kWideWidth}) {
+    for (const float width : {kNarrowWidth, kWideWidth, look().widest}) {
         Session session(width);
         session.world.state.stage = OPENRAC_FRONT_STAGE_ROOM;
         session.frame();
@@ -1505,7 +1510,7 @@ void test_every_screen_draws() {
     for (int language = 1; language <= kLanguages; ++language) {
         openrac_say_in(language);
 
-        for (const float width : {kNarrowWidth, kWideWidth}) {
+        for (const float width : {kNarrowWidth, kWideWidth, look().widest}) {
             for (int screen = OPENRAC_FRONT_ONLINE; screen < OPENRAC_FRONT_SCREENS; ++screen) {
                 for (const bool full : {false, true}) {
                     draw_screen(width, screen, full);
@@ -1672,7 +1677,7 @@ void test_rules_that_are_not_there() {
 void test_long_rules_scroll() {
     const std::string text = long_rules(12);
 
-    for (const float width : {kNarrowWidth, kWideWidth}) {
+    for (const float width : {kNarrowWidth, kWideWidth, look().widest}) {
         const auto open = [&](Session& session, std::uint32_t id) {
             show_rules(session.world.state, id, text.c_str());
             settle(session);
@@ -1767,7 +1772,7 @@ void test_every_rules_box_draws() {
     for (int language = 1; language <= kLanguages; ++language) {
         openrac_say_in(language);
 
-        for (const float width : {kNarrowWidth, kWideWidth}) {
+        for (const float width : {kNarrowWidth, kWideWidth, look().widest}) {
             for (const char* text : texts) {
                 for (int look = 0; look < 16; ++look) {
                     Session session(width);
@@ -1900,6 +1905,7 @@ void lengthen(World& world) {
     fill(state.match.rules);
     fill(state.match.host_name);
 
+    state.match.teams = OPENRAC_FRONT_TEAMS;
     for (auto& name : state.match.team_names) {
         fill(name);
     }
@@ -1940,7 +1946,7 @@ bool collides(const Recorder& canvas) {
 
 // Long names keep out of each other's way on every screen.
 void test_long_texts_stay_apart() {
-    for (const float width : {kNarrowWidth, kWideWidth}) {
+    for (const float width : {kNarrowWidth, kWideWidth, look().widest}) {
         for (int screen = OPENRAC_FRONT_ONLINE; screen < OPENRAC_FRONT_SCREENS; ++screen) {
             if (screen == OPENRAC_FRONT_PAGE) {
                 continue;
@@ -2143,7 +2149,7 @@ void open_for_pointer(Session& session, int screen) {
 
 // Every screen handles the same sequence with the actual list and focus geometry it draws.
 void test_pointer_on_each_screen() {
-    for (const float width : {kNarrowWidth, kWideWidth}) {
+    for (const float width : {kNarrowWidth, kWideWidth, look().widest}) {
         for (int screen = OPENRAC_FRONT_ONLINE; screen < OPENRAC_FRONT_SCREENS; ++screen) {
             if (screen == OPENRAC_FRONT_MAP_LOADS) {
                 continue;  // nothing to point at
@@ -2164,7 +2170,7 @@ void test_pointer_on_each_screen() {
 
 // A page that does not fit is read to its end with the arrows, and its texts stay in the picture.
 void test_a_long_page_scrolls() {
-    for (const float width : {kNarrowWidth, kWideWidth}) {
+    for (const float width : {kNarrowWidth, kWideWidth, look().widest}) {
         Session session(width);
         session.world.state.stage = OPENRAC_FRONT_STAGE_MENU;
         session.frame();
@@ -2193,7 +2199,7 @@ void test_any_order_of_presses() {
     std::mt19937 random(20'261'222);
     const std::string rules = long_rules(9);
 
-    for (const float width : {kNarrowWidth, kWideWidth}) {
+    for (const float width : {kNarrowWidth, kWideWidth, look().widest}) {
         Session session(width);
         openrac_front_state& state = session.world.state;
         const openrac_front_state whole = state;
@@ -2274,7 +2280,8 @@ void test_any_order_of_presses() {
 
 }  // namespace
 
-int main() {
+// Runs every test in the look there is now.
+void test_all() {
     test_the_screen_follows_the_stage();
     test_back();
     test_leaving_a_room_is_asked();
@@ -2320,6 +2327,14 @@ int main() {
     test_scrolled_rows_are_whole();
     test_pointer_on_each_screen();
     test_any_order_of_presses();
+}
+
+int main() {
+    test_all();
+
+    // Deadlocked's screens stand in other places and grow further.
+    use_look(kDeadlocked);
+    test_all();
 
     return openrac::test::result();
 }

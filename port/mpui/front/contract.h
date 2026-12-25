@@ -18,6 +18,9 @@
 extern "C" {
 #endif
 
+/* The most teams a match has: Deadlocked's ten. */
+#define OPENRAC_FRONT_TEAMS 10
+
 /* The front end's screens. */
 enum openrac_front_screen_id {
     OPENRAC_FRONT_CLOSED, /* nothing is drawn: the game shows its own screen */
@@ -360,7 +363,7 @@ typedef struct openrac_front_match {
     char rules[192];
     char voice[64];
     char host_name[33];
-    char team_names[8][16];
+    char team_names[OPENRAC_FRONT_TEAMS][16];
 } openrac_front_match;
 
 /* The connection, for the menu's server line and the settings. */
@@ -376,6 +379,12 @@ typedef struct openrac_front_link {
     char fingerprint[24];
 } openrac_front_link;
 
+/* A mode FIND GAME can show alone. */
+typedef struct openrac_front_mode {
+    int mode;         /* openrac_front_game::mode */
+    const char* name; /* "CONQUEST" */
+} openrac_front_mode;
+
 /* Everything a frame shows. Unknown counts are -1 unless a field says otherwise. */
 typedef struct openrac_front_state {
     int stage; /* openrac_front_stage */
@@ -386,6 +395,8 @@ typedef struct openrac_front_state {
     int quick_search; /* Quick Match is looking for a game */
     int filtered;     /* games the player's filters hide */
     int filters_on;   /* a filter is set */
+    const openrac_front_mode* modes; /* NULL for Up Your Arsenal's three */
+    int mode_count;
 
     openrac_front_person me;
     int losses, ladder_size;

@@ -11,7 +11,7 @@
 
 #include "mp_known.h"
 #include "mp_net_internal.h"
-#include "mp_text.h"
+#include "../../common/lib/mp_text.h"
 
 /* The bits of a status answer's flags. */
 #define STATUS_LOCKED 2

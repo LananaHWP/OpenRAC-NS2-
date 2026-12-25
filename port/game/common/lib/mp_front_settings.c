@@ -7,11 +7,11 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "mp_filters.h"
-#include "mp_front_parts.h"
+#include "mp_filter_rows.h"
 #include "mp_text.h"
 #include "mpui/words.h"
 #include "openrac/game_host.h"
+#include "openrac/mp_front_settings.h"
 #include "openrac/social.h"
 
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
@@ -583,7 +583,7 @@ static void update_rows(void) {
     describe_filters(&current, 1);
 }
 
-void rac3_front_fill_settings(openrac_front_state* state) {
+void openrac_front_fill_settings(openrac_front_state* state) {
     static const char* names[COUNT(pages)];
 
     update_rows();
@@ -667,7 +667,7 @@ static void step_choice(int id, int by) {
     openrac_game_set_option(opt->key, next);
 }
 
-int rac3_front_settings_command(const openrac_front_command* command) {
+int openrac_front_settings_command(const openrac_front_command* command) {
     const int text = command->kind == OPENRAC_FRONT_DO_SETTING_TEXT;
     if (!text && command->kind != OPENRAC_FRONT_DO_SETTING) {
         return 0;
