@@ -22,6 +22,8 @@ static int64_t now_ms = 1000;
 #include "openrac/game_host.h"
 #include "openrac/net_timeline.h"
 
+uint8_t* openrac_guest_base; /* claims are checked here, never done */
+
 #define CONSOLES 3
 #define LATENCY 180
 

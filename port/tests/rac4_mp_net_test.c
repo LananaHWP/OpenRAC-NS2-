@@ -270,6 +270,56 @@ void func_L00_006ECBD0(gaddr hero) {
     (void)hero;
 }
 
+/* The damage queue (mp_hits.c), which tests/net_hits_test.c plays. */
+OPENRAC_GUEST_GLOBAL gaddr openrac_guest_sp = 0x00700000u;
+
+gaddr openrac_guest_frame(uint32_t size) {
+    return openrac_guest_sp -= (size + 15) & ~15u;
+}
+
+static struct {
+    int queued, added;
+    float push;
+} hit;
+
+void func_00474488(gaddr moby, gaddr record);
+void func_00474580(gaddr moby, int source, int flags, __int128 place, __int128 push, float damage);
+
+void func_00474488__hooked(gaddr moby, gaddr record) {
+    CHECK(moby && record);
+    hit.queued++;
+}
+
+void func_00474580__game(
+    gaddr moby, int source, int flags, __int128 place, __int128 push, float damage
+) {
+    CHECK(moby && !source && flags == 1 && !place && damage > 0);
+    memcpy(&hit.push, &push, sizeof hit.push);
+    hit.added++;
+}
+
+int func_00517BB0__game(gaddr player, gaddr moby, int keep) {
+    (void)player, (void)moby, (void)keep;
+    return 1;
+}
+
+float func_00548478(int inventory, int weapon, int part, int level) {
+    (void)inventory, (void)weapon, (void)part, (void)level;
+    return 10;
+}
+
+/* With no room every hit is the game's, untouched. */
+static void test_hits_closed(void) {
+    const float push[4] = {0.5f};
+    __int128 word;
+
+    memcpy(&word, push, sizeof word);
+    func_00474488(0x1000, 0x2000);
+    func_00474580(0x1000, 0, 1, 0, word, 2);
+    CHECK(hit.queued == 1 && hit.added == 1 && hit.push == 0.5f);
+    CHECK(openrac_guest_sp == 0x00700000u);
+}
+
 /* The game's session, as short as the port sees it. */
 #define PHASE NET_STATE
 #define SETUP 0x00500000u
@@ -650,6 +700,7 @@ static void test_results(void) {
 int main(void) {
     openrac_guest_base = calloc(1, openrac_guest_ram_size);
     CHECK(openrac_guest_base != NULL);
+    test_hits_closed();
     test_closed();
     set_up_library();
     CHECK(rac4_mp_open("server.example", "Player", 1));

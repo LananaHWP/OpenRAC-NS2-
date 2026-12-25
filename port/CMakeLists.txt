@@ -855,6 +855,8 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
   openrac_add_test_run(rac3_mp_settings rac3_mp_netcore settings)
   openrac_add_c_test(rac3_mp_hits NO_STRICT_ALIASING MATH
     INCLUDES tests/rac3_host game/rac3-pal/host game/common/include runtime/include . ../sdk/include)
+  # Direct hits decided by the shooter, between two consoles of the test's.
+  openrac_add_c_test(net_hits NO_STRICT_ALIASING MATH INCLUDES game/common/include runtime/include)
   target_compile_options(rac3_mp_netcore_test PRIVATE -ffunction-sections -fdata-sections)
   if(APPLE)
     target_link_options(rac3_mp_netcore_test PRIVATE -Wl,-dead_strip)
@@ -873,18 +875,18 @@ openrac_add_c_test(rac3_mp_text SOURCES tests/rac3_mp_text_test.c game/rac3-pal/
 openrac_add_c_test(rac4_mp SOURCES tests/rac4_mp_test.c game/rac4-ntsc/host/mp_validate.c
   game/rac4-ntsc/host/mp_ids.c game/common/net/frame.c game/common/net/pulse.c
   game/common/net/repeat.c game/common/net/compact.c
-          game/common/net/wanted.c game/common/net/stream.c game/common/net/replay.c
+          game/common/net/wanted.c game/common/net/hits.c game/common/net/stream.c game/common/net/replay.c
   INCLUDES game/common/include runtime/include game/rac4-ntsc/host MATH LIBS Threads::Threads)
 # The game's calls into DME, its objects and Medius, on a room written in the test.
 openrac_add_c_test(rac4_mp_net NO_STRICT_ALIASING
   SOURCES tests/rac4_mp_net_test.c game/rac4-ntsc/host/mp_net.c game/rac4-ntsc/host/mp_dme.c
           game/rac4-ntsc/host/mp_netobj.c game/rac4-ntsc/host/mp_medius.c
           game/rac4-ntsc/host/mp_match.c game/rac4-ntsc/host/mp_results.c
-          game/rac4-ntsc/host/mp_probe.c
+          game/rac4-ntsc/host/mp_probe.c game/rac4-ntsc/host/mp_hits.c
           game/rac4-ntsc/host/mp_objects.c game/rac4-ntsc/host/mp_validate.c
           game/rac4-ntsc/host/mp_ids.c game/common/net/frame.c game/common/net/pulse.c
           game/common/net/repeat.c game/common/net/compact.c
-          game/common/net/wanted.c game/common/net/stream.c game/common/net/replay.c
+          game/common/net/wanted.c game/common/net/hits.c game/common/net/stream.c game/common/net/replay.c
           game/common/net/timeline.c game/common/net/playback.c
   INCLUDES game/common/include runtime/include game/rac4-ntsc/host MATH LIBS Threads::Threads)
 # Remote players' movement over bad lines, on the packet queues of Up Your Arsenal and Deadlocked.

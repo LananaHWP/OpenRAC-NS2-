@@ -74,8 +74,12 @@ Sizes are what each handler returns **C**.
 | 19 to 22 | join request, slot update, join answer, talking flag | 0x58, 0x20, 0xF8, 4 | the answer is 4 bytes there; here it brings every name |
 | 23 | `CHANNEL_MATCH_RULES` | 0x58 | new |
 
-6, 7, 8 and 13 have receivers with no handler. The port uses 13 for its own hit claims, as Up Your
-Arsenal's does.
+6, 7, 8 and 13 have receivers with no handler. The port uses 13 for its own hit claims, 52 bytes, as Up
+Your Arsenal's does (`common/net/hits.c`): the OmniWrench (1), the Dual Vipers (2) and the Magma Cannon
+(3) are decided by the shooter's console, checked by the target's for time, place, rate and damage.
+Byte 0 is the target's slot, 1 the shooter's, 2 the weapon, 3 whether it pushes (1) or hits a vehicle (2);
+then the record's four bytes, a count, the flags, damage, power, four floats of push and three of the
+place the shooter saw. The Fusion Rifle names its target in the disc's own message.
 
 ## 5. Modes and maps
 

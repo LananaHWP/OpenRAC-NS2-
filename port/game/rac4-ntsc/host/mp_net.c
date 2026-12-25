@@ -291,7 +291,9 @@ static void message(void* user, int client, int channel, const uint8_t* body, si
         net.fought |= 1u << client;
     }
 
-    if (mp_dme_joined()) {
+    if (channel == CHANNEL_HIT_CLAIM) {
+        openrac_net_hits_receive(body, size);
+    } else if (mp_dme_joined()) {
         mp_dme_message(client, channel, body, size);
     }
 }
@@ -412,6 +414,7 @@ void func_L00_006E8DC8(gaddr hero) {
         return;
     }
 
+    openrac_net_hits_update(hero);
     openrac_net_playback_own_begin(hero, 0);
     func_L00_006E8DC8__game(hero);
     openrac_net_playback_own_end();
@@ -441,6 +444,8 @@ int rac4_mp_open(const char* address, const char* name, int locals) {
 
     mp_objects_init(&net.objects, net.client, &mp_netobj_host);
     openrac_net_playback_layout(&layout);
+    openrac_net_hits_game(&mp_hits_game);
+    openrac_net_hits_reset();
     mp_dme_reset();
     net.ended = 0;
     net.open = mp_client_open(net.client, address, name, locals);
