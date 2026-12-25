@@ -2,8 +2,8 @@
 
 Ratchet & Clank's inputs are extraction only: no liquid geometry, colours or emission are derived.
 Going Commando's liquid surfaces are read from its gameplay and effect textures (liquids.py), and
-lit only where the tracked review lists their texture; Up Your Arsenal's from its gameplay's paths,
-lit only where the review lists their colour. All written files are disc data and must
+lit only where the tracked review lists their texture; Up Your Arsenal's and Deadlocked's from their gameplay's
+paths, lit only where the review lists their colour. All written files are disc data and must
 stay in the local extracted level.
 """
 
@@ -24,7 +24,23 @@ GAMEPLAY_TAGS = {("rac1", "pal"): "rac1-v1", ("rac1", "ntsc"): "rac1-v1", ("rac2
                  ("rac3", "ntsc"): "rac3-v1"}
 
 
+def reviewed_colours(level) -> set[str]:
+    """The colours of the liquid surfaces that give off light, as the tracked review lists them."""
+    path = profiles.PROFILE_ROOT / profiles.profile_name(level.game, level.version) / "liquids.json"
+    reviewed = json.loads(path.read_text()) if path.is_file() else {}
+    return {entry["colour"] for entry in reviewed.get("emissive", [])}
+
+
 def write_bake_inputs(level, directory):
+    if level.game == "rac4":
+        # Deadlocked's gameplay copy has no reader in the baker yet; its liquid surfaces do.
+        directory = directory / "bake-inputs"
+        directory.mkdir(exist_ok=True)
+        found = liquids.write_rac3_liquids(level, games.of(level), directory, reviewed_colours(level),
+                                           liquids.rac4_surfaces)
+        if not found:
+            directory.rmdir()
+        return found
     tag = GAMEPLAY_TAGS.get((level.game, level.version))
     if tag is None:
         return None
@@ -59,10 +75,7 @@ def write_bake_inputs(level, directory):
         return {**metadata, **found} if found else metadata
     if level.game == "rac3":
         # Up Your Arsenal's liquid surfaces (enhanced/liquids.py), lit by the reviewed ones.
-        reviewed_path = profiles.PROFILE_ROOT / profiles.profile_name(level.game, level.version) / "liquids.json"
-        reviewed = json.loads(reviewed_path.read_text()) if reviewed_path.is_file() else {}
-        colours = {entry["colour"] for entry in reviewed.get("emissive", [])}
-        found = liquids.write_rac3_liquids(level, games.of(level), directory, colours)
+        found = liquids.write_rac3_liquids(level, games.of(level), directory, reviewed_colours(level))
         return {**metadata, **found} if found else metadata
     if level.game != "rac1" or level.id != 9:
         return metadata

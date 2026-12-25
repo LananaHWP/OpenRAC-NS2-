@@ -316,6 +316,14 @@ The usual values the editor leaves out of a moby's metadata were measured
 on every level: 17,422 RAC2 instances, 23,221 RAC3, 9,740 RAC4. Some RAC2
 instances store an infinite rooted distance.
 
+**Liquid surfaces.** RAC3's and RAC4's pools and rivers are mobys of class
+6576, each a triangle strip through the points of one path of the gameplay
+file. RAC4's pvar has the path's number at +0x00 and the first layer's colour
+at +0x08 (func_L01_00482648), where RAC3's has +0x3C and +0x00, and RAC4's do
+not rise and fall. The export lists a level's own in
+`bake-inputs/liquids.json` (`extractor/enhanced/liquids.py`); levels 1, 5, 8 and
+their copies have more in their missions, which stay in the missions' files.
+
 ### 2.10 Sky
 
 A shell starts with its cluster count and flags: two s32 in RAC1 and RAC2,
