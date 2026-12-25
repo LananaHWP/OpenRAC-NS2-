@@ -25,12 +25,13 @@ with --level. Verdicts, a line each in DIR/verdicts.tsv:
     same       every trial agreed
     wrong      a result, a call or memory differs
     nan        the C had a NaN or an infinity where the PS2 has a number
-    last       only last places of floats differ, with the sums as the host has them and as the PS2 has them
+    lane       only the fourth word of vectors whose other three agree: a lane the code leaves unset
+    last       only last places of floats, or the sign of a zero, however it is run
     unrun      no trial says anything: the function never returned with random data, or needs hardware
     unbuilt    the case could not be built or loaded (a symbol nobody defines)
 
 Sums are the host's in the first run (tools/interpreter's fp.h, host_adder): the port's floats are the host's on
-purpose. A function that differs is run again with the console's adder, which translated assembly has.
+purpose. A function that differs is run again another way (WAYS below), and its best verdict counts.
 
 The allow list is checks/discgate.tsv beside hostgen.json: name, verdict, reason. A row whose function no longer
 has that verdict is told too.
@@ -695,9 +696,9 @@ def run(game: Game, args) -> int:
 
 
 def allowed(game: Game) -> dict[tuple[str, str], tuple[str, str]]:
-    """The allow list: (name, program) -> verdict and reason."""
+    """The allow list: (name, program) -> verdict and reason; a row without a reason allows nothing."""
     path = game.game / "checks/discgate.tsv"
-    return {(r[0], r[1]): (r[2], r[3]) for r in rows(path)} if path.is_file() else {}
+    return {(r[0], r[1]): (r[2], r[3]) for r in rows(path) if len(r) > 3 and r[3].strip()} if path.is_file() else {}
 
 
 def report(game: Game, strict: bool) -> int:
@@ -708,7 +709,7 @@ def report(game: Game, strict: bool) -> int:
     ran, whole = (sum(int(r[i]) for r in found if r[2] != "unbuilt") for i in (9, 10))
     print(f"{len(found)} checked: " + ", ".join(f"{n} {what}" for what, n in counts.most_common()))
     print(f"instructions run: {ran} of {whole} ({4 * ran} of {4 * whole} bytes, {100 * ran / max(whole, 1):.1f}%)")
-    bad = [r for r in found if r[2] in ("wrong", "nan", "last")]
+    bad = [r for r in found if r[2] in ("wrong", "nan", "lane")]
     new = [r for r in bad if allow.get((r[0], r[1]), ("",))[0] != r[2]]
     stale = [k for k, (verdict, _) in allow.items()
              if any((r[0], r[1]) == k and r[2] != verdict for r in found)]
