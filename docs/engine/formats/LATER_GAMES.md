@@ -159,14 +159,93 @@ those faces are drawn untextured.
 
 - RAC1–3: 4×4 bind matrices, the parent named by its matrix's scratchpad
   address (0x70000000 + 0x40 × parent).
-- RAC4: 3×4 matrices (three rows of four floats, the translation in the
-  fourth column) and the parent named by its number (bit 7 sometimes set;
-  0x7F for none), as Wrench's `recover_moby_joints` reads them.
+- RAC4: 3×4 matrices, the transpose of the others' (three rows of four floats:
+  the x, y and z of the three axes' images, the translation in the fourth
+  column), and the parent named by its number in the word after the rest
+  translation: 0x7F for none, bit 7 set when the joint's scale reaches its
+  children.
 - Animations: RAC2's and RAC3's sequences are read with RAC1's frame
   reader; frames flagged in their top nibble (Wrench's "special data") are
   not, and their class keeps its skeleton without animations. RAC4's
-  sequences have a format of their own (Wrench's `read_dl_moby_sequence`)
-  and are not read.
+  sequences have a format of their own, below.
+
+**RAC4's sequences** (**retail**; read from `SCUS_974.65`'s own evaluator:
+`func_0046E9E8` finds the two frames, `func_0046DC80` with the VU0 program
+at 0x160 decodes and blends them, `func_0046E470` moves the time on;
+[moby_anim.py](../../../extractor/moby_anim.py) `packed_keys`). A class lists
+them at +0x48 as the others do. Offsets are from the sequence:
+
+| Offset | Type | Field |
+|---|---|---|
+| 0x00 | 4 × f32 | bounding sphere, packed units |
+| 0x10 | u8 | frames |
+| 0x11 | u8 | 0xFF on most; copied to the moby's +0x6D (the loop sound in RAC1's place) |
+| 0x12 | u8 | triggers |
+| 0x14 | u32 | offset of the triggers: u16 what, u16 when (frames × 16) |
+| 0x18 | u32 | offset of a block not traced |
+| 0x1C | u32 | offset of the channel data |
+| 0x20 | | per frame: u16 ticks it lasts, u16 its start in 1/8 ticks |
+
+Every frame lasts its own ticks; there is no rate. The last frame leads back
+to the first; whether a sequence loops or is held at its end is the moby's
+(+0x55 bit 0x10), not the data's.
+
+**Channel data** is a head that all frames share, then the same number of
+quadwords for each frame:
+
+| Offset | Field |
+|---|---|
+| 0x0 | 2 on every sequence |
+| 0x1 | head size in quadwords, this header included |
+| 0x2 | quadwords per frame |
+| 0x3 | constant rows in the head |
+| 0x4 | orders: the sum of 0x8, 0x9 and 0xA |
+| 0x5 | whole rows per frame |
+| 0x6, 0x7 | first joint and joint count |
+| 0x8, 0x9, 0xA | orders that make rotations, scales, translations |
+| 0x10 | the constant rows (8 × s16), the orders (8 bytes each), the kinds (a byte per order, and 2 more) |
+
+A frame is its whole rows (8 × s16), then its step rows (8 × s8). The values
+come as a stream of rows of eight, whose kinds are listed at the end of the
+head (each is the offset of the piece of code that reads such a row):
+
+| Kind | Row |
+|---|---|
+| 0x00 | the next constant row, the same in every frame |
+| 0x18 | the frame's next whole row |
+| 0x30 | the next constant row plus 4 × the frame's next step row |
+
+An **order** makes two joints' worth of one channel: two halves of four
+bytes. A byte names a value: bit 7 set, bits 5–6 the row's number (modulo 4)
+among those of its kind, bits 2–4 the column, bits 0–1 the kind (0 constant,
+1 steps, 2 whole). The evaluator keeps the last four rows of each kind, and
+has read row *k* + 2 when it makes order *k*. The rotation orders take the
+joints in turn from the first (an odd count leaves the last half unused). In
+a scale or translation order the fourth byte is the joint. The same joint
+can come twice in one order, first the constant and then the moving one:
+the later one holds.
+
+- Rotations: s16 x, y, z, w, the largest always ±0x5A82 (0.7071), so not
+  of unit length; the game divides by the squared length. The convention is
+  RAC1's (the matrix of the conjugate).
+- Scales: s16 / 4096, translations: s16 in packed units. A joint without
+  one keeps scale 1 and its rest translation. A scale reaches the children
+  when the parent byte's bit 7 is set, else it is applied after the chain.
+- Between frames all of it is lerped, without turning the second
+  quaternion to the first's side.
+
+Measured on both discs, all 47 levels of each (2026-12-25), the same on
+both: 13,338 sequences of 2,395 class copies, all decoded, no order naming a
+row that is not there; quaternion lengths from 0.7070 to 1.4142; the middle
+turn between two frames 0.0 degrees, 1 % over 36; the farthest joint at
+0.86 of the sequence's sphere in the middle, 1 % beyond 1.25, one sequence
+beyond 2 (9210's 16, one frame with a sphere of radius 1). In about 110 of
+1.8 million pairs of frames the quaternions are on opposite sides: there the
+exporter goes the short way where the game passes through nothing for a tick.
+The bind matrices agree with the rest translations (1.2e-7 in the middle).
+
+Class 4232, in 23 levels, was left in RAC3's format throughout (4×4
+matrices, parents as scratchpad addresses, RAC1's frames); it is read so.
 
 ### 2.9 Instances
 
@@ -220,8 +299,8 @@ levels counts once per level).
 | Terrain (core and chunks) | yes | yes; one fragment of level 23 left out | yes |
 | Ties, shrubs, their placements | yes | yes | yes |
 | Moby class meshes and placements | yes | yes | yes |
-| Moby skeletons | yes; one class left out | yes | yes; 50 class copies over the levels left out |
-| Moby animations | yes (7,289) | yes (13,910), but 8 class copies with flagged frames | no |
+| Moby skeletons | yes; one class left out | yes | yes |
+| Moby animations | yes (7,289) | yes (13,910), but 8 class copies with flagged frames | yes (10,684, of the classes with a mesh and joints that move) |
 | Textures | yes; the chrome map is missing | yes; the same | yes (swizzled); the same |
 | Sky | yes | yes | yes |
 | Collision (core and chunks) | yes | yes | yes |
@@ -235,7 +314,7 @@ What a level could not read is listed in its `level.json` (OpenRAC Editor) or
 
 ## Open
 
-- RAC4's moby animation format, and RAC2's and RAC3's flagged frames.
+- RAC2's and RAC3's flagged moby frames; the block at +0x18 of RAC4's sequences.
 - The tie ambient colour blocks and the directional lights (gameplay +0x04
   in RAC2 and RAC3, art instances +0x00 in RAC4), for lighting as the games
   do: that also needs each executable's normal table, which is known for

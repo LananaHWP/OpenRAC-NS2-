@@ -1,0 +1,27 @@
+# What the port worked out about Deadlocked's (NTSC-U, SCUS_974.65) functions and data, with NTSC-U
+# addresses, for the later naming. Columns: kind, symbol, address, name, what it is and how it is known.
+# Names follow rac2/rac3's. The library entry points the port answers are in libraries.tsv.
+code	func_0046E728	0x0046E728	moby_anim_step	advances the animation, runs the triggers between the old and the new time, then draws or waits its turn
+code	func_0046E470	0x0046E470	moby_anim_advance	rac3 func_003C6FE0's part: moves the times on (sequence at +0x40, layers at +0x50) and fades the layers
+code	func_0046F2B0	0x0046F2B0	moby_anim_blend	sets the sequence (+0x40, number +0x54) at a frame; with 2 ticks or more keeps the old pose as a fading layer
+code	func_0046F100	0x0046F100	moby_anim_layer_add	appends a layer that plays a sequence over the pose; two joint lists limit it
+code	func_0046F220	0x0046F220	moby_anim_layer_fade	fades a layer out over N ticks, or frees it
+code	func_0046EFE0	0x0046EFE0	moby_anim_layer_alloc	a free 0x20-byte record of D_00266B00 (in use: D_00266F00)
+code	func_0046F068	0x0046F068	moby_anim_layer_free	frees a layer record and the pose it kept
+code	func_0046F448	0x0046F448	moby_anim_layers_free	frees all of a moby's layers
+code	func_0046EBD0	0x0046EBD0	moby_anim_eval_local	the local pose of all joints in the scratchpad: rest, sequence, layers, modifiers
+code	func_0046E9E8	0x0046E9E8	moby_anim_eval_sequence	fetches the head and two frames of a sequence's channel data and blends them
+code	func_0046DC80	0x0046DC80	moby_anim_decode	the packed channels of two frames, blended, into the joints (VU0 0x160); LATER_GAMES.md 2.8
+code	func_0046EAC8	0x0046EAC8	moby_anim_eval_layer	as func_0046E9E8, blended over the pose by w*w*(3-2w)
+code	func_0046DEF8	0x0046DEF8	moby_anim_decode_over	as func_0046DC80, blended over the joints in place (VU0 0x330, 0x620)
+code	func_0046DAF8	0x0046DAF8	moby_anim_rest_pose	the class's rest translations as joints with no turn and scale 1
+code	func_0046DB80	0x0046DB80	moby_anim_choose_joints	marks which joints a layer reaches
+code	func_0046EE30	0x0046EE30	moby_anim_modifiers	the joint modifiers at +0x5C
+code	func_0046E0E0	0x0046E0E0	moby_anim_chain	joints to matrices, parents first (VU0 0x738, 0x858); scale to the children by the parent byte's bit 7
+code	func_0046E2F0	0x0046E2F0	moby_anim_skin_matrices	pose times the class's 3x4 inverse bind matrices (VU0 0xA40, 0xAA8)
+code	func_0046E810	0x0046E810	moby_anim_pack_pose	32 bytes a joint: rotation, scale, translation as s16
+code	func_0046E8A8	0x0046E8A8	moby_anim_unpack_pose_over	a kept pose blended over the joints in place
+code	func_0046FBA0	0x0046FBA0	moby_anim_keep_pose	keeps a pose for a blend (blocks D_0026AFC0, data D_00266FC0)
+code	func_0046EDD8	0x0046EDD8	moby_anim_eval	local pose and chain into the moby's matrices (+0x58)
+code	func_0046F4F0	0x0046F4F0	moby_joint_matrix	the matrix of a joint list's joint
+code	func_0046F4A8	0x0046F4A8	moby_joint_position	its translation row
