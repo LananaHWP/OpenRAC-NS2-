@@ -1,49 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the OpenRAC contributors
 //
-// The online front end's look: Up Your Arsenal's own menu palette and measures, in one place so
-// every screen agrees. Colours are the game's gold, its amber panels and its bar; the greys, greens
-// and reds are set beside them for what the original screens never showed.
+// The online front end's colours and measures, in one place so every screen agrees. The colours are
+// the running game's (look.h): Up Your Arsenal's gold on amber, Deadlocked's grey on red. The
+// measures are every game's.
 
 #pragma once
 
 #include "mpui/front/geometry.h"
+#include "mpui/front/look.h"
 
 namespace openrac::mpui::front::theme {
 
-// Text.
-inline constexpr Colour kGold{255, 204, 102, 1.0f};      // The menus' text.
-inline constexpr Colour kBright{250, 238, 214, 1.0f};    // The selected row's.
-inline constexpr Colour kMuted{204, 163, 82, 1.0f};      // Secondary text and counts.
-inline constexpr Colour kDisabled{128, 128, 128, 1.0f};  // What cannot be chosen now.
-inline constexpr Colour kFriend{122, 230, 140, 1.0f};    // Friends, your own name, "ready".
-inline constexpr Colour kDanger{255, 168, 92, 1.0f};     // A failed ping, an error's sign.
-inline constexpr Colour kWhisper{206, 176, 248, 1.0f};   // Private messages.
-inline constexpr Colour kWarning{255, 186, 74, 1.0f};    // A middling ping, a warning notice.
-inline constexpr Colour kShadow{0, 0, 0, 0.56f};         // Under every text, as the game prints it.
-
-// Lines and fields. The game has two colours for all of them: a gold for what is drawn as a line or
-// a bar, and an amber for what is filled.
-inline constexpr Colour kLine{222, 153, 34, 0.40f};      // Panels' edges, the lines between rows.
-inline constexpr Colour kLineHot{222, 153, 34, 1.0f};    // The frame's lit traces.
-inline constexpr Colour kPanel{183, 101, 20, 0.40f};     // The frame's plates and the main panel.
-inline constexpr Colour kPopup{73, 40, 8, 1.0f};         // A popup: the amber over black.
-inline constexpr Colour kField{28, 14, 2, 0.45f};        // A text field, a slider's track.
-inline constexpr Colour kScrim{0, 0, 0, 0.55f};          // Over the screen under a popup.
-inline constexpr Colour kBar{222, 153, 34, 0.40f};       // The bar behind the selected row.
-inline constexpr Colour kBarHover{222, 153, 34, 0.16f};  // Behind the row under the pointer.
-
+inline constexpr const Colour& kGold = g_colours.gold;
+inline constexpr const Colour& kBright = g_colours.bright;
+inline constexpr const Colour& kMuted = g_colours.muted;
+inline constexpr const Colour& kDisabled = g_colours.disabled;
+inline constexpr const Colour& kFriend = g_colours.ally;
+inline constexpr const Colour& kDanger = g_colours.danger;
+inline constexpr const Colour& kWhisper = g_colours.whisper;
+inline constexpr const Colour& kWarning = g_colours.warning;
+inline constexpr const Colour& kShadow = g_colours.shadow;
+inline constexpr const Colour& kLine = g_colours.line;
+inline constexpr const Colour& kLineHot = g_colours.line_hot;
+inline constexpr const Colour& kPanel = g_colours.panel;
+inline constexpr const Colour& kPopup = g_colours.popup;
+inline constexpr const Colour& kField = g_colours.field;
+inline constexpr const Colour& kScrim = g_colours.scrim;
+inline constexpr const Colour& kBar = g_colours.bar;
+inline constexpr const Colour& kBarHover = g_colours.bar_hover;
 // The eight team colours, in the game's order.
-inline constexpr Colour kTeams[8] = {
-    {92, 148, 255, 1.0f},
-    {255, 84, 70, 1.0f},
-    {96, 214, 104, 1.0f},
-    {255, 156, 56, 1.0f},
-    {246, 222, 76, 1.0f},
-    {176, 112, 246, 1.0f},
-    {86, 220, 224, 1.0f},
-    {248, 140, 200, 1.0f},
-};
+inline constexpr const Colour (&kTeams)[8] = g_colours.teams;
 
 // Measures, in units.
 inline constexpr float kRow = 22.5f;           // A row's pitch, the game's.

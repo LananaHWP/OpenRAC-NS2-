@@ -9,6 +9,8 @@
 #include <cstddef>
 #include <functional>
 
+#include "mpui/front/look.h"
+
 namespace openrac::mpui::front {
 namespace {
 
@@ -98,9 +100,7 @@ void draw_shapes(
     paint.menu_shape(shapes.inner_lines, pose, theme::kLine, place);
 }
 
-}  // namespace
-
-Frame frame_places(float width) {
+Frame uya_places(float width) {
     const float extra = (width - kNarrowWidth) * 0.5f;
     const float middle = width * 0.5f;
     const float high = kFootBottom - kFootTop;
@@ -117,11 +117,11 @@ Frame frame_places(float width) {
     return out;
 }
 
-Frame draw_frame(Ui& ui, std::string_view title) {
+Frame uya_frame(Ui& ui, std::string_view title) {
     Painter& paint = ui.paint();
     const float width = paint.picture().w;
     const float extra = (width - kNarrowWidth) * 0.5f;
-    const Frame places = frame_places(width);
+    const Frame places = uya_places(width);
     const TextStyle style{Font::WIDE, theme::kTitle};
     const float half = paint.width(title, style) * 0.5f + kTitleRoom - extra * kTitleHold;
     // The traces make way for the title, as the game's frame does.
@@ -147,7 +147,7 @@ Frame draw_frame(Ui& ui, std::string_view title) {
     return places;
 }
 
-Area draw_popup_frame(Ui& ui, const Area& box, std::string_view title) {
+Area uya_popup(Ui& ui, const Area& box, std::string_view title) {
     Painter& paint = ui.paint();
     const float extra = box.w * 0.5f - kPopupSide;
     draw_shapes(paint, kPopupPanel, kPopupPose, true, [&box, extra](Point p) {
@@ -168,6 +168,51 @@ Area draw_popup_frame(Ui& ui, const Area& box, std::string_view title) {
 
     return inside;
 }
+
+// Flat gold, clear of the lines over and under the row, as the game's bar is.
+void uya_mark(Painter& paint, const Area& row, float strength) {
+    const float room = std::min(row.h * 0.1f, 2.4f);
+    paint.fill({row.x, row.y + room, row.w, row.h - 2.3f * room}, theme::kBar.faded(strength));
+}
+
+}  // namespace
+
+constinit const Look kUpYourArsenal{
+    .colours = {
+        .gold = {255, 204, 102, 1.0f},
+        .bright = {250, 238, 214, 1.0f},
+        .muted = {204, 163, 82, 1.0f},
+        .disabled = {128, 128, 128, 1.0f},
+        .ally = {122, 230, 140, 1.0f},
+        .danger = {255, 168, 92, 1.0f},
+        .whisper = {206, 176, 248, 1.0f},
+        .warning = {255, 186, 74, 1.0f},
+        .shadow = {0, 0, 0, 0.56f},
+        .line = {222, 153, 34, 0.40f},
+        .line_hot = {222, 153, 34, 1.0f},
+        .panel = {183, 101, 20, 0.40f},
+        .popup = {73, 40, 8, 1.0f},
+        .field = {28, 14, 2, 0.45f},
+        .scrim = {0, 0, 0, 0.55f},
+        .bar = {222, 153, 34, 0.40f},
+        .bar_hover = {222, 153, 34, 0.16f},
+        .teams = {
+            {92, 148, 255, 1.0f},
+            {255, 84, 70, 1.0f},
+            {96, 214, 104, 1.0f},
+            {255, 156, 56, 1.0f},
+            {246, 222, 76, 1.0f},
+            {176, 112, 246, 1.0f},
+            {86, 220, 224, 1.0f},
+            {248, 140, 200, 1.0f},
+        },
+    },
+    .widest = kPictureHeight * 16.0f / 9.0f,
+    .places = uya_places,
+    .frame = uya_frame,
+    .popup = uya_popup,
+    .mark = uya_mark,
+};
 
 Area draw_box(Ui& ui, const Area& area) {
     ui.paint().outline(area, theme::kLine);
