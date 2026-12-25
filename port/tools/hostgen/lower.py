@@ -120,6 +120,8 @@ HOST_TYPES = {
     "size_t", "ssize_t", "ptrdiff_t", "wchar_t", "max_align_t", "off_t", "time_t", "FILE",
     "int8_t", "int16_t", "int32_t", "int64_t", "uint8_t", "uint16_t", "uint32_t", "uint64_t",
     "intptr_t", "uintptr_t", "intmax_t", "uintmax_t",
+    # A type named after the function it calls through a cast (Deadlocked's 003FB200.c).
+    "memset", "memcpy", "memmove", "memcmp",
 }
 
 # The call hostgen puts where Clang could not read inline assembly (clangast.py).
