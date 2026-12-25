@@ -6,11 +6,10 @@ func_0011A41C	0	ppi	memory_ranges.h
 func_0011A5D0	76	pp	core_strcat.h
 func_0011AC48	109	ppi	core_strcat.h
 func_00129CE0	43	pi			the data cache: nothing to do; unreachable: +AC, behind the return
+func_0012E320	0		func_0012E320.h
 func_0013C478	0	p
 func_0013C5C0	0	ppf	func_0013C5C0.h	func_0013C4A0
 func_0013C668	0	ppf	turn_about_y.h	func_0013C4A0	turn about y
-func_00147E00	8
-func_0012E320	0		func_0012E320.h
 func_0013F0D8	0	ppp	func_0013F0D8.h
 func_0013F408	0	p	mpeg_motion_void.h
 func_0013F480	0	p	mpeg_motion_void.h
@@ -29,6 +28,7 @@ func_0013FDF0	0	p	mpeg_motion.h
 func_0013FEC0	0	p	mpeg_motion.h
 func_0013FFE0	0	p	mpeg_motion_void.h
 func_00147DE0	0
+func_00147E00	8
 func_00147E20	10
 func_001480F8	0	pwi	func_001480F8.h
 func_001481C0	68		copy.h
@@ -67,9 +67,9 @@ func_00453808	12		quads.h
 func_00453838	0	pppi	or_buffers.h
 func_00453868	0	pii
 func_004538B8	0	p
+func_004538F8	0
 func_00453958	0	f
 func_004539F0	70
-func_004538F8	0
 func_00453B10	0
 func_00453B58	0
 func_00453BA0	22
@@ -77,7 +77,7 @@ func_00453BF8	0	ff	two_angles.h
 func_00453C30	0	ff
 func_00453C68	0
 func_00453CB0	62	pf	func_00453CB0.h
-func_00453DA8	0	pppf	func_00453DA8.h
+func_00453DA8	0	ppfp	func_00453DA8.h
 func_00453EB0	16	w	func_00453EB0.h
 func_00453EF0	40	ppp	camera.h
 func_004697C0	0	pii	func_00469840.h
@@ -96,6 +96,7 @@ func_0046E8A8	76	pif	func_0046E8A8.h		three instructions behind its last jump ne
 func_004700C8	10	pppp
 func_004700F0	0	w	func_004700F0.h	func_00470230,func_00470238
 func_00470260	52		blocks_free.h		+60..+68 is the trap for a block that is not there
+func_00470338	20	ii	func_00470338.h		unreachable: +50..+5C, the trap when a block is free already
 func_00470398	0
 func_00470410	182	pw	func_00470410.h		+2D8: a trap after the return
 func_004723E0	0	p	func_004723E0.h
@@ -109,11 +110,10 @@ func_004DDA50	0	pi	func_004DDA50.h
 func_004DE778	0	ppi	func_004DE778.h		void: the disc leaves v0 unset for an empty list; C callers discard the result
 func_004E3C40	0		spheres_in_view.h
 func_004E48B8	0	ppi	func_004E48B8.h
+func_004E4B48	0	ppi	func_004E4B48.h
 func_004E8168	0		vif1_handler.h
 func_004E8268	0
 func_004EE370	32		shifted_points.h
-func_00470338	20	ii	func_00470338.h		unreachable: +50..+5C, the trap when a block is free already
-func_004E4B48	0	ppi	func_004E4B48.h
 func_004EE3F0	46
 func_004EE4A8	70	piiifff	func_004EE4A8.h
 func_004FE028	20	pf	func_004FE028.h		unreachable: +50..+54, a length of 0 that is more than the limit squared
@@ -159,9 +159,9 @@ func_L00_00607B58	0	p	func_L00_00607B58.h
 func_L00_00669130	94	ppip	func_L00_00669130.h
 func_L00_00670020	98	ppip	func_L00_00670020.h
 func_L00_006735D8	0	w	func_L00_006735D8.h
+func_L00_00673898	0		func_L00_00673898.h	func_L00_00673FE0,func_L00_00674008,func_L00_00674128
 func_L00_006753F8	0	ppip	light_slots.h
 func_L00_00695700	14	pf		func_L00_00695658:48
-func_L00_00673898	0		func_L00_00673898.h	func_L00_00673FE0,func_L00_00674008,func_L00_00674128
 func_L01_004BE540	0	pp	func_L01_004BE540.h
 func_L01_0055D508	0	ppi	same_doubles.h
 func_L01_0055D570	0	pp

@@ -1595,15 +1595,27 @@ uint64_t openrac_guest_cache_generation(void) {
 void openrac_ee_dma_register(const char*, uint32_t, uint32_t) {}
 #endif
 
-/** A text of the C: where the function's own code keeps it (rac3-decomp's DNAS_STRING). */
+/** A text of the C: where the function's own code keeps it (rac3-decomp's DNAS_STRING), or the program's data. */
 uint32_t openrac_guest_string(const char* text, size_t size) {
+    static std::map<const char*, uint32_t> found;
+
+    if (const auto known = found.find(text); known != found.end()) {
+        return known->second;
+    }
+
     for (uint32_t at = ENTRY; at + size <= ENTRY + SIZE; at += 4) {
         if (memcmp(mem(at), text, size) == 0) {
-            return at;
+            return found[text] = at;
         }
     }
 
-    printf("%s: the disc keeps the text \"%s\" outside the function\n", NAME, text);
+    for (uint32_t at = 0x00100000u; at + size <= kStackLow; at += 8) {
+        if (memcmp(mem(at), text, size) == 0) {
+            return found[text] = at;
+        }
+    }
+
+    printf("%s: the disc has no text \"%s\"\n", NAME, text);
     exit(1);
 }
 
@@ -2068,12 +2080,12 @@ struct Search {
 int main(int argc, char** argv) {
     constexpr int shown = 3;  // the trials that differ to print before giving up
 #ifdef DISCDIFF_LINKED
-    const uint64_t seed = 1;
+    const uint64_t random_seed = 1;
 #else
     const int trials = atoi(argv[1]);
-    const uint64_t seed = strtoull(argv[2], nullptr, 0);
+    const uint64_t random_seed = strtoull(argv[2], nullptr, 0);
 #endif
-    rng ^= seed * 0x2545F4914F6CDD1Dull;
+    rng ^= random_seed * 0x2545F4914F6CDD1Dull;
     void* space = mmap(
         nullptr,
         0x100000000ull,
@@ -2159,7 +2171,7 @@ int main(int argc, char** argv) {
     static Search search;
 
     const time_t began = time(nullptr);
-    guide.begin(before, seed);
+    guide.begin(before, random_seed);
 #ifdef DISCDIFF_LINKED
     int kinds_of[kWrong + 1] = {};
     int left[3] = {};
