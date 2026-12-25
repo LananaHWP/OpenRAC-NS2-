@@ -266,6 +266,12 @@ struct Guide {
             return;
         }
 
+#ifdef DISCDIFF_LINKED
+        if (is_constant(at)) {
+            return;
+        }
+#endif
+
         const auto same = [&](const Load& l) {
             return l.at == at;
         };

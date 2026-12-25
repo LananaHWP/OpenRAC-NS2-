@@ -150,8 +150,11 @@ struct mp_client {
 
     /* Movement and copies of events beside TCP (openrac/net_state.h). */
     struct {
-        int granted, repeats; /* the server's offer: samples at all, and their bundles */
-        int one_way;          /* the last went over UDP that is answered, or over TCP only */
+        /* The server's offer: samples at all, their bundles, and the bundles' short form. */
+        int granted, repeats, compact;
+        struct openrac_net_seat seat[MP_ROOM_MAX];
+        uint32_t wanted; /* seats whose movement matters most here */
+        int one_way;     /* the last went over UDP that is answered, or over TCP only */
         uint32_t sequence;
         struct openrac_net_match match;
         struct openrac_net_repeat repeat;
@@ -241,6 +244,12 @@ int mp_client_send(
 /* Sends the first ticks of a movement packet to everyone who can use them (openrac_net_layout's
  * send_part). Returns whether it went out. */
 int mp_client_send_part(struct mp_client* c, const uint8_t* packet, size_t size, int spare);
+
+/* Whose movement is to come at the full rate, a bit for each DME client. */
+void mp_client_wanted(struct mp_client* c, uint32_t clients);
+
+/* Everybody in the room, the second players of a console too. */
+int mp_client_players(const struct mp_client* c);
 
 /* Sends a relay of a net object: `head` big-endian words, then `size` bytes. */
 int mp_client_relay(

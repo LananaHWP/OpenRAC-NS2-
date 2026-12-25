@@ -220,6 +220,7 @@ func_004EE5C0	draw	DrawShapePart	host	a sprite file's shape: filled quads or lin
 func_00454A70	draw	FontPrint	wrap	a string: what its glyphs draw is text (host/ui2d.c); rac3 func_0038EBC8	void (float, float, float, float, unsigned long long, unsigned int, int, int, int, unsigned long long, float, float)
 func_004553D8	draw	FontPrintShaded	wrap	a string with a colour a corner (host/ui2d.c); rac3 func_0038F458	void (unsigned int, unsigned int, int, int, int, unsigned long long, float, float, float, float, float, float)
 # The sound library's own calls (the instructions of rac3's): answered at its interface, not as commands.
+func_001582A8	989snd	rac4SndBankLoadByLoc	host	the instructions of rac3-pal func_0013BAB8: a bank by sector and offset, its handle told to the callback at once (host/sound.c)	void (int, int, int, long long)
 func_00158568	989snd	snd_ResolveBankXREFS	host	the instructions of rac3-pal func_0013BED0
 func_00158598	989snd	snd_UnloadBank	host	the instructions of rac3-pal func_0013BF00
 func_001585F8	989snd	snd_SetMasterVolume	host	the instructions of rac3-pal func_0013BF30
@@ -450,3 +451,6 @@ func_01ED7948	medius	mediusTimeRequest	host	the lobby's time, asked each second 
 func_L00_006EC4C8	hero	NetRemoteInput	wrap	hero_net_remote_input_update: a remote player's pad for this tick (common/net/playback.c)	void (unsigned int)
 func_L00_006ED1F8	hero	NetRemoteUpdate	wrap	a remote player's update, held or repeated as the packets come (common/net/playback.c)	void (unsigned int)
 func_L00_006E8DC8	hero	LocalUpdate	wrap	a local player's update, which sends his movement (common/net/playback.c)	void (unsigned int)
+func_00474488	combat	NetHitQueue	wrap	online the shooter's console decides about a direct hit (host/mp_hits.c); rac3 func_L39_005B5FD0
+func_00474580	combat	NetHitAdd	wrap	the same for a hit in pieces; rac3 func_L39_005B60C8
+func_00517BB0	combat	NetHitAttacker	wrap	a claimed hit keeps its weapon (host/mp_hits.c); rac3 func_L39_00626998

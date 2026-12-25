@@ -35,6 +35,7 @@ helpers (W32, W16, W8, WF, R32, rnd, rndf, pick_float, arena). It may define:
                              address, what is compared is the word there after it
     VU0_BEFORE(vf)           VU0's registers before the disc's side runs
     AFTER_DISC(ram, vf)      after the disc's side: what the C keeps elsewhere, copied to where it does
+    NO_RESULT                the disc's code leaves $v0 as its caller had it, and no caller reads it: not compared
     TAKES_NOTHING(at)        whether the function at an address reads no argument, though its declaration has one:
                              what the registers hold when it is called is not compared
 
@@ -460,6 +461,10 @@ class DiscRac4(Disc):
         """The programs' $gp."""
         return self.gp
 
+    def address_in(self, name: str, level: int | None) -> int | None:
+        """The function's address in a level's program, which has its own copy of the main image's menu code."""
+        return self.level_places.get(name, {}).get(level) or super().address_in(name, level)
+
     def image(self, place: Place) -> Path:
         """A file of the memory the function's program runs in: the main image, a level's program over it."""
         from elftools.elf.elffile import ELFFile
@@ -588,7 +593,7 @@ def other_games(row: str, out: Path) -> Path:
         code = re.sub(r"/\*.*?\*/", "", item, flags=re.S).strip()
         own = re.match(r"[\w \t\n*]*?\b(func_\w+)\s*\(", code) if function and not code.startswith("static") else None
         items.append(item if own is None or own[1] == wanted else code[:code.index("{")].rstrip() + ";")
-    text = re.sub(r"\b[A-Za-z_]\w*\b", lambda m: names.get(m[0], "other_" * m[0].startswith("func_") + m[0]),
+    text = re.sub(r"\b\w+\b", lambda m: names.get(m[0], "other_" * m[0].startswith("func_") + m[0]),
                   "\n".join(items) + "\n")
     out.parent.mkdir(exist_ok=True)
     out.write_text(text, encoding="utf-8")

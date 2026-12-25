@@ -2,12 +2,12 @@
  * Copyright (c) 2026 the OpenRAC contributors
  *
  * The frames, budget, clock and movement window of a server link (openrac/net_frame.h). */
-#include "openrac/net_frame.h"
-
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+
+#include "openrac/net_frame.h"
 
 int64_t openrac_net_ms(void) {
 #ifdef _WIN32
@@ -235,6 +235,9 @@ int openrac_net_split_address(
 /* ---- The server's clock ---- */
 
 #define CLOCK_SMOOTHING 20
+#define CLOCK_FIRST 10  /* Of so many samples the fastest is right at once. */
+#define CLOCK_AGE 30    /* After so many the fastest of them counts, a minute. */
+#define CLOCK_STEP 1000 /* So far off, this console slept or the server is another one. */
 
 /* Low-delay samples correct the clock. Late echoes are refused, TIME(0) of the loading worker
  * included. A long poll gap retires its probe. */
@@ -259,13 +262,31 @@ int openrac_net_clock_reply(struct openrac_net_clock* clock, openrac_net_reader 
     }
 
     const int64_t sample = (int64_t)server + rtt / 2 - now;
+    /* A sample is off by half its round trip at most, so more than that is no matter of the line. */
+    const int stepped = clock->known && fabs((double)sample - clock->smoothed) > CLOCK_STEP;
+
+    /* All begins again, but for `known`. */
+    if (stepped) {
+        clock->accepted = clock->late = 0;
+        clock->last = 0;
+    }
+
     const int best = !clock->accepted || rtt < clock->best_rtt;
 
     if (best) {
         clock->best_rtt = rtt;
     }
 
-    if (!clock->known && best) {
+    if (!clock->late || rtt < clock->late_best) {
+        clock->late_best = rtt;
+    }
+
+    if (++clock->late >= CLOCK_AGE) {
+        clock->best_rtt = clock->late_best;
+        clock->late = 0;
+    }
+
+    if (best && (!clock->known || clock->accepted < CLOCK_FIRST)) {
         clock->smoothed = (double)sample;
     } else if (clock->known && rtt <= clock->best_rtt + 60) {
         const double delta = ((double)sample - clock->smoothed) / CLOCK_SMOOTHING;
@@ -281,35 +302,6 @@ int openrac_net_clock_reply(struct openrac_net_clock* clock, openrac_net_reader 
         clock->known = 1;
         clock->last = 0;
     }
-
-    return 1;
-}
-
-/* A source sequence is shared across both players and paths. Never let late TCP data evict a newer
- * queued sample of the same player. Subtraction is modulo 2^32, including zero. */
-int openrac_net_window_take(struct openrac_net_window* window, uint32_t sequence, int local) {
-    const uint32_t delta = sequence - window->high;
-    const uint32_t advance = sequence - window->latest[local];
-
-    if ((window->locals & (1u << local)) && (!advance || advance > INT32_MAX)) {
-        return 0;
-    }
-
-    if (!window->seen || (delta && delta <= INT32_MAX)) {
-        window->seen = delta >= 64 ? 1 : (window->seen << delta) | 1;
-        window->high = sequence;
-    } else {
-        const uint32_t age = window->high - sequence;
-
-        if (age >= 64 || (window->seen & (UINT64_C(1) << age))) {
-            return 0;
-        }
-
-        window->seen |= UINT64_C(1) << age;
-    }
-
-    window->latest[local] = sequence;
-    window->locals |= 1u << local;
 
     return 1;
 }

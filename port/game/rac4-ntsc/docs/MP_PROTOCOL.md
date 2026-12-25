@@ -74,8 +74,12 @@ Sizes are what each handler returns **C**.
 | 19 to 22 | join request, slot update, join answer, talking flag | 0x58, 0x20, 0xF8, 4 | the answer is 4 bytes there; here it brings every name |
 | 23 | `CHANNEL_MATCH_RULES` | 0x58 | new |
 
-6, 7, 8 and 13 have receivers with no handler. The port uses 13 for its own hit claims, as Up Your
-Arsenal's does.
+6, 7, 8 and 13 have receivers with no handler. The port uses 13 for its own hit claims, 52 bytes, as Up
+Your Arsenal's does (`common/net/hits.c`): the OmniWrench (1), the Dual Vipers (2) and the Magma Cannon
+(3) are decided by the shooter's console, checked by the target's for time, place, rate and damage.
+Byte 0 is the target's slot, 1 the shooter's, 2 the weapon, 3 whether it pushes (1) or hits a vehicle (2);
+then the record's four bytes, a count, the flags, damage, power, four floats of push and three of the
+place the shooter saw. The Fusion Rifle names its target in the disc's own message.
 
 ## 5. Modes and maps
 
@@ -328,3 +332,45 @@ ten for each capture and his seconds on the hill **C**.
 **The host's report for signed results** (`EXT_RESULTS`, not sent yet): width u8 (at least 10), reason u8,
 winner i32, u16[10] team scores, then for each slot u16 kills, deaths, suicides, u8 captures, u8 saves,
 u16 objective.
+
+## 12. Movement in rooms of 24
+
+`EXT_STATE_COMPACT` = 0x20000, asked for in HELLO with `EXT_STATE_REPEAT` and granted in the extensions of
+`PACKET_SECURE_UDP`. It is the same for both games (`common/net/compact.c`). Without the grant every byte
+is as before. With it each end writes the form below on UDP and still reads the older one. TCP
+(`PACKET_RELAY_STATE`) keeps full stamps.
+
+A player is named by his seat, the DME client of `PARTY_SLOTS`, 0 to 23. A seat can pass to another
+player only with a new roster, and that begins a new generation, so a generation and a seat name one
+player. Numbers are big-endian. A u8 generation and a u16 sequence are the low bits: the reader takes
+the nearest to the generation it knows, and to the highest sequence it has of that player in that
+generation (0 when it has none).
+
+| Bytes | Client to server | Server to client |
+|---|---|---|
+| 4 | 0 | 0 |
+| 1 | 0x81 | 0x82 |
+| 1 | generation of the acks | generation of the ack |
+| | u32 wanted: a bit for each seat whose movement is to come at the full rate | u8 1 with an ack, else 0 |
+| | u32 acked: a bit for each seat with an ack | u16 the client's own sequence that came, with that ack |
+| | u16 for each bit of `acked`, the lowest seat first | |
+| | samples to the end | samples to the end |
+
+A sample: length u16 of what follows, seat u8 (to the server the target or 0xFF for everybody, to the
+client the source), generation u8, sequence u16, DME's flags u8, channel u8, the message. It stands for the
+full stamp with relay kind 10 and class 2. At least one sample follows. One datagram holds samples of any
+number of players and at most 1,162 bytes.
+
+- **Acks** say, as before, that this packet and all before it came. The client puts one into the two
+  uploads after a player's sequence moved, not into every upload.
+- **Joined datagrams.** The server may gather what came for one member for up to 4 ms. The older form's
+  reader takes samples of several players in one bundle too, so that needs no grant.
+- **Wanted.** For a player whose bit is clear the server forwards only movement that is whole (bits 0x0C
+  of body byte 0x17 are not 0x08), 15 packets a second, and no partial one. Copies of events always go.
+  The last list counts for 1 s, then everybody is wanted. With eight players or fewer, a console's second
+  one counted, the client sets every bit. In a larger room it sets at least eight: everybody who hit or
+  pushed one of its players or came into the match in the last 2 s, then the nearest, where one in view
+  counts as half as far (`common/net/wanted.c`). Flag carriers and spectated players are to follow.
+- **Partial packets.** A client with the grant sends them in a room of any size, as the server holds them
+  back for whom they are not wanted. Without it a client stops them with more than eight players, not
+  with a room made for more.

@@ -2,6 +2,7 @@
  * Copyright (c) 2026 the OpenRAC contributors
  *
  * See mp_net.h. */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -9,6 +10,7 @@
 #include "mp_layout.h"
 #include "mp_match.h"
 #include "mp_net.h"
+#include "mp_probe.h"
 #include "openrac/game_host.h"
 #include "openrac/net_playback.h"
 #include "rac4_game.h"
@@ -27,6 +29,8 @@ static struct {
     struct mp_client* client; /* made by the first rac4_mp_open */
     struct mp_objects objects;
     struct mp_world world;
+    struct openrac_net_wanted wanted;
+    uint32_t fought; /* clients who hit, pushed or shot at somebody of this console */
     int open, ended;
     struct rac4_mp_part part[RAC4_MP_PARTS];
     int parts;
@@ -162,6 +166,70 @@ static enum mp_takes takes(void* user, int client, int channel) {
     return MP_TAKES_LATER;
 }
 
+/* ---- Whose movement matters here ---- */
+
+#define PLACE 0xA0
+#define ANGLES 0xB0
+#define VIEW 0.35f /* the cosine of 70 degrees: the sides of a wide picture, and a little more */
+
+/* How near the hero at `other` is to the local one at `own`, and whether he is before him. */
+static void look_at(gaddr own, gaddr other, struct openrac_net_interest* of) {
+    const float* a = &GREF(float, own + PLACE);
+    const float* b = &GREF(float, other + PLACE);
+    const float x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2];
+    const float far = sqrtf(x * x + y * y + z * z), turn = GREF(float, own + ANGLES + 8);
+
+    of->seen |= x * cosf(turn) + y * sinf(turn) > VIEW * sqrtf(x * x + y * y);
+
+    if (!(far >= of->distance)) {
+        of->distance = far;
+    }
+}
+
+/* In a room of more than eight the server sends the others' movement less often. */
+static void choose_wanted(void) {
+    struct openrac_net_interest of[MP_ROOM_MAX] = {0};
+    const uint8_t* clients = net.client->slot_client;
+    const int me = mp_client_index(net.client);
+
+    if (!in_match()) {
+        memset(&net.wanted, 0, sizeof net.wanted);
+        net.fought = 0;
+        mp_client_wanted(net.client, UINT32_MAX);
+        return;
+    }
+
+    for (int i = 0; i < MP_DISC_SLOTS; i++) {
+        const int client = clients[i];
+
+        if (client >= MP_ROOM_MAX || client == me || !hero_live(i)) {
+            continue;
+        }
+
+        struct openrac_net_interest* o = &of[client];
+        const gaddr other = RAC4_HERE(gaddr, HERO_POINTERS + 4u * (unsigned)i);
+
+        /* A console with two players is as near as the nearer one. */
+        o->distance = o->there ? o->distance : INFINITY;
+        o->there = 1;
+        o->urgent = net.fought >> client & 1;
+
+        for (int k = 0; k < MP_DISC_SLOTS; k++) {
+            if (clients[k] == me && hero_live(k)) {
+                look_at(RAC4_HERE(gaddr, HERO_POINTERS + 4u * (unsigned)k), other, o);
+            }
+        }
+    }
+
+    net.fought = 0;
+    mp_client_wanted(
+        net.client,
+        openrac_net_wanted_update(
+            &net.wanted, of, MP_ROOM_MAX, mp_client_players(net.client), openrac_net_ms()
+        )
+    );
+}
+
 /* ---- The client's events ---- */
 
 static void left(void* user, int kicked) {
@@ -219,7 +287,13 @@ static void host(void* user, int before, int now) {
 static void message(void* user, int client, int channel, const uint8_t* body, size_t size) {
     (void)user;
 
-    if (mp_dme_joined()) {
+    if (channel == CHANNEL_DAMAGE_EVENT || channel == CHANNEL_KNOCKBACK) {
+        net.fought |= 1u << client;
+    }
+
+    if (channel == CHANNEL_HIT_CLAIM) {
+        openrac_net_hits_receive(body, size);
+    } else if (mp_dme_joined()) {
         mp_dme_message(client, channel, body, size);
     }
 }
@@ -340,6 +414,7 @@ void func_L00_006E8DC8(gaddr hero) {
         return;
     }
 
+    openrac_net_hits_update(hero);
     openrac_net_playback_own_begin(hero, 0);
     func_L00_006E8DC8__game(hero);
     openrac_net_playback_own_end();
@@ -369,6 +444,8 @@ int rac4_mp_open(const char* address, const char* name, int locals) {
 
     mp_objects_init(&net.objects, net.client, &mp_netobj_host);
     openrac_net_playback_layout(&layout);
+    openrac_net_hits_game(&mp_hits_game);
+    openrac_net_hits_reset();
     mp_dme_reset();
     net.ended = 0;
     net.open = mp_client_open(net.client, address, name, locals);
@@ -400,6 +477,8 @@ void rac4_mp_pump(void) {
 
     mp_client_pump(net.client);
 
+    choose_wanted();
+
     /* The game takes its messages in dme_update. Before it is in the room, only the roster is due. */
     if (!mp_dme_joined()) {
         mp_client_deliver(net.client);
@@ -408,6 +487,7 @@ void rac4_mp_pump(void) {
 
 /* 0x0015ADA8, net_update: each frame in the menus and in a match. */
 int func_0015ADA8(void) {
+    rac4_mp_probe();
     rac4_mp_pump();
 
     const int result = func_0015ADA8__game();
