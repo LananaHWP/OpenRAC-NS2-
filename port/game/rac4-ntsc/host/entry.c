@@ -18,10 +18,11 @@ int func_0012D690(void);
 void func_00126E20(int cache);
 int func_0011EAD0(int callback);
 int func_00157C58(int count, int entries);
-void rac4_options_install(void);   /* options.c */
-void rac4_play_host_install(void); /* play.c */
-void rac4_play_install(void);      /* play.c */
-void rac4_tools_install(void);     /* tools.c */
+void rac4_options_install(void);      /* options.c */
+void rac4_play_host_install(void);    /* play.c */
+void rac4_play_install(void);         /* play.c */
+void rac4_tools_install(void);        /* tools.c */
+void rac4_camera_latch_install(void); /* camera_latch.c */
 
 /* The mods' play table is the port's before the game runs, as Up Your Arsenal's: the mods load
  * before the startup below and keep the table they find then. */
@@ -83,6 +84,7 @@ int func_001574E8(void) {
     rac4_options_install();
     rac4_play_install();
     rac4_tools_install();
+    rac4_camera_latch_install();
 
     return func_00157C58((int)argc, 0x001BD304);
 }

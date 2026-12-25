@@ -334,9 +334,11 @@ static const openrac_front_end front_end = {
 /* From the startup (entry.c), not a constructor: the game is a static library, and nothing else
  * names this file, so a constructor here is dropped with it at the link. */
 void rac4_tools_install(void);
+int rac4_touch(const char** context, const char* hints[OPENRAC_TOUCH_HINTS_MAX]); /* touch.c */
 
 void rac4_tools_install(void) {
     openrac_game_mode = game_mode;
+    openrac_game_touch = rac4_touch;
     openrac_game_hero_position = hero_position;
     openrac_game_hero = hero_place;
     openrac_game_bolts = bolts;

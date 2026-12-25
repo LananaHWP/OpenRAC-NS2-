@@ -28,6 +28,7 @@ int (*openrac_game_hero_position)(float xyz[3]);
 int (*openrac_game_hero)(float position[3], float rotation[3], int32_t* state);
 int (*openrac_game_bolts)(void);
 void (*openrac_game_on_frame)(unsigned frame);
+int (*openrac_game_touch)(const char** context, const char* hints[OPENRAC_TOUCH_HINTS_MAX]);
 
 static int overlay = OPENRAC_OVERLAY_EXE;
 static int asked = -1;
@@ -52,6 +53,12 @@ gaddr openrac_guest_static(uint32_t size) {
 }
 int openrac_game_loaded_overlay(void) {
     return overlay;
+}
+int rac4_touch(const char** context, const char* hints[OPENRAC_TOUCH_HINTS_MAX]);
+int rac4_touch(const char** context, const char* hints[OPENRAC_TOUCH_HINTS_MAX]) {
+    *context = "foot";
+    hints[0] = NULL;
+    return 0;
 }
 uint32_t rac4_program_loads(void) {
     return loads;

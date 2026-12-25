@@ -240,3 +240,8 @@ func_0013AA40	mc	sceMcGetDir	host	request 13; the shared card service
 func_0013AB98	mc	sceMcFormat	host	request 16; the shared card service
 func_0013AC68	mc	sceMcDelete	host	request 15; the shared card service
 func_0013AD98	mc	sceMcUnformat	host	request 17; the shared card service
+# The cameras and guns the mouse turns itself.
+func_L00_0058E6A8	camera	FollowCameraReadStick	wrap	the follow camera's sticks: the mouse's turn, the late latch (host/camera_latch.c); rac3 func_L01_003E92F8	void (unsigned int, unsigned int, unsigned int)
+func_L00_005C2100	camera	FreeLookUpdate	wrap	first person and lock-strafe turned by the mouse first (host/aim_mouse.c); rac3 func_L01_00413138
+func_L01_004E8DB0	camera	VehicleGunAim	wrap	a vehicle's gun turned by the mouse first (host/aim_mouse.c)
+func_L05_00468760	camera	VehicleTurretAim	wrap	a flying vehicle's gun turned by the mouse first (host/aim_mouse.c)
