@@ -460,6 +460,10 @@ class DiscRac4(Disc):
         """The programs' $gp."""
         return self.gp
 
+    def address_in(self, name: str, level: int | None) -> int | None:
+        """The function's address in a level's program, which has its own copy of the main image's menu code."""
+        return self.level_places.get(name, {}).get(level) or super().address_in(name, level)
+
     def image(self, place: Place) -> Path:
         """A file of the memory the function's program runs in: the main image, a level's program over it."""
         from elftools.elf.elffile import ELFFile
