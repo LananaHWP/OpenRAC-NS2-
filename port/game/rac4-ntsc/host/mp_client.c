@@ -23,7 +23,7 @@ typedef openrac_net_reader reader;
 /* A lost link's seat is held by the server for two minutes. */
 #define RESUME_MS 120000
 #define RESUME_RETRY_MS 2000
-#define CLOCK_FIRST_MS 250
+#define CLOCK_FIRST_MS 500 /* The server takes two TIMEs a second and closes a link that floods. */
 /* Each movement packet carries input no other one has, so a burst keeps this many of a player
  * instead of only the newest. More is over half a second old. */
 #define MOVEMENT_BACKLOG 32
@@ -31,8 +31,13 @@ typedef openrac_net_reader reader;
 #define SPARE_PLAYERS 8
 #define SECURE_OFFER_BYTES 81 /* PACKET_SECURE_UDP: version, extensions, session, keys */
 #define MP_PACKET_SEND (MP_FRAME_SEND - 64)
-#define MP_RELAY_WORDS 4 /* The most words before a relay's bytes. */
-#define ACK_MS 1000      /* A source this long silent has nothing left to confirm. */
+/* PARTY_CREATE2, JOIN2 and RESERVED: the version of the rules, and masks that let everybody in. */
+#define MP_POLICY_VERSION 1
+#define MP_EVERY_PLATFORM 31
+#define MP_EVERY_INPUT 63
+#define TIME_ANSWER_BYTES 16 /* the time asked with, and the server's */
+#define MP_RELAY_WORDS 4     /* The most words before a relay's bytes. */
+#define ACK_MS 1000          /* A source this long silent has nothing left to confirm. */
 /* What HELLO asks for: secure datagrams with movement and its repeats, private rooms and filters.
  * A resume compares it, so it never changes. */
 #define EXTENSIONS                                                                                 \
@@ -460,6 +465,28 @@ static void on_offer(struct mp_client* c, reader r) {
         give_up(c, ERROR_SESSION_INVALID);
     } else {
         login_ready(c, 0);
+    }
+}
+
+/* TIME: this client's own question and the server's clock. A server that measures its players adds
+ * 8 bytes, which go back after a -1, and may add the pings of the room after them. */
+static void on_time(struct mp_client* c, reader r) {
+    const reader whole = r;
+
+    if (r.n >= TIME_ANSWER_BYTES + 8 && begin(c, PACKET_TIME, -1)) {
+        put_i32(c, -1);
+        put_i32(c, -1);
+        put_bytes(c, r.p + TIME_ANSWER_BYTES, 8);
+        end(c);
+        r.n = TIME_ANSWER_BYTES;
+    }
+
+    openrac_net_clock_reply(&c->clock, r, openrac_net_ms());
+
+    if (whole.n > TIME_ANSWER_BYTES + 8 && c->phase == MP_READY) {
+        const size_t at = TIME_ANSWER_BYTES + 8;
+
+        TELL(c, packet, PACKET_TIME, (reader){whole.p + at, whole.n - at});
     }
 }
 
@@ -902,6 +929,15 @@ static void on_party(struct mp_client* c, reader r) {
         }
         case PARTY_LIST:
             on_list(c, r);
+            break;
+        case PARTY_RESERVED:
+            /* The seat this client asked for is free. It is taken by saying so. */
+            if (r.n == 8 && c->entering && begin(c, PACKET_PARTY, PARTY_RESERVED)) {
+                put_u8(c, MP_POLICY_VERSION);
+                put_bytes(c, r.p, r.n);
+                end(c);
+            }
+
             break;
         default:
             TELL(c, packet, PACKET_PARTY, whole);
@@ -1553,7 +1589,7 @@ static void on_frame(struct mp_client* c, int packet, reader r) {
             break;
         }
         case PACKET_TIME:
-            openrac_net_clock_reply(&c->clock, r, openrac_net_ms());
+            on_time(c, r);
             break;
         case PACKET_PARTY:
             if (c->phase != MP_READY) {
@@ -1795,15 +1831,46 @@ static int begin_create(struct mp_client* c, const struct mp_advert* advert, int
     return 1;
 }
 
+/* A server with filters refuses the first form of a request to a client that knows them. */
+static int filtered(const struct mp_client* c) {
+    return (c->offer & OFFER_FILTERS) != 0;
+}
+
+static void put_policy(struct mp_client* c) {
+    put_u8(c, MP_POLICY_VERSION);
+    put_text(c, MP_FAMILY);
+    put_u8(c, c->locals);
+}
+
 int mp_client_create(struct mp_client* c, const struct mp_advert* advert) {
-    if (!begin_create(c, advert, PARTY_CREATE)) {
+    if (!begin_create(c, advert, filtered(c) ? PARTY_CREATE2 : PARTY_CREATE)) {
         return 0;
     }
 
-    put_text(c, c->advert.name);
-    put_text(c, MP_FAMILY);
-    put_u8(c, c->locals);
-    put_u8(c, c->advert.capacity);
+    if (filtered(c)) {
+        /* A room for everybody: no flags, every platform and input, nobody barred or named. */
+        put_policy(c);
+        put_u8(c, c->advert.capacity);
+        put_text(c, c->advert.name);
+        put_u8(c, 0);
+        put_u8(c, MP_EVERY_PLATFORM);
+        put_u8(c, MP_EVERY_INPUT);
+        put_u8(c, 0);
+        put_u8(c, 0);
+
+        /* No ping limit, no voice, idle players stay. */
+        if (c->extensions & EXT_ADMIN) {
+            put_i32(c, 0);
+        }
+
+        put_text(c, "");
+    } else {
+        put_text(c, c->advert.name);
+        put_text(c, MP_FAMILY);
+        put_u8(c, c->locals);
+        put_u8(c, c->advert.capacity);
+    }
+
     end(c);
     /* The server takes it after the create it made room for. */
     send_advert(c);
@@ -1861,7 +1928,7 @@ static int own_packet(int packet, const uint8_t* body, size_t size) {
         case PACKET_UDP:
             return 1;
         case PACKET_PARTY:
-            return size < 1 || body[0] <= PARTY_LIST2;
+            return size < 1 || body[0] <= PARTY_LIST2 || body[0] == PARTY_RESERVED;
         default:
             return packet < 0 || packet > 255;
     }
@@ -1878,14 +1945,25 @@ int mp_client_packet(struct mp_client* c, int packet, const uint8_t* body, size_
 }
 
 int mp_client_join(struct mp_client* c, const char* code) {
-    if (!code[0] || strlen(code) >= MP_CODE || c->entering || !request(c, 0, PARTY_JOIN)) {
+    if (!code[0] || strlen(code) >= MP_CODE || c->entering
+        || !request(c, 0, filtered(c) ? PARTY_JOIN2 : PARTY_JOIN)) {
         return 0;
     }
 
     c->entering = 1;
-    put_text(c, code);
-    put_text(c, MP_FAMILY);
-    put_u8(c, c->locals);
+
+    if (filtered(c)) {
+        put_policy(c);
+        put_u8(c, 0); /* by its code */
+        put_text(c, code);
+        put_i32(c, 0); /* any revision of its rules */
+        put_text(c, "");
+    } else {
+        put_text(c, code);
+        put_text(c, MP_FAMILY);
+        put_u8(c, c->locals);
+    }
+
     return end(c);
 }
 

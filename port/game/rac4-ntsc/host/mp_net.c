@@ -310,6 +310,8 @@ static void object(void* user, int32_t session, int kind, openrac_net_reader bod
 /* The secure datagrams are the runtime's, which the voice shares. */
 static void udp_setup(void* user, openrac_transport* link, const uint8_t* offer, size_t size) {
     (void)user;
+    /* The datagrams carry the session, which the server knows this end by. */
+    openrac_online.session = net.client->session;
 
     if (openrac_online.voice_setup) {
         openrac_online.voice_setup(link, offer, size);

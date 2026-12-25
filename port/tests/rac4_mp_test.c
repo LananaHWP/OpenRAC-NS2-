@@ -90,6 +90,7 @@ static struct {
     } kept[256];
 
     int keeps;
+    int asked, answered; /* the round trips it measures */
 } server;
 
 static void pipe_put(struct pipe* p, const uint8_t* bytes, size_t size) {
@@ -292,7 +293,7 @@ static void s_offer(int link) {
         s_text(rules);
     }
 
-    s_u8(OFFER_CHAT | OFFER_FILTERS | OFFER_ROOMS | OFFER_RECONNECT);
+    s_u8(OFFER_CHAT | (server.samples ? OFFER_FILTERS : 0) | OFFER_ROOMS | OFFER_RECONNECT);
     s_send(link);
 }
 
@@ -546,6 +547,26 @@ static int s_datagram(int link, const uint8_t* body, size_t size) {
     return 1;
 }
 
+static void s_join(int link) {
+    const struct openrac_transport* t = &server.links[link];
+
+    for (int i = 0; i < server.members; i++) {
+        s_begin(PACKET_PARTY), s_u8(PARTY_JOINED), s_i32(t->session), s_text(t->name);
+        s_send(server.member[i].link);
+    }
+
+    s_enter(link), s_info(link), s_slots();
+}
+
+/* What CREATE2 and JOIN2 begin with. */
+static void s_policy(openrac_net_reader* r) {
+    char family[32];
+
+    assert(openrac_net_read_u8(r) == 1);
+    assert(openrac_net_read_field(r, family, sizeof family) && !strcmp(family, MP_FAMILY));
+    openrac_net_read_u8(r);
+}
+
 static void s_frame(int link, int packet, openrac_net_reader r) {
     struct openrac_transport* t = &server.links[link];
     char text[64];
@@ -579,7 +600,20 @@ static void s_frame(int link, int packet, openrac_net_reader r) {
     } else if (packet == PACKET_TIME && r.n == 8) {
         s_begin(PACKET_TIME), s_bytes(r.p, 8);
         s_i32((int32_t)((now_ms + 50000) >> 32)), s_i32((int32_t)(now_ms + 50000));
+
+        /* The server's own question, and the pings of others, which are for somebody else. */
+        if (server.samples) {
+            s_bytes("QUESTION", 8), s_bytes("pings", 5);
+            server.asked++;
+        }
+
         s_send(link);
+    } else if (packet == PACKET_TIME) {
+        static const uint8_t mark[8] = {255, 255, 255, 255, 255, 255, 255, 255};
+
+        assert(server.samples && r.n == 16);
+        assert(!memcmp(r.p, mark, 8) && !memcmp(r.p + 8, "QUESTION", 8));
+        server.answered++;
     } else if (packet == PACKET_RELAY_STATE) {
         s_sample(link, r.p, r.n);
     } else if (packet == PACKET_RELAY) {
@@ -607,15 +641,36 @@ static void s_frame(int link, int packet, openrac_net_reader r) {
     } else if (packet == PACKET_PARTY) {
         switch (openrac_net_read_u8(&r)) {
             case PARTY_CREATE2:
-                assert(r.n == 5 && !memcmp(r.p, "rows4", 5));
-                server.capacity = 4;
+                if (r.n == 5 && !memcmp(r.p, "rows4", 5)) {
+                    server.capacity = 4;
+                } else {
+                    static const uint8_t everybody[] = {0, 31, 63, 0, 0, 255, 255};
+
+                    s_policy(&r);
+                    server.capacity = openrac_net_read_u8(&r);
+                    assert(openrac_net_read_field(&r, text, sizeof text) && text[0]);
+                    assert(r.n == sizeof everybody && !memcmp(r.p, everybody, r.n));
+                    server.in_room = 1;
+                }
+
                 server.host = t->session;
                 server.epoch = 1;
                 s_enter(link), s_info(link), s_slots();
                 break;
             case PARTY_JOIN2:
-                assert(r.n == 6 && !memcmp(r.p, "secret", 6));
-                s_enter(link), s_info(link), s_slots();
+                if (r.n != 6 || memcmp(r.p, "secret", 6)) {
+                    s_policy(&r);
+                    assert(openrac_net_read_u8(&r) == 0);
+                    assert(openrac_net_read_field(&r, text, sizeof text) && !strcmp(text, "ABCD"));
+                    assert(openrac_net_read_i32(&r) == 0 && r.n == 2);
+                }
+
+                /* A seat is kept, to be taken by a word. */
+                s_begin(PACKET_PARTY), s_u8(PARTY_RESERVED), s_bytes("SEATSEAT", 8), s_send(link);
+                break;
+            case PARTY_RESERVED:
+                assert(r.n == 9 && r.p[0] == 1 && !memcmp(r.p + 1, "SEATSEAT", 8));
+                s_join(link);
                 break;
             case PARTY_LIST2:
                 s_begin(PACKET_PARTY), s_u8(PARTY_LIST2), s_bytes(r.p, r.n), s_send(link);
@@ -624,6 +679,7 @@ static void s_frame(int link, int packet, openrac_net_reader r) {
                 s_begin(PACKET_PARTY), s_u8(PARTY_ROLES), s_bytes(r.p, r.n), s_send(link);
                 break;
             case PARTY_CREATE:
+                assert(!server.samples);
                 openrac_net_read_field(&r, text, sizeof text);
                 assert(openrac_net_read_field(&r, text, sizeof text) && !strcmp(text, MP_FAMILY));
                 openrac_net_read_u8(&r);
@@ -653,12 +709,7 @@ static void s_frame(int link, int packet, openrac_net_reader r) {
                     break;
                 }
 
-                for (int i = 0; i < server.members; i++) {
-                    s_begin(PACKET_PARTY), s_u8(PARTY_JOINED), s_i32(t->session), s_text(t->name);
-                    s_send(server.member[i].link);
-                }
-
-                s_enter(link), s_info(link), s_slots();
+                s_join(link);
                 break;
             case PARTY_LEAVE:
                 s_drop(t->session);
@@ -1553,6 +1604,7 @@ static void test_samples(int compact) {
 
     run(1500);
     assert(server.lost > 100 && server.bundles > 100);
+    assert(a->client.clock.known && server.asked > 4 && server.answered + 2 >= server.asked);
     assert(!!b->client.state.compact == compact);
     printf("300 packets: %zu bytes up, %zu down\n", server.up_bytes, server.down_bytes);
     assert(a->last_move == 300 && a->moves == 300);
