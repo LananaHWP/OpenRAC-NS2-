@@ -88,6 +88,16 @@ constexpr std::uint32_t kHeroPackClass = 0x04;
 // The mission whose data is loaded, -1 for none (mission_current, 0x00653498 of level 1).
 constexpr std::uint32_t kMission = 0x001711A8;
 
+// The models a menu draws over its 2D (0x0046D708 makes them, 0x0046D860 draws them): eight mobys, and
+// after them whether there are any and how far their window's centre is from the screen's, in the
+// chip's sixteenths of a pixel. And the screen's size (0x001D3F40).
+constexpr std::uint32_t kModels = 0x00266A88;
+constexpr std::uint32_t kModelCount = 8;
+constexpr std::uint32_t kModelsActive = 0x20;
+constexpr std::uint32_t kModelsShift = 0x24;
+constexpr float kChipPixel = 16.0f;
+constexpr std::uint32_t kScreen = 0x001D3F40;
+
 // ---- Level 0's ----
 
 // The words that point at the ties' and shrubs' matrices and records (TieProc 0x006707F0, ShrubProc
@@ -455,6 +465,36 @@ public:
         if (const auto live = read_live_moby(ram, moby)) {
             add_drawn_parts(ram, *live, mobys);
         }
+    }
+
+    // One of the models over a menu's 2D, by its place among the eight.
+    [[nodiscard]] std::optional<std::array<float, 2>> model_window(
+        std::span<const std::uint8_t> ram, std::uint32_t moby
+    ) const override {
+        const std::uint32_t models = here(kModels);
+        const int width = host::read_guest<std::int32_t>(ram, kScreen);
+        const int height = host::read_guest<std::int32_t>(ram, kScreen + 4);
+
+        // No models, or no screen set up yet.
+        if (moby == 0 || width <= 0 || height <= 0
+            || host::read_guest<std::int32_t>(ram, models + kModelsActive) == 0) {
+            return std::nullopt;
+        }
+
+        // Its window is the same for all eight.
+        for (std::uint32_t i = 0; i < kModelCount; ++i) {
+            if (host::read_guest<std::uint32_t>(ram, models + 4 * i) == moby) {
+                const int x = host::read_guest<std::int32_t>(ram, models + kModelsShift);
+                const int y = host::read_guest<std::int32_t>(ram, models + kModelsShift + 4);
+
+                return std::array{
+                    static_cast<float>(x) / kChipPixel / (0.5f * static_cast<float>(width)),
+                    static_cast<float>(y) / kChipPixel / (0.5f * static_cast<float>(height))
+                };
+            }
+        }
+
+        return std::nullopt;
     }
 
     // MobyProc's instructions are Up Your Arsenal's: undrawn past its draw distance (+0x32, at most
