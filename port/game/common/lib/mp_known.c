@@ -10,13 +10,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "mp_log.h"
 #include "openrac/data_file.h"
+#include "openrac/game_host.h"
 
-#define FILE_NAME "rac3-servers.txt"
 #define FILE_VERSION "1"
 #define LINE_BYTES 448
 #define FIELDS 6
+
+static const char* file_name = "rac3-servers.txt";
 
 static struct {
     mp_known_server rows[KNOWN_MOST];
@@ -113,8 +114,8 @@ static void load(void) {
 
     known.loaded = 1;
 
-    if (openrac_data_file_read(FILE_NAME, text, sizeof text) < 0) {
-        rac3_mp_log("[warning] rac3: %s cannot be read, no server is known\n", FILE_NAME);
+    if (openrac_data_file_read(file_name, text, sizeof text) < 0) {
+        openrac_game_warn("the list of servers cannot be read, no server is known");
         return;
     }
 
@@ -164,8 +165,8 @@ static void save(void) {
     }
 
     /* It still holds until the game ends; the rules are asked about again then. */
-    if (!openrac_data_file_write(FILE_NAME, text)) {
-        rac3_mp_log("[warning] rac3: %s cannot be saved\n", FILE_NAME);
+    if (!openrac_data_file_write(file_name, text)) {
+        openrac_game_warn("the list of servers cannot be saved");
     }
 }
 
@@ -188,6 +189,10 @@ static void put_first(const char* host, int port) {
     known.rows[0] = (mp_known_server){.port = port};
     snprintf(known.rows[0].host, sizeof known.rows[0].host, "%s", host);
     known.count++;
+}
+
+void mp_known_use(const char* file) {
+    file_name = file;
 }
 
 const mp_known_server* mp_known(int* count) {

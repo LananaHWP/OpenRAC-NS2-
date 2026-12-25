@@ -186,6 +186,26 @@ class DeadlockedView(unittest.TestCase):
             self.assertEqual(rac4_view.executable(source).splitlines()[0], "func_00401000\t0x00401000\t0x10")
 
 
+    def test_a_library_function_is_one_function_by_either_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, folder = Path(tmp, "source"), Path(tmp, "view")
+            for path, text in {
+                    "config/us/inventory.tsv": "main\ttext\t0x001359A8\t0xE4\tfunc\nmain\ttext\t0x00135960\t0x1C\tfunc\n",
+                    "config/us/functions.tsv": "", "config/us/frontend_pairs.tsv": "",
+                    "config/libm.tsv": "sf_floor.o\tfloorf\t0x001359A8\t0xE4\nsf_fabs.o\tfabsf\t0x00135960\t0x1C\n",
+                    "src/libm/sf_fabs.c": "float fabsf(float x) { return x; }\n",
+                    "src/core/00132EB0.c": "/* cflags: -O2 -fno-builtin */\nfloat f(float x) { return fabsf(x); }\n",
+                    "src/game/00457000.c": "/* cflags: -O2 */\nfloat g(float x) { return fabsf(x); }\n"}.items():
+                (source / path).parent.mkdir(parents=True, exist_ok=True)
+                (source / path).write_text(text)
+            rac4_view.export(source, folder)
+            # A macro for hostgen's "aliases"; abs.s is an instruction but where the flags say it is not.
+            self.assertEqual((folder / rac4_view.ALIASES).read_text(), "#define floorf func_001359A8\n")
+            self.assertIn("func_00135960(float x)", (folder / "src/libm/sf_fabs.c").read_text())
+            self.assertIn("return func_00135960(x)", (folder / "src/core/00132EB0.c").read_text())
+            self.assertFalse((folder / "src/game/00457000.c").exists())
+
+
 class InterfaceNames(unittest.TestCase):
     def interface(self, text):
         sig = Signature.of(ctype.parse(text))

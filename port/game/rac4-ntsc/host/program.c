@@ -175,4 +175,7 @@ void openrac_game_restore_overlay(int overlay) {
             loaded_overlay = overlay;
         }
     }
+
+    /* PAL's numbers for 50 Hz, as after a load; the ones changed already stay as they are. */
+    rac4_program_loaded(loaded_overlay);
 }

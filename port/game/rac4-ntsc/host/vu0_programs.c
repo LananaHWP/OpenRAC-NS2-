@@ -15,6 +15,7 @@
  * same work (rac3-pal/host/trig.c), whose program has it at another address. */
 #include <string.h>
 
+#include "game/common/lib/ee_number.h"
 #include "game/common/lib/vu0_sine.h"
 #include "openrac/ee.h"
 #include "openrac/guest.h"
@@ -94,7 +95,10 @@ void rac4_vu0_sine(void) {
 void rac4_vu0_quaternion_rows(void) {
     float q[4];
 
-    memcpy(q, OPENRAC_VU0->vf[15], sizeof q);
+    for (int i = 0; i < 4; ++i) {
+        q[i] = openrac_ee_number(OPENRAC_VU0->vf[15][i]);
+    }
+
     const float x = q[0] * kSqrt2, y = q[1] * kSqrt2, z = q[2] * kSqrt2, w = q[3] * kSqrt2;
     const float xx = q[0] * q[0] + q[0] * q[0], yy = q[1] * q[1] + q[1] * q[1];
     const float zz = q[2] * q[2] + q[2] * q[2];
@@ -112,8 +116,9 @@ void rac4_vu0_quaternion_rows(void) {
 void rac4_vu0_arc_sine(void) {
     static const float kHalfPi = 0x1.921b48p+0f; /* 0x3FC90DA4, the cubic's constant term too */
     float* v = OPENRAC_VU0->vf[15];
-    const float a = openrac_ee_fabs(v[0]);
-    const float squared = v[0] * v[0];
+    const float from = openrac_ee_number(v[0]);
+    const float a = openrac_ee_fabs(from);
+    const float squared = from * from;
     const float cubic = ((kHalfPi + a * -0x1.b26908p-3f) + squared * 0x1.302c4ep-4f) +
                         squared * (a * -0x1.32dc60p-6f);
     const float turned = cubic * openrac_ee_sqrt(1.0f - a);

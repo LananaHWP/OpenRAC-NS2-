@@ -8,6 +8,7 @@
 #include <stdint.h>
 
 #include "mpui/front/contract.h"
+#include "openrac/mp_front_settings.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -34,12 +35,6 @@ void rac3_front_fill_records(openrac_front_state* state);
 
 /* Open or refresh STATS, or fetch DO_RANKS.value, the next one-based row of a ladder. */
 void rac3_front_records_command(const openrac_front_command* command);
-
-/* Publish the online settings shared with the in-game Multiplayer tab. */
-void rac3_front_fill_settings(openrac_front_state* state);
-
-/* Apply a setting. Return 1 for its commands, including a disabled row's. */
-int rac3_front_settings_command(const openrac_front_command* command);
 
 #ifdef __cplusplus
 }

@@ -1448,7 +1448,7 @@ def inputs_digest(source: Path, config: Path, cfg: dict, options: list[str], cac
         paths += sorted(shared.glob("*.c"))
     if (cfg.get("asm") or {}).get("wide_c"):
         paths.append(config.parent / cfg["asm"]["wide_c"])
-    for key in ("libraries", "hand", "assembly_allow", "stub_allow", "result_allow", "data_allow", "overrides", "own_units", "split_places", "call_copies", "misnamed_calls", "data_copies", "level_twins", "folded_wrappers", "play_queries"):
+    for key in ("libraries", "hand", "assembly_allow", "stub_allow", "result_allow", "data_allow", "overrides", "own_units", "unit_data", "split_places", "call_copies", "misnamed_calls", "data_copies", "level_twins", "folded_wrappers", "play_queries"):
         if cfg.get(key):
             paths.append(config.parent / cfg[key])
     if cfg.get("drafts"):
@@ -2555,6 +2555,7 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
     # openrac/ps2float.h): lower.py.
     program.ps2_float = set(cfg.get("ps2_float", [])) | program.literals_apart
     program.ps2_float_helpers = bool(cfg.get("ps2_float_helpers"))
+    program.ps2_double = bool(cfg.get("ps2_double"))
     program.records_by_address = bool(cfg.get("records_by_address"))
     program.records_in_registers = bool(cfg.get("records_in_registers"))
     program.map_wrappers = split_named_copies(program, cfg, port_host_text(args, cfg))

@@ -239,7 +239,8 @@ std::optional<host::LiveMoby> read_live_moby(std::span<const std::uint8_t> ram, 
     const float scale = host::read_guest<float>(ram, m + kMobyScale);
 
     // A position or scale that is not sane is a record not built yet.
-    if (!std::isfinite(pos[0]) || !std::isfinite(scale) || scale <= 0.0f || scale > 1000.0f) {
+    if (!std::ranges::all_of(pos, [](float value) { return std::isfinite(value); })
+        || !std::isfinite(scale) || scale <= 0.0f || scale > 1000.0f) {
         return std::nullopt;
     }
 
