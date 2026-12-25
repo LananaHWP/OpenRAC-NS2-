@@ -24,6 +24,7 @@
 
 #include "game/common/keyboard_mouse/core.hpp"
 #include "game/common/keyboard_mouse/direct.hpp"
+#include "game/common/keyboard_mouse/free_look.hpp"
 #include "game/rac3-pal/host/menu_grids.h"
 #include "game/rac3-pal/host/menu_texts.h"
 #include "game/rac3-pal/host/mouse_cameras.h"
@@ -87,35 +88,8 @@ float g_map_y = 0.0f;
 int g_map_wait = 0;
 // NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 
-// The follow camera's data (its +0x70): the arm it wants from the point it orbits and the arm it
-// eases towards that, then the stick state: the tilt target and its spring's speed, and the flags
-// that lock the stick's x (bit 0) and y (bit 1) (seen in game code: func_L01_003E9500,
-// func_L01_003EA190, func_L01_003E8F90).
-constexpr std::uint32_t kFollowArm = 0x180u;
-constexpr std::uint32_t kFollowEasedArm = 0x190u;
-constexpr std::uint32_t kFollowTiltTarget = 0x1E8u;
-constexpr std::uint32_t kFollowTiltSpeed = 0x1ECu;
-constexpr std::uint32_t kFollowFlags = 0x1F0u;
-// The free-look camera's state (FpsCamVars, seen in game code: func_L01_00413138): its yaw and
-// pitch (radians, > 0 looks down), the pitch's limits, its flags, the frame it is held in and the
-// look it keeps in that frame's place.
-constexpr std::uint32_t kFpsYaw = 0x40u;
-constexpr std::uint32_t kFpsPitch = 0x60u;
-constexpr std::uint32_t kFpsPitchMax = 0xB4u;
-constexpr std::uint32_t kFpsPitchMin = 0xB8u;
-constexpr std::uint32_t kFpsFlags = 0xE0u;
-constexpr std::uint32_t kFpsFrame = 0xE8u;
-constexpr std::uint32_t kFpsLook = 0xF0u;
-// The flag that makes the camera ignore its frame (seen in game code: func_L01_00413138).
-constexpr std::uint16_t kFpsFrameIgnored = 2;
-// The size of the free-look camera's state the hook reads.
-constexpr std::uint32_t kFpsBytes = 0x100u;
-// The size of the follow camera's data the hook reads.
-constexpr std::uint32_t kFollowBytes = 0x200u;
 // The hero's block: the item in his hand (seen in game code: func_00393C40).
 constexpr std::uint32_t kHeroHeld = 0x1228u;
-// One whole turn, in radians.
-constexpr float kTurn = 6.2831855f;
 // The right stick that counts as moved: the most any of the game's checks asks for is 0.3 (the
 // gravity camera, func_L11_003C7B60).
 constexpr float kStickMark = 0.35f;
@@ -578,128 +552,34 @@ void cameras(const Tick& t, bool ring, bool pad_look, std::uint16_t pad_buttons,
     }
 }
 
-// The follow camera, before it turns by the stick (mouse_cameras.h): the arm it wants and the arm
-// it eases towards turned and tilted alike by the mouse's motion (kbm::turn_orbit) about the
-// camera's axis (`up`), so the view turns at once; the tilt held through the game's own target
-// (the stick state and the value it tilts by, `tilt`). The camera's locks stop the mouse as they
-// stop the stick.
+// The follow camera, before it turns by the stick (mouse_cameras.h): turned and tilted by the
+// mouse's motion (kbm::follow_camera_mouse).
 void follow_mouse(std::uint32_t camera, std::uint32_t turn, std::uint32_t tilt, const float up[3]) {
-    const kbm::DirectCameras::Taken f = g_cams.take_follow(g_play.tick);
-    const openrac::Memory m = g_mod->memory();
-
-    // The stick only counts as moved: the mouse turns the camera itself.
-    if (g_stick_mark && turn != 0) {
-        m.write<float>(turn, 0.0f);
-    }
-
-    const std::uint32_t data = kbm::moby_vars(m, camera);
-
-    // Camera data outside RAM, or no stick value: no turn, and no tilt held. The stick values sit
-    // on the game's stack, the port's own region and not RAM, where the game's read puts them.
-    if (!kbm::in_ram(data, kFollowBytes) || tilt == 0) {
-        g_cams.tilt.held = false;
-        return;
-    }
-
-    const auto flags = m.read<std::uint32_t>(data + kFollowFlags);
-
-    g_cams.follow_up = kbm::unit_or({up[0], up[1], up[2]}, kbm::kWorldUp);
-    g_cams.follow_locks.turn = (flags & 1u) != 0;
-    g_cams.follow_locks.tilt = (flags & 2u) != 0;
-
-    // The mouse does not turn the camera now: it holds no tilt.
-    if (!f.turns) {
-        g_cams.tilt.held = false;
-        return;
-    }
-
-    std::array<kbm::Vec3, 2> arms =
-        {kbm::read_vec(m, data + kFollowArm), kbm::read_vec(m, data + kFollowEasedArm)};
-    const bool moved = g_cams.turn_follow(arms, kbm::kFollowTiltRange, f.dx, f.dy, g_set.look);
-
-    kbm::write_arms(m, data + kFollowArm, data + kFollowEasedArm, arms, moved);
-    kbm::hold_tilt(
-        m,
-        g_cams.tilt,
-        kbm::kFollowTiltRange,
-        data + kFollowTiltTarget,
-        data + kFollowTiltSpeed,
-        tilt
+    kbm::follow_camera_mouse(
+        g_mod->memory(),
+        g_cams,
+        g_cams.take_follow(g_play.tick),
+        g_set.look,
+        g_stick_mark,
+        camera,
+        turn,
+        tilt,
+        {up[0], up[1], up[2]}
     );
 }
 
-// Returns `a` brought into -pi..pi.
-float wrapped(float a) {
-    return std::remainder(a, kTurn);
-}
-
-// Turns the free-look camera's look (`look`, a unit vector) by `yaw` about the world's up and down
-// by `down`; the game takes its angles from it while it is held in a frame.
-kbm::Vec3 turned_look(kbm::Vec3 look, float yaw, float down) {
-    look = kbm::rotate(kbm::unit_or(look, {1.0f, 0.0f, 0.0f}), kbm::kWorldUp, yaw);
-    const kbm::Vec3 side = kbm::unit_or(kbm::cross(look, kbm::kWorldUp), {0.0f, -1.0f, 0.0f});
-
-    // A turn about the view's side looks up, so looking down turns the other way.
-    return kbm::rotate(look, side, -down);
-}
-
-// The free-look camera, before it turns by the stick (mouse_cameras.h): its yaw and pitch turned
-// by the mouse's motion, the pitch within the game's limits, so the game builds the view from them
-// this tick. Held in a frame (a moving platform's), the game takes its angles from the look it
-// kept, so the look is turned instead. The multiplayer third-person camera (`orbit`) turns the
-// same way but counts as a follow camera (not aiming, for the gyro).
+// The free-look camera, before it turns by the stick (mouse_cameras.h): turned by the mouse's
+// motion (kbm::free_look_mouse). The multiplayer third-person camera (`orbit`) turns the same way
+// but counts as a follow camera (not aiming, for the gyro).
 void fps_mouse(std::uint32_t fps, bool orbit) {
-    const kbm::DirectCameras::Taken a =
-        orbit ? g_cams.take_follow(g_play.tick) : g_cams.take_aim(g_play.tick);
-
-    // The state outside RAM: the game's own view stands.
-    if (!kbm::in_ram(fps, kFpsBytes)) {
-        return;
-    }
-
-    const openrac::Memory m = g_mod->memory();
-    const auto pitch_max = m.read<float>(fps + kFpsPitchMax);
-    const auto pitch_min = m.read<float>(fps + kFpsPitchMin);
-
-    // The game's limits, when they are numbers in order, are the frames' limits too.
-    if (std::isfinite(pitch_max) && std::isfinite(pitch_min) && pitch_min < pitch_max) {
-        g_fps_limit = std::fmin(std::fabs(pitch_max), std::fabs(pitch_min));
-    }
-
-    // Not aiming, or no motion: the game's view stands.
-    if (!a.turns || (a.dx == 0.0f && a.dy == 0.0f)) {
-        return;
-    }
-
-    const float yaw = kbm::DirectLook::yaw(a.dx, a.dy, g_set.look);
-    const float down = kbm::DirectLook::pitch(a.dx, a.dy, g_set.look);
-    const auto flags = m.read<std::uint16_t>(fps + kFpsFlags);
-    const auto frame = m.read<std::uint32_t>(fps + kFpsFrame);
-
-    g_cams.tick_yaw += yaw;
-
-    // Held in a frame: the look the game takes its angles from is turned.
-    if (frame != 0 && (flags & kFpsFrameIgnored) == 0) {
-        const kbm::Vec3 look = turned_look(kbm::read_vec(m, fps + kFpsLook), yaw, down);
-
-        // A look gone NaN or infinite is not written: the game's own view stands.
-        if (kbm::finite(look)) {
-            kbm::write_vec(m, fps + kFpsLook, look);
-        }
-
-        return;
-    }
-
-    const auto now_yaw = m.read<float>(fps + kFpsYaw);
-    const auto now_pitch = m.read<float>(fps + kFpsPitch);
-
-    // Angles that are no numbers are left to the game.
-    if (!std::isfinite(now_yaw) || !std::isfinite(now_pitch)) {
-        return;
-    }
-
-    m.write<float>(fps + kFpsYaw, wrapped(now_yaw + yaw));
-    m.write<float>(fps + kFpsPitch, kbm::clamp(now_pitch + down, pitch_min, pitch_max));
+    kbm::free_look_mouse(
+        g_mod->memory(),
+        g_cams,
+        orbit ? g_cams.take_follow(g_play.tick) : g_cams.take_aim(g_play.tick),
+        g_set.look,
+        g_fps_limit,
+        fps
+    );
 }
 
 // Whether the player aims with the mouse now: no aim help meant for a stick may move the view.
