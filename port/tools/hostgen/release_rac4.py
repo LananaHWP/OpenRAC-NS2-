@@ -23,6 +23,7 @@ It writes, in port/game/rac4-pal:
   name PAL has nothing for gets release.DEAD's mark, so what reads it is a stub in hostgen's report;
 - release/skip.txt: the files with nothing left in them;
 - hostgen.json, libraries.tsv, hand/names.tsv, hand/overrides.tsv: rac4-ntsc's, in PAL's names;
+- tables/ps2_float.tsv: which functions compute with floats;
 - host/rac4_names.tsv: the functions and the addresses of the shared host C and profile (release_host.py);
 - release/release_carry.json: what the above rests on besides the same code, and what was left out.
 
@@ -513,12 +514,18 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
         symbol, tab, rest = line.partition("\t")
         overrides.append((names.word(symbol, MAIN) if NAME.fullmatch(symbol) else symbol) + tab + rest)
 
+    # Which functions compute with floats: the primary's, and PAL's own C (float_functions.py says why the list).
+    floats = {names.word(r[0], MAIN) for r in rows(PRIMARY / "tables/ps2_float.tsv")}
+    floats |= {name for (file, _), name in kept.items() if own_tree(file)}
+
     def text(lines) -> str:
         return "".join(f"{line}\n" for line in lines)
     out = {
         "release/release_names.json": json.dumps(table, indent=0) + "\n",
         "release/skip.txt": text([f"# Files with no function of PAL's left in them. Written by {ME}; do not edit.", *empty]),
         "hostgen.json": json.dumps(config, indent=2) + "\n",
+        "tables/ps2_float.tsv": text([f"# rac4-ntsc's list in PAL's names, and PAL's own C. Written by {ME}; do not edit.",
+                                      *sorted(n for n in floats if f"_{release.DEAD}_" not in n)]),
         "libraries.tsv": text([f"# Written by {ME} from port/game/rac4-ntsc/libraries.tsv; do not edit.", *library]),
         "hand/names.tsv": text([f"# rac4-ntsc's hand C in PAL's names. Written by {ME}; do not edit.", "# file\tNTSC-U's\tPAL's",
                                 *("\t".join(r) for r in hand_names(hand, names, report, facts.get("host_addresses", {})))]),

@@ -232,6 +232,45 @@ def borrowed(programs: Programs, source: Path, low: int, high: int, gp: int) -> 
     return sorted(out)
 
 
+def misnamed(programs: Programs, source: Path, text: str) -> list[str]:
+    """misnamed_calls.tsv for a release, from the primary's (TEXT): the calls of the same C at the release's own
+    addresses, at the words its code has the calls at."""
+    import decomp_view
+    import release_rac4 as rel
+    with decomp_view.address_view(source, "rac4") as view:
+        us, pal = rel.Disc(view, "us"), rel.Disc(view, "pal")
+    facts = json.loads((rel.RELEASE / "release/release.json").read_text(encoding="utf-8"))
+    names = rel.Names(us, pal, rel.Addresses(rel.rows(rel.RELEASE / "release/addresses.tsv"), facts["addresses"]), {},
+                      {(rel.program_number(r[0]), int(r[1], 16)): int(r[2], 16)
+                       for r in rel.rows(rel.RELEASE / "release/twins.tsv")})
+    own_c = rel.own_functions(facts)
+    sizes = {name: size for name, size, _ in programs.table}
+    places = {name: found for name, _, found in programs.table}
+    out = []
+    for line in text.splitlines():
+        if not line or line.startswith("#"):
+            continue
+        caller, callee, home, canon, _size, own, exe, at = line.split("\t")
+        here = names.function(caller)
+        if not here or here in own_c:
+            continue
+        level = int(home)
+        there = next((a for p, a in places.get(here, []) if p == level), None)
+        target = names.addresses.at(level, int(own, 16)) or names.by_order.get((level, int(own, 16)))
+        if target is None:
+            twin = names.function(us.name_at(level, int(own, 16)) or f"func_{own}")
+            target = next((a for p, a in pal.places.get(twin, []) if p in (level, MAIN)), None)
+        code = there and words(programs.code[level], there, sizes[here])
+        calls_there = [i for i, w in enumerate(code or ()) if target and jal_target(w) == target]
+        if len(calls_there) != len(at.split(",")):
+            print(f"misnamed_calls: {caller} -> {callee}: {here} calls {target and hex(target)} "
+                  f"{len(calls_there)} times, not {len(at.split(','))}", file=sys.stderr)
+            continue
+        out.append("\t".join([here, names.word(callee, MAIN), home, f"{there:08X}", str(sizes[here]), f"{target:08X}", exe,
+                              ",".join(map(str, calls_there))]))
+    return out
+
+
 def main() -> int:
     """Writes the tables beside the game's hostgen.json."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -256,6 +295,12 @@ def main() -> int:
                                             + "".join(f"{name}\t{address:08X}\n" for name, address in globals_)
                                             + "".join(f"{name}\t{address:08X}\t{home}\t{own:08X}\n"
                                                       for name, address, home, own in borrowed_))
+    if config.get("release"):
+        primary = (args.game.parent / config["host_shared"][0]).resolve().parent / "tables/misnamed_calls.tsv"
+        rows = misnamed(programs, args.source, primary.read_text())
+        (folder / "misnamed_calls.tsv").write_text(
+            f"# Calls whose C names another function than the disc's code calls: the primary's, here -- {NAME}\n"
+            "# caller\tcallee\thome\tcanon\tsize\town\texe\twords\n" + "".join(row + "\n" for row in rows))
     print(f"split_places: {len(split)} variants of {len({name for name, *_ in split})} functions; variant_callees: {len(variants)} rows; call_copies: {len(copies)} rows, "
           f"{len({r.split(chr(9))[0] for r in copies})} callers; data_copies: {len(globals_) + len(borrowed_)} rows", file=sys.stderr)
     return 0
