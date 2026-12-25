@@ -301,6 +301,7 @@
     "func_L00_0051EE28",
     "func_L00_00520F70",
     "func_L00_00520FC0",
+    "func_L00_00521010",
     "func_L00_00521060",
     "func_L00_00533220",
     "func_L00_00540840",
@@ -308,6 +309,7 @@
     "func_L00_00541CB8",
     "func_L00_005668D8",
     "func_L00_00566910",
+    "func_L00_0072A150",
     "func_L00_0076E2B0",
     "func_L01_00584068"
   ],
@@ -354,6 +356,7 @@
     "func_L00_0051EE28": ["int", "int", "int"],
     "func_L00_00520F70": ["int", "int", "int"],
     "func_L00_00520FC0": ["int"],
+    "func_L00_00521010": ["int", "int", "int"],
     "func_L00_00521060": ["int", "int", "int"],
     "func_L00_00533220": ["int", "int", "int", "int", "int", "int", "int"],
     "func_L00_00540840": ["int", "int", "int"],
@@ -361,6 +364,7 @@
     "func_L00_00541CB8": ["int", "int", "int"],
     "func_L00_005668D8": ["int"],
     "func_L00_00566910": ["int"],
+    "func_L00_0072A150": ["int"],
     "func_L00_0076E2B0": ["int"],
     "func_L01_00584068": ["int"]
   },
