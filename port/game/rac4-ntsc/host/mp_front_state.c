@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "../../common/lib/mp_talk.h"
 #include "mp_front_live.h"
 #include "mp_match.h"
 #include "mp_net.h"
@@ -15,17 +16,23 @@
 #include "openrac/game_host.h"
 #include "openrac/mp_front_people.h"
 #include "openrac/mp_front_settings.h"
+#include "openrac/mp_hub.h"
+#include "openrac/mp_server.h"
+#include "openrac/social.h"
 #include "rac4_game.h"
 
 #define COUNT(a) ((int)(sizeof(a) / sizeof(a)[0]))
 #define PEOPLE_MS 5000
-#define LINES 64
+#define LINES 128
+#define ROOMS 32
+#define ROOM_SEATS 64 /* of a chat room */
 #define NO_CLIENT 0xFF
 
 static openrac_front_game g_games[MP_GAMES];
-static openrac_front_person g_people[MP_DISC_SLOTS];
+static openrac_front_room g_rooms[ROOMS];
+static openrac_front_person g_people[ROOM_SEATS];
 static openrac_front_line g_lines[LINES];
-static openrac_front_result g_results[MP_DISC_SLOTS];
+static openrac_front_result g_results[MP_ROOM_MAX];
 static openrac_front_fact g_terms[24];
 static const char* g_skins[MP_SKINS];
 static int32_t g_skin_ids[MP_SKINS];
@@ -66,11 +73,56 @@ int rac4_front_own_slot(const struct mp_client* c, int seat) {
 
 /* ---- The game list ---- */
 
-static void fill_games(openrac_front_state* state, const struct mp_client* c) {
-    int shown = 0;
+/* How many of this player's friends are in the game `code`. */
+static int friends_in(const char* code) {
+    const openrac_social_profile* profile = openrac_social_read();
+    int count, friends = 0;
+    const openrac_server_peer* peers = openrac_server_peers(&count);
 
-    for (int n = 0; n < c->game_count; n++) {
-        const struct mp_game* from = &c->games[n];
+    for (int n = 0; profile != NULL && n < count; n++) {
+        for (int k = 0; strcmp(peers[n].game, code) == 0 && k < profile->friend_count; k++) {
+            friends += strcmp(profile->friends[k].player.key, peers[n].key) == 0;
+        }
+    }
+
+    return friends;
+}
+
+static int is_invited(const char* code) {
+    int count;
+    const openrac_server_invitation* list = openrac_server_invitations(&count);
+
+    for (int n = 0; n < count; n++) {
+        if (strcmp(list[n].from.game, code) == 0) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+/* The badges of a room's rules. */
+static uint32_t rule_flags(const openrac_listing* rules) {
+    const uint32_t flags = (uint32_t)rules->flags;
+
+    /* A bit for each device: 0 to 3 pads, 4 the keyboard, 5 touch. */
+    return (flags & OPENRAC_LISTING_LOCKED ? OPENRAC_FRONT_GAME_LOCKED : 0u)
+           | (flags & OPENRAC_LISTING_FULL ? OPENRAC_FRONT_GAME_FULL : 0u)
+           | (flags & OPENRAC_LISTING_VOICE ? OPENRAC_FRONT_GAME_VOICE : 0u)
+           | (flags & OPENRAC_LISTING_TRUSTED ? OPENRAC_FRONT_GAME_TRUSTED : 0u)
+           | (rules->started ? OPENRAC_FRONT_GAME_STARTED : 0u)
+           | (rules->inputs == 15 || rules->inputs == 47 ? OPENRAC_FRONT_GAME_PADS : 0u)
+           | (rules->inputs == 16 ? OPENRAC_FRONT_GAME_KEYS : 0u);
+}
+
+static void fill_games(openrac_front_state* state) {
+    int count, shown = 0;
+    const struct rac4_front_listed* listed = rac4_front_listed(&count);
+
+    for (int n = 0; n < count; n++) {
+        const struct mp_game* from = &listed[n].game;
+        const openrac_listing* rules = &listed[n].rules;
+        const char* denial = openrac_listing_denial(rules);
         const struct mp_advert* ad = &from->advert;
         const int map = rac4_front_map_of(ad->level);
         const int most = from->capacity > 0 ? from->capacity : ad->capacity;
@@ -79,7 +131,19 @@ static void fill_games(openrac_front_state* state, const struct mp_client* c) {
         if (map < 0 || ad->mode < 0 || ad->mode >= MP_MODES) {
             continue;
         }
-        if (rac4_front_hides(map, ad->mode, from->players, most, ad->started, 0, 0)) {
+
+        const int friends = friends_in(from->code);
+
+        if (openrac_listing_hidden(rules)
+            || rac4_front_hides(
+                map,
+                ad->mode,
+                from->players,
+                most,
+                ad->started || rules->started,
+                (rules->flags & OPENRAC_LISTING_LOCKED) != 0,
+                friends
+            )) {
             state->filtered++;
             continue;
         }
@@ -91,9 +155,14 @@ static void fill_games(openrac_front_state* state, const struct mp_client* c) {
                                     .mode = ad->mode,
                                     .players = from->players,
                                     .most = most,
-                                    .ping = c->clock.known ? (int)c->clock.rtt : -1,
+                                    .ping = rules->ping >= 0 ? rules->ping : rules->host_ms,
                                     .minutes = ad->rules[RULE_MINUTES]};
+        out->ping = rules->revision != 0 ? out->ping : -1;
+        out->flags |= rule_flags(rules);
+        out->flags |= friends > 0 ? OPENRAC_FRONT_GAME_FRIENDS : 0;
+        out->flags |= is_invited(from->code) ? OPENRAC_FRONT_GAME_INVITED : 0;
         out->flags |= from->players >= most ? OPENRAC_FRONT_GAME_FULL : 0;
+        out->flags |= denial[0] != 0 ? OPENRAC_FRONT_GAME_REFUSED : 0;
         out->flags |= ad->started ? OPENRAC_FRONT_GAME_STARTED | OPENRAC_FRONT_GAME_REFUSED : 0;
         rac4_front_copy(out->name, sizeof out->name, ad->name[0] != 0 ? ad->name : from->host);
         rac4_front_copy(out->host, sizeof out->host, from->host);
@@ -105,8 +174,12 @@ static void fill_games(openrac_front_state* state, const struct mp_client* c) {
         );
         rac4_front_say_rules(out->rules, sizeof out->rules, ad->mode, ad->rules);
 
-        if (ad->started) {
-            rac4_front_copy(out->reason, sizeof out->reason, openrac_say("Match already started."));
+        if (denial[0] != 0 || ad->started) {
+            rac4_front_copy(
+                out->reason,
+                sizeof out->reason,
+                openrac_say(denial[0] != 0 ? denial : "Match already started.")
+            );
         }
         if (out->key == g_shown_game || state->map_picture == 0) {
             state->map_picture = RAC4_FRONT_MAP_PHOTO + map;
@@ -127,25 +200,28 @@ static void fill_seat(
     const struct mp_member* member = mp_client_member_at(c, client);
     const int state_of = GREF(uint8_t, s + SETTINGS_STATES + (gaddr)slot);
     const int own = client == mp_client_index(c);
+    char name[33], clan[17];
 
-    *out = (openrac_front_person){
-        .key = ((uint64_t)(uint32_t)(member != NULL ? member->session : 0) << 8) + 1u + (uint64_t)slot,
-        .session = member != NULL ? member->session : 0,
-        .slot = slot,
-        .ping = -1,
-        .platform = OPENRAC_FRONT_NO_CARD,
-        .input = OPENRAC_FRONT_OTHER_PAD,
-        .team = GREF(uint8_t, s + SETTINGS_TEAMS + (gaddr)slot),
-        .skin = GREF(uint8_t, s + SETTINGS_SKINS + (gaddr)slot),
-        .volume = 100,
-        .games = -1,
-        .wins = -1,
-    };
-    read_name(out->name, sizeof out->name, s + SETTINGS_NAMES + 16u * (gaddr)slot, 16);
-    read_name(out->clan, sizeof out->clan, s + SETTINGS_CLANS + 8u * (gaddr)slot, 8);
+    read_name(name, sizeof name, s + SETTINGS_NAMES + 16u * (gaddr)slot, 16);
+    read_name(clan, sizeof clan, s + SETTINGS_CLANS + 8u * (gaddr)slot, 8);
+    rac4_front_person(out, member != NULL ? member->session : 0, name);
+    out->slot = slot;
+    out->team = GREF(uint8_t, s + SETTINGS_TEAMS + (gaddr)slot);
+    out->skin = GREF(uint8_t, s + SETTINGS_SKINS + (gaddr)slot);
+
+    if (clan[0] != 0) {
+        snprintf(out->clan, sizeof out->clan, "%s", clan);
+    }
+
+    /* The second player has the name the game gave him, and a key of his own. */
+    if (second) {
+        out->key++;
+        out->powers = 0;
+        out->flags &= ~(uint32_t)(OPENRAC_FRONT_TALKING | OPENRAC_FRONT_CAN_TALK);
+        rac4_front_copy(out->name, sizeof out->name, name);
+    }
+
     rac4_front_copy(out->skin_name, sizeof out->skin_name, rac4_front_skin_name(out->skin));
-    out->flags |= OPENRAC_FRONT_ONLINE_NOW;
-    out->flags |= own ? OPENRAC_FRONT_SELF : 0;
     out->flags |= second ? OPENRAC_FRONT_SECOND_SEAT : 0;
     out->flags |= !second && client == mp_client_host(c) ? OPENRAC_FRONT_HOST : 0;
     out->flags |= state_of == SLOT_READY || state_of == SLOT_STARTED ? OPENRAC_FRONT_READY : 0;
@@ -154,7 +230,7 @@ static void fill_seat(
     if (!own && mp_client_index(c) == mp_client_host(c) && (c->features & FEATURE_KICK) != 0) {
         out->powers |= OPENRAC_FRONT_POWER_KICK;
     }
-    if (own && c->clock.known) {
+    if (own && out->ping < 0 && c->clock.known) {
         out->ping = (int)c->clock.rtt;
     }
     if (own && !second) {
@@ -164,6 +240,23 @@ static void fill_seat(
     }
 
     state->match.ready += (out->flags & OPENRAC_FRONT_READY) != 0;
+}
+
+int rac4_front_next_team(int32_t session) {
+    const gaddr s = RAC4_HERE(gaddr, NET_SETTINGS);
+    const struct mp_client* c = rac4_mp_client();
+
+    for (int n = 0; s != 0 && c != NULL && n < MP_DISC_SLOTS; n++) {
+        const struct mp_member* member =
+            mp_client_member_at(c, GREF(uint8_t, s + SETTINGS_CLIENTS + (gaddr)n));
+
+        if (member != NULL && member->session == session) {
+            /* The staff's act knows the first two teams. */
+            return GREF(uint8_t, s + SETTINGS_TEAMS + (gaddr)n) == 0;
+        }
+    }
+
+    return 0;
 }
 
 static void fill_room(openrac_front_state* state, const struct mp_client* c) {
@@ -219,6 +312,12 @@ static void fill_room(openrac_front_state* state, const struct mp_client* c) {
     state->terms = g_terms;
     state->term_count = rac4_front_terms(g_terms, COUNT(g_terms), mode, rules);
     state->map_picture = map >= 0 ? RAC4_FRONT_MAP_PHOTO + map : 0;
+    state->weapon_count = RAC4_WEAPONS;
+    state->weapons_on = rac4_front_weapons(rules);
+
+    for (int n = 0; n < RAC4_WEAPONS; n++) {
+        state->weapon_pictures[n] = RAC4_FRONT_WEAPON + n;
+    }
 }
 
 /* ---- The results ---- */
@@ -227,7 +326,7 @@ static int fill_results(openrac_front_state* state) {
     static struct mp_results results;
     const int count = rac4_mp_results(&results);
 
-    for (int n = 0; n < count && n < MP_DISC_SLOTS; n++) {
+    for (int n = 0; n < count && n < COUNT(g_results); n++) {
         const struct mp_result_player* p = &results.player[n];
         openrac_front_result* out = &g_results[n];
 
@@ -270,7 +369,7 @@ static int fill_results(openrac_front_state* state) {
                              ? rac4_front_team_name(results.winning_team)
                              : "";
 
-    for (int n = 0; !results.teams && n < count && n < MP_DISC_SLOTS; n++) {
+    for (int n = 0; !results.teams && n < count && n < COUNT(g_results); n++) {
         winner = results.player[n].slot == results.winning_slot ? g_results[n].person.name : winner;
     }
 
@@ -290,24 +389,54 @@ static int fill_results(openrac_front_state* state) {
 
 /* ---- The chat, as the window keeps it for every game ---- */
 
+static void copy_line(openrac_front_line* out, const struct openrac_chat_line* line, uint64_t id) {
+    const struct mp_client* c = rac4_mp_client();
+    const int mine = c != NULL && line->sender == c->session;
+
+    *out = (openrac_front_line){.id = id,
+                                .kind = line->sender == 0        ? OPENRAC_FRONT_LINE_SYSTEM
+                                        : line->destination != 0 ? (mine ? OPENRAC_FRONT_LINE_WHISPER_SENT
+                                                                         : OPENRAC_FRONT_LINE_WHISPER)
+                                        : line->channel == MP_TALK_TEAM ? OPENRAC_FRONT_LINE_TEAM
+                                                                        : OPENRAC_FRONT_LINE_CHAT,
+                                .flags = rac4_front_person_flags(line->sender),
+                                .session = line->sender,
+                                .team = line->team};
+    rac4_front_bare_name(out->name, sizeof out->name, line->name);
+    rac4_front_copy(out->text, sizeof out->text, line->text);
+
+    /* One this player sent in private names who it went to. */
+    if (out->kind == OPENRAC_FRONT_LINE_WHISPER_SENT) {
+        openrac_front_person to;
+
+        rac4_front_person(&to, line->destination, "");
+        rac4_front_copy(out->name, sizeof out->name, to.name);
+    }
+}
+
+/* What was said here and in private, by time. */
 static void fill_lines(openrac_front_state* state) {
-    const int count = openrac_online.lines < LINES ? openrac_online.lines : LINES;
+    const struct mp_client* c = rac4_mp_client();
+    int said, private, count = 0, same = 0;
+    const struct openrac_chat_line* talk = openrac_online.history;
+    const struct openrac_chat_line* whispers = mp_whispers(&private);
+    int64_t before = 0;
+
+    if (c != NULL && c->room.in) {
+        said = openrac_online.lines;
+    } else {
+        talk = mp_room_lines(&said);
+    }
 
     state->can_chat = openrac_online.send != NULL;
 
-    for (int n = 0; n < count; n++) {
-        const struct openrac_chat_line* from = &openrac_online.history[n];
-        openrac_front_line* out = &g_lines[n];
+    for (int a = 0, b = 0; (a < said || b < private) && count < LINES;) {
+        const int whisper = a == said || (b < private && whispers[b].time < talk[a].time);
+        const struct openrac_chat_line* line = whisper ? &whispers[b++] : &talk[a++];
 
-        *out = (openrac_front_line){.id = (uint64_t)from->time * LINES + (uint64_t)n,
-                                    .kind = from->destination != 0 ? OPENRAC_FRONT_LINE_WHISPER
-                                            : from->team >= 0      ? OPENRAC_FRONT_LINE_TEAM
-                                            : from->sender == 0    ? OPENRAC_FRONT_LINE_SYSTEM
-                                                                   : OPENRAC_FRONT_LINE_CHAT,
-                                    .session = from->sender,
-                                    .team = from->team};
-        rac4_front_copy(out->name, sizeof out->name, from->name);
-        rac4_front_copy(out->text, sizeof out->text, from->text);
+        same = line->time == before ? same + 1 : 0;
+        before = line->time;
+        copy_line(&g_lines[count++], line, (uint64_t)line->time * 256u + (uint64_t)(same & 0xFF));
     }
 
     state->lines = g_lines;
@@ -315,6 +444,85 @@ static void fill_lines(openrac_front_state* state) {
 
     for (int n = 0; n < COUNT(state->quick); n++) {
         state->quick[n] = openrac_online.quick[n];
+    }
+}
+
+/* ---- The lobby's chat rooms, invitations and the server's news ---- */
+
+static void fill_rooms(openrac_front_state* state) {
+    const mp_room_list* rooms = mp_rooms();
+    int count;
+
+    for (int n = 0; n < rooms->count && n < ROOMS; n++) {
+        g_rooms[n] = (openrac_front_room){.id = n,
+                                          .players = rooms->rows[n].players,
+                                          .most = ROOM_SEATS,
+                                          .here = n == rooms->selected};
+        rac4_front_copy(g_rooms[n].name, sizeof g_rooms[n].name, rooms->rows[n].name);
+        state->room_count = n + 1;
+    }
+
+    const struct openrac_chat_member* players = mp_room_players(&count);
+
+    for (int n = 0; n < count && n < ROOM_SEATS; n++) {
+        rac4_front_person(&g_people[n], players[n].session, players[n].name);
+        state->people_count = n + 1;
+    }
+
+    state->rooms = g_rooms;
+    state->people = g_people;
+}
+
+uint32_t rac4_front_invitation_id(uint64_t id) {
+    return (uint32_t)(id ^ id >> 32) | 1u;
+}
+
+/* The newest invitation of a player here comes before the launcher's. */
+static void fill_invitation(openrac_front_state* state) {
+    int count;
+    const openrac_server_invitation* list = openrac_server_invitations(&count);
+    openrac_front_invitation* out = &state->invitation;
+    struct mp_advert game;
+
+    if (count == 0) {
+        return;
+    }
+
+    const openrac_server_invitation* last = &list[count - 1];
+
+    *out = (openrac_front_invitation){.id = rac4_front_invitation_id(last->id)};
+    rac4_front_copy(out->from, sizeof out->from, last->from.name);
+
+    if (mp_advert_read(&game, last->advert, last->advert_size)) {
+        snprintf(
+            out->text,
+            sizeof out->text,
+            "%.31s, %.31s, %d/%d",
+            rac4_front_map_name(rac4_front_map_of(game.level)),
+            rac4_front_mode_name(game.mode, rac4_front_teams(game.mode, game.rules)),
+            last->players,
+            last->capacity
+        );
+    }
+}
+
+static void fill_news(openrac_front_state* state) {
+    size_t used = 0;
+
+    for (int n = 0; n < 4 && openrac_server_news(n)[0] != 0; n++) {
+        const int more = snprintf(
+            state->motd + used,
+            sizeof state->motd - used,
+            "%s%s",
+            used != 0 ? "\n" : "",
+            openrac_server_news(n)
+        );
+
+        if (more < 0 || (size_t)more >= sizeof state->motd - used) {
+            break;
+        }
+
+        used += (size_t)more;
     }
 }
 
@@ -397,11 +605,17 @@ void rac4_front_live(openrac_front_state* state) {
     state->skin_count = MP_SKINS;
 
     if (c != NULL && c->phase == MP_READY) {
-        fill_games(state, c);
+        fill_games(state);
         fill_link(state, c);
+        fill_news(state);
+        fill_invitation(state);
+        rac4_front_fill_staff(state);
     }
     if (state->stage == OPENRAC_FRONT_STAGE_ROOM || state->stage == OPENRAC_FRONT_STAGE_LOADING) {
         fill_room(state, c);
+    }
+    if (c != NULL && c->phase == MP_READY && state->people_count == 0) {
+        fill_rooms(state);
     }
     if (state->stage == OPENRAC_FRONT_STAGE_RESULTS && fill_results(state) == 0) {
         state->stage = OPENRAC_FRONT_STAGE_MENU;
@@ -410,5 +624,6 @@ void rac4_front_live(openrac_front_state* state) {
         rac4_front_fill_create(state);
     }
 
+    openrac_ladder_fill(state);
     rac4_front_fill_messages(state);
 }

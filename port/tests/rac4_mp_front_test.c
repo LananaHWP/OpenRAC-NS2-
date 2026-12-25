@@ -15,6 +15,12 @@
 #include "mpui/words.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
+#include "openrac/mp_hub.h"
+#include "openrac/mp_server.h"
+#include "openrac/mp_ui.h"
+#include "openrac/net_wire.h"
+#include "openrac/player_login.h"
+#include "../game/common/lib/mp_talk.h"
 #include "openrac/social.h"
 
 static void check(int ok, int line) {
@@ -177,6 +183,203 @@ int mp_client_list(struct mp_client* c) {
     return 1;
 }
 
+/* The part the link registers, and what goes out through it. */
+static struct rac4_mp_part part;
+static int sent_packet, invited;
+static uint8_t sent[1024];
+static size_t sent_size;
+
+int rac4_mp_part(const struct rac4_mp_part* p) {
+    part = *p;
+    return 1;
+}
+
+int mp_client_packet(struct mp_client* c, int packet, const uint8_t* body, size_t size) {
+    (void)c;
+    sent_packet = packet;
+    sent_size = size;
+    memcpy(sent, body, size);
+    return 1;
+}
+
+int mp_client_list2(struct mp_client* c, const uint8_t* rest, size_t size) {
+    (void)c;
+    memcpy(asked_words, rest, size);
+    asked_size = size;
+    return 1;
+}
+
+int rac4_mp_match_invited(const struct mp_match_player* player) {
+    (void)player;
+    return ++invited;
+}
+
+/* The advert's own bytes: here the mode and the level alone. */
+int mp_advert_read(struct mp_advert* a, const uint8_t* bytes, size_t size) {
+    memset(a, 0, sizeof *a);
+
+    if (size != 2) {
+        return 0;
+    }
+
+    a->mode = bytes[0];
+    a->level = bytes[1];
+    return 1;
+}
+
+void rac4_mp_report_start(openrac_net_reader body) {
+    (void)body;
+}
+
+int openrac_transport_secure(const openrac_transport* stream) {
+    return stream != NULL;
+}
+
+/* The hub's part: one server listed. */
+static openrac_hub_server hub_server =
+    {.id = 1, .host = "play.example.org", .port = 7770, .games = 2, .capacity = 100, .players = 7,
+     .name = "Play", .region = "Europe"};
+
+int openrac_hub_open(const char* address, const char* name, const openrac_hub_game* game) {
+    (void)address, (void)name, (void)game;
+    return 1;
+}
+
+void openrac_hub_close(void) {}
+void openrac_hub_tick(void) {}
+
+enum openrac_hub_state openrac_hub_state(void) {
+    return OPENRAC_HUB_READY;
+}
+
+int32_t openrac_hub_account(void) {
+    return 0;
+}
+
+const openrac_hub_server* openrac_hub_servers(int* count) {
+    *count = 1;
+    return &hub_server;
+}
+
+void openrac_hub_result(openrac_net_reader r) {
+    (void)r;
+}
+
+openrac_ladder_source openrac_hub_ladder(void) {
+    return (openrac_ladder_source){0};
+}
+
+/* The chat's part. */
+static mp_room_list rooms = {.count = 2, .selected = 1, .rows = {{"Lobby", 3}, {"Clans", 1}}};
+static struct openrac_chat_member talker =
+    {.session = 9, .name = "Bob #0A1B", .card = {.visibility = 2, .platform = 1, .version = "1.0"}};
+static char whispered[64];
+
+const mp_room_list* mp_rooms(void) {
+    return &rooms;
+}
+
+int mp_room_join(int index) {
+    rooms.selected = index;
+    return 1;
+}
+
+const struct openrac_chat_member* mp_room_players(int* count) {
+    *count = 1;
+    return &talker;
+}
+
+const struct openrac_chat_line* mp_room_lines(int* count) {
+    static const struct openrac_chat_line LINE =
+        {.time = 5, .sender = 9, .team = -1, .name = "Bob #0A1B", .text = "hello"};
+
+    *count = 1;
+    return &LINE;
+}
+
+const struct openrac_chat_line* mp_whispers(int* count) {
+    static const struct openrac_chat_line LINE =
+        {.time = 6, .sender = 5, .destination = 9, .team = -1, .name = "Ann", .text = "psst"};
+
+    *count = 1;
+    return &LINE;
+}
+
+void mp_room_talk(int held) {
+    (void)held;
+}
+
+int mp_whisper(int32_t session, const char* text) {
+    snprintf(whispered, sizeof whispered, "%d %s", (int)session, text);
+    return 1;
+}
+
+void rac4_front_tab_open(void) {}
+
+int openrac_front_describe(const char* json, size_t size) {
+    (void)json, (void)size;
+    return 1;
+}
+
+openrac_mp_ui* openrac_mp_ui_create(void) {
+    return NULL;
+}
+
+void openrac_mp_ui_destroy(openrac_mp_ui* ui) {
+    (void)ui;
+}
+
+int openrac_mp_ui_describe(openrac_mp_ui* ui, const char* json, size_t size) {
+    (void)ui, (void)json, (void)size;
+    return 0;
+}
+
+const char* openrac_mp_ui_text(openrac_mp_ui* ui, int n) {
+    (void)ui, (void)n;
+    return NULL;
+}
+
+int openrac_mp_ui_max_players(openrac_mp_ui* ui, int most) {
+    (void)ui;
+    return most;
+}
+
+int openrac_player_result(const uint8_t* data, size_t size) {
+    (void)data, (void)size;
+    return 1;
+}
+
+int openrac_player_social(const char* command, char* answer, size_t capacity) {
+    (void)command, (void)answer, (void)capacity;
+    return 0;
+}
+
+int openrac_game_player_input(int port, char* name, int size) {
+    (void)port, (void)name, (void)size;
+    return 1;
+}
+
+void openrac_social_reset_peers(void) {}
+
+void openrac_social_bind(int32_t session, const char* key) {
+    (void)session, (void)key;
+}
+
+const char* openrac_social_key(int32_t session) {
+    (void)session;
+    return "";
+}
+
+const openrac_social_voice* openrac_social_settings(const char* key) {
+    (void)key;
+    return NULL;
+}
+
+int openrac_social_set_voice(const char* key, int volume, int muted) {
+    (void)key, (void)volume, (void)muted;
+    return 1;
+}
+
 int mp_client_kick(struct mp_client* c, int at) {
     (void)c;
     changed_slot = 100 + at;
@@ -228,7 +431,8 @@ void openrac_game_warn(const char* message) {
 }
 
 const char* openrac_env_string(const char* name) {
-    return strcmp(name, "OPENRAC_SERVER") == 0 ? "Play.Example.org" : NULL;
+    (void)name;
+    return NULL;
 }
 
 int openrac_data_file_read(const char* name, char* out, size_t size) {
@@ -338,6 +542,27 @@ int openrac_social_blocked(const char* key) {
 
 /* ---- The tests ---- */
 
+static uint8_t packet[2048];
+static size_t packet_size;
+
+static void p_u8(int v) {
+    openrac_net_put_u8(packet, &packet_size, v);
+}
+
+static void p_i32(int32_t v) {
+    openrac_net_put_i32(packet, &packet_size, v);
+}
+
+static void p_text(const char* v) {
+    openrac_net_put_text(packet, &packet_size, v);
+}
+
+/* Hands the packet made to the part, as mp_net.c does. */
+static void arrive(int kind) {
+    part.packet(part.user, kind, (openrac_net_reader){packet, packet_size});
+    packet_size = 0;
+}
+
 static openrac_front_state state;
 
 static void give(int kind, int id, int value, uint64_t key, const char* text) {
@@ -422,6 +647,64 @@ static void test_games(void) {
     CHECK(strcmp(asked_words, "CODE00") == 0);
 }
 
+/* A list with the rooms' rules: a locked one, and one this player's device may not enter. */
+static void test_listed(void) {
+    memset(&client, 0, sizeof client);
+    client.phase = MP_READY;
+    client.session = 5;
+    client.offer = OFFER_FILTERS | OFFER_INVITES | OFFER_ROOMS;
+    client.admin = 1;
+    rac4_front_link_opening();
+    CHECK((part.extensions & (EXT_ADMIN | EXT_RESULTS)) == (EXT_ADMIN | EXT_RESULTS));
+    rac4_front_live(&state);
+    CHECK(state.game_count == 0);
+
+    p_u8(PARTY_LIST2), p_u8(1), p_u8(2);
+
+    for (int n = 0; n < 2; n++) {
+        p_text(n ? "ROOM02" : "ROOM01"), p_text("Host"), p_u8(3), p_u8(8), p_text("");
+        p_u8(0), p_u8(2), p_u8(MODE_CONQUEST), p_u8(42);
+        p_i32(77), p_u8(n ? OPENRAC_LISTING_VOICE : OPENRAC_LISTING_LOCKED), p_u8(0), p_u8(0);
+        p_u8(31), p_u8(n ? 16 : 63), p_u8(0), p_u8(40), p_u8(0), p_u8(65), p_text("");
+        p_u8(1), p_u8(4), p_u8(0), p_u8(0), p_u8(n ? 1 : 0), p_u8(0), p_u8(n ? 3 : 0);
+    }
+
+    arrive(PACKET_PARTY);
+    rac4_front_live(&state);
+    CHECK(state.game_count == 2 && !state.searching);
+    CHECK(state.games[0].flags == OPENRAC_FRONT_GAME_LOCKED && state.games[0].ping == 65);
+    CHECK(
+        state.games[1].flags
+        == (OPENRAC_FRONT_GAME_VOICE | OPENRAC_FRONT_GAME_KEYS | OPENRAC_FRONT_GAME_REFUSED)
+    );
+    CHECK(strcmp(state.games[1].reason, "Switch input devices.") == 0);
+
+    /* The rooms of the lobby, who is there, and what was said. */
+    CHECK(state.room_count == 2 && state.rooms[1].here && state.people_count == 1);
+    CHECK(strcmp(state.people[0].name, "Bob") == 0 && strcmp(state.people[0].tag, "0A1B") == 0);
+    CHECK(state.people[0].platform == OPENRAC_FRONT_LINUX);
+    CHECK(state.line_count == 2 && state.lines[1].kind == OPENRAC_FRONT_LINE_WHISPER_SENT);
+    CHECK(strcmp(state.lines[1].name, "Bob") == 0);
+    give(OPENRAC_FRONT_DO_WHISPER, 0, 0, state.people[0].key, "hi there");
+    CHECK(strcmp(whispered, "9 hi there") == 0);
+    give(OPENRAC_FRONT_DO_ROOM, 0, 0, 0, "");
+    CHECK(rooms.selected == 0);
+
+    /* An invitation: the server lets this console in without the room's code. */
+    p_u8(0), p_i32(0), p_i32(900), p_u8(30), p_i32(9), p_text("Bob"), p_i32(0), p_i32(0);
+    p_u8(3), p_u8(8), p_u8(0), p_u8(2), p_u8(MODE_CONQUEST), p_u8(42);
+    arrive(PACKET_INVITE);
+    rac4_front_live(&state);
+    CHECK(state.invitation.id != 0 && strcmp(state.invitation.from, "Bob") == 0);
+    CHECK(strstr(state.invitation.text, "3/8") != NULL);
+    give(OPENRAC_FRONT_DO_ANSWER_INVITE, (int)state.invitation.id, 1, 0, "");
+    CHECK(invited == 1 && sent_packet == PACKET_INVITE && sent[0] == 1 && sent_size == 10);
+
+    /* A server's notice with something to choose. */
+    rac4_front_live(&state);
+    give(OPENRAC_FRONT_DO_CANCEL, 0, 0, 0, "");
+}
+
 static void test_room(void) {
     uint8_t* s = openrac_guest_base + SETTINGS_AT;
 
@@ -458,6 +741,7 @@ static void test_room(void) {
     CHECK((state.people[1].flags & OPENRAC_FRONT_HOST) == 0);
     CHECK((state.people[2].flags & OPENRAC_FRONT_READY) != 0 && state.people[2].team == 1);
     CHECK(state.people[2].powers == OPENRAC_FRONT_POWER_KICK && state.people[0].powers == 0);
+    CHECK(state.people[0].key != state.people[1].key && state.weapon_count == RAC4_WEAPONS);
 
     /* The second player of this console changes the skin alone. */
     give(OPENRAC_FRONT_DO_SKIN, 1, 7, 0, "");
@@ -495,6 +779,8 @@ static void test_servers(void) {
     rac4_front_live(&state);
     CHECK(state.server_count == 2);
     CHECK((state.servers[1].flags & OPENRAC_FRONT_SERVER_OWN) != 0);
+    CHECK((state.servers[0].flags & OPENRAC_FRONT_SERVER_OFFICIAL) != 0);
+    CHECK(state.servers[0].players == 7 && strcmp(state.servers[0].region, "Europe") == 0);
     rac4_front_server_address(state.servers[1].key, address);
     CHECK(strcmp(address, "other.example.org:1234") == 0);
     rac4_front_remove_server(state.servers[1].key);
@@ -554,6 +840,7 @@ int main(void) {
     test_letters();
     test_create();
     test_games();
+    test_listed();
     test_room();
     test_results();
     test_servers();

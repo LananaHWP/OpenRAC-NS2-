@@ -499,6 +499,7 @@ int func_0015ADA8(void) {
 
     rac4_mp_match_update();
     rac4_talk_tick();
+    rac4_mp_report_tick();
 
     return result;
 }

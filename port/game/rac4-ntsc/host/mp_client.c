@@ -1919,6 +1919,16 @@ int mp_client_join2(struct mp_client* c, const uint8_t* rest, size_t size) {
     return end(c);
 }
 
+int mp_client_invited(struct mp_client* c) {
+    if (c->phase != MP_READY || c->room.in || c->entering) {
+        return 0;
+    }
+
+    c->entering = 1;
+
+    return 1;
+}
+
 int mp_client_list2(struct mp_client* c, const uint8_t* rest, size_t size) {
     const int64_t now = openrac_net_ms();
 
