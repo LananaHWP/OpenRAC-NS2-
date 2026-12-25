@@ -573,7 +573,8 @@ classes, 1,864 tie and 358 shrub classes, 17,422 mobys, 42,671 ties and
 classes, 3,184 tie and 919 shrub classes, 9,740 mobys, 59,606 ties, 66,668
 shrubs (each level counted on its own: a class or texture in several
 levels counts once per level). With the missions' classes (2026-12-25) RAC4
-has 16,198 textures (16,196 on PAL) and 6,925 moby models of 9,616 classes.
+has 45,572 textures (45,566 on PAL), counted by level, and 25,968 moby models
+of 28,815 classes (25,966 of 28,813), its missions', skins and bangles among them.
 
 | | RAC2 | RAC3 | RAC4 |
 |---|---|---|---|
