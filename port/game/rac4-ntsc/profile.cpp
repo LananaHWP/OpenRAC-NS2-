@@ -542,6 +542,9 @@ public:
 
     [[nodiscard]] std::optional<std::uint32_t> freeze_mode() const override { return 4; }
 
+    // Every 2D writer of the game records its shapes (host/ui2d.c); none leaves packets in the list.
+    [[nodiscard]] bool world_without_list_is_whole() const override { return true; }
+
     // The world of the loading screen that plays, a pack of its own on the disc (level_change_begin,
     // 0x004F3DA8, picks it by the trip): exported as levels 95 to 97 (extractor/level.py,
     // load_wad_loading).

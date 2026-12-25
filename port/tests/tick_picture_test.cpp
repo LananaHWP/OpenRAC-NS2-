@@ -62,6 +62,16 @@ void test_vendor_opening_keeps_the_picture() {
     );
 }
 
+// A game that records all its 2D sends no list: a world with no 2D is a whole frame.
+void test_world_without_list() {
+    TickPictures pictures;
+    TickFacts tick = level_tick(kAllLayers, 0, 0);
+
+    tick.whole_without_list = true;
+    CHECK(pictures.choose(tick) == TickPicture::Draw);
+    CHECK(pictures.choose(tick) == TickPicture::Draw);
+}
+
 // The take-off: the fade's black ticks without a world, then a world whose only 2D is the fade's
 // clears before it. That tick stands for the last; the next, with its list, is drawn.
 void test_take_off_world_without_its_list_stands() {
@@ -188,6 +198,7 @@ int main() {
     test_menu_gap_stands_a_few_ticks();
     test_outside_a_level_ticks_are_drawn();
     test_another_level_forgets_the_picture();
+    test_world_without_list();
     test_story_card_after_a_page_menu_is_drawn();
 
     return openrac::test::result();
