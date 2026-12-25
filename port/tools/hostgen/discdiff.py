@@ -575,11 +575,13 @@ def translate(game: Path, source: Path, hand: Path, names: list[str], work: Path
 
 def other_games(row: str, out: Path) -> Path:
     """A row of a hand table that takes another game's file under this one's names (hostgen.py read_table_of_c):
-    `#include "port/FILE" OLD=NEW ...`, as a file of its own."""
+    `#include "port/FILE" OLD=NEW ...`, as a file of its own with the names in place. The file's functions the row does
+    not name are the other game's (other_func_...): one that is called shows as a symbol nobody has."""
     _, file, *names = row.split()
+    renamed = dict(n.split("=", 1) for n in names)
+    text = (REPO / file.strip('"')).read_text(encoding="utf-8")
     out.parent.mkdir(exist_ok=True)
-    out.write_text("".join(f"#define {n.replace('=', ' ')}\n" for n in names)
-                   + f'#include "{REPO / file.strip(chr(34))}"\n', encoding="utf-8")
+    out.write_text(re.sub(r"\b\w+\b", lambda m: renamed.get(m[0], "other_" * m[0].startswith("func_") + m[0]), text), encoding="utf-8")
     return out
 
 
