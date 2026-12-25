@@ -46,7 +46,7 @@ enum {
 };
 
 void func_005002A8__game(gaddr page);
-void func_0050C2B0__game(gaddr element, float opacity);
+void func_0050C2B0__game(gaddr element, float opacity, int rect, int arg);
 
 void func_L00_005940A0__game(void);
 /* The view layout of player `player`, and a layout's place on the screen. */
@@ -151,8 +151,10 @@ void func_L00_005940A0(void) {
     s_frame = 0;
 }
 
-/* 0x0050C2B0: draws an element of the interface, one of the page's slots or a group's part. */
-void func_0050C2B0(gaddr element, float opacity) {
+/* 0x0050C2B0: draws an element of the interface, one of the page's slots or a group's part. `rect` (its
+ * parent's rectangle) and `arg` stay in $a1 and $a2 for the element's own draw function, so the game's C
+ * does not name them (hostgen.json extra_params). */
+void func_0050C2B0(gaddr element, float opacity, int rect, int arg) {
     switch (slot_of(element)) {
     case SLOT_COUNTERS:
     case SLOT_DPAD:
@@ -162,7 +164,7 @@ void func_0050C2B0(gaddr element, float opacity) {
     case SLOT_POPUPS:
     case SLOT_PROMPTS:
         openrac_ui_place_begin(openrac_game_hud_side());
-        func_0050C2B0__game(element, opacity);
+        func_0050C2B0__game(element, opacity, rect, arg);
         openrac_ui_place_end();
         break;
 
@@ -171,13 +173,13 @@ void func_0050C2B0(gaddr element, float opacity) {
          * screen the panel still goes up to the edge. */
         openrac_ui_place_begin(openrac_game_hud_side());
         openrac_ui_place_hold_across(1);
-        func_0050C2B0__game(element, opacity);
+        func_0050C2B0__game(element, opacity, rect, arg);
         openrac_ui_place_hold_across(0);
         openrac_ui_place_end();
         break;
 
     default:
-        func_0050C2B0__game(element, opacity);
+        func_0050C2B0__game(element, opacity, rect, arg);
         break;
     }
 }
