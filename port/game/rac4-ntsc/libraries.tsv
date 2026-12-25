@@ -263,3 +263,34 @@ func_00449448	render	RunDrawCallbacks	host	DrawFrame's lists of draw callbacks, 
 func_00453CB0	render	SphereTest	wrap	a sphere against the view, opened while a list or an effect's test runs (host/wide_view.c); rac3 func_L01_0040F5F0	int (unsigned int, float)
 func_0047BDC0	render	CameraTestSphere	wrap	what effects ask before they show: the view opened as wide as the picture (host/wide_view.c)
 func_L02_003C6480	render	WaterPlaneDraw	host	the open water, 31 levels: its grid and two layers drawn as world strips (host/water_plane.c, common/lib/water_plane.c); rac3 func_L02_00310838	void (int)
+func_0012EEE0	libgcc	__main	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_0012EF00	libgcc	__divdi3	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_0012F650	libgcc	__fixunsdfdi	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_0012F7E0	libgcc	__moddi3	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_0012FE48	libgcc	__muldi3	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_0012FEB0	libgcc	__udivdi3	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_00130480	libgcc	__umoddi3	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_00130DD0	libgcc	__adddf3	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_00130E28	libgcc	__subdf3	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_00130E90	libgcc	__muldf3	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_00131138	libgcc	__divdf3	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_001313B8	libgcc	__cmpdf2	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_00131408	libgcc	__floatsidf	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_001314C0	libgcc	__fixdfsi	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_00131558	libgcc	__fixunsdfsi	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_00131628	libgcc	__truncdfsf2	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_00131918	libgcc	__extendsfdf2	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_00126B30	kernel	ResumeThread	host	syscall wrapper 0x39 (rac4-decomp src/core/00126790.c)
+func_00126B40	kernel	ResumeThread	host	syscall wrapper -0x3A, from an interrupt (rac4-decomp src/core/00126790.c)
+func_00126AF0	kernel	CancelWakeupThread	host	syscall wrapper 0x35 (rac4-decomp src/core/00126790.c)
+func_00126B00	kernel	CancelWakeupThread	host	syscall wrapper -0x36, from an interrupt (rac4-decomp src/core/00126790.c)
+func_00126A70	kernel	ReleaseWaitThread	host	syscall wrapper 0x2D (rac4-decomp src/core/00126790.c)
+func_00126A80	kernel	ReleaseWaitThread	host	syscall wrapper -0x2E, from an interrupt (rac4-decomp src/core/00126790.c)
+func_00126C10	kernel	ReferSemaStatus	host	syscall wrapper 0x47 (rac4-decomp src/core/00126790.c)
+func_00126C20	kernel	ReferSemaStatus	host	syscall wrapper -0x48, from an interrupt (rac4-decomp src/core/00126790.c)
+func_00126EC0	kernel	GsGetIMR	host	syscall wrapper 0x70 (rac4-decomp src/core/00126790.c)
+func_00126ED0	kernel	GsGetIMR	host	syscall wrapper -0x70, from an interrupt (rac4-decomp src/core/00126790.c)
+func_00126940	kernel	EnableIntc	host	syscall wrapper -0x1A, from an interrupt (rac4-decomp src/core/00126790.c)
+func_00126950	kernel	DisableIntc	host	syscall wrapper -0x1B, from an interrupt (rac4-decomp src/core/00126790.c)
+func_00126960	kernel	EnableDmac	host	syscall wrapper -0x1C, from an interrupt (rac4-decomp src/core/00126790.c)
+func_00126970	kernel	DisableDmac	host	syscall wrapper -0x1D, from an interrupt (rac4-decomp src/core/00126790.c)

@@ -28,6 +28,7 @@ import bisect
 import gc
 import hashlib
 import json
+import multiprocessing
 import os
 import pickle
 import re
@@ -2436,6 +2437,7 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
                 program.derived_code[name] = int(value, 0)
     if cfg.get("level_twins"):
         read_level_twins(args.game.parent / cfg["level_twins"], program)
+    program.short_names_without_c = cfg.get("short_names_without_c", False)
     short_names = cfg.get("level_short_names")
     program.level_short_names = re.compile(short_names) if short_names else None
     # hostgen.json "vu0_state": "program": the C's VU0 assembly works on the program's one vector unit (vu0asm.py).
@@ -3361,9 +3363,11 @@ def translate(args: argparse.Namespace, cfg: dict, source: Path, address_view: b
     state["program"] = program
     # The workers are forked with the whole program: a collection there would write to every object it
     # visits, and so give each worker its own copy of the program's pages (Deadlocked's are 5 GB).
+    # Python 3.14 no longer forks on Linux by default, and a worker started any other way reads a copy.
     gc.collect()
     gc.freeze()
-    with ProcessPoolExecutor(args.jobs, initializer=_init, initargs=(state,)) as ex:
+    fork = multiprocessing.get_context("fork") if sys.platform == "linux" else None
+    with ProcessPoolExecutor(args.jobs, mp_context=fork, initializer=_init, initargs=(state,)) as ex:
         reports = list(ex.map(_lower_one, units))
     refusals = [r.refused for r in reports if getattr(r, "refused", "")]
     if refusals:

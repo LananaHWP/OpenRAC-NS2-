@@ -77,6 +77,7 @@ HW_RANGES = [(0x10000000, 0x12002000)]  # EE registers, VU memory, GS registers
 # globals are relocated in (_shared_level).
 LEVEL_RELOCATE = (0x0015F000, 0x00400000)
 # A level function's name, with its level: rac1/pal's func_L05_..., the NTSC decomp's FUN_L05_....
+DATUM_NAME = re.compile(r"D_(?:L\d\d_)?([0-9A-Fa-f]{8})")
 LEVEL_NAME = re.compile(r"(?:func|FUN)_L(\d\d)_")
 # A function name with a suffix after its address: a per-caller alias of that function (rac3).
 CALLER_ALIAS = re.compile(r"(func_[0-9A-Fa-f]{8})_\w+$")
@@ -2395,6 +2396,18 @@ class Unit:
             reached = getattr(self.program, "by_place", {}).get(at, sym)
         if self.fn is not None:
             self.fn.report.calls.add(reached)
+        if not places and (m := DATUM_NAME.fullmatch(sym)) is not None:
+            # A function declared by a datum's name in the program's own C (`extern void D_004B72E8();`):
+            # the level's function there, for a level's C, else the executable's.
+            named = getattr(self.program, "by_place", {})
+            levels = {self._shared_level()} if self._shared_level() is not None else set()
+            if (m2 := FILE_LEVEL.search(self.unit)) is not None:
+                levels.add(int(m2.group(1)))
+            at = int(m.group(1), 16)
+            reached = next((named[place] for place in [*((level, at) for level in sorted(levels)), (-1, at)]
+                            if place in named), "")
+            places = self.program.code_places(reached) if reached else []
+            reached = reached or sym
         if not places:
             raise Unsupported(f"the address of {sym}, which has none")
         if getattr(self.program, "relocate", None) and self.fn is not None                     and not LEVEL_NAME.match(self.fn.code) and places[0][0] < 0:
@@ -2885,6 +2898,18 @@ class Unit:
         if self.cls(t) == "ptr":
             return f"({self.rv(c)} ? (gaddr)({self.rv(a)}) : (gaddr)({self.rv(b)}))"
         return f"({self.rv(c)} ? {self.rv(a)} : {self.rv(b)})"
+
+    def rv_BinaryConditionalOperator(self, n: dict) -> str:
+        """GCC's `a ?: b`: a, evaluated once, unless it is 0."""
+        common, other = _inner(n)[0], _inner(n)[-1]
+        t = self.ty(n)
+        host = "gaddr" if self.cls(t) == "ptr" else self.host(ctype.strip_quals(t))
+        return f"({{ {host} given_ = ({host})({self.rv(common)}); given_ ? given_ : ({host})({self.rv(other)}); }})"
+
+    def rv_ExprWithCleanups(self, n: dict) -> str:
+        return self.rv(_inner(n)[0])
+
+    rv_MaterializeTemporaryExpr = rv_ExprWithCleanups
 
     def rv_UnaryExprOrTypeTraitExpr(self, n: dict) -> str:
         name = n.get("name")

@@ -802,7 +802,8 @@ def annotate(ast: dict) -> None:
         # inside larger types (a function's, a pointer's). They are the target's,
         # mipsel's: written as such, rather than leaking into the generated host C.
         typ = node.get("type", {})
-        if typ.get("qualType") in ("__size_t", "__ptrdiff_t") and "desugaredQualType" in typ:
+        if "desugaredQualType" in typ and (typ.get("qualType") in ("__size_t", "__ptrdiff_t")
+                                           or "typeof" in typ.get("qualType", "")):
             typ["qualType"] = typ["desugaredQualType"]
         for key in ("qualType", "desugaredQualType"):
             text = typ.get(key)

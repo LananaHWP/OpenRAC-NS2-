@@ -90,6 +90,11 @@ static void record_step(char step) {
     }
 }
 
+/* Stands in for the loader's work, which reads the disc's files. */
+void rac4_load_boot_program(void) {
+    record_step('l');
+}
+
 /* Stands in for the game's first startup step. */
 int func_0012D690(void) {
     record_step('a');
@@ -155,13 +160,13 @@ static void test_program_break(void) {
 static void test_startup(void) {
     set_word(ARGUMENTS, 3u);
     CHECK(func_001574E8() == 0x5A);
-    CHECK(strcmp(steps, "abcd") == 0);
+    CHECK(strcmp(steps, "labcd") == 0);
     CHECK(cache_argument == 0 && callback_argument == 0x00131960);
     CHECK(main_count == 3 && main_entries == 0x001BD304);
 
     CHECK(func_0012D580() == 0 && func_0012DD90() == 0);
     CHECK(func_0012DC30(5) == 0 && func_001275F0() == 0);
-    CHECK(strcmp(steps, "abcd") == 0);
+    CHECK(strcmp(steps, "labcd") == 0);
 }
 
 /* The VU0 sine and cosine follow the C library's within the series' error over [-pi, pi], the

@@ -1,0 +1,4 @@
+# The port's own C for functions whose matching C is C around inline assembly the host does not run
+# (hostgen.json "overrides").
+# name	file (relative to this table)
+func_00127AD0	core_127AD0.c

@@ -24,6 +24,8 @@ _OWN = re.compile(r"\b(func|D)_FB_(?=[0-9A-F]{8})")
 CATALOGUE = "config/us/functions.tsv"
 PAIRS = "config/us/frontend_pairs.tsv"
 INVENTORY = "config/us/inventory.tsv"
+# Tables of library functions: the path, and the columns of the name and the address.
+LIBRARY_NAMES = (("config/library_callees.tsv", 0, 1), ("config/libgcc.tsv", 1, 2), ("config/libm.tsv", 1, 2))
 EXECUTABLE = "config/us/executable.tsv"  # written by the view: hostgen.json's catalogue
 
 
@@ -58,12 +60,18 @@ def _rows(path: Path) -> list[list[str]]:
 def catalogue(source: Path) -> str:
     """The level catalogue with frontbin's places."""
     sizes = {(program, int(address, 16)): size for program, _section, address, size, *_ in _rows(source / INVENTORY)}
+    remnants = {(program, int(address, 16)) for program, _section, address, _size, kind in _rows(source / INVENTORY)
+                if kind == "remnant"}
     twin = {}      # a main image function -> frontbin's address of it
     for theirs, ours in _rows(source / PAIRS):
-        twin[ours] = int(theirs.removeprefix("func_FB_"), 16)
+        at = int(theirs.removeprefix("func_FB_"), 16)
+        if ("frontbin", at) not in remnants:
+            twin[ours] = at
     lines = [line for line in (source / CATALOGUE).read_text(encoding="utf-8").splitlines() if line.startswith("#")]
     seen, placed = set(), set(twin.values())
     for name, kind, size, fingerprint, remnant, levels, where in _rows(source / CATALOGUE):
+        if remnant == "1":
+            continue  # bytes the linker left behind a function it dropped: nothing calls them
         at = twin.get(name)
         if name.startswith("func_FB_"):
             at = int(name.removeprefix("func_FB_"), 16)
@@ -78,15 +86,23 @@ def catalogue(source: Path) -> str:
             size = sizes.get(("main", int(name.removeprefix("func_"), 16))) or sizes.get(("frontbin", at), "")
             lines.append("\t".join([name, "main", size, "-", "0", "1", f"{FRONT_END}:{at:08X}"]))
     for (program, at), size in sorted(sizes.items()):
-        if program == "frontbin" and at not in placed:
+        if program == "frontbin" and at not in placed and (program, at) not in remnants:
             lines.append("\t".join([f"func_L{FRONT_END}_{at:08X}", "level", size, "-", "0", "1", f"{FRONT_END}:{at:08X}"]))
     return "\n".join(lines) + "\n"
 
 
 def executable(source: Path) -> str:
-    """The main image's functions: name, address, size."""
-    return "".join(f"func_{int(address, 16):08X}\t0x{int(address, 16):08X}\t{size}\n"
-                   for program, _section, address, size, *_ in _rows(source / INVENTORY) if program == "main")
+    """The main image's functions: name, address, size (without the linker's remnants); then the names the C
+    also calls some by, the compiler's libraries' and those in LIBRARY_NAMES."""
+    own = {int(address, 16): size for program, _section, address, size, kind in _rows(source / INVENTORY)
+           if program == "main" and kind != "remnant"}
+    out = [f"func_{at:08X}\t0x{at:08X}\t{size}\n" for at, size in own.items()]
+    for table, name, address in LIBRARY_NAMES:
+        for row in _rows(source / table) if (source / table).is_file() else ():
+            at = int(row[address], 16)
+            if at in own:
+                out.append(f"{row[name]}\t0x{at:08X}\t{own[at]}\n")
+    return "".join(out)
 
 
 def export(source: Path, folder: Path) -> None:
