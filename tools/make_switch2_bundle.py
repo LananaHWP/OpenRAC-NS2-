@@ -83,7 +83,7 @@ Pick a disc image: the setup sees which game it is. For more than one game, run 
 Nothing is written to the console's own storage: everything is in the game's own folder on the card, switch/openrac (Ratchet & Clank),
 switch/openrac-rac2 (Going Commando) or switch/openrac-rac3 (Ratchet & Clank 3). Start the game from the homebrew menu.
 
-Ratchet & Clank 3's levels are packed into one file each (level_01.pak, ...) in its data/port/pal folder: a card copies them far faster.
+Each game's levels are packed into one file each (level_01.pak, ...) in its data/port folder: a card copies them far faster.
 
 All three programs draw with the Vulkan renderer and keep their memory cards in one shared folder on the SD card, sdmc:/openrac-memcard.
 Levels exported by an earlier version of this setup may not load: run the setup again for each game you update.

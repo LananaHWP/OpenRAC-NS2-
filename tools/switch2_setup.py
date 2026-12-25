@@ -18,7 +18,7 @@ What it does (everything goes to that folder of the card, nothing to the console
   1. checks the image is a disc OpenRAC knows and there is room;
   2. writes the disc's files and the map of its sectors (the game reads the disc through them, never the image)  -> data/iso_data/<game>/
   3. exports the levels the renderer draws, from the disc                                                  -> data/port/<ntsc|pal>/
-     (Ratchet & Clank 3's are then packed, one file a level: port/platform_switch2/paks.cpp)
+     (then packed, one file a level: port/platform_switch2/paks.cpp)
   4. copies the game's program (openrac.nro, openrac-rac2.nro, openrac-rac3.nro) and its pictures (Ratchet & Clank's help screen and logo)
   5. optionally the game's mods (each its own choice, off is the original game)  -> data/plugins/
 
@@ -59,11 +59,11 @@ class Failure(Exception):
 GAMES = {
     "SCUS_971.99": {
         "title": "Ratchet & Clank (NTSC-U)", "game": "rac1", "version": "ntsc", "home": "openrac", "nro": "openrac.nro",
-        "pictures": True, "extra_gib": 1.5,
+        "pictures": True, "extra_gib": 1.5, "paks": True,
     },
     "SCES_516.07": {
         "title": "Ratchet & Clank: Going Commando (PAL)", "game": "rac2", "version": "pal", "home": "openrac-rac2", "nro": "openrac-rac2.nro",
-        "pictures": False, "extra_gib": 2.5,
+        "pictures": False, "extra_gib": 2.5, "paks": True,
     },
     "SCES_524.56": {
         "title": "Ratchet & Clank 3 (PAL)", "game": "rac3", "version": "pal", "home": "openrac-rac3", "nro": "openrac-rac3.nro",
