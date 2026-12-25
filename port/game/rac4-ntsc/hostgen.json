@@ -318,6 +318,7 @@
   ],
   "overrides": "hand/overrides.tsv",
   "own_units": "hand/units.tsv",
+  "hand": "hand/hand.tsv",
   "split_places": "tables/split_places.tsv",
   "tick_rate": 60,
   "short_names_without_c": true

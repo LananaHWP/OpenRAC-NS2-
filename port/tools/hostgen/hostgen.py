@@ -256,7 +256,8 @@ def read_table_of_c(table: Path, within: str = "", shared: Shared | None = None)
     directory its function is in, where two programs have a function of one name (rac3's boot
     program and front end): only WITHIN that directory's rows are read, else those with none. A row
     may have the function itself for its file ("name<TAB>void name(s32 a) { ... }"), for one of a line, or a file
-    of the decompilation read under other names (OTHERS_C): `#include "FILE" OLD=NEW ...`.
+    of the decompilation read under other names (OTHERS_C): `#include "FILE" OLD=NEW ...`; a FILE that starts
+    with port/ is another game's own C (one_of_the_ports).
     SHARED: the primary release's files, read in this release's names (hostgen.json "hand_shared")."""
     shared = shared or Shared(table.parent, {})
     out: dict[str, str] = {}
@@ -272,6 +273,9 @@ def read_table_of_c(table: Path, within: str = "", shared: Shared | None = None)
             continue
         if rel.startswith('#include "'):
             _, file, *names = rel.split()
+            if file.startswith('"port/'):
+                out[name.strip()] = one_of_the_ports(file.strip('"'), dict(n.split("=") for n in names))
+                continue
             out[name.strip()] = "".join(f"#define {n.replace('=', ' ')}\n" for n in names) + f"#include {file}\n"
             continue
         path = shared.path(table, rel.strip())
@@ -2083,6 +2087,18 @@ def own_unit_texts(config_dir: Path, cfg: dict) -> dict[str, str]:
             folder = next((s for s in cfg["sources"] if (Path(s).name == "levels") == levels), cfg["sources"][0])
         out[f"{folder}/port_own/{bare}.c"] = (text if "#include" in text else OWN_HEAD + text)
     return out
+
+
+def one_of_the_ports(file: str, names: dict[str, str]) -> str:
+    """The port's own C of another game's twin (FILE from the repository's top, port/game/rac3-pal/hand/...) under
+    NAMES, whose first is the function wanted: the file's other global functions are only declared. An address in a
+    macro renames as a name does."""
+    wanted, out = next(iter(names)), []
+    for item, function in top_level_items((HERE.parents[2] / file).read_text(encoding="utf-8")):
+        code = re.sub(r"/\*.*?\*/", "", item, flags=re.S).strip()
+        named = re.match(r"[\w \t\n*]*?\b(func_\w+)\s*\(", code) if function and not code.startswith("static") else None
+        out.append(item if named is None or named[1] == wanted else code[:code.index("{")].rstrip() + ";")
+    return re.sub(r"\b(?:" + "|".join(map(re.escape, names)) + r")\b", lambda m: names[m[0]], "\n".join(out) + "\n")
 
 
 def own_units(cfg: dict, root: Path) -> list[str]:
