@@ -18,7 +18,7 @@ namespace openrac::lighting {
 // Bump when the reading or use of Up Your Arsenal's placed lights changes its bakes.
 inline constexpr unsigned kPlacedLightingRevision = 1;
 
-// Whether a level of `game` ("rac1", "rac2" or "rac3") takes its rooms' light from its placed mobys.
+// Whether a level of `game` ("rac1" to "rac4") takes its rooms' light from its placed mobys.
 [[nodiscard]] bool uses_placed_lighting(std::string_view game);
 
 // Hashes one source with bounded streaming memory, reporting read failures without a partial digest.

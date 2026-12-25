@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from enhanced import liquids
 from enhanced.bake_inputs import write_bake_inputs
 from scene_cameras import rac2_scene_cameras
 
@@ -86,6 +87,18 @@ class BakeInputs(unittest.TestCase):
                 root = Path(temporary)
                 self.assertEqual(write_bake_inputs(level, root), {"gameplay": "rac3-v1"}, version)
                 self.assertEqual((root/"bake-inputs/gameplay.bin").read_bytes(), b"uya gameplay", version)
+
+    def test_deadlockeds_two_discs_keep_their_gameplay(self):
+        for version in ("pal", "ntsc"):
+            level = SimpleNamespace(game="rac4", version=version, id=40, stored={}, gameplay=b"dl gameplay")
+            with tempfile.TemporaryDirectory() as temporary, \
+                    patch("enhanced.bake_inputs.liquids.write_rac3_liquids",
+                          return_value={"liquids": "rac3-strips-v1"}) as write:
+                root = Path(temporary)
+                self.assertEqual(write_bake_inputs(level, root),
+                                 {"gameplay": "rac4-v1", "liquids": "rac3-strips-v1"}, version)
+                self.assertEqual((root/"bake-inputs/gameplay.bin").read_bytes(), b"dl gameplay", version)
+                self.assertIs(write.call_args.args[-1], liquids.rac4_surfaces)
 
     def test_other_levels_and_versions_are_unchanged(self):
         for game, version, level_id in [("rac2", "jp", 9), ("rac3", "jp", 3), ("rac1", "unknown", 3)]:

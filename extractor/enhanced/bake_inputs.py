@@ -18,10 +18,11 @@ from . import liquids, profiles
 # The games and disc versions whose gameplay schema the baker reads, and the tag each export's
 # gameplay copy carries: Ratchet & Clank's PAL and NTSC-U, Going Commando's three discs and Up Your
 # Arsenal's PAL and NTSC-U, whose light bank and environment transitions port/assets/world/gameplay.cpp
-# places (Up Your Arsenal's header is Going Commando's).
+# places (Up Your Arsenal's header is Going Commando's), and Deadlocked's two, of which it reads the
+# light each placed moby has (its levels have no transitions).
 GAMEPLAY_TAGS = {("rac1", "pal"): "rac1-v1", ("rac1", "ntsc"): "rac1-v1", ("rac2", "ntsc"): "rac2-v1",
                  ("rac2", "pal"): "rac2-v1", ("rac2", "ntsc2"): "rac2-v1", ("rac3", "pal"): "rac3-v1",
-                 ("rac3", "ntsc"): "rac3-v1"}
+                 ("rac3", "ntsc"): "rac3-v1", ("rac4", "ntsc"): "rac4-v1", ("rac4", "pal"): "rac4-v1"}
 
 
 def reviewed_colours(level) -> set[str]:
@@ -32,15 +33,6 @@ def reviewed_colours(level) -> set[str]:
 
 
 def write_bake_inputs(level, directory):
-    if level.game == "rac4":
-        # Deadlocked's gameplay copy has no reader in the baker yet; its liquid surfaces do.
-        directory = directory / "bake-inputs"
-        directory.mkdir(exist_ok=True)
-        found = liquids.write_rac3_liquids(level, games.of(level), directory, reviewed_colours(level),
-                                           liquids.rac4_surfaces)
-        if not found:
-            directory.rmdir()
-        return found
     tag = GAMEPLAY_TAGS.get((level.game, level.version))
     if tag is None:
         return None
@@ -73,9 +65,10 @@ def write_bake_inputs(level, directory):
         shas = {entry["texture_sha256"] for entry in reviewed.get("emissive", [])}
         found = liquids.write_liquids(level, games.of(level), directory, shas)
         return {**metadata, **found} if found else metadata
-    if level.game == "rac3":
-        # Up Your Arsenal's liquid surfaces (enhanced/liquids.py), lit by the reviewed ones.
-        found = liquids.write_rac3_liquids(level, games.of(level), directory, reviewed_colours(level))
+    if level.game in ("rac3", "rac4"):
+        # Up Your Arsenal's and Deadlocked's liquid surfaces (enhanced/liquids.py), lit by the reviewed ones.
+        surfaces = liquids.rac4_surfaces if level.game == "rac4" else liquids.rac3_surfaces
+        found = liquids.write_rac3_liquids(level, games.of(level), directory, reviewed_colours(level), surfaces)
         return {**metadata, **found} if found else metadata
     if level.game != "rac1" or level.id != 9:
         return metadata

@@ -31,7 +31,7 @@ void validate_identity(const json::Value& data) {
         throw std::runtime_error("unsupported inference input");
     }
 
-    // Level IDs span 0-18 (RAC1), 0-30 (RAC2) or 0-53 (RAC3) and the source identity is a
+    // Level IDs span 0-18 (RAC1), 0-30 (RAC2), 0-53 (RAC3) or 0-74 (RAC4) and the source identity is a
     // 64-character SHA-256 digest.
     const auto& game = data["game"].string();
 
