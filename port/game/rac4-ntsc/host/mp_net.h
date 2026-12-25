@@ -1,0 +1,65 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (c) 2026 the OpenRAC contributors
+ *
+ * Deadlocked's online play in the game: one client (mp_client.h), its objects (mp_objects.h) and the
+ * game's own calls answered from them. The disc goes online through SCE-RT: DME's room, its object
+ * library and Medius' lobby, over the console's sockets. None of it runs here. These files answer
+ * the game at the edge of those libraries, as Up Your Arsenal's mp_net.c does:
+ *
+ * - mp_net.c     the client's life, its events, and the loaded map's sizes for the checks;
+ * - mp_dme.c     DME's room: connection, join, messages, clock;
+ * - mp_netobj.c  the replicated objects, in the game's memory;
+ * - mp_medius.c  the lobby: never started, as the port's own screens have its work.
+ *
+ * Until rac4_mp_open nothing here does more than answer "not connected". Game thread only. */
+#ifndef OPENRAC_RAC4_MP_NET_H
+#define OPENRAC_RAC4_MP_NET_H
+
+#include "mp_client.h"
+#include "mp_objects.h"
+#include "openrac/guest.h"
+
+/* The game's network state (0x00172160, online_session_state). */
+#define NET_STATE 0x00172160u
+#define NET_CONNECTION (NET_STATE + 0x08u)
+#define NET_ALONE (NET_STATE + 0x258u) /* 1: a match with no network */
+#define NET_LINK_LOST (NET_STATE + 0x1681u)
+/* A pointer to the settings object's data, of the program loaded. */
+#define NET_SETTINGS 0x0021DFE8u
+
+/* What the game calls a connection. */
+#define MP_CONNECTION 1
+
+/* ---- For the port's screens ---- */
+
+/* Connects to a game server. Returns 0 when it cannot. */
+int rac4_mp_open(const char* address, const char* name, int locals);
+/* Leaves the room and closes the link. */
+void rac4_mp_close(void);
+/* The client, NULL while online play is closed. */
+struct mp_client* rac4_mp_client(void);
+/* Why the last link ended: enum openrac_net_error, -1 for a lost link, 0 for none. */
+int rac4_mp_ended(void);
+/* Reads and sends. Any place that runs each frame may call it. */
+void rac4_mp_pump(void);
+
+/* ---- Between the four files ---- */
+
+struct mp_client* mp_net_client(void);
+struct mp_objects* mp_net_objects(void);
+/* The four games' words of a callback, in memory the game can read. */
+gaddr mp_net_words(int32_t a, int32_t b, int32_t c);
+
+/* mp_dme.c */
+int mp_dme_joined(void);
+void mp_dme_reset(void);
+void mp_dme_handlers_reset(void);
+void mp_dme_member(int client, int leaves);
+void mp_dme_host(int client);
+void mp_dme_message(int client, int channel, const uint8_t* body, size_t size);
+
+/* mp_netobj.c */
+void mp_netobj_reset_types(void);
+extern const struct mp_object_host mp_netobj_host;
+
+#endif

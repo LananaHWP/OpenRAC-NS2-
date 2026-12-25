@@ -14,10 +14,12 @@
 #include "openrac/net_frame.h"
 static int64_t now_ms = 1000;
 #define openrac_net_ms() now_ms
-#include "../game/rac4-ntsc/mp/mp_client.c"
-#include "../game/rac4-ntsc/mp/mp_objects.c"
+#include "../game/rac4-ntsc/host/mp_client.c"
+#include "../game/rac4-ntsc/host/mp_ids.h"
+#include "../game/rac4-ntsc/host/mp_objects.c"
 #undef openrac_net_ms
 #include "openrac/game_host.h"
+#include "openrac/net_timeline.h"
 
 #define CONSOLES 3
 #define LATENCY 180
@@ -36,7 +38,7 @@ struct pipe {
 };
 
 struct openrac_transport {
-    int open, broken;
+    int open, broken, resumed;
     int32_t session;
     struct pipe up, down;
     uint8_t in[MP_FRAME_MAX * 4];
@@ -49,14 +51,38 @@ static struct {
     int count, down; /* `down`: takes no connection */
     int32_t next_session, host, epoch;
     int in_room, members, capacity;
+
     struct {
         int32_t session;
         int link, seat;
         char name[33];
     } member[MP_ROOM_MAX];
+
     uint8_t advert[512];
     size_t advert_size;
     int relayed, thinned, resumes;
+
+    /* Secure datagrams: each may be lost, and each end repeats what is not confirmed. */
+    int samples; /* it offers them */
+    uint32_t generation;
+    int loss, udp_down, lost, bundles; /* percent; no datagram passes */
+
+    struct {
+        struct pipe down;
+        uint32_t high; /* of this link's samples */
+        struct openrac_net_repeat repeat;
+    } udp[16];
+
+    uint32_t counted[8], sent[8]; /* relays from and to a session, for its resume */
+
+    struct {
+        int32_t to;
+        uint32_t number;
+        size_t size;
+        uint8_t bytes[2048];
+    } kept[256];
+
+    int keeps;
 } server;
 
 static void pipe_put(struct pipe* p, const uint8_t* bytes, size_t size) {
@@ -131,36 +157,45 @@ int openrac_transport_read(openrac_transport* t, uint8_t* data, size_t size) {
 
 static const char key[] = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 static char expected[65];
+static const char rules[] = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
 
 void openrac_transport_close(openrac_transport* t) {
     t->open = 0;
 }
+
 void openrac_transport_forget(openrac_ticket** ticket) {
     *ticket = NULL;
 }
+
 void openrac_transport_expect_key(openrac_transport* t, const char* k) {
     (void)t;
     snprintf(expected, sizeof expected, "%s", k);
 }
+
 const char* openrac_transport_peer_key(const openrac_transport* t) {
     (void)t;
     return key;
 }
+
 int openrac_transport_secure(const openrac_transport* t) {
     (void)t;
     return 1;
 }
+
 const char* openrac_env_string(const char* name) {
     (void)name;
     return NULL;
 }
+
 const char* openrac_build_commit(void) {
     return "test";
 }
+
 struct openrac_online_mod openrac_game_online_mod(unsigned index) {
     (void)index;
     return (struct openrac_online_mod){0};
 }
+
 enum openrac_login_result openrac_player_answer(
     int hub, const char* challenge, size_t length, char* answer, size_t capacity
 ) {
@@ -176,18 +211,23 @@ static void s_begin(int packet) {
     frame_len = 4;
     openrac_net_put_u8(frame, &frame_len, packet);
 }
+
 static void s_u8(int v) {
     openrac_net_put_u8(frame, &frame_len, v);
 }
+
 static void s_i32(int32_t v) {
     openrac_net_put_i32(frame, &frame_len, v);
 }
+
 static void s_text(const char* s) {
     openrac_net_put_text(frame, &frame_len, s);
 }
+
 static void s_bytes(const void* p, size_t n) {
     openrac_net_put_bytes(frame, &frame_len, p, n);
 }
+
 static void s_send(int link) {
     openrac_net_put_length(frame, 0, frame_len);
 
@@ -195,10 +235,37 @@ static void s_send(int link) {
         pipe_put(&server.links[link].down, frame, frame_len);
     }
 }
+
 static void s_room(void) {
     for (int i = 0; i < server.members; i++) {
         s_send(server.member[i].link);
     }
+}
+
+static void s_state(int link) {
+    if (!server.samples) {
+        return;
+    }
+
+    static const uint8_t keys[72];
+
+    s_begin(PACKET_SECURE_UDP);
+    s_u8(1), s_i32(EXT_SECURE_UDP | EXT_RELAY_STATE | EXT_STATE_REPEAT);
+    s_i32(server.links[link].session), s_bytes(keys, sizeof keys);
+    s_send(link);
+    s_begin(PACKET_STATE_GENERATION), s_i32((int32_t)server.generation), s_send(link);
+}
+
+static void s_generation(uint32_t generation) {
+    server.generation = generation;
+
+    /* A sender's numbers begin again. */
+    for (int i = 0; i < 16; i++) {
+        server.udp[i].high = 0;
+    }
+
+    s_begin(PACKET_STATE_GENERATION), s_i32((int32_t)generation);
+    s_room();
 }
 
 static void s_offer(int link) {
@@ -206,6 +273,14 @@ static void s_offer(int link) {
     s_i32(0), s_i32(0), s_i32(7200);
     s_u8(FEATURE_KEYS | FEATURE_KICK);
     s_bytes("TOKEN123", 8);
+
+    if (server.samples && server.links[link].resumed) {
+        s_text(rules);
+        s_i32((int32_t)server.counted[server.links[link].session]);
+    } else if (server.samples) {
+        s_text(rules);
+    }
+
     s_u8(OFFER_CHAT | OFFER_FILTERS | OFFER_ROOMS | OFFER_RECONNECT);
     s_send(link);
 }
@@ -275,6 +350,87 @@ static void s_drop(int32_t session) {
     s_room();
 }
 
+/* Keeps the relay in `frame` for a member whose link may be broken. */
+static void s_keep(int32_t session) {
+    if (!server.samples) {
+        return;
+    }
+
+    server.sent[session]++;
+
+    /* Of no use to a member who comes back. */
+    if (frame[9] == RELAY_TYPED && frame[12] < 32 && (MOMENTARY >> frame[12] & 1)) {
+        return;
+    }
+
+    assert(server.keeps < 256 && frame_len <= sizeof server.kept[0].bytes);
+    server.kept[server.keeps].to = session;
+    server.kept[server.keeps].number = server.sent[session];
+    server.kept[server.keeps].size = frame_len;
+    memcpy(server.kept[server.keeps++].bytes, frame, frame_len);
+}
+
+/* A sample of a console: the others get it with its source, in a bundle of their own. */
+static void s_sample(int link, const uint8_t* sample, size_t size) {
+    const struct openrac_transport* t = &server.links[link];
+    openrac_net_reader r = {sample, size};
+    const uint32_t generation = (uint32_t)openrac_net_read_i32(&r);
+    const uint32_t sequence = (uint32_t)openrac_net_read_i32(&r);
+
+    if (generation != server.generation || (int32_t)(sequence - server.udp[link].high) <= 0) {
+        return;
+    }
+
+    server.udp[link].high = sequence;
+
+    for (int i = 0; i < server.members; i++) {
+        const int to = server.member[i].link;
+
+        if (server.member[i].session == t->session || server.links[to].broken) {
+            continue;
+        }
+
+        uint8_t body[OPENRAC_NET_STATE_BODY], out[OPENRAC_NET_SAMPLE];
+        size_t at = 8;
+
+        memcpy(out, sample, size);
+        openrac_net_put_i32(out, &at, t->session);
+        openrac_net_repeat_add(&server.udp[to].repeat, out, size, now_ms);
+
+        if (server.udp_down) {
+            s_begin(PACKET_RELAY_STATE), s_bytes(out, size), s_send(to);
+            continue;
+        }
+
+        const struct openrac_net_ack ack = {0, server.generation, server.udp[to].high};
+        const size_t n =
+            openrac_net_repeat_pack(&server.udp[to].repeat, &ack, 1, body, sizeof body, now_ms);
+
+        if (!server.udp_down && rand() % 100 >= server.loss) {
+            pipe_put(&server.udp[to].down, body, n);
+        } else {
+            server.lost++;
+        }
+    }
+}
+
+/* A console's datagram arrives at once: only the way down is slow here. */
+static int s_datagram(int link, const uint8_t* body, size_t size) {
+    struct openrac_net_repeat acks = {0};
+    size_t at = openrac_net_bundle_open(&acks, body, size, now_ms);
+    const uint8_t* sample;
+    size_t n;
+
+    assert(at && !acks.ack_sequence);
+    server.bundles++;
+
+    while ((n = openrac_net_bundle_next(body, size, &at, &sample))) {
+        s_sample(link, sample, n);
+    }
+
+    return 1;
+}
+
 static void s_frame(int link, int packet, openrac_net_reader r) {
     struct openrac_transport* t = &server.links[link];
     char text[64];
@@ -299,17 +455,25 @@ static void s_frame(int link, int packet, openrac_net_reader r) {
         }
 
         s_send(link);
+
+        if (op != ACCOUNT_BEGIN) {
+            s_state(link);
+        }
     } else if (packet == PACKET_TIME && r.n == 8) {
         s_begin(PACKET_TIME), s_bytes(r.p, 8);
         s_i32((int32_t)((now_ms + 50000) >> 32)), s_i32((int32_t)(now_ms + 50000));
         s_send(link);
+    } else if (packet == PACKET_RELAY_STATE) {
+        s_sample(link, r.p, r.n);
     } else if (packet == PACKET_RELAY) {
         const int32_t target = openrac_net_read_i32(&r);
 
         server.relayed++;
+        server.counted[t->session]++;
 
         /* The server thins movement: every third sample is lost. */
-        if (r.p[0] == RELAY_TYPED && !(r.p[1] & MP_RELIABLE) && ++server.thinned % 3 == 0) {
+        if (!server.samples && r.p[0] == RELAY_TYPED && !(r.p[1] & MP_RELIABLE)
+            && ++server.thinned % 3 == 0) {
             return;
         }
 
@@ -317,6 +481,7 @@ static void s_frame(int link, int packet, openrac_net_reader r) {
             if (server.member[i].session != t->session
                 && (!target || server.member[i].session == target)) {
                 s_begin(PACKET_RELAY), s_i32(t->session), s_bytes(r.p, r.n);
+                s_keep(server.member[i].session);
                 s_send(server.member[i].link);
             }
         }
@@ -366,7 +531,11 @@ static void s_frame(int link, int packet, openrac_net_reader r) {
                 openrac_net_read_field(&r, text, sizeof text);
                 const int32_t held = openrac_net_read_i32(&r);
 
-                assert(r.n == 8 && !memcmp(r.p, "TOKEN123", 8));
+                assert(r.n == (server.samples ? 12u : 8u) && !memcmp(r.p, "TOKEN123", 8));
+                r.p += 8, r.n -= 8;
+                const uint32_t had = (uint32_t)openrac_net_read_i32(&r);
+
+                t->resumed = 1;
                 server.resumes++;
                 t->session = held;
 
@@ -377,7 +546,21 @@ static void s_frame(int link, int packet, openrac_net_reader r) {
                 }
 
                 s_begin(PACKET_HELLO), s_i32(held), s_send(link);
-                s_offer(link), s_info(link), s_slots();
+                s_offer(link), s_state(link), s_info(link), s_slots();
+
+                for (int i = 0; server.samples && i < server.keeps; i++) {
+                    if (server.kept[i].to == held && server.kept[i].number > had) {
+                        memcpy(frame, server.kept[i].bytes, server.kept[i].size);
+                        frame_len = server.kept[i].size;
+                        s_send(link);
+                    }
+                }
+
+                /* Every change of who is there begins a new generation. */
+                if (server.generation) {
+                    s_generation(server.generation + 1);
+                }
+
                 break;
             }
             default:
@@ -419,43 +602,61 @@ struct console {
     int ready, closed, refused, listed, entered, left, kicked, departed, host_now;
     int created, destroyed, messages, moves, last_channel;
     unsigned last_move;
+    int loading;
+    int fields; /* the updates told of single fields, a bit each */
 };
+
+/* A map with every hero, a few gubers and room for events. */
+static struct mp_world world =
+    {.heroes = 0x3FF,
+     .mobys = 500,
+     .gubers = {10, 64, 40, 0, 16, 8, 4, 0},
+     .events_free = 256,
+     .kills_free = 30};
 
 static struct console console[CONSOLES];
 
 static void on_ready(void* u) {
     ((struct console*)u)->ready++;
 }
+
 static void on_closed(void* u, int reason) {
     ((struct console*)u)->closed = reason;
 }
+
 static void on_refused(void* u, int reason) {
     ((struct console*)u)->refused = reason + 1;
 }
+
 static void on_listed(void* u) {
     ((struct console*)u)->listed++;
 }
+
 static void on_entered(void* u) {
     ((struct console*)u)->entered++;
 }
+
 static void on_left_room(void* u, int kicked) {
     struct console* c = u;
     c->left++;
     c->kicked = kicked;
     mp_objects_reset(&c->objects);
 }
+
 static void on_departed(void* u, int32_t session, int client) {
     struct console* c = u;
     (void)session;
     c->departed++;
     mp_objects_departed(&c->objects, client);
 }
+
 static void on_host_changed(void* u, int before, int now) {
     struct console* c = u;
     (void)before;
     c->host_now = now;
     mp_objects_host(&c->objects, now);
 }
+
 static void on_message(void* u, int client, int channel, const uint8_t* body, size_t size) {
     struct console* c = u;
     (void)client;
@@ -465,37 +666,113 @@ static void on_message(void* u, int client, int channel, const uint8_t* body, si
 
     if (channel == CHANNEL_PLAYER_STATE_STREAM) {
         /* Never backwards, whatever was lost. */
-        assert(body[0] > c->last_move);
-        c->last_move = body[0];
+        const unsigned move = body[0] | (unsigned)body[1] << 8;
+
+        assert(move > c->last_move);
+        c->last_move = move;
         c->moves++;
     }
 }
+
 static void on_object(void* u, int32_t session, int kind, openrac_net_reader body) {
     mp_objects_receive(&((struct console*)u)->objects, session, kind, body);
 }
+
 static uint8_t* memory_of(void* u, int row, int type) {
     (void)type;
     return ((struct console*)u)->memory[row];
 }
+
 static void on_created(void* u, int row, const struct mp_object* o) {
     (void)row, (void)o;
     ((struct console*)u)->created++;
 }
+
 static void on_updated(void* u, int row, const struct mp_object* o, int field) {
-    (void)u, (void)row, (void)o, (void)field;
+    (void)row, (void)o;
+    ((struct console*)u)->fields |= field >= 0 ? 1 << field : 0;
 }
+
 static void on_destroyed(void* u, int row, const struct mp_object* o) {
     (void)row, (void)o;
     ((struct console*)u)->destroyed++;
 }
 
+static int link_of(const struct console* c) {
+    return (int)(c->client.stream - server.links);
+}
+
+static int send_datagram(void* u, const uint8_t* body, size_t size) {
+    if (server.udp_down) {
+        return 0;
+    }
+
+    if (rand() % 100 < server.loss) {
+        server.lost++;
+        return 1; /* nobody tells the sender */
+    }
+
+    return s_datagram(link_of(u), body, size);
+}
+
+static size_t take_datagram(void* u, uint8_t* body, size_t capacity) {
+    struct pipe* p = &server.udp[link_of(u)].down;
+    struct piece* piece = p->first;
+
+    if (!piece || piece->due > now_ms) {
+        return 0;
+    }
+
+    const size_t size = piece->size;
+
+    assert(size <= capacity);
+    memcpy(body, piece->bytes, size);
+    p->first = piece->next;
+    p->last = p->first ? p->last : NULL;
+    free(piece);
+
+    return size;
+}
+
+static int accept_rules(void* u, const char* peer, const char* policy) {
+    (void)u;
+    return !strcmp(peer, key) && !strcmp(policy, rules);
+}
+
+static const struct mp_world* world_of(void* u) {
+    (void)u;
+    return &world;
+}
+
+static enum mp_takes on_takes(void* u, int client, int channel) {
+    (void)client;
+    return channel < CHANNEL_ROOM_JOIN_REQUEST && ((struct console*)u)->loading ? MP_TAKES_LATER
+                                                                                : MP_TAKES_NOW;
+}
+
 static void console_init(struct console* c) {
+    for (int i = 0; i < MP_ROOM_MAX; i++) {
+        free(c->client.state.notes[i]);
+    }
+
     memset(c, 0, sizeof *c);
     c->host_now = -1;
-    const struct mp_events events = {.user = c, .ready = on_ready, .closed = on_closed,
-        .refused = on_refused, .listed = on_listed, .entered = on_entered, .left = on_left_room,
-        .departed = on_departed, .host = on_host_changed, .message = on_message,
-        .object = on_object};
+    const struct mp_events events =
+        {.user = c,
+         .ready = on_ready,
+         .closed = on_closed,
+         .refused = on_refused,
+         .listed = on_listed,
+         .entered = on_entered,
+         .left = on_left_room,
+         .departed = on_departed,
+         .host = on_host_changed,
+         .message = on_message,
+         .object = on_object,
+         .world = world_of,
+         .takes = on_takes,
+         .rules = accept_rules,
+         .datagrams = {.send = send_datagram, .receive = take_datagram}};
     const struct mp_object_host host = {c, memory_of, on_created, on_updated, on_destroyed};
 
     mp_client_init(&c->client, &events);
@@ -542,13 +819,14 @@ static void put_le32(uint8_t* p, uint32_t v) {
 }
 
 static void settings_fill(uint8_t* d, int players) {
-    for (int i = 0; i < MP_ROOM_MAX; i++) {
+    for (int i = 0; i < MP_DISC_SLOTS; i++) {
         d[SETTINGS_CLIENTS + i] = (uint8_t)(i < players ? i : 0xFF);
         d[SETTINGS_TEAMS + i] = (uint8_t)(i < players ? i & 1 : 0xFF);
     }
 
     d[SETTINGS_PLAYERS] = (uint8_t)players;
     d[SETTINGS_MODE] = MODE_DEATHMATCH;
+    d[SETTINGS_LEVEL] = 44;
 }
 
 static void player_make(struct console* c, int slot) {
@@ -561,7 +839,9 @@ static void player_make(struct console* c, int slot) {
 
 /* ---- The tests ---- */
 
-static size_t pad_body(uint8_t body[64], unsigned sequence, unsigned mask, const uint8_t* bits, size_t n) {
+static size_t pad_body(
+    uint8_t body[64], unsigned sequence, unsigned mask, const uint8_t* bits, size_t n
+) {
     memset(body, 0, 64);
     body[0] = (uint8_t)sequence;
     put_le32(body + 0x14, mask << 28);
@@ -569,76 +849,239 @@ static size_t pad_body(uint8_t body[64], unsigned sequence, unsigned mask, const
     return 0x20 + n;
 }
 
+/* The least a message needs besides zeros. */
+static void body_fill(uint8_t* b, int channel) {
+    memset(b, 0, 0x600);
+
+    if (channel == CHANNEL_DAMAGE_EVENT) {
+        b[MINE_KIND] = 6;
+    } else if (channel == CHANNEL_PLAYER_KILLED) {
+        put_le32(b + 0x10, 0xFFFFFFFF);
+    }
+}
+
+/* Every id a message indexes the map with, at its last good value and one past it. */
+static void test_ranges(void) {
+    const struct mp_sender me = {.client = 1, .capacity = 10, .slots = 1u << 1};
+    struct mp_world map = world;
+    static uint8_t b[0x600];
+
+#define TAKES(channel, size) mp_message_valid(channel, b, size, &me, &map)
+
+    body_fill(b, CHANNEL_DAMAGE_EVENT);
+    b[MINE_KIND] = 5;
+    assert(!TAKES(CHANNEL_DAMAGE_EVENT, 0x1C));
+    b[MINE_KIND] = 0x86;
+    assert(TAKES(CHANNEL_DAMAGE_EVENT, 0x1C));
+    put_le32(b + 0x10, 0x0100003F); /* category 1 has 64 */
+    assert(TAKES(CHANNEL_DAMAGE_EVENT, 0x1C));
+    put_le32(b + 0x10, 0x01000040);
+    assert(!TAKES(CHANNEL_DAMAGE_EVENT, 0x1C));
+    put_le32(b + 0x10, 0x03000000); /* an empty pool */
+    assert(!TAKES(CHANNEL_DAMAGE_EVENT, 0x1C));
+    put_le32(b + 0x10, 0x0F000000); /* no category */
+    assert(!TAKES(CHANNEL_DAMAGE_EVENT, 0x1C));
+    put_le32(b + 0x10, 0xFFFFFFFF);
+    assert(TAKES(CHANNEL_DAMAGE_EVENT, 0x1C));
+    b[MINE_KIND] = KIND_MINE;
+    put_le32(b + 0x0C, 0x0F000000); /* a mine's flags are no id */
+    put_le32(b + MINE_NUMBER, 9 << 16 | 0xFFFF);
+    assert(TAKES(CHANNEL_DAMAGE_EVENT, 0x1C));
+    put_le32(b + MINE_NUMBER, 10 << 16);
+    assert(!TAKES(CHANNEL_DAMAGE_EVENT, 0x1C));
+
+    body_fill(b, CHANNEL_PLAYER_KILLED);
+    assert(!TAKES(CHANNEL_PLAYER_KILLED, 0x18)); /* the victim is another's */
+    b[2] = 1;
+    assert(TAKES(CHANNEL_PLAYER_KILLED, 0x18));
+    b[0] = 10;
+    assert(!TAKES(CHANNEL_PLAYER_KILLED, 0x18));
+    b[0] = 0xFF;
+    b[4] = 26;
+    assert(!TAKES(CHANNEL_PLAYER_KILLED, 0x18));
+    b[4] = 25;
+    put_le32(b + 0x10, 0x058E2C49);
+    assert(TAKES(CHANNEL_PLAYER_KILLED, 0x18));
+    put_le32(b + 0x10, 0x058E2C59);
+    assert(!TAKES(CHANNEL_PLAYER_KILLED, 0x18));
+    put_le32(b + 0x10, 0x05A02C49);
+    assert(!TAKES(CHANNEL_PLAYER_KILLED, 0x18));
+    put_le32(b + 0x10, 0xFFFFFFFF);
+    map.kills_free = 0;
+    assert(!TAKES(CHANNEL_PLAYER_KILLED, 0x18));
+    map.kills_free = 1;
+    map.heroes = 1; /* the victim is no hero here */
+    assert(!TAKES(CHANNEL_PLAYER_KILLED, 0x18));
+
+    memset(b, 0, 16);
+    b[0x0D] = 2; /* nobody there to push */
+    assert(!TAKES(CHANNEL_KNOCKBACK, 0x10));
+    map.heroes = 7;
+    assert(TAKES(CHANNEL_KNOCKBACK, 0x10));
+
+    memset(b, 0, 16);
+    put_le32(b, 499);
+    assert(TAKES(CHANNEL_OBJECT_LINK, 8));
+    put_le32(b, 500);
+    assert(!TAKES(CHANNEL_OBJECT_LINK, 8));
+    put_le32(b, 0xFFFFFFFF);
+    assert(!TAKES(CHANNEL_OBJECT_LINK, 8));
+
+    memset(b, 0, 16);
+    map.events_free = 1;
+    assert(!TAKES(CHANNEL_GUBER_EVENT, 12));
+    map.events_free = 2;
+    assert(TAKES(CHANNEL_GUBER_EVENT, 12));
+    put_le32(b + 8, 0x01000040);
+    assert(!TAKES(CHANNEL_GUBER_EVENT, 12));
+
+    body_fill(b, CHANNEL_DAMAGE_EVENT);
+    put_le32(b + 0x0C, 0x90000001);
+    put_le32(b + 0x10, 0xFFFFFFFF);
+    assert(TAKES(CHANNEL_DAMAGE_EVENT, 0x1C));
+    put_le32(b + 0x0C, 0xA0000001); /* player 10 of a room for ten */
+    assert(!TAKES(CHANNEL_DAMAGE_EVENT, 0x1C));
+#undef TAKES
+}
+
+/* The form of an id in rooms up to 16 and past it. */
+static void test_ids(void) {
+    uint8_t b[0x28] = {0};
+
+    for (int capacity = 2; capacity <= MP_ROOM_MAX; capacity++) {
+        for (int who = 0; who < capacity; who++) {
+            const uint32_t uid = mp_uid_make(0x017FFFFF, who, capacity);
+
+            assert(mp_uid_creator(uid, capacity) == who && (uid >> 24 & 15) == 1);
+            assert((uid & 0x7FFFFF) == 0x7FFFFF);
+            assert(who >= 16 || uid == ((uint32_t)who << 28 | 0x017FFFFF));
+
+            for (int kick = -1; kick < 15; kick++) {
+                b[15] = 0xCD;
+                mp_push_write(b, who, kick, capacity);
+                assert(mp_push_slot(b, capacity) == who && b[13] >> 4 == kick + 1);
+                assert(mp_ids_valid(CHANNEL_KNOCKBACK, b, capacity));
+            }
+        }
+
+        if (capacity != MP_NARROW) {
+            assert(
+                mp_uid_creator(mp_uid_make(0x06001002, MP_NOBODY, capacity), capacity) == MP_NOBODY
+            );
+        }
+    }
+
+    assert(mp_uid_make(0x01000001, 1, 24) != mp_uid_make(0x01000001, 17, 24));
+    assert(mp_uid_creator(0xFFFFFFFF, 24) == MP_NOBODY);
+
+    /* Player 24 of 24, and two names for one player. */
+    memset(b, 0, sizeof b);
+    b[2] = 24;
+    assert(!mp_ids_valid(CHANNEL_WEAPON_FIRE, b, 24));
+    b[2] = 23 | 0x80;
+    assert(mp_ids_valid(CHANNEL_WEAPON_FIRE, b, 24) && mp_shot_slot(b, 24) == 23);
+    b[13] = 1;
+    b[15] = 18;
+    assert(!mp_ids_valid(CHANNEL_KNOCKBACK, b, 24) && mp_ids_valid(CHANNEL_KNOCKBACK, b, 10));
+    b[11] = 0x80;
+    b[10] = 0x80;
+    assert(!mp_ids_valid(CHANNEL_GUBER_EVENT, b, 24));
+}
+
 static void test_checks(void) {
-    const struct mp_sender me = {.client = 1, .slots = 1u << 1}, host = {.client = 0, .host = 1, .slots = 1};
+    const struct mp_sender me = {.client = 1, .capacity = 10, .slots = 1u << 1},
+                           host = {.client = 0, .host = 1, .capacity = 10, .slots = 1};
     const struct mp_sender nobody = {.client = -1};
     static uint8_t b[0x600];
 
     /* One size each, and every other size refused, for a zeroed body of the sender's own slot. */
-    static const struct { int channel; size_t size; } sizes[] = {
-        {CHANNEL_DAMAGE_EVENT, 0x1C}, {CHANNEL_PROXIMITY_TRIGGER, 3}, {CHANNEL_PLAYER_KILLED, 0x18},
-        {CHANNEL_MATCH_STATE, 0x4E8}, {CHANNEL_OBJECT_LINK, 8}, {CHANNEL_GUBER_EVENT, 12},
-        {CHANNEL_KNOCKBACK, 0x10}, {CHANNEL_JUGGERNAUT, 1}, {CHANNEL_PLAY_ON_ALONE, 1},
-        {CHANNEL_TALKING_FLAG, 4}, {CHANNEL_MATCH_RULES, 0x58}, {CHANNEL_SLOT_UPDATE, 0x20},
-        {CHANNEL_PLAYER_STATE_CHANGE, 0x1C}, {CHANNEL_PLAYER_SPAWN, 0x20}, {CHANNEL_WEAPON_FIRE, 0x28},
+    static const struct {
+        int channel;
+        size_t size;
+    } sizes[] = {
+        {CHANNEL_DAMAGE_EVENT, 0x1C},
+        {CHANNEL_PROXIMITY_TRIGGER, 3},
+        {CHANNEL_PLAYER_KILLED, 0x18},
+        {CHANNEL_MATCH_STATE, 0x4E8},
+        {CHANNEL_OBJECT_LINK, 8},
+        {CHANNEL_GUBER_EVENT, 12},
+        {CHANNEL_KNOCKBACK, 0x10},
+        {CHANNEL_JUGGERNAUT, 1},
+        {CHANNEL_PLAY_ON_ALONE, 1},
+        {CHANNEL_TALKING_FLAG, 4},
+        {CHANNEL_MATCH_RULES, 0x58},
+        {CHANNEL_SLOT_UPDATE, 0x20},
+        {CHANNEL_PLAYER_STATE_CHANGE, 0x1C},
+        {CHANNEL_PLAYER_SPAWN, 0x20},
+        {CHANNEL_WEAPON_FIRE, 0x28},
     };
 
     for (size_t i = 0; i < sizeof sizes / sizeof sizes[0]; i++) {
+        body_fill(b, sizes[i].channel);
+
         for (size_t n = 0; n < sizeof b; n++) {
-            assert(mp_message_valid(sizes[i].channel, b, n, &host) == (n == sizes[i].size));
+            assert(mp_message_valid(sizes[i].channel, b, n, &host, &world) == (n == sizes[i].size));
         }
 
-        assert(!mp_message_valid(sizes[i].channel, b, sizes[i].size, &nobody));
+        assert(!mp_message_valid(sizes[i].channel, b, sizes[i].size, &nobody, &world));
+        /* Without a map only the lobby's messages count. */
+        assert(
+            mp_message_valid(sizes[i].channel, b, sizes[i].size, &host, NULL)
+            == (sizes[i].channel >= CHANNEL_ROOM_JOIN_REQUEST)
+        );
     }
 
+    test_ranges();
+    memset(b, 0, sizeof b);
+
     /* Only the host speaks for the match; a player only for their own slot. */
-    assert(!mp_message_valid(CHANNEL_MATCH_STATE, b, 0x4E8, &me));
-    assert(!mp_message_valid(CHANNEL_MATCH_RULES, b, 0x58, &me));
-    assert(!mp_message_valid(CHANNEL_PLAY_ON_ALONE, b, 1, &me));
-    assert(!mp_message_valid(CHANNEL_PLAYER_SPAWN, b, 0x20, &me));
+    assert(!mp_message_valid(CHANNEL_MATCH_STATE, b, 0x4E8, &me, &world));
+    assert(!mp_message_valid(CHANNEL_MATCH_RULES, b, 0x58, &me, &world));
+    assert(!mp_message_valid(CHANNEL_PLAY_ON_ALONE, b, 1, &me, &world));
+    assert(!mp_message_valid(CHANNEL_PLAYER_SPAWN, b, 0x20, &me, &world));
     b[0] = 1;
-    assert(mp_message_valid(CHANNEL_PLAYER_SPAWN, b, 0x20, &me));
+    assert(mp_message_valid(CHANNEL_PLAYER_SPAWN, b, 0x20, &me, &world));
     b[0] = 200;
-    assert(!mp_message_valid(CHANNEL_PLAYER_SPAWN, b, 0x20, &host));
+    assert(!mp_message_valid(CHANNEL_PLAYER_SPAWN, b, 0x20, &host, &world));
     b[0] = 4; /* the short vehicle state */
     b[7] = 2;
-    assert(mp_message_valid(CHANNEL_VEHICLE_UPDATE, b, 0x12, &me));
-    assert(!mp_message_valid(CHANNEL_VEHICLE_UPDATE, b, 0x18, &me));
+    assert(mp_message_valid(CHANNEL_VEHICLE_UPDATE, b, 0x12, &me, &world));
+    assert(!mp_message_valid(CHANNEL_VEHICLE_UPDATE, b, 0x18, &me, &world));
     memset(b, 0, 16);
     put_le32(b, 5 << 4);
-    assert(mp_message_valid(CHANNEL_GUBER_EVENT, b, 17, &me));
-    assert(!mp_message_valid(CHANNEL_GUBER_EVENT, b, 16, &me));
+    assert(mp_message_valid(CHANNEL_GUBER_EVENT, b, 17, &me, &world));
+    assert(!mp_message_valid(CHANNEL_GUBER_EVENT, b, 16, &me, &world));
     memset(b, 0, 16);
     put_le32(b + 4, 0x7FC00000);
-    assert(!mp_message_valid(CHANNEL_KNOCKBACK, b, 16, &me));
+    assert(!mp_message_valid(CHANNEL_KNOCKBACK, b, 16, &me, &world));
     memset(b, 0, 16);
     b[0x0D] = 0x0A;
-    assert(!mp_message_valid(CHANNEL_KNOCKBACK, b, 16, &me));
+    assert(!mp_message_valid(CHANNEL_KNOCKBACK, b, 16, &me, &world));
     b[0x0D] = 0;
 
     /* Names without an end, and slots past the table. */
     memset(b, 0, 0x20);
     b[0] = 1;
-    assert(mp_message_valid(CHANNEL_SLOT_UPDATE, b, 0x20, &me));
+    assert(mp_message_valid(CHANNEL_SLOT_UPDATE, b, 0x20, &me, &world));
     memset(b + 7, 'A', 16);
-    assert(!mp_message_valid(CHANNEL_SLOT_UPDATE, b, 0x20, &me));
+    assert(!mp_message_valid(CHANNEL_SLOT_UPDATE, b, 0x20, &me, &world));
     memset(b, 0, 0x20);
     put_le32(b, 10);
-    assert(!mp_message_valid(CHANNEL_SLOT_UPDATE, b, 0x20, &host));
+    assert(!mp_message_valid(CHANNEL_SLOT_UPDATE, b, 0x20, &host, &world));
     put_le32(b, 0xFFFFFFFF);
-    assert(!mp_message_valid(CHANNEL_SLOT_UPDATE, b, 0x20, &host));
+    assert(!mp_message_valid(CHANNEL_SLOT_UPDATE, b, 0x20, &host, &world));
     memset(b, 0, sizeof b);
     put_le32(b, 1);
-    assert(mp_message_valid(CHANNEL_ROOM_JOIN_REQUEST, b, 0x58, &me));
+    assert(mp_message_valid(CHANNEL_ROOM_JOIN_REQUEST, b, 0x58, &me, &world));
     put_le32(b + 0x0C, 0x7FFFFFFF); /* kept places past the table */
-    assert(!mp_message_valid(CHANNEL_ROOM_JOIN_REQUEST, b, 0x58, &me));
+    assert(!mp_message_valid(CHANNEL_ROOM_JOIN_REQUEST, b, 0x58, &me, &world));
     put_le32(b + 0x0C, 0);
     put_le32(b, 3);
-    assert(!mp_message_valid(CHANNEL_ROOM_JOIN_REQUEST, b, 0x58, &me));
+    assert(!mp_message_valid(CHANNEL_ROOM_JOIN_REQUEST, b, 0x58, &me, &world));
     put_le32(b, 1);
-    assert(mp_message_valid(CHANNEL_ROOM_JOIN_ANSWER, b, 0xF8, &host));
+    assert(mp_message_valid(CHANNEL_ROOM_JOIN_ANSWER, b, 0xF8, &host, &world));
     memset(b + 5, 'A', 16);
-    assert(!mp_message_valid(CHANNEL_ROOM_JOIN_ANSWER, b, 0xF8, &host));
+    assert(!mp_message_valid(CHANNEL_ROOM_JOIN_ANSWER, b, 0xF8, &host, &world));
 
     /* The pad: no change, one flip, three flips, a whole word, cut short, with the 17 bytes. */
     static const uint8_t flips[] = {0x08, 0x00, 0x00}; /* 0000 1 */
@@ -646,17 +1089,17 @@ static void test_checks(void) {
     uint8_t pad[64];
     size_t n = pad_body(pad, 1, 0, flips, 0);
 
-    assert(mp_message_valid(CHANNEL_PLAYER_STATE_STREAM, pad, n, &me));
-    assert(!mp_message_valid(CHANNEL_PLAYER_STATE_STREAM, pad, n + 1, &me));
+    assert(mp_message_valid(CHANNEL_PLAYER_STATE_STREAM, pad, n, &me, &world));
+    assert(!mp_message_valid(CHANNEL_PLAYER_STATE_STREAM, pad, n + 1, &me, &world));
     n = pad_body(pad, 1, 1, flips, 1);
-    assert(mp_message_valid(CHANNEL_PLAYER_STATE_STREAM, pad, n, &me));
-    assert(!mp_message_valid(CHANNEL_PLAYER_STATE_STREAM, pad, n - 1, &me));
+    assert(mp_message_valid(CHANNEL_PLAYER_STATE_STREAM, pad, n, &me, &world));
+    assert(!mp_message_valid(CHANNEL_PLAYER_STATE_STREAM, pad, n - 1, &me, &world));
     n = pad_body(pad, 1, 1, open_flips, 3); /* 19 bits */
-    assert(mp_message_valid(CHANNEL_PLAYER_STATE_STREAM, pad, n, &me));
-    assert(!mp_message_valid(CHANNEL_PLAYER_STATE_STREAM, pad, n - 1, &me));
+    assert(mp_message_valid(CHANNEL_PLAYER_STATE_STREAM, pad, n, &me, &world));
+    assert(!mp_message_valid(CHANNEL_PLAYER_STATE_STREAM, pad, n - 1, &me, &world));
     pad[0x17] |= 1;
-    assert(mp_message_valid(CHANNEL_PLAYER_STATE_STREAM, pad, n + 17, &me));
-    assert(!mp_message_valid(CHANNEL_PLAYER_STATE_STREAM, pad, n, &me));
+    assert(mp_message_valid(CHANNEL_PLAYER_STATE_STREAM, pad, n + 17, &me, &world));
+    assert(!mp_message_valid(CHANNEL_PLAYER_STATE_STREAM, pad, n, &me, &world));
 
     /* Random bytes at every channel: no read outside (the sanitizer's word) and no odd channel. */
     srand(4);
@@ -670,7 +1113,7 @@ static void test_checks(void) {
         }
 
         const int channel = rand() % 40 - 4;
-        const int valid = mp_message_valid(channel, exact, size, &host);
+        const int valid = mp_message_valid(channel, exact, size, &host, &world);
 
         assert(!valid || (channel >= 0 && channel < MP_CHANNELS));
         mp_object_valid(rand() % 4, exact, size, &host);
@@ -736,8 +1179,8 @@ static void test_broken_frames(void) {
 
 static void test_play(void) {
     struct console *a = &console[0], *b = &console[1], *d = &console[2];
-    struct mp_advert game = {.mode = MODE_DEATHMATCH, .level = 44, .players = 1, .capacity = 3,
-                             .name = "Swamp night"};
+    struct mp_advert game =
+        {.mode = MODE_DEATHMATCH, .level = 44, .players = 1, .capacity = 3, .name = "Swamp night"};
 
     memset(&server, 0, sizeof server);
     console_init(a), console_init(b), console_init(d);
@@ -808,7 +1251,7 @@ static void test_play(void) {
     assert(a->messages - before - a->moves == 20);
     assert(a->moves >= 120 && a->moves < 140 && a->last_move == 200);
 
-    /* Samples that pile up in a load are not played back one by one. */
+    /* Of the samples that pile up in a load the last half second is kept. */
     const int moves = a->moves;
 
     for (int i = 201; i <= 280; i++) {
@@ -826,7 +1269,7 @@ static void test_play(void) {
     }
 
     run(1000);
-    assert(a->moves - moves == 1 && a->last_move >= 239);
+    assert(a->moves - moves > 10 && a->moves - moves <= MOVEMENT_BACKLOG && a->last_move >= 239);
 
     /* A shot of somebody else's slot never reaches the game. */
     const unsigned dropped = a->client.dropped;
@@ -892,10 +1335,214 @@ static void test_play(void) {
     }
 }
 
+static int row_player(const struct console* c, int client) {
+    return row_of(c, OBJECT_PLAYER_DATA, client);
+}
+
+/* The same room on a server with secure datagrams: movement at 60 packets a second in parts and whole
+ * over a line that loses a third, copies of shots, a dead UDP path, a load, and a broken link whose
+ * lasting messages come again. */
+static void test_samples(void) {
+    struct console *a = &console[0], *b = &console[1];
+    struct mp_advert game =
+        {.mode = MODE_CONQUEST, .level = 41, .players = 1, .capacity = 8, .name = "Tower"};
+    uint8_t body[64], fire[0x28] = {0};
+
+    memset(&server, 0, sizeof server);
+    server.samples = 1;
+    server.loss = 33;
+    srand(24);
+    console_init(a), console_init(b), console_init(&console[2]);
+    console[2].client.events.user = NULL;
+    assert(mp_client_open(&a->client, "play.example:7200", "Al", 1));
+    assert(mp_client_open(&b->client, "play.example:7200", "Bea", 1));
+    run(2000);
+    assert(a->client.state.repeats && b->client.state.repeats);
+    assert(mp_client_create(&a->client, &game));
+    run(500);
+    settings_fill(a->memory[mp_objects_create(&a->objects, OBJECT_GAME_SETTINGS)], 2);
+    player_make(a, 0);
+    assert(mp_client_join(&b->client, "ABCD"));
+    run(500);
+    mp_objects_send_all(&a->objects, b->client.session);
+    player_make(b, 1);
+    run(1000);
+    assert(b->client.room.in && row_player(a, 1) >= 0);
+
+    /* Nothing of a match before the server says it began. */
+    size_t n = pad_body(body, 1, 0, body, 0);
+
+    body[0x17] = 0x48;
+    assert(!mp_client_send_part(&b->client, body, n, 0));
+    s_generation(7);
+    run(500);
+    assert(b->client.state.match.generation == 7);
+
+    /* Of 300 packets every one arrives, in order, though each datagram has one chance in three to be
+     * lost on either way. The clean room's TCP would have needed a round trip for each. */
+    fire[2] = 1;
+
+    int shots = 0;
+
+    for (int i = 1; i <= 300; i++) {
+        n = pad_body(body, 0, 0, body, 0);
+        put_le32(body, (uint32_t)i);
+        body[0x16] = (uint8_t)i;
+        assert(mp_client_send(&b->client, MP_REPLACED, -1, CHANNEL_PLAYER_STATE_STREAM, body, n));
+
+        if (i % 10 == 0) {
+            put_le32(fire + 4, (uint32_t)i);
+            assert(mp_client_send(&b->client, 0x40, 0, CHANNEL_WEAPON_FIRE, fire, sizeof fire));
+            shots++;
+        }
+
+        run(16);
+    }
+
+    run(1500);
+    assert(server.lost > 100 && server.bundles > 100);
+    assert(a->last_move == 300 && a->moves == 300);
+    /* Each shot once, whichever way it came first. */
+    assert(a->messages - a->moves == shots && a->client.state.twins >= (unsigned)shots - 1);
+
+    /* A generation in the middle of a match (somebody joined) loses nothing. */
+    server.loss = 0;
+
+    for (int i = 301; i <= 340; i++) {
+        if (i == 320) {
+            s_generation(8);
+        }
+
+        put_le32(body, (uint32_t)i);
+        body[0x16] = (uint8_t)i;
+        mp_client_send(&b->client, MP_REPLACED, -1, CHANNEL_PLAYER_STATE_STREAM, body, n);
+        run(16);
+    }
+
+    run(500);
+    assert(a->last_move == 340 && a->moves >= 330);
+
+    /* Part of a packet, then the whole of it: the server has the newest of the two alone when the
+     * first was lost. */
+    int moves = a->moves;
+
+    put_le32(body, 341);
+    body[0x16] = 85;
+    body[0x17] = 0x48; /* one tick */
+    assert(mp_client_send_part(&b->client, body, n, 0));
+    run(200);
+    put_le32(body, 342);
+    body[0x17] = 0;
+    mp_client_send(&b->client, MP_REPLACED, -1, CHANNEL_PLAYER_STATE_STREAM, body, n);
+    run(500);
+    assert(a->moves == moves + 2);
+
+    /* No datagram passes: movement goes over TCP, each sample once. */
+    server.udp_down = 1;
+    moves = a->moves;
+
+    for (int i = 343; i <= 400; i++) {
+        put_le32(body, (uint32_t)i);
+        body[0x16] = (uint8_t)i;
+        mp_client_send(&b->client, MP_REPLACED, -1, CHANNEL_PLAYER_STATE_STREAM, body, n);
+        run(16);
+    }
+
+    server.udp_down = 0;
+    run(500);
+    assert(a->last_move == 400 && a->moves - moves == 58);
+
+    /* While the map loads its messages wait, and the room goes on. */
+    const int messages = a->messages, row = row_player(b, 1);
+
+    a->loading = 1;
+    a->fields = 0;
+    mp_client_send(&b->client, 0x40, 0, CHANNEL_WEAPON_FIRE, fire, sizeof fire);
+    b->memory[row][0x40] = 77;
+    b->memory[row][0x7C] = 5; /* no field of the game's */
+    run(500);
+    assert(a->messages == messages && a->client.first);
+    assert(a->fields == 1 << 6 && a->memory[row_player(a, 1)][0x40] == 77);
+    assert(a->memory[row_player(a, 1)][0x7C] == 0);
+    a->loading = 0;
+    run(100);
+    assert(a->messages == messages + 1 && !a->client.first);
+
+    /* B's link breaks. What each side meant for the other meanwhile comes once B is back: a kill
+     * each and B's record, but no shot. */
+    uint8_t kill[0x18] = {0};
+
+    put_le32(kill + 0x10, 0xFFFFFFFF);
+    server.down = 1;
+    b->client.stream->broken = 1;
+    run(100);
+
+    const int before_a = a->messages, before_b = b->messages;
+
+    kill[2] = 0;
+    assert(mp_client_send(&a->client, 0x40, -1, CHANNEL_PLAYER_KILLED, kill, sizeof kill));
+    kill[2] = 1;
+    assert(mp_client_send(&b->client, 0x40, -1, CHANNEL_PLAYER_KILLED, kill, sizeof kill));
+    mp_client_send(&b->client, 0x40, -1, CHANNEL_WEAPON_FIRE, fire, sizeof fire);
+    b->memory[row][0x44] = 88;
+    run(3000);
+    server.down = 0;
+    run(5000);
+    assert(server.resumes == 1 && b->client.room.in && !b->left);
+    assert(a->messages == before_a + 1 && a->last_channel == CHANNEL_PLAYER_KILLED);
+    assert(b->messages == before_b + 1 && b->last_channel == CHANNEL_PLAYER_KILLED);
+    assert(a->memory[row_player(a, 1)][0x44] == 88);
+    assert(b->client.state.repeats && b->client.state.match.generation == 9);
+
+    /* And the match goes on. */
+    put_le32(body, 500);
+    mp_client_send(&b->client, MP_REPLACED, -1, CHANNEL_PLAYER_STATE_STREAM, body, n);
+    run(500);
+    assert(a->last_move == 500);
+
+    /* A bundle with one bad length is dropped whole; random ones never reach past their end. */
+    for (int round = 0; round < 100000; round++) {
+        const size_t size = 1 + (size_t)rand() % 120;
+        uint8_t* bytes = malloc(size);
+
+        for (size_t i = 0; i < size; i++) {
+            bytes[i] = (uint8_t)(rand() & 3 ? rand() % 16 : rand());
+        }
+
+        if (round & 1 && size > 5) {
+            memset(bytes, 0, 4);
+            bytes[4] = (uint8_t)(rand() % 3);
+        }
+
+        struct openrac_net_repeat acks = {0};
+        size_t at = openrac_net_bundle_open(&acks, bytes, size, now_ms);
+
+        for (const uint8_t* sample; at;) {
+            const size_t length = openrac_net_bundle_next(bytes, size, &at, &sample);
+
+            if (!length) {
+                assert(at == size);
+                break;
+            }
+
+            on_sample(&a->client, sample, length);
+        }
+
+        on_sample(&a->client, bytes, size);
+        free(bytes);
+    }
+
+    for (int i = 0; i < CONSOLES; i++) {
+        mp_client_close(&console[i].client);
+    }
+}
+
 int main(void) {
+    test_ids();
     test_checks();
     test_broken_frames();
     test_play();
+    test_samples();
     puts("rac4_mp: ok");
     return 0;
 }
