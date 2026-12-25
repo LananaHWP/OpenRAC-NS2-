@@ -6,9 +6,13 @@
   "title": "Ratchet: Deadlocked (PAL)",
   "serial": "SCES_532.85",
   "skip": [
-   "src/core/00131E80.c",
+   "src/core/001315F8.c",
+   "src/core/001318E8.c",
    "src/libgcc",
-   "src/libm",
+   "src/libm/er_gamma.c",
+   "src/libm/erf_gamma.c",
+   "src/libm/w_drem.c",
+   "src/libm/wf_drem.c",
    "src/loader"
   ],
   "skip_table": "release/skip.txt",

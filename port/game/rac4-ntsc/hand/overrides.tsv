@@ -6,6 +6,7 @@
 # or $f0. Found by reading every call's code on the disc: a result used, or handed up to a caller that uses it.
 # The decompilation declares the string it copies (0x004C1D30, the lobby's server entry) as a function, which has no code there.
 func_00127AD0	core_127AD0.c
+func_00131850	core_131850.c
 func_L00_005E0FE0	overlay_5E0FE0.c
 get_place	overlay_52DF68_get_place.c
 func_L01_00501C98	overlay_501C98.c
@@ -28,6 +29,8 @@ func_L00_0051EE28	s32 func_L00_0051EE28(Type1 *arg0, s32 a1, s32 a2, s32 a3) { r
 func_L00_00540960	s32 func_L00_00540960(s32 *arg0, s32 arg1, s32 arg2, s32 arg3, s32 arg4) { if (arg4 < 0) arg4 = arg0[1]; return arg4 != 0 ? ((s32 (*)(s32 *, s32, s32, s32))func_L00_0051A3D0)(arg0, arg1, arg2, arg3) : ((s32 (*)(s32 *, s32, s32, s32))func_L00_0051A450)(arg0, arg1, arg2, arg3); }
 func_L00_005415E0	s32 func_L00_005415E0(s32 *arg0, s32 *arg1, s32 arg2) { s32 r = func_L00_00520378(arg0, arg1[0], arg1[1], arg1[3], arg1[4], (arg1[5] & 2) != 0 || (arg2 & 2) != 0 ? 2 : 0); arg0[2] = arg1[2]; return r; }
 func_L01_00417050	overlay_417050.c
+func_004F6498	s32 func_004F6498(s32 *p, s32 n) { s32 at = (*p + 0x1FFF) & -0x2000; *p = at + n; return at; }
+func_L01_00677E70	s32 func_L01_00677E70(Type1 *arg0) { s32 level = func_L01_00677CE0(); arg0->f2650 = level; return level; }
 func_L01_0064EF90	f32 func_L01_0064EF90(s32 most, f32 scale) { s32 was = D_0021DF64; f32 r; if (most < was) D_0021DF64 = most; r = ((f32 (*)(f32))func_L01_0064EEA8)(scale); D_0021DF64 = was; return r; }
 func_L01_0064F680	overlay_64F680.c
 func_L01_00594A10	f32 func_L01_00594A10(f32 from, f32 to, f32 part) { return ((f32 (*)(f32, f32))func_L00_005BCFE8)(from, func_L00_005BD030(to, from) * part); }
@@ -40,3 +43,5 @@ func_L01_0059F420	s128 func_L01_0059F420(void *arg0, s32 toward) { return ((s128
 func_L01_0059F500	s128 func_L01_0059F500(void *arg0, s128 point, f32 distance) { return ((s128 (*)(s128, s128, f32))func_0047ADF0)(*(s128 *)((u8 *)arg0 + 0x10), point, distance); }
 # The decompilation declares the string it copies (0x004C1D30, the lobby's server entry) as a function, which has no code there.
 func_004797D8	game_4797D8.c
+# Called through a pointer; on the disc its $a2 and $a3 go on to 0x01EBECA0 as they came, which the matching C leaves out.
+func_01EB8488	s32 func_01EB8488(s32 *arg0, Type1 arg1, s32 arg2, s32 arg3) { return arg0 != 0 ? ((s32 (*)(s32, Type1, s32, s32))func_01EBECA0)(*arg0, arg1, arg2, arg3) : 2; }
