@@ -12,6 +12,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <utility>
+#include <vector>
 
 #include "game/common/keyboard_mouse/core.hpp"
 #include "game/common/keyboard_mouse/menus.hpp"
@@ -21,8 +23,7 @@ namespace kbm::lists {
 
 // The ticks the menus' last picture stands while no frame draws any.
 inline constexpr int kMenuKeptTicks = 3;
-// How near the pointer a slider's knob stops, and how far from its track a click takes it.
-inline constexpr float kSliderReach = 4.0f;
+// How far from a slider's track a click takes it.
 inline constexpr float kSliderGrip = 8.0f;
 
 // The lists under the mouse.
@@ -33,6 +34,9 @@ public:
 
     // Where the game says its selected row is, none when it does not.
     void set_bar(const std::optional<Box>& bar) { m_frame.bar = bar; }
+
+    // The sliders a game that keeps them shows now.
+    void set_sliders(std::vector<Slider> sliders) { m_frame.sliders = std::move(sliders); }
 
     // Takes what the menus drew since the last tick.
     void take() {
@@ -118,7 +122,9 @@ public:
         const std::uint16_t way = goal < s.knob ? kLeft : kRight;
 
         // The first press of a hold picks the way; the pointer moved on picks again.
-        if (m_way == 0 && std::abs(goal - s.knob) > kSliderReach) {
+        if (s.coarse && std::abs(goal - s.knob) <= s.reach) {
+            m_way = 0;
+        } else if (m_way == 0 && std::abs(goal - s.knob) > s.reach) {
             m_way = way;
         } else if (m_way != way) {
             m_way = 0;

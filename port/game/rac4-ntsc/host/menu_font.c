@@ -9,6 +9,8 @@
  */
 #include "menu_font.h"
 
+#include <string.h>
+
 #include "draw_state.h"
 
 /* The font in use: its glyphs, two words each. */
@@ -78,4 +80,62 @@ int openrac_rac4_menu_bar(float bar[4]) {
     }
 
     return 0;
+}
+
+void func_00497AE0__game(
+    unsigned track, unsigned fill, unsigned way, float value, float margin
+);
+/* Where an element lies: left, top, right, bottom in parts of the view. */
+int func_00505118(unsigned element, int left, int top, int right, int bottom);
+
+static openrac_rac4_menu_slider s_sliders[OPENRAC_RAC4_SLIDERS_MAX];
+static int s_slider_count;
+
+/* Keeps `slider` in place of an older one at the same track, or of the oldest. */
+static void keep_slider(const openrac_rac4_menu_slider* slider) {
+    int at = 0;
+
+    while (at < s_slider_count && memcmp(&s_sliders[at], slider, 4 * sizeof(float)) != 0) {
+        ++at;
+    }
+
+    if (at == OPENRAC_RAC4_SLIDERS_MAX) {
+        at = 0;
+    } else if (at == s_slider_count) {
+        s_sliders[s_slider_count++] = *slider;
+        return;
+    }
+
+    memmove(&s_sliders[at], &s_sliders[at + 1], sizeof s_sliders[0] * (size_t)(s_slider_count - 1 - at));
+    s_sliders[s_slider_count - 1] = *slider;
+}
+
+/* 0x00497AE0: fills the bar `fill` over `track` to `value`; way 0 is from the left, the sliders'. */
+void func_00497AE0(unsigned track, unsigned fill, unsigned way, float value, float margin) {
+    func_00497AE0__game(track, fill, way, value, margin);
+
+    if (way != 0) {
+        return;
+    }
+
+    GFRAME(words, 16);
+    func_00505118(track, (int)words, (int)words + 4, (int)words + 8, (int)words + 12);
+
+    openrac_rac4_menu_slider slider;
+    float part[4], width, height;
+
+    memcpy(part, G(words), sizeof part);
+    openrac_rac4_menu_screen(&width, &height);
+    slider.x0 = part[0] * width;
+    slider.y0 = part[1] * height;
+    slider.x1 = part[2] * width;
+    slider.y1 = part[3] * height;
+    slider.value = value < 0.0f ? 0.0f : value > 1.0f ? 1.0f : value;
+    keep_slider(&slider);
+}
+
+int openrac_rac4_menu_sliders(openrac_rac4_menu_slider out[OPENRAC_RAC4_SLIDERS_MAX]) {
+    memcpy(out, s_sliders, sizeof s_sliders);
+
+    return s_slider_count;
 }

@@ -1002,17 +1002,6 @@ def lower_statement(text: str, operands: list[Operand], state: FunctionState, *,
                      f"{em.H(i.rt)} = (openrac_u64)openrac_ee_bits({em.vf(i.rd, 2)}) | ((openrac_u64)openrac_ee_bits({em.vf(i.rd, 3)}) << 32);"]
         elif op == "qmfc2":
             pass
-        elif op in _RANDOM:
-            # R holds 23 bits as a float from 1 to 2. vrnext shifts them left by one, with bit 4 xor bit 22 coming in.
-            if op in ("vrinit", "vrxor"):
-                old = f"openrac_ee_bits({em.vu}->r) ^ " if op == "vrxor" else ""
-                body.append(f"{em.vu}->r = openrac_ee_f((({old}openrac_ee_bits({em.vf(i.fs, i.bc)})) & 0x7FFFFFu) | 0x3F800000u);")
-            else:
-                if op == "vrnext":
-                    body.append(f"m_ = openrac_ee_bits({em.vu}->r); {em.vu}->r = openrac_ee_f((((m_ << 1) | "
-                                "((m_ >> 4 ^ m_ >> 22) & 1u)) & 0x7FFFFFu) | 0x3F800000u);")
-                if i.ft != 0:
-                    body += [f"{em.vf(i.ft, c)} = {em.vu}->r;" for c in _comps(i.dest)]
         else:
             try:
                 body += em.vu0(i)

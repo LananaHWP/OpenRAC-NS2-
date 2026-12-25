@@ -571,6 +571,44 @@ unsigned long long func_00449350(int image, int palette, int width, int height, 
     return PAGE;
 }
 
+void func_00497AE0(unsigned track, unsigned fill, unsigned way, float value, float margin);
+
+void func_00497AE0__game(unsigned track, unsigned fill, unsigned way, float value, float margin) {
+    CHECK(fill == track + 1 && way <= 1 && value <= 1.5f && margin == 0.0f);
+}
+
+/* Element n's track: a tenth of the screen lower for each. */
+int func_00505118(unsigned element, int left, int top, int right, int bottom) {
+    GREF(float, left) = 0.5f;
+    GREF(float, top) = 0.1f * (float)element;
+    GREF(float, right) = 0.75f;
+    GREF(float, bottom) = 0.1f * (float)element + 0.02f;
+    return 1;
+}
+
+/* The sliders filled are kept, the newest last, one for each track. */
+static void test_sliders(void) {
+    openrac_rac4_menu_slider sliders[OPENRAC_RAC4_SLIDERS_MAX];
+
+    CHECK(openrac_rac4_menu_sliders(sliders) == 0);
+    func_00497AE0(1, 2, 0, 0.5f, 0.0f);
+    func_00497AE0(2, 3, 0, 1.5f, 0.0f);
+    func_00497AE0(3, 4, 1, 0.5f, 0.0f);
+    func_00497AE0(1, 2, 0, 0.6f, 0.0f);
+    CHECK(openrac_rac4_menu_sliders(sliders) == 2);
+    CHECK(sliders[0].value == 1.0f && NEAR(sliders[0].y0, 83.2f));
+    CHECK(NEAR(sliders[1].value, 0.6f) && NEAR(sliders[1].x0, 256.0f));
+    CHECK(NEAR(sliders[1].x1, 384.0f));
+
+    for (unsigned i = 3; i < 12; ++i) {
+        func_00497AE0(i, i + 1, 0, 0.0f, 0.0f);
+    }
+
+    CHECK(openrac_rac4_menu_sliders(sliders) == OPENRAC_RAC4_SLIDERS_MAX);
+    CHECK(NEAR(sliders[OPENRAC_RAC4_SLIDERS_MAX - 1].y0, 1.1f * 416.0f));
+    CHECK(NEAR(sliders[0].y0, 0.4f * 416.0f));
+}
+
 /* The button icons of a text are kept for the mouse, and are the player's keys while they are asked
  * for; the row a menu has selected is the frame the game draws round it. */
 static void test_keys(void) {
@@ -1018,6 +1056,7 @@ int main(void) {
     test_textures();
     test_glyphs();
     test_keys();
+    test_sliders();
     test_boxes();
     test_interface();
     test_turned();

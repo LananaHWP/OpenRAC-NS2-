@@ -456,6 +456,10 @@ public:
     // game without one.
     [[nodiscard]] virtual std::uint32_t hero_state() const { return 0; }
 
+    // Whether that address holds a pointer to the record (0 while there is none) instead of the
+    // record itself.
+    [[nodiscard]] virtual bool hero_state_is_pointer() const { return false; }
+
     // Returns the offset in the hero's state record of its air-frames counter (a short: game
     // updates off the ground, 0 on landing), which the hero's shadow map tilts down by.
     [[nodiscard]] virtual std::uint32_t hero_air_frames() const { return 0x30E; }

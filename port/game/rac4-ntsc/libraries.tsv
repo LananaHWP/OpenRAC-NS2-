@@ -14,6 +14,7 @@ func_00131968	vu	sceGsResetPath	host	retail resets VIF/GIF paths and sends setup
 func_00131A08	vu	sceGsSyncPath	host	retail polls DMA/VIF path status; host submissions are synchronous
 func_0012D420	kernel	DIntr	host	retail reads COP0 Status.EIE and disables interrupts; native guest callbacks run at defined points
 func_0012D470	kernel	EIntr	host	retail reads COP0 Status.EIE and enables interrupts
+func_0012DB90	kernel	KernelStore	host	hand-written kernel-mode store, by which the timer setters write T0 (host/entry.c); rac3 func_00125090	void (unsigned int, int)
 func_00127600	kernel	DisableIntc	host	retail interrupt-safe wrapper around syscall 0x15
 func_00127668	kernel	EnableIntc	host	retail interrupt-safe wrapper around syscall 0x14; verified call target 0x001268E0
 func_001276D0	kernel	DisableDmac	host	retail interrupt-safe wrapper around syscall 0x17
@@ -180,6 +181,8 @@ func_00449BF8	draw	CoverView	host	r, g, b, a over the view by the blend that hol
 func_004DCCB8	draw	ResetViewAlpha	host	the view's alpha set to full, its colour kept (host/screen.c); rac3 func_003D13E8	void (void)
 func_004E7E58	draw	LoadPicture	host	a 32-bit picture put in video memory: drawn at once when it goes into the frame, else kept against its handle (host/screen.c); rac3 func_003A9BE8	unsigned long long (unsigned int, int, int, int)
 func_0044DB58	draw	DrawWorldQuad	wrap	the world's quad (heat and lenses show the frame behind them): handed to the window (host/world_quad.c); rac3 func_L01_00407E28	void (unsigned int, unsigned int, unsigned int, int)
+func_00497AE0	draw	FillBar	wrap	a bar filled over its track; the menus' sliders are kept for the mouse (host/menu_font.c)	void (unsigned int, unsigned int, unsigned int, float, float)
+func_004F3800	draw	ChangePass	wrap	a pass of the change of levels: the campaign's flight is held as long as the console reads, and Start skips it (host/loading.c); rac3 func_003BCE00	int (int)
 func_005002A8	draw	DrawInterfacePage	wrap	the interface's page, the HUD's slots of which go to a wide picture's edges (host/hud.c); rac3 func_L01_00478B10	void (unsigned int)
 func_0050C2B0	draw	DrawInterfaceElement	wrap	an element of the page: a HUD part is placed (host/hud.c); rac3 func_003E60C8	void (unsigned int, float)
 func_004BA958	menu	BuildVideoOptions	wrap	the audio and video options' page: the port's Video page takes the wide picture's row (host/options.c); rac3 func_L01_00490A50	void (void)
@@ -309,4 +312,9 @@ func_00126950	kernel	DisableIntc	host	syscall wrapper -0x1B, from an interrupt (
 func_00126960	kernel	EnableDmac	host	syscall wrapper -0x1C, from an interrupt (rac4-decomp src/core/00126790.c)
 func_00126970	kernel	DisableDmac	host	syscall wrapper -0x1D, from an interrupt (rac4-decomp src/core/00126790.c)
 # The cameras and guns the mouse turns itself.
-# The save page.
+# The joints and places of mobys: hand-written routines that start VU0's programs (host/moby_anim.c).
+func_0046DC80	anim	MobyAnimDecode	host	hand-written: a sequence's joints between two frames, VU0 0x160 (host/moby_anim.c)	void (float)
+func_0046DEF8	anim	MobyAnimDecodeOver	host	hand-written: the same blended over the joints in place, VU0 0x330 and 0x620 (host/moby_anim.c)	void (float, float)
+func_0046E0E0	anim	MobyAnimChain	host	hand-written: joints to matrices on top of their parents, VU0 0x738 and 0x858 (host/moby_anim.c)	void (unsigned int, int, unsigned int)
+func_0046E2F0	anim	MobyAnimSkinMatrices	host	hand-written: matrices times the inverse bind matrices, VU0 0xA40 and 0xAA8 (host/moby_anim.c)	void (unsigned int, unsigned int, int)
+func_004706F0	anim	MobyPlace	host	hand-written: a moby's rows, sphere and grid cells, VU0 0xB58 (host/moby_anim.c); rac3 func_003C7FF0	void (unsigned int)

@@ -146,6 +146,7 @@ code	func_0044CE08	0x0044CE08	strip_draw_shape	strips of four-float positions, p
 code	func_004DF098	0x004DF098	sky_draw_shell	one shell of the sky; the stars are 0x004DF468's
 code	func_L02_003C6480	0x003C6480	water_surface_draw	the open water's draw callback, rac3's func_L02_00310838 (host/water_plane.c)
 code	func_L00_005D2BE8	0x005D2BE8	moby_instances_create	the level's placed mobys: +0xB0 the mission, +0xB2 the number in the level's file, +0xBC the class
+code	func_004706F0	0x004706F0	moby_place	a moby's rows (+0xC0) from its angles (+0xF0), its sphere (+0x00) and the grid cells it covers (+0xA4); rac3 func_003C7FF0
 code	func_0049BFC0	0x0049BFC0	menu_frame_move	sends a selection frame to a new middle and size, in parts of the view
 code	func_0049BAB0	0x0049BAB0	menu_frame_draw	places the elements of a selection frame
 data	-	0x003070D8	menu_frames	the players' selection frames: 0x200 bytes a player, 4 of 0x34 (host/menu_font.c)
@@ -154,3 +155,9 @@ code	func_L00_005940A0	0x005940A0	split_frame_draw	the lines between a split scr
 code	func_00448A20	0x00448A20	view_layout	a view layout's place in parts of the screen: left, right, top, bottom
 code	func_00448A68	0x00448A68	view_layout_of_player	the layout of a player's view for the split (0x0021EDC8)
 code	func_0054C8C0	0x0054C8C0	loading_screen_draw	the loading picture (512 x 512), then the scene and the texts over it
+code	func_004F3800	0x004F3800	change_pass	a pass of the change of levels: its update, then its draw, given whether the files are read; nonzero on its last
+code	func_004F5B50	0x004F5B50	flight_update	the campaign's flight: laps of its scene (0x00237000) until the files are read, then the approach
+code	func_004F5C80	0x004F5C80	flight_draw	the flight's draw, with 0x004F60B8
+code	func_00497AE0	0x00497AE0	bar_fill	fills a menu's bar over its track to a value; way 0 is from the left, the sliders'
+data	D_003DB820	0x003DB820	level_changes	the changes of level by kind; the campaign's levels all use the flight
+data	D_003367B8	0x003367B8	hero_state_ptr	the hero's state; +0x2FE counts updates off the ground (func_0051C940, Up Your Arsenal's +0x36E)
