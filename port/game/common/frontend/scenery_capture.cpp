@@ -25,7 +25,7 @@ struct Capture {
     float scale;                                // Draw-distance multiplier; zero is unlimited.
     const std::array<std::size_t, 2>& counts;   // Caller-owned layer instance counts.
     int words_level;                            // The words' program: -1 the executable's.
-    std::uint32_t tie_cap_after;                // The ties' cap past the records' word.
+    const SceneryLayout& layout;                // Where the ties' cap and the terrain are.
     const GameDistanceTies& game_distance;      // The ties kept at the game's own distance.
     CapturedScenery output;                     // Owned result and resolved caps.
 
@@ -147,7 +147,7 @@ struct Capture {
             // +0x1C in the same steps, and the cull takes the smaller, shifted back (pminw; dsll32 4).
             // No records' word has no cap to read.
             const auto cap =
-                words[2] != 0 ? word_at_address(words[2] + tie_cap_after) : std::nullopt;
+                words[2] != 0 ? word_at_address(words[2] + layout.tie_cap_after) : std::nullopt;
             const std::uint32_t cap_steps = cap ? *cap >> 4 : 0;
 
             output.tie_cap = cap_steps << 4;
@@ -181,15 +181,16 @@ struct Capture {
             return;
         }
 
-        // The tfrag count, 0x40 before the ties' records' word (assumed).
-        const auto count = word_at_address(words[2] - 0x40);
+        // The records' word, then the count's, then others up to the cap's.
+        const std::uint32_t terrain = words[2] - layout.terrain_before;
+        const auto count = word_at_address(terrain + 4);
 
         // Reject missing or implausibly large fragment counts before resolving the table.
         if (!count || *count == 0 || *count >= 0x10000) {
             return;
         }
 
-        const gaddr at = table(words[2] - 0x44, *count, 0x40);
+        const gaddr at = table(terrain, *count, 0x40);
 
         // A missing table leaves the exported terrain visibility unchanged.
         if (at == 0) {
@@ -199,8 +200,8 @@ struct Capture {
         // The far cap is stored in 1/1024 world units beside the tie-record pointer.
         float far_cull = 0.0f;
 
-        // The cap's word is 0x14 before the ties' records' word (assumed); none leaves it 0.
-        if (const auto bits = word_at_address(words[2] - 0x14)) {
+        // The cap's word is 0x30 past the records' (Deadlocked's 0x004E3038 too); none leaves it 0.
+        if (const auto bits = word_at_address(terrain + 0x30)) {
             std::memcpy(&far_cull, &*bits, 4);
         }
 
@@ -282,12 +283,10 @@ CapturedScenery capture_scenery(
     float scale,
     const std::array<std::size_t, 2>& counts,
     int words_level,
-    std::uint32_t tie_cap_after,
+    const SceneryLayout& layout,
     const GameDistanceTies& game_distance
 ) {
-    Capture capture{
-        ram, words, state, scale, counts, words_level, tie_cap_after, game_distance, {}
-    };
+    Capture capture{ram, words, state, scale, counts, words_level, layout, game_distance, {}};
 
     capture.matrices();
     capture.read_ties();

@@ -41,6 +41,13 @@ void set_moby_anim_fields(std::uint32_t first);
 // do. Said once, as above.
 void set_moby_layer_records(bool records);
 
+// Whether the game keeps each posed moby's joints as matrices it has made itself, and where:
+// Deadlocked's (moby_update_pose, NTSC-U 0x0046EDD8) go to the buffer at +0x58, +0x57 of them, 64
+// bytes each, in packed units (rows: the images of the axes, then the translation). A pose is then
+// read, not evaluated; its class keeps its inverse bind matrices as three rows of four floats, and
+// keys, joint modifiers and pose layers of rac1's kind do not exist. Said once, as above.
+void set_moby_built_joints(bool built);
+
 // Guest memory past RAM that a class may live in: the port's own region the imported moby classes
 // are kept in (GUEST_PORT_LOW, rac1/host/foreign_class.c), its bytes and its game address. Poses
 // read a class there as in RAM. None until it is set.

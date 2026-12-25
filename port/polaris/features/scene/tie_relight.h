@@ -36,6 +36,9 @@ struct TieRelightClass {
     std::vector<std::int16_t> positions;
     // The class scale the positions are multiplied by.
     float scale = 1.0f;
+    // Deadlocked's: each slot's brightness (0x80 = 1.0), which its lit colour is multiplied by, the
+    // alpha at least 0x80 then. Empty for a class without.
+    std::vector<std::uint8_t> brightness;
 };
 
 // One of the game's eight point lights as it holds them (the light bank's 0x20-byte records after

@@ -45,6 +45,8 @@ struct PoseSetup {
     std::uint32_t anim_fields = 0x50;
     // Whether the pose layers keep records (set_moby_layer_records).
     bool layer_records = false;
+    // Whether the game leaves each moby's joints as matrices (set_moby_built_joints).
+    bool built_joints = false;
 };
 
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables): the free-function API
@@ -524,6 +526,10 @@ void set_moby_class_region(std::span<const std::uint8_t> bytes, std::uint32_t ad
     g_pose_setup.region_at = address;
 }
 
+void set_moby_built_joints(bool built) {
+    g_pose_setup.built_joints = built;
+}
+
 void set_port_memory(std::uint32_t base, std::span<const std::uint8_t> memory) {
     g_pose_setup.port_base = base;
     g_pose_setup.port = memory;
@@ -940,9 +946,72 @@ bool pose_finite(const std::vector<rac1::JointMatrix>& pose) {
     return true;
 }
 
+// Returns the joints the game made for the moby at `moby` (set_moby_built_joints), as they are or,
+// with `bind`, on its class's inverse bind matrices. Empty when it has none, or one is not finite.
+std::vector<rac1::JointMatrix> built_joints(
+    std::span<const std::uint8_t> ram, std::uint32_t moby, bool bind
+) {
+    const auto cls = at<std::uint32_t>(ram, moby + 0x24);
+    const auto joints = at<std::uint32_t>(ram, moby + 0x58);
+    const std::size_t count = at<std::uint8_t>(ram, moby + 0x57);
+
+    // No class or no joints: the moby is drawn as stored.
+    if (cls == 0 || joints == 0 || count == 0 || !inside(ram, cls, 0x48)
+        || !inside(ram, joints, 0x40 * count)) {
+        return {};
+    }
+
+    const auto skeleton = at<std::uint32_t>(ram, cls + 0x14);
+
+    // Vertices rest in the model's space: without the inverse bind matrices nothing fits.
+    if (bind && !inside(ram, skeleton, 0x30 * count)) {
+        return {};
+    }
+
+    std::vector<rac1::JointMatrix> pose(count);
+
+    // Each joint's matrix.
+    for (std::size_t j = 0; j < count; ++j) {
+        const auto joint = joints + static_cast<std::uint32_t>(0x40 * j);
+        const auto rest = skeleton + static_cast<std::uint32_t>(0x30 * j);
+
+        // The images of the three axes, then the translation; the fourth lane is not one of
+        // theirs.
+        for (std::uint32_t r = 0; r < 4; ++r) {
+            // Its x, y and z.
+            for (std::uint32_t c = 0; c < 3; ++c) {
+                // The game's joint as it is, for the bones' places.
+                if (!bind) {
+                    pose[j][r][c] = at<float>(ram, joint + 0x10 * r + 4 * c);
+                    continue;
+                }
+
+                float sum = r == 3 ? at<float>(ram, joint + 0x30 + 4 * c) : 0.0f;
+
+                // The bind matrix is the transpose of rac1's: axis r's image down column r.
+                for (std::uint32_t k = 0; k < 3; ++k) {
+                    sum += at<float>(ram, rest + 0x10 * k + 4 * r)
+                           * at<float>(ram, joint + 0x10 * k + 4 * c);
+                }
+
+                pose[j][r][c] = sum;
+            }
+
+            pose[j][r][3] = r == 3 ? 1.0f : 0.0f;
+        }
+    }
+
+    return pose_finite(pose) ? pose : std::vector<rac1::JointMatrix>{};
+}
+
 std::vector<rac1::JointMatrix> evaluate_moby(
     std::span<const std::uint8_t> ram, std::uint32_t moby, bool bind, const AnimKeys* keys
 ) {
+    // A game that makes the matrices itself has nothing here to evaluate.
+    if (g_pose_setup.built_joints) {
+        return built_joints(ram, moby, bind);
+    }
+
     const auto cls = at<std::uint32_t>(ram, moby + 0x24);
 
     // A moby whose class header cannot be read is drawn as stored.

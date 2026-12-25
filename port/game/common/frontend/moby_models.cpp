@@ -179,10 +179,12 @@ bool MobyReader::choose_mod_model(DrawnMoby& d) const {
     if (const auto draw = m_model_overrides.find(d.moby.address);
         draw != m_model_overrides.end() && draw->second->oclass == d.moby.class_id) {
         wanted = draw->second;
-    } else if (const auto class_draw = m_class_overrides.find(
-                   {d.moby.class_id, d.own_camera ? OPENRAC_MODEL_MENU : OPENRAC_MODEL_WORLD}
-               );
-               class_draw != m_class_overrides.end()) {
+    } else if (
+        const auto class_draw = m_class_overrides.find(
+            {d.moby.class_id, d.own_camera ? OPENRAC_MODEL_MENU : OPENRAC_MODEL_WORLD}
+        );
+        class_draw != m_class_overrides.end()
+    ) {
         // Else its class's mesh in its scope.
         wanted = class_draw->second;
     }
@@ -245,6 +247,11 @@ void MobyReader::choose_replacement(DrawnMoby& d) const {
 bool MobyReader::choose_model(DrawnMoby& d) const {
     const auto& classes = g->render.level.moby_classes;
     auto cls = classes.find(d.replaced ? d.replacement->oclass : d.moby.model_class);
+
+    // A mission's own model of a class the level lacks: the level's (Deadlocked's missions).
+    if (cls == classes.end() && !d.replaced && d.moby.fallback_class >= 0) {
+        cls = classes.find(d.moby.fallback_class);
+    }
 
     // A model class the level lacks falls back to the moby's own class.
     if (cls == classes.end() && !d.moby.model_only) {

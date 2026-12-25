@@ -904,6 +904,8 @@ openrac_add_test(rac3_profile LIBS openrac_game_rac3_pal_profile)
 openrac_add_test(rac3_profile_state LIBS openrac_game_rac3_pal_profile)
 add_library(openrac_game_rac3_profile ALIAS openrac_game_rac3_pal_profile)
 
+openrac_add_test(moby_built_joints LIBS openrac_scene)
+
 # Tests are registered through openrac_add_test (cmake/Tests.cmake), which makes the program
 # <subject>_test and the ctest test <subject>; a program that runs under more names gets them with
 # openrac_add_test_run. The enhanced renderer's programs below are built with NO_TEST: their tests
