@@ -495,6 +495,11 @@ openrac_add_test(mod_scripts SOURCES tests/mod_scripts_test.cpp tests/script_bin
   DEFINITIONS "OPENRAC_TEST_MOD_A=\"$<TARGET_FILE:mod_loader_test_a>\"" LIBS openrac_mods)
 add_dependencies(mod_scripts_test mod_loader_test_a)
 
+# Deadlocked's binding and the SDK's example for it, through the same loader.
+openrac_add_test(rac4_script SOURCES tests/rac4_script_test.cpp game/rac4/script_binding.c
+  DEFINITIONS "OPENRAC_MISSION_RULES=\"${PROJECT_SOURCE_DIR}/../sdk/examples/mission-rules\""
+  LIBS openrac_mods)
+
 # The script runtime's C entry point stops an exception at the C boundary (common/c_boundary.h): a
 # script mod on a hook point of the test's own whose call throws, reported to the log.
 openrac_add_test(mod_boundary LIBS openrac_mods)
@@ -536,6 +541,16 @@ openrac_add_c_test(rac4_host NO_FP_CONTRACT MATH
           game/common/lib/vu0_sine.c
   INCLUDES . runtime/include game/common/include
   LIBS openrac_ps2float)
+# Deadlocked's kernel clock and alarms, stored texel order and the frame under its pause menu.
+openrac_add_c_test(rac4_library
+  SOURCES tests/rac4_library_test.c game/rac4-ntsc/host/clock.c game/rac4-ntsc/host/kept_picture.c
+          game/rac4-ntsc/host/texels.c
+  INCLUDES . runtime/include game/common/include)
+# Deadlocked's joints and the places of its mobys.
+openrac_add_c_test(rac4_moby_anim NO_FP_CONTRACT MATH
+  SOURCES tests/rac4_moby_anim_test.c game/rac4-ntsc/host/moby_anim.c game/common/lib/vu0_sine.c
+  INCLUDES . runtime/include game/common/include
+  LIBS openrac_ps2float)
 # Deadlocked's printing into its memory.
 openrac_add_c_test(rac4_print
   SOURCES tests/rac4_print_test.c game/rac4-ntsc/host/print.c game/common/lib/guest_format.c
@@ -549,6 +564,7 @@ openrac_add_c_test(rac4_options
 openrac_add_c_test(rac4_play
   SOURCES tests/rac4_play_test.c game/rac4-ntsc/host/play.c game/rac4-ntsc/host/save_marks.c
           game/rac4-ntsc/host/loading.c game/rac4-ntsc/host/tools.c
+          game/rac4-ntsc/host/mod_calls.c
   INCLUDES . runtime/include game/common/include)
 # Deadlocked's scripted runs: the log of its interface and the levels asked for.
 openrac_add_c_test(rac4_walk

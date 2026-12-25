@@ -324,3 +324,63 @@ func_00161E60	voice	VoiceChatUpdate	host	speech between the headset and DME's st
 func_00147300	voice	VoiceTransform	host	VU0's 256 point transform, no caller left without a headset (host/voice.c)	void (unsigned int, unsigned int, int)
 func_001473E8	voice	VoiceRealTransform	host	the same for real input (host/voice.c)	void (unsigned int, unsigned int, int)
 func_0014EEB8	voice	VoiceEnvelope	host	the codec's envelope, VU0 0x7B0 (host/voice.c)	void (unsigned int, unsigned int, int, int, float, float)
+# Hook points for mods (docs/port/MODS.md, section 4; sdk/bindings/rac4.json says more of each): the game's own C runs when no mod takes one.
+func_005127A8	player	Hero_TakeDamage	hook	hero_take_damage: takes a hit's points from a hero's health. A hook point for mods; the game's C with none.
+func_005128B0	player	Hero_Heal	hook	hero_heal: adds health to a hero, up to his most, and shows his health bar. A hook point for mods; the game's C with none.
+func_005185D0	player	Hero_HandleHit	hook	hero_handle_hit: reads the hit waiting on a hero's moby. A hook point for mods; the game's C with none.
+func_0051A110	player	Hero_Respawn	hook	hero_respawn: brings a hero back after his death. A hook point for mods; the game's C with none.
+func_L00_006BF300	player	Hero_Update	hook	hero_update: a hero's whole update each tick. A hook point for mods; the game's C with none.
+func_0051BEC0	player	Hero_ApproachSpeed	hook	hero_approach_speed: eases a hero's speed toward the speed he wants each tick, by up when speeding up and by down when slowing. A hook point for mods; the game's C with none.
+func_0051BB40	player	Hero_TurnToHeading	hook	hero_turn_to_heading: eases a hero's facing toward the way he moves. A hook point for mods; the game's C with none.
+func_00527050	player	Hero_InitInventory	hook	hero_init_inventory: gives a hero his inventory record as a level starts, and in a new game his first weapons. A hook point for mods; the game's C with none.
+func_00548DF8	item	Item_Give	hook	weapon_give: gives weapon or gadget item at level. A hook point for mods; the game's C with none.
+func_00548F48	item	Item_Remove	hook	weapon_remove: takes weapon item away. A hook point for mods; the game's C with none.
+func_00549100	weapon	Weapon_LevelUp	hook	weapon_level_up: steps weapon item to its next level. A hook point for mods; the game's C with none.
+func_005481A8	weapon	Weapon_AddExperience	hook	weapon_add_experience: adds experience to weapon item and returns 1 when it is enough for the next level. A hook point for mods; the game's C with none.
+func_005480A8	weapon	Weapon_LevelExperience	hook	weapon_get_level_experience: the experience weapon item needs to leave level. A hook point for mods; the game's C with none.
+func_00547F58	weapon	Weapon_AddAmmo	hook	weapon_add_ammo: adds rounds to weapon item's ammo, up to its max ammo. A hook point for mods; the game's C with none.
+func_00547FF8	weapon	Weapon_TakeAmmo	hook	weapon_remove_ammo: takes rounds of weapon item's ammo as it fires. A hook point for mods; the game's C with none.
+func_00547E30	weapon	Weapon_MaxAmmo	hook	weapon_get_max_ammo: weapon item's max ammo. A hook point for mods; the game's C with none.
+func_00549D20	weapon_mod	WeaponMod_GiveAlpha	hook	alpha_mod_add: adds one alpha mod of kind mod to the spares, fits it to weapon item when that is 2 or more, and shows its message for player popup. A hook point for mods; the game's C with none.
+func_0054A290	weapon_mod	WeaponMod_FitAlpha	hook	alpha_mod_install: fits a spare alpha mod to weapon item's first free slot, one slot a level up to 10. A hook point for mods; the game's C with none.
+func_00549DC0	weapon_mod	WeaponMod_UnlockOmega	hook	omega_mod_unlock: unlocks omega mod mod for every weapon that takes it and fits it to weapon item when that is 2 or more. A hook point for mods; the game's C with none.
+func_0054A370	weapon_mod	WeaponMod_FitOmega	hook	omega_mod_equip: fits omega mod mod to weapon item in place of the one it has. A hook point for mods; the game's C with none.
+func_004E6048	vendor	Vendor_BuildList	hook	fills the vendor's rows at rows, at most max, and returns how many. A hook point for mods; the game's C with none.
+func_004E7000	vendor	Vendor_Buy	hook	vendor_buy_item: buys the vendor's row. A hook point for mods; the game's C with none.
+func_004729D8	moby	Moby_RecordDeath	hook	moby_destroy_reward: pays for a destroyed enemy or object. A hook point for mods; the game's C with none.
+func_00474488	combat	Moby_PostHit	hook	moby_damage_queue: queues a damage record for moby victim in the hit ring. A hook point for mods; the game's C with none.
+func_00481298	combat	Moby_ResolveHit	hook	moby_resolve_hit: works out what the hit waiting on a moby does to it. A hook point for mods; the game's C with none.
+func_00473650	bolt	Bolt_SpawnPickups	hook	bolt_drops_spawn: throws a burst of bolts out of moby. A hook point for mods; the game's C with none.
+func_L01_0046AE78	bolt	Bolt_Collect	hook	collects a bolt. A hook point for mods; the game's C with none.
+func_00473778	bolt	Bolt_RaiseMultiplier	hook	bolt_multiplier_advance: counts a kill toward the next step of challenge mode's bolt multiplier. A hook point for mods; the game's C with none.
+func_0046A290	mission	Mission_Start	hook	challenge_start: starts mission number mission of the level, from 0. A hook point for mods; the game's C with none.
+func_0054ACE8	mission	Mission_IsAvailable	hook	challenge_is_available: whether a mission's requirement is met. A hook point for mods; the game's C with none.
+func_0046B3B8	mission	Mission_BoltReward	hook	challenge_bolt_reward: the bolts a mission pays. A hook point for mods; the game's C with none.
+func_0046B330	mission	Mission_PointsReward	hook	challenge_experience_reward: the Dread Points a mission pays, half as much each time it was done before. A hook point for mods; the game's C with none.
+func_L01_0064FAF0	skill_point	SkillPoint_Complete	hook	challenge_complete: earns a skill point of level, once. A hook point for mods; the game's C with none.
+func_L01_005842A8	mission	Mission_Complete	hook	mission_complete: the current mission won. A hook point for mods; the game's C with none.
+func_004F3DA8	level	Level_Load	hook	level_change_begin: the way to the next level. A hook point for mods; the game's C with none.
+func_0045CA60	level	Level_Request	hook	level_change_request: asks for a level. A hook point for mods; the game's C with none.
+func_L00_00664CF8	level	Level_RestoreCheckpoint	hook	checkpoint_restore_level: puts the players, the fog and the level's part back as the last checkpoint kept them, or clears it when there is none. A hook point for mods; the game's C with none.
+func_L01_0049CF70	squad	Squad_UpdateBot	hook	squad_bot_update: a combat bot's whole update each tick. A hook point for mods; the game's C with none.
+func_L01_0049DE60	squad	Squad_RunOrder	hook	squad_bot_run_order: runs a combat bot's current order. A hook point for mods; the game's C with none.
+func_L01_004A6908	squad	Squad_Revive	hook	squad_bot_revive: brings a combat bot back on his feet. A hook point for mods; the game's C with none.
+func_0053D1D0	vehicle	Vehicle_EnterDriver	hook	a hero takes a vehicle's wheel. A hook point for mods; the game's C with none.
+func_0053CDA8	vehicle	Vehicle_EnterPassenger	hook	vehicle_enter_passenger: a hero takes a vehicle's second seat. A hook point for mods; the game's C with none.
+func_0053D450	vehicle	Vehicle_ExitDriver	hook	vehicle_exit_driver: the driver leaves a vehicle. A hook point for mods; the game's C with none.
+func_0053E160	vehicle	Vehicle_UpdateDamage	hook	vehicle_update_damage: applies the hit waiting on a vehicle to its health and wrecks it at 0. A hook point for mods; the game's C with none.
+func_004A9990	hud	Hud_QuickSelect_Init	hook	quick_select_build_ui: builds the quick select for the player whose screen it is. A hook point for mods; the game's C with none.
+func_004A9568	hud	Hud_QuickSelect_Update	hook	quick_select_wheel_update: the quick select's wheel each tick. A hook point for mods; the game's C with none.
+func_L00_0058E6A8	camera	FollowCamera_ReadStick	hook	camera_read_look_stick: the follow camera's read of the look stick each tick. A hook point for mods; the game's C with none.
+func_0045E038	text	Text_ById	hook	text_get: finds the game's text of an id. A hook point for mods; the game's C with none.
+func_00468A78	save	Save_Serialize	hook	save_pack_game_data: writes the game's progress into the save at output. A hook point for mods; the game's C with none.
+# The console's own hardware (host/clock.c, texels.c, kept_picture.c): what these did, done by the port.
+func_00138350	graph	sceGsResetGraph	host	resets the console's drawing chip and sets its video mode; the shared answer keeps the mode
+func_001392B0	graph	sceGsExecStoreImage	host	reads video memory back; the shared answer has the frame. Left with level 0's 0x005C5428 (a picture of the screen)
+func_0012E370	kernel	TimerTicks	host	timer 0 in ticks of 147456 a millisecond: the host's clock (host/clock.c); rac3 0x0012DCB0	long long (void)
+func_0012EAA8	kernel	iSetTimerAlarm	host	an alarm from an interrupt: its handler runs at once (host/clock.c); rac3 0x0012E3E8	int (unsigned long long, int, int)
+func_0012E978	kernel	SetTimerAlarm	host	the same from a thread (host/clock.c)	int (unsigned long long, unsigned int, unsigned int)
+func_0012EB98	kernel	ReleaseTimerAlarm	host	takes an alarm back; none is ever pending (host/clock.c)	int (int)
+func_00461440	graph	StoreTexels	host	8-bit texels in rows to the order video memory keeps, in place; retail sends them through it (host/texels.c)	int (unsigned int, int, int, int)
+func_004E7D90	graph	SaveFrame	host	the frame under the pause menu kept as a port picture (host/kept_picture.c); rac3 func_L01_004C5F70	void (int, int, int)
+func_L00_006796D0	graph	RestoreFrame	host	that picture drawn over the window, each frame of the menu (host/kept_picture.c); rac3 func_L01_004C6030	void (int, int, int)
