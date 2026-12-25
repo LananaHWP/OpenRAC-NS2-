@@ -87,6 +87,35 @@ class Generator(unittest.TestCase):
         self.assertEqual(rac4.merge({"a": 1, "b": {"c": 2, "d": 3}, "e": 4}, {"about": "x", "b": {"c": 5}, "e": None}),
                          {"a": 1, "b": {"c": 5, "d": 3}})
 
+    def test_two_functions_that_are_one_on_pal_are_named_once(self):
+        class Names:
+            def word(self, text, level):
+                return {"func_L00_00533220": "func_00403230"}.get(text, text)
+        value = {"names": ["func_00403230", "func_L00_00533220"], "types": {"func_00403230": ["int", "int"]}}
+        self.assertEqual(rac4.carried(value, Names(), {}, "x"),
+                         {"names": ["func_00403230"], "types": {"func_00403230": ["int", "int"]}})
+
+    def test_every_key_of_the_primary_is_pals_too(self):
+        """A new hostgen.json key, or a new table, of NTSC-U's that PAL was not written again for."""
+        ours = json.loads((rac4.PRIMARY / "hostgen.json").read_text(encoding="utf-8"))
+        pals = json.loads((rac4.RELEASE / "hostgen.json").read_text(encoding="utf-8"))
+        own = json.loads((rac4.RELEASE / "release/release.json").read_text(encoding="utf-8"))["hostgen"]
+        names = json.loads((rac4.RELEASE / "release/release_names.json").read_text(encoding="utf-8"))["names"]
+        self.assertEqual([k for k in ours if k not in pals and k not in own], [])
+        for key, value in ours.items():
+            if key in own or key == "about":
+                continue
+            with self.subTest(key):
+                if isinstance(value, str) and value.startswith("tables/"):
+                    self.assertEqual(pals[key], value)
+                    self.assertTrue((rac4.RELEASE / value).is_file(), value)
+                elif isinstance(value, dict):
+                    self.assertEqual({names.get(k, k) for k in value} - set(pals[key]), set())
+                elif not isinstance(value, list):
+                    self.assertEqual(pals[key], value)
+        for flag in set(ours["asm"]) - set(own["asm"]):
+            self.assertIn(flag, pals["asm"])
+
     def test_the_committed_files_name_what_they_rest_on(self):
         facts = json.loads((rac4.RELEASE / "release/release.json").read_text(encoding="utf-8"))
         for part in ("twins", "addresses", "host_addresses", "edits"):

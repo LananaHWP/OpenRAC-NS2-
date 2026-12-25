@@ -229,6 +229,7 @@ func_L01_00667078	extern void func_L01_00667078(s32); void func_L01_00667078(s32
 func_L01_0066B840	extern void func_L00_006EFC78(void); void func_L01_0066B840(void) { func_L00_006EFC78(); }
 func_L01_0067ACF0	#include "../levels/shared/L00_0071BE80.c" func_L00_0071FCE8=func_L01_0067ACF0 func_L00_0071FC28=func_L00_006BBBB0 func_L00_0071FAD0=func_L00_006BC418 func_L00_0071F9C0=func_L00_006BB798
 func_L00_00541368	extern s32 func_L00_00541368(const u8 *hero); s32 func_L00_00541368(const u8 *hero) { return *(const s32 *)(hero + 0x2F14); }
+func_L01_006961A0	extern s32 func_L01_006961A0(const u8 *hero); s32 func_L01_006961A0(const u8 *hero) { return *(const s32 *)(hero + 0x2F14); }
 func_L01_006B9140	extern void func_00541150(s32); void func_L01_006B9140(s32 a0) { func_00541150(a0); }
 func_L01_006B9160	extern void func_005412B0(s32); void func_L01_006B9160(s32 a0) { func_005412B0(a0); }
 func_L01_006C6800	#include "../levels/shared/L00_0064C310.c" func_L00_0064F600=func_L01_006C6800 func_00506BB8=func_L00_00706298 func_0049BF40=func_0054BF00
