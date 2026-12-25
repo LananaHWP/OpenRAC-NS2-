@@ -211,7 +211,8 @@
     "signature_check": true,
     "params_from_code": true,
     "stack_arguments": true,
-    "result_flow": true
+    "result_flow": true,
+    "variant_callees": "tables/variant_callees.tsv"
   },
   "returns_64": [
     "func_00448F98",
@@ -225,5 +226,9 @@
   "unpassed_registers": true,
   "records_by_address": true,
   "ps2_float_helpers": true,
-  "caller_aliases": true
+  "caller_aliases": true,
+  "folded_wrappers": "tables/variant_callees.tsv",
+  "call_copies": "tables/call_copies.tsv",
+  "call_copies_same_shape": true,
+  "data_copies": "tables/data_copies.tsv"
 }

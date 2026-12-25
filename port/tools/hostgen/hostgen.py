@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import bisect
+import gc
 import hashlib
 import json
 import os
@@ -3358,6 +3359,10 @@ def translate(args: argparse.Namespace, cfg: dict, source: Path, address_view: b
         # The functions with C the table's words change: their literals, read as the units are.
         program.patched_c_probe = set(asmc.patched_rows(program)) & program.c_left_out
     state["program"] = program
+    # The workers are forked with the whole program: a collection there would write to every object it
+    # visits, and so give each worker its own copy of the program's pages (Deadlocked's are 5 GB).
+    gc.collect()
+    gc.freeze()
     with ProcessPoolExecutor(args.jobs, initializer=_init, initargs=(state,)) as ex:
         reports = list(ex.map(_lower_one, units))
     refusals = [r.refused for r in reports if getattr(r, "refused", "")]

@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 the OpenRAC contributors
+"""Deadlocked's copy tables: what the copies of one folded function do differently.
+
+rac4-decomp's catalogue (config/us/functions.tsv) folds copies by a fingerprint that leaves address
+fields out, as Up Your Arsenal's does, so this writes the same three tables from the programs its
+setup splits off the disc (baserom/us):
+
+- variant_callees.tsv, the wrappers whose copies call different functions (variant_callees.py says
+  what its columns are);
+- call_copies.tsv, the longer functions' calls that differ (copycalls.py, call_copies_rac3.py);
+- data_copies.tsv, the level globals that do not pair with one address of another level.
+
+Two things are Deadlocked's own. The boot program's menus are linked into every level and into
+frontbin, so the main image's copy counts with the levels' (call_copies.tsv's column exe, as
+Going Commando's), and a row stands under the name the C calls, which is the main image's where it has
+one. And frontbin is level 99 (rac4_view.py). Every level belongs to the one executable, so none is
+left out as Up Your Arsenal's multiplayer levels are.
+
+    python3 port/tools/hostgen/copy_tables_rac4.py --source games/rac4/decomp --game port/game/rac4-ntsc/hostgen.json
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import rac4_view  # noqa: E402
+from copycalls import elf_sections, exe_copy, formed, jal_target, words  # noqa: E402
+from variant_callees import HEADER as VARIANT_HEADER, MAX_WRAPPER, level_programs, passes, result  # noqa: E402
+
+NAME = "port/tools/hostgen/copy_tables_rac4.py"
+MAIN = -1
+LOW, NET = 0x21E180, 0x1E9A000  # the core below and the network code above are the same in every program
+
+
+class Programs:
+    """The catalogue of rac4-decomp at SOURCE and the programs' code."""
+
+    def __init__(self, source: Path):
+        baserom = source / "baserom/us"
+        self.code = {**level_programs(baserom / "levels"), rac4_view.FRONT_END: elf_sections(baserom / "frontbin.elf"),
+                     MAIN: elf_sections(baserom / "main.elf")}
+        self.main = {int(address, 16) for _, address, _ in
+                     (line.split("\t") for line in rac4_view.executable(source).splitlines())}
+        self.table, self.names = [], {}
+        for line in rac4_view.catalogue(source).splitlines():
+            if line.startswith("#"):
+                continue
+            name, _kind, size, *_, where = line.split("\t")
+            places = sorted((int(p[:2]), int(p[3:], 16)) for p in where.split(",") if p)
+            self.table.append((name, int(size or 0) & ~3, places))
+            self.names.update(dict.fromkeys(places, name))
+
+    def name(self, program: int, address: int) -> str:
+        """The function at ADDRESS of PROGRAM; the core's and the network code's is the main image's in every one."""
+        if (program, address) in self.names:
+            return self.names[(program, address)]
+        if address in self.main and (program == MAIN or not LOW <= address < NET):
+            return f"func_{address:08X}"
+        return f"?{address:08X}"
+
+    def copies(self, name: str, size: int, places: list) -> list[tuple[int, int, tuple[int, ...]]]:
+        """(program, address, words) of each copy, the lowest level's first and the main image's last."""
+        out = [(level, at, words(self.code[level], at, size)) for level, at in places if level in self.code]
+        out = [copy for copy in out if copy[2] is not None]
+        at = int(name[5:], 16) if not name.startswith("func_L") else None
+        if out and at in self.main:
+            code = exe_copy(self.code[MAIN], at, size, out[0][2])
+            if code is not None:
+                out.append((MAIN, at, code))
+        return out
+
+
+def calls(programs: Programs):
+    """(name, size, copies, word, [(program, address, target)]) of each jal whose copies differ."""
+    for name, size, places in programs.table:
+        if size < 8:
+            continue
+        copies = programs.copies(name, size, places)
+        if len(copies) < 2:
+            continue
+        for i in range(size // 4):
+            targets = [(program, at, jal_target(code[i])) for program, at, code in copies if i < len(code)]
+            if len(targets) < len(copies) or any(t is None for *_, t in targets):
+                continue
+            if len({programs.name(program, t) for program, _, t in targets}) > 1:
+                yield name, size, copies, i, targets
+
+
+def tables(programs: Programs) -> tuple[list[str], list[str]]:
+    """The rows of variant_callees.tsv and of call_copies.tsv."""
+    variants, found = [], {}
+    for name, size, copies, i, targets in calls(programs):
+        if size <= MAX_WRAPPER:
+            called = {}
+            for program, at, t in targets:
+                called.setdefault(programs.name(program, t), (max(program, 0), at))
+            how = passes(copies[0][2], i), result(copies[0][2], i)
+            variants += ["\t".join([name, callee, f"{program:02d}", f"{at:08X}", str(i), *how])
+                         for callee, (program, at) in sorted(called.items())]
+            continue
+        exe = next((t for program, _, t in targets if program == MAIN), 0)
+        for program, at, t in targets:
+            # The main image's own call goes by the first level's copy, whose target the row holds.
+            home, place, own = targets[0] if program == MAIN else (program, at, t)
+            callee = programs.name(program, t)
+            if not callee.startswith("?"):
+                row = found.setdefault((name, callee), (home, place, size, own, exe, []))
+                if i not in row[5]:
+                    row[5].append(i)
+    rows = [f"{name}\t{callee}\t{home}\t{place:08X}\t{size}\t{own:08X}\t{exe:08X}\t{','.join(map(str, at))}"
+            for (name, callee), (home, place, size, own, exe, at) in sorted(found.items())]
+    return variants, rows
+
+
+def data(programs: Programs, low: int, high: int, gp: int) -> list[tuple[str, int]]:
+    """data_copies.tsv (call_copies_rac3.py data_rows): a level function and a global it forms that
+    pairs with two addresses of another level, or that a small accessor forms."""
+    pairs, users, out = {}, {}, set()
+    for name, size, places in programs.table:
+        if not name.startswith("func_L") or len(places) < 2 or size < 8:
+            continue
+        home = int(name[6:8])
+        codes = {level: code for level, _, code in programs.copies(name, size, places)}
+        if home not in codes:
+            continue
+        canon = formed(codes[home], gp)
+        if size <= MAX_WRAPPER:
+            out.update((name, a) for a in canon.values() if low <= a < high)
+        for level, code in codes.items():
+            mine = formed(code, gp) if level != home else {}
+            for i, address in canon.items():
+                if low <= address < high and i in mine:
+                    pairs.setdefault((home, level, address), set()).add(mine[i])
+                    users.setdefault((home, address), set()).add(name)
+    for (home, _, address), seen in pairs.items():
+        if len(seen) > 1:
+            out |= {(user, address) for user in users[(home, address)]}
+    return sorted(out)
+
+
+def main() -> int:
+    """Writes the three tables beside the game's hostgen.json."""
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--source", type=Path, required=True)
+    ap.add_argument("--game", type=Path, required=True, help="the game's hostgen.json: its relocated range and $gp")
+    args = ap.parse_args()
+    config = json.loads(args.game.read_text())
+    programs = Programs(args.source)
+    folder = args.game.parent / "tables"
+    folder.mkdir(exist_ok=True)
+    variants, copies = tables(programs)
+    globals_ = data(programs, *config["relocate"], int(config["asm"]["gp"], 0))
+    (folder / "variant_callees.tsv").write_text(VARIANT_HEADER.replace("port/tools/hostgen/variant_callees.py", NAME)
+                                                + "".join(row + "\n" for row in variants))
+    (folder / "call_copies.tsv").write_text(f"# caller\tcallee\thome\tcanon\tsize\town\texe\twords -- {NAME}\n"
+                                            + "".join(row + "\n" for row in copies))
+    (folder / "data_copies.tsv").write_text(f"# Written by {NAME} from the level programs; do not edit.\n"
+                                            + "".join(f"{name}\t{address:08X}\n" for name, address in globals_))
+    print(f"variant_callees: {len(variants)} rows; call_copies: {len(copies)} rows, "
+          f"{len({r.split(chr(9))[0] for r in copies})} callers; data_copies: {len(globals_)} rows", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
