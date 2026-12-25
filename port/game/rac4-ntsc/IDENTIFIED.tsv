@@ -146,16 +146,7 @@ code	func_0044CE08	0x0044CE08	strip_draw_shape	strips of four-float positions, p
 code	func_004DF098	0x004DF098	sky_draw_shell	one shell of the sky; the stars are 0x004DF468's
 code	func_L02_003C6480	0x003C6480	water_surface_draw	the open water's draw callback, rac3's func_L02_00310838 (host/water_plane.c)
 code	func_L00_005D2BE8	0x005D2BE8	moby_instances_create	the level's placed mobys: +0xB0 the mission, +0xB2 the number in the level's file, +0xBC the class
-<<<<<<< HEAD
-code	func_0051FDC0	0x0051FDC0	hero_teleport	place, rotation, state, then whether the camera and the pad start again
-code	func_L00_0058E6A8	0x0058E6A8	follow_camera_read_stick	the sticks for the follow camera of the player at camera +0x94 (rac3 func_L01_003E92F8); func_L00_0058E940 turns the arm at data +0x180 by them
-code	func_L00_005C2100	0x005C2100	free_look_update	first person and lock-strafe (rac3 func_L01_00413138): yaw +0x40, pitch +0x60, its limits +0xB4 and +0xB8, the player +0x138
-code	func_L01_004E8DB0	0x004E8DB0	vehicle_gun_aim	a seat's gun by the sticks: its yaw and speed, its pitch and speed, by address
-code	func_L05_00468760	0x00468760	vehicle_turret_aim	the same for a flying vehicle's gun
-code	func_004908D0	0x004908D0	button_for_player	the button that does a job with the player's camera setting: with lock-strafe or first person L1 and R1 become L2, Cross also L1, Triangle also R2
-data	-	0x003D17A0	quick_select_rows	the quick select's pages, eight items each: 2 3 4 7 6 5 8 15, then 0 14 0 9 10
 code	func_004706F0	0x004706F0	moby_place	a moby's rows (+0xC0) from its angles (+0xF0), its sphere (+0x00) and the grid cells it covers (+0xA4); rac3 func_003C7FF0
-=======
 code	func_0049BFC0	0x0049BFC0	menu_frame_move	sends a selection frame to a new middle and size, in parts of the view
 code	func_0049BAB0	0x0049BAB0	menu_frame_draw	places the elements of a selection frame
 data	-	0x003070D8	menu_frames	the players' selection frames: 0x200 bytes a player, 4 of 0x34 (host/menu_font.c)
@@ -164,4 +155,3 @@ code	func_L00_005940A0	0x005940A0	split_frame_draw	the lines between a split scr
 code	func_00448A20	0x00448A20	view_layout	a view layout's place in parts of the screen: left, right, top, bottom
 code	func_00448A68	0x00448A68	view_layout_of_player	the layout of a player's view for the split (0x0021EDC8)
 code	func_0054C8C0	0x0054C8C0	loading_screen_draw	the loading picture (512 x 512), then the scene and the texts over it
->>>>>>> feat/rac4-port

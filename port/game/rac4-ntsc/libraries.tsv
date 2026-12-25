@@ -304,8 +304,6 @@ func_00126950	kernel	DisableIntc	host	syscall wrapper -0x1B, from an interrupt (
 func_00126960	kernel	EnableDmac	host	syscall wrapper -0x1C, from an interrupt (rac4-decomp src/core/00126790.c)
 func_00126970	kernel	DisableDmac	host	syscall wrapper -0x1D, from an interrupt (rac4-decomp src/core/00126790.c)
 # The cameras and guns the mouse turns itself.
-# The save page.
-func_004CAA50	draw	SaveSlotRedraw	wrap	a slot's texts, with the mark of a save that has mods in it (host/save_marks.c)
 # The joints and places of mobys: hand-written routines that start VU0's programs (host/moby_anim.c).
 func_0046DC80	anim	MobyAnimDecode	host	hand-written: a sequence's joints between two frames, VU0 0x160 (host/moby_anim.c)	void (float)
 func_0046DEF8	anim	MobyAnimDecodeOver	host	hand-written: the same blended over the joints in place, VU0 0x330 and 0x620 (host/moby_anim.c)	void (float, float)
