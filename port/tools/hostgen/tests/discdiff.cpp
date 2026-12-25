@@ -2190,6 +2190,7 @@ int main(int argc, char** argv) {
     static Search search;
 
     const time_t began = time(nullptr);
+    const time_t enough = !GROUPS.empty() || trials > 10000 ? 600 : GUIDED ? 90 : 40;
     guide.begin(before, random_seed);
 #ifdef DISCDIFF_LINKED
     int kinds_of[kWrong + 1] = {};
@@ -2200,7 +2201,7 @@ int main(int argc, char** argv) {
 #endif
 
     for (int t = 0; t < trials && bad < shown; ++t) {
-        if (DECOMPILED && time(nullptr) - began > (!GROUPS.empty() ? 600 : GUIDED ? 90 : 40)) {
+        if (DECOMPILED && time(nullptr) - began > enough) {
             break;  // most of its data makes it loop: what ran says enough
         }
 

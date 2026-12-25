@@ -185,6 +185,8 @@ code	func_00453538	0x00453538	timer_tick_u16	a countdown halfword: 1 idle, 0 run
 code	func_004538B8	0x004538B8	pack_colour	four floats truncated to bytes, as rac3-pal func_0038D058
 code	func_00453C68	0x00453C68	blend_colours	two packed colours mixed by a float, as rac3-pal func_0038DBD8
 code	func_00469840	0x00469840	scratchpad_to_memory	the pose's copy out of the scratchpad (DMA on the console); 0x00469880 waits for it
+code	func_004697C0	0x004697C0	memory_to_scratchpad	the copy the other way, main memory to the scratchpad (channel 9, 0x1000D400: the decompilation's comment has the direction reversed)
+code	func_00534D70	0x00534D70	hero_update_state	the hero's update: each state's (+0x25CC) way out, by the pad, the ground and the clip, to the next state; its C agrees with the disc's instructions (hand/c_checks.tsv)
 code	func_004FE028	0x004FE028	limit_xy	a vector's x and y scaled down to a length; 0x004FE080 is x, y and z
 code	func_004FE178	0x004FE178	matrix_turn_x	four rows that turn about x; 0x004FE1B8 about y
 code	func_004FE1F0	0x004FE1F0	matrix_turn_z	three rows that turn about z
