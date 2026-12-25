@@ -488,6 +488,11 @@ openrac_add_test(mod_scripts SOURCES tests/mod_scripts_test.cpp tests/script_bin
   DEFINITIONS "OPENRAC_TEST_MOD_A=\"$<TARGET_FILE:mod_loader_test_a>\"" LIBS openrac_mods)
 add_dependencies(mod_scripts_test mod_loader_test_a)
 
+# Deadlocked's binding and the SDK's example for it, through the same loader.
+openrac_add_test(rac4_script SOURCES tests/rac4_script_test.cpp game/rac4/script_binding.c
+  DEFINITIONS "OPENRAC_MISSION_RULES=\"${PROJECT_SOURCE_DIR}/../sdk/examples/mission-rules\""
+  LIBS openrac_mods)
+
 # The script runtime's C entry point stops an exception at the C boundary (common/c_boundary.h): a
 # script mod on a hook point of the test's own whose call throws, reported to the log.
 openrac_add_test(mod_boundary LIBS openrac_mods)
