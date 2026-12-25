@@ -18,6 +18,7 @@
 #include "../game/rac4-ntsc/host/mp_controls.h"
 #include "../game/rac4-ntsc/host/mp_match.h"
 #include "../game/rac4-ntsc/host/mp_net.h"
+#include "../game/rac4-ntsc/host/mp_wide.h"
 #include "../game/rac4-ntsc/host/rac4_game.h"
 #include "../game/rac4-ntsc/host/views.h"
 #include "mpui/badge_sheet.h"
@@ -246,6 +247,7 @@ static int arrives(int packet) {
 
 #define HEROES 0x00339500u
 #define HERO_BYTES 0x31F0u
+#define WIDE_HEROES 0x00700000u
 #define PADS 0x00500000u
 #define SETTINGS 0x00510000u
 #define RULES_AT 0x00511000u
@@ -750,6 +752,10 @@ static int shows(const char* text) {
 
 /* ---- The tests ---- */
 
+uint32_t rac4_program_loads(void) {
+    return 1;
+}
+
 enum mp_match_phase rac4_mp_match_phase(void) {
     return MATCH_PLAYING;
 }
@@ -1216,6 +1222,53 @@ static void controls(void) {
     CHECK(GREF(uint8_t, 0x00171DE7u) == 2 && GREF(int32_t, 0x00171D50u + 0x70u) == 64);
 }
 
+/* The other fourteen of a room of 24: their rows are the port's own. */
+static void wide_room(void) {
+    mp_wide_open(24);
+    set_match(MODE_DEATHMATCH, 2, 10);
+
+    for (int slot = 10; slot < 24; slot++) {
+        const gaddr hero = WIDE_HEROES + HERO_BYTES * (gaddr)slot;
+        char* name = (char*)G(mp_wide_at(WIDE_GS_NAMES, slot));
+
+        snprintf(name, 16, "Wide %d", slot);
+        GREF(gaddr, mp_wide_at(WIDE_HERO_LIST, slot)) = hero;
+        GREF(int32_t, hero + HERO_PLAYER) = slot;
+        GREF(int32_t, hero + 0x2F14u) = slot % 2;
+        GREF(uint8_t, hero + HERO_LOCAL) = 0;
+        GREF(int32_t, hero + HERO_STATE) = 0;
+        GREF(int16_t, mp_wide_at(WIDE_SCORE_KILLS, slot)) = (int16_t)(100 + slot);
+        GREF(int16_t, mp_wide_at(WIDE_SCORE_DEATHS, slot)) = 5;
+        GREF(int16_t, mp_wide_at(WIDE_SCORE_SUICIDES, slot)) = 0;
+        GREF(float, hero + HERO_HEALTH) = 50;
+    }
+
+    linked = 1;
+    client =
+        (struct mp_client){.phase = MP_READY, .locals = 1, .session = 501, .offer = OFFER_CHAT};
+    client.room.in = 1;
+    client.room.host = 501;
+    rac4_talk_open();
+    openrac_online.active = openrac_online.match = openrac_online.hud.visible = 1;
+    openrac_online.hud.views = 1;
+    openrac_online.count = 1;
+    openrac_online.members[0].session = openrac_online.session = 501;
+    CHECK(rac4_match_hero(23) == WIDE_HEROES + HERO_BYTES * 23 && rac4_match_hero(24) == 0);
+
+    /* Three pages; whichever is up has names past the disc's ten, and the teams' totals count all. */
+    health(0, 0);
+    begin("room_of_24");
+    func_L00_0059F8E8(0);
+    CHECK(openrac_online.hud.scores[0] && openrac_online.hud.score_pages == 3);
+    CHECK(shows("Wide ") && shows("872") && shows("869"));
+    end();
+
+    rac4_talk_close();
+    linked = 0;
+    mp_wide_open(0);
+    CHECK(rac4_match_hero(10) == 0);
+}
+
 int main(int argc, char** argv) {
     /* Memory and the scratchpad far above it; only what is touched is there. */
     openrac_guest_base = calloc(1, (size_t)GUEST_SCRATCHPAD + GUEST_SCRATCHPAD_SIZE);
@@ -1272,6 +1325,8 @@ int main(int argc, char** argv) {
     enter(MODE_JUGGERNAUT, 0, 6);
     CHECK(openrac_online.lines < 50);
     leave();
+
+    wide_room();
 
     /* Without a link the hooks only pass on. */
     begin("off");

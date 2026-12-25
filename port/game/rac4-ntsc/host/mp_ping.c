@@ -11,6 +11,7 @@
 #include "draw_state.h"
 #include "mp_chat.h"
 #include "mp_net.h"
+#include "mp_wide.h"
 #include "openrac/game_host.h"
 #include "openrac/host_env.h"
 #include "openrac/mp_server.h"
@@ -78,7 +79,7 @@ static int ready(int32_t host) {
     }
 
     /* Until every hero stands on the map, the seats can still change. */
-    for (int slot = 0; slot < MP_CHAT_SLOTS; slot++) {
+    for (int slot = 0; slot < mp_wide_slots(); slot++) {
         if (c->slot_client[slot] != 0xFF && rac4_match_hero(slot) == 0) {
             return 0;
         }

@@ -14,6 +14,7 @@
 
 #include "mp_net.h"
 #include "mp_protocol.h"
+#include "mp_wide.h"
 #include "openrac/game_host.h"
 #include "rac4_game.h"
 
@@ -105,8 +106,8 @@ static void fill(int number) {
 static int slot_of(int local) {
     const gaddr settings = GREF(gaddr, NET_SETTINGS);
 
-    for (int slot = 0; settings != 0 && slot < MP_DISC_SLOTS; slot++) {
-        if (GREF(uint8_t, settings + SETTINGS_CLIENTS + (gaddr)slot) == GREF(int32_t, NET_CLIENT)
+    for (int slot = 0; settings != 0 && slot < mp_wide_slots(); slot++) {
+        if (GREF(uint8_t, mp_wide_at(WIDE_GS_CLIENTS, slot)) == GREF(int32_t, NET_CLIENT)
             && local-- == 0) {
             return slot;
         }
@@ -137,7 +138,8 @@ void rac4_mp_controls_start(int locals) {
 
         GREF(uint8_t, OPTION_VIBRATION + (gaddr)i) = GREF(uint8_t, PROFILE_VIBRATION + (gaddr)i);
 
-        if (slot >= 0) {
+        /* The camera modes past ten slots have no rows yet. */
+        if (slot >= 0 && slot < MP_DISC_SLOTS) {
             const uint8_t mode = GREF(uint8_t, PROFILE_MODES + (gaddr)i);
 
             GREF(uint8_t, OPTION_MODES + (gaddr)slot) = mode;
