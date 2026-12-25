@@ -5,16 +5,11 @@
  * VU0 programs a chain on VIF0 would load are native functions (vu0_programs.c, trig.c), and a frame
  * is handed over as a recording (screen.c), so no list reaches the drawing channel.
  */
-#include <stdint.h>
-
 #include "openrac/guest.h"
 
-/* The last chain func_004E7450 sent (seen in game code: it sends no chain twice running). */
-#define LAST_CHAIN 0x002206ECu
-
-/* 0x004E7450: the VU0 programs of the chain at `chain` loaded, which stay loaded. */
+/* 0x004E7450: the VU0 programs of the chain at `chain` loaded, which the port has as functions. */
 void func_004E7450(int chain) {
-    GREF(int32_t, OPENRAC_DATA(LAST_CHAIN)) = chain;
+    (void)chain;
 }
 
 /* 0x00139DA0: the library's send. Its two callers, the frame's end (0x004E7708) and the movie player

@@ -38,13 +38,12 @@ void rac4_vu0_arc_sine(void);
 /* The vector unit's registers, which the runtime holds in a game's program. */
 openrac_vu0_state openrac_vu0;
 
-/* Guest memory up to just past the DMA wait words at 0x002206E8 and 0x002206EC. */
+/* Guest memory up to just past the wait word at 0x002206E8. */
 static uint8_t memory[0x00220800];
 uint8_t* openrac_guest_base = memory;
 
 /* The guest words the files read and write, as dma.c, heap.c and entry.c name them. */
 #define WAIT_MASK 0x002206E8u
-#define LAST_CHAIN 0x002206ECu
 #define BREAK 0x0016468Cu
 #define REENT 0x00163E74u
 #define ERRNO_AT 0x00100000u
@@ -75,13 +74,6 @@ static uint32_t word(gaddr address) {
 /* Writes `value` to the guest word at `address`. */
 static void set_word(gaddr address, uint32_t value) {
     memcpy(memory + address, &value, sizeof value);
-}
-
-/* No level's program is loaded: every address is the boot program's. */
-gaddr openrac_relocate_low, openrac_relocate_high;
-
-gaddr openrac_relocate_data(gaddr address) {
-    return address;
 }
 
 /* The order entry.c ran the game's startup steps in, one letter a step, and their arguments. */
@@ -125,11 +117,10 @@ int func_00157C58(int count, int entries) {
     return 0x5A;
 }
 
-/* The hardware sends reach nothing: a chain is only remembered, and no wait is touched. */
+/* The hardware sends reach nothing: no word of the game's changes. */
 static void test_sends(void) {
     set_word(WAIT_MASK, 0x7u);
     func_004E7450(0x00200000);
-    CHECK(word(LAST_CHAIN) == 0x00200000u && word(WAIT_MASK) == 0x7u);
     CHECK(func_00139DA0(0x10009000u, 0x00300000u) == 0);
     CHECK(word(WAIT_MASK) == 0x7u);
 }

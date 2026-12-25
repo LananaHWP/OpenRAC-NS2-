@@ -232,10 +232,10 @@ int func_00449298__game(int data, int kind) {
 }
 
 void func_00448788__game(void) {}
-void func_0044D1B8__game(int a) {
+void func_0044D1B8__game(gaddr a) {
     (void)a;
 }
-void func_0044D238__game(int a) {
+void func_0044D238__game(gaddr a) {
     (void)a;
 }
 void func_0044D2B8__game(gaddr a, int blend, int wrap, int b) {

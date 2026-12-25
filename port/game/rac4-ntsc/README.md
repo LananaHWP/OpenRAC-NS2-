@@ -19,15 +19,15 @@ A strict test run: `OPENRAC_STRICT=1 OPENRAC_UNCAPPED=1 OPENRAC_AUDIO_TICKED=1`,
 |---|---|
 | `hostgen.json` | `skip` leaves out `src/pal` (PAL's C, not this disc's) and 35 files whose matching C drops registers the callers use (below); `returns_64` and `asm.signatures` keep 64-bit TEX0 values whole |
 | `libraries.tsv` | the library calls the port answers |
-| `host/entry.c`, `heap.c`, `dma.c`, `wad.c`, `trig.c` | startup, memory, DMA, the WAD decompressor and VU0 sine (shared bodies in `common/lib/`) |
+| `host/ui2d.c`, `draw_state.c`, `textures.c`, `screen.c` | the 2D layer and the frame, handed to the frame recorder ([FRAME_RECORDER.md](../../../docs/port/FRAME_RECORDER.md)): no display list is sent or read, and a recording is drawn in the order it was made |
+| `host/entry.c`, `heap.c`, `dma.c`, `wad.c`, `trig.c` | startup, memory, the two hardware sends (nothing), the WAD decompressor and VU0 sine (shared bodies in `common/lib/`) |
 | `host/pad.c` | the older libpad API over the shared pad: port lifetime, digital/analog modes, the 32-byte buffer; slot 0 only, no motors |
 | `host/sound.c` | the synchronous 989snd command at `0x00158A30`, answered by the native sound service with no IOP wait |
 | `host/movie.c` | the movie entry at `0x004EEEB0`, played by the shared player (so `--skip-movies` works) |
 
 ## Native boundaries
 
-- Memory card: the query at `0x0013A8C0` (RPC command 1) and its completion at `0x0013A7A0` use the
-  shared card service. Binding only `sceMcInit` leaves the card state at `0x00171B0C` stuck at 0.
+- Memory card: every call of the library (`0x00139EC8` to `0x0013AD98`) uses the shared card service. Binding only `sceMcInit` leaves the card state at `0x00171B0C` stuck at 0.
 - `sceSifLoadModuleBuffer` (`0x0012CBC0`) uses the native service, not the IOP loader.
 - The 24 module records at `0x003D7EB8` (id, pre-load, post-load, cleanup callbacks) give 14
   hostgen roots; module 5's post-load (`0x00460138`) starts the pad.

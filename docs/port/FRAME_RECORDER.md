@@ -326,7 +326,8 @@ The wrapped draw routines of each game (`rac*/host/ui2d.c`, `hud.c`) call the co
 ## 7. Where each game stands
 
 The 2D layer of rac1 (all four discs), rac2 and rac3 (both discs) is recorded: quads, text, HUD,
-fades, bars, pictures, panels and frame copies. rac4 has no 2D layer yet. While the
+fades, bars, pictures, panels and frame copies. rac4's 2D layer is recorded too, with no anchors: its
+host C sends no list, so the recording is drawn in call order (section 4). While the
 lists are written to a file (`OPENRAC_LIST_STREAM`) the games send their own packets and nothing is
 recorded, for the tests that run them through the PS2's own steps (`tools/interpreter`, [RENDER_ORACLE.md](RENDER_ORACLE.md)).
 

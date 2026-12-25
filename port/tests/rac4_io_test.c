@@ -94,6 +94,11 @@ int openrac_lib_snd_StartSoundSystem(void) {
     return 0;
 }
 
+/* The library's own answers: none are waiting here. */
+int openrac_lib_snd_Pump(void) {
+    return 0;
+}
+
 /* Counts a flush of the shared sound commands. */
 int openrac_lib_snd_FlushSoundCommands(void) {
     shared_flushes++;

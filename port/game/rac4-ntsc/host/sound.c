@@ -302,5 +302,7 @@ int func_00158C60(
 /* Deliver Deadlocked command replies and the shared deferred disc completions. */
 int func_00157F98(void) {
     rac4_drain_callbacks();
+    /* The answers of the calls taken at the library's own interface. */
+    openrac_lib_snd_Pump();
     return openrac_lib_snd_FlushSoundCommands();
 }

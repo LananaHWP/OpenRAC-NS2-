@@ -42,3 +42,17 @@ code	func_L01_00653498	0x00653498	mission_current	the mission in place (D_001711
 code	func_L01_003CB160	0x003CB160	mission_controller_update	the moby that picks, loads, starts and ends missions
 data	D_001711A8	0x001711A8	mission_loader	+0 mission in place, +4 loading, +0xC asked for, +0x12 busy, +0x1C/+0x20 the two class buffers, +0x24 step
 data	D_001CEBF0	0x001CEBF0	level_header	the level's 0xC68-byte header as on the disc (D_001C2040 + 0xCBB0)
+code	func_0044AB20	0x0044AB20	draw_shaded_rect	the gradient box by whole pixels, through 0x0044AA58
+code	func_0044ABC0	0x0044ABC0	draw_rounded_box	seven flat boxes (0x00449E98) narrowing at the sides
+code	func_00454060	0x00454060	font_upload	gives every font page and palette its place, once a frame; the pages' texels are stored tiled (sent as 16- or 32-bit pictures of half the sides)
+code	func_00453FA8	0x00453FA8	font_register	font i of 3: its handle, glyphs (+4) and kerning; the header has rac3's layout
+code	func_004EE248	0x004EE248	sprite_shape_draw	a sprite file's frame: its points moved, scaled or mixed into the scratchpad, then 0x004EE5C0
+code	func_00501F68	0x00501F68	gui_quad_draw	an interface quad with its image, fade and shadow, through 0x0044B278 (or 0x0044B800 for the preview picture)
+code	func_0050CE70	0x0050CE70	gui_group_draw	a group of the interface: flag 2 draws its children as a mask in the depth buffer, 4 and 8 end it, 1 cuts to the group
+code	func_00448C68	0x00448C68	texture_uploads_begin	starts a part of the frame's texture places afresh
+code	func_00448D98	0x00448D98	texture_uploads_end	links the part's uploads before what it drew
+code	func_00437EB0	0x00437EB0	front_end_main	the title and main menu's loop: send, swap, clear, the background picture (0x004E7E58), then the interface
+data	D_00221E20	0x00221E20	list_cursor	the display list's write pointer; the port sends no list
+data	D_001DFCF0	0x001DFCF0	video_buffers	byte places of the shown, drawn and depth buffers
+data	D_001D3F40	0x001D3F40	view	width, height, centre x, y, then the drawing offset in sixteenths
+data	D_00237D40	0x00237D40	effect_textures	16-byte records: handle, picture and palette offsets (64 bytes), log2 sides, kind; texels tiled
