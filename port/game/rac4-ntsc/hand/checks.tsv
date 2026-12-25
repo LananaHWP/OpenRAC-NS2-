@@ -2,33 +2,48 @@
 # name	instructions that must have run (0: all)	args	seed file (checks/)	run for real	note
 func_0011A41C	0	ppi	memory_ranges.h
 func_00129CE0	43	pi			the data cache: nothing to do; unreachable: +AC, behind the return
+func_0013C478	0	p
+func_0013C5C0	0	ppf	func_0013C5C0.h	func_0013C4A0
+func_001484E8	0	fpipif	func_001484E8.h
+func_001633D0	0
 func_004454B8	0		func_004454B8.h
+func_004534D0	0	p	small_word.h
 func_00453538	0	p
+func_00453838	0	pppi	or_buffers.h
 func_004538B8	0	p
+func_00453958	0	f
+func_00453BF8	0	ff	two_angles.h
+func_00453C30	0	ff
 func_00453C68	0
+func_00453CB0	62	pf	func_00453CB0.h
+func_004697C0	0	pii	func_00469840.h
 func_00469840	0	pii	func_00469840.h
 func_00469880	12				unreachable: +28..+2C, the wait while the channel is busy (the copy is made), and +38..+54, behind the return
-func_0046E728	0	p	func_0046E728.h
-func_004FE028	20	pf	func_004FE028.h		unreachable: +50..+54, a length of 0 that is more than the limit squared
-func_004FE178	0	pf	angle.h	func_004FE148
-func_004FE1F0	0	pf	angle.h	func_004FE148
-func_004FE318	0	pp	func_004FE318.h
-func_01EAD6AC	0	pp	net_1EAD6AC.h
-func_01EAE4F0	0	ppi	cipher.h
-func_L00_005E5F40	0	pp	func_L00_005E5F40.h
-func_L01_004BE540	0	pp	func_L01_004BE540.h
-func_004534D0	0	p	small_word.h
-func_00453838	0	pppi	or_buffers.h
-func_00453BF8	0	ff	two_angles.h
-func_004697C0	0	pii	func_00469840.h
-func_00490AC8	0	w	func_00490AC8.h
-func_004DE778	0	ppi	func_004DE778.h		void: the disc leaves v0 unset for an empty list; C callers discard the result
-func_L00_00607B58	0	p	func_L00_00607B58.h
 func_0046DAF8	22		func_0046DAF8.h
 func_0046DB80	64	iipp	func_0046DB80.h		the console marks the joints in VU0 memory as well
+func_0046E728	0	p	func_0046E728.h
 func_0046E810	36	pi	func_0046E810.h
 func_0046E8A8	76	pif	func_0046E8A8.h		three instructions behind its last jump never run
 func_004700C8	10	pppp
-func_004FE080	22				its arm for a zero vector: none is longer than a length
-func_004FE4A0	14		vu0_memory_apart.h
+func_00490AC8	0	w	func_00490AC8.h
+func_004DE778	0	ppi	func_004DE778.h		void: the disc leaves v0 unset for an empty list; C callers discard the result
 func_004EE4A8	70	piiifff	func_004EE4A8.h
+func_004FE028	20	pf	func_004FE028.h		unreachable: +50..+54, a length of 0 that is more than the limit squared
+func_004FE080	22				its arm for a zero vector: none is longer than a length
+func_004FE178	0	pf	angle.h	func_004FE148
+func_004FE1F0	0	pf	angle.h	func_004FE148
+func_004FE318	0	pp	func_004FE318.h
+func_004FE4A0	14		vu0_memory_apart.h
+func_01EAD5D8	0	p	numbers.h
+func_01EAD6AC	0	pp	net_1EAD6AC.h
+func_01EAD988	0	pp	numbers.h
+func_01EADA78	244	pp	numbers.h	func_01EAD5D8	the other 5 clear whole words after a shift by one bit, which has none
+func_01EADF8C	0	pppp	numbers.h
+func_01EAE460	0	ppi	func_01EAE460.h
+func_01EAE4F0	0	ppi	cipher.h
+func_01EB0C70	0	pi
+func_01EB1E90	0	p
+func_L00_005E5F40	0	pp	func_L00_005E5F40.h
+func_L00_00607B58	0	p	func_L00_00607B58.h
+func_L01_004BE540	0	pp	func_L01_004BE540.h
+func_L02_0050F9B8	0
