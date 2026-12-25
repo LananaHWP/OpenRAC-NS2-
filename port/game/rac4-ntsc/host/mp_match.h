@@ -1,0 +1,69 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (c) 2026 the OpenRAC contributors
+ *
+ * A game from its room to its match and back, for the port's own menus: what level 0's lobby did
+ * between the create screen and the map (0x0076EDD8, 0x0076EAE8, 0x0076E838, 0x0075C2C8). */
+#ifndef OPENRAC_RAC4_MP_MATCH_H
+#define OPENRAC_RAC4_MP_MATCH_H
+
+#include <stdint.h>
+
+#include "mp_client.h"
+
+enum mp_match_phase {
+    MATCH_NONE,
+    MATCH_ENTERING, /* a room is asked for */
+    MATCH_SETTINGS, /* in it, without its settings yet */
+    MATCH_ASKING,   /* the host was asked for a slot */
+    MATCH_STAGING,
+    MATCH_STARTING, /* the host has started it; the map comes at the time it named */
+    MATCH_PLAYING
+};
+
+/* Why a room was not entered or was left: the game's own answers to a join, then the port's. */
+enum mp_match_trouble {
+    TROUBLE_NONE = 0,
+    TROUBLE_FULL = JOIN_ROOM_FULL,
+    TROUBLE_THERE = JOIN_ALREADY_THERE,
+    TROUBLE_STARTED = JOIN_MATCH_STARTED,
+    TROUBLE_REFUSED = JOIN_REFUSED_ACCOUNT,
+    TROUBLE_REQUEST = 16, /* the server refused it: rac4_mp_match_reason */
+    TROUBLE_NO_ANSWER,
+    TROUBLE_KICKED,
+    TROUBLE_LINK
+};
+
+/* What a player of this console wears and which team is wanted; -1: the game chooses. */
+struct mp_match_player {
+    int skin, team;
+};
+
+/* The disc's rules for a mode (0x001608D0), to be changed and put into the advert. */
+void rac4_mp_match_rules(int mode, uint8_t rules[0x58]);
+
+/* Makes or joins a room. Returns 0 when the client's state has no place for it. */
+int rac4_mp_match_create(const struct mp_advert* game, const struct mp_match_player* player);
+int rac4_mp_match_join(const char* code, const struct mp_match_player* player);
+void rac4_mp_match_leave(void);
+
+/* In the staging room: this console's own slots, and the host's start. */
+int rac4_mp_match_change(int slot, int team, int skin, int ready);
+int rac4_mp_match_can_start(void);
+int rac4_mp_match_start(void);
+
+enum mp_match_phase rac4_mp_match_phase(void);
+/* The last trouble, once; and the server's reason for TROUBLE_REQUEST. */
+int rac4_mp_match_trouble(void);
+int rac4_mp_match_reason(void);
+/* Seconds until the map, -1 with no start yet. */
+int rac4_mp_match_countdown(void);
+/* 1 when a match was played since the last time this was asked for with `seen`. */
+int rac4_mp_match_played(int seen);
+
+/* Each frame in level 0, and once in a map. */
+void rac4_mp_match_update(void);
+/* The client's events. */
+void rac4_mp_match_refused(int reason);
+void rac4_mp_match_out(int kicked);
+
+#endif
