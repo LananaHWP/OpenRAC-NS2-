@@ -55,18 +55,23 @@ class PortSelectionTests(unittest.TestCase):
             (directory / "manifest.json").write_text(json.dumps({"level": number}), encoding="utf-8")
             return {"level": number, "mesh_instances": 0, "triangles": 0, "textures": 0}
 
+        def write_loading(iso, scene, out, lod):
+            return {"level": 95 + scene, "mesh_instances": 0, "triangles": 0, "textures": 0}
+
         for requested, expected in (([1], [0, 1]), ([0, 1], [0, 1]), ([0], [0])):
             with (
                 self.subTest(requested=requested),
                 tempfile.TemporaryDirectory() as temp,
                 mock.patch.object(extract, "worker_pool", side_effect=ThreadPoolExecutor),
                 mock.patch.object(extract, "export_port_wad_level", side_effect=write_level) as export,
+                mock.patch.object(extract, "export_port_wad_loading", side_effect=write_loading) as loading,
                 mock.patch.object(sys, "stdout", io.StringIO()),
                 mock.patch.object(extract.progress_line, "say"),
             ):
                 out = Path(temp)
                 extract.port(Path("synthetic.iso"), {}, requested, 0, 1, out, "rac4")
                 self.assertEqual([call.args[1] for call in export.call_args_list], expected)
+                self.assertEqual([call.args[1] for call in loading.call_args_list], [0, 1, 2])
                 manifests = sorted(out.glob("level_*/manifest.json"))
                 self.assertEqual([json.loads(p.read_text(encoding="utf-8"))["level"] for p in manifests], expected)
 

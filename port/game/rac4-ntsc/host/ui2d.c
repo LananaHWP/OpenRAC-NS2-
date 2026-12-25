@@ -22,6 +22,7 @@
 #include "openrac/game_host.h"
 #include "openrac/ui.h"
 #include "textures.h"
+#include "views.h"
 
 /* The port's picture that holds the frame drawn so far, for the quads that show it ("R4", 0x10). */
 #define FRAME_SO_FAR 0x52340010u
@@ -198,6 +199,7 @@ void func_00449E98(int y0, int y1, int x0, int x1, unsigned long long rgba) {
     memset(&quad, 0, sizeof quad);
     rac4_ui_install();
     rac4_screen_size(&width, &height);
+    rac4_view_line(&y0, &y1, &x0, &x1);
 
     const int blend = rac4_blend();
 
@@ -400,6 +402,8 @@ int func_0044A7D0(
     return 1;
 }
 
+void rac4_menu_log_text(float x, float y, gaddr text, int length); /* walk.c */
+
 /* A print of `text` starts, and ends: what is drawn in between is text, kept for the mouse too. */
 static void print_begin(gaddr text, int length) {
     ++s_prints;
@@ -416,6 +420,7 @@ void func_00454A70(
     float x, float y, float scale_x, float scale_y, unsigned long long colour, gaddr text, int length,
     int align, int shadow, unsigned long long shadow_colour, float shadow_x, float shadow_y
 ) {
+    rac4_menu_log_text(x, y, text, length);
     print_begin(text, length);
     func_00454A70__game(
         x, y, scale_x, scale_y, colour, text, length, align, shadow, shadow_colour, shadow_x, shadow_y
@@ -428,6 +433,7 @@ void func_004553D8(
     gaddr colours, gaddr text, int length, int align, int shadow, unsigned long long shadow_colour,
     float x, float y, float scale_x, float scale_y, float shadow_x, float shadow_y
 ) {
+    rac4_menu_log_text(x, y, text, length);
     print_begin(text, length);
     func_004553D8__game(
         colours, text, length, align, shadow, shadow_colour, x, y, scale_x, scale_y, shadow_x, shadow_y
@@ -478,6 +484,7 @@ void func_0044B278(gaddr points, gaddr colours, unsigned long long texture) {
         (float)(1u << ((texture >> 30) & 0xFu))
     );
     quad.flags = OPENRAC_UI_SHADED;
+    openrac_menu_box_drawn(quad.x, quad.y);
 
     /* Colour alone over the whole screen, a page's shade: the whole window's. */
     if (texture == 0

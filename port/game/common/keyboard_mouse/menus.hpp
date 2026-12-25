@@ -55,12 +55,26 @@ struct MenuIcon {
     Box box;
 };
 
+// The slider on the selected row: its track (a thin wide box) and its knob (small boxes over it).
+struct Slider {
+    bool there = false;
+    Box track;
+    float knob = 0.0f;  // the knob's middle across
+    // How near the pointer the knob may stay when a hold starts.
+    float reach = 4.0f;
+    // Its steps are coarse and `reach` is half of one: it stops within it, instead of where it would
+    // turn back.
+    bool coarse = false;
+};
+
 // What the menus drew last.
 struct MenuFrame {
     std::vector<MenuText> texts;
     std::vector<MenuIcon> icons;
     std::vector<Box> boxes;  // the untextured ones: bars, tracks, panels, lines
-    std::optional<Box> bar;  // the selected row, from a game that keeps it; else found in boxes
+    // From a game that keeps them, else found in boxes: the selected row, and the sliders.
+    std::optional<Box> bar;
+    std::vector<Slider> sliders;
 };
 
 // The heights a selected row's bar has, and the least width (seen: 20 to 40 by 220 to 420).
@@ -169,7 +183,8 @@ inline const Box* panel_of(const MenuFrame& f, const Box& bar) {
 // Whether the text `t` is a row of the list whose selected row has `bar` behind it: lined up with a
 // text on the bar, as high as it, and in the bar's panel.
 inline bool is_row(const MenuFrame& f, const Box& bar, const MenuText& t) {
-    const Box* panel = panel_of(f, bar);
+    // A game that names its selected row has no panels to go by.
+    const Box* panel = f.bar ? nullptr : panel_of(f, bar);
 
     // A button's hint, a title over the panel, or a text beside the list.
     if (t.icon || t.box.cx() < bar.x0 || t.box.cx() > bar.x1
@@ -234,16 +249,21 @@ inline RowHit row_at(const MenuFrame& f, float px, float py) {
     return r;
 }
 
-// The slider on the selected row: its track (a thin wide box) and its knob (small boxes over it).
-struct Slider {
-    bool there = false;
-    Box track;
-    float knob = 0.0f;  // the knob's middle across
-};
-
 // Returns the slider on the row with `bar` behind it.
 inline Slider slider_on(const MenuFrame& f, const Box& bar) {
     Slider s;
+
+    // The game's own word for it.
+    for (const Slider& own : f.sliders) {
+        if (own.track.cy() >= bar.y0 && own.track.cy() <= bar.y1) {
+            return own;
+        }
+    }
+
+    // A game that keeps its selected row says where its sliders are too.
+    if (f.bar) {
+        return s;
+    }
 
     // The track: thin, wide and in the bar's middle.
     for (const Box& b : f.boxes) {

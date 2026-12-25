@@ -18,7 +18,7 @@ namespace openrac::lighting {
 // Bump when the reading or use of Up Your Arsenal's placed lights changes its bakes.
 inline constexpr unsigned kPlacedLightingRevision = 1;
 
-// Whether a level of `game` ("rac1", "rac2" or "rac3") takes its rooms' light from its placed mobys.
+// Whether a level of `game` ("rac1" to "rac4") takes its rooms' light from its placed mobys.
 [[nodiscard]] bool uses_placed_lighting(std::string_view game);
 
 // Hashes one source with bounded streaming memory, reporting read failures without a partial digest.
@@ -28,14 +28,14 @@ inline constexpr unsigned kPlacedLightingRevision = 1;
 struct InteriorInput {
     std::string game;               // Combined game and version identity from the export.
     int level = -1;                 // Exported level number.
-    std::string source_sha256;      // Gameplay bytes followed by the collision export bytes.
+    std::string source_sha256;      // Gameplay, collision and missions' bytes.
     std::string generation_sha256;  // Optional native stage identity for cached reports.
     std::vector<interiors::Triangle>
         triangles;  // World-space collision with support classification.
     std::vector<interiors::Transition>
         transitions;  // Authored lighting boundaries in source order.
     std::vector<interiors::LightingSource>
-        placed_sources;  // The lights of Up Your Arsenal's placed mobys, in source order.
+        placed_sources;  // The lights of the later games' placed mobys, in source order.
 };
 
 // Returns the edited copy of bake input `original` in `overrides` when there is one, else
@@ -44,7 +44,12 @@ std::filesystem::path bake_input(
     const std::filesystem::path& original, const std::filesystem::path& overrides
 );
 
-// Hashes the retained gameplay and collision files without decoding their geometry.
+// What Deadlocked's missions lay over a level, each placement once (extractor/enhanced/
+// bake_inputs.py); no other game's levels have the file.
+inline constexpr const char* kMissionMobys = "bake-inputs/mission-mobys.json";
+
+// Hashes the retained gameplay and collision files (and the missions' placements) without decoding
+// their geometry.
 [[nodiscard]] Result<std::string> interior_source_identity(
     const std::filesystem::path& level,
     const std::filesystem::path& gameplay,

@@ -43,7 +43,9 @@ class LevelsStamp(unittest.TestCase):
         # reads them again before the check runs.
         # Going Commando's export moved on alone, so its bump reads only its levels again.
         self.assertEqual(set(re.findall(r"levels-(\d+)\.json", actions)),
-                         {str(expected), going_commando_format(), game_format("rac3"), "4"})
+                         {str(expected), going_commando_format(), game_format("rac3"), game_format("rac4")})
+        self.assertEqual(set(re.findall(r"rac4/(?:ntsc|pal)/levels-(\d+)\.json", actions)),
+                         {game_format("rac4")})
         self.assertEqual(set(re.findall(r"rac1/[^/]+/levels-(\d+)\.json", actions)), {str(expected)})
         self.assertEqual(set(re.findall(r"rac3/(?:ntsc|pal)/levels-(\d+)\.json", actions)),
                          {game_format("rac3")})
@@ -83,7 +85,7 @@ class PlayerActions(unittest.TestCase):
         # folder for texture and model packs. Going Commando's are packed back there too, the
         # early access games' not.
         for key, stamp in (("rac2/ntsc", going_commando_format()), ("rac3/ntsc", game_format("rac3")),
-                           ("rac4/ntsc", 4)):
+                           ("rac4/ntsc", game_format("rac4"))):
             with self.subTest(key):
                 actions = {a["id"]: a for a in self.actions["versions"][key]}
                 # The level editor's steps come with OpenRAC Editor, not in the copy.
@@ -223,6 +225,21 @@ class PlayerActions(unittest.TestCase):
         self.assertEqual(bundle.GAMES[0], "openrac-rac1-pal")
         self.assertIn("openrac-rac3-pal", bundle.GAMES)
         self.assertIn("rac3-pal", games.shipped("android"))
+
+    def test_deadlocked_plays_from_the_copy_as_up_your_arsenal_does(self):
+        # The copy's actions.json is whole; the launcher holds Play back while game.json says the
+        # game is not ready (launcher/core/src/actions.rs, hold_back), as the copy's says too.
+        for version in ("ntsc", "pal"):
+            with self.subTest(version):
+                ours, theirs = ({a["id"]: a for a in self.actions["versions"][f"{game}/{version}"]}
+                                for game in ("rac4", "rac3"))
+                def parts(action):
+                    return json.dumps([action.get("args"), action.get("cwd"), action.get("platforms"),
+                                       [need["path"] for need in action.get("needs", [])]])
+                for step in ("disc-files", "port-levels", "probe-bake", "play", "play-edited", "overrides-stack"):
+                    as_theirs = parts(theirs[step]).replace(f"levels-{game_format('rac3')}",
+                                                            f"levels-{game_format('rac4')}").replace("rac3", "rac4")
+                    self.assertEqual(parts(ours[step]), as_theirs, step)
 
     def test_up_your_arsenal_builds_its_part_from_the_disc_before_play(self):
         system = asm_part.host_system()
@@ -380,6 +397,7 @@ class Bundle(unittest.TestCase):
             self.assertNotIn("Traceback", done.stderr)
             self.assertTrue((out / "port/tools/regress/routes.json").is_file())
             self.assertTrue((out / "port/tools/regress/routes_rac3.json").is_file())
+            self.assertTrue((out / "port/tools/regress/routes_rac4.json").is_file())
             routes = subprocess.run([sys.executable, "-B", "-c",
                                      "import routes; assert 'rac3-tour' in routes.load()['sets']"],
                                     cwd=out / "port/tools/regress", capture_output=True, text=True)

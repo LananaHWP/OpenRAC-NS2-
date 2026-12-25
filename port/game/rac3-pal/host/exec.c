@@ -26,10 +26,9 @@
 #include <setjmp.h>
 #include <stdint.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
-#include "openrac/game_host.h"
+#include "game/common/lib/program_records.h"
 #include "openrac/guest.h"
 #include "rac3_version.h"
 
@@ -53,62 +52,14 @@ jmp_buf* rac3_exec_jump(void) {
     return &exec_jump;
 }
 
-/* Reads the 32-bit word at `p`, which may be unaligned. */
-static uint32_t word_at(const uint8_t* p) {
-    uint32_t v;
-
-    memcpy(&v, p, sizeof v);
-    return v;
-}
-
 /* The records of a program (programs/<file>.records, the extractor's unpacking of the loader's
- * packed game) copied to their addresses: (address, size, type, entry) and the bytes, type 1
- * code and data, type 8 zeros; the register-use records (0x70000006) load nowhere. The entry of
- * the last record, 0 when there is no program there. */
+ * packed game) copied to their addresses (common/lib/program_records.c). The entry of the last
+ * record, 0 when there is no program there. */
 uint32_t rac3_exec_load_program(const char* file) {
     char path[160];
-    uint32_t entry = 0, at = 0;
 
     snprintf(path, sizeof path, "programs/%s.records", file);
-    const uint64_t length = openrac_disc_file_size(path);
-
-    uint8_t* image =
-        length <= 0x02000000u ? (uint8_t*)malloc(length > 0 ? (size_t)length : 1) : NULL;
-
-    /* The records file comes from setting the game up; without it no program can start. */
-    if (image == NULL || !openrac_disc_read_file(path, image, length)) {
-        fprintf(stderr, "rac3: %s is not among the disc's files: set the game up again\n", path);
-        free(image);
-        return 0;
-    }
-
-    const uint32_t size = (uint32_t)length;
-
-    /* Each record is a 16-byte head and its bytes; the walk stops where a whole head no longer
-     * fits. */
-    while (size >= 16u && at <= size - 16u) {
-        const uint32_t address = word_at(image + at), bytes = word_at(image + at + 4),
-                       kind = word_at(image + at + 8);
-
-        /* A record whose bytes run past the file's end is cut short, so the walk ends there. */
-        if (bytes > size - at - 16) {
-            break;
-        }
-
-        entry = word_at(image + at + 12);
-
-        /* Only code, data and zeros that fit in the 32 MB of main memory are copied; other kinds
-         * load nowhere. */
-        if ((kind == 1u || kind == 8u) && address + bytes <= 0x02000000u) {
-            memcpy(G(address), image + at + 16, bytes);
-        }
-
-        at += 16 + bytes;
-    }
-
-    free(image);
-
-    return size >= 16u ? entry : 0;
+    return openrac_program_load(path, "rac3");
 }
 
 /* The argument block a crt0 reads (its argc, then argv): the path the program was started by,

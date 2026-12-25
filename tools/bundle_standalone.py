@@ -449,7 +449,7 @@ def main() -> int:
                     lambda rel: rel.suffix == ".py" and not rel.name.startswith("test_"))
     files.copy_tree(ROOT / "port/tools/regress", out / "port/tools/regress",
                     lambda rel: rel.name in {"card.py", "routes.py", "runner.py", "routes.json",
-                                             "routes_rac2.json", "routes_rac3.json"})
+                                             "routes_rac2.json", "routes_rac3.json", "routes_rac4.json"})
     parts = {}
     if args.asm_part_kit:
         # The part of a game built from the player's disc (tools/asm_part.py): hostgen's translation

@@ -517,24 +517,7 @@ static int state_eligible(int flags, const uint8_t* data, size_t length) {
 /* A source sequence is shared across both seats and paths. Never let late TCP data evict
  * a newer queued sample of the same seat. Subtraction is modulo 2^32, including zero. */
 static int state_accept(struct state_window* window, uint32_t sequence, int local) {
-    const uint32_t delta = sequence - window->high;
-    const uint32_t advance = sequence - window->latest[local];
-    if ((window->locals & (1u << local)) && (!advance || advance > INT32_MAX)) {
-        return 0;
-    }
-    if (!window->seen || (delta && delta <= INT32_MAX)) {
-        window->seen = delta >= 64 ? 1 : (window->seen << delta) | 1;
-        window->high = sequence;
-    } else {
-        const uint32_t age = window->high - sequence;
-        if (age >= 64 || (window->seen & (UINT64_C(1) << age))) {
-            return 0;
-        }
-        window->seen |= UINT64_C(1) << age;
-    }
-    window->latest[local] = sequence;
-    window->locals |= 1u << local;
-    return 1;
+    return openrac_net_window_take(window, sequence, local);
 }
 
 /* The original kind-1 envelope has no reliability bit. Treat it conservatively. Backpressure

@@ -25,9 +25,12 @@ const openrac_front_end* openrac_game_front_end;
 const openrac_game_tools* openrac_game_tools_host;
 int (*openrac_game_mode)(uint32_t* mode);
 int (*openrac_game_skip_buttons)(void);
+void (*openrac_game_skip)(void);
 int (*openrac_game_hero_position)(float xyz[3]);
 int (*openrac_game_hero)(float position[3], float rotation[3], int32_t* state);
 int (*openrac_game_bolts)(void);
+int (*openrac_game_flight)(void);
+int (*openrac_game_loading_draws_world)(void);
 void (*openrac_game_on_frame)(unsigned frame);
 int (*openrac_game_touch)(const char** context, const char* hints[OPENRAC_TOUCH_HINTS_MAX]);
 
@@ -44,6 +47,10 @@ static void check(int ok, int line) {
 }
 
 #define CHECK(value) check((value), __LINE__)
+
+gaddr openrac_relocate_code(gaddr address) {
+    return address;
+}
 
 gaddr openrac_relocate_data(gaddr address) {
     return address;
@@ -212,6 +219,21 @@ static void test_tools(void) {
     CHECK(found[0] == MOBYS + 0x200u && found[1] == MOBYS + 0x100u);
 }
 
+/* A loading screen draws its pack's world, but for the pictures; play draws the level. */
+static void test_loading_world(void) {
+    const gaddr pack = 0x001DFC4Eu;
+
+    GREF(int16_t, pack) = 1;
+    CHECK(openrac_game_flight() < 0);
+    GREF(int32_t, GAME_MODE) = 6;
+    CHECK(openrac_game_flight() == 0 && openrac_game_loading_draws_world());
+    GREF(int16_t, pack) = 3;
+    CHECK(openrac_game_flight() == 0 && !openrac_game_loading_draws_world());
+    GREF(int16_t, pack) = -1;
+    CHECK(openrac_game_flight() < 0);
+    GREF(int32_t, GAME_MODE) = MODE_PLAY;
+}
+
 /* ---- The save ---- */
 
 static uint8_t save[RAC4_SAVE_SIZE + 4];
@@ -322,6 +344,66 @@ static void test_marks(void) {
     CHECK(first[0x104] == 0 && strcmp(first + 0x208, "77 Bolts") == 0);
 }
 
+int func_004F3800(int loaded);
+
+/* The flight as the game has it: its approach starts at the end of a lap with the files read, and
+ * ends it. */
+static int told_loaded;
+
+int func_004F3800__game(int loaded) {
+    const gaddr tick = 0x00237000u + 0x74u, approach = 0x003289E8u + 0x51u;
+
+    told_loaded = loaded;
+
+    if (++GREF(int32_t, tick) <= GREF(int16_t, 0x00237000u + 0x80u)) {
+        return 0;
+    }
+
+    GREF(int32_t, tick) = 0;
+
+    if (GREF(uint8_t, approach) != 0) {
+        GREF(uint8_t, approach) = 0;
+        return 1;
+    }
+
+    GREF(uint8_t, approach) = loaded != 0;
+    return 0;
+}
+
+const char* openrac_env_string(const char* name) {
+    CHECK(strcmp(name, "OPENRAC_RAC4_LOAD_SECONDS") == 0);
+    return NULL;
+}
+
+/* Runs a change whose files are read in its fifth pass, Start held from pass `skip` on; its length
+ * in passes. */
+static int change(int skip) {
+    for (int pass = 1; pass < 5000; ++pass) {
+        if (pass >= skip) {
+            openrac_game_skip();
+        }
+
+        if (func_004F3800(pass >= 5)) {
+            return pass;
+        }
+    }
+
+    return 0;
+}
+
+/* The flight between levels is held for 8 seconds, then ends its lap and plays the approach; Start
+ * ends both; any other change plays as it comes. */
+static void test_loading(void) {
+    GREF(int16_t, 0x00237000u + 0x80u) = 99;
+    GREF(gaddr, 0x00220938u) = 0x004F5B50u;
+    CHECK(change(5000) == 600);
+    CHECK(change(20) == 21);
+    CHECK(change(5000) == 600);
+    GREF(gaddr, 0x00220938u) = 0x0054C250u;
+    CHECK(change(5000) == 200 && told_loaded);
+    openrac_game_skip();
+}
+
 int main(void) {
     openrac_guest_base = calloc(1, openrac_guest_ram_size);
     CHECK(openrac_guest_base != NULL);
@@ -330,8 +412,10 @@ int main(void) {
     rac4_tools_install();
     test_play();
     test_tools();
+    test_loading_world();
     test_save();
     test_marks();
+    test_loading();
     free(openrac_guest_base);
     return 0;
 }

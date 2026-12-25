@@ -24,6 +24,7 @@
 #include "game/common/frontend/moby_reader.h"
 #include "game/common/frontend/view_mobys.h"
 #include "game/common/moby_proc.h"
+#include "openrac/game_host.h"
 #include "polaris/features/scene/moby_pose.h"
 #include "polaris/features/scene/visual_frame.h"
 
@@ -478,14 +479,22 @@ void MobyReader::fade_by_distance(DrawnMoby& d) {
 // The freecam flies away from the game's camera, whose depth and sides it is not: a moby behind
 // Ratchet is in its view. Kept by its draw distance from the game's camera in any direction, the
 // window's own view of the freecam culls the rest. A class in the game's draw distance exceptions
-// (port/game/<game>/draw_distance.tsv) keeps the game's own draw distance at every Draw distance.
+// (port/game/<game>/draw_distance.tsv) keeps the game's own draw distance at every Draw distance, and
+// so does a moby the game keeps in store away from the world.
 std::optional<std::uint8_t> MobyReader::fade_from(
     const DrawnMoby& d, const host::GameState& seen, std::optional<host::GameState>& kept
 ) const {
     const host::GameState* view = &seen;
 
-    // A class that keeps the game's draw distance is tested at scale 1.
-    if (seen.moby_view && g->render.profile->keeps_game_draw_distance(d.moby.class_id)) {
+    const auto& at = d.moby.matrix;
+    const auto& profile = *g->render.profile;
+
+    // A class or a place that keeps the game's draw distance is tested at scale 1.
+    if (seen.moby_view
+        && (profile.keeps_game_draw_distance(d.moby.class_id)
+            || profile.keeps_game_draw_distance_at(
+                openrac_game_loaded_overlay(), {at[12], at[13], at[14]}
+            ))) {
         // The copy at the game's draw distance is made once a tick.
         if (!kept) {
             kept = seen;

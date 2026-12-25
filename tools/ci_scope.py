@@ -113,8 +113,8 @@ def shared_game_dirs(root=ROOT):
 # when everything is checked: rac1-pal with the runtime's tests and hostgen's, Going Commando's
 # PAL release (its own code and release tables), and Up Your Arsenal's programs, whose ~34,000
 # generated files and two translations (the game and its multiplayer executable) are the biggest a
-# player's Windows build makes.
-WINDOWS_PARTS = ("rac1-pal", "rac2-pal", "rac3-pal", "rac3-ntsc")
+# player's Windows build makes. Deadlocked's waits until the game is ready (game.json "unready").
+WINDOWS_PARTS = ("rac1-pal", "rac2-pal", "rac3-pal", "rac3-ntsc", "rac4-ntsc")
 # The Windows parts a change builds when it touches what they read: the game's own
 # folders and its decomp, hostgen (which translates the decomp's C on the player's computer), and
 # the build the launcher runs (tools/build_port.py, the games' CMake). Up Your Arsenal had never
@@ -124,6 +124,7 @@ WINDOWS_PARTS = ("rac1-pal", "rac2-pal", "rac3-pal", "rac3-ntsc")
 WINDOWS_GAME_PARTS = {
     "rac2": ("rac2-pal",),
     "rac3": ("rac3-pal", "rac3-ntsc"),
+    "rac4": ("rac4-ntsc",),
 }
 WINDOWS_BUILD_READS = ("port/tools/hostgen/", "port/cmake/Games.cmake", "port/CMakePresets.json",
                        "tools/build_port.py", "tools/build_port_tools.py", "tools/openrac_common/")
@@ -144,17 +145,27 @@ def sdk_needed(paths):
                for path in paths)
 
 
+def ready_parts(parts):
+    """PARTS without those of a game whose manifest says "unready": no Windows installer carries it
+    yet (tools/openrac_common/games.py, shipped)."""
+    def unready(game):
+        manifest = Path(__file__).resolve().parents[1] / "games" / game / "game.json"
+        return bool(manifest.is_file() and json.loads(manifest.read_text(encoding="utf-8")).get("unready"))
+    return [part for part in parts if not unready(part.split("-")[0])]
+
+
 def windows_parts(paths):
     """The Windows parts PATHS (None: everything) need."""
+    parts = ready_parts(WINDOWS_PARTS)
     if paths is None:
-        return list(WINDOWS_PARTS)
+        return parts
     wanted = set()
-    for game, parts in WINDOWS_GAME_PARTS.items():
+    for game, game_parts in WINDOWS_GAME_PARTS.items():
         reads = (f"port/game/{game}/", f"port/game/{game}-", f"games/{game}/", *WINDOWS_BUILD_READS)
         if any(path.startswith(WINDOWS_CI) or (path.startswith(reads) and not path.endswith(".md"))
                for path in paths):
-            wanted.update(parts)
-    return [part for part in WINDOWS_PARTS if part in wanted]
+            wanted.update(game_parts)
+    return [part for part in parts if part in wanted]
 
 
 def plan(paths, known, shared=frozenset(), removed=frozenset()):

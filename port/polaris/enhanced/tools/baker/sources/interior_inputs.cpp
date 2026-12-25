@@ -177,15 +177,51 @@ std::vector<interiors::Transition> read_transitions(
     return transitions;
 }
 
-// Up Your Arsenal gives most levels no lighting transition: each placed moby carries the light of
+// The placed lights of a level's missions, or none without them.
+std::vector<assets::PlacedMobyLight> read_mission_lights(const std::filesystem::path& level) {
+    std::vector<assets::PlacedMobyLight> lights;
+    const auto path = level / kMissionMobys;
+
+    if (!std::filesystem::is_regular_file(path)) {
+        return lights;
+    }
+
+    json::Value missions;
+    std::string error;
+
+    if (!json::parse_file(path.string(), missions, error)) {
+        throw std::runtime_error("missions' placements: " + error);
+    }
+
+    for (const auto& moby : missions["mobys"].items()) {
+        auto& light = lights.emplace_back();
+
+        for (std::size_t axis = 0; axis < light.position.size(); ++axis) {
+            light.position[axis] = static_cast<float>(moby["matrix"][12 + axis].number(NAN));
+            light.colour[axis] = static_cast<int>(moby["colour"][axis].number());
+        }
+
+        light.light = static_cast<int>(moby["light"].number(-1));
+    }
+
+    return lights;
+}
+
+// Up Your Arsenal gives most levels no lighting transition and Deadlocked has none: each placed moby carries the light of
 // its room instead.
-std::vector<interiors::LightingSource> read_placed_sources(std::span<const std::uint8_t> bytes) {
+std::vector<interiors::LightingSource> read_placed_sources(
+    std::span<const std::uint8_t> bytes, assets::Game game, const std::filesystem::path& level
+) {
     constexpr int kMaximumChannel = 255;
     // Above the floor the moby stands on, where the inference looks for a room.
     const float raise = interiors::Settings{}.height * .5f;
     std::vector<interiors::LightingSource> sources;
 
-    for (const auto& placed : assets::read_placed_moby_lights(bytes)) {
+    auto lights = assets::read_placed_moby_lights(game, bytes);
+
+    std::ranges::copy(read_mission_lights(level), std::back_inserter(lights));
+
+    for (const auto& placed : lights) {
         const auto& colour = placed.colour;
         const bool lit = std::ranges::any_of(colour, [](int channel) { return channel != 0; });
         const bool valid =
@@ -197,7 +233,7 @@ std::vector<interiors::LightingSource> read_placed_sources(std::span<const std::
                 placed.position, [](float component) { return std::isfinite(component); }
             );
 
-        // A black or unset light says nothing of the room.
+        // A black or unset light says nothing of the room (Deadlocked's set 15 stays black).
         if (!lit || !valid) {
             continue;
         }
@@ -295,9 +331,14 @@ std::string describe_input(const InteriorInput& input) {
     return out.str();
 }
 
-// Returns the game the gameplay file of `game` ("rac1", "rac2" or "rac3") is read as; any other
+// Returns the game the gameplay file of `game` ("rac1" to "rac4") is read as; any other
 // name reads as Ratchet & Clank.
 assets::Game gameplay_game(std::string_view game) {
+    // Deadlocked.
+    if (game == "rac4") {
+        return assets::Game::Rac4;
+    }
+
     // Up Your Arsenal.
     if (game == "rac3") {
         return assets::Game::Rac3;
@@ -313,7 +354,7 @@ assets::Game gameplay_game(std::string_view game) {
 }  // namespace
 
 bool uses_placed_lighting(std::string_view game) {
-    return game == "rac3";
+    return game == "rac3" || game == "rac4";
 }
 
 Result<std::string> bake_source_identity(const std::filesystem::path& path) {
@@ -355,6 +396,11 @@ Result<std::string> interior_source_identity(
 
         bake_json::hash_file(hash, gameplay);
         bake_json::hash_file(hash, bake_input(level / "collision.glb", overrides));
+
+        if (const auto missions = level / kMissionMobys; std::filesystem::is_regular_file(missions)) {
+            bake_json::hash_file(hash, missions);
+        }
+
         return assets::disc::to_hex(hash.finish());
     } catch (const std::exception& error) {
         return unexpected(Error{error.what()});
@@ -389,6 +435,7 @@ Result<InteriorInput> load_interior_input(
 
         // This adapter reads the environment transitions of the validated gameplay schemas: RAC1's
         // (PAL and NTSC), RAC2's and RAC3's (assets/world/gameplay.cpp places their transitions).
+        // RAC4 has none.
         if (!bake_identity_supported(manifest["game"].string(), manifest["version"].string())
             || !manifest["level"].is_number() || manifest["level"].number() < 0
             || manifest["level"].number() > highest_level(manifest["game"].string())
@@ -416,7 +463,7 @@ Result<InteriorInput> load_interior_input(
         input.transitions = read_transitions(bytes, gameplay_game(game));
 
         if (uses_placed_lighting(game)) {
-            input.placed_sources = read_placed_sources(bytes);
+            input.placed_sources = read_placed_sources(bytes, gameplay_game(game), level);
         }
 
         return input;

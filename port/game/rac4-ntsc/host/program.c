@@ -18,10 +18,10 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "../../common/lib/program_records.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
 #include "rac4_game.h"
-
 
 /* What a level's program replaces: hostgen.json's "relocate". */
 #define PROGRAMS_LOW 0x0021E180u
@@ -31,6 +31,9 @@
 /* The boot program's own code that a level carries a copy of: its .text, up to its end. */
 #define MENU_TEXT 0x003F1000u
 #define MENU_TEXT_SIZE 0x0015C6D8u
+/* Where the next program was read (0x00462320): a header, whose third word is its records' place. */
+#define PROGRAM_BUFFER 0x0021DA24u
+#define BUFFER_RECORDS 8u
 
 /* Each program's entry and the overlay its functions are registered under. */
 static const struct {
@@ -61,6 +64,8 @@ void func_0045CA60(int level, int save, int mission);
 static int loaded_overlay = OPENRAC_OVERLAY_EXE;
 /* How many programs were loaded since the start. */
 static uint32_t program_loads;
+/* The overlays whose program the runtime has been handed, a bit each. */
+static uint64_t kept[2];
 
 uint32_t rac4_program_loads(void) {
     return program_loads;
@@ -94,6 +99,24 @@ static int overlay_of(gaddr entry) {
     return OPENRAC_OVERLAY_EXE;
 }
 
+/* Hands the runtime the program about to be copied in, once: it finds the loaded program's addresses
+ * for the boot program's and another level's by their code. The disc's level table has the levels
+ * but not frontbin, so without this the front end's data the pairs miss was looked for in no
+ * program (rac3-pal/host/program.c keeps its levels the same way). */
+static void keep_next_program(void) {
+    const gaddr buffer = GREF(gaddr, PROGRAM_BUFFER);
+    const gaddr records = buffer + GREF(gaddr, buffer + BUFFER_RECORDS);
+    const int overlay = overlay_of(openrac_program_entry(records));
+
+    /* A program that is none of the table's, or one already kept, has nothing to keep. */
+    if (overlay == OPENRAC_OVERLAY_EXE || ((kept[overlay / 64] >> (overlay % 64)) & 1u) != 0) {
+        return;
+    }
+
+    openrac_program_keep(overlay, records);
+    kept[overlay / 64] |= (uint64_t)1 << (overlay % 64);
+}
+
 /* Copies the next program in. From then on a code address in the programs' range means that
  * program's function (the overlay the runtime looks in). */
 int func_001579A0(void) {
@@ -113,6 +136,8 @@ int func_001579A0(void) {
         );
         openrac_guest_set_level_range(PROGRAMS_LOW, PROGRAMS_HIGH);
     }
+
+    keep_next_program();
 
     const int entry = func_001579A0__game();
     int32_t level;
@@ -139,6 +164,8 @@ int openrac_game_loaded_overlay(void) {
 /* A warm save-state restores the program and the runtime's overlay together. */
 void openrac_game_restore_overlay(int overlay) {
     loaded_overlay = OPENRAC_OVERLAY_EXE;
+    /* A cold state drops the runtime's programs first (main.cpp): they are handed over again. */
+    kept[0] = kept[1] = 0;
 
     for (size_t i = 0; i < sizeof kPrograms / sizeof kPrograms[0]; ++i) {
         /* A number no program has means the boot program was in memory. */

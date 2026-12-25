@@ -23,6 +23,11 @@ A strict test run: `OPENRAC_STRICT=1 OPENRAC_UNCAPPED=1 OPENRAC_AUDIO_TICKED=1`,
 | `profile.cpp` | what the front end reads each frame: camera, lens, fog, the live mobys with their skins, bangles and missions' classes, lights, and where the level's instances are |
 | `host/render.c`, `render.h` | the world's passes, handed to the native renderers; what MobyProc also does for the game (its drawn flags, wider in a wide picture); particles and strips |
 | `host/wide_view.c` | the draw callbacks' lists and the view tests, opened as wide as the picture and the field of view |
+| `host/views.c`, `views.h` | the split screen: where each player's view lies, one above the other or side by side |
+| `host/snow.c` | the weather's flakes, dust and embers as world quads |
+| `host/render_panel.c` | screens in a scene, drawn into a texture (`common/lib/render_panel.h`) |
+| `host/coll_line.c` | the line query's bound (`common/lib/coll_line.c`) |
+| `draw_distance_places.tsv` | the places of mobys kept in store, which the draw distance setting leaves hidden; no campaign tie is hidden by its distance, so there is no list of classes |
 | `host/water_plane.c` | the open water of 31 levels (`common/lib/water_plane.c`) |
 | `host/entry.c`, `heap.c`, `dma.c`, `wad.c`, `trig.c` | startup, memory, the two hardware sends (nothing), the WAD decompressor and VU0 sine (shared bodies in `common/lib/`) |
 | `host/program.c` | which program is loaded, and the relocation of what it replaces |
@@ -52,6 +57,8 @@ A strict test run: `OPENRAC_STRICT=1 OPENRAC_UNCAPPED=1 OPENRAC_AUDIO_TICKED=1`,
 - `tables/` (wrappers split by what they call, calls and globals that differ between a function's copies) is written by
   [copy_tables_rac4.py](../../tools/hostgen/copy_tables_rac4.py) from the program dumps in the
   decompilation's `baserom/us`. Write it again after the catalogue changes.
+- The define `vu0_resize`: `src/game/0044EC80.c` calls that name in a branch nothing takes (every caller passes a length
+  of 1), and the decompilation's headers do not have it.
 - `vu0_state: program` is the one setting rac3 does not have. Up Your Arsenal's C keeps each vector
   value inside one inline statement, which hostgen writes as C on locals. Deadlocked's compiler has
   vector registers as C variables: `include/vu0_reg.h` declares `$vf0`, `$vf15`, `$vf21` and the

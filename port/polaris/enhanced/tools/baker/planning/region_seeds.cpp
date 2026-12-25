@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <span>
 #include <stdexcept>
 #include <utility>
 
@@ -508,25 +509,29 @@ std::vector<Region> clipped_seeds(State& state) {
 // Collects floor anchors independently of local probe allocation or interior emission.
 void placement_markers(
     State& state,
-    const json::Value& placements,
+    std::span<const json::Value> lists,
     const json::Value& whitelist,
     const assets::GameplayFile& gameplay
 ) {
-    // Bound placement traversal and reject an omitted export table.
-    if (!placements["mobys"].is_array() || placements["mobys"].items().size() > 1'000'000) {
-        throw std::runtime_error("invalid region planning placement list");
-    }
-
     const Ground ground(state.triangles);
     const auto allowed = allowed_classes(whitelist);
 
-    // Placement order preserves source provenance and merge ties.
-    for (const auto& moby : placements["mobys"].items()) {
-        const auto id = static_cast<unsigned>(coordinator_integer(moby["class"], 1'000'000));
+    for (const auto& placements : lists) {
+        // Bound placement traversal and reject an omitted export table.
+        if (!placements["mobys"].is_array() || placements["mobys"].items().size() > 1'000'000) {
+            throw std::runtime_error("invalid region planning placement list");
+        }
 
-        // Unlisted scenery must not expand playable coverage.
-        if (allowed.contains(id)) {
-            placement_seed(state, moby, *allowed.at(id), ground, gameplay);
+        // Placement order preserves source provenance and merge ties.
+        for (const auto& moby : placements["mobys"].items()) {
+            // A mission's own model of a class is numbered far above the game's classes.
+            const auto id =
+                static_cast<unsigned>(coordinator_integer(moby["class"], 1'000'000'000));
+
+            // Unlisted scenery must not expand playable coverage.
+            if (allowed.contains(id)) {
+                placement_seed(state, moby, *allowed.at(id), ground, gameplay);
+            }
         }
     }
 }
@@ -639,7 +644,14 @@ void seed_regions(
         const auto placements = !overrides.empty() && std::filesystem::is_regular_file(edited)
                                     ? edited
                                     : level / "placements.json";
-        placement_markers(state, document(placements), whitelist, gameplay);
+        std::vector<json::Value> lists{document(placements)};
+
+        // Deadlocked's crates mostly come with its missions.
+        if (const auto missions = level / kMissionMobys; std::filesystem::is_regular_file(missions)) {
+            lists.push_back(document(missions));
+        }
+
+        placement_markers(state, lists, whitelist, gameplay);
 
         // Reflection anchors must not accidentally allocate, merge or split local GI volumes.
         if (coverage) {
