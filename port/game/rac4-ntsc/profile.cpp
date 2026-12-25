@@ -23,6 +23,8 @@
 #include <string_view>
 #include <vector>
 
+#include "draw_distance_lists.h"
+#include "game/common/draw_distance_list.h"
 #include "game/common/guest_read.h"
 #include "game/common/moby_proc.h"
 #include "game/common/scenery_sway.h"
@@ -513,6 +515,16 @@ public:
 
     [[nodiscard]] bool gameplay_essential(int class_id) const override {
         return essential_moby(class_id);
+    }
+
+    // The places in draw_distance_places.tsv, where the levels keep a mission's mobys in store. The
+    // split-screen numbers 21 to 35 are the story's levels 1 to 15 again (host/program.c).
+    [[nodiscard]] bool keeps_game_draw_distance_at(
+        int level, const renderer::Vec3& at
+    ) const override {
+        static const host::DrawDistancePlaces places{host::kRac4DrawDistancePlaces};
+
+        return places.has(level > 20 && level <= 35 ? level - 20 : level, at);
     }
 
     // The game's state (0x0021DDB4, host/rac4_game.h): 2 a scene, 3 the pause menu, 4 an overlay

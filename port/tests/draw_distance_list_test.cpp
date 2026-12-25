@@ -34,6 +34,22 @@ void games_lists_read() {
     CHECK(rac2_ties.has(2924));  // the arenas' trap bases
 }
 
+// Deadlocked's places read with no errors: Dreadzone Station's store is one, its floor is not, and a
+// level's places are no other's.
+void places_read() {
+    const openrac::host::DrawDistancePlaces rac4{openrac::host::kRac4DrawDistancePlaces};
+
+    CHECK(rac4.errors().empty());
+    CHECK(rac4.size() > 50);
+    CHECK(rac4.has(1, {500.0f, 600.0f, 512.0f}));
+    CHECK(!rac4.has(1, {500.0f, 600.0f, 400.0f}));
+    CHECK(!rac4.has(3, {500.0f, 600.0f, 512.0f}));
+
+    const openrac::host::DrawDistancePlaces bad{"1\t0 0 0\t1 1\t3\nx\t0 0 0\t1 1 1\t3\n2\t0 0 0\t9 9 9\t3\n"};
+
+    CHECK(bad.size() == 1 && bad.errors().size() == 2);
+}
+
 // Only the well-formed rows give classes, sorted and once each, and the others count as errors.
 void rows_that_do_not_fit_are_named() {
     const DrawDistanceList list{"# a comment\n"
@@ -89,6 +105,7 @@ void test_an_empty_list_is_empty() {
 }  // namespace
 
 int main() {
+    places_read();
     games_lists_read();
     rows_that_do_not_fit_are_named();
     test_errors_name_the_line_and_the_reason();

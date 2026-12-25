@@ -490,6 +490,14 @@ public:
     // with the reason, in port/game/<game>/draw_distance.tsv (game/common/draw_distance_list.h).
     [[nodiscard]] virtual bool keeps_game_draw_distance(int /*class_id*/) const { return false; }
 
+    // Whether a moby at `at` in `level` keeps the game's own draw distance in the same way: one the
+    // game keeps in store away from the world (Deadlocked's draw_distance_places.tsv).
+    [[nodiscard]] virtual bool keeps_game_draw_distance_at(
+        int /*level*/, const renderer::Vec3& /*at*/
+    ) const {
+        return false;
+    }
+
     // The tie classes that keep the game's own draw distance in the same way, from
     // port/game/<game>/draw_distance_ties.tsv; null for a game that lists none.
     [[nodiscard]] virtual const DrawDistanceList* game_distance_ties() const { return nullptr; }
