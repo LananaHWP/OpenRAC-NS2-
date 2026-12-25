@@ -448,7 +448,8 @@ class DiscRac4(Disc):
     def __init__(self, source: Path, baserom: Path, game: Path, work: Path):
         cfg = json.loads((game / "hostgen.json").read_text(encoding="utf-8"))
         self.baserom, self.work, self.source, self.core = baserom / "us", work, source, "main"
-        self.sizes = {("main", int(r[2], 16)): int(r[3]) for r in rows(source / rac4_view.INVENTORY.format("us")) if r[0] == "main"}
+        inventory = rows(source / rac4_view.INVENTORY.format("us"))
+        self.sizes = {("main", int(r[2], 16)): int(r[3]) for r in inventory if r[0] == "main"}
         catalogue = rows(source / rac4_view.CATALOGUE.format("us"))
         self.level_sizes = {r[0]: int(r[2]) for r in catalogue}
         self.level_places = {r[0]: {int(p.split(":")[0]): int(p.split(":")[1], 16) for p in r[6].split(",")}
