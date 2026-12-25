@@ -38,6 +38,7 @@ uint32_t openrac_guest_ram_size = 0x02000000u;
 uint32_t openrac_guest_sp, openrac_relocate_low, openrac_relocate_high, openrac_guest_last_entry;
 unsigned long long openrac_guest_hi_args[4];
 int openrac_guest_hi_pending;
+unsigned long long openrac_guest_hi_result;
 void* openrac_guest_last_fn;
 extern unsigned char openrac_vu0[];
 void openrac_ee_float_mode(int round_nearest, int keep_denormals);
@@ -58,13 +59,19 @@ uint32_t openrac_folded_address(
 namespace {
 
 constexpr uint32_t kRam = 0x02000000u;
+#ifdef DISCDIFF_HIGH_STACK
+constexpr uint32_t kStack = 0x01F80000u, kStackLow = 0x01F40000u;  // past Deadlocked's net.nostomp
+constexpr uint32_t kStatics = 0x01FA0000u;  // where the C's function statics live
+#else
 constexpr uint32_t kStack = 0x01F00000u, kStackLow = 0x01EC0000u;
+constexpr uint32_t kStatics = 0x01EA0000u;
+#endif
 constexpr uint32_t kStackArguments = 0x100u;  // the caller's frame: the arguments past the eighth
-constexpr uint32_t kStatics = 0x01EA0000u;    // where the C's function statics live
 constexpr uint32_t kScratchpad = 0x70000000u, kScratchpadBytes = 0x4000u;
 constexpr uint32_t kHardware = 0x10000000u, kHardwareBytes = 0x20000u;
 constexpr uint32_t kVu0Memory = 0x11004000u, kVu0Bytes = 0x1000u;
 constexpr uint32_t kArena = 0x01800000u, kArenaBytes = 0x00100000u;  // fresh in each trial
+constexpr uint32_t kQuadResult = kArena + kArenaBytes - 0x100;  // where both sides put a vector they return
 constexpr uint32_t kFromSpr = 0x1000D000u, kToSpr = 0x1000D400u;     // the scratchpad's DMA
 
 /** A function outside the tested code: its address, its parameters' kinds and its result's. */
@@ -471,7 +478,11 @@ bool Disc::call(uint32_t at) {
 
         for (const char* k = c->second->kinds; *k != '\0'; ++k) {
             // Eight of each kind are in registers, the rest in the caller's frame, 8 bytes each.
-            if (*k == 'f' ? single < 20 : general < 12) {
+            if (*k == 'o') {  // a vector: its four words as one, as the C's stub has them (discdiff.py)
+                const uint64_t both = ee.gpr[general].lo ^ ee.gpr[general].hi;
+                args.push_back(static_cast<uint32_t>(both ^ both >> 32));
+                ++general;
+            } else if (*k == 'f' ? single < 20 : general < 12) {
                 args.push_back(
                     *k == 'f'   ? ee.fpr[single++]
                     : *k == 'd' ? static_cast<uint32_t>(ee.gpr[general++].lo >> 32)
@@ -505,6 +516,10 @@ bool Disc::call(uint32_t at) {
 
     if (kind == 'f') {
         ee.fpr[0] = v;
+    } else if (kind == 'o') {
+        const uint32_t q[4] = {v, v ^ 0x00400000u, v ^ 0x80000000u, v};
+        memcpy(&ee.gpr[2].lo, q, 8);
+        memcpy(&ee.gpr[2].hi, q + 2, 8);
     } else if (kind == 'd') {
         const double number = a_double(v);
         memcpy(&ee.gpr[2].lo, &number, 8);
@@ -652,6 +667,9 @@ bool Disc::run(const uint32_t* args) {
         rng = save;
     }
 
+#ifdef VU0_PACKET
+    memcpy(micro.data() + VU0_ADDRESS, mem(VU0_PACKET), VU0_BYTES);  // the game's own programs
+#endif
     ee.facc = 0;
     ee.gpr[29] = {kStack, 0};
     ee.gpr[28] = {GP, 0};
@@ -670,6 +688,9 @@ bool Disc::run(const uint32_t* args) {
             memcpy(memory.ram(kStack + 8 * on_stack++), &wide, bytes);
         } else if (KINDS[i] == 'f') {
             ee.fpr[single++] = args[i];
+        } else if (KINDS[i] == 'o') {  // the vector at the argument's address
+            memcpy(&ee.gpr[general].lo, mem(args[i] & ~15u), 8);
+            memcpy(&ee.gpr[general++].hi, mem((args[i] & ~15u) + 8), 8);
         } else {
             ee.gpr[general++].lo = static_cast<uint64_t>(wide);
         }
@@ -692,6 +713,13 @@ bool Disc::run(const uint32_t* args) {
     }
 
     alarm(0);
+
+    if (RESULT == 'o') {
+        memcpy(memory.ram(kQuadResult), &ee.gpr[2].lo, 8);
+        memcpy(memory.ram(kQuadResult + 8), &ee.gpr[2].hi, 8);
+        ee.gpr[2] = {0, 0};
+    }
+
 #ifdef WIDE
     openrac_guest_base = own;
     edits.step(ps2::Ee::kReturnAddress);  // what a site in the return's delay slot left
