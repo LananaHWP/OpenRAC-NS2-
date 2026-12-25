@@ -916,6 +916,15 @@ openrac_add_c_test(rac4_mp_net NO_STRICT_ALIASING
           game/common/net/timeline.c game/common/net/playback.c
           runtime/ps2float.cpp common/ps2_float.cpp
   INCLUDES . game/common/include runtime/include game/rac4-ntsc/host MATH LIBS Threads::Threads)
+# What a player sees of the others during a match: chat, marks, voices, scores, whom he watches.
+openrac_add_c_test(rac4_mp_match NO_STRICT_ALIASING WRAPV NO_FP_CONTRACT MATH
+  SOURCES tests/rac4_mp_match_test.c game/rac4-ntsc/host/mp_chat.c game/rac4-ntsc/host/mp_ping.c
+          game/rac4-ntsc/host/mp_hud.c game/rac4-ntsc/host/mp_spectate.c
+          game/rac4-ntsc/host/mp_front_letters.c game/common/lib/mp_talk.c game/common/lib/mp_pings.c
+          game/common/lib/mp_ping_draw.c game/common/lib/mp_ping_look.c
+          game/common/lib/mp_match_hud.c game/common/lib/mp_text.c
+  INCLUDES . game/common/include runtime/include ../sdk/include game/rac4-ntsc/host
+  LIBS openrac_words)
 # Remote players' movement over bad lines, on the packet queues of Up Your Arsenal and Deadlocked.
 openrac_add_c_test(net_playback NO_STRICT_ALIASING MATH
   SOURCES tests/net_playback_test.c game/common/net/timeline.c

@@ -22,3 +22,17 @@ void rac4_view_interface(int on);
 /* The line between two views, of which the game draws only one lying: stands it up between two side by
  * side. Any other box is left as it is. */
 void rac4_view_line(int* y0, int* y1, int* x0, int* x1);
+
+/* The view being drawn in a split screen, in the pixels of the game's whole screen. What stands over the
+ * world is laid out on a canvas of the view's size (rac4_view_interface(0)), whose top left the shared
+ * 2D takes to the view's. */
+typedef struct {
+    int player;
+    float left, top, width, height; /* the canvas */
+    float middle_x, middle_y;       /* the view's middle in the picture */
+    int beside; /* two views stand side by side */
+    int views;
+} rac4_view_canvas;
+
+/* Returns 0 outside a split screen's views, with `canvas` as it was. */
+int rac4_split_canvas(rac4_view_canvas* canvas);

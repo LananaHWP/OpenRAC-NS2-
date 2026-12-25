@@ -1,0 +1,567 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (c) 2026 the OpenRAC contributors
+ *
+ * The match HUD of the port (common/lib/mp_match_hud.c) in Deadlocked's style: its fonts, the box and
+ * the colours of the message at the end of a match (0x005412A0), its team names and its scores. It is
+ * drawn with each view's reticles, before the game's interface. The game's own lines about kills and
+ * departures move to the HUD's side with it, and the names over the players' heads get their teams'
+ * badges. Up Your Arsenal's is rac3-pal/host/mp_chat_hud.c and mp_score_hud.c. */
+#include <math.h>
+#include <string.h>
+
+#include "../../common/lib/mp_talk.h"
+#include "../../common/lib/mp_text.h"
+#include "draw_state.h"
+#include "mp_chat.h"
+#include "mp_front_parts.h"
+#include "mp_net.h"
+#include "mpui/words.h"
+#include "openrac/game_host.h"
+#include "openrac/mp_badges.h"
+#include "rac4_game.h"
+#include "views.h"
+
+/* The rules of the match. */
+#define RULES 0x0021DFF0u
+#define RULES_TEAMS 0x22u
+#define NAME_BYTES 16
+
+/* The record of the match (0x00354630): what each slot has done. */
+#define MATCH 0x00354630u
+#define MATCH_LINES (MATCH + 0x1Cu) /* kill lines shown */
+#define MATCH_OVER (MATCH + 0x64u)  /* the time it ended, 0 before */
+#define MATCH_KILLS (MATCH + 0x418u)
+#define MATCH_DEATHS (MATCH + 0x42Cu)
+#define MATCH_SUICIDES (MATCH + 0x440u)
+#define MATCH_CAPTURES (MATCH + 0x4B8u)
+#define MATCH_HILL (MATCH + 0x4CCu)     /* seconds, a float */
+#define MATCH_CONQUEST (MATCH + 0x56Cu) /* points */
+/* The lines about players who left. */
+#define DEPARTURES 0x00222060u
+
+/* The levels' word for a match that goes on without its link (level 0's L00_006E8DC8 reads it). */
+#define PLAYS_ALONE 0x0021E734u
+
+/* The font that is current, and a player's pad. */
+#define CURRENT_FONT 0x0021DEC4u
+#define PAD_HELD 0x1A0u
+#define PAD_TRIANGLE 0x10
+
+/* The disc's one box in a match, and its text's colour. */
+#define BOX_ALPHA 0x33
+#define BOX_RGB 0x33423E39
+#define INK 0x80D6CBBEu
+
+/* The menus' sounds (options.c). */
+#define SOUND_MOVE 0x00
+#define SOUND_CHOOSE 0x10
+
+/* The kill lines stand here with one player, a line each 15 down; with two the last of them ends
+ * where the lower half's messages begin. */
+#define LINES_TOP 360.0f
+/* The height of one of two views, which the lines are laid out for. */
+#define HALF_VIEW 208.0f
+
+void func_00454350(int font);
+int func_00454780(gaddr text, int length, float scale);
+gaddr func_0045E038(int text);
+void func_00449E98(int y0, int y1, int x0, int x1, unsigned long long colour);
+void func_00454A70(
+    float x, float y, float scale_x, float scale_y, unsigned long long colour, gaddr text, int length,
+    int align, int shadow, unsigned long long shadow_colour, float shadow_x, float shadow_y
+);
+void func_0044ABC0(int top, int bottom, int left, int right, int alpha, int rgb);
+void func_00497980(int sound);
+int func_00496E38(int local);
+void func_L00_0059EEB0(gaddr marker, float x, float y);
+void func_L00_0061E508(gaddr text, int frames);
+
+void func_L00_0059F8E8__game(int view);
+int func_00541060__game(void);
+int func_005419D0__game(void);
+void func_00457648__game(
+    unsigned long long colour, gaddr text, int length, float x, float y, float scale
+);
+void func_L00_006B1190__game(gaddr moby);
+int func_004572E0__game(int x, int y, int colour, gaddr text, int length);
+
+static struct {
+    int covered[2]; /* the view shows a full page of the port's */
+    int lines;      /* the game's own lines are being printed */
+    int names;      /* the names over the heads are */
+} h;
+
+/* ---- The game's drawing calls ---- */
+
+static void draw_marker(int record, float x, float y) {
+    func_L00_0059EEB0((gaddr)record, x, y);
+}
+
+/* The shared code asks for font 1, the lists' of Up Your Arsenal. Deadlocked's font 1 is twice that
+ * high, for titles; its HUD and its own lines have font 0. A font to go back to is marked, as it is the
+ * game's own. */
+#define LIST_FONT 0
+#define OWN_FONT 0x100
+
+static int set_font(int font) {
+    func_00454350((font & OWN_FONT) != 0 ? font & ~OWN_FONT : LIST_FONT);
+    return 0;
+}
+
+static int font_now(void) {
+    return RAC4_HERE(int32_t, CURRENT_FONT) | OWN_FONT;
+}
+
+static int text_width(int text, int length, float scale) {
+    return func_00454780((gaddr)text, length, scale);
+}
+
+static int disc_text(int id) {
+    return (int)func_0045E038(id);
+}
+
+static int team_ink(int team) {
+    return (int)mpui_team_ink(team);
+}
+
+static void print(
+    float x, float y, float scale_x, float scale_y, int colour, int text, int length, int align,
+    int shadow, unsigned long long shadow_colour, float shadow_x, float shadow_y
+) {
+    func_00454A70(
+        x, y, scale_x, scale_y, (uint32_t)colour, (gaddr)text, length, align, shadow, shadow_colour,
+        shadow_x, shadow_y
+    );
+}
+
+const MpHud rac4_hud_calls = {
+    .marker = draw_marker,
+    .font = set_font,
+    .print = print,
+    .width = text_width,
+    .text = disc_text,
+    .team = team_ink,
+    .box = func_00449E98,
+    .font_now = font_now,
+};
+
+/* ---- What the shared HUD asks ---- */
+
+static int measure(mp_hud_view* v) {
+    int width, height;
+    rac4_view_canvas canvas;
+
+    rac4_screen_size(&width, &height);
+    *v = (mp_hud_view){
+        .w = (float)width,
+        .h = (float)height,
+        .side = (float)openrac_game_hud_side(),
+        .middle_x = (float)width / 2,
+        .middle_y = (float)height / 2,
+        .shrink = 1,
+        .screen_w = (float)width,
+        .screen_h = (float)height,
+        .scale = 1,
+        .panel_h = (float)height,
+        .views = 1,
+    };
+
+    if (rac4_split_canvas(&canvas)) {
+        /* A view's canvas covers all of the view: nothing goes further out. */
+        v->w = canvas.width;
+        v->h = canvas.height;
+        v->side = 0;
+        v->corner_x = canvas.left;
+        v->corner_y = canvas.top;
+        v->middle_x = canvas.middle_x;
+        v->middle_y = canvas.middle_y;
+        v->scale = 0.75f;
+        v->panel_h = fminf(canvas.height, HALF_VIEW);
+        v->views = 2;
+        v->beside = canvas.beside;
+    }
+
+    v->beside_match = v->side;
+
+    return v->w >= 128 && v->h >= 96;
+}
+
+static void panel(const MpHud* hud, int top, int bottom, int left, int right) {
+    (void)hud;
+    /* Text of many lines needs more behind it than the disc's one line has: twice the box. */
+    func_0044ABC0(top, bottom, left, right, BOX_ALPHA, BOX_RGB);
+    func_0044ABC0(top, bottom, left, right, BOX_ALPHA, BOX_RGB);
+}
+
+static float row_y(int row) {
+    return 0.475f + 0.062f * (float)row;
+}
+
+static float title_y(void) {
+    return 0.405f;
+}
+
+static float highlight_y(int row, int views) {
+    (void)views;
+    return row_y(row);
+}
+
+static float highlight_h(int views) {
+    return views == 2 ? 0.07f : 0.05f;
+}
+
+static void game_hud(int local, int shown) {
+    h.covered[local] = !shown;
+}
+
+static void sound(int id) {
+    func_00497980(id == 4 ? SOUND_CHOOSE : SOUND_MOVE);
+}
+
+static int lost_connection(void) {
+    const struct mp_client* c = rac4_mp_client();
+
+    return c == NULL || c->phase != MP_READY
+           || GREF(int32_t, OPENRAC_LDATA(0, PLAYS_ALONE)) != 0;
+}
+
+static float feed_bottom(const mp_hud_view* v) {
+    const int lines = RAC4_HERE(int32_t, MATCH_LINES) + RAC4_HERE(int32_t, DEPARTURES);
+
+    if (v->views == 2) {
+        /* The game's lines start at 156 of a half's 208 and go down. */
+        return v->h - (lines > 0 ? 56.0f : 30.0f);
+    }
+
+    return lines > 0 || lost_connection() ? LINES_TOP - 6 : LINES_TOP + 24;
+}
+
+static void team_name(char* out, unsigned size, int team) {
+    static const uint16_t NAMES[] =
+        {0xF1A, 0xF1B, 0xF1C, 0xF1D, 0xF20, 0xF1F, 0x1644, 0xF1E, 0x3526, 0x3525};
+    const gaddr text = team >= 0 && team < MP_CHAT_SLOTS ? func_0045E038(NAMES[team]) : 0;
+
+    out[0] = 0;
+
+    if (text != 0 && size != 0) {
+        const size_t length = strnlen((const char*)G(text), size - 1);
+
+        memcpy(out, G(text), length);
+        out[length] = 0;
+    }
+}
+
+/* ---- The scores ---- */
+
+static void read_points(mpui_score* row, int mode) {
+    const gaddr s = (gaddr)row->slot;
+
+    row->deaths = RAC4_HERE(int16_t, MATCH_DEATHS + 2 * s);
+
+    switch (mode) {
+        case MODE_CONQUEST:
+            row->score = RAC4_HERE(int16_t, MATCH_CONQUEST + 2 * s);
+            break;
+        case MODE_CAPTURE_THE_FLAG:
+            row->score = RAC4_HERE(uint8_t, MATCH_CAPTURES + s);
+            break;
+        case MODE_KING_OF_THE_HILL:
+            row->score = (int)RAC4_HERE(float, MATCH_HILL + 4 * s);
+            break;
+        default: /* Deathmatch and Juggernaut */
+            row->score = RAC4_HERE(int16_t, MATCH_KILLS + 2 * s)
+                         - RAC4_HERE(int16_t, MATCH_SUICIDES + 2 * s);
+            break;
+    }
+}
+
+static int dead(gaddr hero) {
+    return !(GREF(float, hero + HERO_HEALTH) > 0);
+}
+
+/* The disc shows a match's scores only after it. The port's board stands before a player who waits to
+ * come back, until he opens the map to choose where, and for a moment before one who is out watches
+ * the others. */
+static int read_scores(int local, MpBoard* board) {
+    const gaddr settings = rac4_match_settings(), own = rac4_local_hero(local);
+    const gaddr rules = GREF(gaddr, RULES);
+
+    if (settings == 0 || own == 0 || rules == 0 || !dead(own)
+        || RAC4_HERE(int32_t, MATCH_OVER) != 0 || func_00496E38(local) != 0
+        || rac4_watched(local) != GREF(int32_t, own + HERO_PLAYER)) {
+        return 0;
+    }
+
+    const int mode = GREF(uint8_t, settings + SETTINGS_MODE);
+    mpui_score players[MPUI_SCORE_LIMIT];
+    int count = 0;
+
+    board->teams = GREF(uint8_t, rules + RULES_TEAMS) != 0;
+    board->heads[0] = mode == MODE_CAPTURE_THE_FLAG ? "Captures" : mode == MODE_KING_OF_THE_HILL ? "Time" : "Score";
+    board->heads[1] = "Deaths";
+    board->clocks = mode == MODE_KING_OF_THE_HILL ? 1u : 0u;
+
+    for (int slot = 0; slot < MP_CHAT_SLOTS; slot++) {
+        const gaddr hero = rac4_match_hero(slot);
+
+        if (hero == 0) {
+            continue;
+        }
+
+        const int team = GREF(int32_t, hero + 0x2F14u);
+
+        if (board->teams && (team < 0 || team >= MPUI_TEAMS)) {
+            continue;
+        }
+
+        players[count] = (mpui_score){slot, team, 0, 0};
+        read_points(&players[count++], mode);
+    }
+
+    if (count == 0) {
+        return 0;
+    }
+
+    board->pages = (unsigned)(count + MPUI_PAGE_SIZE - 1) / MPUI_PAGE_SIZE;
+    board->page = mp_board_page(board->pages);
+    board->rows = mpui_live_board(players, count, board->teams, board->page, MPUI_BY_SCORE);
+
+    for (int i = 0; i < board->rows.player_count; i++) {
+        const gaddr name = settings + SETTINGS_NAMES
+                           + NAME_BYTES * (gaddr)board->rows.players[i].slot;
+        uint8_t raw[NAME_BYTES + 1] = {0};
+        char utf8[3 * NAME_BYTES + 1];
+
+        memcpy(raw, G(name), NAME_BYTES);
+        rac4_front_utf8(utf8, sizeof utf8, raw);
+        mp_board_name(board, i, utf8, sizeof utf8);
+    }
+
+    return board->rows.player_count != 0;
+}
+
+/* ---- A view ---- */
+
+static const mp_hud_game PARTS = {
+    .view = measure,
+    .normal = INK,
+    .selected = 0x80FFFFFFu,
+    .disabled = 0x80686460u,
+    .focus = 0x50A08468u,
+    .kill_ink = 0x90FFFFFFu,   /* the game's own lines have one colour */
+    .notice_ink = 0xA0D6CBBEu, /* the port's are the box's */
+    .box = panel,
+    .row_y = row_y,
+    .title_y = title_y,
+    .highlight_y = highlight_y,
+    .highlight_h = highlight_h,
+    .game_hud = game_hud,
+    .sound = sound,
+    .lost_connection = lost_connection,
+    .feed_bottom = feed_bottom,
+    .scores = read_scores,
+    .team_name = team_name,
+};
+
+/* Level 0's 0x0059F8E8, the same in every level: the view's reticles. */
+void func_L00_0059F8E8(int view) {
+    func_L00_0059F8E8__game(view);
+
+    if (!openrac_online.active || !openrac_online.match || view < 0 || view >= 2
+        || !rac4_match_map()) {
+        return;
+    }
+
+    rac4_ping_view(view, &rac4_hud_calls);
+    mp_match_hud_draw(view, &rac4_hud_calls, &PARTS);
+}
+
+int rac4_match_hud_covered(int local) {
+    return openrac_online.match && local >= 0 && local < 2 && h.covered[local];
+}
+
+/* ---- The game's own lines ---- */
+
+/* Whose view is being drawn. */
+static int view_now(void) {
+    rac4_view_canvas canvas;
+
+    return rac4_split_canvas(&canvas) ? canvas.player : 0;
+}
+
+/* The lines lie where the composer and the scores do. */
+static int lines_hidden(void) {
+    return rac4_match_hud_covered(view_now());
+}
+
+/* 0x00541060: the last kills. */
+int func_00541060(void) {
+    if (lines_hidden()) {
+        return 0;
+    }
+
+    h.lines = 1;
+    const int result = func_00541060__game();
+    h.lines = 0;
+
+    return result;
+}
+
+/* 0x005419D0: who left. */
+int func_005419D0(void) {
+    if (lines_hidden()) {
+        return 0;
+    }
+
+    h.lines = 1;
+    const int result = func_005419D0__game();
+    h.lines = 0;
+
+    return result;
+}
+
+/* 0x00457648: a line of text with a shadow. */
+void func_00457648(
+    unsigned long long colour, gaddr text, int length, float x, float y, float scale
+) {
+    if (h.lines) {
+        rac4_view_canvas canvas;
+
+        if (rac4_split_canvas(&canvas)) {
+            /* A tall view's lines stand as far from its bottom as a low one's. */
+            y += canvas.height - HALF_VIEW;
+        } else {
+            x -= (float)openrac_game_hud_side();
+        }
+    }
+
+    func_00457648__game(colour, text, length, x, y, scale);
+}
+
+/* ---- The names over the heads ---- */
+
+/* The slot whose name, with his clan's tag behind it or not, a text is; the longest name that fits, as
+ * one can begin with another. */
+static int slot_of(gaddr text) {
+    const gaddr settings = rac4_match_settings();
+    size_t longest = 0;
+    int found = -1;
+
+    for (int slot = 0; settings != 0 && slot < MP_CHAT_SLOTS; slot++) {
+        const char* name = (const char*)G(settings + NAME_BYTES * (gaddr)slot);
+        const size_t length = strnlen(name, NAME_BYTES - 1);
+
+        if (length > longest && rac4_match_hero(slot) != 0
+            && strncmp((const char*)G(text), name, length) == 0) {
+            longest = length;
+            found = slot;
+        }
+    }
+
+    return found;
+}
+
+static void name_badge(int x, int y, uint32_t ink, gaddr text, int length) {
+    const gaddr rules = GREF(gaddr, RULES);
+    const int view = view_now();
+    const int slot = slot_of(text);
+
+    if (slot < 0 || rules == 0 || GREF(uint8_t, rules + RULES_TEAMS) == 0 || view >= 2
+        || !openrac_online.hud.visible || openrac_online.hud.editor[view].open
+        || openrac_online.hud.scores[view] || openrac_online.ping.selection[view]) {
+        return;
+    }
+
+    mp_hud_view v;
+
+    if (!measure(&v)) {
+        return;
+    }
+
+    const float size = v.views == 2 ? 11 : 15;
+    const float left = (float)x - (float)func_00454780(text, length, 1.0f) / 2;
+
+    openrac_mp_badge(
+        mpui_team_badge(GREF(int32_t, rac4_match_hero(slot) + 0x2F14u)),
+        v.corner_x + left - size * 0.6f,
+        v.corner_y + (float)y + size * 0.5f,
+        size,
+        ink
+    );
+}
+
+/* Level 0's 0x006B1190, the same in every level: the names of the players in sight. */
+void func_L00_006B1190(gaddr moby) {
+    h.names = openrac_online.active && openrac_online.match;
+    func_L00_006B1190__game(moby);
+    h.names = 0;
+}
+
+/* 0x004572E0: a line about its middle. A name is printed twice, its shadow first. */
+int func_004572E0(int x, int y, int colour, gaddr text, int length) {
+    const int result = func_004572E0__game(x, y, colour, text, length);
+
+    if (h.names && (colour & 0xFFFFFF) != 0) {
+        name_badge(x, y, (uint32_t)colour, text, length);
+    }
+
+    return result;
+}
+
+/* ---- Each frame ---- */
+
+gaddr rac4_match_text(const char* utf8) {
+    static gaddr text;
+    char bytes[129];
+
+    if (text == 0) {
+        text = openrac_guest_static(sizeof bytes);
+    }
+
+    mp_text_hud(bytes, sizeof bytes, utf8, openrac_online.hud.glyphs);
+    memcpy(G(text), bytes, sizeof bytes);
+
+    return text;
+}
+
+void rac4_match_message(gaddr text, int frames) {
+    func_L00_0061E508(text, frames);
+}
+
+/* The player walks and shoots: his directional pad is the port's, for quick chat and marks. The game
+ * uses it on the map where he chooses his place, and with the quick select open. */
+static int plain_play(int local) {
+    const gaddr hero = rac4_local_hero(local);
+
+    if (hero == 0 || dead(hero) || GREF(int32_t, GAME_MODE) != MODE_PLAY
+        || RAC4_HERE(int32_t, MATCH_OVER) != 0 || func_00496E38(local) != 0) {
+        return 0;
+    }
+
+    const gaddr pad = GREF(gaddr, hero + HERO_PAD);
+
+    return pad != 0 && (GREF(int32_t, pad + PAD_HELD) & PAD_TRIANGLE) == 0;
+}
+
+void rac4_match_hud_tick(void) {
+    const struct mp_client* c = rac4_mp_client();
+    unsigned free = 0;
+
+    if (!openrac_online.match || !rac4_match_map()) {
+        openrac_online.dpad = 0;
+        memset(h.covered, 0, sizeof h.covered);
+        return;
+    }
+
+    if (c != NULL && c->phase != MP_READY && c->resume.until != 0) {
+        rac4_match_message(
+            rac4_match_text(openrac_say("The connection was lost. Trying to come back...")), 5
+        );
+    }
+
+    for (int local = 0; c != NULL && local < c->locals && local < 2; local++) {
+        free |= (unsigned)plain_play(local) << local;
+    }
+
+    openrac_online.dpad = free;
+}
