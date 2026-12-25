@@ -36,7 +36,8 @@
 #define STATE_SIZE 0x30u
 
 void func_L00_0058E6A8(gaddr camera, gaddr x, gaddr y);
-void func_L00_0058E6A8__game(gaddr camera, gaddr x, gaddr y);
+/* The game's read, or a mod's in its place (the hook point FollowCamera_ReadStick; hooks.c). */
+void func_L00_0058E6A8__hooked(gaddr camera, gaddr x, gaddr y);
 
 static gaddr s_state;     /* the stick state the first player's last read was for */
 static unsigned s_player; /* that camera's player (+0x94) */
@@ -65,7 +66,7 @@ static void axis_of(unsigned player, float axis[3]) {
 /* Reads the sticks for the follow camera; for the first player notes which camera it was, lets the
  * mouse turn it (mouse_cameras.h) and scales the turn by the sensitivity. */
 void func_L00_0058E6A8(gaddr camera, gaddr x, gaddr y) {
-    func_L00_0058E6A8__game(camera, x, y);
+    func_L00_0058E6A8__hooked(camera, x, y);
     const unsigned player = GREF(uint32_t, camera + 0x94u);
 
     /* The keyboard, the mouse and the latch are the first player's. */

@@ -88,6 +88,8 @@ allow	game/common	voice
 allow	voice	game/common
 # Up Your Arsenal's built-ins (game/rac3) hook the host C, which lives in rac3-pal for both discs.
 allow	game/rac3	game/rac3-pal
+# Deadlocked's built-ins (game/rac4) hook the host C, which lives in rac4-ntsc.
+allow	game/rac4	game/rac4-ntsc
 
 # Known violations (docs/restructure/PROGRESS.md names the packages).
 # platform -> renderer: the window opens the backend itself, Vulkan or OpenGL; no package yet.

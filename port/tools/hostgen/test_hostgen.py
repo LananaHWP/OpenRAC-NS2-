@@ -876,17 +876,19 @@ class Translate(unittest.TestCase):
                 extern int func_00100200(int);
                 extern int func_00100300(int);
                 extern int func_00100500(int);
+                extern int func_00100800(int);
                 int func_00100100(int a) { return a + 1; }
-                int test_main(void) { test_print(func_00100200(1)); test_print(func_00100300(1)); test_print(func_00100500(1)); return 0; }
+                int test_main(void) { test_print(func_00100200(1)); test_print(func_00100300(1)); test_print(func_00100500(1)); test_print(func_00100800(1)); return 0; }
             """, "boot/b.c": "extern int func_00100700(int);\nint func_00100600(int a) { return func_00100700(a) + 4; }\n"},
             config={"own_units": "hand/units.tsv", "sources": ["src/boot"]},
             extra_files={"hand/units.tsv": "# name\tfile\n"
                          "func_00100200\textern int func_00100100(int); int func_00100200(int a) { return func_00100100(a) * 2; }\n"
-                         "func_00100300\ttwo.c\nfunc_00100400\ttwo.c\nfunc_00100500\tsame.c\n",
+                         "func_00100300\ttwo.c\nfunc_00100400\ttwo.c\nfunc_00100500\tsame.c\n"
+                         'func_00100800\t#include "../b.c" func_00100600=func_00100800 func_00100700=func_00100200\n',
                          "hand/same.c": '#define func_00100600 func_00100500\n#define func_00100700 func_00100100\n#include "../b.c"\n',
                          "hand/two.c": '#include "common.h"\nint func_00100300(int a) { return a - 1; }\n'
                                        "int func_00100400(int a) { return a; }\n"})
-        self.assertEqual(out, ["4", "0", "6"])
+        self.assertEqual(out, ["4", "0", "6", "8"])
 
     def test_a_32_bit_argument_to_a_64_bit_parameter_is_sign_extended(self):
         # The call site declares 32 bits, the definition takes 64: the EE's register held the value
@@ -1168,6 +1170,25 @@ class Translate(unittest.TestCase):
         self.assertEqual(out, ["3"])
         self.assertIn("k_variadic_thunks", self.last_functions_c)
         self.assertIn("    openrac_guest_register_thunks(k_variadic_thunks,", self.last_functions_c)
+
+    def test_a_vector_by_value_keeps_its_upper_half_through_the_registers(self):
+        # hostgen.json "quad_registers": Deadlocked's hover drone calls func_L01_0064F680 through a type whose
+        # integers and floats come in another order, with a vector in $a2 and one back in $v0. By
+        # openrac_guest_call_regs both lost z and w.
+        files = {"a.c": """
+            typedef int quad __attribute__((mode(TI)));
+            typedef union { quad q; int w[4]; } Vec;
+            quad func_00100000(int a, quad v, float f) { Vec r; r.q = v; r.w[3] += a + (int)f; return r.q; }
+            int test_main(void) {
+                Vec v;
+                int i;
+                v.w[0] = 1; v.w[1] = 2; v.w[2] = 3; v.w[3] = 4;
+                v.q = ((quad (*)(float, int, quad))0x00100000)(20.0f, 100, v.q);
+                for (i = 0; i < 4; i++) test_print(v.w[i]);
+                return 0;
+            }
+        """}
+        self.assertEqual(self.run_program(files, config={"quad_registers": True}), ["1", "2", "3", "124"])
 
     def test_a_local_of_an_unnamed_enum(self):
         # newlib's _vfprintf_r: enum { OCT, DEC, HEX } base; an int, its constants usable.
@@ -1922,6 +1943,9 @@ class Translate(unittest.TestCase):
                                str(0x3F800001), str(0x7F7FFFFF), str(0x4B800002)])
         self.assertIn("openrac_ps2_sub(", self.last_generated)
         self.assertIn("ps2_float: func_00100000 has no C here to translate", self.last_report["index_problems"])
+        table = {"tables/floats.tsv": "# a name a line\nee\nfunc_00100000\n"}
+        self.assertEqual(self.run_program(files, config={"ps2_float": "tables/floats.tsv"}, extra_files=table,
+                                          cxx=PS2FLOAT_CXX), out)
 
     def test_a_scratchpad_dma_transfer_in_c_is_a_copy(self):
         # asm.spr_copies: C that writes a scratchpad DMA channel's registers by their constant

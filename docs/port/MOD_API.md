@@ -33,7 +33,7 @@ the files:
 | The port's code, `api_<name>` | `port/game/common/mod_api/<area>.cpp` |
 | Its declaration | `port/game/common/mod_api/internal.h` |
 | `g_api.<name> = api_<name>;` | `fill_api()` in `port/game/common/mods.cpp` |
-| Game-specific code | a field of `openrac_game_play` (`port/game/common/include/openrac/game_host.h`), set in each game's `host/play.c` (rac3: `rac3-pal/host/play.c`) |
+| Game-specific code | a field of `openrac_game_play` (`port/game/common/include/openrac/game_host.h`), set in each game's `host/play.c` (rac3: `rac3-pal/host/play.c`, rac4: `rac4-ntsc/host/play.c`) |
 | The C++ wrapper | `sdk/include/openrac/mod.hpp`, in the area's class |
 | The Luau name | `port/game/common/mod_scripts.cpp` |
 

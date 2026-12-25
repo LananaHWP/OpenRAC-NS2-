@@ -35,7 +35,7 @@ mod.on_overlay([](void*, const openrac_overlay* ov) {  // during load
 });
 ```
 
-Games: `rac1` yes, `rac2` yes, `rac3` yes.
+Games: `rac1` yes, `rac2` yes, `rac3` yes, `rac4` yes.
 
 ## Camera shake
 
@@ -56,7 +56,7 @@ if (mod.has_camera_shake()) {
 }
 ```
 
-Games: `rac1` yes (PAL and NTSC-U), `rac2` no, `rac3` no.
+Games: `rac1` yes (PAL and NTSC-U), `rac2` no, `rac3` no, `rac4` no.
 
 ## The game's particles and textures
 
@@ -93,7 +93,7 @@ if (mod.has_particle_spawn_ex()) {
 }
 ```
 
-Games: `rac1` yes, `rac2` part, `rac3` part.
+Games: `rac1` yes, `rac2` part, `rac3` part, `rac4` part.
 
 ## See also
 
