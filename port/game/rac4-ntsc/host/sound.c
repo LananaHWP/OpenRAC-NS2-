@@ -13,6 +13,7 @@
 #include "openrac/game_lib.h"
 #include "openrac/guest.h"
 #include "openrac/sound_engine.h"
+#include "rac4_game.h"
 
 /* The 989snd command numbers this file answers itself (assumed: from the game's calls). */
 #define RAC4_SND_SET_MASTER_VOLUME 0x9u
@@ -417,6 +418,12 @@ int func_00159258(
         left_first ? second : first, left_first ? first : second, a2, a3, volume, pan, group,
         queue_on, a8, flags, callback, argument
     );
+}
+
+/* LoadExecPS2 (exec.c): no answer is owed to the program that ended. */
+void rac4_sound_reset(void) {
+    rac4_callback_count = 0;
+    openrac_snd_client_reset();
 }
 
 /* Deliver Deadlocked command replies and the shared deferred disc completions. */
