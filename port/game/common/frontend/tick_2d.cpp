@@ -382,7 +382,8 @@ void choose_repeat_frame(int level, bool debug) {
          k.length,
          k.before_world,
          g->render.frame.id() != 0,
-         level}
+         level,
+         g->render.profile->world_without_list_is_whole()}
     );
     // A movie's tick starts from a cleared frame: the game's picture before it does not show
     // around the movie.
