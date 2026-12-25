@@ -21,6 +21,7 @@
 #define NTSC_U 2
 /* A result as a server signs it: a name and a version, ids, a hash, then the signature. */
 #define RESULT_DOMAIN "OpenRAC/SIGNED_RESULT"
+#define RESULT_LAYOUT 2 /* a player has more counters than in Up Your Arsenal, and ten teams */
 #define SIGNATURE_BYTES 64
 #define RESULT_LEAST (sizeof RESULT_DOMAIN + 1 + 16 + 32 + SIGNATURE_BYTES)
 #define RESULT_MOST 2048
@@ -67,7 +68,8 @@ static void follow_client(void) {
 
     if (c->room.in) {
         link->in_room = 1;
-        link->match_started = c->room.started;
+        /* Only the host's client knows by itself; the others see it in the settings. */
+        link->match_started = c->room.started || rac4_mp_match_phase() == MATCH_PLAYING;
         link->host = c->room.host;
         link->code = c->room.code;
     }
@@ -189,7 +191,7 @@ static void read_result(openrac_net_reader r) {
         rac4_mp_report_start(r);
     } else if (operation == RESULTS_SIGNED_RESULT && r.n >= RESULT_LEAST && r.n <= RESULT_MOST
                && memcmp(r.p, RESULT_DOMAIN, sizeof RESULT_DOMAIN) == 0
-               && r.p[sizeof RESULT_DOMAIN] == 1) {
+               && r.p[sizeof RESULT_DOMAIN] == RESULT_LAYOUT) {
         if (openrac_player_result(r.p, r.n) && c->account > 0) {
             uint8_t body[2 + SIGNATURE_BYTES];
             size_t at = 0;
@@ -282,16 +284,6 @@ void rac4_front_hub_open(const char* name) {
 /* The address itself, once it turned out to be a game server's. */
 const char* rac4_front_hub_direct(void) {
     return openrac_hub_state() == OPENRAC_HUB_DIRECT ? hub_address() : "";
-}
-
-int rac4_front_hub_waits(void) {
-    const enum openrac_hub_state state = openrac_hub_state();
-    int count;
-
-    openrac_hub_servers(&count);
-
-    /* A hub sends its list right behind the login. */
-    return state == OPENRAC_HUB_CONNECTING || state == OPENRAC_HUB_SIGNING_IN;
 }
 
 /* ---- Each frame ---- */

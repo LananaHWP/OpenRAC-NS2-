@@ -252,6 +252,10 @@ enum openrac_hub_state openrac_hub_state(void) {
     return OPENRAC_HUB_READY;
 }
 
+int openrac_hub_waits(void) {
+    return 0;
+}
+
 int32_t openrac_hub_account(void) {
     return 0;
 }

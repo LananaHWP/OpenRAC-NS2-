@@ -26,6 +26,7 @@
 
 #define LIST_MS 5000
 #define QUICK_MS 10000 /* until Quick Match makes a game itself */
+#define WISH_MS 1500
 #define ROOM_CODE 7
 /* The bits of CREATE2's flags (port/game/rac3-pal/docs/MP_PROTOCOL.md, "Room policy"). */
 #define ROOM_VOICE 4
@@ -48,6 +49,10 @@ static struct {
     uint32_t id;
     openrac_front_notice notice;
     int skin;
+    struct {
+        int64_t until;
+        int slot, team, skin, ready;
+    } wish[2]; /* what each player here asked for last, until the host's answer had its time */
 } g_drive = {.skin = -1};
 
 const char* rac4_front_here(void) {
@@ -167,7 +172,7 @@ void rac4_front_go_online(void) {
     }
     if (address[0] != 0) {
         connect_to(address);
-    } else if (rac4_front_hub_waits()) {
+    } else if (openrac_hub_waits()) {
         g_drive.looking = 1;
         wait_box("SERVERS", "Connecting to the server...");
     } else {
@@ -183,7 +188,7 @@ static void look_for_server(void) {
 
     if (address[0] != 0) {
         connect_to(address);
-    } else if (!rac4_front_hub_waits()) {
+    } else if (!openrac_hub_waits()) {
         g_drive.looking = 0;
         end_waiting();
         openrac_front_open(OPENRAC_FRONT_SERVERS);
@@ -228,7 +233,7 @@ static void put_u8(uint8_t* out, size_t* at, int v) {
 static void put_policy_head(uint8_t* out, size_t* at) {
     put_u8(out, at, RAC4_FRONT_POLICY);
     openrac_net_put_text(out, at, MP_FAMILY);
-    put_u8(out, at, 1);
+    put_u8(out, at, rac4_front_seats());
 }
 
 /* The keys of the players this one blocked: they may not come in. */
@@ -615,6 +620,17 @@ void rac4_front_tick(void) {
     rac4_mp_pump();
     rac4_front_link_tick();
     c = rac4_mp_client();
+
+    /* Whom the staff sent away gets no seat back: they are told now, not after the tries. */
+    if (c != NULL && c->resume.until != 0) {
+        const openrac_staff_sanction* last = openrac_staff_sanction_at(0);
+
+        if (last != NULL && last->closing) {
+            rac4_mp_close();
+            c = NULL;
+        }
+    }
+
     show_server_word();
 
     if (g_drive.looking) {
@@ -728,14 +744,23 @@ static void change(int seat, int team, int skin, int ready) {
         return;
     }
 
-    const int now_ready = GREF(uint8_t, s + SETTINGS_STATES + (gaddr)slot) == SLOT_READY;
+    const int64_t now = openrac_net_ms();
+    const int waits = g_drive.wish[seat].until > now && g_drive.wish[seat].slot == slot;
+
+    if (!waits) {
+        g_drive.wish[seat].slot = slot;
+        g_drive.wish[seat].team = GREF(uint8_t, s + SETTINGS_TEAMS + (gaddr)slot);
+        g_drive.wish[seat].skin = GREF(uint8_t, s + SETTINGS_SKINS + (gaddr)slot);
+        g_drive.wish[seat].ready = GREF(uint8_t, s + SETTINGS_STATES + (gaddr)slot) == SLOT_READY;
+    }
 
     g_drive.skin = skin >= 0 && seat == 0 ? skin : g_drive.skin;
+    g_drive.wish[seat].until = now + WISH_MS;
+    g_drive.wish[seat].team = team >= 0 ? team : g_drive.wish[seat].team;
+    g_drive.wish[seat].skin = skin >= 0 ? skin : g_drive.wish[seat].skin;
+    g_drive.wish[seat].ready = ready >= 0 ? ready : g_drive.wish[seat].ready;
     rac4_mp_match_change(
-        slot,
-        team >= 0 ? team : GREF(uint8_t, s + SETTINGS_TEAMS + (gaddr)slot),
-        skin >= 0 ? skin : GREF(uint8_t, s + SETTINGS_SKINS + (gaddr)slot),
-        ready >= 0 ? ready : now_ready
+        slot, g_drive.wish[seat].team, g_drive.wish[seat].skin, g_drive.wish[seat].ready
     );
 }
 
