@@ -28,7 +28,9 @@ func_0046E728	0	p	func_0046E728.h
 func_0046E810	36	pi	func_0046E810.h
 func_0046E8A8	76	pif	func_0046E8A8.h		three instructions behind its last jump never run
 func_004700C8	10	pppp
+func_004723E0	0	p	func_004723E0.h
 func_00490AC8	0	w	func_00490AC8.h
+func_004DD548	0	pi	func_004DD548.h
 func_004DE778	0	ppi	func_004DE778.h		void: the disc leaves v0 unset for an empty list; C callers discard the result
 func_004EE4A8	70	piiifff	func_004EE4A8.h
 func_004FE028	20	pf	func_004FE028.h		unreachable: +50..+54, a length of 0 that is more than the limit squared
