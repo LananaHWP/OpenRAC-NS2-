@@ -8,13 +8,15 @@
  * the double for every number.
  */
 #include <fenv.h>
+#include <float.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 
 #include "openrac/guest.h"
 
 /* A number's longest text here: what is past it only adds digits no double holds. */
-enum { LONGEST = 128 };
+enum { LONGEST = 136 };
 
 /** Whether `c` is a decimal digit. */
 static int is_digit(char c) {
@@ -22,11 +24,15 @@ static int is_digit(char c) {
 }
 
 /* 0x00120E00, _strtod_r: the number at the start of `text`; `end`, when it is not null, gets the
- * address after it, or `text` when there is none. Decimal only, as newlib's of the time. */
+ * address after it, or `text` when there is none. Decimal only, as newlib's of the time. Its sums have
+ * no denormals, nor the smallest normal number, and its minus is a subtraction from zero: -0.0 reads
+ * as 0.0. */
 double func_00120E00(gaddr reent, gaddr text, gaddr end) {
     char number[LONGEST + 1];
     int length = 0;
     int digits = 0;
+    int dropped = 0; /* digits before the point that `number` has no room for */
+    int exponent = 0;
     gaddr at = text;
     gaddr after = text;
     double value = 0.0;
@@ -38,8 +44,9 @@ double func_00120E00(gaddr reent, gaddr text, gaddr end) {
         c = GREF(char, ++at);
     }
 
+    const int negative = c == '-';
+
     if (c == '-' || c == '+') {
-        number[length++] = c;
         c = GREF(char, ++at);
     }
 
@@ -47,8 +54,10 @@ double func_00120E00(gaddr reent, gaddr text, gaddr end) {
         point |= c == '.';
         digits += c != '.';
 
-        if (length < LONGEST - 8) {
+        if (length < LONGEST - 16) {
             number[length++] = c;
+        } else {
+            dropped += !point;
         }
     }
 
@@ -60,23 +69,16 @@ double func_00120E00(gaddr reent, gaddr text, gaddr end) {
             gaddr power = at + 1 + (sign == '-' || sign == '+');
 
             if (is_digit(GREF(char, power))) {
-                int exponent = 0;
-
                 for (; is_digit(GREF(char, power)); power++) {
                     exponent = exponent < 1000 ? exponent * 10 + GREF(char, power) - '0' : exponent;
                 }
 
-                number[length++] = 'e';
-                number[length++] = sign == '-' ? '-' : '+';
-                number[length++] = (char)('0' + exponent / 1000 % 10);
-                number[length++] = (char)('0' + exponent / 100 % 10);
-                number[length++] = (char)('0' + exponent / 10 % 10);
-                number[length++] = (char)('0' + exponent % 10);
+                exponent = sign == '-' ? -exponent : exponent;
                 after = power;
             }
         }
 
-        number[length] = '\0';
+        snprintf(number + length, sizeof number - (size_t)length, "e%d", exponent + dropped);
 
         /* The game's thread cuts its sums; the library's double is the nearest one. */
         const int mode = fegetround();
@@ -84,6 +86,8 @@ double func_00120E00(gaddr reent, gaddr text, gaddr end) {
         fesetround(FE_TONEAREST);
         value = strtod(number, NULL);
         fesetround(mode);
+        value = value <= DBL_MIN ? 0.0 : value;
+        value = negative ? 0.0 - value : value;
     }
 
     if (end != 0) {
