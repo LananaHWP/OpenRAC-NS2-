@@ -7851,6 +7851,39 @@ class StubGuard(unittest.TestCase):
         self.assertEqual(got["stub_allow_unused"], ["func_C"])
 
 
+class ChangedSince(unittest.TestCase):
+    """hostgen.py --changed-since: the units a change can have made unreadable, read alone before a whole run."""
+
+    def run_on(self, root: Path, *more: str) -> tuple[int, str]:
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(err):
+            code = hostgen.main(["--game", str(root / "hostgen.json"), "--source", str(root), "--jobs", "1", *more])
+        return code, err.getvalue()
+
+    def test_only_what_changed_is_read(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "src").mkdir()
+            (root / "functions.tsv").write_text("")
+            (root / "hostgen.json").write_text(json.dumps({"sources": ["src"], "includes": ["src"], "places": "functions.tsv"}))
+            (root / "src/h.h").write_text("#define ONE 1\nint two(void);\n")
+            (root / "src/a.c").write_text('#include "h.h"\nint func_00100000(void) { return ONE; }\n')
+            (root / "src/b.c").write_text('#include "h.h"\nint func_00100010(void) { return 2; }\n')
+            self.assertEqual(self.run_on(root, "--out", str(root / "gen"))[0], 0)
+            check = ("--out", str(root / "check"), "--changed-since", str(root / "gen/prepared.json"))
+            self.assertIn("read the 0 units", self.run_on(root, *check)[1])
+            # A header's change: the unit that uses the changed name. Its other lines are no reason.
+            (root / "src/h.h").write_text("#define ONE (\nint two(void);\n")
+            code, said = self.run_on(root, *check)
+            self.assertEqual(code, 1)
+            self.assertIn("src/a.c: Clang could not read it", said)
+            self.assertNotIn("src/b.c", said)
+            # The whole run stops on it too, before it translates, and leaves the last good list.
+            old = (root / "gen/prepared.json").read_text()
+            self.assertEqual(self.run_on(root, "--out", str(root / "gen"))[0], 1)
+            self.assertEqual((root / "gen/prepared.json").read_text(), old)
+
+
 class NeverRun(unittest.TestCase):
     """hostgen.json "asm" "never_run" (never_run.py): the functions left as stubs because nothing runs them."""
 
