@@ -17,9 +17,11 @@ A strict test run: `OPENRAC_STRICT=1 OPENRAC_UNCAPPED=1 OPENRAC_AUDIO_TICKED=1`,
 
 | File | |
 |---|---|
-| `hostgen.json` | `skip` leaves out `src/pal` (PAL's C, not this disc's) and 35 files whose matching C drops registers the callers use (below); `returns_64` and `asm.signatures` keep 64-bit TEX0 values whole |
+| `hostgen.json` | `skip` leaves out `src/pal` (PAL's C, not this disc's), the loader and the compiler's libraries; `returns_64` keeps 64-bit TEX0 values whole |
 | `libraries.tsv` | the library calls the port answers |
 | `host/entry.c`, `heap.c`, `dma.c`, `wad.c`, `trig.c` | startup, memory, DMA, the WAD decompressor and VU0 sine (shared bodies in `common/lib/`) |
+| `host/program.c` | which program is loaded, and the relocation of what it replaces |
+| `host/vu0_programs.c` | the resident VU0 programs as functions |
 | `host/pad.c` | the older libpad API over the shared pad: port lifetime, digital/analog modes, the 32-byte buffer; slot 0 only, no motors |
 | `host/sound.c` | the synchronous 989snd command at `0x00158A30`, answered by the native sound service with no IOP wait |
 | `host/movie.c` | the movie entry at `0x004EEEB0`, played by the shared player (so `--skip-movies` works) |
@@ -36,14 +38,18 @@ A strict test run: `OPENRAC_STRICT=1 OPENRAC_UNCAPPED=1 OPENRAC_AUDIO_TICKED=1`,
   helper at `0x003D37A0` are rooted (52 methods), with `0x0050E2A8`, which the catalogue lacks.
 - Splash and card state: `0x0021E1F0`, its timer `0x0021E1F4`, the startup gate `0x0021E1EC`.
 
-## Register-forwarding wrappers
+## The decompilation's view and the level programs
 
-The 35 skipped files are translated from their instructions, because their matching C drops a
-register the callers rely on (the decompilation stays as it is). For example `005005E8` forwards a
-second argument to `00500AE8` and returns its result; without it a null method is called.
-`00500D30` also forwards a float register to `00453C68`. The TEX0 producers (`00448F98`,
-`004FB4E0`, `00449350`) and the glyph builders (`0044A410`, `0044A5C8`, `0044A7D0`) pass 64-bit
-values; hostgen's `test_catalogue` checks both halves.
+- hostgen reads rac4-decomp through [rac4_view.py](../../tools/hostgen/rac4_view.py): its
+  `src/overlays` as `src/levels`, and frontbin, the front end's own program, as level 99.
+- The disc has 47 level programs, 14 of them different: the split-screen numbers 21 to 35 are the
+  story levels' programs again, and 42 to 74 are level 41's. `host/program.c` tells them apart by
+  their entry and says which one is loaded.
+- `tables/` (calls and globals that differ between a folded function's copies) is written by
+  [copy_tables_rac4.py](../../tools/hostgen/copy_tables_rac4.py) from the program dumps in the
+  decompilation's `baserom/us`. Write it again after the catalogue changes.
+- `vu0_state: program`: the C's inline VU0 instructions and the translated assembly share one set of
+  registers, and the resident VU0 programs are functions in `host/vu0_programs.c`.
 
 ctest `rac4_io` tests the pad and sound adapters with mock devices (no disc). Changing a startup
 state word is not a fix for a missing input service.

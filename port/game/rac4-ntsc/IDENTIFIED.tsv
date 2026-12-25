@@ -1,0 +1,17 @@
+# What bringing Deadlocked (NTSC-U, SCUS_974.65) up worked out: functions and data of the main image
+# (core 0x11A180-0x21DC80, menus 0x3F1000-0x54D6D8) and the level programs, at NTSC-U addresses. The
+# library entry points the port answers are in libraries.tsv and are not repeated here.
+#
+# kind	symbol	address	name	what it does, and how it was seen
+code	func_001574E8	0x001574E8	crt0	program entry (hand-written): clears 0x001A5180-0x0021DC28, SetupThread ($gp 0x0022597F, arguments at 0x001BD300), SetupHeap(0x01F38000, 0xC6500), start-up 0x0012D690, FlushCache(0), _init 0x00131958, atexit(0x00131960), main 0x00157C58
+code	func_00157C58	0x00157C58	main	parses argv (three switches), start-up 0x0045CB88, then for ever: run the program's entry (first 0x00437EB0), func_001579A0 for the next entry, FlushCache(0), FlushCache(2)
+code	func_001579A0	0x001579A0	load_next_program	copies the records of the program at *0x0021DA24 into place (func_00157738) and returns its entry; wrapped by host/program.c
+code	func_00157738	0x00157738	copy_program_records	(records, limit): address, size, type, entry, then the bytes; stops when the entry changes; levels 1 to 39 copy nothing at or past the limit 0x01E9A000, the network code
+code	func_00131958	0x00131958	_init	empty (jr ra)
+code	func_00131960	0x00131960	_fini	empty (jr ra), registered with atexit by crt0
+code	func_0015A078	0x0015A078	send_vu0_programs	sends the VIF0 packet at 0x0010F1E0: 148 instruction pairs to VU0 0xB10 (host/vu0_programs.c has what each entry computes)
+data	D_0021DE10	0x0021DE10	current_level	the level whose program is loaded or being loaded
+data	D_0021DA24	0x0021DA24	program_buffer	where the next program was read: its word at +8 is the offset of its records
+data	D_0010F1E0	0x0010F1E0	vu0_resident_packet	MPG packet; entries 0xC60 sine and cosine, 0xC78 cosine and sine, 0xC88 sine of four lanes, 0xD28 quaternion to rows, 0xDA0 arc sine, 0xE10/0xE50/0xE90 keep registers, 0xF00/0xF40 give them back, 0xB60 Euler angles (not ported)
+data	D_001170DC	0x001170DC	vu0_animation_packet_a	MPG packet of the hand-written animation routines (entry 0x858); not ported
+data	D_00117A6C	0x00117A6C	vu0_animation_packet_b	MPG packet of the hand-written animation routines: 4x3 matrix products at 0xA40 and 0xAA8; not ported
