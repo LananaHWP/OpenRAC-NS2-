@@ -168,6 +168,7 @@
     "forward_unprototyped": true,
     "dirs": [],
     "gp": "0x0022597F",
+    "never_run": "tables/never_run.tsv",
     "retail": {
       "image": "baserom/SCUS_974.65.iso",
       "levels": [
