@@ -7,7 +7,9 @@
  * func_0015A078). Its vector helpers move an argument into $vf15, start an entry with vcallms and
  * read $vf15, or $vf27 to $vf29, back. The port has no VU0 to run them: what each entry computes is
  * a function here on those registers' values (hostgen.json asm "vu0_programs" names the entries),
- * and only the registers a caller reads are written.
+ * and only the registers a caller reads are written: the accumulator is one of them after a sine, since
+ * the quaternion from one direction to another (func_00422320, func_004EA8D0 and two more) starts its cross
+ * product before the sine and ends it with what the program left there.
  *
  * The constants are the program's LOI immediates, as numbers. Each entry is Up Your Arsenal's of the
  * same work (rac3-pal/host/trig.c), whose program has it at another address. */
@@ -43,9 +45,21 @@ static const openrac_vu0_sine_program kSineW = {
 /* The quaternion program's sqrt(2), at 0xD28 (0x3FB504F3). */
 static const float kSqrt2 = 0x1.6a09e6p+0f;
 
+/* What the sum of `angle`'s sine leaves in the accumulator: x + c3 x x^2, its first half, for the folded x. */
+static float first_half(const openrac_vu0_sine_program* program, float angle) {
+    const float over = openrac_ps2_sub(program->pi, angle), under = openrac_ps2_sub(program->minus_pi, angle);
+    const float x = openrac_ee_max(openrac_ee_min(angle, over), under);
+
+    return openrac_ps2_add(x, openrac_ps2_mul(openrac_ps2_mul(x, program->series[0]), openrac_ps2_mul(x, x)));
+}
+
 /* $vf15 = the sine of each of its lanes. */
 static void sine_lanes(void) {
     float* v = OPENRAC_VU0->vf[15];
+
+    for (int lane = 0; lane < 4; ++lane) {
+        OPENRAC_VU0->acc[lane] = first_half(lane == 3 ? &kSineW : &kSine, v[lane]);
+    }
 
     v[0] = openrac_vu0_sine(&kSine, v[0]);
     v[1] = openrac_vu0_sine(&kSine, v[1]);

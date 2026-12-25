@@ -946,7 +946,7 @@ def lower_statement(text: str, operands: list[Operand], state: FunctionState, *,
             after, pending = f"if ({pending[0]}) goto {pending[1]};{closes}", None
         if i.op in ("gpr", "vcallms", "nop", "fpu", *_WORDS):
             if i.op == "fpu":
-                body += _float(i)
+                body += _float(i, ps2)
             elif i.op in _WORDS:
                 value = _fr(i.fregs[0]) if i.fregs else em.R(i.regs[0])
                 word = "openrac_f32" if i.fregs else "openrac_s32"
@@ -1034,13 +1034,26 @@ def _fr(n: int) -> str:
     return f"openrac_fr{n}_" if n < 32 else f"openrac_f{n - 32}_"
 
 
-def _float(i: _Ins) -> list[str]:
-    """An FPU instruction (FPU_OPS) as asmc.py's Translator writes it."""
+_PS2_FLOAT = {
+    "madd.s": "openrac_ps2_add(openrac_facc_, openrac_ps2_mul({a}, {b}))",
+    "msub.s": "openrac_ps2_sub(openrac_facc_, openrac_ps2_mul({a}, {b}))",
+    "sqrt.s": "openrac_ps2_sqrt({a})", "div.s": "openrac_ps2_div({a}, {b})", "add.s": "openrac_ps2_add({a}, {b})",
+    "sub.s": "openrac_ps2_sub({a}, {b})", "mul.s": "openrac_ps2_mul({a}, {b})",
+}
+
+
+def _float(i: _Ins, ps2: bool = False) -> list[str]:
+    """An FPU instruction (FPU_OPS) as asmc.py's Translator writes it; PS2: by the EE's rules (ps2float.h), whose
+    largest number is a NaN to the host's sqrtf and operators."""
     r = [_fr(n) for n in i.fregs]
     op = i.text
+    if ps2 and op in ("mula.s", "adda.s"):
+        return [f"openrac_facc_ = openrac_ps2_{op[:3]}({r[0]}, {r[1]});"]
     if op in ("mula.s", "adda.s"):
         return [f"openrac_facc_ = {r[0]} {'*' if op == 'mula.s' else '+'} {r[1]};"]
     d, a = r[0], r[1]
+    if ps2 and op in _PS2_FLOAT:
+        return [f"{d} = {_PS2_FLOAT[op].format(a=a, b=r[2] if len(r) == 3 else '')};"]
     if op in ("madd.s", "msub.s"):
         return [f"{d} = openrac_facc_ {'+' if op == 'madd.s' else '-'} {a} * {r[2]};"]
     value = {
