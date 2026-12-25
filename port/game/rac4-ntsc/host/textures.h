@@ -20,6 +20,8 @@ void rac4_texture_place(int block, gaddr data);
 void rac4_texture_place_tiled(int block, gaddr data);
 /* The game draws into the place `block`: no picture noted there is in it any more. */
 void rac4_texture_drawn_into(int block);
+/* Whether handle `texture` names a panel the game drew into, whose picture only the window has. */
+int rac4_texture_panel(uint64_t texture);
 /* As rac4_texture_place, for a picture of `rows` rows, fewer than its handle's power of two. */
 void rac4_texture_place_rows(int block, gaddr data, int rows);
 
