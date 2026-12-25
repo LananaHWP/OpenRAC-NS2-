@@ -1,0 +1,58 @@
+# openrac-rac4-pal: Deadlocked, PAL (Ratchet: Gladiator)
+
+Deadlocked's PAL disc (`SCES_532.85`): rac4-ntsc's program at this disc's addresses, read through PAL's
+view of [games/rac4](../../../games/rac4/decomp). NTSC-U is the primary release. Players see one game:
+the disc's version is never shown to them.
+
+**Not run yet.** The state of each part is in the port's notes; what this folder rests on, and what is
+left, is under [What is not proven](#what-is-not-proven).
+
+## One tree for both discs
+
+Nothing of rac4-ntsc's port is copied here by hand. PAL's program is built from:
+
+- **the decompilation's `src/`**, NTSC-U's C in PAL's names (`release/release_names.json`): what both discs
+  have, and what PAL has with the numbers of 50 frames a second (`release/release_carry.json`, `at_60`);
+- **`src/pal/`**, PAL's own C, for what is left: its texts' numbers, its five languages, its menus' pages and
+  the online menus (`release/release.json`, `own_c`, each with the reason), with NTSC-U's times written
+  over PAL's where a function has some (`edits`);
+- **the shared host C and profile**, rac4-ntsc's [`host/`](../rac4-ntsc/host) and `profile.cpp`, compiled
+  again with every `func_` name and every address written `0xXXXXXXXXu` changed to PAL's
+  (`host/rac4_names.tsv`, tools/hostgen/release_host.py). What else differs is in `host/rac4_version.h`,
+  first on the include path;
+- **the shared hand C**, rac4-ntsc's `hand/`, by `hand/names.tsv`.
+
+A fix made in rac4-ntsc holds for both discs once the generator has run:
+
+```sh
+python3 port/tools/hostgen/release_rac4.py --source games/rac4/decomp [--check]
+```
+
+It stops at an address or a function of the shared host C that PAL has no known twin of: that is a row in
+`release/release.json`, with its evidence.
+
+| File | Written by | Needs |
+|---|---|---|
+| `hostgen.json`, `libraries.tsv`, `hand/*.tsv`, `host/rac4_names.tsv`, `release/release_names.json`, `skip.txt`, `release_carry.json` | `release_rac4.py` | the decompilation's tables |
+| `release/addresses.tsv`, `twins.tsv`, `measured_names.tsv` | `version_relocs_rac4.py` | a built decompilation and both discs' programs |
+| `tables/*.tsv` | `copy_tables_rac4.py` | PAL's programs |
+| `host/pal60_words.h` | `rac4_pal60.py` | both discs' programs |
+| `release/release.json`, `host/rac4_version.h`, `pal60.c`, `scene60.c` | by hand | |
+
+## 60 frames a second
+
+PAL's disc is made for 50 frames a second, and its code differs from NTSC-U's mostly by that: counts of
+ticks 5/6 of NTSC-U's, speeds 1.2 times, accelerations 1.44 times. The port runs both discs at 60, so
+PAL's program runs NTSC-U's function wherever that is all there is to it. The same numbers held as data
+(the weapons' waits and spreads, the mobys' rates) are set to NTSC-U's as each program comes into memory
+(`host/pal60.c`). The front end's scenes, 80 frames a block on PAL and 96 on NTSC-U, are spread over 96
+ticks (`host/scene60.c`, with Up Your Arsenal's arithmetic: common/lib/scene_spread.h).
+
+PAL's C converts the levels' own times from 60 Hz as it reads them, so the level data needs no change.
+Up Your Arsenal's vehicle handling, which its PAL levels hold at 50 Hz, has not been looked for here.
+
+## What is not proven
+
+- The online menus run PAL's C with PAL's times.
+- 416 lines: the code that lays out for PAL's 448 runs NTSC-U's numbers. PAL's data for it is PAL's.
+- The memory card's folder is named by the other games' PAL discs; no PAL save has been seen.

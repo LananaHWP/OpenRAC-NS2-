@@ -246,7 +246,7 @@ function(openrac_add_game config)
   endif()
   # What the view of rac4-decomp is written from (rac4_view.py).
   if(id MATCHES "^rac4-")
-    file(GLOB address_inputs CONFIGURE_DEPENDS "${game_source}/config/us/*.tsv")
+    file(GLOB address_inputs CONFIGURE_DEPENDS "${game_source}/config/us/*.tsv" "${game_source}/config/pal/*.tsv")
     list(APPEND inputs ${address_inputs})
   endif()
   # The decompilation's own tables that hostgen.json names.
@@ -538,6 +538,30 @@ function(openrac_add_game config)
           COMMENT "release_host: ${id}'s shared host C"
           VERBATIM)
         set(shared_host ${renamed})
+        # rac4's shared host C writes addresses plainly, so the table has those too, and the headers
+        # beside it are rewritten as well, but for the ones this version has a copy of its own of.
+        file(STRINGS "${release_names}" release_addresses REGEX "^0x" LIMIT_COUNT 1)
+        if(release_addresses)
+          file(GLOB headers CONFIGURE_DEPENDS "${config_dir}/${shared_dir}/*.h")
+          set(shared_headers "")
+          set(renamed "")
+          foreach(file IN LISTS headers)
+            get_filename_component(file_name "${file}" NAME)
+            if(NOT EXISTS "${config_dir}/host/${file_name}")
+              list(APPEND shared_headers "${file}")
+              list(APPEND renamed "${renamed_dir}/${file_name}")
+            endif()
+          endforeach()
+          add_custom_command(
+            OUTPUT ${renamed}
+            COMMAND "${Python3_EXECUTABLE}" "${hostgen_dir}/release_host.py"
+                    --names "${release_names}" --out "${renamed_dir}" ${shared_headers}
+            DEPENDS ${shared_headers} "${release_names}" "${hostgen_dir}/release_host.py"
+            COMMENT "release_host: ${id}'s shared headers"
+            VERBATIM)
+          list(APPEND host ${renamed})
+          list(PREPEND shared_includes "${renamed_dir}")
+        endif()
       endif()
       list(APPEND host ${shared_host})
     endforeach()
@@ -658,9 +682,23 @@ function(openrac_add_game config)
       # What the window reads of the game's memory: the game's profile (game/common/profile.h), the
       # version's own (port/game/<id>/profile.cpp), else the game's, openrac_game_<game>_profile
       # from port/game/<game>/profile.cpp, else the one that reports no game state.
+      string(JSON shared_profile ERROR_VARIABLE no_shared_profile GET "${json}" profile_shared)
       if(EXISTS "${config_dir}/profile.cpp")
         target_sources(${target} PRIVATE "${config_dir}/profile.cpp")
         # draw_distance_lists.h (cmake/Window.cmake)
+        target_include_directories(${target} PRIVATE "${CMAKE_BINARY_DIR}/generated")
+      elseif(NOT no_shared_profile)
+        # Another version's profile in this one's addresses ("profile_shared", from the game's folder).
+        set(release_names "${config_dir}/host/${game_name}_names.tsv")
+        set(renamed_dir "${gen}/profile_shared")
+        add_custom_command(
+          OUTPUT "${renamed_dir}/profile.cpp"
+          COMMAND "${Python3_EXECUTABLE}" "${hostgen_dir}/release_host.py"
+                  --names "${release_names}" --out "${renamed_dir}" "${config_dir}/${shared_profile}"
+          DEPENDS "${config_dir}/${shared_profile}" "${release_names}" "${hostgen_dir}/release_host.py"
+          COMMENT "release_host: ${id}'s profile"
+          VERBATIM)
+        target_sources(${target} PRIVATE "${renamed_dir}/profile.cpp")
         target_include_directories(${target} PRIVATE "${CMAKE_BINARY_DIR}/generated")
       elseif(TARGET openrac_game_${game_name}_profile)
         target_link_libraries(${target} PRIVATE openrac_game_${game_name}_profile)

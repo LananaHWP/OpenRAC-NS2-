@@ -1622,6 +1622,31 @@ class Translate(unittest.TestCase):
         reports = [Report(functions=[Report(name=n, asm_skipped=ops) for n, ops in skipped.items()])]
         self.assertEqual(hostgen.lost_values(reports), {"clear": "sq", "root": "sqrt.s"})
 
+    def test_a_float_in_a_general_register_is_its_bits(self):
+        # Deadlocked's vu0.h: vu0_float_x's move from a float, vu0_quad_xy's pextlw of two, and a tied input
+        # of two alternatives. The float's whole number stood there instead of its word.
+        out = self.run_program({"a.c": """
+            typedef int quad __attribute__((mode(TI)));
+            static quad float_x(float value) { quad x; __asm__("move %0, %1" : "=r"(x) : "r"(value)); return x; }
+            static quad pair_of(float x, float y) {
+                quad pair; int a, b;
+                __asm__("pextlw %2, %4, %3" : "=r"(a), "=r"(b), "=r"(pair) : "r"(x), "r"(y));
+                return pair;
+            }
+            static int word_of(float value) { int w; __asm__("" : "=r"(w) : "0"(value)); return w; }
+            static float hidden(void) { float zero; __asm__("" : "=f,f"(zero) : "0,F"(0.5f)); return zero; }
+            static void put(int *at, float value) { __asm__("sw %1, 0x0(%0)" : : "r"(at), "r"(value)); }
+            int test_main(void) {
+                quad x = float_x(2.5f), xy = pair_of(0.75f, -3.0f);
+                int stored = 0;
+                put(&stored, 1.5f);
+                test_print(((int *)&x)[0]); test_print(((int *)&xy)[0]); test_print(((int *)&xy)[1]);
+                test_print(word_of(1.0f)); test_print((int)(hidden() * 100.0f)); test_print(stored);
+                return 0;
+            }
+        """}, config={"vu0_state": "program"})
+        self.assertEqual(out, [str(w) for w in (0x40200000, 0x3F400000, 0xC0400000 - (1 << 32), 0x3F800000, 50, 0x3FC00000)])
+
     def test_vu0_asm_on_register_operands_is_c_on_the_variables(self):
         # GCC's "j" class (a VU0 register) reaches Clang as "m" (prep.py), and each statement is C
         # on the C variables (vu0asm.py): rac3-decomp's src/frontbin/003C1440.c. vadd.xyz into an
@@ -1834,6 +1859,27 @@ class Translate(unittest.TestCase):
         """})
         self.assertEqual(out, ["52", "150", "225", "375"])
         self.assertEqual(self.last_report["inline_assembly_skipped"], {})
+
+    def test_a_global_under_a_files_own_name_is_placed_by_the_table(self):
+        # hostgen.json "unit_data": two files' `D_gp_a` are two $gp slots, and a library's table keeps its own name.
+        own = "int D_gp_a = 0;\nstatic const int table[2] = {5, 6};\n"
+        out = self.run_program(
+            {"a.c": own + "void func_00100100(int n) { D_gp_a = n + table[1]; }\n",
+             "b.c": "int D_gp_a = 0;\nint func_00100200(void) { return ++D_gp_a; }\n",
+             "c.c": """
+                extern void func_00100100(int); extern int func_00100200(void);
+                extern int D_00200000, D_00200010, D_00200020[];
+                int test_main(void) {
+                    D_00200020[1] = 6;
+                    func_00100100(30);
+                    test_print(func_00100200()); test_print(D_00200000); test_print(D_00200010);
+                    return 0;
+                }
+             """},
+            config={"unit_data": "tables/unit_data.tsv"},
+            extra_files={"tables/unit_data.tsv": "# unit\tname\tsymbol\nsrc/a.c\tD_gp_a\tD_00200000\n"
+                                                 "src/b.c\tD_gp_a\tD_00200010\nsrc/a.c\ttable\tD_00200020\n"})
+        self.assertEqual(out, ["1", "36", "1"])
 
     def test_a_float_moved_to_an_integer_register_keeps_its_bits(self):
         # Deadlocked's vu0_float_x: the float comes in $f12 and GCC moves it over with mfc1; its value, converted,

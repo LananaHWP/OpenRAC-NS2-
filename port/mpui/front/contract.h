@@ -47,6 +47,15 @@ enum openrac_front_stage {
     OPENRAC_FRONT_STAGE_LOADING /* the match starts: its map loads */
 };
 
+/* The look of the menus, a game's own (mpui/front/look.h). */
+enum openrac_front_look {
+    OPENRAC_FRONT_LOOK_UP_YOUR_ARSENAL,
+    OPENRAC_FRONT_LOOK_DEADLOCKED
+};
+
+/* The picture a look puts behind its titles, by the number the binding is asked for it. */
+#define OPENRAC_FRONT_BANNER 0x7E00
+
 /* A player's platform and device, numbered as openrac_player_card's. */
 enum {
     OPENRAC_FRONT_WINDOWS,

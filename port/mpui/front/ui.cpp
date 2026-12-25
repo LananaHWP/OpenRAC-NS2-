@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "mpui/front/keys.h"
+#include "mpui/front/look.h"
 #include "mpui/front/text_edit.h"
 #include "mpui/front/words.h"
 
@@ -397,10 +398,8 @@ void Ui::draw_bar(const Area& area, bool enabled) {
         glide(moves[2], area.w, seconds),
         glide(moves[3], area.h, seconds)
     };
-    // Flat gold, clear of the lines over and under the row, as the game's bar is.
     const float strength = (m_reading ? 1.0f : 0.5f) * (enabled ? 1.0f : 0.5f);
-    const float room = std::min(bar.h * 0.1f, 2.4f);
-    m_painter->fill({bar.x, bar.y + room, bar.w, bar.h - 2.3f * room}, theme::kBar.faded(strength));
+    look().mark(*m_painter, bar, strength);
 }
 
 float Ui::glide(Id id, float target, float seconds) {

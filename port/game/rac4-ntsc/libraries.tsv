@@ -220,6 +220,7 @@ func_004EE5C0	draw	DrawShapePart	host	a sprite file's shape: filled quads or lin
 func_00454A70	draw	FontPrint	wrap	a string: what its glyphs draw is text (host/ui2d.c); rac3 func_0038EBC8	void (float, float, float, float, unsigned long long, unsigned int, int, int, int, unsigned long long, float, float)
 func_004553D8	draw	FontPrintShaded	wrap	a string with a colour a corner (host/ui2d.c); rac3 func_0038F458	void (unsigned int, unsigned int, int, int, int, unsigned long long, float, float, float, float, float, float)
 # The sound library's own calls (the instructions of rac3's): answered at its interface, not as commands.
+func_001582A8	989snd	rac4SndBankLoadByLoc	host	the instructions of rac3-pal func_0013BAB8: a bank by sector and offset, its handle told to the callback at once (host/sound.c)	void (int, int, int, long long)
 func_00158568	989snd	snd_ResolveBankXREFS	host	the instructions of rac3-pal func_0013BED0
 func_00158598	989snd	snd_UnloadBank	host	the instructions of rac3-pal func_0013BF00
 func_001585F8	989snd	snd_SetMasterVolume	host	the instructions of rac3-pal func_0013BF30

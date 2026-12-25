@@ -165,6 +165,7 @@ static const openrac_front_host FRONT_HOST = {
     rac3_front_picture,
     rac3_front_shape,
     rac3_front_spread,
+    OPENRAC_FRONT_LOOK_UP_YOUR_ARSENAL,
 };
 
 /* ---- The input ---- */

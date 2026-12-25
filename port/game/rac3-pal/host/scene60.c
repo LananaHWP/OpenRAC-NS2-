@@ -21,11 +21,11 @@
  */
 #include "scene60.h"
 
-#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
+#include "../../common/lib/scene_spread.h"
 #include "game_protos.h"
 #include "openrac/game_host.h"
 #include "rac3_version.h"
@@ -48,21 +48,12 @@ void rac3_scene60_pose(gaddr moby, Rac3Scene60Copy copy) {
 
 #else
 
-#define BLOCK_FRAMES 80
-#define BLOCK_TICKS 96
-
 #define SCENE_TICK 0x38u   /* in the block */
 #define SCENE_BLOCK 0x3Cu  /* which block */
 #define SCENE_LENGTH 0x40u /* halfword: the whole scene's frames */
 #define SCENE_MOBYS 0x44u  /* halfword */
 #define SCENE_CAMERA 0x64u
 #define SCENE_MOBY_LIST 0x1A0u
-
-#define CAMERA_ENTRY 0x20u
-#define CAMERA_CUT 0x0Cu
-#define CAMERA_ANGLES 0x10u
-#define POSITION 0x10u
-#define TICK_POSITIONS (BLOCK_TICKS / 2 + 1)
 
 #define MOBY_CLASS 0x24u
 #define MOBY_POSE 0x40u      /* byte, and the next one's at +0x41 */
@@ -72,113 +63,9 @@ void rac3_scene60_pose(gaddr moby, Rac3Scene60Copy copy) {
 #define CLASS_POSE_LISTS 0x48u
 #define POSE_LIST_COUNT 0x10u
 
-/* Room for a spread block: its camera entries and 22 mobys' positions (PAL's scenes have 10 at
- * most). */
-#define SPREAD_ROOM 0x5000u
-
-/* Where a tick of the block falls. */
-typedef struct {
-    int frame, next_frame; /* the camera's */
-    float frame_part;
-    int pose;
-    float pose_part;
-} TickPlace;
-
 static gaddr s_scene;  /* the scene whose block was spread last, 0 for none */
 static gaddr s_camera; /* its spread camera entries: the scene still points there while it plays */
 static TickPlace s_places[BLOCK_TICKS + 1];
-
-/* The tick a cut at a frame of PAL's comes on: the odd one nearest to its time. */
-static int cut_tick(int frame) {
-    return 2 * (frame * 6 / 10) + 1;
-}
-
-/* Whether the picture cuts to another view at a frame. A cut on the block's first has nothing before it. */
-static int is_cut(gaddr camera, int frame, int frames) {
-    return frame > 0 && frame < frames
-           && GREF(uint8_t, camera + (gaddr)frame * CAMERA_ENTRY + CAMERA_CUT) == 1;
-}
-
-/* Where a tick falls among the block's frames and poses, on its own side of every cut. */
-static TickPlace place_of(int tick, gaddr camera, int frames) {
-    int first = 0;
-    int last = frames - 1;
-    TickPlace place;
-
-    for (int frame = 1; frame < frames; frame++) {
-        if (!is_cut(camera, frame, frames)) {
-            continue;
-        }
-
-        /* A cut still ahead ends the view shown. */
-        if (tick < cut_tick(frame)) {
-            last = frame - 1;
-            break;
-        }
-
-        first = frame;
-    }
-
-    float at = (float)tick * BLOCK_FRAMES / BLOCK_TICKS;
-
-    at = fminf(fmaxf(at, (float)first), (float)last);
-    place.frame = (int)at;
-    place.frame_part = at - (float)place.frame;
-    place.next_frame = place.frame < last ? place.frame + 1 : place.frame;
-
-    place.pose = place.frame / 2;
-    place.pose_part = at / 2.0f - (float)place.pose;
-
-    /* A cut between two poses: one or the other. */
-    for (int frame = 2 * place.pose + 1; frame <= 2 * place.pose + 2; frame++) {
-        if (is_cut(camera, frame, frames)) {
-            place.pose_part = tick >= cut_tick(frame) ? 1.0f : 0.0f;
-            break;
-        }
-    }
-
-    return place;
-}
-
-/* An angle part of the way to another, the short way round. */
-static float blend_angle(float from, float to, float part) {
-    return from + remainderf(to - from, 6.2831855f) * part;
-}
-
-static float blend(float from, float to, float part) {
-    return from + (to - from) * part;
-}
-
-/* Writes the block's camera entries for each tick. */
-static void spread_camera(gaddr camera, gaddr out, int frames) {
-    for (int tick = 0; tick < BLOCK_TICKS; tick++) {
-        const TickPlace* place = &s_places[tick];
-        const gaddr from = camera + (gaddr)place->frame * CAMERA_ENTRY;
-        const gaddr to = camera + (gaddr)place->next_frame * CAMERA_ENTRY;
-        const gaddr entry = out + (gaddr)tick * CAMERA_ENTRY;
-
-        memcpy(G(entry), G(from), CAMERA_ENTRY);
-        GREF(uint8_t, entry + CAMERA_CUT) = 0;
-
-        for (unsigned i = 0; i < 3; i++) {
-            const gaddr angle = CAMERA_ANGLES + i * 4u;
-
-            GREF(float, entry + i * 4u) =
-                blend(GREF(float, from + i * 4u), GREF(float, to + i * 4u), place->frame_part);
-            GREF(float, entry + angle) =
-                blend_angle(GREF(float, from + angle), GREF(float, to + angle), place->frame_part);
-        }
-
-        GREF(float, entry + 0x1Cu) =
-            blend(GREF(float, from + 0x1Cu), GREF(float, to + 0x1Cu), place->frame_part);
-    }
-
-    for (int frame = 1; frame < frames; frame++) {
-        if (is_cut(camera, frame, frames)) {
-            GREF(uint8_t, out + (gaddr)cut_tick(frame) * CAMERA_ENTRY + CAMERA_CUT) = 1;
-        }
-    }
-}
 
 /* How many poses a moby of the scene has in this block. */
 static int pose_count(gaddr moby) {
@@ -186,34 +73,6 @@ static int pose_count(gaddr moby) {
     const gaddr list = GREF(uint32_t, lists + GREF(uint8_t, moby + MOBY_POSE_LIST) * 4u);
 
     return GREF(uint8_t, list + POSE_LIST_COUNT);
-}
-
-/* Writes a moby's positions, one every two ticks. */
-static void spread_positions(gaddr positions, gaddr out, int count) {
-    for (int i = 0; i < TICK_POSITIONS; i++) {
-        const TickPlace* place = &s_places[i * 2];
-        const int pose = place->pose < count ? place->pose : count - 1;
-        const int next = pose + 1 < count ? pose + 1 : pose;
-        const gaddr from = positions + (gaddr)pose * POSITION;
-        const gaddr to = positions + (gaddr)next * POSITION;
-        const gaddr entry = out + (gaddr)i * POSITION;
-
-        memcpy(G(entry), G(from), POSITION);
-
-        for (unsigned axis = 0; axis < 12u; axis += 4u) {
-            GREF(float, entry + axis) =
-                blend(GREF(float, from + axis), GREF(float, to + axis), place->pose_part);
-        }
-    }
-}
-
-/* The scene's length in ticks, from PAL's frames: NTSC-U's own for nearly every scene, and never
- * past the last block's 96 ticks. */
-static int length_in_ticks(int frames) {
-    const int ticks = 2 * (6 * (frames / 2) / 5 + 1);
-    const int room = (frames + BLOCK_FRAMES - 1) / BLOCK_FRAMES * BLOCK_TICKS;
-
-    return ticks < room ? ticks : room;
 }
 
 /* Spreads the block the game has just unpacked over 96 ticks. */
@@ -241,23 +100,16 @@ static void spread_block(gaddr scene) {
     positions = out + BLOCK_TICKS * CAMERA_ENTRY;
     frames = frames < 1 ? 1 : frames > BLOCK_FRAMES ? BLOCK_FRAMES : frames;
 
-    for (int tick = 0; tick <= BLOCK_TICKS; tick++) {
-        s_places[tick] = place_of(tick, camera, frames);
-    }
-
-    /* The tick after the block's last: its last pose, which is the next block's first. */
-    if (frames == BLOCK_FRAMES) {
-        s_places[BLOCK_TICKS].pose = BLOCK_FRAMES / 2;
-        s_places[BLOCK_TICKS].pose_part = 0.0f;
-    }
-
-    spread_camera(camera, out, frames);
+    place_ticks(s_places, camera, frames);
+    spread_camera(s_places, camera, out, frames);
     GREF(uint32_t, scene + SCENE_CAMERA) = out;
 
     for (int i = 0; i < mobys; i++) {
         const gaddr moby = GREF(uint32_t, scene + SCENE_MOBY_LIST + (gaddr)i * 4u);
 
-        spread_positions(GREF(uint32_t, moby + MOBY_POSITIONS), positions, pose_count(moby));
+        spread_positions(
+            s_places, GREF(uint32_t, moby + MOBY_POSITIONS), positions, pose_count(moby)
+        );
         GREF(uint32_t, moby + MOBY_POSITIONS) = positions;
         positions += TICK_POSITIONS * POSITION;
     }
