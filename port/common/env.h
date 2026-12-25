@@ -179,6 +179,7 @@ enum class Var : std::uint16_t {
     Rac3Chains,
     Rac3FlightLog,
     Rac3FrontDemo,
+    Rac4FrontDemo,
     Rac3Hero,
     Rac3LoadSeconds,
     Rac3MaxPlayers,

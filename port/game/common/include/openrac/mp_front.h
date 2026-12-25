@@ -56,6 +56,7 @@ typedef struct openrac_front_host {
     /* Lets what is drawn next reach the sides of a window wider than the game's picture. */
     void (*spread)(int on);
     int look; /* enum openrac_front_look */
+    float wide; /* how much wider than its glyphs font 0 is drawn, 0 for as they are */
 } openrac_front_host;
 
 /* Keeps `host` (not copied) for every openrac_front_frame() from now on. */

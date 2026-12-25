@@ -99,6 +99,11 @@ struct FontMeasure {
 };
 
 const openrac_front_host* g_host = nullptr;
+
+// How much wider than its glyphs the game's menus print `font`.
+float stretch(int font) {
+    return font == 0 && g_host->wide > 0.0f ? g_host->wide : 1.0f;
+}
 std::array<FontMeasure, 2> g_fonts;
 // The icon sheet and a plain white, as images of the game's (make_images).
 openrac_game_ui_image g_icons{};
@@ -325,7 +330,7 @@ public:
 
         const FontMeasure& measure = g_fonts[static_cast<std::size_t>(font)];
         const float scale = style.size / measure.high;
-        const float across = scale * kGlyphStretch * style.across;
+        const float across = scale * kGlyphStretch * stretch(font) * style.across;
         run(text, style, [&](const Letter& letter, float x) {
             const openrac_front_glyph& glyph = letter.glyph;
             const Area cell{
@@ -432,7 +437,7 @@ private:
         }
 
         const float scale = style.size / g_fonts[static_cast<std::size_t>(font)].high
-                            * kGlyphStretch * style.across;
+                            * kGlyphStretch * stretch(font) * style.across;
         float pen = 0.0f;
         const Letter* before = nullptr;
 
