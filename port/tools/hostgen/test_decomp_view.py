@@ -203,8 +203,15 @@ class DeadlockedView(unittest.TestCase):
             self.assertEqual((folder / rac4_view.ALIASES).read_text(), "#define floorf func_001359A8\n")
             self.assertIn("func_00135960(float x)", (folder / "src/libm/sf_fabs.c").read_text())
             self.assertIn("return func_00135960(x)", (folder / "src/core/00132EB0.c").read_text())
+            # Without its own name the compiler does not know it: declared, or its result would be an int.
+            self.assertIn("*/\nextern float func_00135960(float);\nfloat f(", (folder / "src/core/00132EB0.c").read_text())
             self.assertFalse((folder / "src/game/00457000.c").exists())
 
+
+    def test_a_global_named_by_pals_address_is_the_us_discs(self):
+        given = "u16 D_0021EC9C__pal = 0;\nchar *p = D_00222190__pal;\n"
+        self.assertEqual(rac4_view.us_data("src/game/a.c", given), "u16 D_0021F35C = 0;\nchar *p = D_00222090;\n")
+        self.assertEqual(rac4_view.us_data("src/pal/game/a.c", given), given)
 
     def test_a_function_past_a_remnant_has_its_own_name(self):
         # Level 0's func_L00_00608F70 is what the linker left of a dropped function; the callback is behind it.

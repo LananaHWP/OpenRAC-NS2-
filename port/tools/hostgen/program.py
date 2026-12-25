@@ -202,6 +202,9 @@ class Program:
     # hostgen.json "variadic_thunks": a variadic function called through its code address goes by
     # its thunk on every platform, not only where OPENRAC_REGS_THUNKS is on (functions.c)
     variadic_thunks: bool = False
+    # hostgen.json "stack_arguments": variadic function -> the arguments past the registers its callers pass on
+    # the stack, which its walk of the save area runs into (lower.py _area_args)
+    stack_arguments: dict = field(default_factory=dict)
     # hostgen.json "quad_registers": a call with the EE's registers keeps all 128 bits of a vector
     # passed or given back by value (lower.py _call_with_registers, hostgen.py thunk_text)
     quad_registers: bool = False

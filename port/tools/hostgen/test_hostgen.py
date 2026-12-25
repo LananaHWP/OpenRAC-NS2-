@@ -1290,6 +1290,25 @@ class Translate(unittest.TestCase):
         self.assertEqual(out, ["4123", "5000", "7", "0", "68", "128", "-2", "-1",
                                str(-0x80000000), "-1", "0", "0", "0", "0"])
 
+    def test_arguments_past_the_registers_follow_the_save_area(self):
+        # hostgen.json "stack_arguments": Deadlocked picks a voice line out of up to seventeen (func_L15_004D6800).
+        out = self.run_program({"a.c": """
+            int pick(int k, int n, ...) {
+                char *ap = (char *)__builtin_next_arg(n) - (8 - __builtin_args_info(2)) * 8;
+                int r;
+                do { ap += 8; r = *(int *)(ap - 8); } while (k-- > 0);
+                return r;
+            }
+            int test_main(void) {
+                test_print(pick(0, 3, 10, 11, 12));
+                test_print(pick(5, 8, 10, 11, 12, 13, 14, 15, 16, 17));
+                test_print(pick(6, 8, 10, 11, 12, 13, 14, 15, 16, 17));
+                test_print(pick(7, 8, 10, 11, 12, 13, 14, 15, 16, 17));
+                return 0;
+            }
+        """}, config={"stack_arguments": {"pick": 2}})
+        self.assertEqual(out, ["10", "15", "16", "17"])
+
     def test_the_consoles_va_start_counts_the_named_arguments_registers(self):
         # Up Your Arsenal's multiplayer libraries spell va_start out: `__builtin_args_info(2)` is how many of the
         # eight argument registers the named parameters take, a float one none.

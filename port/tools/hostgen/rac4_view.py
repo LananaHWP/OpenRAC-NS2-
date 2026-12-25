@@ -22,6 +22,7 @@ which the release's names replace as they do any other.
 from __future__ import annotations
 
 import re
+import sys
 from pathlib import Path
 
 FRONT_END = 99
@@ -31,6 +32,14 @@ _OWN = re.compile(r"\b(func|D)_FB_(?=[0-9A-F]{8})")
 _RESIDENT = re.compile(r"\bfunc_L\d\d_(?=00[01][0-9A-F]{5}\b)")
 _PAST = re.compile(r"\b(?P<name>func_(?P<prefix>L(?P<level>\d\d)_)?(?P<at>[0-9A-F]{8}))(?P<close>\)?)"
                    r"\s*\+\s*(?P<past>0x[0-9A-Fa-f]+|\d+)\b")
+# Globals a file both releases share names by PAL's address (`D_0021EC9C__pal`), where US's address for the name is
+# another global: US's address, read in the disc's code of the function that uses it. The decompilation's match leaves
+# addresses out, so nothing there says it.
+US_DATA = {"D_0021EC9C": 0x0021F35C,  # func_0048A9A8's serial number
+           **{f"D_{at:08X}": at - 0xA0 for at in range(0x00220A60, 0x00220A70, 4)},  # func_004FA100's colour
+           "D_00220F98": 0x00220ED0,  # func_L00_00727530's empty text
+           **{f"D_{at:08X}": at - 0x100 for at in range(0x00222188, 0x002221D0, 8)}}  # func_0054B938's texts
+_PAL_DATA = re.compile(r"\b(D_[0-9A-F]{8})__pal\b")
 VERSIONS = ("us", "pal")
 CATALOGUE = "config/{}/functions.tsv"
 PAIRS = "config/{}/frontend_pairs.tsv"
@@ -133,7 +142,17 @@ def called_by_address(path: str, text: str, functions: dict[str, str]) -> str:
     """TEXT of a file at PATH with the INSTRUCTIONS it calls, or defines, by the library's addresses."""
     if not path.startswith("src/libm/") and not _CALLED.match(text):
         return text
-    return re.sub(rf"\b(?:{'|'.join(INSTRUCTIONS)})\b", lambda m: functions.get(m[0], m[0]), text)
+    text, renamed = re.subn(rf"\b(?:{'|'.join(INSTRUCTIONS)})\b", lambda m: functions.get(m[0], m[0]), text)
+    if not renamed:
+        return text
+    # The compiler knows what fabsf takes and returns without a declaration, and nothing of func_00135960: its result
+    # was an int's then (asinf, powf and atanf went on with 0).
+    declared = "".join(f"extern {'double' if name == 'fabs' else 'float'} {functions[name]}"
+                       f"({'double' if name == 'fabs' else 'float'});\n"
+                       for name in INSTRUCTIONS if name in functions and re.search(rf"\b{functions[name]}\b", text))
+    first = _CALLED.match(text)
+    at = text.index("\n", first.end()) + 1 if first else 0
+    return text[:at] + declared + text[at:]
 
 
 def types_apart(text: str, functions: dict[str, str]) -> str:
@@ -178,6 +197,15 @@ def past_remnants(text: str, functions: set[tuple[int, int]]) -> str:
     return out
 
 
+def us_data(path: str, text: str) -> str:
+    """TEXT of a file at PATH with US's addresses for the globals it names by PAL's (US_DATA)."""
+    if path.startswith(("src/pal/", "include/pal/")):
+        return text
+    for name in sorted({name for name in _PAL_DATA.findall(text) if name not in US_DATA}):
+        print(f"rac4_view: {path} names {name}__pal, whose US address is not in US_DATA: PAL's is taken", file=sys.stderr)
+    return _PAL_DATA.sub(lambda m: f"D_{US_DATA[m[1]]:08X}" if m[1] in US_DATA else m[0], text)
+
+
 def export(source: Path, folder: Path) -> None:
     """Writes the files the view changes under FOLDER, by their paths in SOURCE."""
     functions = library_functions(source)
@@ -186,7 +214,7 @@ def export(source: Path, folder: Path) -> None:
         for path in (source / top).rglob("*.[ch]"):
             given = path.read_bytes().decode("utf-8", "surrogateescape")
             text = own_name(given) if "_FB_" in given else given
-            text = _RESIDENT.sub("func_", text)
+            text = us_data(path.relative_to(source).as_posix(), _RESIDENT.sub("func_", text))
             text = types_apart(text, functions)
             text = past_remnants(text, code) if path.relative_to(source).parts[:2] != ("src", "pal") else text
             text = called_by_address(path.relative_to(source).as_posix(), text, functions)
