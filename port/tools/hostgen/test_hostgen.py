@@ -7847,6 +7847,9 @@ class NeverRun(unittest.TestCase):
         got = hostgen.never_run_guard(summary, table, {r"^func_L39_|^src/levels/L39": "why"},
                                       {"Send": "src/levels/L39_1.c", "func_Y": "src/a.c"})
         self.assertEqual(got, ["func_Y calls func_A"])
+        # func_A has C now: the call reaches that, whatever the table still says.
+        self.assertEqual(hostgen.never_run_guard({**summary, "without_c_places": {"func_B": {}}}, table, {}, {}),
+                         ["Send calls func_B", "func_L39_00100000 calls func_B"])
 
     def test_the_table_is_read_beside_the_configuration(self):
         import asmc

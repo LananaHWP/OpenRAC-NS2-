@@ -3124,11 +3124,13 @@ def never_run_guard(summary: dict, table: dict[str, dict], callers_left_out: dic
                     unit_of: dict[str, str]) -> list[str]:
     """hostgen.json "asm" "never_run" (never_run.py): the calls of a function the table says nothing runs, from C
     that is not among the callers the table names, which do not run either. "stub_callers_left_out" are code this
-    program never runs, and so is what the table names itself."""
+    program never runs, and so is what the table names itself. A row whose function has C by now is no stub."""
     patterns = [re.compile(p) for p in callers_left_out]
+    without_c = summary.get("without_c_places", table)
     return [f"{caller} calls {callee}" for caller, callees in sorted(summary["call_graph"].items())
             if caller not in table and not any(p.search(w) for p in patterns for w in (unit_of.get(caller, ""), caller))
-            for callee in callees if callee in table and caller not in table[callee]["callers"]]
+            for callee in callees if callee in table and callee in without_c
+            and caller not in table[callee]["callers"]]
 
 
 def read_reason_table(config_dir: Path, table: str) -> dict[str, str]:
