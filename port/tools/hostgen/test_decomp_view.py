@@ -208,6 +208,11 @@ class DeadlockedView(unittest.TestCase):
             self.assertFalse((folder / "src/game/00457000.c").exists())
 
 
+    def test_a_global_named_by_pals_address_is_the_us_discs(self):
+        given = "u16 D_0021EC9C__pal = 0;\nchar *p = D_00222190__pal;\n"
+        self.assertEqual(rac4_view.us_data("src/game/a.c", given), "u16 D_0021F35C = 0;\nchar *p = D_00222090;\n")
+        self.assertEqual(rac4_view.us_data("src/pal/game/a.c", given), given)
+
     def test_a_function_past_a_remnant_has_its_own_name(self):
         # Level 0's func_L00_00608F70 is what the linker left of a dropped function; the callback is behind it.
         code = {(0, 0x608F78), (0, 0x6091A8), (-1, 0x4C1FA8), (0, 0x672068)}
