@@ -469,7 +469,7 @@ def build_case(game: Game, name: str, unit: Path, place: Place, known: set[str])
     source, out = folder / f"{name}.c", folder / f"{name}.so"
     source.write_text(text)
     shell(["clang", *C_FLAGS, "-I", game.gen, "-I", game.game / "host", "-I", REPO / "sdk/include", "-I",
-           PORT / "game/common/include", "-I", PORT / "runtime/include", "-I", PORT, "-c", source, "-o", f"{source}.o"])
+           PORT / "game/common/include", "-I", PORT / "runtime/include", "-I", PORT, "-include", Path(__file__).parent / "tests/discdiff_pointers.h", "-c", source, "-o", f"{source}.o"])
     wanted = {line.split()[-1] for line in shell(["nm", "-u", f"{source}.o"]).splitlines() if line.split()} - known
     callees, bodies, called = [], [], set()
     calls = {(w & 0x3FFFFFF) << 2 for w in game.words(place.overlay, place.address, place.size // 4) if w >> 26 in (2, 3)}

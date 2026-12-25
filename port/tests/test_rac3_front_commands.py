@@ -14,7 +14,7 @@ import unittest
 PORT = Path(__file__).resolve().parents[1]
 CONTRACT = PORT / "mpui/front/contract.h"
 HOST = PORT / "game/rac3-pal/host"
-SHARED = PORT / "game/common/lib"
+SHARED = PORT / "game/common/lib"  # what the menus of Deadlocked carry out the same way
 COMMAND = re.compile(r"\bOPENRAC_FRONT_DO_[A-Z_]+\b")
 
 

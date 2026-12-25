@@ -550,7 +550,7 @@ openrac_add_c_test(rac4_io
 openrac_add_c_test(rac4_host NO_FP_CONTRACT MATH
   SOURCES tests/rac4_host_test.c game/rac4-ntsc/host/dma.c game/rac4-ntsc/host/entry.c
           game/rac4-ntsc/host/heap.c game/rac4-ntsc/host/trig.c game/rac4-ntsc/host/vu0_programs.c
-          game/common/lib/vu0_sine.c game/common/lib/load_exec.c
+          game/common/lib/vu0_sine.c
   INCLUDES . runtime/include game/common/include
   LIBS openrac_ps2float)
 # Deadlocked's kernel clock and alarms, stored texel order and the frame under its pause menu.
@@ -639,6 +639,9 @@ openrac_add_c_test(rac4_pal60 NO_FP_CONTRACT MATH
 openrac_add_c_test(load_exec
   SOURCES tests/load_exec_test.c game/rac4-ntsc/host/exec.c game/common/lib/load_exec.c
   INCLUDES . runtime/include game/common/include)
+openrac_add_c_test(rac3_load_exec
+  SOURCES tests/rac3_load_exec_test.c game/rac3-pal/host/exec.c game/common/lib/load_exec.c
+  INCLUDES . runtime/include game/common/include game/rac3-pal/host)
 # Program-table selection at the real rac3 loader boundary, using synthetic records.
 openrac_add_test(rac3_program
   SOURCES tests/rac3_program_test.cpp game/rac3-pal/host/program.c game/rac3-pal/host/pal60_data.c
