@@ -1647,6 +1647,29 @@ class Translate(unittest.TestCase):
         self.assertEqual(self.last_report["inline_assembly_skipped"], {})
         self.assertNotIn("OPENRAC_VU0", self.last_generated)
 
+    def test_asm_text_from_a_macros_arguments_is_read(self):
+        # rac4-decomp's WRAP (L00_005E1E20.c: the lane is an argument) and vu0_quat_row_by (vu0.h: the register's
+        # number, made text). Left unread, each was a barrier and what it computes was missing.
+        out = self.run_program({"a.c": self.VU0_TYPES + """
+            #define NUDGE(axis, v, by)                                       \\
+                {                                                            \\
+                    V4 x_ = {by, 0.0f, 0.0f, 0.0f};                          \\
+                    __asm__("vaddx." axis " %0, %0, %1x" : "+j"(v) : "j"(x_)); \\
+                }
+            #define TWICE(row, v) __asm__("vaddw.xyzw $vf" #row ", %0, $vf0w\\n\\tvadd.xyzw %0, $vf" #row ", $vf" #row : "+j"(v))
+            void step(V4 *pos) {
+                V4 a;
+                __asm__("lqc2 %0, %1" : "=j"(a) : "m"(*pos));
+                NUDGE("y", a, (3.0f))
+                NUDGE("xz", a, 0.5f)
+                TWICE(9, a);
+                __asm__("sqc2 %1, %0" : "=m"(*pos) : "j"(a));
+            }
+            int test_main(void) { V4 p = {1.0f, 2.0f, 3.0f, 4.0f}; step(&p); show(&p); return 0; }
+        """})
+        self.assertEqual(out, ["500", "1200", "900", "1000"])
+        self.assertEqual(self.last_report["inline_assembly_skipped"], {})
+
     def test_vu0_asm_on_named_registers_is_c_on_the_functions_own_unit(self):
         # Named registers are the function's own vector unit, a local: vf1 and ACC carry from one
         # statement to the next in the function, as rac3-decomp's src/frontbin/38DA10.c and
