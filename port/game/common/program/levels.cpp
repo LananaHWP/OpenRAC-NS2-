@@ -107,13 +107,16 @@ bool rac2_level_program(int level, std::vector<std::uint8_t>* bytes) {
 // addresses, so any level other than Veldin needs Veldin's program to pair them.
 //
 // Deadlocked's disc has the same table with a larger level header (0xC68 bytes, the level data's
-// sector at +0x18), and its level data opens with one more range in front of the program's.
+// sector at +0x18), and its level data opens with one more range in front of the program's. Its menus'
+// code is in every program, written with frontbin's addresses where the boot program's are not
+// enough, so a level needs frontbin too, which is loaded only on the way back to the menus.
 // NOLINTNEXTLINE(readability-function-size): per-game branches owned by P3-02; module passes do layout and comments only
 bool rac3_level_program(int level, std::vector<std::uint8_t>* bytes) {
     const bool deadlocked = std::string(openrac_game.game) == "rac4";
     const std::uint32_t level_header = deadlocked ? 0xC68 : 0x60;
     const std::size_t data_sector = deadlocked ? 0x18 : 0x10;  // in the level header
     const std::size_t program_range = deadlocked ? 8 : 0;      // in the level data
+    constexpr int kFrontEndProgram = 99;  // Deadlocked's frontbin (tools/hostgen/rac4_view.py)
     constexpr std::uint32_t kTocSector = 1001;
     constexpr std::uint64_t kSector = 2048;
     constexpr std::size_t kTocLimit = 0x200000;
@@ -213,6 +216,18 @@ bool rac3_level_program(int level, std::vector<std::uint8_t>* bytes) {
             // A global header is 8 bytes to 64 KiB, in whole words; anything else is not one.
             if (size < 8 || size > 0x10000 || size % 4 != 0) {
                 return false;
+            }
+
+            // Deadlocked's front end program has no level: the global header of 0x50 bytes has its
+            // file's first sector at +4 and the program's (sector, sector count) at +0x20.
+            if (deadlocked && level == kFrontEndProgram && size == 0x50) {
+                *bytes = iso->read_bytes(
+                    (static_cast<std::uint64_t>(word(toc, table + 4))
+                     + static_cast<std::uint64_t>(word(toc, table + 0x20)))
+                        * kSector,
+                    static_cast<std::uint64_t>(word(toc, table + 0x24)) * kSector
+                );
+                return !bytes->empty();
             }
 
             table += static_cast<std::size_t>(size);
@@ -373,7 +388,8 @@ void load_level_program(int level) {
         }
 
         openrac_guest_add_level_program(level, head[0], bytes.data() + at + 16, head[1]);
-        at += 16 + head[1];
+        // The games' copy steps over the bytes in whole words (Deadlocked's 0x00157738).
+        at += 16 + ((static_cast<std::size_t>(head[1]) + 3) & ~std::size_t{3});
     }
 
     crash::level_breadcrumb("level program ready", level);
