@@ -338,8 +338,16 @@ void draw_staging(Front& front, Area body) {
     ListSpec spec;
 
     spec.name = "seats";
-    spec.count = std::max(state.people_count, std::clamp(match.most, 1, 10));
-    spec.pitch = std::min(theme::kRow, rows.h / 8.0f);
+    // Ten slots at least, and one more to invite somebody into while there is room.
+    spec.count = std::max(
+        std::min(state.people_count + 1, match.most), std::clamp(match.most, 1, 10)
+    );
+    spec.count = std::max(spec.count, state.people_count);
+    // A crowd stands closer, but a finger still needs its row.
+    const float least = std::min(ui.touch() ? 25.0f : 20.0f, theme::kRow);
+    spec.pitch = std::clamp(
+        rows.h / static_cast<float>(spec.count), least, std::max(least, std::min(theme::kRow, rows.h / 8.0f))
+    );
     spec.key = [&state](int n) {
         return n < state.people_count ? state.people[n].key
                                       : 0xF000u + static_cast<std::uint64_t>(n);

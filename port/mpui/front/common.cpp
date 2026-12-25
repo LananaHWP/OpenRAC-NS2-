@@ -195,7 +195,20 @@ void draw_team(Front& front, Point centre, int team, float size) {
         return Point{centre.x + x * r, centre.y + y * r};
     };
 
-    // The first four teams each have a shape; the others repeat them with a dark middle.
+    // The shapes of badges.h: the first four teams each have one, the next four repeat them with a
+    // dark middle, and the last two have a cross and a triangle on its point.
+    if (team == 8) {
+        paint.fill({centre.x - r * 0.38f, centre.y - r, r * 0.76f, r * 2.0f}, colour);
+        paint.fill({centre.x - r, centre.y - r * 0.38f, r * 2.0f, r * 0.76f}, colour);
+        return;
+    }
+    if (team == 9) {
+        const std::array<Point, 3> point{at(-1.1f, -0.85f), at(1.1f, -0.85f), at(0.0f, 1.1f)};
+        paint.shape(point, colour);
+        paint.line(point, 0.6f, colour, true);
+        return;
+    }
+
     switch (team % 4) {
         case 0:
             paint.dot(centre, r, colour);

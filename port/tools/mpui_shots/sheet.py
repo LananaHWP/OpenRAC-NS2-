@@ -34,6 +34,12 @@ SCREENS = {
     "staging-map": ("staging-map", []),
     "loading": ("loading", []),
     "results": ("results", []),
+    **{
+        f"{page}-{who}": (f"{page}-{who}", [])
+        for page in ("staging", "loading", "results")
+        for who in ("full", "alone", "teams")
+    },
+    "staging-last": ("staging-full", [DOWN] + [UP] * 2),
     "friends": ("friends", []),
     "friends-2": ("friends", [R1]),
     "friends-3": ("friends", [R1, R1]),
