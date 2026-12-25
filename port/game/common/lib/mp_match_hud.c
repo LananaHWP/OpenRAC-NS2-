@@ -807,9 +807,9 @@ static void radio(const View* v) {
         if ((!p->speaking && !waiting) || y + pitch / 2 > v->h * 0.68f) {
             continue;
         }
-        const unsigned ink = waiting                 ? v->in->disabled
+        const unsigned ink = waiting                          ? v->in->disabled
                              : (unsigned)p->team < MPUI_TEAMS ? (unsigned)v->game->team(p->team)
-                                                     : WHITE;
+                                                              : WHITE;
         strip(v, x + w / 2, y, w, pitch - 1, 0x580E0B09u);
         badge(v, MPUI_TALKING, x + 9 * s, y, 16 * s, waiting ? ink : GOLD);
         float next = x + 18 * s;
@@ -923,9 +923,8 @@ static void scoreboard(const View* v, const MpBoard* b) {
     const float scale = fminf(.86f, pitch / 20);
     const float top = (v->h - pitch * (rows + 1)) / 2;
     float y = top + pitch / 2;
-    v->in->box(
-        v->game, (int)top - 4, (int)(v->h - top) + 4, (int)(v->w * .08f), (int)(v->w * .92f)
-    );
+    v->in
+        ->box(v->game, (int)top - 4, (int)(v->h - top) + 4, (int)(v->w * .08f), (int)(v->w * .92f));
     strip(v, v->w / 2, v->h / 2, v->w * .83f, pitch * (rows + 1), 0x60130E0Au);
     const char* names = mp_hud_caption(v->game, 0x1332, "Player");
     hud_label(v, names, v->w * .14f, y, v->w * .21f, scale, WHITE, 0);

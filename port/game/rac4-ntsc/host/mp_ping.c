@@ -72,7 +72,8 @@ static int locals(void) {
 static int ready(int32_t host) {
     const struct mp_client* c = rac4_mp_client();
 
-    if (c == NULL || c->phase != MP_READY || !c->room.in || !c->room.started || host != c->room.host) {
+    if (c == NULL || c->phase != MP_READY || !c->room.in || !c->room.started
+        || host != c->room.host) {
         return 0;
     }
 
@@ -162,7 +163,8 @@ static int camera_now(PingCamera* c) {
         c->corner_x = canvas.left;
         c->corner_y = canvas.top;
         /* A view keeps the game's angle up and down and opens to its own shape. */
-        c->tx = c->ty * (4.0f / 3.0f) * (canvas.width / (float)width) / (canvas.height / (float)height);
+        c->tx =
+            c->ty * (4.0f / 3.0f) * (canvas.width / (float)width) / (canvas.height / (float)height);
     } else {
         const float opened = openrac_game_view_opened();
 
@@ -184,9 +186,8 @@ static void put(const PingCamera* camera, int local, int slot, int kind) {
     PingPoint point;
 
     if (hero != 0 && first != 0 && end > first && (end - first) % MOBY_BYTES == 0) {
-        const PingLook look = {
-            func_00441088, OPENRAC_DATA(LINE_HIT), first, (end - first) / MOBY_BYTES
-        };
+        const PingLook look =
+            {func_00441088, OPENRAC_DATA(LINE_HIT), first, (end - first) / MOBY_BYTES};
 
         if (mp_ping_look(camera, &look, GREF(int32_t, hero + HERO_MOBY), &point)) {
             mp_ping_put(local, slot, kind, point);

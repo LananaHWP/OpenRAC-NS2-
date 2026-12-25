@@ -97,8 +97,8 @@ int mp_ping_point(const float position[3], PingPoint* point);
  * the hit (the cache's address at +4, its tags' at +8, the count at +0x10, the place at +0x20). */
 typedef struct {
     int (*line)(int from, int to, int flags, int skip, int damage);
-    uint32_t hit;               /* the record's address */
-    uint32_t first;             /* the first moby, of 256 bytes each with its stamp at +0xA0 */
+    uint32_t hit;   /* the record's address */
+    uint32_t first; /* the first moby, of 256 bytes each with its stamp at +0xA0 */
     unsigned mobys;
 } PingLook;
 

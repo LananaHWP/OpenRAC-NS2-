@@ -39,6 +39,8 @@
 static struct {
     int parted; /* the client knows this part */
     int up;     /* a login's chat is open */
+    unsigned logins;
+    int32_t account; /* whose lines and mutes are kept */
     /* Who was away in the last frame. */
     int away;
     int32_t gone[MP_ROOM_MAX];
@@ -192,9 +194,17 @@ static void talk_activity(int platform, int input, const char* label) {
         return;
     }
 
-    snprintf(address, sizeof address, strchr(c->host, ':') != NULL ? "[%s]:%s" : "%s:%s", c->host, c->port);
+    snprintf(
+        address,
+        sizeof address,
+        strchr(c->host, ':') != NULL ? "[%s]:%s" : "%s:%s",
+        c->host,
+        c->port
+    );
     openrac_social_activity(
-        openrac_online.match ? "In match" : c->room.in ? "In staging" : "In lobby",
+        openrac_online.match ? "In match"
+        : c->room.in         ? "In staging"
+                             : "In lobby",
         address,
         !c->room.in,
         platform,
@@ -250,10 +260,22 @@ static const mp_talk_game GAME = {
 /* The composer's keys, a page each: the rows have 12, 12, 11 and 10. The disc has no keyboard for a
  * match, so these are the port's, with letters the fonts have. */
 static const char* const KEYS[] = {
-    "1234567890-=" "qwertyuiop[]" "asdfghjkl;'" "zxcvbnm,./",
-    "!@#$%^&*()_+" "QWERTYUIOP{}" "ASDFGHJKL:\"" "ZXCVBNM<>?",
-    "àáâãäåæçèéêë" "ìíîïñòóôõöøù" "úûüßÿ¡¿«»°ª" "º©®|~`\\+=$",
-    "ÀÁÂÃÄÅÆÇÈÉÊË" "ÌÍÎÏÑÒÓÔÕÖØÙ" "ÚÛÜßÿ¡¿«»°ª" "º©®|~`\\+=$",
+    "1234567890-="
+    "qwertyuiop[]"
+    "asdfghjkl;'"
+    "zxcvbnm,./",
+    "!@#$%^&*()_+"
+    "QWERTYUIOP{}"
+    "ASDFGHJKL:\""
+    "ZXCVBNM<>?",
+    "àáâãäåæçèéêë"
+    "ìíîïñòóôõöøù"
+    "úûüßÿ¡¿«»°ª"
+    "º©®|~`\\+=$",
+    "ÀÁÂÃÄÅÆÇÈÉÊË"
+    "ÌÍÎÏÑÒÓÔÕÖØÙ"
+    "ÚÛÜßÿ¡¿«»°ª"
+    "º©®|~`\\+=$",
 };
 
 static void share_letters(void) {
@@ -324,6 +346,14 @@ static void tell_away(const struct mp_client* c) {
 /* The login went through. Its first packets come in the same read. */
 static void begin(void) {
     if (!t.up) {
+        const struct mp_client* c = rac4_mp_client();
+
+        /* A lost link keeps what was said; somebody else on this console does not see it. */
+        if (t.logins++ != 0 && c->account != t.account) {
+            mp_talk_logout();
+        }
+
+        t.account = c->account;
         t.up = 1;
         share_letters();
         mp_talk_open();
@@ -360,9 +390,8 @@ static int packet(void* user, int kind, openrac_net_reader body) {
 }
 
 void rac4_talk_open(void) {
-    static const struct rac4_mp_part part = {
-        .extensions = EXT_PING | EXT_VOICE | EXT_VOICE_MUTE, .packet = packet
-    };
+    static const struct rac4_mp_part part =
+        {.extensions = EXT_PING | EXT_VOICE | EXT_VOICE_MUTE, .packet = packet};
 
     if (!t.parted) {
         t.parted = rac4_mp_part(&part);

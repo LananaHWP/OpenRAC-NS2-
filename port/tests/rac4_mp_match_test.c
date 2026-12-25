@@ -50,7 +50,9 @@ int func_00541060(void);
 int func_005419D0(void);
 void func_L00_006B1190(gaddr moby);
 int func_004572E0(int x, int y, int colour, gaddr text, int length);
-void func_00457648(unsigned long long colour, gaddr text, int length, float x, float y, float scale);
+void func_00457648(
+    unsigned long long colour, gaddr text, int length, float x, float y, float scale
+);
 void func_00513018(gaddr hero);
 
 /* ---- The runtime ---- */
@@ -194,6 +196,7 @@ static void voice_close(int logout) {
 static struct mp_client client;
 static int linked;
 static struct rac4_mp_part part;
+
 static struct {
     int kind;
     size_t size;
@@ -274,8 +277,16 @@ static void health(int slot, float value) {
 
 static void set_match(int mode, int teams, int players) {
     static const char* const NAMES[] =
-        {"Vex", "Captain Rook", "Mira", "Dr. Halberd", "Tolliver", "J\x80\x3Drg", "Nine Lives", "Brack",
-         "Sable", "A Long Name 15c"};
+        {"Vex",
+         "Captain Rook",
+         "Mira",
+         "Dr. Halberd",
+         "Tolliver",
+         "J\x80\x3Drg",
+         "Nine Lives",
+         "Brack",
+         "Sable",
+         "A Long Name 15c"};
 
     GREF(int32_t, CURRENT_LEVEL) = 44;
     GREF(int32_t, GAME_MODE) = MODE_PLAY;
@@ -331,6 +342,7 @@ static FILE* shot;
 static const char* shots;
 static int font;
 static int widths[3][256];
+
 static struct {
     gaddr hero;
     int calls, cuts;
@@ -409,12 +421,13 @@ gaddr func_0045E038(int id) {
         int id;
         const char* text;
     } TABLE[] = {
-        {0x11C4, "SHIFT"}, {0x11C3, "CAPS"}, {0x11C2, "SPACE"}, {0x1397, "DONE"}, {0x1396, "DEL"},
-        {0x1398, "CANCEL"}, {0x1005, "PLAYERS"}, {0xF86, "Chat"}, {0xF84, "Chat Message"},
-        {0x1332, "Player"}, {0xFD3, "Message List"}, {0xFDF, "KEYBOARD"}, {0x1178, "All"},
-        {0x1631, "TEAM"}, {0x10FC, "Location"}, {0x117, "Enemies"}, {0x106, "Help"}, {0x105, "Items"},
-        {0xF1A, "Blue"}, {0xF1B, "Red"}, {0xF1C, "Green"}, {0xF1D, "Orange"}, {0xF20, "Yellow"},
-        {0xF1F, "Purple"}, {0x1644, "Aqua"}, {0xF1E, "Pink"}, {0x3526, "Olive"}, {0x3525, "Maroon"},
+        {0x11C4, "SHIFT"},       {0x11C3, "CAPS"},   {0x11C2, "SPACE"},       {0x1397, "DONE"},
+        {0x1396, "DEL"},         {0x1398, "CANCEL"}, {0x1005, "PLAYERS"},     {0xF86, "Chat"},
+        {0xF84, "Chat Message"}, {0x1332, "Player"}, {0xFD3, "Message List"}, {0xFDF, "KEYBOARD"},
+        {0x1178, "All"},         {0x1631, "TEAM"},   {0x10FC, "Location"},    {0x117, "Enemies"},
+        {0x106, "Help"},         {0x105, "Items"},   {0xF1A, "Blue"},         {0xF1B, "Red"},
+        {0xF1C, "Green"},        {0xF1D, "Orange"},  {0xF20, "Yellow"},       {0xF1F, "Purple"},
+        {0x1644, "Aqua"},        {0xF1E, "Pink"},    {0x3526, "Olive"},       {0x3525, "Maroon"},
     };
 
     for (size_t i = 0; i < sizeof TABLE / sizeof *TABLE; i++) {
@@ -430,8 +443,18 @@ gaddr func_0045E038(int id) {
 }
 
 void func_00454A70(
-    float x, float y, float scale_x, float scale_y, unsigned long long colour, gaddr text, int size,
-    int align, int shadow, unsigned long long shadow_colour, float shadow_x, float shadow_y
+    float x,
+    float y,
+    float scale_x,
+    float scale_y,
+    unsigned long long colour,
+    gaddr text,
+    int size,
+    int align,
+    int shadow,
+    unsigned long long shadow_colour,
+    float shadow_x,
+    float shadow_y
 ) {
     char bytes[256];
     const size_t n = strnlen(G(text), size < 0 || size > 255 ? 255 : (size_t)size);
@@ -449,9 +472,19 @@ void func_00454A70(
     }
     if (shot != NULL) {
         fprintf(
-            shot, "print %f %f %f %f %08x %d %d %08x %f %f %d ", x + canvas.left, y + canvas.top,
-            scale_x, scale_y, (unsigned)colour, align, shadow, (unsigned)shadow_colour, shadow_x,
-            shadow_y, font
+            shot,
+            "print %f %f %f %f %08x %d %d %08x %f %f %d ",
+            x + canvas.left,
+            y + canvas.top,
+            scale_x,
+            scale_y,
+            (unsigned)colour,
+            align,
+            shadow,
+            (unsigned)shadow_colour,
+            shadow_x,
+            shadow_y,
+            font
         );
         hex(shot, bytes);
         fputc('\n', shot);
@@ -463,8 +496,13 @@ void func_00449E98(int y0, int y1, int x0, int x1, unsigned long long colour) {
 
     if (shot != NULL) {
         fprintf(
-            shot, "box %f %f %f %f %08x\n", x0 + canvas.left, y0 + canvas.top, x1 + canvas.left,
-            y1 + canvas.top, (unsigned)colour
+            shot,
+            "box %f %f %f %f %08x\n",
+            x0 + canvas.left,
+            y0 + canvas.top,
+            x1 + canvas.left,
+            y1 + canvas.top,
+            (unsigned)colour
         );
     }
 }
@@ -489,8 +527,13 @@ void func_L00_0059EEB0(gaddr marker, float x, float y) {
 
     if (shot != NULL) {
         fprintf(
-            shot, "marker %f %f %f %08x %d\n", x + canvas.left, y + canvas.top, size,
-            GREF(uint32_t, marker + 0x14u), GREF(int32_t, marker + 0x18u)
+            shot,
+            "marker %f %f %f %08x %d\n",
+            x + canvas.left,
+            y + canvas.top,
+            size,
+            GREF(uint32_t, marker + 0x14u),
+            GREF(int32_t, marker + 0x18u)
         );
     }
 }
@@ -502,9 +545,12 @@ int openrac_ui_draw_glyph(const openrac_ui_glyph* glyph) {
 
     if (shot != NULL) {
         fprintf(
-            shot, "badge %d %f %f %f %08x\n",
+            shot,
+            "badge %d %f %f %f %08x\n",
             (int)(glyph->cell[1] / MPUI_CELL) * MPUI_ACROSS + (int)(glyph->cell[0] / MPUI_CELL),
-            (place[0] + place[2]) / 2, (place[1] + place[3]) / 2, place[2] - place[0],
+            (place[0] + place[2]) / 2,
+            (place[1] + place[3]) / 2,
+            place[2] - place[0],
             glyph->rgba[0]
         );
     }
@@ -531,7 +577,9 @@ void func_L00_0059F8E8__game(int view) {
 /* The game's own line, as 0x00541060 prints it. */
 int func_00541060__game(void) {
     memcpy(G(TEXTS + 0x2000u), "Vex Magma Cannon Brack", 23);
-    func_00457648(0x90FFFFFFu, TEXTS + 0x2000u, 22, 13.0f, canvas.width > 0 ? 156.0f : 360.0f, 1.0f);
+    func_00457648(
+        0x90FFFFFFu, TEXTS + 0x2000u, 22, 13.0f, canvas.width > 0 ? 156.0f : 360.0f, 1.0f
+    );
     return 0;
 }
 
@@ -616,8 +664,16 @@ static void put_card(int platform, int input) {
 
 static void roster(int players, int teams) {
     static const char* const NAMES[] =
-        {"Vex", "Captain Rook", "Mira", "Dr. Halberd", "Tolliver", "Jörg", "Nine Lives", "Brack",
-         "Sable", "A Long Name 15c"};
+        {"Vex",
+         "Captain Rook",
+         "Mira",
+         "Dr. Halberd",
+         "Tolliver",
+         "Jörg",
+         "Nine Lives",
+         "Brack",
+         "Sable",
+         "A Long Name 15c"};
 
     openrac_net_put_i32(frame, &length, 501);
     openrac_net_put_u8(frame, &length, players);
@@ -684,9 +740,12 @@ static int shows(const char* text) {
 
 /* ---- The tests ---- */
 
+static int32_t account = 7001;
+
 static void enter(int mode, int teams, int players) {
     memset(&client, 0, sizeof client);
     client.phase = MP_READY;
+    client.account = account;
     client.offer = OFFER_CHAT;
     client.locals = 1;
     client.session = 501;
@@ -747,7 +806,11 @@ static void chat(void) {
 
     /* Lines come, one of them for the team alone, and ours go out. */
     says(502, MP_TALK_PARTY, "Anyone near the bridge?");
-    says(503, MP_TALK_TEAM, "Führe sie über die Brücke, ich nehme den linken Knoten und komme dann nach");
+    says(
+        503,
+        MP_TALK_TEAM,
+        "Führe sie über die Brücke, ich nehme den linken Knoten und komme dann nach"
+    );
     CHECK(openrac_online.lines >= 2);
     CHECK(openrac_online.send(0, -1, "On it") && sent.kind == PACKET_CHAT2);
 
@@ -762,12 +825,19 @@ static void chat(void) {
     /* A player whose link is lost, and his return. */
     client.room.member[3].away = 1;
     rac4_talk_tick();
-    CHECK(strcmp(openrac_online.history[openrac_online.lines - 1].text, "Dr. Halberd lost the connection") == 0);
+    CHECK(
+        strcmp(
+            openrac_online.history[openrac_online.lines - 1].text, "Dr. Halberd lost the connection"
+        )
+        == 0
+    );
     rac4_talk_tick();
     CHECK(openrac_online.lines == lines + 1);
     client.room.member[3].away = 0;
     rac4_talk_tick();
-    CHECK(strcmp(openrac_online.history[openrac_online.lines - 1].text, "Dr. Halberd is back") == 0);
+    CHECK(
+        strcmp(openrac_online.history[openrac_online.lines - 1].text, "Dr. Halberd is back") == 0
+    );
 
     GREF(int32_t, MATCH_AT + 0x1Cu) = 1;
     begin("chat");
@@ -795,7 +865,9 @@ static void voices(void) {
     option.value = 1;
     rac4_talk_tick();
     CHECK(openrac_online.voice.spatial && openrac_online.voice.eye[0] == 100.0f);
-    CHECK(openrac_online.voice.heroes[3].valid && openrac_online.voice.heroes[3].position[0] == 103.0f);
+    CHECK(
+        openrac_online.voice.heroes[3].valid && openrac_online.voice.heroes[3].position[0] == 103.0f
+    );
     CHECK(!openrac_online.voice.heroes[12].valid);
     option.key = NULL;
 
@@ -1045,10 +1117,14 @@ static void split(void) {
         begin(beside ? "split_beside" : "split_over");
 
         for (int view = 0; view < 2; view++) {
-            canvas = beside ? (rac4_view_canvas){view, (float)view * 256, 0, 256, 416,
-                                                 128 + (float)view * 256, 208, 1, 2}
-                            : (rac4_view_canvas){view, 0, (float)view * 208, 512, 208,
-                                                 256, 104 + (float)view * 208, 0, 2};
+            canvas =
+                beside
+                    ? (
+                          rac4_view_canvas
+                      ){view, (float)view * 256, 0, 256, 416, 128 + (float)view * 256, 208, 1, 2}
+                    : (
+                          rac4_view_canvas
+                      ){view, 0, (float)view * 208, 512, 208, 256, 104 + (float)view * 208, 0, 2};
             health(1, view ? 0 : 50);
             func_L00_0059F8E8(view);
             func_00541060();
@@ -1117,6 +1193,17 @@ int main(int argc, char** argv) {
     func_L00_0059F8E8(0);
     CHECK(openrac_online.hud.scores[0] && !shows("Blue"));
     end();
+    leave();
+
+    /* The same player finds the talk again; the next one on this console does not. */
+    openrac_online.lines = 3;
+    enter(MODE_JUGGERNAUT, 0, 6);
+    CHECK(openrac_online.lines >= 3);
+    leave();
+    account = 7002;
+    openrac_online.lines = 50;
+    enter(MODE_JUGGERNAUT, 0, 6);
+    CHECK(openrac_online.lines < 50);
     leave();
 
     /* Without a link the hooks only pass on. */

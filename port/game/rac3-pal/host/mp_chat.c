@@ -3,13 +3,13 @@
  *
  * The chat, the roster and the voice audience (common/lib/mp_talk.c) for this game: its link and
  * room, the lobby's own chat lines, and the places its voices come from. */
+#include "../../common/lib/mp_text.h"
 #include "mp_chat_feed.h"
 #include "mp_hud_panel.h"
 #include "mp_menus.h"
 #include "mp_net_internal.h"
 #include "mp_ping.h"
 #include "mp_rooms.h"
-#include "../../common/lib/mp_text.h"
 #include "openrac/game_host.h"
 
 #ifndef OPENRAC_CARD_TARGET
@@ -31,7 +31,9 @@ static void talk_line(const char* event, int32_t session, int value) {
 
 void mp_chat_name(char* dest, size_t size, const char* name) {
     char clean[129];
-    if (!mp_text_clean(clean, (const uint8_t*)name, strlen(name), openrac_game_option("game_chat_filter", 1))) {
+    if (!mp_text_clean(
+            clean, (const uint8_t*)name, strlen(name), openrac_game_option("game_chat_filter", 1)
+        )) {
         strcpy(clean, "?");
     }
     mp_text_game(dest, size, clean);
@@ -60,21 +62,19 @@ static int quick_mode(void) {
 
 static void talk_state(mp_talk_state* at) {
     const int overlay = openrac_game_loaded_overlay();
-    *at = (mp_talk_state){
-        .ready = srv.stream && srv.login == LOGIN_READY,
-        .extended = srv.chat,
-        .rooms = srv.rooms,
-        .session = srv.session,
-        .in_room = room.in,
-        .started = room.started,
-        .loading = room.loading,
-        .host = room.host,
-        .menu = overlay == 39,
-        .map = overlay >= 40 && overlay <= 55,
-        .placed = dme.heroes_ready,
-        .locals = mp_net_local_players(),
-        .quick = quick_mode()
-    };
+    *at = (mp_talk_state){.ready = srv.stream && srv.login == LOGIN_READY,
+                          .extended = srv.chat,
+                          .rooms = srv.rooms,
+                          .session = srv.session,
+                          .in_room = room.in,
+                          .started = room.started,
+                          .loading = room.loading,
+                          .host = room.host,
+                          .menu = overlay == 39,
+                          .map = overlay >= 40 && overlay <= 55,
+                          .placed = dme.heroes_ready,
+                          .locals = mp_net_local_players(),
+                          .quick = quick_mode()};
 }
 
 static void talk_out(int packet, const uint8_t* body, size_t size) {

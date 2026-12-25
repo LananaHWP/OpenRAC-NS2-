@@ -67,8 +67,18 @@ int func_00454780(gaddr text, int length, float scale);
 gaddr func_0045E038(int text);
 void func_00449E98(int y0, int y1, int x0, int x1, unsigned long long colour);
 void func_00454A70(
-    float x, float y, float scale_x, float scale_y, unsigned long long colour, gaddr text, int length,
-    int align, int shadow, unsigned long long shadow_colour, float shadow_x, float shadow_y
+    float x,
+    float y,
+    float scale_x,
+    float scale_y,
+    unsigned long long colour,
+    gaddr text,
+    int length,
+    int align,
+    int shadow,
+    unsigned long long shadow_colour,
+    float shadow_x,
+    float shadow_y
 );
 void func_0044ABC0(int top, int bottom, int left, int right, int alpha, int rgb);
 void func_00497980(int sound);
@@ -125,12 +135,32 @@ static int team_ink(int team) {
 }
 
 static void print(
-    float x, float y, float scale_x, float scale_y, int colour, int text, int length, int align,
-    int shadow, unsigned long long shadow_colour, float shadow_x, float shadow_y
+    float x,
+    float y,
+    float scale_x,
+    float scale_y,
+    int colour,
+    int text,
+    int length,
+    int align,
+    int shadow,
+    unsigned long long shadow_colour,
+    float shadow_x,
+    float shadow_y
 ) {
     func_00454A70(
-        x, y, scale_x, scale_y, (uint32_t)colour, (gaddr)text, length, align, shadow, shadow_colour,
-        shadow_x, shadow_y
+        x,
+        y,
+        scale_x,
+        scale_y,
+        (uint32_t)colour,
+        (gaddr)text,
+        length,
+        align,
+        shadow,
+        shadow_colour,
+        shadow_x,
+        shadow_y
     );
 }
 
@@ -221,8 +251,7 @@ static void sound(int id) {
 static int lost_connection(void) {
     const struct mp_client* c = rac4_mp_client();
 
-    return c == NULL || c->phase != MP_READY
-           || GREF(int32_t, OPENRAC_LDATA(0, PLAYS_ALONE)) != 0;
+    return c == NULL || c->phase != MP_READY || GREF(int32_t, OPENRAC_LDATA(0, PLAYS_ALONE)) != 0;
 }
 
 static float feed_bottom(const mp_hud_view* v) {
@@ -286,9 +315,8 @@ static int read_scores(int local, MpBoard* board) {
     const gaddr settings = rac4_match_settings(), own = rac4_local_hero(local);
     const gaddr rules = GREF(gaddr, RULES);
 
-    if (settings == 0 || own == 0 || rules == 0 || !dead(own)
-        || RAC4_HERE(int32_t, MATCH_OVER) != 0 || func_00496E38(local) != 0
-        || rac4_watched(local) != GREF(int32_t, own + HERO_PLAYER)) {
+    if (settings == 0 || own == 0 || rules == 0 || !dead(own) || RAC4_HERE(int32_t, MATCH_OVER) != 0
+        || func_00496E38(local) != 0 || rac4_watched(local) != GREF(int32_t, own + HERO_PLAYER)) {
         return 0;
     }
 
@@ -297,7 +325,9 @@ static int read_scores(int local, MpBoard* board) {
     int count = 0;
 
     board->teams = GREF(uint8_t, rules + RULES_TEAMS) != 0;
-    board->heads[0] = mode == MODE_CAPTURE_THE_FLAG ? "Captures" : mode == MODE_KING_OF_THE_HILL ? "Time" : "Score";
+    board->heads[0] = mode == MODE_CAPTURE_THE_FLAG   ? "Captures"
+                      : mode == MODE_KING_OF_THE_HILL ? "Time"
+                                                      : "Score";
     board->heads[1] = "Deaths";
     board->clocks = mode == MODE_KING_OF_THE_HILL ? 1u : 0u;
 
@@ -327,8 +357,8 @@ static int read_scores(int local, MpBoard* board) {
     board->rows = mpui_live_board(players, count, board->teams, board->page, MPUI_BY_SCORE);
 
     for (int i = 0; i < board->rows.player_count; i++) {
-        const gaddr name = settings + SETTINGS_NAMES
-                           + NAME_BYTES * (gaddr)board->rows.players[i].slot;
+        const gaddr name =
+            settings + SETTINGS_NAMES + NAME_BYTES * (gaddr)board->rows.players[i].slot;
         uint8_t raw[NAME_BYTES + 1] = {0};
         char utf8[3 * NAME_BYTES + 1];
 

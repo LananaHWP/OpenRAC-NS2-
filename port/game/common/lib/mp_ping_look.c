@@ -19,8 +19,8 @@
 int mp_ping_look(const PingCamera* camera, const PingLook* look, int skip, PingPoint* point) {
     float end[4];
     const gaddr hit = look->hit;
-    if (!mp_ping_ray(camera, end) || !hit || hit > GUEST_RAM_SIZE - 0x80 || !look->first || !look->mobys
-        || look->first > GUEST_RAM_SIZE - MOBY_BYTES
+    if (!mp_ping_ray(camera, end) || !hit || hit > GUEST_RAM_SIZE - 0x80 || !look->first
+        || !look->mobys || look->first > GUEST_RAM_SIZE - MOBY_BYTES
         || look->mobys > (GUEST_RAM_SIZE - look->first) / MOBY_BYTES) {
         return 0;
     }
