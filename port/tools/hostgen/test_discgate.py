@@ -71,6 +71,11 @@ class Discgate(unittest.TestCase):
             self.assertEqual(check(row), 0)
             self.assertEqual(check(row.replace("a reason", "")), 1)
             self.assertEqual(check(row, "func_00100010\t3\twrong\tfixed since\n"), 1)
+            self.assertEqual(check(row.replace("-1", "*")), 0)
+            # The port's own C with a seed file is discdiff.py's.
+            (Path(t) / "hand").mkdir()
+            (Path(t) / "hand/checks.tsv").write_text("func_00100000\t0\tp\tseeds.h\n")
+            self.assertEqual(check(), 0)
 
 
 if __name__ == "__main__":

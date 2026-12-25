@@ -723,9 +723,16 @@ def run(game: Game, args) -> int:
 
 
 def allowed(game: Game) -> dict[tuple[str, str], tuple[str, str]]:
-    """The allow list: (name, program) -> verdict and reason; a row without a reason allows nothing."""
+    """The allow list: (name, program or * for each) -> verdict and reason; a row without a reason allows nothing."""
     path = game.game / "checks/discgate.tsv"
     return {(r[0], r[1]): (r[2], r[3]) for r in rows(path) if len(r) > 3 and r[3].strip()} if path.is_file() else {}
+
+
+def seeded(game: Game) -> set[str]:
+    """The port's own C whose check has a seed file (hand/checks.tsv): random data says nothing of it, and discdiff.py
+    is its gate."""
+    path = game.game / "hand/checks.tsv"
+    return {r[0] for r in rows(path) if len(r) > 3 and r[3].strip()} if path.is_file() else set()
 
 
 def report(game: Game, strict: bool) -> int:
@@ -737,9 +744,14 @@ def report(game: Game, strict: bool) -> int:
     print(f"{len(found)} checked: " + ", ".join(f"{n} {what}" for what, n in counts.most_common()))
     print(f"instructions run: {ran} of {whole} ({4 * ran} of {4 * whole} bytes, {100 * ran / max(whole, 1):.1f}%)")
     bad = [r for r in found if r[2] in ("wrong", "nan", "lane")]
-    new = [r for r in bad if allow.get((r[0], r[1]), ("",))[0] != r[2]]
+    apart = seeded(game)
+
+    def reason(name: str, program: str, verdict: str) -> bool:
+        return name in apart or any(allow.get((name, p), ("",))[0] == verdict for p in (program, "*"))
+
+    new = [r for r in bad if not reason(*r[:3])]
     stale = [k for k, (verdict, _) in allow.items()
-             if any((r[0], r[1]) == k and r[2] != verdict for r in found)]
+             if k[1] != "*" and any((r[0], r[1]) == k and r[2] != verdict for r in found)]
     print(f"{len(bad)} differ, {len(new)} of them not in checks/discgate.tsv")
     for r in new if strict else new[:40]:
         print("  " + "\t".join(r))
