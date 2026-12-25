@@ -203,6 +203,8 @@ class DeadlockedView(unittest.TestCase):
             self.assertEqual((folder / rac4_view.ALIASES).read_text(), "#define floorf func_001359A8\n")
             self.assertIn("func_00135960(float x)", (folder / "src/libm/sf_fabs.c").read_text())
             self.assertIn("return func_00135960(x)", (folder / "src/core/00132EB0.c").read_text())
+            # Without its own name the compiler does not know it: declared, or its result would be an int.
+            self.assertIn("*/\nextern float func_00135960(float);\nfloat f(", (folder / "src/core/00132EB0.c").read_text())
             self.assertFalse((folder / "src/game/00457000.c").exists())
 
 

@@ -133,7 +133,17 @@ def called_by_address(path: str, text: str, functions: dict[str, str]) -> str:
     """TEXT of a file at PATH with the INSTRUCTIONS it calls, or defines, by the library's addresses."""
     if not path.startswith("src/libm/") and not _CALLED.match(text):
         return text
-    return re.sub(rf"\b(?:{'|'.join(INSTRUCTIONS)})\b", lambda m: functions.get(m[0], m[0]), text)
+    text, renamed = re.subn(rf"\b(?:{'|'.join(INSTRUCTIONS)})\b", lambda m: functions.get(m[0], m[0]), text)
+    if not renamed:
+        return text
+    # The compiler knows what fabsf takes and returns without a declaration, and nothing of func_00135960: its result
+    # was an int's then (asinf, powf and atanf went on with 0).
+    declared = "".join(f"extern {'double' if name == 'fabs' else 'float'} {functions[name]}"
+                       f"({'double' if name == 'fabs' else 'float'});\n"
+                       for name in INSTRUCTIONS if name in functions and re.search(rf"\b{functions[name]}\b", text))
+    first = _CALLED.match(text)
+    at = text.index("\n", first.end()) + 1 if first else 0
+    return text[:at] + declared + text[at:]
 
 
 def types_apart(text: str, functions: dict[str, str]) -> str:
