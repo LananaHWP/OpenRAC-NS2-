@@ -144,6 +144,7 @@ enum {
 #define OFFER_QUICK_MATCH 128
 #define EXT_MODERATOR 0x1000 /* Read MP_MODERATOR in the rosters EXT_ADMIN extends. */
 #define EXT_VOICE_MUTE 0x2000
+#define EXT_STATE_REPEAT 0x8000 /* Movement datagrams repeat what is not confirmed. */
 #define EXT_MAPS 0x10000 /* Custom maps, game link only. Constant, as a resume compares it. */
 #define OFFER_ROOMS 16
 #define OFFER_INVITES 32

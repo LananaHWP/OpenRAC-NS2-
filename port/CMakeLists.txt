@@ -859,9 +859,23 @@ openrac_add_c_test(rac3_mp_known INCLUDES game/rac3-pal/host game/common/include
 openrac_add_c_test(rac3_mp_text SOURCES tests/rac3_mp_text_test.c game/rac3-pal/host/mp_text.c
   INCLUDES game/rac3-pal/host)
 # Deadlocked's online play: every message checked, and consoles against a slow, lossy server in memory.
-openrac_add_c_test(rac4_mp SOURCES tests/rac4_mp_test.c game/rac4-ntsc/mp/mp_validate.c
-  game/common/net/frame.c game/common/net/pulse.c
-  INCLUDES game/common/include runtime/include game/rac4-ntsc/mp MATH LIBS Threads::Threads)
+openrac_add_c_test(rac4_mp SOURCES tests/rac4_mp_test.c game/rac4-ntsc/host/mp_validate.c
+  game/rac4-ntsc/host/mp_ids.c game/common/net/frame.c game/common/net/pulse.c
+  game/common/net/repeat.c game/common/net/stream.c game/common/net/replay.c
+  INCLUDES game/common/include runtime/include game/rac4-ntsc/host MATH LIBS Threads::Threads)
+# The game's calls into DME, its objects and Medius, on a room written in the test.
+openrac_add_c_test(rac4_mp_net NO_STRICT_ALIASING
+  SOURCES tests/rac4_mp_net_test.c game/rac4-ntsc/host/mp_net.c game/rac4-ntsc/host/mp_dme.c
+          game/rac4-ntsc/host/mp_netobj.c game/rac4-ntsc/host/mp_medius.c
+          game/rac4-ntsc/host/mp_objects.c game/rac4-ntsc/host/mp_validate.c
+          game/rac4-ntsc/host/mp_ids.c game/common/net/frame.c game/common/net/pulse.c
+          game/common/net/repeat.c game/common/net/stream.c game/common/net/replay.c
+          game/common/net/timeline.c game/common/net/playback.c
+  INCLUDES game/common/include runtime/include game/rac4-ntsc/host MATH LIBS Threads::Threads)
+# Remote players' movement over bad lines, on the packet queues of Up Your Arsenal and Deadlocked.
+openrac_add_c_test(net_playback NO_STRICT_ALIASING MATH
+  SOURCES tests/net_playback_test.c game/common/net/timeline.c
+  INCLUDES game/common/include runtime/include)
 # Build the disc's login code against the same generated-prototype stand-in as the keyboard.
 add_library(rac3_mp_login_host OBJECT EXCLUDE_FROM_ALL
   game/rac3-pal/host/mp_link.c game/rac3-pal/host/mp_packets.c)

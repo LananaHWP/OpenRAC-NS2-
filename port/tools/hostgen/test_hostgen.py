@@ -1812,6 +1812,25 @@ class Translate(unittest.TestCase):
         self.assertEqual(out, ["52", "150", "225", "375"])
         self.assertEqual(self.last_report["inline_assembly_skipped"], {})
 
+    def test_a_float_moved_to_an_integer_register_keeps_its_bits(self):
+        # Deadlocked's vu0_float_x: the float comes in $f12 and GCC moves it over with mfc1; its value, converted,
+        # made every number a vector is multiplied by a tiny one.
+        out = self.run_program({"a.c": """
+            typedef int quad __attribute__((mode(TI)));
+            static __inline__ quad low(float value) { quad x; __asm__("move %0, %1" : "=r"(x) : "r"(value)); return x; }
+            static __inline__ float back(int bits) { float f; __asm__("move %0, %1" : "=r"(f) : "r"(bits)); return f; }
+            static __inline__ void put(int *p, float f) { __asm__("sw %1, 0(%0)" : : "r"(p), "r"(f) : "memory"); }
+            static __inline__ int tied(float f) { int x; __asm__("" : "=r"(x) : "0"(f)); return x; }
+            int test_main(void) {
+                quad q = low(1.5f);
+                int at;
+                put(&at, 2.0f);
+                test_print(((int *)&q)[0]); test_print((int)(back(0x40A00000) * 2.0f)); test_print(at); test_print(tied(-1.0f));
+                return 0;
+            }
+        """})
+        self.assertEqual(out, [str(0x3FC00000), "10", str(0x40000000), str(0xBF800000 - (1 << 32))])
+
     def test_a_quadword_cleared_and_a_pointer_moved_in_assembly_run(self):
         # The front end's QZERO (func_003A8220, `sq $0,0x0(%0)`) and func_003AAB68's
         # `daddu %0, %1, $0` into a register variable.

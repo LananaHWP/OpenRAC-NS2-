@@ -2,10 +2,10 @@
  * Copyright (c) 2026 the OpenRAC contributors
  *
  * See mp_objects.h. A record goes whole: s32 id, type, owner and creator (big-endian), then the
- * game's bytes. The game's own library sends the changed fields, which the relay does not need. */
-#include "mp_objects.h"
-
+ * game's bytes. The game's own library sends the changed fields; here the receiver finds them. */
 #include <string.h>
+
+#include "mp_objects.h"
 
 /* A field of the settings that is each console's own: its handle. */
 #define LOCAL_BYTES 4
@@ -49,11 +49,30 @@ static int free_row(const struct mp_objects* s) {
     return -1;
 }
 
+/* Whether the bytes the game shares differ. */
+static int differs(int type, const uint8_t* a, const uint8_t* b) {
+    if (type == OBJECT_GAME_SETTINGS) {
+        return memcmp(a, b, shared_bytes(type)) != 0;
+    }
+
+    for (int i = 0; i < PLAYER_FIELDS; i++) {
+        const struct rac4_mp_field f = rac4_mp_player_fields[i];
+
+        if (memcmp(a + f.offset, b + f.offset, f.size)) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
 /* Who speaks for a slot follows the settings on every console. */
 static void read_slots(struct mp_objects* s, int row) {
     if (s->row[row].type == OBJECT_GAME_SETTINGS) {
         mp_client_slots(
-            s->client, s->host.data(s->host.user, row, OBJECT_GAME_SETTINGS) + SETTINGS_CLIENTS
+            s->client,
+            s->host.data(s->host.user, row, OBJECT_GAME_SETTINGS) + SETTINGS_CLIENTS,
+            MP_DISC_SLOTS
         );
     }
 }
@@ -126,7 +145,7 @@ void mp_objects_send(struct mp_objects* s) {
 
         read_slots(s, i);
 
-        if (o->shown && !memcmp(o->sent, data, shared_bytes(o->type))) {
+        if (o->shown && !differs(o->type, o->sent, data)) {
             continue;
         }
 
@@ -142,8 +161,7 @@ void mp_objects_send_all(struct mp_objects* s, int32_t session) {
     /* The settings first: a player's data is refused until its slot is known. */
     for (int type = OBJECT_GAME_SETTINGS; type >= OBJECT_PLAYER_DATA; type--) {
         for (int i = 0; i < MP_OBJECTS; i++) {
-            if (s->row[i].id && s->row[i].type == type
-                && s->row[i].session == s->client->session) {
+            if (s->row[i].id && s->row[i].type == type && s->row[i].session == s->client->session) {
                 send_row(s, i, session);
             }
         }
@@ -207,8 +225,23 @@ static void take_object(struct mp_objects* s, int32_t session, openrac_net_reade
     o->owner = owner;
     o->creator = creator;
     o->session = session;
+
+    /* A player's record is changed field by field, as the rest of it is this console's own: the
+     * weapon it holds here, and the mask of what is new. */
+    if (!created && type == OBJECT_PLAYER_DATA) {
+        for (int i = 0; i < PLAYER_FIELDS && o->id == id; i++) {
+            const struct rac4_mp_field f = rac4_mp_player_fields[i];
+
+            if (memcmp(data + f.offset, r.p + f.offset, f.size)) {
+                memcpy(data + f.offset, r.p + f.offset, f.size);
+                s->host.updated(s->host.user, row, o, i);
+            }
+        }
+
+        return;
+    }
+
     memcpy(data, r.p, shared_bytes(type));
-    memcpy(o->sent, data, mp_object_bytes(type));
     read_slots(s, row);
 
     if (created) {

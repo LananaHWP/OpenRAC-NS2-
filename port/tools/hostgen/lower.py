@@ -1794,7 +1794,9 @@ class Unit:
                 return None
             if k not in values:
                 kind = "float" if float_value else "uint64_t"
-                values[k] = f"const {kind} openrac_asm_in{k}_ = ({kind})({self.rv(kids[k])});"
+                bits = not float_value and self.cls(self.ty(kids[k])) == "float"
+                value = self._moved(kids[k], ctype.Base("unsigned long long")) if bits else self.rv(kids[k])
+                values[k] = f"const {kind} openrac_asm_in{k}_ = ({kind})({value});"
             return f"openrac_asm_in{k}_"
 
         def gpr(token: str) -> str | None:
@@ -1845,10 +1847,22 @@ class Unit:
                     return None
                 if not len(outs) <= src < len(kids) or ins[src - len(outs)].strip() not in ("r", "d"):
                     return None
-                body.append(f"({self.lv(kids[dst]).text} = {self.convert(kids[src], self.ty(kids[dst]))});")
+                body.append(f"({self.lv(kids[dst]).text} = {self._moved(kids[src], self.ty(kids[dst]))});")
             else:
                 return None
         return " ".join(["GBARRIER(); {", *values.values(), *body, "} GBARRIER();"])
+
+    def _moved(self, a: dict, t: ctype.Type) -> str:
+        """The value A as an asm statement's integer register hands it to a variable of type T: a float and an
+        integer keep their bits across (GCC moves a float to the register with mfc1). Deadlocked's vu0_float_x,
+        `move %0, %1` from a float to a vector, starts every product of a vector and a number."""
+        classes = self.cls(self.ty(a)), self.cls(t)
+        if classes[0] == "float" and classes[1] in ("int", "ptr"):
+            return (f"({{ const float from_ = {self.rv(a)}; int32_t bits_; memcpy(&bits_, &from_, 4); "
+                    f"({self.host(ctype.strip_quals(t))})(int64_t)bits_; }})")
+        if classes[1] == "float" and classes[0] in ("int", "ptr"):
+            return f"({{ const uint32_t from_ = (uint32_t)({self.rv(a)}); float bits_; memcpy(&bits_, &from_, 4); bits_; }})"
+        return self.convert(a, t)
 
     def _asm_tied(self, cons: dict, outs: list, ins: list, skip: int = -1) -> list[str]:
         """Each register output of an asm statement (but SKIP) takes the input tied to it; one tied to
@@ -1861,7 +1875,7 @@ class Unit:
             if not tied or tied[0] >= len(ins):
                 self._asm_skipped([f"(output {k} without an input)"])
                 continue
-            stmts.append(f"({self.lv(o).text} = {self.convert(ins[tied[0]], self.ty(o))});")
+            stmts.append(f"({self.lv(o).text} = {self._moved(ins[tied[0]], self.ty(o))});")
         return stmts
 
     def _asm_skipped(self, what: list[str]) -> None:
@@ -3063,6 +3077,7 @@ class Unit:
 
     def _global_symbol_address(self, sym: str) -> str | None:
         """A C global or assembly label through the same release/level relocation rules."""
+        sym = self.program.unit_data.get((self.unit, sym), sym)
         address = self.program.data_address(sym)
         only_level = None
         if address is None:

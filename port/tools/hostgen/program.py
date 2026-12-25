@@ -217,6 +217,8 @@ class Program:
     records_by_address: bool = False
     # hostgen.json "records_in_registers": a smaller one, or one that is a quadword, in the argument register.
     records_in_registers: bool = False
+    # hostgen.json "unit_data": (unit, a global's name of the unit's own) -> the name that has its address
+    unit_data: dict[tuple[str, str], str] = field(default_factory=dict)
     # hostgen.json "sda": {"story_gp": ..., "gp": ...}: a $gp slot named after its address under
     # another program's $gp (rac3-decomp's D_001E1B48_sda, $gp + 0x5298) is at this program's $gp
     # plus the same offset (data_address). None: the name's number is the address.
