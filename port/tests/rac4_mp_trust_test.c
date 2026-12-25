@@ -27,7 +27,7 @@
     } while (0)
 
 #define ITEMS 0x003DF150u
-#define RULES 0x001737E8u
+#define RULES 0x00401000u
 #define SETTINGS 0x00400000u
 #define HERO 0x00500000u
 #define PAD 0x00510000u
@@ -124,6 +124,7 @@ static void set_up(int capacity) {
     client.room.epoch = 5;
     mp_wide_open(capacity);
     GREF(gaddr, NET_SETTINGS) = SETTINGS;
+    GREF(gaddr, NET_RULES) = RULES;
     GREF(int32_t, CURRENT_LEVEL) = 44;
     GREF(int16_t, SETTINGS + SETTINGS_LEVEL) = 44;
     GREF(uint8_t, SETTINGS + SETTINGS_MODE) = MODE_DEATHMATCH;
