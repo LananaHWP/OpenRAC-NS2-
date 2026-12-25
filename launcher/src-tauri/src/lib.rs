@@ -521,14 +521,15 @@ async fn run_action(
     if let Some(id) = &session {
         plan.env.extend(openrac_launcher_core::session::env(id, std::process::id()));
     }
-    let signer = if is_play && matches!(&scope, Scope::Version(key) if key.starts_with("rac3/")) {
+    let online = match &scope {
+        Scope::Version(key) if is_play => openrac_launcher_core::online::OnlineGame::find(key),
+        _ => None,
+    };
+    let signer = if let Some(game) = online {
         let handle = app.clone();
-        state
-            .player
-            .lock()
-            .unwrap()
-            .signer(&config.multiplayer_key)
-            .map(|signer| signer.with_visibility(move |on| social_visibility(&handle.state::<AppState>(), on)))
+        state.player.lock().unwrap().signer(&config.multiplayer_key).map(|signer| {
+            signer.with_game(game).with_visibility(move |on| social_visibility(&handle.state::<AppState>(), on))
+        })
     } else {
         None
     };

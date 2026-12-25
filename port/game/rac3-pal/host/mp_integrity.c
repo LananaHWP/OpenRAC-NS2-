@@ -4,11 +4,11 @@
  * RAC3 multiplayer integrity manifest 1. Addresses are for the loaded map after
  * rac3_pal60_program. MP_PROTOCOL.md records the extraction and field evidence. */
 
-#include "mp_blake2b.h"
 #include "mp_fairplay.h"
 #include "mp_map_store.h"
 #include "mp_net_internal.h"
 #include "openrac/game_host.h"
+#include "openrac/net_blake2b.h"
 
 struct map_tables {
     gaddr gadgets, classes;
@@ -105,14 +105,14 @@ static void integrity_hash(uint8_t reply[32], const uint8_t challenge[42], int m
         n += RAC3_MAP_PROOF;
     }
 
-    mp_blake2b(reply, challenge + 10, data, n);
+    openrac_net_blake2b(reply, challenge + 10, data, n);
 #ifdef RAC3_PAL
     data[11] = 1;
 #else
     data[11] = 2;
 #endif
     memcpy(data + 12, G(tables->damage[sample]), 4);
-    mp_blake2b(reply + 16, challenge + 10, data, 16);
+    openrac_net_blake2b(reply + 16, challenge + 10, data, 16);
 }
 
 /* A challenge may arrive during the blocking load. Keep only this room's pending
@@ -142,8 +142,9 @@ void mp_net_integrity_receive(reader* r) {
 
     if (op == 3 && r->n == 8 && !memcmp(r->p, check->challenge + 2, 8)) {
         check->waiting = check->pending = 0;
-    } else if ((op == 0 || op == 1) && r->n == sizeof check->challenge && r->p[0] == 1
-               && r->p[1] < 5) {
+    } else if (
+        (op == 0 || op == 1) && r->n == sizeof check->challenge && r->p[0] == 1 && r->p[1] < 5
+    ) {
         memcpy(check->challenge, r->p, sizeof check->challenge);
         check->pending = 1;
         check->waiting = op == 0;

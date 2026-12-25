@@ -1,6 +1,7 @@
 //! Keep personal counters separate from ranked totals. Consume only a signed
 //! result containing this account. A repeated delivery cannot add another game.
 use super::{homes::Lists, Device, Hub, Result, Roster, INVALID};
+use crate::online::OnlineGame;
 use crate::player::key_bytes;
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde::{Deserialize, Serialize};
@@ -111,9 +112,35 @@ pub(super) fn find_names(hub: &Hub<'_>, lists: &mut Lists, asked: &mut std::coll
     }
 }
 
-const DOMAIN: &[u8] = b"OpenRAC/SIGNED_RESULT\0\x01";
-const FAMILY: &[u8] = b"rac3-60-1";
-const SEAT: usize = 58;
+/// What each result starts with, before the number of its layout.
+const DOMAIN: &[u8] = b"OpenRAC/SIGNED_RESULT\0";
+/// Before the rows: the layout's number, the match, the server's key, the family, the rules and times.
+const ID: usize = DOMAIN.len() + 1;
+const END: usize = ID + 16 + 32 + 9 + 16;
+
+/// How each game's results are laid out.
+struct Layout {
+    game: OnlineGame,
+    family: &'static [u8; 9],
+    /// How many teams have a score, of two bytes each.
+    teams: usize,
+    /// The bytes of a player.
+    seat: usize,
+    modes: u8,
+    reasons: u8,
+}
+
+impl Layout {
+    fn find(number: u8) -> Option<Self> {
+        match number {
+            1 => Some(Self { game: OnlineGame::Rac3, family: b"rac3-60-1", teams: 2, seat: 58, modes: 3, reasons: 5 }),
+            2 => {
+                Some(Self { game: OnlineGame::Rac4, family: b"rac4-60-1", teams: 10, seat: 59, modes: 5, reasons: 10 })
+            }
+            _ => None,
+        }
+    }
+}
 
 pub(super) struct Match {
     pub id: String,
@@ -134,16 +161,17 @@ pub(super) fn parse(bytes: &[u8], owner: &str) -> Option<Match> {
     }
     let (body, sig) = bytes.split_at_checked(bytes.len().checked_sub(64)?)?;
     let mut data = body.strip_prefix(DOMAIN)?;
+    let layout = Layout::find(take(&mut data, 1)?[0])?;
     let id = hex::encode(take(&mut data, 16)?);
     let issuer = VerifyingKey::from_bytes(take(&mut data, 32)?.try_into().ok()?).ok()?;
-    data = data.strip_prefix(FAMILY)?;
+    data = data.strip_prefix(layout.family)?;
     let header = take(&mut data, 25)?;
-    let map = crate::discord::places::rac3_map(header[0].into())?;
+    let map = layout.game.map(header[0].into())?;
     let start = u64::from_be_bytes(header[8..16].try_into().ok()?);
     let end = u64::from_be_bytes(header[16..24].try_into().ok()?);
     let hosts = usize::from(header[24]);
     if !(1..=24).contains(&hosts)
-        || header[1] > 2
+        || header[1] >= layout.modes
         || header[6] > 1
         || end <= start
         || end - start > 21_600_000
@@ -152,13 +180,15 @@ pub(super) fn parse(bytes: &[u8], owner: &str) -> Option<Match> {
         return None;
     }
     take(&mut data, 5 * hosts)?;
-    let outcome = take(&mut data, 7)?;
-    let count = usize::from(outcome[6]);
-    if !(2..=24).contains(&count) || data.len() != count * SEAT || outcome[0] > 5 {
+    let reason = take(&mut data, 1)?[0];
+    take(&mut data, 2 * layout.teams)?;
+    let winner = take(&mut data, 1)?[0];
+    let count = usize::from(take(&mut data, 1)?[0]);
+    if !(2..=24).contains(&count) || data.len() != count * layout.seat || reason > layout.reasons {
         return None;
     }
     let mut rows = Vec::new();
-    for row in data.as_chunks::<SEAT>().0 {
+    for row in data.chunks_exact(layout.seat) {
         let key = hex::encode(&row[12..44]);
         if row[0] >= 24 || row[1] >= 24 || row[2] > 1 || row[48] > 3 {
             return None;
@@ -169,7 +199,7 @@ pub(super) fn parse(bytes: &[u8], owner: &str) -> Option<Match> {
         if rows.iter().any(|(k, _)| k == &key) {
             return None;
         }
-        let won = outcome[0] != 0 && outcome[5] != 255 && row[3] == outcome[5] && row[48] == 0;
+        let won = reason != 0 && winner != 255 && winner == if row[3] == 255 { row[0] } else { row[3] } && row[48] == 0;
         rows.push((key, won));
     }
     let mine = rows.iter().find(|(k, _)| k == owner)?.1;
@@ -210,9 +240,9 @@ impl Match {
     }
 }
 
-/// Only enumerate the player's own two card folders. Verify both the filename and issuer.
+/// Only enumerate the player's own card folders, two for each game. Verify both the filename and issuer.
 pub(super) fn files() -> impl Iterator<Item = PathBuf> {
-    ["SCES_524.56", "SCUS_973.53"].into_iter().flat_map(|serial| {
+    OnlineGame::ALL.into_iter().flat_map(OnlineGame::serials).flat_map(|serial| {
         std::fs::read_dir(crate::saves::get_memcard_dir(serial).join("results"))
             .into_iter()
             .flatten()
@@ -273,14 +303,13 @@ pub(super) fn merge(
         let Some(bytes) = receipt(&path) else {
             continue;
         };
-        let Some(id) = bytes.get(DOMAIN.len()..DOMAIN.len() + 16) else {
+        let Some(id) = bytes.get(ID..ID + 16) else {
             continue;
         };
         if lists.matches.contains(&hex::encode(id)) {
             continue;
         }
-        let offset = DOMAIN.len() + 16 + 32 + FAMILY.len() + 16;
-        let Some(end) = bytes.get(offset..offset + 8).and_then(|v| v.try_into().ok()).map(u64::from_be_bytes) else {
+        let Some(end) = bytes.get(END..END + 8).and_then(|v| v.try_into().ok()).map(u64::from_be_bytes) else {
             continue;
         };
         if end / 1000 < lists.through || end / 1000 > now + 90 {
@@ -347,7 +376,7 @@ mod tests {
             Ok(if sent == 1 { "STORED" } else { "DUPLICATE" }.into())
         };
         crate::saves::with_data_home(dir.path(), || {
-            for serial in ["SCES_524.56", "SCUS_973.53"] {
+            for serial in ["SCES_524.56", "SCUS_974.65"] {
                 let folder = crate::saves::get_memcard_dir(serial).join("results");
                 std::fs::create_dir_all(&folder).unwrap();
                 std::fs::write(folder.join(format!("{}.signed", crate::sha256_hex(bytes))), bytes).unwrap();
@@ -404,19 +433,23 @@ mod tests {
         assert_eq!(asked.len(), 1);
     }
 
-    #[test]
-    fn signed_team_win_counts_once_and_rejects_bad_frames() {
+    /// A signed match of `game` between three players, of whom the first two are the winning team.
+    fn sign_match(number: u8, map: u8) -> Vec<u8> {
+        let layout = Layout::find(number).unwrap();
         let signer = SigningKey::from_bytes(&[9; 32]);
         let mut bytes = DOMAIN.to_vec();
+        bytes.push(number);
         bytes.extend([4; 16]);
         bytes.extend(signer.verifying_key().as_bytes());
-        bytes.extend(FAMILY);
-        bytes.extend([40, 0, 0, 0, 0, 0, 0, 0]);
+        bytes.extend(layout.family);
+        bytes.extend([map, 0, 0, 0, 0, 0, 0, 0]);
         bytes.extend(1000u64.to_be_bytes());
         bytes.extend(3000u64.to_be_bytes());
-        bytes.extend([1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 3]);
+        bytes.extend([1, 0, 0, 0, 1, 0, 1]);
+        bytes.extend(vec![0; 2 * layout.teams]);
+        bytes.extend([1, 3]);
         for i in 1..=3u8 {
-            let mut seat = [0; SEAT];
+            let mut seat = vec![0; layout.seat];
             seat[0] = i;
             seat[1] = i;
             seat[3] = u8::from(i < 3);
@@ -425,20 +458,28 @@ mod tests {
             bytes.extend(seat);
         }
         bytes.extend(signer.sign(&bytes).to_bytes());
-        let owner = "01".repeat(32);
-        check_local_replay(&bytes, &owner);
-        let mut lists = Lists::default();
-        for _ in 0..2 {
-            parse(&bytes, &owner).unwrap().record(&mut lists, &Roster::default());
+        bytes
+    }
+
+    #[test]
+    fn signed_team_win_counts_once_and_rejects_bad_frames() {
+        for (number, map, name) in [(1, 40, "Bakisi Isles"), (2, 44, "Sarathos Swamp")] {
+            let mut bytes = sign_match(number, map);
+            let owner = "01".repeat(32);
+            check_local_replay(&bytes, &owner);
+            let mut lists = Lists::default();
+            for _ in 0..2 {
+                parse(&bytes, &owner).unwrap().record(&mut lists, &Roster::default());
+            }
+            assert_eq!(lists.players.len(), 2);
+            assert_eq!((lists.players[0].games, lists.players[0].wins, lists.players[1].wins), (1, 1, 0));
+            assert_eq!(lists.players[0].played, 3);
+            assert_eq!(lists.players[0].map, name);
+            for end in 0..bytes.len() {
+                assert!(parse(&bytes[..end], &owner).is_none());
+            }
+            bytes[50] ^= 1;
+            assert!(parse(&bytes, &owner).is_none());
         }
-        assert_eq!(lists.players.len(), 2);
-        assert_eq!((lists.players[0].games, lists.players[0].wins, lists.players[1].wins), (1, 1, 0));
-        assert_eq!(lists.players[0].played, 3);
-        assert_eq!(lists.players[0].map, "Bakisi Isles");
-        for end in 0..bytes.len() {
-            assert!(parse(&bytes[..end], &owner).is_none());
-        }
-        bytes[50] ^= 1;
-        assert!(parse(&bytes, &owner).is_none());
     }
 }

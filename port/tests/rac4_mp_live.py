@@ -30,7 +30,7 @@ def talked(lines: list[list[str]], players: int) -> list[str]:
     team = [i for i in range(players) if i % 2 == me % 2]
     chat = [" ".join(x[2:]) for x in lines if x[0] == "line" and x[1] != "0"]
     problems = [f"no line of {i}" for i in range(players) if f"hello from {i}" not in chat]
-    if sorted(x for x in chat if x.startswith("team of")) != [f"team of {i}" for i in team]:
+    if sorted(x for x in chat if x.startswith("team of")) != sorted(f"team of {i}" for i in team):
         problems.append("wrong team lines")
     if len(chat) != 2 * players + len(team):
         problems.append(f"{len(chat)} lines")
@@ -99,8 +99,10 @@ def main() -> int:
     p.add_argument("--talk", action="store_true")
     a = p.parse_args()
     with tempfile.TemporaryDirectory() as folder:
-        # What the server gives a game it holds full rooms of, should this one be older than that.
-        os.environ.update(FAMILY_PARTY_SIZES="rac3-60-1:24,rac4-60-1:24", HOST_ELECTION_FAMILIES="rac3-60-1,rac4-60-1")
+        # What the server gives a game it holds full rooms of, should this one be older than that, and every
+        # console here has one address.
+        os.environ.update(FAMILY_PARTY_SIZES="rac3-60-1:24,rac4-60-1:24", HOST_ELECTION_FAMILIES="rac3-60-1,rac4-60-1",
+                          MAX_CONNECTIONS_PER_ADDRESS="64")
         server = LocalServer(a.jar, a.java, Path(folder) / "server")
         server.start()
         try:

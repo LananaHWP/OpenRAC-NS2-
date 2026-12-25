@@ -93,7 +93,7 @@
       void flow.run("create", "words");
     }}
   >
-    <p>Make a player for Up Your Arsenal's multiplayer. It takes about two minutes.</p>
+    <p>Make a player for multiplayer. It takes about two minutes.</p>
     <ul class="gains">
       {#each GAINS as gain (gain.title)}
         <li>

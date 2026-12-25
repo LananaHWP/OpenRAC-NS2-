@@ -36,7 +36,7 @@ static struct mp_client client;
 static struct mp_objects objects;
 static uint8_t memory[MP_OBJECTS][GAME_SETTINGS_BYTES];
 static struct mp_world world =
-    {.heroes = 0x3FF,
+    {.heroes = 0xFFFFFF,
      .mobys = 500,
      .gubers = {10, 64, 40, 0, 16, 8, 4, 0},
      .events_free = 256,
@@ -134,6 +134,14 @@ static uint8_t* memory_of(void* u, int row, int type) {
     return memory[row];
 }
 
+/* The rows of slots 10 to 23. */
+static uint8_t* wide_of(void* u) {
+    static uint8_t rows[MP_SETTINGS_WIDE];
+
+    (void)u;
+    return rows;
+}
+
 static void on_row(void* u, int row, const struct mp_object* o) {
     (void)u, (void)row, (void)o;
 }
@@ -146,10 +154,16 @@ static void on_field(void* u, int row, const struct mp_object* o, int field) {
 static void seat_everybody(int players) {
     uint8_t* d = memory[mp_objects_create(&objects, OBJECT_GAME_SETTINGS)];
 
-    for (int i = 0; i < MP_DISC_SLOTS; i++) {
-        d[SETTINGS_CLIENTS + i] = (uint8_t)(i < players ? i : 0xFF);
-        d[SETTINGS_TEAMS + i] = (uint8_t)(i < players ? i & 1 : 0xFF);
-        d[SETTINGS_STATES + i] = (uint8_t)(i < players ? 7 : 0);
+    for (int i = 0; i < MP_ROOM_MAX; i++) {
+        const int rows = i < MP_DISC_SLOTS ? 1 : MP_ROOM_MAX - MP_DISC_SLOTS;
+        uint8_t* w = wide_of(NULL) + i - MP_DISC_SLOTS;
+
+        *(rows > 1 ? w + rows * WIDE_CLIENTS_AT : d + SETTINGS_CLIENTS + i) =
+            (uint8_t)(i < players ? i : 0xFF);
+        *(rows > 1 ? w + rows * WIDE_TEAMS_AT : d + SETTINGS_TEAMS + i) =
+            (uint8_t)(i < players ? i & 1 : 0xFF);
+        *(rows > 1 ? w + rows * WIDE_STATES_AT : d + SETTINGS_STATES + i) =
+            (uint8_t)(i < players ? 7 : 0);
     }
 
     d[SETTINGS_PLAYERS] = (uint8_t)players;
@@ -229,7 +243,7 @@ int main(int argc, char** argv) {
 
     mp_client_init(&client, &events);
     mp_objects_init(
-        &objects, &client, &(struct mp_object_host){NULL, memory_of, on_row, on_field, on_row}
+        &objects, &client, &(struct mp_object_host){NULL, memory_of, wide_of, on_row, on_field, on_row}
     );
 
     if (talks) {
@@ -274,13 +288,13 @@ int main(int argc, char** argv) {
 
         if (client.room.in && !started && client.room.count >= players
             && mp_client_index(&client) >= 0) {
-            uint8_t slots[MP_DISC_SLOTS];
+            uint8_t slots[MP_ROOM_MAX];
 
-            for (int i = 0; i < MP_DISC_SLOTS; i++) {
+            for (int i = 0; i < MP_ROOM_MAX; i++) {
                 slots[i] = (uint8_t)(i < players ? i : 0xFF);
             }
 
-            mp_client_slots(&client, slots, MP_DISC_SLOTS);
+            mp_client_slots(&client, slots, MP_ROOM_MAX);
             started = now;
             until = now + 1000L * atoi(argv[5]) + 2000;
             printf("started generation %u\n", client.state.match.generation);

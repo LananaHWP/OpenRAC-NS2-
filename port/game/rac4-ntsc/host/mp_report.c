@@ -9,6 +9,7 @@
 #include "mp_front.h"
 #include "mp_match.h"
 #include "mp_net.h"
+#include "mp_wide.h"
 #include "openrac/net_wire.h"
 #include "openrac/ps2float.h"
 #include "rac4_game.h"
@@ -27,20 +28,27 @@
 #define END_TEAM 0x02Cu
 #define END_SLOT 0x030u
 #define COLUMNS 0x308u
-#define KILLS 0x3A8u
-#define DEATHS 0x3BCu
-#define SUICIDES 0x3D0u
-#define CAPTURES 0x448u
-#define SAVES 0x452u
-#define HILL_SECONDS 0x45Cu
-#define JUGGERNAUT_SECONDS 0x484u
-#define CONQUEST_POINTS 0x4D4u
 #define FINAL 0x82
 #define LIVE_RULES 0x001737E8u
 #define LIVE_TABLES 0x003549A8u
 /* The live tables have ten words more after the first floats. */
 #define LIVE_GAP_FROM 0x484u
 #define LIVE_GAP 0x28u
+
+/* A value of each slot: its place in the end, its size, and where the rows past ten are. */
+struct column {
+    unsigned at, bytes;
+    enum mp_wide_table past;
+};
+
+static const struct column KILLS = {0x3A8u, 2, WIDE_SCORE_KILLS};
+static const struct column DEATHS = {0x3BCu, 2, WIDE_SCORE_DEATHS};
+static const struct column SUICIDES = {0x3D0u, 2, WIDE_SCORE_SUICIDES};
+static const struct column CAPTURES = {0x448u, 1, WIDE_SCORE_CAPTURES};
+static const struct column SAVES = {0x452u, 1, WIDE_SCORE_BYTE_5};
+static const struct column HILL_SECONDS = {0x45Cu, 4, WIDE_SCORE_HILL};
+static const struct column JUGGERNAUT_SECONDS = {0x484u, 4, WIDE_SCORE_REAL};
+static const struct column CONQUEST_POINTS = {0x4D4u, 2, WIDE_SCORE_LAST_2};
 
 static struct {
     uint8_t id[ID_BYTES];
@@ -104,9 +112,14 @@ static void put_u16(uint8_t* out, size_t* at, int v) {
     openrac_net_put_u8(out, at, clamped(v) & 0xFF);
 }
 
-/* The bytes of a column's slot: of the end if there is one, else of the match as it runs. */
-static const uint8_t* cell(const uint8_t* end, unsigned column, int slot, int size) {
-    return (end != NULL ? end + column : live(column)) + slot * size;
+/* The bytes of a column's slot: of the end if there is one, else of the match as it runs. The end has
+ * ten rows; the others went out with it from the same place (RELAY_WIDE_MATCH). */
+static const uint8_t* cell(const uint8_t* end, struct column column, int slot) {
+    if (slot >= MP_DISC_SLOTS) {
+        return G(mp_wide_at(column.past, slot));
+    }
+
+    return (end != NULL ? end + column.at : live(column.at)) + (unsigned)slot * column.bytes;
 }
 
 struct row {
@@ -114,17 +127,17 @@ struct row {
 };
 
 static struct row row_of(const uint8_t* end, int mode, int slot) {
-    struct row row = {.kills = half(cell(end, KILLS, slot, 2)),
-                      .deaths = half(cell(end, DEATHS, slot, 2)),
-                      .suicides = half(cell(end, SUICIDES, slot, 2)),
-                      .captures = *cell(end, CAPTURES, slot, 1),
-                      .saves = *cell(end, SAVES, slot, 1)};
+    struct row row =
+        {.kills = half(cell(end, KILLS, slot)),
+         .deaths = half(cell(end, DEATHS, slot)),
+         .suicides = half(cell(end, SUICIDES, slot)),
+         .captures = *cell(end, CAPTURES, slot),
+         .saves = *cell(end, SAVES, slot)};
 
-    row.objective =
-        mode == MODE_CONQUEST           ? half(cell(end, CONQUEST_POINTS, slot, 2))
-        : mode == MODE_KING_OF_THE_HILL ? whole_seconds(cell(end, HILL_SECONDS, slot, 4))
-        : mode == MODE_JUGGERNAUT       ? whole_seconds(cell(end, JUGGERNAUT_SECONDS, slot, 4))
-                                        : 0;
+    row.objective = mode == MODE_CONQUEST           ? half(cell(end, CONQUEST_POINTS, slot))
+                    : mode == MODE_KING_OF_THE_HILL ? whole_seconds(cell(end, HILL_SECONDS, slot))
+                    : mode == MODE_JUGGERNAUT ? whole_seconds(cell(end, JUGGERNAUT_SECONDS, slot))
+                                              : 0;
 
     return row;
 }
@@ -145,8 +158,10 @@ static void send_report(struct mp_client* c, const uint8_t* end) {
     size_t at = 0;
 
     /* A free slot's row is empty, whatever the game left there. */
-    for (int slot = 0; slot < MP_DISC_SLOTS; slot++) {
-        if (GREF(uint8_t, s + SETTINGS_CLIENTS + (gaddr)slot) != 0xFF) {
+    const int slots = mp_wide_slots();
+
+    for (int slot = 0; slot < slots; slot++) {
+        if (GREF(uint8_t, mp_wide_at(WIDE_GS_CLIENTS, slot)) != 0xFF) {
             rows[slot] = row_of(end, mode, slot);
         }
     }
@@ -156,12 +171,14 @@ static void send_report(struct mp_client* c, const uint8_t* end) {
 
         memcpy(&winner, end + (alone ? END_SLOT : END_TEAM), sizeof winner);
 
-        for (int slot = 0; slot < MP_DISC_SLOTS; slot++) {
-            const int team = GREF(uint8_t, s + SETTINGS_TEAMS + (gaddr)slot);
+        for (int team = 0; mode == MODE_CONQUEST && team < TEAMS; team++) {
+            scores[team] = half(end + END_TEAM_SCORES + 2 * team);
+        }
 
-            if (mode == MODE_CONQUEST) {
-                scores[slot] = half(end + END_TEAM_SCORES + 2 * slot);
-            } else if (!alone && team < TEAMS) {
+        for (int slot = 0; slot < slots && mode != MODE_CONQUEST && !alone; slot++) {
+            const int team = GREF(uint8_t, mp_wide_at(WIDE_GS_TEAMS, slot));
+
+            if (team < TEAMS) {
                 scores[team] += points(&rows[slot], mode);
             }
         }

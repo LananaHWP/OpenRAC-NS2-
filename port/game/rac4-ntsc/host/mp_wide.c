@@ -19,6 +19,9 @@ enum place {
     IN_MAP
 };
 
+#define SLOT_OPTIONS 0x00171E00u
+#define SLOT_OPTIONS_BYTES 360 /* the three tables */
+#define CAMERA_MODES 3
 #define MAP_DATA 0x0021E180u /* below it, and from the libraries on, nothing moves */
 #define MAP_DATA_END 0x00780000u
 
@@ -171,6 +174,22 @@ uint32_t rac4_mp_wide_address(uint32_t address, int table) {
     const gaddr past = address - first;
 
     return past < MP_WIDE_ROWS * (gaddr)tables[table].bytes ? port_rows(table) + past : address;
+}
+
+/* Three tables of [camera mode][slot], 120 bytes apart, and the game adds its table's address to what
+ * this answers: the port's rows lie so that the same offset is free in all three. */
+uint32_t rac4_mp_wide_rowoff(uint32_t slot, uint32_t row) {
+    static gaddr rows;
+    const uint32_t mode = row / 40, past = slot / 4 - MP_DISC_SLOTS;
+
+    if (slot / 4 < MP_DISC_SLOTS || slot / 4 >= MP_ROOM_MAX || mode >= CAMERA_MODES) {
+        return slot + row;
+    }
+
+    rows = rows ? rows : openrac_guest_static(2 * SLOT_OPTIONS_BYTES);
+
+    return rows - SLOT_OPTIONS + past / 10 * SLOT_OPTIONS_BYTES
+           + 4 * (past % 10 * CAMERA_MODES + mode);
 }
 
 int rac4_mp_wide_bound(int count) {

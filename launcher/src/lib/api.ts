@@ -433,6 +433,8 @@ export interface SocialPerson {
     platform: number;
     input: number;
     label: string;
+    /** "rac3" or "rac4"; empty from before Deadlocked. */
+    game?: string;
   } | null;
 }
 

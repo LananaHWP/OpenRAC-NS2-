@@ -7,8 +7,6 @@
  * has at the end:
  *
  *   line CHANNEL TEXT | mark SLOT KIND X | voice COUNT | map NUMBER */
-#include "rac4_mp_live_talk.h"
-
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -19,6 +17,7 @@
 #include "openrac/game_host.h"
 #include "openrac/mp_server.h"
 #include "openrac/social.h"
+#include "rac4_mp_live_talk.h"
 
 struct openrac_online_session openrac_online;
 
@@ -84,7 +83,7 @@ static int one(void) {
 }
 
 static const mp_talk_game TALK = {
-    .teams = 10,
+    .teams = MP_ROOM_MAX,
     .version = MP_VERSION,
     .target = "test",
     .state = state,

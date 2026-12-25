@@ -2216,11 +2216,11 @@ class Unit:
             if kind == "scratch":
                 addr = self._room_call("scratch", addr, index)
                 continue
-            # table[row][slot], of words and eight slots a row: the offset is worked out from both
+            # table[row][slot], of words and as many slots a row as the game has players: the offset is worked out from both
             cell = _strip_casts(array)
             table_of_rows, row = _inner(cell)
             addr = (f"((gaddr)({self.rv(table_of_rows)}) + "
-                    + self._room_call("rowoff", f"{index} * 4u", f"(uint32_t)({self.rv(row)}) * 32u") + ")")
+                    + self._room_call("rowoff", f"{index} * 4u", f"(uint32_t)({self.rv(row)}) * {4 * self.program.rooms.players}u") + ")")
         return LV(self.gref(self.ty(n), addr), addr, lv.rec)
 
     def _rv(self, n: dict) -> str:

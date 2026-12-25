@@ -87,6 +87,7 @@ func_00454448	#include "port/game/rac3-pal/hand/levels_40F518.c" func_L01_0040F5
 func_004544C8	#include "port/game/rac3-pal/hand/frontbin_38DBD8.c" func_0038DC20=func_004544C8 0x00225B80=0x002374C0
 func_L02_00511F70	#include "port/game/rac3-pal/hand/boot_fastfunc.c" func_0038CF10=func_L02_00511F70
 func_01EAD5D8	net_1EAD5D8.c
+func_01EAD64C	net_1EAD5D8.c
 func_01EAD988	net_1EAD5D8.c
 func_01EADA78	net_1EAD5D8.c
 func_01EADF8C	net_1EAD5D8.c
