@@ -13,7 +13,7 @@
 #include "mp_net_internal.h"
 #include "mp_rules.h"
 #include "mp_score_pings.h"
-#include "mp_text.h"
+#include "../../common/lib/mp_text.h"
 #include "mpui/words.h"
 #include "openrac/game_host.h"
 #include "openrac/player_login.h"

@@ -92,7 +92,7 @@ int mp_func_L39_006D4ED8__game(int, int, int, int, int, int, int);
 #include "../game/rac3-pal/host/mp_room.c"
 #include "../game/rac3-pal/host/mp_servers.c"
 #include "../game/rac3-pal/host/mp_stats.c"
-#include "../game/rac3-pal/host/mp_text.c"
+#include "../game/common/lib/mp_text.c"
 #include "../game/rac3-pal/host/mp_validate.c"
 #pragma GCC diagnostic pop
 

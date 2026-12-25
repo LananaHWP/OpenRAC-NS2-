@@ -16,7 +16,7 @@
 #include "mp_rooms.h"
 #include "mp_rules.h"
 #include "mp_social.h"
-#include "mp_text.h"
+#include "../../common/lib/mp_text.h"
 #include "mpui/words.h"
 #include "openrac/game_host.h"
 

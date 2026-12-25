@@ -253,6 +253,16 @@ openrac_warnings(openrac_mpui)
 openrac_add_test(mpui_words LIBS openrac_words)
 openrac_add_test(mpui_description LIBS openrac_mpui)
 openrac_add_test(mpui_front LIBS openrac_mpui)
+# Deadlocked's online screens drawn to picture files, without the game (tools/mpui_shots).
+add_executable(mpui_shots EXCLUDE_FROM_ALL tools/mpui_shots/mpui_shots.cpp
+  game/common/lib/mp_front.cpp game/common/lib/mp_front_demo.c game/common/lib/mp_front_settings.c
+  game/common/lib/mp_filter_rows.c game/common/lib/mp_text.c
+  game/rac4-ntsc/host/mp_front_create.c game/rac4-ntsc/host/mp_front_demo.c
+  game/rac4-ntsc/host/mp_front_filter.c game/rac4-ntsc/host/mp_front_letters.c
+  game/rac4-ntsc/host/mp_front_words.c)
+target_include_directories(mpui_shots PRIVATE . game/common/include runtime/include
+  game/rac4-ntsc/host)
+target_link_libraries(mpui_shots PRIVATE openrac_mpui openrac_words)
 # The C contract the games use (game/common/lib/mp_ui.cpp), on its own.
 openrac_add_test(mp_ui SOURCES tests/mp_ui_test.cpp game/common/lib/mp_ui.cpp
                  INCLUDES . game/common/include runtime/include LIBS openrac_mpui)
@@ -845,7 +855,8 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
   target_sources(rac3_mp_netcore_test PRIVATE game/common/lib/social.c
     game/common/net/frame.c game/common/net/pulse.c
     game/rac3-pal/host/mp_front_records.c tests/rac3_mp_records_test.c
-    game/rac3-pal/host/mp_front_settings.c tests/rac3_mp_settings_test.c
+    game/common/lib/mp_front_settings.c game/common/lib/mp_filter_rows.c
+    tests/rac3_mp_settings_test.c
     game/rac3-pal/host/mp_known.c game/rac3-pal/host/mp_rules.c game/rac3-pal/host/mp_status.c)
   openrac_add_test_run(rac3_mp_records rac3_mp_netcore records)
   openrac_add_test_run(rac3_mp_settings rac3_mp_netcore settings)
@@ -858,8 +869,8 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
   endif()
 endif()
 openrac_add_c_test(rac3_mp_known INCLUDES game/rac3-pal/host game/common/include runtime/include)
-openrac_add_c_test(rac3_mp_text SOURCES tests/rac3_mp_text_test.c game/rac3-pal/host/mp_text.c
-  INCLUDES game/rac3-pal/host)
+openrac_add_c_test(rac3_mp_text SOURCES tests/rac3_mp_text_test.c game/common/lib/mp_text.c
+  INCLUDES . game/rac3-pal/host)
 # Deadlocked's online play: every message checked, and consoles against a slow, lossy server in memory.
 openrac_add_c_test(rac4_mp SOURCES tests/rac4_mp_test.c game/rac4-ntsc/host/mp_validate.c
   game/rac4-ntsc/host/mp_ids.c game/common/net/frame.c game/common/net/pulse.c
