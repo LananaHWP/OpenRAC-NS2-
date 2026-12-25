@@ -76,6 +76,14 @@
   "main:0021DC84": {
    "is": "0021DD04",
    "why": "func_00157C58 of both discs sets it in the same place."
+  },
+  "main:0021FCC0": {
+   "is": "0021FD70",
+   "why": "The pointer to the sound slots (0x001D24C0, PAL's 0x001D2540) after the same six words."
+  },
+  "level_00:0021F6B0": {
+   "is": "0021F770",
+   "why": "The packet's template: the same words, after the same three numbers."
   }
  },
  "host_levels": {},
@@ -96,6 +104,10 @@
   "0x01FFFFFF": {
    "is": "0x01FFFFFF",
    "why": "A mask of the machine's memory, no address."
+  },
+  "0x00100000": {
+   "is": "0x00100000",
+   "why": "Where the boot program's memory begins, and a size: no address of a function or a datum."
   }
  },
  "own_c": [

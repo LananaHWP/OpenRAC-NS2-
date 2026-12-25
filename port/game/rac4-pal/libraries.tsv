@@ -385,5 +385,14 @@ func_0012EB98	kernel	ReleaseTimerAlarm	host	takes an alarm back; none is ever pe
 func_00461C80	graph	StoreTexels	host	8-bit texels in rows to the order video memory keeps, in place; retail sends them through it (host/texels.c)	int (unsigned int, int, int, int)
 func_004E8CB8	graph	SaveFrame	host	the frame under the pause menu kept as a port picture (host/kept_picture.c); rac3 func_L01_004C5F70	void (int, int, int)
 func_L00_0067CD40	graph	RestoreFrame	host	that picture drawn over the window, each frame of the menu (host/kept_picture.c); rac3 func_L01_004C6030	void (int, int, int)
+# From hand-written assembly (h1): the program started again, a thread woken from an interrupt, a matrix turned.
+func_0012D9D8	kernel	rac4LoadExec	host	LoadExecPS2's wrapper (0x0012D8B8 builds the argument block, then syscall 6): the game started again with "multi" or without (host/exec.c); rac3 func_00124ED8	void (unsigned int, int, unsigned int)
+func_00127968	kernel	WakeupThread	host	iGetThreadId, then iWakeupThread or a queued wake-up for the calling thread itself, from the SIF calls' end and an alarm; rac3's multiplayer func_00127068
+func_0013C518	vu0	sceVu0RotMatrixZ	host	the instructions of rac3-pal func_0012FFE0
+# Hand-written routines whose work the port does another way.
+func_0011A1F0	libc	memchr	host	newlib's in assembly (src/core/0011A1F0.c); rac3 func_00119F3C
+func_0011A370	libc	memcpy	host	newlib's in assembly (src/core/0011A370.c); rac3 func_0011A0B0
+func_0015A0A8	dma	KickVif0Chain	host	sends a program to VU0; the port has those as C (host/vif0.c, vu0_programs.c); rac3 func_003A9348	void (unsigned int)
+func_01EA9C98	net	RandomSeedPool	host	14 words of chance from the cycle counter and the Random register: the system's (host/entropy.c); no two runs agree, on the console neither	void (unsigned int)
 func_00464648	scene	scene_block_load	wrap	unpacks a scene's block and hangs it on the scene: spread over 96 ticks (host/scene60.c)	void (void)
 func_0046F6B8	moby	moby_pose	wrap	makes a moby's matrices from its pose: a scene's moby at the pose of this tick (host/scene60.c)	void (unsigned int)

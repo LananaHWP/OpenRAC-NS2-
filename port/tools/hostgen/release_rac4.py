@@ -434,12 +434,13 @@ def host_names(files: list[Path], names: Names, report: dict) -> dict[str, str]:
     return dict(sorted(out.items()))
 
 
-def hand_names(files: list[Path], names: Names, report: dict) -> list[tuple[str, str, str]]:
+def hand_names(files: list[Path], names: Names, report: dict, by_hand: dict) -> list[tuple[str, str, str]]:
     out = []
     for path in files:
         for word in sorted(release_hand.words(path.read_text(encoding="utf-8"))):
             if word.startswith("0x"):
-                at = names.addresses.at(MAIN, int(word, 16))
+                kept = by_hand.get(word)
+                at = int(kept["is"], 16) if kept else names.addresses.at(MAIN, int(word, 16))
                 new = None if at is None else f"0x{at:08X}"
             else:
                 m = NAME.match(word)
@@ -520,7 +521,7 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
         "hostgen.json": json.dumps(config, indent=2) + "\n",
         "libraries.tsv": text([f"# Written by {ME} from port/game/rac4-ntsc/libraries.tsv; do not edit.", *library]),
         "hand/names.tsv": text([f"# rac4-ntsc's hand C in PAL's names. Written by {ME}; do not edit.", "# file\tNTSC-U's\tPAL's",
-                                *("\t".join(r) for r in hand_names(hand, names, report))]),
+                                *("\t".join(r) for r in hand_names(hand, names, report, facts.get("host_addresses", {})))]),
         "hand/overrides.tsv": text([f"# Written by {ME} from port/game/rac4-ntsc/hand/overrides.tsv; do not edit.", *overrides]),
         "host/rac4_names.tsv": text([f"# The shared host C's functions and addresses, NTSC-U's and PAL's. Written by {ME}; do not edit.",
                                      *(f"{a}\t{b}" for a, b in (functions | values).items())]),

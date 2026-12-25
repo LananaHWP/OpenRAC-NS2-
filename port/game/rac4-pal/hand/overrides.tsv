@@ -8,6 +8,7 @@ func_L00_005E3980	overlay_5E0FE0.c
 get_place	overlay_52DF68_get_place.c
 func_L01_00503CE8	overlay_501C98.c
 copy_settings	core_15F4A0_copy_settings.c
+func_L01_004C01D8	overlay_4BE540.c
 # Functions whose matching C is void but whose callers read what their last call, or their code, leaves in $v0
 # or $f0. Found by reading every call's code on the disc: a result used, or handed up to a caller that uses it.
 func_00142380	s32 func_00142380(Type2 *p, s32 b, s32 c) { return p->x40->x184 != 3 ? ((s32 (*)(Type2 *, s32, s32))func_00141EC8)(p, b, c) : ((s32 (*)(Type2 *, s32, s32))func_00141D58)(p, b, c); }
