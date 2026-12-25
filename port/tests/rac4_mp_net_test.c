@@ -1000,6 +1000,20 @@ static void test_wide(void) {
         CHECK(rac4_mp_wide_address(first - 1, t) == first - 1);
     }
 
+    /* No two options of slots past ten are one word. */
+    CHECK(rac4_mp_wide_rowoff(36, 80) == 116);
+
+    for (int a = 0; a < 3 * 3 * 14; a++) {
+        static uint32_t seen[3 * 3 * 14];
+
+        seen[a] = 0x00171E00u + 120u * (a % 3) + rac4_mp_wide_rowoff(4u * (10 + a / 9), 40u * (a / 3 % 3));
+        CHECK(seen[a] >= 0x01000000u);
+
+        for (int k = 0; k < a; k++) {
+            CHECK(seen[k] != seen[a]);
+        }
+    }
+
     /* The columns are as the network has them. */
     CHECK(G(mp_wide_at(WIDE_GS_CLIENTS, 10)) == mp_wide_settings() + 14 * WIDE_CLIENTS_AT);
     CHECK(G(mp_wide_at(WIDE_GS_ACCOUNTS, 23)) == mp_wide_settings() + MP_SETTINGS_WIDE - 4);

@@ -67,4 +67,5 @@ openrac_add_c_test(rac4_mp_live NO_TEST
           game/rac4-ntsc/host/mp_ids.c game/rac4-ntsc/host/mp_objects.c
   INCLUDES game/rac4-ntsc/host game/common/include runtime/include game/common "${PROJECT_SOURCE_DIR}"
            "${PROJECT_SOURCE_DIR}/../sdk/include"
+  DEFINITIONS MP_ROOM_LIMIT=24
   LIBS openrac_words openrac_transport MbedTLS::mbedtls Threads::Threads)
