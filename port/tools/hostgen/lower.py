@@ -4076,7 +4076,7 @@ class Unit:
             # On the console the caller read a register the callee did not set.
             self._zeroed_result(sym)
             return f"({text}, ({self.host(ctype.strip_quals(result_t))})0)"
-        if (ret_cls == "double") != (result_cls == "double"):
+        if {ret_cls, result_cls} in ({"double", "int"}, {"double", "ptr"}):
             text = self._double_bits(text, result_cls == "double")
         if result_cls == "ptr":
             return f"(gaddr)({text})"
@@ -4450,7 +4450,7 @@ class Unit:
             # On the console the caller read a register the callee did not set.
             self._zeroed_result(sym)
             return f"({text}, ({self.host(ctype.strip_quals(result_t))})0)"
-        if (ret_cls == "double") != (result_cls == "double"):
+        if {ret_cls, result_cls} in ({"double", "int"}, {"double", "ptr"}):
             text = self._double_bits(text, result_cls == "double")
         if result_cls == "ptr":
             return f"(gaddr)({text})"
@@ -4709,7 +4709,7 @@ class Unit:
             if ref.get("id") in self.fn.wide_params and ref.get("id") in self.fn.host:
                 return self._cast_to(self.fn.host[ref["id"]], p)
         v = self.rv(a)
-        if (c == "double") != (self.cls(self.ty(a)) == "double") and "double" in (c, self.cls(self.ty(a))):
+        if {c, self.cls(self.ty(a))} in ({"double", "int"}, {"double", "ptr"}):
             return self._cast_to(self._double_bits(v, c == "double"), p)
         if (self._wide(p) and self.cls(self.ty(a)) in ("int", "ptr") and not self._wide(self.ty(a))
                 and not self._names_a_variable(a) and not self._wide_call(a)):
