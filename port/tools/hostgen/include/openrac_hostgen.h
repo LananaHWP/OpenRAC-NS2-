@@ -16,4 +16,7 @@ void openrac_hostgen_asm(void);
 int openrac_hostgen_unset(void);
 typedef int openrac_ti __attribute__((mode(TI)));
 typedef unsigned int openrac_uti __attribute__((mode(TI)));
+/* A variable the C pins to $vfN is `*openrac_vu0_register(N)` in the prepared copy (prep.py,
+ * pinned_registers): the program's vector register itself (lower.py). */
+openrac_ti* openrac_vu0_register(int n);
 #endif

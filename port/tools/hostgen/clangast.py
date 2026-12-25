@@ -66,6 +66,10 @@ _TARGET_TYPES = {"__size_t": "unsigned int", "__ptrdiff_t": "int"}
 _CLANG_ALIASES = re.compile(r"\b(?:__size_t|__ptrdiff_t)\b")
 
 
+# Set for hostgen.json "vu0_state": "program" (hostgen.py): asm_strings reads continued macros.
+SHARED_VU0 = "-DOPENRAC_VU0_STATE_PROGRAM"
+
+
 def base_flags(includes: list[Path], defines: list[str]) -> list[str]:
     """The Clang flags that read the decompilation's C as the PS2 build does, with its includes and
     defines."""
@@ -611,7 +615,7 @@ def _asm_constraints(raw: str, at: int) -> dict | None:
     return {"out": lists[0], "in": lists[1]}
 
 
-def asm_strings(text: str, ast: dict, rel: str, root: Path | None = None) -> None:
+def asm_strings(text: str, ast: dict, rel: str, root: Path | None = None, continued: bool = False) -> None:
     """Gives each asm statement of the unit its instructions ("asmString"), which Clang's JSON
     leaves out: lower.py tells an ordering barrier (sync) from code it cannot run (rac1-decomp's
     VU0 asm statements, FastVecCross's projection in src/game/drawquad.c), which would otherwise
@@ -620,7 +624,8 @@ def asm_strings(text: str, ast: dict, rel: str, root: Path | None = None) -> Non
     src/core/00119D88.c, which hides the address from the optimizer). A statement spelled in a
     header or through a macro is read where it is spelled (the NTSC decomp's MOBY_CALL_UPDATE,
     include/moby_update.h), given ROOT, the directory Clang ran in; one whose instructions are not
-    plain string literals (a macro's argument) keeps none, and lower.py reports it."""
+    plain string literals (a macro's argument) keeps none, and lower.py reports it. CONTINUED: a
+    macro's literals and operands also go on over its backslashed line ends (hostgen.json "vu0_state")."""
     files = {rel: text.encode("utf-8", errors="surrogateescape").decode("latin-1")}  # offsets count bytes
 
     def source(name: str) -> str | None:
@@ -633,6 +638,8 @@ def asm_strings(text: str, ast: dict, rel: str, root: Path | None = None) -> Non
                 files[key] = None
         return files[key]
 
+    joined: dict[str, str] = {}
+
     def walk(node: dict):
         if node.get("kind") == "GCCAsmStmt" and "asmString" not in node and node.get("_file"):
             begin = (node.get("range") or {}).get("begin") or {}
@@ -641,6 +648,10 @@ def asm_strings(text: str, ast: dict, rel: str, root: Path | None = None) -> Non
             else:
                 name, at = node["_file"], begin.get("offset")
             raw = source(name) if at is not None and (root is not None or name.endswith(rel)) else None
+            if raw is not None and continued:
+                if name not in joined:  # spaces of the same length: offsets stay
+                    joined[name] = re.sub(r"\\(?=\r?\n)", " ", raw)
+                raw = joined[name]
             found = _asm_literal(raw, at) if raw is not None else None
             if found is not None:
                 node["asmString"] = found
@@ -712,7 +723,7 @@ def parse_unit(clang: str, root: Path, rel: str, flags: list[str], attempts: int
             ast = json.loads(check.stdout)
             annotate(ast)
             text = path.read_text(encoding="utf-8", errors="surrogateescape")
-            asm_strings(text, ast, rel, root)
+            asm_strings(text, ast, rel, root, continued=SHARED_VU0 in flags)
             named, more = name_vla_lengths(text, ast, rel)
             if more:
                 _write(path, named)

@@ -12,56 +12,33 @@
   "skip": [
     "src/libgcc",
     "src/libm",
-    "src/pal",
-    "src/game/00496B68.c",
-    "src/game/00496B88.c",
-    "src/game/00496BD0.c",
-    "src/game/00496BF0.c",
-    "src/game/00496C10.c",
-    "src/game/00496C30.c",
-    "src/game/00496D20.c",
-    "src/game/00496D40.c",
-    "src/game/00496D80.c",
-    "src/game/00496DB0.c",
-    "src/game/00496DD8.c",
-    "src/game/00496DF8.c",
-    "src/game/00496E18.c",
-    "src/game/00496E38.c",
-    "src/game/00496E58.c",
-    "src/game/00496E78.c",
-    "src/game/00496EA8.c",
-    "src/game/00496F10.c",
-    "src/game/00496F50.c",
-    "src/game/00496F78.c",
-    "src/game/00496FA0.c",
-    "src/game/00496FC0.c",
-    "src/game/00496FE0.c",
-    "src/game/00497000.c",
-    "src/game/004981F8.c",
-    "src/game/004989C0.c",
-    "src/game/005005A8.c",
-    "src/game/005005E8.c",
-    "src/game/00500608.c",
-    "src/game/00500988.c",
-    "src/game/005009F0.c",
-    "src/game/00500D30.c",
-    "src/game/00506B70.c",
-    "src/game/0050CDB0.c",
-    "src/game/0050EA00.c"
+    "src/loader",
+    "src/pal"
   ],
   "includes": [
     "include",
     "src",
     "."
   ],
-  "defines": [],
-  "symbols": [
-    "config/symbol_addrs.txt"
+  "defines": [
+    "ASM_FUNC_H",
+    "ASM_FUNC(NAME,BODY)=extern int openrac_asm_##NAME"
   ],
+  "symbols": [],
   "libraries": "libraries.tsv",
   "catalogues": [
-    "config/functions.tsv"
+    "config/us/executable.tsv"
   ],
+  "executable_functions": "config/us/executable.tsv",
+  "places": "config/us/functions.tsv",
+  "level_short_names": "^func_(?P<addr>[0-9A-F]{6,8})$",
+  "level_extents": true,
+  "overlay_hook": true,
+  "relocate": [
+    2220416,
+    7864320
+  ],
+  "vu0_state": "program",
   "host_functions": [
     "func_0012D580",
     "func_0012DC30",

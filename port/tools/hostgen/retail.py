@@ -505,7 +505,7 @@ def overlay_parts(overlay: bytes) -> list[Part]:
 
 def read_wad_levels(image: Path) -> dict[int, list[Part]]:
     """Each level's program from Going Commando's or Up Your Arsenal's disc, through the editor's
-    reader of the later games' discs. Deadlocked's port reads no level programs yet."""
+    reader of the later games' discs."""
     return read_wad_programs(image)[0]
 
 
@@ -514,6 +514,8 @@ def read_wad_levels(image: Path) -> dict[int, list[Part]]:
 # (rac3-decomp's tools/levels.py, read_core).
 RAC3_MISC_HEADER = 0x648
 RAC3_FRONTBIN = 0x20
+# Deadlocked's MISC wad header is the global header of this size; frontbin is at the same offset in it.
+RAC4_MISC_SIZE = 0x50
 
 
 def read_wad_programs(image: Path) -> tuple[dict[int, list[Part]], dict[str, list[Part]]]:
@@ -529,7 +531,7 @@ def read_wad_programs(image: Path) -> tuple[dict[int, list[Part]], dict[str, lis
     try:
         with Disc(image) as disc:
             version = wads.identify(disc)
-            if version is None or version.game not in ("rac2", "rac3"):
+            if version is None or version.game not in ("rac2", "rac3", "rac4"):
                 return levels, named
             wad = wads.WadDisc(disc, version)
             for entry in wad.levels():
@@ -538,7 +540,8 @@ def read_wad_programs(image: Path) -> tuple[dict[int, list[Part]], dict[str, lis
                     continue
                 r = wads.level_ranges(part["header"], version)["data"]
                 start = part["lba"] + r["sector"]
-                offset, size = unpack("<ii", disc.sectors(start, 1), 0)
+                # Deadlocked's level data has another range in front of the program's.
+                offset, size = unpack("<ii", disc.sectors(start, 1), 8 if version.game == "rac4" else 0)
                 if size > 0:
                     levels[int(entry["id"])] = overlay_parts(decoded(disc.read(start * 2048 + offset, size)))
             if version.game == "rac3":
@@ -546,6 +549,14 @@ def read_wad_programs(image: Path) -> tuple[dict[int, list[Part]], dict[str, lis
                 if size == 0x48:
                     first, count = unpack("<ii", wad.toc, RAC3_MISC_HEADER + RAC3_FRONTBIN)
                     named["frontbin"] = overlay_parts(records_only(disc.sectors(sector + first, count)))
+            if version.game == "rac4":
+                at = 0
+                while at < wad.level_table():
+                    size, sector = unpack("<ii", wad.toc, at)
+                    if size == RAC4_MISC_SIZE:
+                        first, count = unpack("<ii", wad.toc, at + RAC3_FRONTBIN)
+                        named["frontbin"] = overlay_parts(records_only(disc.sectors(sector + first, count)))
+                    at += size
     except FormatError as e:
         print(f"hostgen: {image}: its level programs cannot be read: {e}", file=sys.stderr)
     return levels, named

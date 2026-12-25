@@ -254,6 +254,75 @@ def vu0_register_clobbers(text: str) -> str:
     return "".join(out)
 
 
+_ANY_ASM = re.compile(r"\b(?:__asm__|__asm|asm)\b(?:\s*(?:__volatile__|volatile))*\s*\(")
+_GCC_ONLY = re.compile(r'"([=+]?)(&?)[jhla]"')
+_PINNED = re.compile(r'(?m)^(?P<lead>[ \t]*)register[ \t]+(?P<type>\w+)[ \t]+(?P<name>\w+)[ \t]*__asm__\("(?P<reg>\$0|vf\d+|accum|hi|lo)"\);')
+_FLOAT_TIES = (("angle", "openrac_ti"), ("w", "int"))
+# What $0 and $vf0 hold.
+_CONSTANT = {"$0": "0", "vf0": "((openrac_uti)0x3F800000 << 96)"}
+
+
+def pinned_registers(text: str) -> str:
+    """Variables pinned to registers Clang does not know, for hostgen.json "vu0_state": "program"
+    (rac4-decomp's include/vu0*.h). One of $0 or $vf0 holds that register's constant. One of the
+    accumulator, HI or LO stands for a state no instruction names, and is a plain variable. One of
+    another $vfN is a plain variable too, since the instructions reach it as an operand, but where
+    nothing but the pin says what it holds: at file scope (vu0_vf15), and as the output a
+    microprogram leaves in its own register (`"=j"(x_)` with x_ in $vf27), where each later read
+    of it reads the register (openrac_vu0_register)."""
+    if "register" not in text:
+        return text
+    out, last, reads = [], 0, []
+    for m in _PINNED.finditer(text):
+        name, reg, kind = m["name"], m["reg"], m["type"]
+        after = text[m.end():text.find("\n", m.end())]
+        if m["lead"]:
+            value = _CONSTANT.get(reg)
+            new = f"{m['lead']}{kind} {name}{f' = {value}' if value else ''};"
+            if after.rstrip().endswith("\\") and reg.startswith("vf") and value is None:
+                reads.append((name, int(reg[2:]), m.end()))
+        else:
+            value = (f"(({kind}){_CONSTANT[reg]})" if reg in _CONSTANT
+                     else f"(*openrac_vu0_register({int(reg[2:])}))" if reg.startswith("vf")
+                     else f"((({kind}[1]){{0}})[0])")
+            new = f"#define {name} {value}"
+        out += [text[last:m.start()], new]
+        last = m.end()
+        reads = [(n, r, at) for n, r, at in reads]
+    out.append(text[last:])
+    text = "".join(out)
+    for name, number, _ in reads:
+        # In the macro that pins it: `(rows)[0] = x_;` behind the call of the program.
+        text = re.sub(rf"(\)\[\d\] = ){name};", rf"\g<1>*openrac_vu0_register({number});", text)
+    return text
+
+
+def gcc_only_constraints(text: str) -> str:
+    """The register classes Clang does not know ("j" a vector register, "h", "l" and "a" HI, LO and the
+    accumulator) in every asm statement: "m" for an output, "r" for an input, whose value lower.py
+    takes (hostgen.json "vu0_state": "program")."""
+    if "asm" not in text:
+        return text
+    # A float tied to an integer output (vu0.h's vu0_angle_word and vu0_pack_zw), which Clang refuses: its word.
+    for name, kind in _FLOAT_TIES:
+        text = text.replace(f'"0"({name})', f'"0"(({kind})(*(int *)&({name})))')
+    out, last = [], 0
+    for m in _ANY_ASM.finditer(text):
+        if m.start() < last:
+            continue
+        end = _statement_end(text, m.start())
+        if end is None:
+            continue
+        stmt = text[m.start():end]
+        head = re.compile(r'(?:\s|\\\n|"(?:[^"\\]|\\.)*"|#\s*\w+)*').match(stmt, m.end() - m.start())
+        at = head.end() if head else m.end() - m.start()
+        fixed = _GCC_ONLY.sub(lambda c: f'"{c[1]}{"m" if c[1] else "r"}"' + " " * len(c[2]), stmt[at:])
+        out += [text[last:m.start()], stmt[:at], fixed]
+        last = end
+    out.append(text[last:])
+    return "".join(out)
+
+
 def _skip_literal(text: str, i: int) -> int:
     quote = text[i]
     i += 1
@@ -683,9 +752,11 @@ def unalias(text: str, aliases: dict[str, str]) -> str:
     return _ALIAS_TOKEN.sub(one, text)
 
 
-def prepare(text: str) -> str:
+def prepare(text: str, shared_vu0: bool = False) -> str:
     """The decompilation's C text with every fix this module makes, in order, for Clang and
-    hostgen."""
+    hostgen. SHARED_VU0: hostgen.json "vu0_state" is "program"."""
+    if shared_vu0:
+        text = gcc_only_constraints(pinned_registers(text))
     text = vu0_register_operands(rename_va_builtins(given_va_list(own_va_list(name_lvalue_casts(name_wide_casts(name_cast_records(expand_cast_macros(widen_long(split_multiline_strings(blank_file_scope_asm(without_disc_values(text))))))))))))
     return vu0_register_clobbers(text)
 
@@ -1261,7 +1332,7 @@ def copy_tree(src: Path, dst: Path, patterns=("*.c", "*.h", "*.inc"),
               aliases: dict[str, str] | None = None, long_long_128: dict[str, tuple[str, ...]] | None = None,
               overrides: dict[str, str] | None = None, overridden: set[str] | None = None,
               release=None, jobs: int = 1, set_aside: dict | None = None, doubles: dict | None = None,
-              second_w: dict | None = None) -> int:
+              second_w: dict | None = None, shared_vu0: bool = False) -> int:
     """Prepares every C file under src into dst; only rewrites what changed.
     aliases (readable name -> address name) are written as their address names first (unalias).
     candidates (function name -> C) replace their assembly stubs (use_candidates);
@@ -1278,7 +1349,7 @@ def copy_tree(src: Path, dst: Path, patterns=("*.c", "*.h", "*.inc"),
     jobs > 1 prepares the files in that many processes: each file is prepared on its own."""
     options = {"src": src, "dst": dst, "prefix": prefix, "candidates": candidates, "drafts": drafts, "set_aside": set_aside,
                "aliases": aliases, "long_long_128": long_long_128, "overrides": overrides, "release": release,
-               "doubles": doubles, "second_w": second_w}
+               "doubles": doubles, "second_w": second_w, "shared_vu0": shared_vu0}
     paths = [path for pattern in patterns for path in src.rglob(pattern)]
     if jobs > 1 and len(paths) > 1:
         with ProcessPoolExecutor(jobs, initializer=_set_copy_options, initargs=(options,)) as ex:
@@ -1338,7 +1409,7 @@ def _prepare_file(path: Path) -> tuple[set[str], set[str]]:
     if o["second_w"] and path.suffix == ".c":
         text = keep_the_seconds_w(text, o["second_w"])
     asm_bodies = _ASM_BODY.findall(text)   # prepare blanks them (blank_file_scope_asm)
-    text = prepare(text)
+    text = prepare(text, o["shared_vu0"])
     if candidates and path.suffix == ".c":
         text = use_candidates(text, candidates, used, asm_bodies)
     if overrides and path.suffix == ".c":
