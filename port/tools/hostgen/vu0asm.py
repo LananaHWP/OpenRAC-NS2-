@@ -832,15 +832,22 @@ def lower_statement(text: str, operands: list[Operand], state: FunctionState, *,
             v = src.value if src.value is not None else src.lv_text
             if v is None:
                 raise Vu0Unsupported(f"operand {k} has no value")
-            pre.append(f"{{ const __typeof__({v}) openrac_in_ = ({v}); "
-                       f"if (sizeof(openrac_in_) > 8) {{ openrac_uti w_ = 0; memcpy(&w_, &openrac_in_, 16); "
-                       f"openrac_o{k}_ = (openrac_u64)w_; openrac_oh{k}_ = (openrac_u64)(w_ >> 64); }} "
-                       f"else if (sizeof(openrac_in_) > 4) {{ openrac_u64 w_ = 0; memcpy(&w_, &openrac_in_, 8); "
-                       f"openrac_o{k}_ = w_; }} "
-                       f"else {{ openrac_o{k}_ = (openrac_u64)(openrac_s64)(openrac_s32)(openrac_in_); }} }}")
+            if src.ctype == "float":  # its bits, as GCC moves it to the register (mfc1)
+                pre.append(f"{{ const openrac_f32 openrac_in_ = ({v}); openrac_s32 w_; memcpy(&w_, &openrac_in_, 4); "
+                           f"openrac_o{k}_ = (openrac_u64)(openrac_s64)w_; }}")
+            else:
+                pre.append(f"{{ const __typeof__({v}) openrac_in_ = ({v}); "
+                           f"if (sizeof(openrac_in_) > 8) {{ openrac_uti w_ = 0; memcpy(&w_, &openrac_in_, 16); "
+                           f"openrac_o{k}_ = (openrac_u64)w_; openrac_oh{k}_ = (openrac_u64)(w_ >> 64); }} "
+                           f"else if (sizeof(openrac_in_) > 4) {{ openrac_u64 w_ = 0; memcpy(&w_, &openrac_in_, 8); "
+                           f"openrac_o{k}_ = w_; }} "
+                           f"else {{ openrac_o{k}_ = (openrac_u64)(openrac_s64)(openrac_s32)(openrac_in_); }} }}")
         if o.output:
             if o.lv_text is None:
                 raise Vu0Unsupported(f"output {k} without an lvalue")
+            if o.ctype == "float":
+                post.append(f"{{ const openrac_u32 w_ = (openrac_u32)openrac_o{k}_; memcpy((void *)&({o.lv_text}), &w_, 4); }}")
+                continue
             t = o.host_type
             post.append(f"{{ if (sizeof({t}) > 8) {{ openrac_uti w_ = ((openrac_uti)openrac_oh{k}_ << 64) | openrac_o{k}_; "
                         f"memcpy((void *)&({o.lv_text}), &w_, 16); }} "
