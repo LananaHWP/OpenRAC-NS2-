@@ -22,7 +22,6 @@
 #define OPTIONS 0x00171D50u
 #define OPTION_MODES 0x00171DE0u     /* u8 [slot in the room]: the camera mode */
 #define OPTION_VIBRATION 0x00171DECu /* u8 [pad place], the first player's 0 */
-#define CHOSEN_MODES 0x001711D0u     /* words [slot in the room] */
 /* The profiles in use, eight wide, with the same rows. */
 #define PROFILES 0x001DFAB0u
 #define PROFILE_MODES (PROFILES + 0x120u)
@@ -138,12 +137,11 @@ void rac4_mp_controls_start(int locals) {
 
         GREF(uint8_t, OPTION_VIBRATION + (gaddr)i) = GREF(uint8_t, PROFILE_VIBRATION + (gaddr)i);
 
-        /* The camera modes past ten slots have no rows yet. */
-        if (slot >= 0 && slot < MP_DISC_SLOTS) {
+        if (slot >= 0) {
             const uint8_t mode = GREF(uint8_t, PROFILE_MODES + (gaddr)i);
 
-            GREF(uint8_t, OPTION_MODES + (gaddr)slot) = mode;
-            GREF(int32_t, CHOSEN_MODES + 4u * (gaddr)slot) = mode;
+            GREF(uint8_t, mp_wide_at(WIDE_CAMERA_MODES, slot)) = mode;
+            GREF(int32_t, mp_wide_at(WIDE_CHOSEN_MODES, slot)) = mode;
         }
 
         controls.given[i] = packed(i);
