@@ -24,6 +24,8 @@ uint32_t openrac_guest_ram_size = 0x02000000u;
         }                                                                                          \
     } while (0)
 
+#define Z50 "00000000000000000000000000000000000000000000000000"
+
 int main(void) {
     static const struct {
         const char* text;
@@ -34,6 +36,10 @@ int main(void) {
         {"1.2.3", 1.2, 3},    {"2e3", 2000.0, 3},       {"2e", 2.0, 1},     {"3E-2f", 0.03, 4},
         {"0x10", 0.0, 1},     {"-", 0.0, 0},            {"inf", 0.0, 0},    {"", 0.0, 0},
         {"+1e99999", 1e300 * 1e300, 8},
+        /* No denormals, and a minus is a subtraction from zero. */
+        {"-0.0", 0.0, 4},     {"1e-310", 0.0, 6},
+        /* Digits past the ones kept count. */
+        {"1" Z50 Z50 Z50 "e-150", 1.0, 156},
     };
     const gaddr text = 0x00200000u, end = 0x00200100u;
 
