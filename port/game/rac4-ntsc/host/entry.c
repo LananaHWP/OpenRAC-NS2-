@@ -91,3 +91,10 @@ int func_001574E8(void) {
 
     return func_00157C58((int)argc, 0x001BD304);
 }
+
+/* 0x0012DB90: a store made in kernel mode (interrupts off, `sw a1, 0(a0)`, eret), rac3's
+ * func_00125090. The timer's setters (0x0012DC00, 0x0012DC10, 0x0012DC20) write T0's COUNT, MODE and
+ * COMP through it at 0xB0001000, the registers' kernel segment; the port keeps them at 0x10001000. */
+void func_0012DB90(gaddr address, int value) {
+    GREF(uint32_t, address & 0x1FFFFFFFu) = (uint32_t)value;
+}
