@@ -363,6 +363,10 @@ number of players and at most 1,162 bytes.
   reader takes samples of several players in one bundle too, so that needs no grant.
 - **Wanted.** For a player whose bit is clear the server forwards only movement that is whole (bits 0x0C
   of body byte 0x17 are not 0x08), 15 packets a second, and no partial one. Copies of events always go.
-  The last list counts for 1 s, then everybody is wanted. With eight or fewer in the room the client sets
-  every bit. A player is wanted when he is near or in view, carries a flag, was hit by or hit this
-  console's players, is watched, or has just appeared; he stays wanted 2 s after the last reason.
+  The last list counts for 1 s, then everybody is wanted. With eight players or fewer, a console's second
+  one counted, the client sets every bit. In a larger room it sets at least eight: everybody who hit or
+  pushed one of its players or came into the match in the last 2 s, then the nearest, where one in view
+  counts as half as far (`common/net/wanted.c`). Flag carriers and spectated players are to follow.
+- **Partial packets.** A client with the grant sends them in a room of any size, as the server holds them
+  back for whom they are not wanted. Without it a client stops them with more than eight players, not
+  with a room made for more.

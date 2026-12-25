@@ -40,7 +40,8 @@ openrac_transport_dependencies()
 # Tests compile them against a stream of their own.
 add_library(openrac_transport STATIC game/common/net/transport.c game/common/net/pins.cpp
             game/common/net/frame.c game/common/net/pulse.c game/common/net/repeat.c
-            game/common/net/stream.c game/common/net/replay.c game/common/net/timeline.c
+            game/common/net/compact.c game/common/net/wanted.c game/common/net/stream.c
+            game/common/net/replay.c game/common/net/timeline.c
             game/common/net/playback.c)
 target_include_directories(openrac_transport PUBLIC game/common/include
                            PRIVATE runtime/include game/common "${CMAKE_CURRENT_BINARY_DIR}/generated")

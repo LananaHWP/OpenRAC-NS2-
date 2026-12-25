@@ -11,7 +11,8 @@ and the outgoing queue. No login bytes leave until the connection is trusted.
 - [net_frame.h](../include/openrac/net_frame.h) reads and writes frames, paces a hub link, keeps the
   server's clock, and runs the worker that keeps a link alive during a load.
 - [net_state.h](../include/openrac/net_state.h) holds movement over secure UDP: the bundles that
-  repeat it, what came of each member, copies of events, and what a broken link lost.
+  repeat it, what came of each member, copies of events, and what a broken link lost. `compact.c` is the
+  short form of those datagrams and `wanted.c` says whose movement matters, both for rooms of 24.
 - [net_playback.h](../include/openrac/net_playback.h) plays a remote player's movement at the pace of
   its connection ([net_timeline.h](../include/openrac/net_timeline.h)), in any game whose player and
   packet queue it knows the offsets of.
