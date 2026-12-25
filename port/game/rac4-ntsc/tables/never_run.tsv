@@ -1,0 +1,135 @@
+# Functions without C that nothing this program runs can reach (port/tools/hostgen/never_run.py; never by
+# hand, but for the rows that say so): hostgen leaves each as its stub, which says so if it is called, instead of translating it from the
+# disc (hostgen.json "asm" "never_run"). callers: the functions with C that call it and never run themselves.
+# name	why	callers
+__do_global_ctors	nothing calls it, and no data holds its address
+__fixdfdi	nothing calls it, and no data holds its address
+__floatdidf	nothing calls it, and no data holds its address
+__fpcmp_parts_d	nothing calls it, and no data holds its address
+__pack_d	nothing calls it, and no data holds its address
+__pack_f	nothing calls it, and no data holds its address
+__unpack_d	nothing calls it, and no data holds its address
+_fpadd_parts	nothing calls it, and no data holds its address
+drem	nothing calls it, and no data holds its address
+fmod	nothing calls it, and no data holds its address
+func_0012CBE0	what calls it never runs	func_01EC3028
+func_0012EE30	nothing calls it, and no data holds its address
+func_0012F5F0	nothing calls it, and no data holds its address
+func_0012F748	nothing calls it, and no data holds its address
+func_001309C0	what calls it never runs	func_001315F8
+func_00130AF0	nothing calls it, and no data holds its address
+func_00130B90	nothing calls it, and no data holds its address
+func_001312A0	nothing calls it, and no data holds its address
+func_00131680	what calls it never runs	func_001318E8
+func_00135C18	nothing calls it, and no data holds its address
+func_0013C410	nothing calls it, and no data holds its address
+func_0013F1C8	what calls it never runs	func_0013D6B8
+func_001482D0	nothing calls it, and no data holds its address
+func_0046A268	nothing calls it, and no data holds its address
+func_0046E078	nothing calls it, and no data holds its address
+func_00470878	what calls it never runs	func_0046CAE8
+func_00470B38	what calls it never runs	func_0046D0C8
+func_00491878	nothing calls it, and no data holds its address
+func_004DD820	what calls it never runs	func_004DD150
+func_004DD9F0	what calls it never runs	func_004DD150
+func_004DDAF8	what calls it never runs	func_004DD150
+func_004DDBB8	what calls it never runs	func_004DD150
+func_004DDC68	what calls it never runs	func_004DD150
+func_004DDD70	what calls it never runs	func_004DD150
+func_004DDE28	what calls it never runs	func_004DD150
+func_004DDF18	what calls it never runs
+func_004DDF90	what calls it never runs	func_004DD150
+func_004DDFE8	what calls it never runs	func_004DD150
+func_004DE0D0	what calls it never runs	func_004DD150
+func_004DE210	what calls it never runs	func_004DD150
+func_004DE3B0	what calls it never runs	func_004DD150
+func_004DE628	what calls it never runs
+func_004DE638	what calls it never runs
+func_004DF848	what calls it never runs	func_004DF0F8,func_004DF2B8
+func_004DF8F0	what calls it never runs	func_004DF0F8,func_004DF2B8
+func_004DF9E8	what calls it never runs	func_004DF2B8
+func_004DFAE8	what calls it never runs	func_004DF0F8
+func_004DFDD8	what calls it never runs	func_004DF0F8,func_004DF2B8
+func_004E3038	nothing calls it, and no data holds its address
+func_004E3DA8	what calls it never runs	func_004E2D20
+func_004FE350	what calls it never runs
+func_004FE3F8	what calls it never runs
+func_01E9EBD8	nothing calls it, and no data holds its address
+func_01E9EF18	nothing calls it, and no data holds its address
+func_01E9F728	what calls it never runs	func_01E9F690
+func_01EA0218	what calls it never runs	func_01EA1858
+func_01EA02C8	what calls it never runs	func_01EA0770,func_01EA1858
+func_01EA0728	what calls it never runs	func_01E9E580
+func_01EA0828	what calls it never runs
+func_01EA0D10	what calls it never runs
+func_01EA0EB8	what calls it never runs	func_01EA11F8,func_01ED0018,func_01ED0678,func_01ED1818,func_01ED2678
+func_01EA13B8	what calls it never runs
+func_01EA1730	what calls it never runs	func_01EA2958
+func_01EA23A8	what calls it never runs	func_01EA2958
+func_01EA4970	what calls it never runs	func_01EA3E08
+func_01EA4B90	what calls it never runs	func_01EA3E08
+func_01EA4D10	what calls it never runs	func_01EA4150
+func_01EA5370	what calls it never runs	func_01EA1E48
+func_01EA5618	what calls it never runs	func_01EA1D30
+func_01EA5840	what calls it never runs	func_01EA5EC8
+func_01EA5980	what calls it never runs	func_01EA5EC8
+func_01EA5AB8	what calls it never runs	func_01EA5EC8
+func_01EA5C68	what calls it never runs	func_01EA5EC8
+func_01EA79F8	what calls it never runs
+func_01EA8BA0	what calls it never runs
+func_01EA8BD0	what calls it never runs
+func_01EA8CA0	what calls it never runs
+func_01EAE360	what calls it never runs	func_01EB3F68,func_01EB42C0,func_01EB4518,func_01EB4778
+func_01EB4DD0	what calls it never runs	func_01EB4B60
+func_01EB4DE8	what calls it never runs	func_01EB4B60
+func_01EB4E10	what calls it never runs	func_01EB4B60
+func_01EB4E40	what calls it never runs	func_01EB4B60
+func_01EB5018	what calls it never runs	func_01EB4B60
+func_01EB5458	what calls it never runs	func_01EB4B60
+func_01EB55C0	what calls it never runs	func_01EB4B60
+func_01EB56A0	what calls it never runs	func_01EB4B60
+func_01EB7868	what calls it never runs	func_01EB6978
+func_01EB7B68	what calls it never runs	func_01EB6978
+func_01EB8488	what calls it never runs	func_01EB6978
+func_01EB9720	what calls it never runs
+func_01EB9D10	what calls it never runs	func_01EB9B08
+func_01EBB980	what calls it never runs
+func_01EBD5E8	what calls it never runs	func_01EBD678
+func_01EBE028	what calls it never runs	func_01EBD7B8
+func_01EBE248	what calls it never runs	func_01EBD7B8
+func_01EBF148	what calls it never runs	func_01EBD7B8
+func_01EBF278	what calls it never runs	func_01EBD7B8
+func_01EBF3D8	what calls it never runs	func_01EBD7B8
+func_01EBFED0	what calls it never runs
+func_01EC0490	what calls it never runs
+func_01EC0580	what calls it never runs
+func_01EC0628	what calls it never runs
+func_01EC0FA8	what calls it never runs
+func_01EC19D0	what calls it never runs
+func_01EC1AF0	what calls it never runs
+func_01EC1D40	what calls it never runs	func_01EBF100,func_01EC0A78,func_01EC1310
+func_01EC20E8	what calls it never runs	func_01EBDA08
+func_01EC2228	what calls it never runs
+func_01EC2700	what calls it never runs
+func_01EC2868	what calls it never runs
+func_01EC2928	what calls it never runs
+func_01EC2960	what calls it never runs	func_01EC28B8
+func_01EC29E8	what calls it never runs	func_01EC28B8
+func_01EC4318	what calls it never runs	func_01EC36A8
+func_01EC54F8	what calls it never runs	func_01EC4AB8,func_01EC6650
+func_01EC7140	what calls it never runs	func_01EC4898
+func_01EC77C0	what calls it never runs	func_01EC6F70,func_01EC7018
+func_L00_00507058	nothing calls it, and no data holds its address
+func_L00_005BCD40	nothing calls it, and no data holds its address
+func_L00_00666FD0	nothing calls it, and no data holds its address
+func_L00_006688C8	what calls it never runs	func_L00_00666CE8
+func_L00_00671770	nothing calls it, and no data holds its address
+func_L00_00672AF8	what calls it never runs
+func_L00_00672B20	what calls it never runs
+func_L00_00672B48	nothing calls it, and no data holds its address
+func_L00_00673584	what calls it never runs
+func_L00_006735AC	what calls it never runs
+func_L00_00673FE0	what calls it never runs	func_L00_00673898
+func_L00_00674008	what calls it never runs	func_L00_00673898
+func_L00_00674128	what calls it never runs	func_L00_00673898
+func_L00_006753D0	nothing calls it, and no data holds its address
