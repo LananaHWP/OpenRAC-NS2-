@@ -13,6 +13,7 @@
 #include "../../common/lib/mp_talk.h"
 #include "../../common/lib/mp_text.h"
 #include "mp_front_parts.h"
+#include "mp_match.h"
 #include "mp_net.h"
 #include "openrac/game_host.h"
 #include "openrac/host_env.h"
@@ -47,6 +48,13 @@ static struct {
 } t;
 
 /* ---- The map ---- */
+
+int rac4_match_started(void) {
+    const struct mp_client* c = rac4_mp_client();
+
+    /* The server's word for it (room.started) is the host's alone. */
+    return c != NULL && c->room.in && (c->room.started || rac4_mp_match_phase() >= MATCH_STARTING);
+}
 
 int rac4_match_map(void) {
     const int level = GREF(int32_t, CURRENT_LEVEL);
@@ -138,8 +146,8 @@ static void talk_state(mp_talk_state* at) {
         .rooms = (c->offer & OFFER_CHAT) != 0 && (c->offer & OFFER_ROOMS) != 0,
         .session = c->session,
         .in_room = c->room.in,
-        .started = c->room.started,
-        .loading = c->room.in && c->room.started && !map,
+        .started = rac4_match_started(),
+        .loading = rac4_match_started() && !map,
         .host = c->room.host,
         .menu = GREF(int32_t, CURRENT_LEVEL) == 0,
         .map = map,

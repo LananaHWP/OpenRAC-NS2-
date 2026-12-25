@@ -16,6 +16,7 @@
 #include "../game/common/lib/mp_talk.h"
 #include "../game/rac4-ntsc/host/mp_chat.h"
 #include "../game/rac4-ntsc/host/mp_controls.h"
+#include "../game/rac4-ntsc/host/mp_match.h"
 #include "../game/rac4-ntsc/host/mp_net.h"
 #include "../game/rac4-ntsc/host/rac4_game.h"
 #include "../game/rac4-ntsc/host/views.h"
@@ -749,6 +750,10 @@ static int shows(const char* text) {
 
 /* ---- The tests ---- */
 
+enum mp_match_phase rac4_mp_match_phase(void) {
+    return MATCH_PLAYING;
+}
+
 static int32_t account = 7001;
 
 static void enter(int mode, int teams, int players) {
@@ -758,7 +763,7 @@ static void enter(int mode, int teams, int players) {
     client.offer = OFFER_CHAT;
     client.locals = 1;
     client.session = 501;
-    client.room.in = client.room.started = 1;
+    client.room.in = 1; /* a guest: room.started is the host's alone */
     client.room.host = 501;
     client.room.count = players;
 

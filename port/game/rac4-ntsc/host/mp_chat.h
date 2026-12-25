@@ -31,6 +31,8 @@ void rac4_talk_close(void);
 
 /* The map of a match is loaded, a split-screen one too. */
 int rac4_match_map(void);
+/* The room's match has begun: its map loads or is up. */
+int rac4_match_started(void);
 /* A slot's hero, 0 for none. */
 gaddr rac4_match_hero(int slot);
 /* The hero of this console's player `local`, 0 for none. */
