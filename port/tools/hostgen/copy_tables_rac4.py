@@ -29,9 +29,11 @@ left out as Up Your Arsenal's multiplayer levels are.
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
 import re
 import sys
+from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -270,6 +272,66 @@ def first_names():
     return rel.Addresses(rel.rows(rel.RELEASE / "release/addresses.tsv"), facts.get("addresses", {})), table["names"], table["gone_in"]
 
 
+def aligned(first: Programs, release: Programs, source: Path, first_gp: int, gp: int) -> list[tuple[int, int, int, int, int]]:
+    """(program, the first release's address, the last one's, how much further on this one has them, how many functions
+    say one) of the addresses release_rac4.py has no run of proven fields for: what a function whose code is another here (its numbers of 50 frames a second)
+    forms at the instruction that is the same on both discs. Only those near an address the C or the port's says."""
+    import release_rac4 as rel
+    addresses, functions, _ = first_names()
+
+    def everywhere(name: str, places: list[tuple[int, int]]) -> list[tuple[int, int]]:
+        # (The catalogue has the levels' places; the main image's is the name's.)
+        return places if name.startswith("func_L") else [*places, (MAIN, int(name[5:13], 16))]
+
+    here = {name: (size, everywhere(name, places)) for name, size, places in release.table}
+    votes: dict[tuple[int, int], Counter] = {}
+    for name, size, places in first.table:
+        function = functions.get(name, name)
+        if function not in here or size < 8:
+            continue
+        mine = here[function]
+        for level, at in everywhere(name, places):
+            unknown = addresses.at(level, at)
+            found = [a for program, a in mine[1] if program == level and (unknown is None or a == unknown)]
+            if len(found) != 1:
+                continue
+            a, b = words(first.code[level], at, size), words(release.code[level], found[0], mine[0])
+            if a is None or b is None:
+                continue
+            def says(code: tuple[int, ...], base: int) -> dict[int, int]:
+                return formed(code, base) | {i: (w & 0x3FFFFFF) << 2 for i, w in enumerate(code) if w >> 26 == 3}
+
+            theirs = {i: v for i, v in says(a, first_gp).items() if rel.MEMORY.start <= v < rel.MEMORY.stop and addresses.at(level, v) is None}
+            if not theirs:
+                continue
+            ours = says(b, gp)
+            match = difflib.SequenceMatcher(None, [masked(w) for w in a], [masked(w) for w in b], autojunk=False)
+            for i, j, n in match.get_matching_blocks():
+                for k in range(n):
+                    if i + k in theirs and j + k in ours:
+                        address = theirs[i + k]
+                        votes.setdefault((level if rel.moves(address) else MAIN, address), Counter())[ours[j + k]] += 1
+    said: set[int] = set()
+    for path in [*(source / "src").rglob("*.[ch]"), *(source / "include").rglob("*.h"), *(rel.PRIMARY).rglob("*.[ch]"), *(rel.PRIMARY).rglob("*.tsv")]:
+        said.update(int(a, 16) for a in re.findall(r"\b(?:D|func)_(?:(?:L\d\d|FB)_)?([0-9A-F]{6,8})|0x(00[0-9A-F]{6})u?\b", path.read_text(errors="replace"))
+                    for a in a if a)
+    near = {(a >> 8) + k for a in said for k in (-1, 0, 1)}
+    out = []
+    for (program, address), found in sorted(votes.items()):
+        (best, count), *others = found.most_common(2)
+        if others and others[0][1] * 2 > count:
+            continue  # the functions do not agree
+        if address >> 8 not in near:
+            continue
+        # Between two that are near and moved alike is a field of a record whose others the code forms.
+        if out and out[-1][0] == program and address - out[-1][2] < 0x100 and out[-1][3] == best - address:
+            program, start, _, shift, before = out.pop()
+            out.append((program, start, address, shift, max(before, count)))
+        else:
+            out.append((program, address, address, best - address, count))
+    return out
+
+
 def refiled(release: Programs, source: Path, low: int, high: int, gp: int) -> list[tuple[str, int, int, int]]:
     """data_copies.tsv's rows of four columns in a release whose catalogue folds copies the first one's does not: the
     C is a level's file, and the function it is there is named after another program (func_L02_004DC448 is
@@ -407,6 +469,10 @@ def main() -> int:
     if config.get("release"):
         primary = (args.game.parent / config["host_shared"][0]).resolve().parent / "tables/misnamed_calls.tsv"
         rows = misnamed(programs, args.source, primary.read_text())
+        found = aligned(Programs(args.source, "us"), programs, args.source, int(first["asm"]["gp"], 0), moved[2])
+        (folder.parent / "release/aligned.tsv").write_text(
+            f"# What functions whose code differs say of the addresses release/addresses.tsv has no run for -- {NAME}\n"
+            "# program\tfirst\tlast\tshift\tfunctions\n" + "".join(f"{p}\t{a:08X}\t{b:08X}\t{shift:#x}\t{n}\n" for p, a, b, shift, n in found))
         (folder.parent / "release/variant_calls.tsv").write_text(
             f"# What each variant of split_places.tsv calls (release_rac4.py's check of its row) -- {NAME}\n# variant\tfunctions\n"
             + "".join(f"{name}\t{','.join(functions)}\n" for name, functions in variant_calls(programs, split)))

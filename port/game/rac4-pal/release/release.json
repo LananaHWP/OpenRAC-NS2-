@@ -120,6 +120,12 @@
  },
  "own_c": [
   {
+   "why": "PAL sends the packet's first part every time and has no flag for it (NTSC-U's 0x002209F4).",
+   "functions": [
+    "func_004FC8E0"
+   ]
+  },
+  {
    "why": "The text numbers from 0x195 are one higher on PAL, and the online credits' and errors' differ.",
    "functions": [
     "func_0045E708",

@@ -118,7 +118,11 @@ def moves(address: int) -> bool:
 class Addresses:
     """release/addresses.tsv: PAL's address of an address of one of NTSC-U's programs."""
 
-    def __init__(self, table: list[list[str]], by_hand: dict[str, dict]):
+    def __init__(self, table: list[list[str]], by_hand: dict[str, dict], aligned: list[list[str]] = ()):
+        # release/aligned.tsv, for what no run has.
+        self.aligned: dict[int, list[tuple[int, int, int]]] = defaultdict(list)
+        for program, first, last, shift, *_ in aligned:
+            self.aligned[int(program)].append((int(first, 16), int(last, 16), int(shift, 0)))
         self.runs: dict[int, list[tuple[int, int, int]]] = defaultdict(list)
         for program, first, last, shift, *_ in table:
             if program == "loader":
@@ -142,7 +146,11 @@ class Addresses:
             return self.hand[program, address]
         found = self.runs.get(program, [])
         i = bisect.bisect_right(found, (address, 1 << 40, 0)) - 1
-        return address + found[i][2] if i >= 0 and address <= found[i][1] else None
+        if i >= 0 and address <= found[i][1]:
+            return address + found[i][2]
+        near = self.aligned.get(program, [])
+        i = bisect.bisect_right(near, (address, 1 << 40, 0)) - 1
+        return address + near[i][2] if i >= 0 and address <= near[i][1] else None
 
 
 class Names:
@@ -546,7 +554,7 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
     own = merge(cfg, facts["hostgen"])
     with decomp_view.address_view(source, "rac4") as view:
         us, pal = Disc(view, "us"), Disc(view, "pal")
-        addresses = Addresses(rows(RELEASE / "release/addresses.tsv"), facts.get("addresses", {}))
+        addresses = Addresses(rows(RELEASE / "release/addresses.tsv"), facts.get("addresses", {}), rows(RELEASE / "release/aligned.tsv"))
         twins = {k: v["is"] for k, v in facts.get("twins", {}).items() if isinstance(v, dict)}
         by_order = {(program_number(r[0]), int(r[1], 16)): int(r[2], 16) for r in rows(RELEASE / "release/twins.tsv")}
         names = Names(us, pal, addresses, twins, by_order, entries(view))

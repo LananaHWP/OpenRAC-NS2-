@@ -44,6 +44,7 @@ src/game/004E3038.c
 src/game/004E3DA8.c
 src/game/004ED0C8.c
 src/game/004F0650.c
+src/game/004FB860.c
 src/game/00502A88.c
 src/game/00541060.c
 src/levels/00_multiplayer_menu/L00_007087E8.c
@@ -108,7 +109,6 @@ src/levels/00_multiplayer_menu/L00_00779280.c
 src/levels/07_valix_lighthouse/L07_004060A8.c
 src/levels/07_valix_lighthouse/L07_004061F8.c
 src/levels/14_ghost_station/L14_0052CE60.c
-src/levels/15_control_level/L15_004CCC38.c
 src/levels/41_battledome_tower/L41_0061F8E8.c
 src/levels/99_front_end/L99_00437C30.c
 src/levels/shared/L00_00593FD0.c
@@ -127,7 +127,6 @@ src/levels/shared/L00_00672B48.c
 src/levels/shared/L00_006735D8.c
 src/levels/shared/L01_003C9108.c
 src/levels/shared/L01_003FD788.c
-src/levels/shared/L01_005334B0.c
 src/levels/shared/L01_0062F6A8.c
 src/levels/shared/L02_0044F2B0.c
 src/levels/shared/L05_003E3FD0.c
@@ -1311,7 +1310,6 @@ src/pal/game/004FBB28.c
 src/pal/game/004FBCB8.c
 src/pal/game/004FC068.c
 src/pal/game/004FC560.c
-src/pal/game/004FC8E0.c
 src/pal/game/004FCE40.c
 src/pal/game/004FD000.c
 src/pal/game/004FD1D0.c
@@ -2599,6 +2597,7 @@ src/pal/levels/01_dreadzone_station/L01_00533748.c
 src/pal/levels/01_dreadzone_station/L01_00533808.c
 src/pal/levels/01_dreadzone_station/L01_005339B0.c
 src/pal/levels/01_dreadzone_station/L01_00534010.c
+src/pal/levels/01_dreadzone_station/L01_005359F0.c
 src/pal/levels/01_dreadzone_station/L01_00549C00.c
 src/pal/levels/01_dreadzone_station/L01_005558A8.c
 src/pal/levels/01_dreadzone_station/L01_0055D810.c
@@ -2847,6 +2846,7 @@ src/pal/levels/15_control_level/L15_004CD5A0.c
 src/pal/levels/15_control_level/L15_004CDBF8.c
 src/pal/levels/15_control_level/L15_004CDDA8.c
 src/pal/levels/15_control_level/L15_004CDE80.c
+src/pal/levels/15_control_level/L15_004CE648.c
 src/pal/levels/15_control_level/L15_004D8550.c
 src/pal/levels/15_control_level/L15_004D8680.c
 src/pal/levels/15_control_level/L15_004D8758.c

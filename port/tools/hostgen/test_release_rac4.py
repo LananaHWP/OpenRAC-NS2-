@@ -191,6 +191,17 @@ class Variants(unittest.TestCase):
             rac4.called(self.ROW, "func_L01_00500010", ["func_00400210", "func_00400310"])
 
 
+class Aligned(unittest.TestCase):
+    """release/aligned.tsv answers only where no proven run does."""
+
+    def test_an_address_between_two_runs(self):
+        found = rac4.Addresses([["level_01", "00300000", "00300010", "0x10"]], {}, [["1", "00300008", "00300040", "0x80"]])
+        self.assertEqual(found.at(1, 0x300008), 0x300018)
+        self.assertEqual(found.at(1, 0x300020), 0x3000A0)
+        self.assertIsNone(found.at(1, 0x300044))
+        self.assertIsNone(found.at(2, 0x300020))
+
+
 class Headers(unittest.TestCase):
     """The primary's headers as each level's files read them (release.py read_headers)."""
 
