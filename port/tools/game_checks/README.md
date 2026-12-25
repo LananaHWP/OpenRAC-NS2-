@@ -5,6 +5,7 @@ draws. Each game has its own folder. They need the player's disc, so CI does not
 
 | Script | What it checks |
 | --- | --- |
+| `hidden_run.py` | Any game: no check of its own; plays one hidden, muted run of under a minute with scripted presses and puts its pictures on one sheet. Checks may call its `run()`. |
 | `rac3/menus.py` | Up Your Arsenal: walks every front-end page and checks each one prints, responds and keeps running. |
 | `rac3/online.py` | Up Your Arsenal: hosts and joins a game through the online menus with two clients and a server on this computer, and fails unless both players are in the match. Also runs one client by script. |
 | `rac3/widgets.py` | Up Your Arsenal: no check of its own; lists the widgets of a match's HUD from a memory dump. |

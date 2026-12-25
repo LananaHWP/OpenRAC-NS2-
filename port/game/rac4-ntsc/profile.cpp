@@ -523,6 +523,15 @@ public:
 
     [[nodiscard]] std::optional<std::uint32_t> freeze_mode() const override { return 4; }
 
+    // The first player's hero (host/rac4_game.h HERO_POINTERS; 0 in the menus), whose short at
+    // +0x2FE counts the updates off the ground: Up Your Arsenal's +0x36E (func_0051C940 adds to it
+    // and func_00534D70 lets him fall from 5 on, as that game's hero_ground_probe and transitions).
+    [[nodiscard]] std::uint32_t hero_state() const override { return 0x003367B8; }
+
+    [[nodiscard]] bool hero_state_is_pointer() const override { return true; }
+
+    [[nodiscard]] std::uint32_t hero_air_frames() const override { return 0x2FE; }
+
     [[nodiscard]] bool interpolates_effect_quads() const override { return true; }
 
     [[nodiscard]] std::array<std::uint32_t, 4> scenery_matrices() const override {

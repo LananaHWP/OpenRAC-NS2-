@@ -181,6 +181,8 @@ func_00449BF8	draw	CoverView	host	r, g, b, a over the view by the blend that hol
 func_004DCCB8	draw	ResetViewAlpha	host	the view's alpha set to full, its colour kept (host/screen.c); rac3 func_003D13E8	void (void)
 func_004E7E58	draw	LoadPicture	host	a 32-bit picture put in video memory: drawn at once when it goes into the frame, else kept against its handle (host/screen.c); rac3 func_003A9BE8	unsigned long long (unsigned int, int, int, int)
 func_0044DB58	draw	DrawWorldQuad	wrap	the world's quad (heat and lenses show the frame behind them): handed to the window (host/world_quad.c); rac3 func_L01_00407E28	void (unsigned int, unsigned int, unsigned int, int)
+func_00497AE0	draw	FillBar	wrap	a bar filled over its track; the menus' sliders are kept for the mouse (host/menu_font.c)	void (unsigned int, unsigned int, unsigned int, float, float)
+func_004F3800	draw	ChangePass	wrap	a pass of the change of levels: the campaign's flight is held as long as the console reads, and Start skips it (host/loading.c); rac3 func_003BCE00	int (int)
 func_005002A8	draw	DrawInterfacePage	wrap	the interface's page, the HUD's slots of which go to a wide picture's edges (host/hud.c); rac3 func_L01_00478B10	void (unsigned int)
 func_0050C2B0	draw	DrawInterfaceElement	wrap	an element of the page: a HUD part is placed (host/hud.c); rac3 func_003E60C8	void (unsigned int, float)
 func_004BA958	menu	BuildVideoOptions	wrap	the audio and video options' page: the port's Video page takes the wide picture's row (host/options.c); rac3 func_L01_00490A50	void (void)
@@ -310,3 +312,9 @@ func_0046DEF8	anim	MobyAnimDecodeOver	host	hand-written: the same blended over t
 func_0046E0E0	anim	MobyAnimChain	host	hand-written: joints to matrices on top of their parents, VU0 0x738 and 0x858 (host/moby_anim.c)	void (unsigned int, int, unsigned int)
 func_0046E2F0	anim	MobyAnimSkinMatrices	host	hand-written: matrices times the inverse bind matrices, VU0 0xA40 and 0xAA8 (host/moby_anim.c)	void (unsigned int, unsigned int, int)
 func_004706F0	anim	MobyPlace	host	hand-written: a moby's rows, sphere and grid cells, VU0 0xB58 (host/moby_anim.c); rac3 func_003C7FF0	void (unsigned int)
+# The headset's voice (host/voice.c): the port's own voice stands in for it, and no VU0 program runs.
+func_001518C8	voice	HeadsetInit	host	no headset, as rac3's func_0018E628 (host/voice.c)	int (unsigned int, unsigned int)
+func_00161E60	voice	VoiceChatUpdate	host	speech between the headset and DME's stream: the port has its own (host/voice.c)	void (void)
+func_00147300	voice	VoiceTransform	host	VU0's 256 point transform, no caller left without a headset (host/voice.c)	void (unsigned int, unsigned int, int)
+func_001473E8	voice	VoiceRealTransform	host	the same for real input (host/voice.c)	void (unsigned int, unsigned int, int)
+func_0014EEB8	voice	VoiceEnvelope	host	the codec's envelope, VU0 0x7B0 (host/voice.c)	void (unsigned int, unsigned int, int, int, float, float)

@@ -1,0 +1,198 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (c) 2026 the OpenRAC contributors
+ *
+ * What the scripted runs of Deadlocked need from the game (port/tools/game_checks/rac4,
+ * port/tools/regress), as Up Your Arsenal's rac3-pal/host/menu_log.c and program.c have it:
+ *
+ * - OPENRAC_RAC4_MENU_LOG=PATH: one line a frame of what the interface showed: the window frame, the
+ *   game's mode, the level, the program loaded, the page drawn, the buttons held, and every string
+ *   the font printed that frame with its place;
+ * - OPENRAC_RAC4_NEXT=FRAME:LEVEL[:MISSION],...: at each window frame the game is sent to that level,
+ *   with that mission in it, as its own menus do; --level N with OPENRAC_DIRECT is one such entry.
+ *
+ * Development only: nothing reads or asks for either otherwise. */
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "openrac/game_host.h"
+#include "openrac/guest.h"
+#include "openrac/host_env.h"
+#include "rac4_game.h"
+
+void func_0045CA60(int level, int save, int mission); /* level_change_request */
+void func_0046A290(int mission);                      /* the level played starts another mission */
+
+/* The first player's pad: +0x1A0 the buttons held. */
+#define PADS 0x001EE600u
+#define PAD_HELD 0x1A0u
+/* The interface's pages: the manager of the page being drawn. */
+#define INTERFACE_PAGES 0x0022203Cu
+
+/* The frame a start with OPENRAC_DIRECT leaves the first program at: its menus run by then. */
+#define DIRECT_FRAME 60
+#define NEXT_MAX 64
+
+/* One level asked for: at a window frame, a level and its mission (-1 none). */
+typedef struct {
+    unsigned frame;
+    int level, mission;
+} next_level;
+
+static FILE* s_log;
+static char s_texts[16384];
+static size_t s_used;
+
+static next_level s_next[NEXT_MAX];
+static int s_next_count, s_next_done;
+
+/* The frame hook another part set before this one, which runs first. */
+static void (*s_previous)(unsigned frame);
+
+/* Appends a printed string at (`x`, `y`) to the frame's line; `length` below 0 runs to its end. The
+ * font's own codes (button icons, two-byte letters) and the line's separators are written \xNN. */
+void rac4_menu_log_text(float x, float y, gaddr text, int length) {
+    if (s_log == NULL || text == 0 || length == 0) {
+        return;
+    }
+
+    char line[1024];
+    const unsigned char* s = (const unsigned char*)G(text);
+    size_t out = 0;
+
+    /* The copy stops at the print's length, the string's end or a full line. */
+    for (size_t n = 0; (length < 0 || n < (size_t)length) && s[n] != '\0' && out + 5 < sizeof line;
+         ++n) {
+        if (s[n] < 0x20u || s[n] >= 0x7Fu || s[n] == '|' || s[n] == '\\') {
+            out += (size_t)snprintf(line + out, sizeof line - out, "\\x%02X", s[n]);
+        } else {
+            line[out++] = (char)s[n];
+        }
+    }
+
+    line[out] = '\0';
+
+    const int w =
+        snprintf(s_texts + s_used, sizeof s_texts - s_used, "\t%d,%d|%s", (int)x, (int)y, line);
+
+    /* A string that does not fit in the frame's buffer is dropped. */
+    if (w > 0 && s_used + (size_t)w < sizeof s_texts) {
+        s_used += (size_t)w;
+    } else {
+        s_texts[s_used] = '\0';
+    }
+}
+
+/* Writes the frame's line and starts the next one. */
+static void log_frame(unsigned frame) {
+    if (s_log == NULL) {
+        return;
+    }
+
+    fprintf(
+        s_log,
+        "%u\tmode=%d\tlevel=%d\tprogram=%d\tloads=%u\tpage=%x\theld=%04x%s\n",
+        frame,
+        (int)GREF(int32_t, GAME_MODE),
+        (int)GREF(int32_t, CURRENT_LEVEL),
+        openrac_game_loaded_overlay(),
+        (unsigned)rac4_program_loads(),
+        (unsigned)RAC4_HERE(gaddr, INTERFACE_PAGES),
+        (unsigned)(GREF(uint32_t, PADS + PAD_HELD) & 0xFFFFu),
+        s_texts
+    );
+    fflush(s_log);
+    s_used = 0;
+    s_texts[0] = '\0';
+}
+
+/* Sends the game to the levels asked for, each once at its frame. A mission of the level played
+ * starts in it, as the game's list of missions starts one. */
+static void go_next(unsigned frame) {
+    if (s_next_done >= s_next_count || frame < s_next[s_next_done].frame
+        || RAC4_HERE(int32_t, CHANGE_PENDING) != 0) {
+        return;
+    }
+
+    const next_level next = s_next[s_next_done++];
+
+    if (rac4_in_level() && GREF(int32_t, CURRENT_LEVEL) == next.level && next.mission >= 0) {
+        func_0046A290(next.mission);
+    } else {
+        func_0045CA60(next.level, 0, next.mission);
+    }
+
+    fprintf(
+        stderr, "[info] rac4: walk: level %d, mission %d at frame %u\n", next.level, next.mission, frame
+    );
+}
+
+static void on_frame(unsigned frame) {
+    if (s_previous != NULL) {
+        s_previous(frame);
+    }
+
+    log_frame(frame);
+    go_next(frame);
+}
+
+/* Reads OPENRAC_RAC4_NEXT's entries; what cannot be read ends the list, with a line in the log. */
+static void read_next(const char* text) {
+    while (*text != '\0' && s_next_count < NEXT_MAX) {
+        char* end = NULL;
+        next_level next = {(unsigned)strtoul(text, &end, 10), -1, -1};
+
+        if (end == text || *end != ':') {
+            break;
+        }
+
+        text = end + 1;
+        next.level = (int)strtol(text, &end, 10);
+
+        if (end == text || !rac4_level_known(next.level)) {
+            break;
+        }
+
+        if (*end == ':') {
+            text = end + 1;
+            next.mission = (int)strtol(text, &end, 10);
+        }
+
+        s_next[s_next_count++] = next;
+        text = end;
+
+        if (*text != ',') {
+            break;
+        }
+
+        ++text;
+    }
+
+    if (*text != '\0') {
+        fprintf(stderr, "[warn] rac4: OPENRAC_RAC4_NEXT is not read from \"%s\" on\n", text);
+    }
+}
+
+/* From the startup (entry.c). Without the variables nothing is set. */
+void rac4_walk_install(void) {
+    const char* log = openrac_env_string("OPENRAC_RAC4_MENU_LOG");
+    const char* next = openrac_env_string("OPENRAC_RAC4_NEXT");
+
+    if (log != NULL && *log != '\0') {
+        s_log = fopen(log, "w");
+    }
+
+    if (next != NULL) {
+        read_next(next);
+    } else if (rac4_level_known(openrac_game_start_level)
+               && openrac_env_string("OPENRAC_DIRECT") != NULL) {
+        s_next[s_next_count++] = (next_level){DIRECT_FRAME, openrac_game_start_level, -1};
+    }
+
+    if (s_log != NULL || s_next_count > 0) {
+        s_previous = openrac_game_on_frame;
+        openrac_game_on_frame = on_frame;
+    }
+}

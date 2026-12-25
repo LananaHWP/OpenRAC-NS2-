@@ -1,11 +1,15 @@
 # OpenRAC TCP transport
 
-The hub and game server use the same nonblocking TLS 1.3 client. The game owns the packet
-format, the login and the outgoing queue. No login bytes leave until the connection is trusted.
+The hub and game server use the same nonblocking TLS 1.3 client. The game owns the login
+and the outgoing queue. No login bytes leave until the connection is trusted.
 
 ## Interface
 
 - [transport.h](../include/openrac/transport.h) opens, reads, writes and closes a stream.
+- [net_wire.h](../include/openrac/net_wire.h) names the server's packets, opcodes, refusals and
+  capability bits. They are the same for every game.
+- [net_frame.h](../include/openrac/net_frame.h) reads and writes frames, paces a hub link, keeps the
+  server's clock, and runs the worker that keeps a link alive during a load.
 - [pins.h](../include/openrac/pins.h) connects the C client to the application's data folder.
 
 ## Depends on

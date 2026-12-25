@@ -14,12 +14,14 @@
 
 #include "keyboard_mouse.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "game/common/keyboard_mouse/core.hpp"
 #include "game/common/keyboard_mouse/direct.hpp"
@@ -28,6 +30,7 @@
 #include "game/common/key_labels.h"
 #include "game/rac4-ntsc/host/menu_font.h"
 #include "game/rac4-ntsc/host/mouse_cameras.h"
+#include "frame_seek.hpp"
 #include "openrac/game_host.h"
 #include "openrac/mod.hpp"
 #include "places.hpp"
@@ -52,6 +55,8 @@ float g_gun_down = 0.0f;
 // The menus' lists under the mouse, the pointer's last place in the game's pixels, and whether the
 // button of a click the mouse took is still down.
 kbm::lists::ListMouse g_list;
+// The item of a page of pictures the selection is on its way to.
+kbm4::FrameSeek g_item;
 float g_last_px = -1.0f;
 float g_last_py = -1.0f;
 bool g_click_held = false;
@@ -139,6 +144,59 @@ bool picture_turn(float dx, float dy, openrac::frontend::MouseTurn* out) {
            );
 }
 
+// The sliders shown now: those the game filled whose track the menus drew since the last tick.
+std::vector<kbm::lists::Slider> sliders_shown() {
+    // The volumes go by tenths (0x004BA148).
+    constexpr float kHalfStep = 0.05f;
+    std::array<openrac_rac4_menu_slider, OPENRAC_RAC4_SLIDERS_MAX> filled{};
+    const auto count = static_cast<std::size_t>(openrac_rac4_menu_sliders(filled.data()));
+    std::vector<kbm::lists::Slider> shown;
+
+    // Each one filled so far.
+    for (std::size_t i = 0; i < count; ++i) {
+        const openrac_rac4_menu_slider& s = filled[i];
+        const auto same = [&](const kbm::lists::Box& b) {
+            return std::abs(b.x0 - s.x0) <= 2.0f && std::abs(b.y0 - s.y0) <= 2.0f
+                   && std::abs(b.x1 - s.x1) <= 2.0f && std::abs(b.y1 - s.y1) <= 2.0f;
+        };
+
+        // Only one whose track is on the screen.
+        if (std::ranges::any_of(g_list.frame().boxes, same)) {
+            const float width = s.x1 - s.x0;
+
+            shown.push_back(
+                {.there = true,
+                 .track = {s.x0, s.y0, s.x1, s.y1},
+                 .knob = s.x0 + s.value * width,
+                 .reach = kHalfStep * width + 1.0f,
+                 .coarse = true}
+            );
+        }
+    }
+
+    return shown;
+}
+
+// A `click` or a move of the pointer onto (`px`, `py`) of an item of a page of pictures. Returns
+// whether it took the click.
+bool item_mouse(const kbm::lists::Box& bar, bool click, bool moved, float px, float py) {
+    const kbm::lists::Box* item = kbm4::item_at(g_list.frame(), bar, px, py);
+
+    // On none, or on the selected one, whose click is Cross.
+    if (item == nullptr || bar.contains(px, py)) {
+        return false;
+    }
+
+    // A click goes there and confirms, a move only goes there.
+    if (click && g_item.to(*item)) {
+        g_item.confirm();
+    } else if (click || (moved && !g_item.to(*item))) {
+        g_item.start(*item, click);
+    }
+
+    return click;
+}
+
 // Out of `play` the mouse points at the menus' items: the row under it becomes the selected one, a
 // click confirms it, and a click on a button's icon presses that button. A click it takes is not
 // the game's Cross while its button stays down, so Cross is taken out of the actions `held`.
@@ -153,6 +211,7 @@ void menus_mouse(const Tick& t, bool play, kbm::ActionSet& held, kbm::Virtual& v
     // In play, or turned off.
     if (play || !g_set.menu_mouse) {
         g_list.stop();
+        g_item.stop();
         g_click_held = false;
         return;
     }
@@ -163,12 +222,21 @@ void menus_mouse(const Tick& t, bool play, kbm::ActionSet& held, kbm::Virtual& v
         chosen ? std::optional<kbm::lists::Box>({bar[0], bar[1], bar[2], bar[3]}) : std::nullopt
     );
 
+    g_list.set_sliders(sliders_shown());
+
     const bool click = t.pointer && kbm::mouse_bind(g_set.binds, t, Action::MenuConfirm, true);
     const bool down = kbm::mouse_bind(g_set.binds, t, Action::MenuConfirm, false);
     const bool popup = kbm::lists::popup_up(g_list.frame());
 
     // A step toward the row clicked or pointed at, or its Cross.
     g_list.step(!popup, g_play.pulses);
+
+    const kbm::lists::Box* frame = popup ? nullptr : kbm::lists::selected_bar(g_list.frame());
+
+    // The same toward a picture.
+    if (const std::uint16_t press = g_item.update(frame, g_play.pulses.idle()); press != 0) {
+        g_play.pulses.push(press);
+    }
 
     // The pointer is off the picture.
     if (!t.pointer) {
@@ -197,10 +265,13 @@ void menus_mouse(const Tick& t, bool play, kbm::ActionSet& held, kbm::Virtual& v
     // A click on a button's icon or its words presses it; else the list has it.
     if (icon != 0) {
         g_list.stop_seek();
+        g_item.stop();
         g_play.pulses.push(icon);
         g_click_held = true;
     } else if (g_list.sliding()) {
         g_list.slide(row, px, v);
+    } else if (!row.hit && frame != nullptr && item_mouse(*frame, click, moved, px, py)) {
+        g_click_held = true;
     } else if (g_list.point(row, click, moved, px, py, g_play.pulses)
                || (click && !kbm::lists::click_is_cross(g_list.frame(), row.list, dialog))) {
         g_click_held = true;
@@ -228,6 +299,7 @@ void keys_end_seek(kbm::ActionSet held) {
         // Held now: the player took over.
         if (kbm::holds(held, a)) {
             g_list.stop_seek();
+            g_item.stop();
         }
     }
 }
@@ -289,6 +361,7 @@ void step(const openrac_input* in, kbm::PadState pad) {
     // Another place has other items.
     if (changed) {
         g_list.stop();
+        g_item.stop();
     }
 
     keys_end_seek(held);
@@ -331,6 +404,7 @@ void load(openrac::Mod& mod) {
     g_cams.reset();
     g_weapons = {};
     g_list = {};
+    g_item.stop();
     g_click_held = false;
     g_gun_left = g_gun_down = 0.0f;
     g_look_limit = kbm::kFirstPersonTiltLimit;

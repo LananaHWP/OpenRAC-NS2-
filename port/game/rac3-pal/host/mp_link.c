@@ -17,10 +17,6 @@
 #include "mpui/words.h"
 #include "openrac/game_host.h"
 
-#ifndef _WIN32
-#include <pthread.h>
-#endif
-
 /* Returns nonzero when OPENRAC_RAC3_NET_LOG asks for every lobby message and room packet to be
  * logged. */
 int mp_net_log(void) {
@@ -36,13 +32,6 @@ int mp_net_log(void) {
     return on;
 }
 
-/* The hub takes 10 frames at once from a player, then 2 a second, and drops what is over
- * (Server HUB_REQUEST_BURST, HUB_REQUEST_PER_SECOND): the hub link keeps under that, holding a
- * frame over budget until it may go. The game's login sends a dozen at once (stats, the city
- * list), and a dropped one is retried by the game only after its own timeout. */
-#define HUB_REQUEST_BURST 8
-#define HUB_REQUEST_MS 550 /* one more frame may go every this many ms */
-
 /* The longest a connect may take for one of a name's addresses: the game's thread waits for it, so
  * an address that never answers (a firewall dropping the connect) stalls the menus this long at
  * most, not the system's minutes (the rac1/rac2 multiplayer mod's kConnectMs). */
@@ -56,29 +45,13 @@ net_link* tx = &srv;
  * one, which the system's time being set (NTP, the user) never moves, as the rac1/rac2 multiplayer
  * mod's steady_clock (the wall clock moved the room's clock and every wait with it). */
 int64_t mp_net_host_ms(void) {
-#ifdef _WIN32
-    return (int64_t)GetTickCount64();
-#else
-    struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    return (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
-#endif
+    return openrac_net_ms();
 }
 
 /* The host's clock in nanoseconds, for the lobby's clocks (mp_func_L39_0067CEA0, mp_func_0012DCB0):
  * from the same monotonic source even across a wall-clock correction. */
 int64_t mp_net_host_ns(void) {
-#ifdef _WIN32
-    LARGE_INTEGER ticks, hz;
-    QueryPerformanceFrequency(&hz);
-    QueryPerformanceCounter(&ticks);
-    return ticks.QuadPart / hz.QuadPart * 1000000000
-           + ticks.QuadPart % hz.QuadPart * 1000000000 / hz.QuadPart;
-#else
-    struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    return (int64_t)now.tv_sec * 1000000000 + now.tv_nsec;
-#endif
+    return openrac_net_ns();
 }
 
 struct net_server_clock_state server_clock;
@@ -113,214 +86,60 @@ void mp_net_hub_begin(int id, int opcode) {
 
 /* Appends one byte to the frame being written. */
 void mp_net_srv_u8(int v) {
-    tx->out[tx->out_len++] = (uint8_t)v;
+    openrac_net_put_u8(tx->out, &tx->out_len, v);
 }
 
 /* Appends `v` to the frame being written, big-endian as the server reads it. */
 void mp_net_srv_i32(int32_t v) {
-    tx->out[tx->out_len++] = (uint8_t)(v >> 24);
-    tx->out[tx->out_len++] = (uint8_t)(v >> 16);
-    tx->out[tx->out_len++] = (uint8_t)(v >> 8);
-    tx->out[tx->out_len++] = (uint8_t)v;
+    openrac_net_put_i32(tx->out, &tx->out_len, v);
 }
 
 /* Appends `n` bytes from `p` to the frame being written. */
 void mp_net_srv_bytes(const void* p, size_t n) {
-    memcpy(tx->out + tx->out_len, p, n);
-    tx->out_len += n;
+    openrac_net_put_bytes(tx->out, &tx->out_len, p, n);
 }
 
 /* A string: its length as a big-endian short (-1 for an empty one), then its bytes. */
 void mp_net_srv_text(const char* s) {
-    const size_t n = strlen(s);
-    const uint16_t len = n == 0 ? 0xFFFFu : (uint16_t)n;
-
-    tx->out[tx->out_len++] = (uint8_t)(len >> 8);
-    tx->out[tx->out_len++] = (uint8_t)len;
-    mp_net_srv_bytes(s, n);
+    openrac_net_put_text(tx->out, &tx->out_len, s);
 }
 
-/* The game thread can spend seconds inside a map load without a single poll.
- * The only other writer sends an immutable TIME(0), never touching guest memory,
- * callbacks, or the game thread's buffers. Serialize partial writes in both directions. */
-static struct {
-    int running, active, stop, busy, failed;
-    int64_t last;
-    size_t pending;
-#ifdef _WIN32
-    HANDLE thread;
-#else
-    pthread_t thread;
-#endif
-} pulse;
-
-#ifdef _WIN32
-static SRWLOCK pulse_lock = SRWLOCK_INIT;
-#define PULSE_LOCK() AcquireSRWLockExclusive(&pulse_lock)
-#define PULSE_UNLOCK() ReleaseSRWLockExclusive(&pulse_lock)
-#else
-static pthread_mutex_t pulse_lock = PTHREAD_MUTEX_INITIALIZER;
-#define PULSE_LOCK() pthread_mutex_lock(&pulse_lock)
-#define PULSE_UNLOCK() pthread_mutex_unlock(&pulse_lock)
-#endif
-
-/* Finish a short TIME write before any foreground frame is allowed on the stream. */
-static int pulse_flush(void) {
-    static const uint8_t time_zero[13] = {0, 0, 0, 9, PACKET_TIME};
-
-    if (pulse.failed) {
-        return 0;
-    }
-
-    while (pulse.pending) {
-        const int n = openrac_transport_write(
-            srv.stream, time_zero + sizeof time_zero - pulse.pending, pulse.pending
-        );
-
-        if (n <= 0) {
-            return n;
-        }
-
-        pulse.pending -= (size_t)n;
-    }
-
-    return 1;
-}
-
-#ifdef _WIN32
-static DWORD WINAPI pulse_main(LPVOID unused) {
-#else
-static void* pulse_main(void* unused) {
-#endif
-    (void)unused;
-
-    for (;;) {
-#ifdef _WIN32
-        Sleep(100);
-#else
-        const struct timespec wait = {0, 100000000};
-        nanosleep(&wait, NULL);
-#endif
-        PULSE_LOCK();
-
-        if (pulse.stop) {
-            PULSE_UNLOCK();
-            return 0;
-        }
-
-        const int64_t now = mp_net_host_ms();
-
-        if (pulse.active && !pulse.busy && !pulse.pending && now - pulse.last >= KEEP_ALIVE_MS) {
-            pulse.pending = 13;
-            pulse.last = now;
-        }
-
-        if (!pulse_flush()) {
-            pulse.failed = 1;
-            pulse.active = 0;
-        }
-
-        PULSE_UNLOCK();
-    }
-}
+/* The game server's keep-alive while a map load blocks the game's thread. */
+static openrac_net_pulse pulse = OPENRAC_NET_PULSE_INIT;
+#define PULSE_LOCK() openrac_net_pulse_lock(&pulse)
+#define PULSE_UNLOCK() openrac_net_pulse_unlock(&pulse)
 
 /* Keep the same writer until the socket closes. Finishing a short write
  * matters even when the room ends before the next lobby request. */
 void mp_net_heartbeat_pause(void) {
-    PULSE_LOCK();
-    pulse.active = 0;
-    PULSE_UNLOCK();
+    openrac_net_pulse_pause(&pulse);
 }
 
 /* Start after the server assigns a room. A reconnect always gets a fresh worker. */
 void mp_net_heartbeat_start(void) {
-    if (srv.stream == NULL) {
-        return;
-    }
-
-    if (pulse.running) {
-        PULSE_LOCK();
-        pulse.active = 1;
-        pulse.last = mp_net_host_ms();
-        PULSE_UNLOCK();
-        return;
-    }
-
-    pulse.active = 1;
-    pulse.last = mp_net_host_ms();
-    pulse.busy = srv.out_len != 0;
-    pulse.pending = 0;
-    pulse.failed = 0;
-    pulse.stop = 0;
-#ifdef _WIN32
-    pulse.thread = CreateThread(NULL, 0, pulse_main, NULL, 0, NULL);
-    pulse.running = pulse.thread != NULL;
-#else
-    pulse.running = pthread_create(&pulse.thread, NULL, pulse_main, NULL) == 0;
-#endif
-    if (!pulse.running) {
+    if (srv.stream != NULL && !openrac_net_pulse_start(&pulse, srv.stream, srv.out_len != 0)) {
         rac3_mp_log("[warning] rac3: failed to start loading keepalive\n");
     }
 }
 
 /* Join before closing the socket so descriptor reuse cannot reach another room. */
 static void pulse_stop(void) {
-    if (!pulse.running) {
-        return;
-    }
-
-    PULSE_LOCK();
-    pulse.stop = 1;
-    PULSE_UNLOCK();
-#ifdef _WIN32
-    WaitForSingleObject(pulse.thread, INFINITE);
-    CloseHandle(pulse.thread);
-#else
-    pthread_join(pulse.thread, NULL);
-#endif
-    pulse.running = 0;
+    openrac_net_pulse_stop(&pulse);
 }
 
-/* Only one writer may have an unfinished frame. The worker waits for a flush
- * of the entire foreground queue, including the tail of a partial frame. */
+/* The worker shares the game server's stream only. */
 static int stream_write(net_link* l, const uint8_t* bytes, size_t length) {
-    if (l != &srv || !pulse.running) {
-        return openrac_transport_write(l->stream, bytes, length);
-    }
-
-    PULSE_LOCK();
-    int n = pulse_flush();
-
-    if (n > 0) {
-        n = openrac_transport_write(l->stream, bytes, length);
-    }
-
-    pulse.busy = n <= 0 || (size_t)n < length;
-
-    if (n > 0) {
-        pulse.last = mp_net_host_ms();
-    }
-
-    PULSE_UNLOCK();
-
-    return n;
+    return l == &srv ? openrac_net_pulse_write(&pulse, l->stream, bytes, length)
+                     : openrac_transport_write(l->stream, bytes, length);
 }
 
 /* Reads also update the TLS session. The worker never enters the transport
  * while the game thread is advancing a handshake or processing a record. */
 int mp_net_link_read(net_link* l) {
-    const int shared = l == &srv && pulse.running;
-
-    if (shared) {
-        PULSE_LOCK();
-
-        if (pulse.failed) {
-            PULSE_UNLOCK();
-            return 0;
-        }
-    }
-
-    const int n = openrac_transport_read(l->stream, l->in + l->in_len, LINK_IN - l->in_len);
+    uint8_t* in = l->in + l->in_len;
+    const size_t size = LINK_IN - l->in_len;
+    const int n = l == &srv ? openrac_net_pulse_read(&pulse, l->stream, in, size)
+                            : openrac_transport_read(l->stream, in, size);
 
     if (!l->negotiated && openrac_transport_protocol(l->stream)) {
         l->negotiated = 1;
@@ -329,10 +148,6 @@ int mp_net_link_read(net_link* l) {
             l == &hub ? "hub" : "server",
             openrac_transport_protocol(l->stream)
         );
-    }
-
-    if (shared) {
-        PULSE_UNLOCK();
     }
 
     return n;
@@ -411,18 +226,14 @@ void mp_net_srv_end(void) {
     net_link* l = tx;
 
     tx = &srv;
-    const uint32_t len = (uint32_t)(l->out_len - l->frame - 4);
-    uint8_t* p = l->out + l->frame;
+    const uint8_t* p = l->out + l->frame;
 
-    if (l == &srv && !mp_resume_allows(p[4], len > 1 ? p[5] : -1)) {
+    if (l == &srv && !mp_resume_allows(p[4], l->out_len - l->frame > 5 ? p[5] : -1)) {
         l->out_len = l->frame;
         return;
     }
 
-    p[0] = (uint8_t)(len >> 24);
-    p[1] = (uint8_t)(len >> 16);
-    p[2] = (uint8_t)(len >> 8);
-    p[3] = (uint8_t)len;
+    openrac_net_put_length(l->out, l->frame, l->out_len);
 
     /* A frame for a link that is down is dropped, so the buffer does not fill. */
     if (l->stream == NULL) {
@@ -449,35 +260,9 @@ void mp_net_link_flush(net_link* l) {
 
     /* Only the hub's link keeps to the hub's request budget. */
     if (l->paced) {
-        const int64_t now = mp_net_host_ms();
-
-        /* A new connection starts with a full budget. */
-        if (l->tokens_ms == 0) {
-            l->tokens = HUB_REQUEST_BURST;
-            l->tokens_ms = now;
-        }
-
-        /* One token comes back every HUB_REQUEST_MS since the last, up to the burst. */
-        while (l->tokens < HUB_REQUEST_BURST && now - l->tokens_ms >= HUB_REQUEST_MS) {
-            l->tokens++;
-            l->tokens_ms += HUB_REQUEST_MS;
-        }
-
-        /* A full budget restarts its clock, so the idle time is not saved up. */
-        if (l->tokens == HUB_REQUEST_BURST) {
-            l->tokens_ms = now;
-        }
-
-        end = l->head;
-
-        /* Whole frames go out while tokens are left; their 4-byte big-endian length gives each
-         * one's end. */
-        while (l->tokens > 0 && l->out_len - end >= 4) {
-            const uint8_t* p = l->out + end;
-
-            end += 4 + ((size_t)p[0] << 24 | (size_t)p[1] << 16 | (size_t)p[2] << 8 | p[3]);
-            l->tokens--;
-        }
+        end = openrac_net_paced(
+            l->out, l->out_len, l->head, &l->tokens, &l->tokens_ms, mp_net_host_ms()
+        );
 
         /* No token is left: the frames wait for the next call. */
         if (end == 0) {
@@ -517,15 +302,9 @@ void mp_net_link_flush(net_link* l) {
     }
 
     if (!l->paced && sent) {
-        size_t boundary = sent == l->out_len ? sent : l->partial;
-
-        while (boundary < sent) {
-            reader r = {l->out + boundary, l->out_len - boundary};
-
-            boundary += 4 + (uint32_t)mp_net_rd_i32(&r);
-        }
-
-        l->partial = boundary - sent;
+        l->partial = openrac_net_partial(
+            l->out, l->out_len, sent == l->out_len ? sent : l->partial, sent
+        );
     }
 
     memmove(l->out, l->out + sent, l->out_len - sent);
@@ -553,46 +332,7 @@ int mp_net_srv_room(size_t n) {
 int mp_net_split_address(
     const char* text, char* host, size_t host_size, char* port, size_t port_size
 ) {
-    const char* colon = strchr(text, ':');
-    const char* end = text + strlen(text);
-    const char* service = NULL;
-
-    if (*text == '[') {
-        end = strchr(++text, ']');
-
-        if (!end || (end[1] && end[1] != ':')) {
-            return 0;
-        }
-
-        if (end[1]) {
-            service = end + 2;
-        }
-    } else if (colon && !strchr(colon + 1, ':')) {
-        end = colon;
-        service = colon + 1;
-    }
-    /* Reject excess input before copying. A truncated prefix can name a different peer. */
-    const size_t length = (size_t)(end - text);
-
-    if (!length || length >= host_size || (length > 253 && text[253] != '.')) {
-        return 0;
-    }
-
-    if (service) {
-        const size_t n = strlen(service);
-
-        if (!n || n > 5 || n >= port_size || strspn(service, "0123456789") != n || atoi(service) < 1
-            || atoi(service) > 65535) {
-            return 0;
-        }
-
-        memcpy(port, service, n + 1);
-    }
-
-    memcpy(host, text, length);
-    host[length] = 0;
-
-    return 1;
+    return openrac_net_split_address(text, host, host_size, port, port_size);
 }
 
 /* Both Medius login routes pass here before opening a socket. The modal takes a copy and
@@ -803,77 +543,28 @@ int mp_net_srv_open(const char* name) {
 
 /* Reads one byte, or 0 once the frame is used up. */
 int mp_net_rd_u8(reader* r) {
-    /* A short frame reads as zeros rather than past its end. */
-    if (r->n < 1) {
-        return 0;
-    }
-
-    r->n--;
-
-    return *r->p++;
+    return openrac_net_read_u8(r);
 }
 
 /* Reads a big-endian 32-bit field, or 0 once the frame is used up. */
 int32_t mp_net_rd_i32(reader* r) {
-    /* A short frame reads as zero and is marked used up, so later fields read as zero too. */
-    if (r->n < 4) {
-        r->n = 0;
-        return 0;
-    }
-
-    const int32_t v = (int32_t)((uint32_t)r->p[0] << 24 | (uint32_t)r->p[1] << 16
-                                | (uint32_t)r->p[2] << 8 | r->p[3]);
-    r->p += 4;
-    r->n -= 4;
-
-    return v;
+    return openrac_net_read_i32(r);
 }
 
 /* Reads a big-endian 16-bit field. */
 int mp_net_rd_u16(reader* r) {
-    const int hi = mp_net_rd_u8(r);
-
-    return hi << 8 | mp_net_rd_u8(r);
+    return openrac_net_read_u16(r);
 }
 
 /* A string read into a bounded destination without truncating overlong or partial frames. */
 int mp_net_field(reader* r, char* out, size_t capacity) {
-    if (r->n < 2) {
-        return 0;
-    }
-
-    const int size = mp_net_rd_u16(r);
-    const size_t n = size == 65535 ? 0 : (size_t)size;
-
-    if (n >= capacity || n > r->n || memchr(r->p, 0, n)) {
-        return 0;
-    }
-
-    memcpy(out, r->p, n);
-    out[n] = 0;
-    r->n -= n;
-    r->p += n;
-
-    return 1;
+    return openrac_net_read_field(r, out, capacity);
 }
 
 /* Reads a server string (a big-endian length, -1 for an empty one, then its bytes) into `out`, cut
  * to `size` bytes with a zero. */
 void mp_net_rd_text(reader* r, char* out, size_t size) {
-    const int16_t len = (int16_t)mp_net_rd_u16(r);
-    size_t n = len < 1 ? 0 : (size_t)len;
-
-    /* A length past the frame's end is cut to what the frame holds. */
-    if (n > r->n) {
-        n = r->n;
-    }
-
-    const size_t copied = n < size - 1 ? n : size - 1;
-
-    memcpy(out, r->p, copied);
-    out[copied] = 0;
-    r->p += n;
-    r->n -= n;
+    openrac_net_read_text(r, out, size);
 }
 
 /* Appends `v` to the frame as a 64-bit big-endian field, its sign carried into the high word. */

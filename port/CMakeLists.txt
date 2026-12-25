@@ -381,6 +381,13 @@ openrac_add_test(cdvd_mount
   INCLUDES game/common/include
   LIBS openrac_runtime openrac_assets_disc)
 
+# Deadlocked's level programs from a made disc (game/common/program/levels.cpp).
+openrac_add_test(level_program
+  SOURCES tests/level_program_test.cpp game/common/program/levels.cpp
+  DEFINITIONS OPENRAC_HAS_DISC=1
+  INCLUDES . game/common game/common/include runtime/include
+  LIBS openrac_common openrac_assets_disc)
+
 openrac_add_test(custom_map
   SOURCES tests/custom_map_test.cpp game/common/program/custom_map.cpp
   INCLUDES game/common LIBS openrac_common)
@@ -541,7 +548,11 @@ openrac_add_c_test(rac4_options
 # Deadlocked's play calls, the window's tools and the saves, on memory laid out here.
 openrac_add_c_test(rac4_play
   SOURCES tests/rac4_play_test.c game/rac4-ntsc/host/play.c game/rac4-ntsc/host/save_marks.c
-          game/rac4-ntsc/host/tools.c
+          game/rac4-ntsc/host/loading.c game/rac4-ntsc/host/tools.c
+  INCLUDES . runtime/include game/common/include)
+# Deadlocked's scripted runs: the log of its interface and the levels asked for.
+openrac_add_c_test(rac4_walk
+  SOURCES tests/rac4_walk_test.c game/rac4-ntsc/host/walk.c
   INCLUDES . runtime/include game/common/include)
 # Deadlocked's on-screen pad contexts, late camera latch and mouse hooks.
 openrac_add_c_test(rac4_controls NO_FP_CONTRACT MATH
@@ -569,9 +580,15 @@ openrac_add_c_test(water_plane NO_FP_CONTRACT MATH
   SOURCES tests/water_plane_test.c game/common/lib/water_plane.c
   INCLUDES . runtime/include game/common/include)
 openrac_add_c_test(graph_dma INCLUDES runtime/include game/common/include)
+# Deadlocked's boot program, the next program's hand-over and the overlay its entry names.
+openrac_add_c_test(rac4_program
+  SOURCES tests/rac4_program_test.c game/rac4-ntsc/host/program.c
+          game/rac4-ntsc/host/boot_program.c game/common/lib/program_records.c
+  INCLUDES . runtime/include game/common/include)
 # Program-table selection at the real rac3 loader boundary, using synthetic records.
 openrac_add_test(rac3_program
   SOURCES tests/rac3_program_test.cpp game/rac3-pal/host/program.c game/rac3-pal/host/pal60_data.c
+          game/common/lib/program_records.c
   INCLUDES . runtime/include game/common/include game/rac3-pal/host)
 if(Python3_FOUND)
   set(program_ntsc_dir "${CMAKE_CURRENT_BINARY_DIR}/tests/rac3_program_ntsc")
@@ -589,7 +606,7 @@ if(Python3_FOUND)
     VERBATIM)
   openrac_add_test(rac3_program_ntsc
     SOURCES "${program_ntsc_dir}/rac3_program_test.cpp" "${program_ntsc_dir}/program.c"
-            "${program_ntsc_dir}/pal60_data.c"
+            "${program_ntsc_dir}/pal60_data.c" game/common/lib/program_records.c
     INCLUDES . tests runtime/include game/common/include game/rac3-ntsc/host game/rac3-pal/host)
 endif()
 # Native rac3 pad updates and shared report mods with synthetic RAM, no game or platform library.
@@ -788,6 +805,7 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     INCLUDES tests/rac3_host game/rac3-pal/host game/common/include runtime/include . ../sdk/include
     LIBS openrac_words)
   target_sources(rac3_mp_netcore_test PRIVATE game/common/lib/social.c
+    game/common/net/frame.c game/common/net/pulse.c
     game/rac3-pal/host/mp_front_records.c tests/rac3_mp_records_test.c
     game/rac3-pal/host/mp_front_settings.c tests/rac3_mp_settings_test.c
     game/rac3-pal/host/mp_known.c game/rac3-pal/host/mp_rules.c game/rac3-pal/host/mp_status.c)
@@ -804,6 +822,10 @@ endif()
 openrac_add_c_test(rac3_mp_known INCLUDES game/rac3-pal/host game/common/include runtime/include)
 openrac_add_c_test(rac3_mp_text SOURCES tests/rac3_mp_text_test.c game/rac3-pal/host/mp_text.c
   INCLUDES game/rac3-pal/host)
+# Deadlocked's online play: every message checked, and consoles against a slow, lossy server in memory.
+openrac_add_c_test(rac4_mp SOURCES tests/rac4_mp_test.c game/rac4-ntsc/mp/mp_validate.c
+  game/common/net/frame.c game/common/net/pulse.c
+  INCLUDES game/common/include runtime/include game/rac4-ntsc/mp MATH LIBS Threads::Threads)
 # Build the disc's login code against the same generated-prototype stand-in as the keyboard.
 add_library(rac3_mp_login_host OBJECT EXCLUDE_FROM_ALL
   game/rac3-pal/host/mp_link.c game/rac3-pal/host/mp_packets.c)

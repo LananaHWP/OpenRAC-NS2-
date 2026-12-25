@@ -123,6 +123,8 @@ void openrac_rac4_set_gun_mouse(openrac_rac4_gun_mouse_fn fn) {
 // NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables): stubs get no context.
 std::vector<openrac_menu_text> g_menu_texts;
 std::vector<openrac_menu_icon> g_menu_icons;
+std::vector<openrac_menu_box> g_menu_boxes;  // the pictures drawn
+openrac_rac4_menu_slider g_menu_slider{};    // the slider filled last
 std::array<float, 4> g_menu_bar{};
 std::array<std::string, RAC4_ICONS> g_keys;  // the keys shown for the button icons
 
@@ -138,8 +140,14 @@ int openrac_take_menu_icons(openrac_menu_icon* out) {
     return static_cast<int>(g_menu_icons.size());
 }
 
-int openrac_take_menu_boxes(openrac_menu_box*) {
-    return 0;
+int openrac_take_menu_boxes(openrac_menu_box* out) {
+    std::copy(g_menu_boxes.begin(), g_menu_boxes.end(), out);
+    return static_cast<int>(g_menu_boxes.size());
+}
+
+int openrac_rac4_menu_sliders(openrac_rac4_menu_slider out[OPENRAC_RAC4_SLIDERS_MAX]) {
+    out[0] = g_menu_slider;
+    return g_menu_slider.x1 > 0.0f ? 1 : 0;
 }
 
 void openrac_menu_tab_icons(int) {}
@@ -621,6 +629,114 @@ void menu_list() {
     g_menu_icons.clear();
 }
 
+// One tick of a menu with the pointer at (`x`, `y`) of the game's screen and the left button `down`
+// (`now`: this tick).
+Report menu_tick(float x, float y, bool down, bool now) {
+    tick();
+    g_input.captured = 0;
+    g_input.pointer_inside = 1;
+    g_input.pointer_x = x / 512.0f;
+    g_input.pointer_y = y / 416.0f;
+    g_input.mouse_held = down ? OPENRAC_MOUSE_LEFT : 0;
+    g_input.mouse_pressed = now ? OPENRAC_MOUSE_LEFT : 0;
+
+    return read_pad();
+}
+
+// The mouse on a page of pictures, three rows of four: the frame goes to the picture clicked, row
+// first, and Cross is pressed there once.
+void menu_pictures() {
+    int row = 0;
+    int column = 0;
+    int confirmed = -1;
+    std::uint16_t before = 0;
+
+    g_context = "menu";
+    CHECK(load() == 0);
+
+    const auto step = [&](float x, float y, bool down, bool now) {
+        const auto left = [](int c) { return 100.0f + 60.0f * static_cast<float>(c); };
+        const auto top = [](int r) { return 100.0f + 60.0f * static_cast<float>(r); };
+
+        g_menu_boxes.clear();
+
+        // Each picture, a little smaller than the frame.
+        for (int r = 0; r < 3; ++r) {
+            for (int c = 0; c < 4; ++c) {
+                g_menu_boxes.push_back({left(c), top(r), left(c) + 40.0f, top(r) + 40.0f});
+            }
+        }
+
+        g_menu_bar = {left(column) - 5, top(row) - 5, left(column) + 45, top(row) + 45};
+        const Report r = menu_tick(x, y, down, now);
+        std::uint16_t held = 0;
+
+        for (const std::uint16_t b :
+             {kbm::kUp, kbm::kDown, kbm::kLeft, kbm::kRight, kbm::kCross}) {
+            held = static_cast<std::uint16_t>(held | (r.held(b) ? b : 0));
+        }
+
+        const auto went = static_cast<std::uint16_t>(held & ~before);
+
+        before = held;
+        row += (went & kbm::kDown) != 0 ? 1 : (went & kbm::kUp) != 0 ? -1 : 0;
+        column += (went & kbm::kRight) != 0 ? 1 : (went & kbm::kLeft) != 0 ? -1 : 0;
+        confirmed = (went & kbm::kCross) != 0 ? 4 * row + column : confirmed;
+    };
+    const auto rest = [&](float x, float y) {
+        for (int i = 0; i < 90; ++i) {
+            step(x, y, false, false);
+        }
+    };
+
+    // The pointer over the third of the second row, then a click on the first of the third.
+    rest(240.0f, 180.0f);
+    CHECK(row == 1 && column == 2 && confirmed == -1);
+    step(120.0f, 240.0f, true, true);
+    rest(120.0f, 240.0f);
+    CHECK(row == 2 && column == 0 && confirmed == 8);
+    // Between the pictures nothing is chosen.
+    rest(150.0f, 210.0f);
+    CHECK(row == 2 && column == 0 && confirmed == 8);
+    g_menu_boxes.clear();
+    g_menu_bar = {};
+}
+
+// The mouse on a slider of the selected row, which goes by tenths: right held until it is within
+// half a step of the pointer, and no way back.
+void menu_slider() {
+    float value = 0.2f;
+    std::uint16_t before = 0;
+
+    g_context = "menu";
+    CHECK(load() == 0);
+    g_menu_bar = {46.0f, 90.0f, 464.0f, 110.0f};
+    g_menu_texts = {{60.0f, 93.0f, 150.0f, 107.0f, 0}};
+    g_menu_boxes = {{300.0f, 95.0f, 400.0f, 105.0f}};
+
+    for (int i = 0; i < 60; ++i) {
+        g_menu_slider = {300.0f, 95.0f, 400.0f, 105.0f, value};
+        const Report r = menu_tick(372.0f, 100.0f, true, i == 0);
+        const bool right = r.held(kbm::kRight);
+
+        CHECK(!r.held(kbm::kCross) && !r.held(kbm::kLeft));
+        value += right && before == 0 ? 0.1f : 0.0f;
+        // The game repeats a button held.
+        before = right && i % 4 != 0 ? kbm::kRight : 0;
+    }
+
+    CHECK(value > 0.65f && value < 0.75f);
+
+    // Off the screen it takes no click: Cross again.
+    g_menu_boxes.clear();
+    menu_tick(372.0f, 100.0f, false, false);
+    menu_tick(372.0f, 100.0f, false, false);
+    CHECK(menu_tick(372.0f, 100.0f, true, true).held(kbm::kCross));
+    g_menu_slider = {};
+    g_menu_texts.clear();
+    g_menu_bar = {};
+}
+
 // The button icons show the player's keys by where the game is, and the game's own on the gamepad.
 void key_icons() {
     g_context = "foot_strafe";
@@ -645,6 +761,8 @@ int main() {
     free_look();
     vehicle_gun();
     menu_list();
+    menu_pictures();
+    menu_slider();
     key_icons();
     std::puts("keyboard-mouse rac4: all passed");
 
