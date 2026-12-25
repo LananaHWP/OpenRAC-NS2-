@@ -9,6 +9,7 @@
 #include "../../common/lib/mp_filter_rows.h"
 #include "../../common/lib/mp_known.h"
 #include "../../common/lib/mp_rules.h"
+#include "../../common/lib/mp_talk.h"
 #include "mp_front_live.h"
 #include "mp_match.h"
 #include "mp_net.h"
@@ -16,6 +17,8 @@
 #include "openrac/game_host.h"
 #include "openrac/mp_front_people.h"
 #include "openrac/mp_front_settings.h"
+#include "openrac/mp_hub.h"
+#include "openrac/mp_server.h"
 #include "openrac/net_frame.h"
 #include "openrac/net_wire.h"
 #include "openrac/social.h"
@@ -25,7 +28,6 @@
 #define QUICK_MS 10000 /* until Quick Match makes a game itself */
 #define ROOM_CODE 7
 /* The bits of CREATE2's flags (port/game/rac3-pal/docs/MP_PROTOCOL.md, "Room policy"). */
-#define ROOM_POLICY 1
 #define ROOM_VOICE 4
 #define ROOM_HIDDEN 8
 #define ROOM_TRUSTED 16
@@ -38,6 +40,11 @@ static struct {
     int64_t listed;
     int64_t quick;        /* Quick Match looks since then, 0 while it does not */
     int entering;         /* a room was asked for */
+    int looking;          /* for a first server, while the hub's list is on its way */
+    int asked;            /* an act of the staff is on its way */
+    uint32_t password;    /* the notice that asks for the server's password */
+    uint32_t message;     /* the notice that shows a message of the server's, */
+    unsigned message_of;  /* and its number there */
     uint32_t id;
     openrac_front_notice notice;
     int skin;
@@ -65,8 +72,25 @@ static void tell(const char* title, const char* text) {
     say(OPENRAC_FRONT_NOTICE_ERROR, title, text, "OK", "");
 }
 
+void rac4_front_tell(const char* title, const char* text) {
+    tell(title, text);
+}
+
+void rac4_front_say_note(const char* title, const char* text) {
+    say(OPENRAC_FRONT_NOTICE_INFO, title, text, "OK", "");
+}
+
 static void wait_box(const char* title, const char* text) {
     say(OPENRAC_FRONT_NOTICE_BUSY, title, text, "", "CANCEL");
+}
+
+/* Off this server, to choose another. */
+static void go_offline(void) {
+    rac4_mp_close();
+    g_drive.online = g_drive.entering = 0;
+    g_drive.quick = 0;
+    g_drive.notice.id = 0;
+    openrac_front_open(OPENRAC_FRONT_SERVERS);
 }
 
 static void end_waiting(void) {
@@ -76,6 +100,8 @@ static void end_waiting(void) {
 }
 
 /* ---- Into a server and out of it ---- */
+
+static void change(int seat, int team, int skin, int ready);
 
 static const char* player_name(void) {
     const openrac_social_profile* profile = openrac_social_read();
@@ -110,9 +136,11 @@ static void connect_to(const char* address) {
     g_drive.online = 1;
     g_drive.told = 0;
     g_drive.listed = g_drive.quick = 0;
-    g_drive.entering = 0;
+    g_drive.entering = g_drive.looking = 0;
+    rac4_front_link_opening();
+    rac4_front_tab_open();
 
-    if (!rac4_mp_open(g_drive.address, player_name(), 1)) {
+    if (!rac4_mp_open(g_drive.address, player_name(), rac4_front_seats())) {
         g_drive.online = 0;
         tell("SERVERS", "No connection to the server.");
         return;
@@ -124,6 +152,7 @@ static void connect_to(const char* address) {
 void rac4_front_go_online(void) {
     char address[262];
 
+    rac4_front_hub_open(player_name());
     rac4_front_ask_servers();
 
     /* The room of a match that just ended is still there. */
@@ -138,7 +167,25 @@ void rac4_front_go_online(void) {
     }
     if (address[0] != 0) {
         connect_to(address);
+    } else if (rac4_front_hub_waits()) {
+        g_drive.looking = 1;
+        wait_box("SERVERS", "Connecting to the server...");
     } else {
+        openrac_front_open(OPENRAC_FRONT_SERVERS);
+    }
+}
+
+/* The first server of the hub's list, once it is here. */
+static void look_for_server(void) {
+    char address[262];
+
+    rac4_front_first_server(address);
+
+    if (address[0] != 0) {
+        connect_to(address);
+    } else if (!rac4_front_hub_waits()) {
+        g_drive.looking = 0;
+        end_waiting();
         openrac_front_open(OPENRAC_FRONT_SERVERS);
     }
 }
@@ -146,7 +193,8 @@ void rac4_front_go_online(void) {
 static void leave_online(void) {
     mp_rules_close();
     rac4_mp_close();
-    g_drive.online = g_drive.entering = 0;
+    rac4_front_link_close();
+    g_drive.online = g_drive.entering = g_drive.looking = 0;
     g_drive.quick = 0;
     g_drive.notice.id = 0;
     rac4_front_close();
@@ -178,7 +226,7 @@ static void put_u8(uint8_t* out, size_t* at, int v) {
 
 /* What every packet of a room with a policy begins with, after its opcode. */
 static void put_policy_head(uint8_t* out, size_t* at) {
-    put_u8(out, at, ROOM_POLICY);
+    put_u8(out, at, RAC4_FRONT_POLICY);
     openrac_net_put_text(out, at, MP_FAMILY);
     put_u8(out, at, 1);
 }
@@ -218,6 +266,19 @@ static void rules_of(int mode, uint8_t rules[RULE_BYTES]) {
     rac4_mp_match_rules(mode, rules);
 }
 
+/* Each player of this console needs something to play with. */
+static int players_ready(struct mp_client* c, const char* title) {
+    if (rac4_front_seats() > 1 && !openrac_game_player_input(1, NULL, 0)) {
+        tell(title, "Connect a second controller.");
+        return 0;
+    }
+    if (c != NULL && !c->room.in) {
+        c->locals = rac4_front_seats();
+    }
+
+    return c != NULL;
+}
+
 static void create_game(void) {
     static const int LEVELS[MP_MAPS] = {41, 42, 44, 45, 46, 47, 48, 50, 51, 53, 54};
     struct mp_client* c = rac4_mp_client();
@@ -225,10 +286,14 @@ static void create_game(void) {
     struct mp_advert advert = {0};
     const struct mp_match_player me = player();
 
+    if (!players_ready(c, "CREATE GAME")) {
+        return;
+    }
+
     rac4_front_new_game(&game, rules_of);
     advert.mode = game.mode;
     advert.level = LEVELS[game.map];
-    advert.players = 1;
+    advert.players = rac4_front_seats();
     advert.capacity = game.most < MP_ROOM_LIMIT ? game.most : MP_ROOM_LIMIT;
     snprintf(advert.name, sizeof advert.name, "%s", game.name[0] != 0 ? game.name : player_name());
     memcpy(advert.rules, game.rules, sizeof advert.rules);
@@ -258,6 +323,16 @@ static void create_game(void) {
     put_u8(rest, &at, mp_filter_inputs(mp_filter_choice(1, MP_FILTER_INPUT)));
     put_blocks(rest, &at);
     put_u8(rest, &at, 0); /* nobody named: everybody else may come */
+
+    if (c->admin) {
+        const int ping = mp_filter_ping(1), voice = mp_filter_choice(1, MP_FILTER_VOICE);
+
+        put_u8(rest, &at, ping >> 8);
+        put_u8(rest, &at, ping & 0xFF);
+        put_u8(rest, &at, voice > 0 ? voice : 0);
+        put_u8(rest, &at, mp_filter_choice(1, MP_FILTER_FULL) > 0);
+    }
+
     openrac_net_put_text(rest, &at, game.password);
     entering("CREATE GAME", "Making your game...", rac4_mp_match_create2(&advert, &me, rest, at));
 }
@@ -266,6 +341,10 @@ static void create_game(void) {
 static void join_game(const char* code, const char* password, int route) {
     struct mp_client* c = rac4_mp_client();
     const struct mp_match_player me = player();
+
+    if (!players_ready(c, "JOIN GAME")) {
+        return;
+    }
 
     if (!has_policies(c)) {
         entering("JOIN GAME", "Joining the game...", rac4_mp_match_join(code, &me));
@@ -284,16 +363,69 @@ static void join_game(const char* code, const char* password, int route) {
 }
 
 static void join_listed(uint64_t key, const char* password) {
-    const struct mp_client* c = rac4_mp_client();
+    int count;
+    const struct rac4_front_listed* listed = rac4_front_listed(&count);
 
-    for (int n = 0; c != NULL && n < c->game_count; n++) {
-        if (rac4_front_game_key(c->games[n].code) == key) {
-            join_game(c->games[n].code, password, 0);
+    for (int n = 0; n < count; n++) {
+        if (rac4_front_game_key(listed[n].game.code) == key) {
+            join_game(listed[n].game.code, password, 0);
             return;
         }
     }
 
     tell("JOIN GAME", "This game is no longer open.");
+}
+
+/* An invitation gives a seat without the code: the server lets this console in by itself. */
+static int wait_for_seat(int asked) {
+    const struct mp_match_player me = player();
+
+    if (asked && rac4_mp_match_invited(&me)) {
+        g_drive.entering = 1;
+        wait_box("JOIN GAME", "Joining the game...");
+        return 1;
+    }
+
+    tell("JOIN GAME", "This invitation is no longer open.");
+
+    return 0;
+}
+
+int rac4_front_answer_invitation(uint64_t id, int accept) {
+    if (!accept) {
+        return openrac_server_answer(id, 0);
+    }
+
+    return players_ready(rac4_mp_client(), "JOIN GAME")
+           && wait_for_seat(openrac_server_answer(id, 1));
+}
+
+int rac4_front_follow(int32_t session) {
+    if (!players_ready(rac4_mp_client(), "JOIN GAME")) {
+        return 1; /* and was told */
+    }
+
+    return openrac_server_follow(session) && wait_for_seat(1);
+}
+
+/* Why the server says a game cannot be entered, "" when it does not say. */
+static const char* why_filtered(void) {
+    static const struct {
+        const char *word, *reason;
+    } REASONS[] = {{"measuring", "Measuring ping. Try again in a moment."},
+                   {"ping", "Ping too high."},
+                   {"input", "Switch input devices."},
+                   {"platform", "Platform not allowed."},
+                   {"trust", "Trusted players only."}};
+    const struct mp_client* c = rac4_mp_client();
+
+    for (int n = 0; c != NULL && n < (int)(sizeof REASONS / sizeof REASONS[0]); n++) {
+        if (strstr(c->refusal, REASONS[n].word) != NULL) {
+            return REASONS[n].reason;
+        }
+    }
+
+    return "The host's rules do not let you into this game.";
 }
 
 static const char* why_not_in(int trouble) {
@@ -319,7 +451,7 @@ static const char* why_not_in(int trouble) {
         case ERROR_ROOM_PASSWORD:
             return "The password is wrong.";
         case ERROR_FILTERED:
-            return "The host's rules do not let you into this game.";
+            return why_filtered();
         case ERROR_MATCH_STARTED:
             return "Match already started.";
         default:
@@ -330,22 +462,34 @@ static const char* why_not_in(int trouble) {
 /* ---- Each frame ---- */
 
 /* Quick Match: the fullest open game, or one of its own when none came up. */
-static void look_for_game(struct mp_client* c, int64_t now) {
-    const struct mp_game* best = NULL;
+static void look_for_game(int64_t now) {
+    const struct rac4_front_listed* best = NULL;
+    int count, best_suits = 0;
+    const struct rac4_front_listed* listed = rac4_front_listed(&count);
 
-    for (int n = 0; n < c->game_count; n++) {
-        const struct mp_game* game = &c->games[n];
+    for (int n = 0; n < count; n++) {
+        const struct mp_game* game = &listed[n].game;
+        const int suits = (listed[n].rules.flags & OPENRAC_LISTING_SUITS) != 0;
 
-        if (!game->advert.started && game->players < game->capacity
-            && rac4_front_map_of(game->advert.level) >= 0
-            && (best == NULL || game->players > best->players)) {
-            best = game;
+        if (game->advert.started || game->players + rac4_front_seats() > game->capacity
+            || rac4_front_map_of(game->advert.level) < 0
+            || (listed[n].rules.flags & (OPENRAC_LISTING_LOCKED | OPENRAC_LISTING_HIDDEN))
+            || openrac_listing_denial(&listed[n].rules)[0] != 0
+            || openrac_listing_hidden(&listed[n].rules)) {
+            continue;
+        }
+
+        /* Those the server would choose for this player come first, then the fullest. */
+        if (best == NULL || suits > best_suits
+            || (suits == best_suits && game->players > best->game.players)) {
+            best = &listed[n];
+            best_suits = suits;
         }
     }
 
     if (best != NULL) {
         g_drive.quick = 0;
-        join_game(best->code, "", 0);
+        join_game(best->game.code, "", 0);
     } else if (now - g_drive.quick >= QUICK_MS) {
         g_drive.quick = 0;
         create_game();
@@ -366,6 +510,95 @@ static void look_after_room(void) {
     }
 }
 
+/* The end of a link. One that the staff ended says why. */
+static void tell_end(void) {
+    char text[512];
+    int closing;
+
+    if (openrac_staff_sanctioned(text, sizeof text, &closing) && closing) {
+        tell("MODERATION", text);
+    } else {
+        tell("SERVERS", why_ended(rac4_mp_ended()));
+    }
+}
+
+/* The server's messages, one after the other, while nothing else is asked. */
+static void show_server_word(void) {
+    const openrac_server_notice* first = openrac_server_first_notice();
+
+    if (first == NULL || g_drive.notice.id != 0) {
+        return;
+    }
+
+    say(first->kind == 1 ? OPENRAC_FRONT_NOTICE_WARNING
+        : first->action[0] ? OPENRAC_FRONT_NOTICE_QUESTION
+                           : OPENRAC_FRONT_NOTICE_INFO,
+        "SERVER",
+        first->text,
+        "OK",
+        first->action[0] ? "CANCEL" : "");
+    g_drive.message = g_drive.notice.id;
+    g_drive.message_of = first->id;
+}
+
+/* Returns 1 while the server's lobby is closed to this player. */
+static int ask_password(void) {
+    switch (openrac_server_locked()) {
+        case OPENRAC_LOCK_OPEN:
+            if (g_drive.notice.id == g_drive.password) {
+                g_drive.notice.id = 0;
+            }
+
+            return 0;
+        case OPENRAC_LOCK_WRONG:
+        case OPENRAC_LOCK_ASKS:
+            if (g_drive.password == 0 || g_drive.notice.id != g_drive.password) {
+                say(OPENRAC_FRONT_NOTICE_PASSWORD,
+                    "SERVER PASSWORD",
+                    openrac_server_locked() == OPENRAC_LOCK_WRONG ? "The password is wrong."
+                                                                  : "This server asks for a password.",
+                    "ENTER",
+                    "CANCEL");
+                g_drive.password = g_drive.notice.id;
+            }
+
+            return 1;
+        case OPENRAC_LOCK_WAITS:
+            if (g_drive.notice.kind != OPENRAC_FRONT_NOTICE_BUSY || g_drive.notice.id == 0) {
+                wait_box("SERVER PASSWORD", "Connecting to the server...");
+            }
+
+            return 1;
+        default:
+            go_offline();
+            tell("SERVER PASSWORD", "The server takes no more passwords from you now.");
+            return 1;
+    }
+}
+
+/* What the staff did to this player, and the answer to this player's own acts. */
+static void follow_staff(void) {
+    const int team = openrac_staff_team();
+    const int answer = openrac_staff_answer();
+    char text[512];
+    int closing;
+
+    if (team >= 0) {
+        change(0, team, -1, -1);
+        change(1, team, -1, -1);
+    }
+    if (answer != 0 && g_drive.asked) {
+        g_drive.asked = 0;
+
+        if (answer < 0) {
+            tell("MODERATION", "It was not taken. Try again in a moment.");
+        }
+    }
+    if (g_drive.notice.id == 0 && openrac_staff_sanctioned(text, sizeof text, &closing)) {
+        tell("MODERATION", text);
+    }
+}
+
 void rac4_front_tick(void) {
     const int64_t now = openrac_net_ms();
     const int rules = mp_rules_tick();
@@ -380,8 +613,14 @@ void rac4_front_tick(void) {
     }
 
     rac4_mp_pump();
+    rac4_front_link_tick();
     c = rac4_mp_client();
+    show_server_word();
 
+    if (g_drive.looking) {
+        look_for_server();
+        return;
+    }
     if (!g_drive.online) {
         return;
     }
@@ -391,7 +630,7 @@ void rac4_front_tick(void) {
         if (!g_drive.told && !mp_rules_waiting()) {
             g_drive.told = 1;
             end_waiting();
-            tell("SERVERS", why_ended(rac4_mp_ended()));
+            tell_end();
         } else if (mp_rules_waiting()) {
             end_waiting();
         }
@@ -409,12 +648,19 @@ void rac4_front_tick(void) {
         end_waiting();
     }
 
+    /* Nothing goes on in a server's lobby before its password. */
+    if (ask_password()) {
+        return;
+    }
+
+    follow_staff();
+
     if (g_drive.listed == 0) {
         openrac_social_recent(g_drive.address);
     }
     if (rac4_mp_match_phase() == MATCH_NONE && now - g_drive.listed >= LIST_MS) {
         g_drive.listed = now;
-        mp_client_list(c);
+        rac4_front_ask_games();
     }
 
     if (g_drive.follow[0] != 0) {
@@ -424,7 +670,7 @@ void rac4_front_tick(void) {
         g_drive.follow[0] = 0;
         join_game(code, "", 2);
     } else if (g_drive.quick != 0 && !g_drive.entering) {
-        look_for_game(c, now);
+        look_for_game(now);
     }
 
     look_after_room();
@@ -456,7 +702,8 @@ void rac4_front_fill_messages(openrac_front_state* state) {
 
     state->notice = g_drive.notice;
     state->quick_search = g_drive.quick != 0;
-    state->searching = g_drive.online && c != NULL && c->phase == MP_READY && c->listed == 0;
+    state->searching =
+        g_drive.online && c != NULL && c->phase == MP_READY && !rac4_front_is_listed();
 
     if (c != NULL && c->resume.until != 0) {
         openrac_front_notice* out = &state->notice;
@@ -506,27 +753,19 @@ static void toggle_ready(void) {
     change(1, -1, -1, ready);
 }
 
-static void kick(uint64_t key) {
-    const gaddr s = RAC4_HERE(gaddr, NET_SETTINGS);
-    const int slot = (int)(key & 0xFFu) - 1;
-
-    /* A person of the room is named by the session and the slot (fill_seat). */
-    if (s != 0 && slot >= 0 && slot < MP_DISC_SLOTS && rac4_mp_client() != NULL) {
-        mp_client_kick(rac4_mp_client(), GREF(uint8_t, s + SETTINGS_CLIENTS + (gaddr)slot));
-    }
-}
-
 static void cancel(void) {
     g_drive.quick = 0;
     g_drive.notice.id = 0;
 
-    if (g_drive.entering || rac4_mp_match_phase() != MATCH_NONE) {
+    if (g_drive.looking) {
+        g_drive.looking = 0;
+        openrac_front_open(OPENRAC_FRONT_SERVERS);
+    } else if (g_drive.entering || rac4_mp_match_phase() != MATCH_NONE) {
         g_drive.entering = 0;
         rac4_mp_match_leave();
-    } else if (rac4_mp_client() == NULL || rac4_mp_client()->phase != MP_READY) {
-        rac4_mp_close();
-        g_drive.online = 0;
-        openrac_front_open(OPENRAC_FRONT_SERVERS);
+    } else if (rac4_mp_client() == NULL || rac4_mp_client()->phase != MP_READY
+               || openrac_server_locked() != OPENRAC_LOCK_OPEN) {
+        go_offline();
     }
 }
 
@@ -640,18 +879,70 @@ static int room_command(const openrac_front_command* command) {
         case OPENRAC_FRONT_DO_SKIN:
             change(command->id, -1, command->value, -1);
             return 1;
-        case OPENRAC_FRONT_DO_ADMIN:
-            if (command->id == OPENRAC_FRONT_POWER_KICK) {
-                kick(command->key);
-            }
-            return 1;
         default:
             return 0;
     }
 }
 
+/* An invitation of another player here comes before the launcher's. */
+static int answer_player(const openrac_front_command* command) {
+    int count;
+    const openrac_server_invitation* list = openrac_server_invitations(&count);
+
+    if (command->kind != OPENRAC_FRONT_DO_ANSWER_INVITE) {
+        return 0;
+    }
+
+    for (int n = 0; n < count; n++) {
+        if (rac4_front_invitation_id(list[n].id) == (uint32_t)command->id) {
+            rac4_front_answer_invitation(list[n].id, command->value);
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+/* The answer to a message on show: `accept` and what was typed. */
+static void answer_notice(int accept, const char* text) {
+    const uint32_t id = g_drive.notice.id;
+
+    if (g_drive.notice.kind == OPENRAC_FRONT_NOTICE_BUSY) {
+        cancel();
+    } else if (id != 0 && id == g_drive.password) {
+        g_drive.notice.id = 0;
+
+        if (!accept) {
+            cancel();
+        } else {
+            openrac_server_unlock(text);
+        }
+    } else if (id != 0 && id == g_drive.message) {
+        const openrac_server_notice* first = openrac_server_first_notice();
+
+        g_drive.notice.id = 0;
+
+        if (first != NULL && first->id == g_drive.message_of) {
+            if (accept && first->action[0] != 0) {
+                openrac_server_action(first->action, 0, NULL);
+            }
+
+            openrac_server_drop_notice(first->id);
+        }
+    } else {
+        g_drive.notice.id = 0;
+    }
+}
+
 void rac4_front_command(const openrac_front_command* command) {
-    if (server_command(command) || room_command(command) || people_command(command)
+    if (command->kind == OPENRAC_FRONT_DO_ADMIN) {
+        g_drive.asked = 1;
+    }
+
+    openrac_ladder_command(command);
+
+    if (server_command(command) || room_command(command) || rac4_front_person_command(command)
+        || answer_player(command) || people_command(command)
         || openrac_front_settings_command(command)) {
         return;
     }
@@ -666,6 +957,8 @@ void rac4_front_command(const openrac_front_command* command) {
                 rac4_front_ask_servers();
             } else if (command->id == OPENRAC_FRONT_FIND) {
                 g_drive.listed = g_drive.listed != 0 ? 1 : 0;
+            } else if (command->id == OPENRAC_FRONT_FRIENDS) {
+                openrac_server_ask_peers();
             }
             break;
         case OPENRAC_FRONT_DO_QUICK_MATCH:
@@ -698,17 +991,23 @@ void rac4_front_command(const openrac_front_command* command) {
                 openrac_online.send(command->id, -1, command->text);
             }
             break;
+        case OPENRAC_FRONT_DO_ROOM:
+            mp_room_join(command->id);
+            break;
+        case OPENRAC_FRONT_DO_TALK:
+            openrac_online.voice.push = command->value != 0;
+            mp_room_talk(command->value != 0);
+            break;
+        case OPENRAC_FRONT_DO_SERVER:
+            openrac_server_action(command->name, command->value, command->text);
+            break;
         case OPENRAC_FRONT_DO_SAY_QUICK:
             if (openrac_online.send != NULL) {
                 openrac_online.send(0, command->id, NULL);
             }
             break;
         case OPENRAC_FRONT_DO_ANSWER_NOTICE:
-            if (g_drive.notice.kind == OPENRAC_FRONT_NOTICE_BUSY || command->id == -1) {
-                cancel();
-            } else {
-                g_drive.notice.id = 0;
-            }
+            answer_notice(command->value != 0, command->text);
             break;
         default:
             break;

@@ -7,7 +7,7 @@
 #include "badge_masks.h"
 #include "badges.h"
 
-/* Eight strokes for the last row, ordered like mp_text_accent. Coordinates are in a 32px cell. */
+/* Eight strokes for the fourth row, ordered like mp_text_accent. Coordinates are in a 32px cell. */
 static inline int mpui_accent_pixel(int mark, int x, int y) {
     if (x < 4 || x > 27 || y < 6 || y > 25) {
         return 0;
@@ -40,6 +40,9 @@ static inline int mpui_covered(int x, int y) {
     const int icon = y / MPUI_CELL * MPUI_ACROSS + x / MPUI_CELL;
     x %= MPUI_CELL;
     y %= MPUI_CELL;
+    if (icon >= MPUI_TEAM_MORE) {
+        return mpui_team_pixel(icon - MPUI_TEAM_MORE + 8, x, y);
+    }
     if (icon >= MPUI_ACCENT) {
         return mpui_accent_pixel(icon - MPUI_ACCENT, x, y);
     }
