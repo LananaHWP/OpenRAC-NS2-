@@ -75,6 +75,19 @@ static int game_mode(uint32_t* mode) {
     return 1;
 }
 
+/* What Start presses while skip_cutscenes is on, and what OPENRAC_SKIP_SCENES presses: a level's
+ * scene ends on a press of Start alone, as on the console (func_L00_006772A0, which takes none in
+ * its first 18 frames or where the game lets it not be left). Movies end on Start in the port's
+ * player (movie.c). */
+#define BUTTON_START 0x0008
+
+/* Returns the buttons a skip presses: Start in a scene, none otherwise. */
+static int skip_buttons(void) {
+    uint32_t mode = 0;
+
+    return game_mode(&mode) && mode == (uint32_t)MODE_SCENE ? BUTTON_START : 0;
+}
+
 /* Writes the hero's position to `xyz`. 0 outside a level. */
 static int hero_position(float xyz[3]) {
     const gaddr hero = rac4_hero();
@@ -338,6 +351,7 @@ int rac4_touch(const char** context, const char* hints[OPENRAC_TOUCH_HINTS_MAX])
 
 void rac4_tools_install(void) {
     openrac_game_mode = game_mode;
+    openrac_game_skip_buttons = skip_buttons;
     openrac_game_touch = rac4_touch;
     openrac_game_hero_position = hero_position;
     openrac_game_hero = hero_place;
