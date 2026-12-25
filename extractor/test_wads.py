@@ -390,12 +390,12 @@ if __name__ == "__main__":
 
 
 class MissionTests(unittest.TestCase):
-    def test_a_missions_classes_are_found_from_the_start_of_the_level_file(self):
+    def test_a_missions_files_are_found_from_the_start_of_the_level_file(self):
         header = bytearray(0xc68)
         struct.pack_into("<2i", header, wads.MISSION_DATA + 2 * 8, 5, 1)
         struct.pack_into("<2i", header, wads.MISSION_DATA + 3 * 8, 6, 1)  # Instances, but no classes.
         sectors = {105: struct.pack("<4i", 5 * 2048 + 0x40, 8, 5 * 2048 + 0x80, 4).ljust(0x80, b"i") + b"WAD!",
-                   106: struct.pack("<4i", 6 * 2048 + 0x40, 8, 0, 0)}
+                   106: struct.pack("<4i", 6 * 2048 + 0x40, 8, 0, 0).ljust(0x80, b"j")}
 
         class FakeDisc:
             def sectors(self, lba, count):
@@ -403,7 +403,8 @@ class MissionTests(unittest.TestCase):
 
         source = wads.WadDisc.__new__(wads.WadDisc)
         source.disc, source.version = FakeDisc(), wads.RAC4_NTSC
-        self.assertEqual(source.mission_class_lumps({"level": {"header": bytes(header), "lba": 100}}), [(2, b"WAD!")])
+        self.assertEqual(source.mission_files({"level": {"header": bytes(header), "lba": 100}}),
+                         [(2, b"i" * 8, b"WAD!"), (3, b"j" * 8, b"")])
 
 
 class ChromeAndGlassMaps(unittest.TestCase):

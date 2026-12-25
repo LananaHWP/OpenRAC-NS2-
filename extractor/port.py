@@ -17,6 +17,7 @@ reads in place of the editor's scene:
                        with vertex colours (alpha 0x80 = 1.0, as 0..1)
     sky.png            the sky as a panorama, as for the editor
     textures/*.png     shared by every mesh
+    missions/mission_NN.json what each mission lays over the level (Deadlocked; missions.py)
     probe-bake.json    matching authored lighting profile, when one exists
     probe-emission.json matching shared runtime/bake emission profile, when one exists
     water-boundaries.json matching authored water outlets, when one exists
@@ -121,8 +122,9 @@ FORMAT = 4
 # drew stripes over Feltzin's stations.
 # Deadlocked, 5: the moby classes' animations (moby_anim.packed_keys), and their bind matrices the
 # right way round (they were transposed, so a joint turned in the bind pose bent its mesh); and the
-# moby classes its missions load (level.mission_classes).
-GAME_FORMATS = {"rac1": 25, "rac2": 26, "rac3": 23, "rac4": 5}
+# moby classes its missions load (missions.py). 6: the missions' instances ("missions"), and every
+# model of a class number that differs from mission to mission (missions.model_class).
+GAME_FORMATS = {"rac1": 25, "rac2": 26, "rac3": 23, "rac4": 6}
 
 
 def levels_format(game: str) -> int:
@@ -178,6 +180,12 @@ def placement(p: dict) -> dict:
     if p["stored_w"] != STORED_W:
         out["matrix_w"] = p["stored_w"]
     return out
+
+
+def moby_placement(p: dict) -> dict:
+    """A moby's placement (mobys.moby_instances' record)."""
+    return {"index": p["index"], "class": p["class_id"], "matrix": p["matrix"], "rotation": list(p["rotation"]),
+            "scale": p["scale"], "colour": p["fields"].get("colour"), "fields": finite(p["fields"])}
 
 
 class PortLevelWriter(LevelWriter):
@@ -342,6 +350,8 @@ class PortLevelWriter(LevelWriter):
         for a class the viewer draws as a box), class scale and name."""
         names = moby_class_names() if self.fmt.class_names else {}
         placed = {p["class_id"] for p in placements}
+        placed.update(p["class_id"] for mission in self.level.missions for p in mission.mobys
+                      if p["class_id"] not in mission.classes)
         models = {}
         for class_id in sorted(set(classes) | placed):
             moby = classes.get(class_id)
@@ -366,16 +376,33 @@ class PortLevelWriter(LevelWriter):
                     self.textures[name] = texture
                     swaps[f"textures/moby_{number:04}.png"] = f"textures/{name}.png"
                 self.moby_palettes.append({"classes": parts, "palette": palette, "textures": swaps})
-        self.placements["mobys"] = [
-            {"index": p["index"], "class": p["class_id"], "matrix": p["matrix"], "rotation": list(p["rotation"]),
-             "scale": p["scale"], "colour": p["fields"].get("colour"), "fields": finite(p["fields"])}
-            for p in placements]
+        self.placements["mobys"] = [moby_placement(p) for p in placements]
         animated = [m.skeleton for m in models.values() if m.skeleton is not None]
         self.stats["mobys"] = {"classes": len(set(classes) | placed), "instances": len(placements),
                                "model_classes": len(models),
                                "class_triangles": sum(m.mesh.triangles for m in models.values()),
                                "animated_classes": len(animated),
                                "animations": sum(len(s.animations) for s in animated)}
+
+    def write_missions(self) -> list[dict]:
+        """Deadlocked's missions (missions.py): missions/mission_NN.json each, its placements like
+        the level's own with its groups and pvars, and the manifest's list of them. A level with a
+        mission is the level's placements and the mission's, whose "class" is already the number of
+        its model in the class table (manifest "classes")."""
+        result = []
+        for mission in self.level.missions:
+            (self.dir / "missions").mkdir(exist_ok=True)
+            path = f"missions/mission_{mission.number:02}.json"
+            mobys = [moby_placement(p) for p in mission.mobys]
+            for p in mobys:
+                model = mission.classes.get(p["class"], p["class"])
+                if model != p["class"]:
+                    p["game_class"], p["class"] = p["class"], model
+            data = {"format": levels_format(self.fmt.game), **mission.json(), "mobys": mobys}
+            (self.dir / path).write_text(json.dumps(data, allow_nan=False) + "\n", encoding="utf-8", newline="\n")
+            result.append({"mission": mission.number, "file": path, "mobys": len(mobys), "classes": len(mission.classes)})
+        self.stats["missions"] = {"missions": len(result), "instances": sum(m["mobys"] for m in result)}
+        return result
 
     def write_environment(self, data: Sky | None) -> None:
         """sky.png as for the editor, sky.glb with the shells, and the background."""
@@ -435,6 +462,8 @@ class PortLevelWriter(LevelWriter):
             manifest["clank_skins"] = {"texture": f"textures/{clank}.png", "skins": skins}
         if self.moby_palettes:
             manifest["moby_palettes"] = self.moby_palettes
+        if self.level.missions:
+            manifest["missions"] = self.write_missions()
         bake_inputs = write_bake_inputs(self.level, self.dir)
         write_bake_profile(self.level, self.dir)
         if bake_inputs:
