@@ -5,6 +5,7 @@ func_004454B8	game_453538.c
 func_00453538	game_453538.c
 func_004538B8	#include "port/game/rac3-pal/hand/frontbin_38CF68.c" func_0038D058=func_004538B8 vu0_v4=vu0_f4
 func_00453C68	#include "port/game/rac3-pal/hand/frontbin_38DBD8.c" func_0038DBD8=func_00453C68 vu0_v4=vu0_f4
+func_004697C0	game_469840.c
 func_00469840	game_469840.c
 func_00469880	game_469840.c
 func_0046E728	game_46E728.c

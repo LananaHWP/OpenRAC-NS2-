@@ -17,3 +17,10 @@ func_01EAD6AC	0	pp	net_1EAD6AC.h
 func_01EAE4F0	0	ppi	cipher.h
 func_L00_005E5F40	0	pp	func_L00_005E5F40.h
 func_L01_004BE540	0	pp	func_L01_004BE540.h
+func_004534D0	0	p	small_word.h
+func_00453838	0	pppi	or_buffers.h
+func_00453BF8	0	ff	two_angles.h
+func_004697C0	0	pii	func_00469840.h
+func_00490AC8	0	w	func_00490AC8.h
+func_004DE778	0	ppi	func_004DE778.h		void: the disc leaves v0 unset for an empty list; C callers discard the result
+func_L00_00607B58	0	p	func_L00_00607B58.h
