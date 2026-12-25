@@ -279,3 +279,12 @@ code	func_00128310	0x00128310	serial_putc	a character to the development serial 
 code	func_01EA9D28	0x01EA9D28	random_seed	the online library's random numbers from the timers, whose registers are plain memory in the port
 code	func_004FD268	0x004FD268	script_read_line	splits a line of a script into words, numbers, signs and texts and lists its commands
 code	func_004FDC78	0x004FDC78	script_read_number	the number at a place in the text (atof) and the place after it; its matching C cuts the double to an int
+code	func_0011D6F0	0x0011D6F0	flush_stream	hands its argument to 0x0011C2D8 (newlib's fflush) and nothing else; the decompilation's libm list has it as gamma
+code	func_0012CBE0	0x0012CBE0	sceSifLoadModuleResult	hands its four arguments to 0x0012C680, the module loader that 0x0012CBC0 calls too; the libm list has it as drem
+code	func_001315F8	0x001315F8	__make_dp	libgcc: packs a double (0x001309C0); only libgcc calls it
+code	func_001318E8	0x001318E8	__make_fp	libgcc: packs a float (0x00131680); only libgcc calls it
+code	func_00131850	0x00131850	fptoui	libgcc: a float to an unsigned int
+code	func_001353B8	0x001353B8	rint	to the nearest whole number, by adding 2^52: it needs doubles that round to the nearest
+data	D_00193ED0	0x00193ED0	__infinity	newlib's HUGE_VAL, a double
+data	D_00193ED8	0x00193ED8	__fdlib_version	which convention the maths library reports errors by (-1 IEEE, 0 SVID, 1 X/Open, 2 POSIX)
+code	func_004F6498	0x004F6498	sector_place	rounds an offset up to the next 0x2000, moves it on by a size and gives back where the block starts
