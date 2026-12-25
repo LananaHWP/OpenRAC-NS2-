@@ -21,9 +21,13 @@ func_001309C0	what calls it never runs	func_001315F8
 func_00130AF0	nothing calls it, and no data holds its address
 func_00130B90	nothing calls it, and no data holds its address
 func_001312A0	nothing calls it, and no data holds its address
+func_001315F8	nothing calls it, and no data holds its address
 func_00131680	what calls it never runs	func_001318E8
+func_00131790	nothing calls it, and no data holds its address
+func_001318E8	nothing calls it, and no data holds its address
 func_00135C18	nothing calls it, and no data holds its address
 func_0013C410	nothing calls it, and no data holds its address
+func_0013C4A0	nothing calls it, and no data holds its address
 func_0013F1C8	what calls it never runs	func_0013D6B8
 func_001482D0	nothing calls it, and no data holds its address
 func_0044BD10	by hand: only the disc's code of func_0044BFA8 calls it, whose C (hand/hand.tsv) does its work itself	func_0044BFA8
@@ -33,6 +37,8 @@ func_0044C5E8	by hand: only the disc's code of func_0044BFA8 calls it, whose C (
 func_0044C628	by hand: only the disc's code of func_0044BFA8 calls it, whose C (hand/hand.tsv) does its work itself	func_0044BFA8
 func_0046A268	nothing calls it, and no data holds its address
 func_0046E078	nothing calls it, and no data holds its address
+func_00470230	nothing calls it, and no data holds its address
+func_00470238	nothing calls it, and no data holds its address
 func_00470878	what calls it never runs	func_0046CAE8
 func_00470B38	what calls it never runs	func_0046D0C8
 func_00491878	nothing calls it, and no data holds its address

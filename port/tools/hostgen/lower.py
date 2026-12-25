@@ -45,7 +45,7 @@ import ctype
 import patched_c
 import wide_c
 from program import level_unit as program_level_unit  # noqa: E402
-from program import BUILTINS, SDA_VIEW, UNIT_LEVEL, Program, call_copy as program_call_copy, call_copy_expr, canon, cname, foreign_level, has_body, record_sizes, register_records, symbol_of
+from program import BUILTINS, SDA_VIEW, UNIT_LEVEL, Program, call_copy as program_call_copy, call_copy_by_registers, call_copy_expr, canon, cname, foreign_level, has_body, record_sizes, register_records, symbol_of
 
 VA_NAMES = {"va_list", "__builtin_va_list", "__gnuc_va_list"}
 # The EE's float operations in software (openrac/ps2float.h), by C operator: the functions
@@ -3803,6 +3803,9 @@ class Unit:
                     self.fn.report.calls.add(sym)
                     self.fn.uses_self = True
                     fp = call_copy_expr(call_copy)
+                    if call_copy_by_registers(self.program, self.fn.code, sym):
+                        by_kind = self._call_by_kind(fp, args, wide_ret or result_t, forwarded=True)
+                        return self.direct_call(sym, args, result_t) if by_kind is None else by_kind
                     named = self._function_at(call_copy[0], call_copy[3]) or sym
                     if call_copy[4]:
                         # The executable's copy calls a function of its own, whose definition may

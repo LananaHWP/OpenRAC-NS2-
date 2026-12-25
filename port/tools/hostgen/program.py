@@ -1923,10 +1923,19 @@ def call_copy(program: Program, caller: str | None, callee: str, exe_target: int
     if row is None and exe_target is None:
         row = _misnamed_call_copy(program, caller, callee)
     # C names its arguments; an assembly translation (exe_target given) hands every register on.
-    if row is not None and exe_target is None and getattr(program, "call_copies_same_shape", False) \
-            and not _copies_fit(program, caller, callee):
+    if (row is not None and exe_target is None and getattr(program, "call_copies_same_shape", False)
+            and not _copies_fit(program, caller, callee) and not call_copy_by_registers(program, caller, callee)):
         return None
     return row
+
+
+def call_copy_by_registers(program: Program, caller: str, callee: str) -> bool:
+    """hostgen.json "call_copies_same_shape": "registers": whether a call_copies.tsv row's call goes with the EE's
+    registers, since some copy's function takes more than the named one, or gives its result elsewhere. Deadlocked's
+    engine code calls empty functions of the executable that each level fills with its own, and one level's takes an
+    object: refused, the call ran the empty one in every level (func_0047EFA8 never opened the online menus)."""
+    return (getattr(program, "call_copies_same_shape", False) == "registers"
+            and _shape(program, callee) is not None and not _copies_fit(program, caller, callee))
 
 
 def _misnamed_call_copy(program: Program, caller: str, callee: str):
