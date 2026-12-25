@@ -476,3 +476,4 @@ func_00457648	draw	TextLine	wrap	a line with a shadow: those two's are moved (ho
 func_L00_006B1190	hud	PlayerNames	wrap	the names over the players' heads (host/mp_hud.c)	void (unsigned int)
 func_004572E0	draw	TextCentred	wrap	a line about its middle: a name gets its team's badge (host/mp_hud.c)	int (int, int, int, unsigned int, int)
 func_00513018	hero	CameraRecord	wrap	what a player's camera reads of his hero, or of the one he watches (host/mp_spectate.c)	void (unsigned int)
+func_0045CC28	game	OptionsBack	wrap	the end of a match takes its players' look and camera options back; changed ones are kept (host/mp_controls.c)	void (void)

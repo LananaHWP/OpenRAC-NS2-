@@ -373,3 +373,6 @@ code	func_L00_006B1190	0x006B1190	player_names_draw	the names and clans over the
 code	func_00513018	0x00513018	hero_camera_record	writes what a player's camera reads of his hero into his camera's record (hero +0x2EFC)
 code	func_0043D780	0x0043D780	camera_reset	starts a player's camera again behind his hero
 data	-	0x00354630	match_record	what each slot did in the match: kills +0x418, deaths +0x42C, suicides +0x440, captures +0x4B8, hill seconds +0x4CC, Conquest's points +0x56C; +0x64 the time it ended
+code	func_0045CC28	0x0045CC28	controls_take_back	the end of a match: each local player's look options, camera mode and vibration back into his profile
+data	-	0x001DFAB0	profiles_in_use	eight players' options: words up/down, left/right, turn speed by camera mode, then the mode, the vibration and the profile of each local player
+data	-	0x00171D50	look_options	the same by local player; 0x00171DE0 the camera mode by slot, 0x001711D0 the mode chosen

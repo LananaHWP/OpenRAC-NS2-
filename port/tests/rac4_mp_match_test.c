@@ -15,6 +15,7 @@
 #include "../game/common/lib/mp_pings.h"
 #include "../game/common/lib/mp_talk.h"
 #include "../game/rac4-ntsc/host/mp_chat.h"
+#include "../game/rac4-ntsc/host/mp_controls.h"
 #include "../game/rac4-ntsc/host/mp_net.h"
 #include "../game/rac4-ntsc/host/rac4_game.h"
 #include "../game/rac4-ntsc/host/views.h"
@@ -48,6 +49,7 @@ static void check(int ok, int line) {
 void func_L00_0059F8E8(int view);
 int func_00541060(void);
 int func_005419D0(void);
+void func_0045CC28(void);
 void func_L00_006B1190(gaddr moby);
 int func_004572E0(int x, int y, int colour, gaddr text, int length);
 void func_00457648(
@@ -110,8 +112,15 @@ int openrac_game_option(const char* key, int fallback) {
     return option.key != NULL && strcmp(key, option.key) == 0 ? option.value : fallback;
 }
 
+static struct {
+    char key[32];
+    int value, count;
+} saved;
+
 void openrac_game_set_option(const char* key, int value) {
-    (void)key, (void)value;
+    snprintf(saved.key, sizeof saved.key, "%s", key);
+    saved.value = value;
+    saved.count++;
 }
 
 int openrac_game_hud_side(void) {
@@ -1150,6 +1159,58 @@ static void split(void) {
     side = 0;
 }
 
+/* The disc's 0x0045CC28 for one player here, in `slot`. */
+static int back_slot;
+
+void func_0045CC28__game(void) {
+    for (int kind = 0; kind < 3; kind++) {
+        for (int m = 0; m < 3; m++) {
+            GREF(int32_t, 0x001DFAB0u + 0x60u * kind + 0x20u * m) =
+                GREF(int32_t, 0x00171D50u + 0x30u * kind + 0x10u * m);
+        }
+    }
+
+    GREF(uint8_t, 0x001DFBD0u) = GREF(uint8_t, 0x001711D0u + 4u * back_slot);
+    GREF(uint8_t, 0x001DFBD8u) = GREF(uint8_t, 0x00171DECu);
+}
+
+/* A player's options go to his slot, and what he changed in the match is there in the next one. */
+static void controls(void) {
+    const gaddr settings = GREF(gaddr, 0x0021DFE8u);
+
+    memset(&saved, 0, sizeof saved);
+    memset(&GREF(uint8_t, settings + 0x104u), 0xFF, 10);
+    GREF(int32_t, 0x00172170u) = 5;
+    GREF(uint8_t, settings + 0x104u + 3u) = 5;
+    GREF(int32_t, 0x00171D50u) = 1;          /* third person, up/down */
+    GREF(int32_t, 0x00171D50u + 0x70u) = 40; /* lock-strafe's speed */
+    GREF(uint8_t, 0x00171DE0u) = 1;
+    GREF(uint8_t, 0x00171DE3u) = 0;
+
+    rac4_mp_controls_start(1);
+    CHECK(GREF(uint8_t, 0x00171DE3u) == 1 && GREF(int32_t, 0x001711DCu) == 1);
+    CHECK(GREF(int32_t, 0x001DFBE0u) == 0 && GREF(int32_t, 0x001DFBE4u) == -1);
+
+    /* Nothing changed: nothing is kept. */
+    back_slot = 3;
+    func_0045CC28();
+    CHECK(saved.count == 0);
+
+    /* Faster, first person. In the next match he sits elsewhere. */
+    GREF(int32_t, 0x00171D50u + 0x70u) = 64;
+    GREF(int32_t, 0x001711DCu) = 2;
+    func_0045CC28();
+    CHECK(saved.count == 1 && strcmp(saved.key, "online_controls_1") == 0);
+    CHECK(
+        (saved.value & 1) == 1 && (saved.value >> 13 & 0x7F) == 64 && (saved.value >> 27 & 3) == 2
+    );
+    GREF(uint8_t, settings + 0x104u + 3u) = 9;
+    GREF(uint8_t, settings + 0x104u + 7u) = 5;
+    GREF(int32_t, 0x00171D50u + 0x70u) = 0;
+    rac4_mp_controls_start(1);
+    CHECK(GREF(uint8_t, 0x00171DE7u) == 2 && GREF(int32_t, 0x00171D50u + 0x70u) == 64);
+}
+
 int main(int argc, char** argv) {
     /* Memory and the scratchpad far above it; only what is touched is there. */
     openrac_guest_base = calloc(1, (size_t)GUEST_SCRATCHPAD + GUEST_SCRATCHPAD_SIZE);
@@ -1175,6 +1236,7 @@ int main(int argc, char** argv) {
     scores();
     spectate();
     split();
+    controls();
     leave();
     CHECK(voice_closed == 1);
 

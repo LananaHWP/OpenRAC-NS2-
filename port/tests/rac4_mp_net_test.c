@@ -100,6 +100,11 @@ openrac_transport* openrac_transport_connect(
     return (openrac_transport*)&statics;
 }
 
+/* mp_controls.c's, tested in rac4_mp_match_test.c */
+void rac4_mp_controls_start(int locals) {
+    (void)locals;
+}
+
 int openrac_transport_write(openrac_transport* t, const uint8_t* data, size_t size) {
     (void)t, (void)data;
     return (int)size;

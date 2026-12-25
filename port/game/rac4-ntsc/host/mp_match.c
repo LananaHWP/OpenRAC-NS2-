@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "mp_controls.h"
 #include "mp_match.h"
 #include "mp_net.h"
 #include "openrac/net_hits.h"
@@ -198,7 +199,8 @@ static void ask_for_slots(void) {
     );
 }
 
-/* 0x0075C2C8 without its screen: the skins' models out of level 0's pack, then the map. */
+/* 0x0075C2C8 without its screen: the skins' models out of level 0's pack, the
+ * players' options, then the map. */
 static void start_map(void) {
     const gaddr s = settings();
     const int locals = rac4_mp_client()->locals;
@@ -215,6 +217,7 @@ static void start_map(void) {
     func_L00_0075C110();
     GREF(uint8_t, s + 0x1A8) = GREF(uint8_t, s + SETTINGS_PLAYERS);
     GREF(int32_t, GREF(gaddr, HERO_COUNT)) = locals;
+    rac4_mp_controls_start(locals);
     func_0045CA60(level, 0, -1);
     enter(MATCH_PLAYING);
 }
