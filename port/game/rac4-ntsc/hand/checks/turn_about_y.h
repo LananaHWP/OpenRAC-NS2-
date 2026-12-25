@@ -1,4 +1,5 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 the OpenRAC contributors
 /* A matrix, an angle and the sine series' coefficients. */
 #define SEED(a)                                                                                    \
     do {                                                                                           \
