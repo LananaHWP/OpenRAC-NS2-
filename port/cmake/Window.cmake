@@ -1170,6 +1170,10 @@ set_tests_properties(texture_blocks_gl_rgba8 PROPERTIES SKIP_RETURN_CODE 77 ENVI
 openrac_add_test(renderer_math INCLUDES .)
 
 openrac_add_test(ui_painter LIBS openrac_renderer)
+# Deadlocked's HUD laid out in every shape of window: each group keeps together, in its place.
+openrac_add_test(rac4_hud_layout
+  SOURCES tests/rac4_hud_layout_test.cpp game/rac4-ntsc/host/hud.c ui/ui.cpp
+  INCLUDES . runtime/include game/common/include LIBS openrac_renderer)
 openrac_add_test(effect_rules LIBS openrac_renderer)
 # The 2D painter's draws pinned; "env" pins what OPENRAC_SHOW_MISSING changes.
 openrac_add_test(ui_painter_pin LIBS openrac_renderer)
