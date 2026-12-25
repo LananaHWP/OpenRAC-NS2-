@@ -493,7 +493,7 @@ std::optional<std::uint8_t> MobyReader::fade_from(
     if (seen.moby_view
         && (profile.keeps_game_draw_distance(d.moby.class_id)
             || profile.keeps_game_draw_distance_at(
-                openrac_game_loaded_overlay(), {at[12], at[13], at[14]}
+                openrac_game_loaded_level(), {at[12], at[13], at[14]}
             ))) {
         // The copy at the game's draw distance is made once a tick.
         if (!kept) {

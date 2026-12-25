@@ -107,7 +107,7 @@ void tick() {
 
     // Room for 4096 mobys (assumed to hold every level's), cut to the count the game fills in.
     if (play != nullptr && play->mobys != nullptr
-        && openrac_game_loaded_overlay() == openrac_game_start_level) {
+        && openrac_game_loaded_level() == openrac_game_start_level) {
         mobys.resize(4096);
         mobys.resize(static_cast<std::size_t>(play->mobys(mobys.data(), 4096)));
     }

@@ -216,7 +216,7 @@ void recorder::backdrop(int first, int last, int selected, float seconds) {
     if (!g || !drawing() || !settings::get().show_map_backdrop() || !openrac_game_front_end
         || !openrac_game_front_end->backdrop_camera || first < 0 || last < first
         || last - first >= 64 || (selected >= 0 && (selected < first || selected > last))
-        || !g->render.profile->level_is_menus(openrac_game_loaded_overlay())) {
+        || !g->render.profile->level_is_menus(openrac_game_loaded_level())) {
         return;
     }
 
