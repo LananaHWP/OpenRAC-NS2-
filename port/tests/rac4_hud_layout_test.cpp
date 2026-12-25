@@ -414,6 +414,11 @@ void openrac_frame_wide(int) {}
 void openrac_frame_screen(float, float) {}
 
 // The four quarters and the two halves, as the game's table has them: left, right, top, bottom.
+// No page of an online match is up (host/mp_hud.c).
+int rac4_match_hud_covered(int) {
+    return 0;
+}
+
 int func_00448A68(int player) {
     const int split = GREF(std::int32_t, kSplit);
 

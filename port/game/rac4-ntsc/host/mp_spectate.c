@@ -13,6 +13,7 @@
 #include "mp_chat.h"
 #include "mp_front_parts.h"
 #include "mp_net.h"
+#include "mp_wide.h"
 #include "mpui/words.h"
 #include "openrac/game_host.h"
 #include "rac4_game.h"
@@ -70,8 +71,10 @@ static int living(gaddr hero) {
 
 /* The next living player `by` places on from slot `from`, of the team alone if `team` is one. */
 static int next_living(gaddr own, int from, int by, int team) {
-    for (int i = 1; i <= MP_CHAT_SLOTS; i++) {
-        const int slot = ((from + by * i) % MP_CHAT_SLOTS + MP_CHAT_SLOTS) % MP_CHAT_SLOTS;
+    const int slots = mp_wide_slots();
+
+    for (int i = 1; i <= slots; i++) {
+        const int slot = ((from + by * i) % slots + slots) % slots;
         const gaddr hero = rac4_match_hero(slot);
 
         if (hero != own && living(hero) && (team < 0 || GREF(int32_t, hero + HERO_TEAM) == team)) {
@@ -102,7 +105,7 @@ static void tell(int slot) {
     uint8_t raw[NAME_BYTES + 1] = {0};
     char name[3 * NAME_BYTES + 1], line[129], all[192];
 
-    memcpy(raw, G(rac4_match_settings() + NAME_BYTES * (gaddr)slot), NAME_BYTES);
+    memcpy(raw, G(mp_wide_at(WIDE_GS_NAMES, slot)), NAME_BYTES);
     rac4_front_utf8(name, sizeof name, raw);
     openrac_say_with(line, sizeof line, "Watching {0}", (const char* const[]){name, NULL});
     snprintf(all, sizeof all, "%s   %s", line, openrac_say("L1 / R1: change player"));

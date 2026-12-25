@@ -17,6 +17,7 @@
 
 #include "../../common/lib/ee_number.h"
 #include "../../common/lib/picture_sides.h"
+#include "../../common/lib/ui_state.h"
 #include "draw_state.h"
 #include "menu_font.h"
 #include "openrac/frame.h"
@@ -32,9 +33,6 @@
 #define TURNED_COLOUR 0x807F7F7Fu
 /* The number of the view being drawn (0x0044B800). */
 #define CURRENT_VIEW 0x00221248u
-/* The largest coordinates the console draws at; past them the game leaves a glyph out. */
-#define WINDOW_LOW 0x7000
-#define WINDOW_HIGH 0x9000
 
 /* The game's sine and cosine (host/trig.c). */
 float func_00453928(float angle);
@@ -278,13 +276,15 @@ void func_0044A238(
 /* A glyph's corners as its builders work them out, left, top, right, bottom; with `snap` on whole
  * pixels. 0 when it is off the console's window, where the game draws none. */
 static int glyph_corners(float x, float y, float w, float h, int snap, int out[4]) {
+    rac4_view_canvas view;
+
     out[0] = openrac_ps2_ftoi(x * 16.0f) + rac4_offset_x() - 8;
     out[1] = openrac_ps2_ftoi(y * 16.0f) + rac4_offset_y() - 8;
     out[2] = openrac_ps2_ftoi((x + w) * 16.0f) + rac4_offset_x() - 8;
     out[3] = openrac_ps2_ftoi((y + h) * 16.0f) + rac4_offset_y() - 8;
 
-    if (out[0] > WINDOW_HIGH || out[2] < WINDOW_LOW || out[1] > WINDOW_HIGH
-        || out[3] < WINDOW_LOW) {
+    /* A split screen's view reaches past the window, and the layer cuts what it draws to the view. */
+    if (!rac4_split_canvas(&view) && openrac_ui_glyph_outside(out, 0)) {
         return 0;
     }
 

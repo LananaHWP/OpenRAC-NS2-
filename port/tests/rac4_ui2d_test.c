@@ -12,9 +12,11 @@
 #include <string.h>
 
 #include "../game/common/lib/strip_state.h"
+#include "../game/common/lib/ui_state.h"
 #include "../game/rac4-ntsc/host/menu_font.h"
 #include "../game/rac4-ntsc/host/render.h"
 #include "../game/rac4-ntsc/host/textures.h"
+#include "../game/rac4-ntsc/host/views.h"
 #include "openrac/frame.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
@@ -345,6 +347,14 @@ void func_00448B40(int view, gaddr left, gaddr top, gaddr right, gaddr bottom) {
      | (0x200ull << 37))
 
 /* A print of one glyph. */
+/* A split screen's view (views.c). */
+static int in_split;
+
+int rac4_split_canvas(rac4_view_canvas* canvas) {
+    (void)canvas;
+    return in_split;
+}
+
 /* A full page of the online match's HUD (mp_hud.c). */
 static int covered_player = -1;
 
@@ -576,6 +586,20 @@ static void test_glyphs(void) {
     CHECK(glyph.cell[0] == 8.0f && glyph.cell[1] == 4.0f && glyph.cell[2] == 18.0f);
     CHECK(NEAR(glyph.rect[0], 4.5f) && NEAR(glyph.rect[3], 17.5f));
     CHECK(func_0044A410(0, 0, 8, 8, 0x80808080u, PAGE, 0, 9000.0f, 0.0f, 8.0f, 8.0f) == 0);
+
+    /* The port's own text goes on into a wide picture's margins, and only that. */
+    CHECK(func_0044A410(0, 0, 8, 8, 0x80808080u, PAGE, 0, -60.0f, 0.0f, 8.0f, 8.0f) == 0);
+    openrac_ui_room(85.0f);
+    CHECK(func_0044A410(0, 0, 8, 8, 0x80808080u, PAGE, 0, -60.0f, 0.0f, 8.0f, 8.0f) == 1);
+    CHECK(func_0044A410(0, 0, 8, 8, 0x80808080u, PAGE, 0, 580.0f, 0.0f, 8.0f, 8.0f) == 1);
+    CHECK(func_0044A410(0, 0, 8, 8, 0x80808080u, PAGE, 0, -100.0f, 0.0f, 8.0f, 8.0f) == 0);
+    openrac_ui_room(0.0f);
+    CHECK(func_0044A410(0, 0, 8, 8, 0x80808080u, PAGE, 0, 580.0f, 0.0f, 8.0f, 8.0f) == 0);
+
+    /* A split screen's view is cut by the layer. */
+    in_split = 1;
+    CHECK(func_0044A410(0, 0, 8, 8, 0x80808080u, PAGE, 0, -60.0f, 0.0f, 8.0f, 8.0f) == 1);
+    in_split = 0;
 }
 
 /* A page of the font. */
@@ -970,12 +994,12 @@ static void test_hud(void) {
     GREF(gaddr, 0x0022203Cu) = 0x002F0100u;
     GREF(int32_t, 0x002F0114u) = 1;
     covered_player = 1;
-    slots_placed = 0;
+    slots_left = slots_right = 0;
     func_005002A8(0x002F0000u);
-    CHECK(slots_placed == 0);
+    CHECK((slots_left | slots_right) == 0);
     covered_player = 0;
     func_005002A8(0x002F0000u);
-    CHECK(slots_placed != 0);
+    CHECK((slots_left | slots_right) != 0);
     GREF(gaddr, 0x0022203Cu) = 0;
 
     /* Outside a page nothing is placed. */
