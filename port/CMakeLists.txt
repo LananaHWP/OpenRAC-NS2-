@@ -550,6 +550,10 @@ openrac_add_c_test(rac4_play
   SOURCES tests/rac4_play_test.c game/rac4-ntsc/host/play.c game/rac4-ntsc/host/save_marks.c
           game/rac4-ntsc/host/loading.c game/rac4-ntsc/host/tools.c
   INCLUDES . runtime/include game/common/include)
+# Deadlocked's scripted runs: the log of its interface and the levels asked for.
+openrac_add_c_test(rac4_walk
+  SOURCES tests/rac4_walk_test.c game/rac4-ntsc/host/walk.c
+  INCLUDES . runtime/include game/common/include)
 # Deadlocked's on-screen pad contexts, late camera latch and mouse hooks.
 openrac_add_c_test(rac4_controls NO_FP_CONTRACT MATH
   SOURCES tests/rac4_controls_test.c game/rac4-ntsc/host/aim_mouse.c

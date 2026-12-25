@@ -228,8 +228,8 @@ def rac4_surfaces(level, fmt) -> list[dict]:
 
 
 def write_rac3_liquids(level, fmt, directory, reviewed, surfaces=rac3_surfaces) -> dict | None:
-    """bake-inputs/liquids.json for Up Your Arsenal, and with rac4_surfaces for Deadlocked; None for a level without any. REVIEWED: the
-    first colour words (8 hex digits) of the surfaces that give off light."""
+    """bake-inputs/liquids.json for Up Your Arsenal, and with rac4_surfaces for Deadlocked; None for a
+    level without any. REVIEWED: the first colour words (8 hex digits) of the surfaces that give off light."""
     found = surfaces(level, fmt)
     if not found:
         return None

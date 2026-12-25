@@ -127,7 +127,8 @@ FORMAT = 4
 # model of a class number that differs from mission to mission (missions.model_class); the classes'
 # bangles as classes of their own; the pictures of the classes with empty slots, the hero's other
 # classes and the online skins (deadlocked.py), the chrome and glass maps, and the stashed moby textures
-# in the right order.
+# in the right order; the gameplay copy and the liquid surfaces the probe baker reads (bake-inputs),
+# as Up Your Arsenal's 11 and 14.
 GAME_FORMATS = {"rac1": 25, "rac2": 26, "rac3": 23, "rac4": 6}
 
 

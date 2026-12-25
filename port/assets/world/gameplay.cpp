@@ -76,9 +76,15 @@ constexpr std::array<std::string_view, kGameplaySectionCount> kSectionNames{
 // at 0x84 run from the bank's end to the cameras' start (word 0x08) as Going Commando's.
 constexpr std::size_t kRac2HeaderWords = 40;
 
-// Whether `game` keeps Going Commando's header.
+// Deadlocked's header: 36 offsets, in the order its loader (func_L00_005D41D8) places them. It has
+// no environment transitions (its light bank is in the art file) and its records are of other
+// sizes, so no section a reader here takes is placed; only its mobys' light is read
+// (read_placed_moby_lights).
+constexpr std::size_t kRac4HeaderWords = 36;
+
+// Whether `game` has one of the later games' headers, which are placed section by section.
 bool later_header(Game game) {
-    return game == Game::Rac2 || game == Game::Rac3;
+    return game == Game::Rac2 || game == Game::Rac3 || game == Game::Rac4;
 }
 
 // The byte position of a section's offset in `game`'s header, or none when it is not placed.
@@ -86,6 +92,11 @@ std::optional<std::size_t> pointer_of(Game game, GameplaySection section) {
     // Ratchet & Clank's header is one word per section, in GameplaySection's order.
     if (!later_header(game)) {
         return 4 * static_cast<std::size_t>(section);
+    }
+
+    // No section a reader here takes is where another game has it.
+    if (game == Game::Rac4) {
+        return std::nullopt;
     }
 
     // Up Your Arsenal keeps the background and fog at the first offset on both discs.
@@ -108,6 +119,10 @@ std::optional<std::size_t> pointer_of(Game game, GameplaySection section) {
 
 // How many offsets `game`'s header holds.
 std::size_t header_words(Game game) {
+    if (game == Game::Rac4) {
+        return kRac4HeaderWords;
+    }
+
     return later_header(game) ? kRac2HeaderWords : kGameplaySectionCount;
 }
 
@@ -167,6 +182,19 @@ MobyInstance read_moby_instance(ByteView g, std::size_t r, std::size_t i) {
 // The later games' moby list: its offset in the header, and the size of a record.
 constexpr std::size_t kGcMobyPointer = 0x4c;
 constexpr std::size_t kGcMobySize = 0x88;
+
+// Where a later game's moby list keeps what lights a moby.
+struct MobyLightLayout {
+    std::size_t pointer;      // the list's offset in the header
+    std::size_t record_size;  // one moby
+    std::size_t position;     // three floats
+    std::size_t colour;       // three s32, 0 to 255
+    std::size_t light;        // s32: the light set in its low byte
+};
+
+constexpr MobyLightLayout kGcMobyLight{kGcMobyPointer, kGcMobySize, 0x40, 0x74, 0x80};
+// Deadlocked's records (func_L00_005D2BE8 reads them).
+constexpr MobyLightLayout kRac4MobyLight{0x30, 0x70, 0x28, 0x5C, 0x68};
 
 // Going Commando stores the count before a 16-byte aligned array of fixed-size records.
 ByteView gc_placements(ByteView gameplay, std::size_t pointer, std::size_t record_size) {
@@ -300,20 +328,27 @@ DobboBuildingScenery read_dobbo_building_scenery(ByteView gameplay) {
     return scenery;
 }
 
-std::vector<PlacedMobyLight> read_placed_moby_lights(ByteView gameplay) {
-    const auto mobys = gc_placements(gameplay, kGcMobyPointer, kGcMobySize);
-    std::vector<PlacedMobyLight> lights(mobys.size() / kGcMobySize);
+std::vector<PlacedMobyLight> read_placed_moby_lights(Game game, ByteView gameplay) {
+    // Deadlocked's light word holds the moby's two light sets, their cross-fade and another byte.
+    constexpr s32 kFirstLightSet = 0xFF;
+    const auto& layout = game == Game::Rac4 ? kRac4MobyLight : kGcMobyLight;
+    const auto mobys = gc_placements(gameplay, layout.pointer, layout.record_size);
+    std::vector<PlacedMobyLight> lights(mobys.size() / layout.record_size);
 
     for (std::size_t index = 0; index < lights.size(); ++index) {
-        const auto record = index * kGcMobySize;
+        const auto record = index * layout.record_size;
         auto& light = lights[index];
 
         for (std::size_t axis = 0; axis < light.position.size(); ++axis) {
-            light.position[axis] = mobys.f32_at(record + 0x40 + 4 * axis);
-            light.colour[axis] = mobys.s32_at(record + 0x74 + 4 * axis);
+            light.position[axis] = mobys.f32_at(record + layout.position + 4 * axis);
+            light.colour[axis] = mobys.s32_at(record + layout.colour + 4 * axis);
         }
 
-        light.light = mobys.s32_at(record + 0x80);
+        light.light = mobys.s32_at(record + layout.light);
+
+        if (game == Game::Rac4) {
+            light.light &= kFirstLightSet;
+        }
     }
 
     return lights;
@@ -326,7 +361,7 @@ std::string_view gameplay_section_name(GameplaySection section) {
 
 // Borrows the bytes; the caller keeps them alive. Fails when the header does not fit.
 GameplayFile::GameplayFile(Game game, ByteView bytes) : m_game(game), m_bytes(bytes) {
-    // Going Commando's header (and Up Your Arsenal's) is known for the sections pointer_of()
+    // The later games' headers are known for the sections pointer_of()
     // places, so only the other games' layouts are checked.
     if (!later_header(game)) {
         require_world_layout(game, "gameplay file");
