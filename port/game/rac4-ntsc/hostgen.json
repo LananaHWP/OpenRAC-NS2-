@@ -181,11 +181,6 @@
         "frontbin": 99
       }
     },
-    "signatures": {
-      "func_0044A410": "int (int, int, int, int, int, unsigned long long, int, float, float, float, float)",
-      "func_0044A5C8": "int (int, int, int, int, int, unsigned long long, int, float, float, float, float)",
-      "func_0044A7D0": "int (int, int, int, int, int, unsigned long long, unsigned long long, int, float, float, float, float, float, float)"
-    },
     "vu0_programs": {
       "0xC60": "rac4_vu0_sine_cosine",
       "0xC78": "rac4_vu0_cosine",
