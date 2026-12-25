@@ -4093,6 +4093,33 @@ class Places(unittest.TestCase):
             self.assertIn("openrac_data_in_copy(1, 0x0044D360u, 8u, openrac_self_, 0x00000258u)", text)
 
     @unittest.skipUnless(have_compiler(), "needs Clang on a POSIX host")
+    def test_a_helpers_global_that_does_not_pair_is_read_from_its_callers_copy(self):
+        # hostgen.json "helpers_data_copies": Deadlocked's func_L00_006F2CB0 finds its vehicles through a helper,
+        # and level 0's table of them is another global in the maps.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "game"
+            (src / "src" / "levels" / "shared").mkdir(parents=True)
+            (src / "src" / "levels" / "shared" / "L00_006F2CB0.c").write_text(
+                "extern int D_L00_00358FA0[];\n"
+                "static inline int *vehicle_at(int i) { return &D_L00_00358FA0[i]; }\n"
+                "int func_L00_006F2CB0(int i) { return *vehicle_at(i); }\n")
+            (src / "functions.tsv").write_text(
+                "func_L00_006F2CB0\tshared\t956\tfingerprint\t2\t00:006F2CB0,41:00618D80\n")
+            (root / "data_copies.tsv").write_text("func_L00_006F2CB0\t00358FA0\n")
+            (root / "hostgen.json").write_text(json.dumps({
+                "sources": ["src"], "includes": [], "places": "functions.tsv", "relocate": [0x1A7C80, 0x800000],
+                "data_copies": "data_copies.tsv", "helpers_data_copies": True,
+            }))
+            out = root / "gen"
+            self.assertEqual(hostgen.main(["--game", str(root / "hostgen.json"),
+                                           "--source", str(src), "--out", str(out),
+                                           "--jobs", "1", "--quiet"]), 0)
+            text = (out / "levels" / "shared" / "L00_006F2CB0.c").read_text()
+            self.assertIn("openrac_data_in_copy(0, 0x006F2CB0u, 956u, openrac_self_, 0x00358FA0u)", text)
+            self.assertIn("vehicle_at__in_func_L00_006F2CB0_0", text)
+
+    @unittest.skipUnless(have_compiler(), "needs Clang on a POSIX host")
     def test_a_datum_named_in_the_wrong_level_is_read_from_the_right_one(self):
         # rac3's func_L12_003D3978 says D_L01_001DEEE4 for level 12's 0x001DEEE4 (a turn rate):
         # read as level 1's, it was another float of level 12.

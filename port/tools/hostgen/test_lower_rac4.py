@@ -56,6 +56,20 @@ class Rac4(unittest.TestCase):
                                cxx=test_hostgen.PS2FLOAT_CXX)
         self.assertEqual(out, ["1", "2.500"])
 
+    def test_zero_moved_to_a_vector_register_is_a_whole_zero(self):
+        # Written as an int shifted by 32 it was undefined, and with it every vector made from vu0_zero (func_00513A78).
+        self.run_program({"main.c": """
+            typedef int quad __attribute__((mode(TI)));
+            static __inline__ quad zero(void) { quad v; __asm__("qmtc2 $0, %0" : "=j"(v)); return v; }
+            s32 test_main(void) {
+                quad v = zero();
+                test_print(((u32 *)&v)[0] | ((u32 *)&v)[1] | ((u32 *)&v)[2] | ((u32 *)&v)[3]);
+                return 0;
+            }
+        """}, config={"vu0_state": "program"})
+        self.assertNotIn("(0 >> 32)", self.last_generated)
+        self.assertIn("openrac_ee_f(0)", self.last_generated)
+
     def test_a_shifts_count_is_cut_as_the_console_cuts_it(self):
         # Turns by a data-dependent word, as RC6's (func_003FFC50).
         out = self.run_program({"main.c": """
