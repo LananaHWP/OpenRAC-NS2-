@@ -525,7 +525,6 @@ FUN_L00_002bffa8	moby	projectile_doom_agent_update	hook	a hook point for mods, r
 FUN_L00_002c89e8	moby	projectile_doom_capsule_update	hook	a hook point for mods, rac1.moby.bomb_230.update, rac1.omni.projectile.doom_capsule.update (docs/port/MODS.md); the game's C with none; PAL func_L00_002C9DC8
 FUN_L00_002b6140	moby	projectile_visibomb_update	hook	a hook point for mods, rac1.moby.visibomb_missile.update, rac1.omni.projectile.visibomb.update (docs/port/MODS.md); the game's C with none; PAL func_L00_002B7430
 FUN_L00_002b03a0	moby	projectile_devastator_rocket_update	hook	a hook point for mods, rac1.moby.missile.update, rac1.omni.projectile.devastator_rocket.update (docs/port/MODS.md); the game's C with none; PAL func_L00_002B1688
-FUN_L00_001efc70	omni	collide_segment	hook	a hook point for mods, rac1.omni.collide.segment (docs/port/MODS.md); the game's C with none; PAL func_L00_001EFBF0
 FUN_L00_0020f580	omni	HeroItems_Attach	hook	a hook point for mods, rac1.omni.hero.items_attach (docs/port/MODS.md); the game's C with none; PAL func_L00_0020FC18
 FUN_L00_002c5be8	omni	Ammo_Collect	hook	a hook point for mods, rac1.omni.ammo.collect (docs/port/MODS.md); the game's C with none; PAL func_L00_002C6F48
 
