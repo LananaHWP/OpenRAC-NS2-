@@ -1,14 +1,4 @@
 # Functions that compute with floats: by the EE's rules (hostgen.json "ps2_float") -- port/tools/hostgen/float_functions.py
-__ieee754_expf
-__ieee754_powf
-__ieee754_rem_pio2f
-__kernel_cosf
-__kernel_rem_pio2f
-__kernel_sinf
-ceilf
-cosf
-expf
-floorf
 func_00128698
 func_00132EB0
 func_00133250
@@ -3625,7 +3615,3 @@ func_L41_00625CC0
 func_L41_00626338
 func_L99_00437C30
 func_L99_00547028
-log10f
-logf
-powf
-sqrtf
