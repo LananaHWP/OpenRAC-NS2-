@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "mp_layout.h"
+#include "mp_match.h"
 #include "mp_net.h"
 #include "openrac/game_host.h"
 #include "openrac/net_playback.h"
@@ -160,7 +161,8 @@ static enum mp_takes takes(void* user, int client, int channel) {
 /* ---- The client's events ---- */
 
 static void left(void* user, int kicked) {
-    (void)user, (void)kicked;
+    (void)user;
+    rac4_mp_match_out(kicked);
 
     /* The game notices by itself in a map, and ends the match with its own message. Its room is
      * torn down when it leaves (mp_dme.c), as it still reads the settings until then. */
@@ -172,6 +174,11 @@ static void left(void* user, int kicked) {
 static void closed(void* user, int reason) {
     (void)user;
     net.ended = reason ? reason : -1;
+}
+
+static void refused(void* user, int reason) {
+    (void)user;
+    rac4_mp_match_refused(reason);
 }
 
 static void departed(void* user, int32_t session, int client) {
@@ -246,6 +253,7 @@ static size_t udp_receive(void* user, uint8_t* body, size_t capacity) {
 
 static const struct mp_events events = {
     .closed = closed,
+    .refused = refused,
     .changed = changed,
     .left = left,
     .departed = departed,
@@ -359,5 +367,9 @@ void rac4_mp_pump(void) {
 int func_0015ADA8(void) {
     rac4_mp_pump();
 
-    return func_0015ADA8__game();
+    const int result = func_0015ADA8__game();
+
+    rac4_mp_match_update();
+
+    return result;
 }
