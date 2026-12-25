@@ -41,6 +41,7 @@
   "places": "config/pal/functions.tsv",
   "level_short_names": "^func_(?P<addr>[0-9A-F]{6,8})$",
   "level_extents": true,
+  "level_file_data": true,
   "overlay_hook": true,
   "relocate": [
     2220544,
@@ -283,6 +284,278 @@
   "keep_spent_arguments": true,
   "fallen_results": true,
   "unpassed_registers": true,
+  "params_from_declarations": [
+    "func_0013B320",
+    "func_003FE5F0",
+    "func_00403230",
+    "func_004071B0",
+    "func_00407408",
+    "func_004074A8",
+    "func_0040A0E8",
+    "func_0050D348",
+    "func_00513820",
+    "func_01EA7D70",
+    "func_01EA7D98",
+    "func_01EA8DC8",
+    "func_01EF04A4",
+    "func_01EFB8A8",
+    "func_L00_004F7EA0",
+    "func_L00_004F7EE8",
+    "func_L00_004F7F30",
+    "func_L00_004F7F78",
+    "func_L00_004F8008",
+    "func_L00_004F8050",
+    "func_L00_004F8098",
+    "func_L00_004F80E0",
+    "func_L00_004F8170",
+    "func_L00_004F81B8",
+    "func_L00_004F8208",
+    "func_L00_004F8250",
+    "func_L00_004F8420",
+    "func_L00_004F8450",
+    "func_L00_004F85B8",
+    "func_L00_004F8648",
+    "func_L00_004F8690",
+    "func_L00_004F86D8",
+    "func_L00_004F8768",
+    "func_L00_004F87B0",
+    "func_L00_004FAFC0",
+    "func_L00_004FB1D8",
+    "func_L00_004FB200",
+    "func_L00_004FB228",
+    "func_L00_0051F300",
+    "func_L00_0051F328",
+    "func_L00_00521470",
+    "func_L00_005214C0",
+    "func_L00_00521560",
+    "func_00403230",
+    "func_L00_00540D40",
+    "func_L00_00542178",
+    "func_L00_005421B8",
+    "func_L00_00566DD8",
+    "func_L00_00566E10",
+    "func_L00_007732C0",
+    "func_L01_00588328"
+  ],
+  "extra_params": {
+    "func_0013B320": [
+      "int"
+    ],
+    "func_003FE5F0": [
+      "int"
+    ],
+    "func_00403230": [
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int"
+    ],
+    "func_004071B0": [
+      "int"
+    ],
+    "func_00407408": [
+      "int"
+    ],
+    "func_004074A8": [
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int"
+    ],
+    "func_0040A0E8": [
+      "int"
+    ],
+    "func_0050D348": [
+      "int",
+      "int"
+    ],
+    "func_00513820": [
+      "int"
+    ],
+    "func_01EA7D70": [
+      "int"
+    ],
+    "func_01EA7D98": [
+      "int",
+      "int"
+    ],
+    "func_01EA8DC8": [
+      "int",
+      "int",
+      "int"
+    ],
+    "func_01EF04A4": [
+      "int",
+      "int",
+      "int",
+      "int",
+      "int"
+    ],
+    "func_01EFB8A8": [
+      "int"
+    ],
+    "func_L00_004F7EA0": [
+      "int"
+    ],
+    "func_L00_004F7EE8": [
+      "int",
+      "int"
+    ],
+    "func_L00_004F7F30": [
+      "int",
+      "int"
+    ],
+    "func_L00_004F7F78": [
+      "int",
+      "int",
+      "int"
+    ],
+    "func_L00_004F8008": [
+      "int"
+    ],
+    "func_L00_004F8050": [
+      "int"
+    ],
+    "func_L00_004F8098": [
+      "int"
+    ],
+    "func_L00_004F80E0": [
+      "int"
+    ],
+    "func_L00_004F8170": [
+      "int",
+      "int"
+    ],
+    "func_L00_004F81B8": [
+      "int",
+      "int",
+      "int"
+    ],
+    "func_L00_004F8208": [
+      "int"
+    ],
+    "func_L00_004F8250": [
+      "int",
+      "int"
+    ],
+    "func_L00_004F8420": [
+      "int",
+      "int"
+    ],
+    "func_L00_004F8450": [
+      "int",
+      "int",
+      "int",
+      "int"
+    ],
+    "func_L00_004F85B8": [
+      "int",
+      "int",
+      "int",
+      "int",
+      "int"
+    ],
+    "func_L00_004F8648": [
+      "int",
+      "int",
+      "int",
+      "int",
+      "int"
+    ],
+    "func_L00_004F8690": [
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int"
+    ],
+    "func_L00_004F86D8": [
+      "int",
+      "int"
+    ],
+    "func_L00_004F8768": [
+      "int",
+      "int",
+      "int",
+      "int"
+    ],
+    "func_L00_004F87B0": [
+      "int"
+    ],
+    "func_L00_004FAFC0": [
+      "int",
+      "int",
+      "int",
+      "int"
+    ],
+    "func_L00_004FB1D8": [
+      "int"
+    ],
+    "func_L00_004FB200": [
+      "int",
+      "int",
+      "int"
+    ],
+    "func_L00_004FB228": [
+      "int"
+    ],
+    "func_L00_0051F300": [
+      "int"
+    ],
+    "func_L00_0051F328": [
+      "int",
+      "int",
+      "int"
+    ],
+    "func_L00_00521470": [
+      "int",
+      "int",
+      "int"
+    ],
+    "func_L00_005214C0": [
+      "int"
+    ],
+    "func_L00_00521560": [
+      "int",
+      "int",
+      "int"
+    ],
+    "func_L00_00540D40": [
+      "int",
+      "int",
+      "int"
+    ],
+    "func_L00_00542178": [
+      "int",
+      "int",
+      "int",
+      "int"
+    ],
+    "func_L00_005421B8": [
+      "int",
+      "int",
+      "int"
+    ],
+    "func_L00_00566DD8": [
+      "int"
+    ],
+    "func_L00_00566E10": [
+      "int"
+    ],
+    "func_L00_007732C0": [
+      "int"
+    ],
+    "func_L01_00588328": [
+      "int"
+    ]
+  },
   "records_by_address": true,
   "records_in_registers": true,
   "unit_data": "tables/unit_data.tsv",

@@ -11,8 +11,8 @@ two are in the ratio of the two rates: 6:5, or its square for a rate's rate; a w
 
     python3 port/tools/hostgen/rac4_pal60.py --source <rac4-decomp with its baserom> [--check]
 
-The levels' instance files (the gameplay file and each mission's, in the disc images) are PAL's own too: a speed of
-22 a second in the settings of the mobys, and the seven numbers of a vehicle's handling, as Up Your Arsenal's
+The levels' instance files (the gameplay file and each mission's, in the disc images) are PAL's own too: 0.44 where NTSC-U has
+0.36667 (a speed in the settings of the mobys, or an instance's own number), and the seven numbers of a vehicle's handling, as Up Your Arsenal's
 (rac3_pal60.py). FILES are those numbers; every other unlike word of the files is a text, an offset, a texture or an
 id (compared: all 47 levels, the durations of 755 of their classes' animations, which are the same).
 
@@ -36,7 +36,7 @@ OUT = rel.RELEASE / "host/pal60_words.h"
 RATIOS = (1.2, 1 / 1.2, 1.44, 1 / 1.44)
 LAYOUT = {(0.12, 0.1)}   # a page's height, in a row of others that differ by language (0x003D9254)
 DAMPING = (0.99, 0.988)  # what a speed keeps a tick
-# The files' numbers, PAL's words and NTSC-U's: the speed, and the handling of a vehicle as seven in a row (0.05 alone
+# The files' numbers, PAL's words and NTSC-U's: 0.44 for 0.36667, and the handling of a vehicle as seven in a row (0.05 alone
 # is a number of many other things).
 FILES = {(0x3EE147AE,): (0x3EBBBBBC,),
          (0x3B24B5BE, 0x3B24B5BE, 0x3E00ADFD, 0x3A9D4952, 0x3A9D4952, 0x3D75C28F, 0x3C03126F):

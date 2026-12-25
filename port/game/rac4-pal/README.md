@@ -49,8 +49,8 @@ PAL's program runs NTSC-U's function wherever that is all there is to it. The sa
 ticks (`host/scene60.c`, with Up Your Arsenal's arithmetic: common/lib/scene_spread.h).
 
 PAL's C converts most of the levels' own times from 60 Hz as it reads them. The level files of both discs
-were compared (47 gameplay files and every mission's): 29 of PAL's hold 172 numbers at 50 Hz, a speed of
-22 a second and the handling of two missions' vehicles. They are set as a file is unpacked. The
+were compared (47 gameplay files and every mission's): 29 different ones of PAL's hold 172 numbers 6:5 (0.44 for
+0.36667) or, for two missions' vehicles, the handling Up Your Arsenal's PAL has. They are set as a file is unpacked. The
 durations of the classes' animations are the same on both discs (755 classes of six levels).
 
 ## What is not proven
