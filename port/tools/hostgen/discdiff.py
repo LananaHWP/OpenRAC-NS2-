@@ -38,6 +38,8 @@ helpers (W32, W16, W8, WF, R32, rnd, rndf, pick_float, arena). It may define:
     NO_RESULT                the disc's code leaves $v0 as its caller had it, and no caller reads it: not compared
     TAKES_NOTHING(at)        whether the function at an address reads no argument, though its declaration has one:
                              what the registers hold when it is called is not compared
+    NOT_SET(at, k)           whether a call through a pointer to an address that is no function's passes, in the
+                             argument register k (0-7, floats 8-15), what the disc's code does not set: not compared
 
 The seed file of a level's copy of a front-end function (tables/frontbin_copies.tsv) can be the front end's,
 "front:FILE": it is read with the addresses the copy has in place of the front end's.

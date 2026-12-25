@@ -362,6 +362,10 @@ constexpr bool kNoResult = false;
 #define TAKES_NOTHING(at) false
 #endif
 
+#ifndef NOT_SET  // and the registers a call through a pointer leaves as they were
+#define NOT_SET(at, k) false
+#endif
+
 #ifndef WRITES  // and what a call puts in the memory of the side it is on
 #define WRITES(at, n, args, ram) (void)0
 #endif
@@ -1662,7 +1666,11 @@ uint64_t discdiff_call(uint32_t at, char kind, int n, const uint32_t* args) {
 
 namespace {
 /** discdiff_call to an address that is no function's: `kinds` is Call::open, `registers` as the disc's. */
-uint32_t open_call(uint32_t at, const std::string& kinds, std::vector<uint32_t> registers) {
+uint32_t open_call(uint32_t at, std::string kinds, std::vector<uint32_t> registers) {
+    for (size_t k = 0; k < kinds.size(); ++k) {
+        kinds[k] = NOT_SET(at, k) ? ' ' : kinds[k];
+    }
+
     if (TAKES_NOTHING(at)) {
         return static_cast<uint32_t>(discdiff_call(at, 'w', 0, nullptr));
     }
