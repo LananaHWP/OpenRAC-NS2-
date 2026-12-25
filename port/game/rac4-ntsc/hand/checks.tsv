@@ -145,6 +145,7 @@ func_01EB0C70	0	pi
 func_01EB0CA0	0	ppi	byte_copy.h
 func_01EB1E90	0	p
 func_01EB2C50	0	ppi	byte_copy.h
+func_L00_005A5730	0	pwwff	capsule_push.h	func_00440FE8	the lanes of the caller's VU0 registers are zero (the seed zeroes them)
 func_L00_005A7230	0	piipf	func_L00_005A7230.h		func_00443A38 at the multiplayer program's addresses
 func_L00_005A7B18	0	pp	segment_groups.h		the w lanes are what earlier VU0 code left; the C keeps its own
 func_L00_005B4DD8	12		tube_begin.h
@@ -156,8 +157,10 @@ func_L00_005E3940	0	p	func_L00_005E3940.h
 func_L00_005E5F40	0	pp	func_L00_005E5F40.h
 func_L00_00607A60	0
 func_L00_00607B58	0	p	func_L00_00607B58.h
+func_L00_00619EA8	330	p	swirl.h		+1F0..+1F4 not run: the branch for a way of no length tests a word that also holds a 1.0
 func_L00_00669130	94	ppip	func_L00_00669130.h
 func_L00_00670020	98	ppip	func_L00_00670020.h
+func_L00_00671744	0	p	idle_channel.h
 func_L00_006735D8	0	w	func_L00_006735D8.h
 func_L00_00673898	0		func_L00_00673898.h	func_L00_00673FE0,func_L00_00674008,func_L00_00674128
 func_L00_006753F8	0	ppip	light_slots.h
@@ -167,5 +170,6 @@ func_L01_0055D508	0	ppi	same_doubles.h
 func_L01_0055D570	0	pp
 func_L01_0062F6A8	0	pwww	func_L01_0062F6A8.h
 func_L01_00652110	16	pf		func_L01_006520A0:48
+func_L02_004CA368	498	p	flyer.h		the rest: in each of the six turns, the branches for the axes it is not about
 func_L02_0050F9B8	0
 func_L13_005226C0	0
