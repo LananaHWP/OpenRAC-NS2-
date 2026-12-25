@@ -18,6 +18,7 @@
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
 #include "rac4_game.h"
+#include "rac4_version.h"
 #include "save_format.h"
 
 void func_0046BDD0(gaddr moby); /* moby_delete */
@@ -452,7 +453,7 @@ static const openrac_game_play play = {
     .level_names = rac4_level_names,
     .phase = phase,
     .loads = rac4_program_loads,
-    .save_folder = "BASCUS-97465RATCHET",
+    .save_folder = RAC4_SAVE_FOLDER,
     .save_file = "save%d.bin",
     .save_slots = RAC4_SAVE_SLOTS,
     .save_info = save_info,

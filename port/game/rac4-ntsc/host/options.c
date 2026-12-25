@@ -29,6 +29,7 @@
 #include "draw_state.h"
 #include "mpui/words.h"
 #include "openrac/game_host.h"
+#include "rac4_version.h"
 
 /* The options block, resident: one for every program. */
 #define OPTIONS 0x00171D38u
@@ -51,7 +52,7 @@
 #define LAST_SLIDER 0x20
 #define OWN_VALUES 0x80 /* the port's own values, one a row, past the page's elements */
 
-enum { ROWS = 8, ROW_VIDEO = 5, ROW_PROGRESSIVE = 6, FIRST_VOLUME = 2, LAST_VOLUME = 4 };
+enum { ROWS = RAC4_OPTION_ROWS, ROW_VIDEO = 5, FIRST_VOLUME = 2, LAST_VOLUME = 4 };
 
 #define BUTTONS_OF_MENUS 6 /* 0x004983E8's argument in the page's own reader */
 /* The menus' buttons (0x004983E8) and sounds (0x00497980). */
@@ -79,7 +80,6 @@ int func_00505DD0(unsigned int group, int element);
 int func_00506860(int element, int text, int colour, float x, float y, float w, float h);
 int func_004BA050(int by);
 int func_004BA0D0(int by);
-int func_004BA3B0(int by);
 int func_004BA490(int by);
 void func_004BA620(void);
 void func_004BA6D8(void);
@@ -222,8 +222,7 @@ static void video_show(void) {
 
 /* Puts the game's rows back, the cursor on the Video row. */
 static void video_hide(void) {
-    static const uint16_t names[ROWS] =
-        {0x2347, 0x2348, 0x2349, 0x234A, 0x3503, 0x234B, 0x234C, 0x234D};
+    static const uint16_t names[ROWS] = RAC4_OPTION_NAMES;
 
     video_open = 0;
     mod_item = -1;
@@ -236,7 +235,7 @@ static void video_hide(void) {
     name_video_row();
     func_004BA050(0);
     func_004BA0D0(0);
-    func_004BA3B0(0);
+    RAC4_SHOW_PROGRESSIVE();
     func_004BA490(0);
     choose_bar(ROW_VIDEO);
 }
@@ -354,7 +353,7 @@ void func_004BA958(void) {
 
     for (int bar = 0; bar < ROWS; ++bar) {
         /* The page's own values stand at 0.924 of the width, and each at its name's height. */
-        static const float height[ROWS] =
+        static const float height[8] =
             {0.305f, 0.365f, 0.423f, 0.481f, 0.538f, 0.599f, 0.659f, 0.716f};
         const int own = element(OWN_VALUES + bar);
 
@@ -368,7 +367,9 @@ void func_004BA958(void) {
         func_00505DD0((unsigned)element(0), own);
     }
 
-    RAC4_WORD(int32_t, ROWS_TABLE + ROW_PROGRESSIVE * ROW_BYTES) = 0;
+#ifdef RAC4_OPTION_PROGRESSIVE
+    RAC4_WORD(int32_t, ROWS_TABLE + RAC4_OPTION_PROGRESSIVE * ROW_BYTES) = 0;
+#endif
     name_video_row();
 }
 
