@@ -31,6 +31,14 @@ bool does_nothing(uint32_t at) {
     return code[0] == 0x03E00008 && code[1] == 0;  // jr $ra, nop
 }
 
+#ifdef DISCDIFF_LINKED
+bool differ(uint32_t disc, uint32_t c);
+#else
+bool differ(uint32_t disc, uint32_t c) {
+    return disc != c;
+}
+#endif
+
 /** Whether two calls are the same, the disc's and the C's; of a pointer to a local variable, the word there is, but
  * not where the decompilation's C has set none yet: the call writes it, and the disc's code keeps something else there
  * before. */
@@ -43,8 +51,8 @@ bool same_call(const Call& a, const Call& b, const std::vector<bool>& undefined 
     }
 
     for (size_t i = 0; all && i < a.locals.size(); ++i) {
-        if (a.locals[i] != b.locals[i] && !(is_local(a.locals[i]) && is_local(b.locals[i]))
-            && !(DECOMPILED && b.locals[i] == stack_unset)) {
+        if (!(is_local(a.locals[i]) && is_local(b.locals[i]))
+            && !(DECOMPILED && b.locals[i] == stack_unset) && differ(a.locals[i], b.locals[i])) {
             return false;
         }
     }
@@ -52,7 +60,7 @@ bool same_call(const Call& a, const Call& b, const std::vector<bool>& undefined 
     for (size_t i = 0; i < a.args.size(); ++i) {
         const bool unset = i < undefined.size() && undefined[i];
 
-        if (a.args[i] != b.args[i] && !unset && !(is_local(a.args[i]) && is_local(b.args[i]))) {
+        if (!unset && !(is_local(a.args[i]) && is_local(b.args[i])) && differ(a.args[i], b.args[i])) {
             return false;
         }
     }

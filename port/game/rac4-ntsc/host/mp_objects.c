@@ -1,0 +1,303 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (c) 2026 the OpenRAC contributors
+ *
+ * See mp_objects.h. A record goes whole: s32 id, type, owner and creator (big-endian), then the
+ * game's bytes. The game's own library sends the changed fields; here the receiver finds them. */
+#include <string.h>
+
+#include "mp_objects.h"
+
+/* A field of the settings that is each console's own: its handle. */
+#define LOCAL_BYTES 4
+
+void mp_objects_init(
+    struct mp_objects* s, struct mp_client* client, const struct mp_object_host* host
+) {
+    memset(s, 0, sizeof *s);
+    s->client = client;
+    s->host = *host;
+}
+
+size_t mp_object_bytes(int type) {
+    return type == OBJECT_GAME_SETTINGS ? GAME_SETTINGS_BYTES
+           : type == OBJECT_PLAYER_DATA ? PLAYER_DATA_BYTES
+                                        : 0;
+}
+
+/* The bytes every console has alike. */
+static size_t shared_bytes(int type) {
+    return mp_object_bytes(type) - (type == OBJECT_GAME_SETTINGS ? LOCAL_BYTES : 0);
+}
+
+int mp_objects_find(const struct mp_objects* s, int32_t id) {
+    for (int i = 0; id && i < MP_OBJECTS; i++) {
+        if (s->row[i].id == id) {
+            return i;
+        }
+    }
+
+    return -1;
+}
+
+static int free_row(const struct mp_objects* s) {
+    for (int i = 0; i < MP_OBJECTS; i++) {
+        if (!s->row[i].id) {
+            return i;
+        }
+    }
+
+    return -1;
+}
+
+/* Whether the bytes the game shares differ. */
+static int differs(int type, const uint8_t* a, const uint8_t* b) {
+    if (type == OBJECT_GAME_SETTINGS) {
+        return memcmp(a, b, shared_bytes(type)) != 0;
+    }
+
+    for (int i = 0; i < PLAYER_FIELDS; i++) {
+        const struct rac4_mp_field f = rac4_mp_player_fields[i];
+
+        if (memcmp(a + f.offset, b + f.offset, f.size)) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+/* Who speaks for a slot follows the settings on every console. */
+static void read_slots(struct mp_objects* s, int row) {
+    if (s->row[row].type == OBJECT_GAME_SETTINGS) {
+        mp_client_slots(
+            s->client,
+            s->host.data(s->host.user, row, OBJECT_GAME_SETTINGS) + SETTINGS_CLIENTS,
+            MP_DISC_SLOTS
+        );
+    }
+}
+
+static void destroy(struct mp_objects* s, int row) {
+    s->host.destroyed(s->host.user, row, &s->row[row]);
+    memset(&s->row[row], 0, sizeof s->row[row]);
+}
+
+int mp_objects_create(struct mp_objects* s, int type) {
+    const int me = mp_client_index(s->client);
+    const int row = free_row(s);
+
+    if (row < 0 || me < 0 || !mp_object_bytes(type)
+        || (type == OBJECT_GAME_SETTINGS && me != mp_client_host(s->client))) {
+        return -1;
+    }
+
+    s->next = (s->next + 1) & 0xFFFF;
+    s->next += !s->next;
+    s->row[row] = (struct mp_object){
+        .id = (me + 1) << 16 | s->next,
+        .type = type,
+        .owner = me,
+        .creator = me,
+        .session = s->client->session,
+    };
+    memset(s->host.data(s->host.user, row, type), 0, mp_object_bytes(type));
+
+    return row;
+}
+
+int mp_objects_release(struct mp_objects* s, int32_t id) {
+    const int row = mp_objects_find(s, id);
+
+    if (row < 0 || s->row[row].session != s->client->session) {
+        return 0;
+    }
+
+    mp_client_relay(s->client, 0, RELAY_OBJECT_RELEASE, &id, 1, NULL, 0);
+    destroy(s, row);
+
+    return 1;
+}
+
+static int send_row(struct mp_objects* s, int row, int32_t session) {
+    const struct mp_object* o = &s->row[row];
+    const int32_t head[4] = {o->id, o->type, o->owner, o->creator};
+
+    return mp_client_relay(
+        s->client,
+        session,
+        RELAY_OBJECT,
+        head,
+        4,
+        s->host.data(s->host.user, row, o->type),
+        mp_object_bytes(o->type)
+    );
+}
+
+void mp_objects_send(struct mp_objects* s) {
+    for (int i = 0; i < MP_OBJECTS; i++) {
+        struct mp_object* o = &s->row[i];
+
+        if (!o->id || o->session != s->client->session) {
+            continue;
+        }
+
+        const uint8_t* data = s->host.data(s->host.user, i, o->type);
+
+        read_slots(s, i);
+
+        if (o->shown && !differs(o->type, o->sent, data)) {
+            continue;
+        }
+
+        /* The settings come first of all: without them nobody's slot is known. */
+        if (send_row(s, i, 0)) {
+            memcpy(o->sent, data, mp_object_bytes(o->type));
+            o->shown = 1;
+        }
+    }
+}
+
+void mp_objects_send_all(struct mp_objects* s, int32_t session) {
+    /* The settings first: a player's data is refused until its slot is known. */
+    for (int type = OBJECT_GAME_SETTINGS; type >= OBJECT_PLAYER_DATA; type--) {
+        for (int i = 0; i < MP_OBJECTS; i++) {
+            if (s->row[i].id && s->row[i].type == type && s->row[i].session == s->client->session) {
+                send_row(s, i, session);
+            }
+        }
+    }
+}
+
+static void take_object(struct mp_objects* s, int32_t session, openrac_net_reader r) {
+    if (r.n < 16) {
+        return;
+    }
+
+    const int32_t id = openrac_net_read_i32(&r);
+    const int32_t type = openrac_net_read_i32(&r);
+    const int32_t owner = openrac_net_read_i32(&r);
+    const int32_t creator = openrac_net_read_i32(&r);
+    const struct mp_sender from = mp_client_sender(s->client, session);
+    int row = mp_objects_find(s, id);
+
+    if (id <= 0 || type < 0 || type >= MP_OBJECT_TYPES || r.n != mp_object_bytes(type)
+        || owner != from.client || creator < 0 || creator >= MP_ROOM_MAX) {
+        s->client->dropped++;
+        return;
+    }
+
+    /* A player's data can come before the settings that give its sender the slot. It is asked for
+     * again once they are here. */
+    if (!mp_object_valid(type, r.p, r.n, &from)
+        || (row >= 0 && (s->row[row].type != type || s->row[row].session != session))) {
+        s->client->dropped++;
+        return;
+    }
+
+    /* A room has one settings object: another of the host's replaces it. */
+    for (int i = 0; type == OBJECT_GAME_SETTINGS && i < MP_OBJECTS; i++) {
+        if (i != row && s->row[i].id && s->row[i].type == type) {
+            destroy(s, i);
+        }
+    }
+
+    const int created = row < 0;
+
+    if (created) {
+        row = free_row(s);
+
+        /* An id says who made it, so nobody takes the ids of another. The settings may be older than
+         * their host. */
+        if (row < 0 || id >> 16 != creator + 1
+            || (type != OBJECT_GAME_SETTINGS && creator != from.client)) {
+            s->client->dropped++;
+            return;
+        }
+    }
+
+    struct mp_object* o = &s->row[row];
+    uint8_t* data = s->host.data(s->host.user, row, type);
+    uint8_t before[MP_ROOM_MAX];
+
+    memcpy(before, s->client->slot_client, sizeof before);
+    o->id = id;
+    o->type = type;
+    o->owner = owner;
+    o->creator = creator;
+    o->session = session;
+
+    /* A player's record is changed field by field, as the rest of it is this console's own: the
+     * weapon it holds here, and the mask of what is new. */
+    if (!created && type == OBJECT_PLAYER_DATA) {
+        for (int i = 0; i < PLAYER_FIELDS && o->id == id; i++) {
+            const struct rac4_mp_field f = rac4_mp_player_fields[i];
+
+            if (memcmp(data + f.offset, r.p + f.offset, f.size)) {
+                memcpy(data + f.offset, r.p + f.offset, f.size);
+                s->host.updated(s->host.user, row, o, i);
+            }
+        }
+
+        return;
+    }
+
+    memcpy(data, r.p, shared_bytes(type));
+    read_slots(s, row);
+
+    if (created) {
+        s->host.created(s->host.user, row, o);
+    }
+
+    s->host.updated(s->host.user, row, o, MP_FIELD_ALL);
+
+    /* A newcomer's own record may have overtaken the settings that name its slot, and was refused. */
+    if (memcmp(before, s->client->slot_client, sizeof before)) {
+        mp_client_relay(s->client, 0, RELAY_REPLAY, NULL, 0, NULL, 0);
+    }
+}
+
+void mp_objects_receive(struct mp_objects* s, int32_t session, int kind, openrac_net_reader body) {
+    if (kind == RELAY_OBJECT) {
+        take_object(s, session, body);
+    } else if (kind == RELAY_OBJECT_RELEASE && body.n == 4) {
+        const int row = mp_objects_find(s, openrac_net_read_i32(&body));
+
+        if (row >= 0 && s->row[row].session == session) {
+            destroy(s, row);
+        }
+    } else if (kind == RELAY_REPLAY && body.n == 0) {
+        mp_objects_send_all(s, session);
+    }
+}
+
+void mp_objects_departed(struct mp_objects* s, int client) {
+    for (int i = 0; i < MP_OBJECTS; i++) {
+        /* The settings pass to the next host. */
+        if (s->row[i].id && s->row[i].owner == client && s->row[i].type != OBJECT_GAME_SETTINGS) {
+            destroy(s, i);
+        }
+    }
+}
+
+void mp_objects_host(struct mp_objects* s, int now) {
+    const struct mp_member* host = mp_client_member_at(s->client, now);
+
+    for (int i = 0; host && i < MP_OBJECTS; i++) {
+        struct mp_object* o = &s->row[i];
+
+        if (o->id && o->type == OBJECT_GAME_SETTINGS) {
+            o->owner = now;
+            o->session = host->session;
+            o->shown = 0;
+            s->host.updated(s->host.user, i, o, MP_FIELD_OWNER);
+        }
+    }
+}
+
+void mp_objects_reset(struct mp_objects* s) {
+    for (int i = 0; i < MP_OBJECTS; i++) {
+        if (s->row[i].id) {
+            destroy(s, i);
+        }
+    }
+}

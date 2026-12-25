@@ -1,0 +1,170 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 the OpenRAC contributors
+"""Tests of rac4-pal's generator (release_rac4.py), its 60 Hz words (rac4_pal60.py) and what release.py and
+release_host.py do for them. No disc and no decompilation is needed.
+
+Run with python3 -m unittest discover -s port/tools/hostgen -p test_release_rac4.py."""
+import json
+import struct
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import rac4_pal60  # noqa: E402
+import release  # noqa: E402
+import release_host  # noqa: E402
+import release_rac4 as rac4  # noqa: E402
+
+CORE, LEVEL = "00157C58", "00400000"
+
+
+class FakeDisc:
+    """The functions of a disc: name -> [(program, address)], and its C: (file, name) -> catalogue name."""
+
+    def __init__(self, places, c):
+        self.places = places
+        self.names = {p: n for n, found in places.items() for p in found}
+        self.c = {key: (name, places[name][0]) for key, name in c.items()}
+
+    def name_at(self, program, address):
+        return self.names.get((program, address)) or (
+            None if program != rac4.MAIN and rac4.moves(address) else self.names.get((rac4.MAIN, address)))
+
+
+def discs():
+    """Four functions: one whose code is the same, one with other numbers, one PAL keeps its own C of, one in PAL only."""
+    us = FakeDisc({"func_00400000": [(-1, 0x400000)], "func_00400100": [(-1, 0x400100)], "func_00400200": [(-1, 0x400200)]},
+                  {("src/game/a.c", "func_00400000"): "func_00400000", ("src/game/b.c", "func_00400100"): "func_00400100",
+                   ("src/game/c.c", "func_00400200"): "func_00400200"})
+    pal = FakeDisc({"func_00400010": [(-1, 0x400010)], "func_00400110": [(-1, 0x400110)],
+                    "func_00400210": [(-1, 0x400210)], "func_00400300": [(-1, 0x400300)]},
+                   {("src/game/a.c", "func_00400000"): "func_00400010", ("src/pal/game/b.c", "func_00400110"): "func_00400110",
+                    ("src/pal/game/c.c", "func_00400210"): "func_00400210",
+                    ("src/pal/game/d.c", "func_00400300"): "func_00400300"})
+    return us, pal
+
+
+def addresses(by_hand=None):
+    return rac4.Addresses([["main", "00100000", "0021DFFF", "0x0"], ["main", "00400000", "00400210", "0x10"],
+                           ["level_01", "00400000", "004000FF", "0x20"]], by_hand or {})
+
+
+class Generator(unittest.TestCase):
+    def test_an_address_is_its_programs(self):
+        table = addresses({"main:00500000": {"is": "00500044"}})
+        self.assertEqual(table.at(-1, 0x400004), 0x400014)
+        self.assertEqual(table.at(1, 0x400004), 0x400024)
+        self.assertEqual(table.at(1, 0x157C58), 0x157C58)       # the core is one in every program
+        self.assertEqual(table.at(-1, 0x70000000), 0x70000000)  # the scratchpad on every disc
+        self.assertEqual(table.at(-1, 0x500000), 0x500044)
+        self.assertIsNone(table.at(1, 0x400200))
+
+    def test_pal_runs_ntscs_c_but_where_it_must_not(self):
+        us, pal = discs()
+        names = rac4.Names(us, pal, addresses(), {})
+        ours = rac4.at_60(us, pal, names, set(), {"func_00400210"})
+        self.assertEqual(ours, {("src/game/b.c", "func_00400100"): "func_00400110"})
+        gone, empty, kept = rac4.definitions(us, pal, set(), ours)
+        self.assertEqual(gone, {"func_00400110": ["src/pal/game/b.c"], "func_00400200": ["src/game/c.c"]})
+        self.assertEqual(empty, ["src/game/c.c", "src/pal/game/b.c"])
+        self.assertEqual(sorted(kept.values()), sorted(pal.places))
+
+    def test_a_function_in_assembly_is_not_taken_from_ntsc(self):
+        us, pal = discs()
+        names = rac4.Names(us, pal, addresses(), {})
+        self.assertNotIn(("src/game/b.c", "func_00400100"), rac4.at_60(us, pal, names, {"func_00400100"}, set()))
+
+    def test_a_name_without_a_twin_is_marked(self):
+        us, pal = discs()
+        names = rac4.Names(us, pal, addresses(), {})
+        self.assertEqual(names.word("func_00400100", -1), "func_00400110")
+        self.assertEqual(names.word("D_L01_00400008", 1), "D_L01_00400028")
+        self.assertEqual(names.word("D_00400900", 1), f"D_{release.DEAD}_00400900")
+
+    def test_keys_are_merged_over_the_primarys(self):
+        self.assertEqual(rac4.merge({"a": 1, "b": {"c": 2, "d": 3}, "e": 4}, {"about": "x", "b": {"c": 5}, "e": None}),
+                         {"a": 1, "b": {"c": 5, "d": 3}})
+
+    def test_the_committed_files_name_what_they_rest_on(self):
+        facts = json.loads((rac4.RELEASE / "release/release.json").read_text(encoding="utf-8"))
+        for part in ("twins", "addresses", "host_addresses", "edits"):
+            for key, row in facts[part].items():
+                if isinstance(row, dict):
+                    self.assertTrue(row["why"].strip(), f"{part} {key}")
+        listed = [name for row in facts["own_c"] for name in row["functions"]]
+        self.assertEqual(len(listed), len(set(listed)))
+        report = json.loads((rac4.RELEASE / "release/release_carry.json").read_text(encoding="utf-8"))
+        for part in ("host_unresolved", "hand_unresolved", "marked", "without_c", "own_c_unused", "host_unused", "left_out"):
+            self.assertFalse(report[part], part)
+
+
+class ReleaseTable(unittest.TestCase):
+    def table(self):
+        return release.Release({"names": {"D_00237000": "D_00237100", "func_00400000": "func_00400010"},
+                                "names_in": {"1": {"D_00237000": "D_00237200"}}, "own": ["src/pal/"],
+                                "units": {"src/pal/game/x.c": {"D_00230000": "D_00230100"}},
+                                "edits": {"src/pal/game/x.c": [["/ 50", "/ 60", 1]]}})
+
+    def test_six_digits_and_a_files_own_ending(self):
+        text = "D_237000 D_00237000 D_237000_b func_00400000__game S_237000"
+        self.assertEqual(self.table().text(text, "src/game/a.c"),
+                         "D_237100 D_00237100 D_237100_b func_00400010__game S_237000")
+        self.assertEqual(self.table().text("D_237000 D_00237000", "src/levels/shared/L01_00400000.c"), "D_237200 D_00237200")
+
+    def test_the_releases_own_c_keeps_its_names(self):
+        self.assertEqual(self.table().text("func_00400000__pal D_00237000 D_00230000", "src/pal/game/x.c"),
+                         "func_00400000 D_00237000 D_00230100")
+
+    def test_an_edit_is_made_as_often_as_it_says(self):
+        self.assertEqual(self.table().splice("a / 50;", "src/pal/game/x.c"), "a / 60;")
+        with self.assertRaises(ValueError):
+            self.table().splice("a / 50 / 50;", "src/pal/game/x.c")
+
+
+class SharedHost(unittest.TestCase):
+    def test_addresses_are_renamed_only_when_the_table_has_them(self):
+        names = {"func_00400000": "func_00400010", "0x00237000": "0x00237100"}
+        self.assertEqual(release_host.rename("func_00400000(0x00237000u, 0x00237004u);", names),
+                         "func_00400010(0x00237100u, 0x00237004u);")
+        self.assertEqual(release_host.rename("f(0x00237000u);", {"func_00400000": "func_00400010"}), "f(0x00237000u);")
+
+    def test_the_files_written_for_pal(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out, source, table = Path(folder) / "out", Path(folder) / "a.h", Path(folder) / "names.tsv"
+            source.write_text("#define SCENE 0x00237000u\n", encoding="utf-8")
+            table.write_text("0x00237000\t0x00237100\n", encoding="utf-8")
+            self.assertEqual(release_host.main(["--names", str(table), "--out", str(out), str(source)]), 0)
+            self.assertIn("#define SCENE 0x00237100u", (out / "a.h").read_text(encoding="utf-8"))
+
+
+def bits(value: float) -> int:
+    return struct.unpack("<I", struct.pack("<f", value))[0]
+
+
+class Words(unittest.TestCase):
+    def test_which_numbers_are_times(self):
+        kind = rac4_pal60.kind
+        self.assertEqual(kind(bits(0.05), bits(0.06)), "time")
+        self.assertEqual(kind(bits(0.001), bits(0.00144)), "time")
+        self.assertEqual(kind(bits(0.99), bits(0.988)), "time")
+        self.assertEqual(kind(bits(0.21), bits(0.19)), "number")  # laid out for longer words
+        self.assertEqual(kind(bits(0.12), bits(0.1)), "number")
+        self.assertEqual(kind(200, 167), "time")
+        self.assertEqual(kind(432, 492), "other")
+        self.assertEqual(kind(120 << 16 | 90, 100 << 16 | 75), "time")
+        self.assertEqual(kind(120 << 16 | 90, 100 << 16 | 91), "other")
+
+    def test_a_word_among_unlike_ones_is_none(self):
+        near = [(0x300000 + 4 * i, 0x300000 + 4 * i, 0xDEADBEEF + i, 0x12345678 + i) for i in range(8)]
+        self.assertEqual(rac4_pal60.timed([*near, (0x300020, 0x300020, 60, 50)]), [])
+        self.assertEqual(rac4_pal60.timed([(0x300020, 0x300060, 60, 50)]), [(0x300060, 50, 60)])
+
+    def test_words_between_two_runs_are_paired_by_their_neighbours(self):
+        self.assertEqual(rac4_pal60.between([1, 60, 2, 3], [1, 50, 2, 3]), [(1, 1)])
+        self.assertEqual(rac4_pal60.between([1, 60, 2], [1, 50, 7, 2]), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

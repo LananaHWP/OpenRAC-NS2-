@@ -58,6 +58,9 @@ public:
     void fill_down(const Area& area, Colour top, Colour bottom);
     void fill_across(const Area& area, Colour left, Colour right);
 
+    // Fills `area` from `lit` in its top right and bottom left corners to `dim` in the other two.
+    void fade(const Area& area, Colour lit, Colour dim) { fill_corners(area, {dim, lit, lit, dim}); }
+
     // Fills the convex outline `points`.
     void shape(std::span<const Point> points, Colour colour);
 
@@ -117,6 +120,10 @@ public:
 
     // Draws `picture` so that it covers `area`, or a quiet field while it is not there.
     void picture(const Picture& picture, const Area& area, Colour colour);
+
+    // Stretches a level strip out of the middle of `picture` over `area`, or draws nothing while the
+    // picture is not there. `high` is the strip's share of the picture's height.
+    void strip(const Picture& picture, const Area& area, float high, Colour colour);
 
 private:
     // One push() in force.

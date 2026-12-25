@@ -5,7 +5,7 @@
 
 rac4-decomp's catalogue (config/us/functions.tsv) folds copies by a fingerprint that leaves address
 fields out, as Up Your Arsenal's does, so this writes the same tables from the programs its
-setup splits off the disc (baserom/us):
+setup splits off the disc (baserom/us, or baserom/pal for a game of that "release"):
 
 - variant_callees.tsv, the wrappers whose copies call different functions (variant_callees.py says
   what its columns are): what the split leaves, none;
@@ -41,7 +41,7 @@ from variant_callees import HEADER as VARIANT_HEADER, MAX_WRAPPER, level_program
 
 NAME = "port/tools/hostgen/copy_tables_rac4.py"
 MAIN = -1
-LOW, NET = 0x21E180, 0x1E9A000  # the core below and the network code above are the same in every program
+LOW, NET = {"us": 0x21E180, "pal": 0x21E200}, 0x1E9A000  # the core below and the network code above are the same in every program
 
 
 def callees(at: int, code: tuple[int, ...]) -> list[int]:
@@ -62,14 +62,14 @@ def callees(at: int, code: tuple[int, ...]) -> list[int]:
 class Programs:
     """The catalogue of rac4-decomp at SOURCE and the programs' code."""
 
-    def __init__(self, source: Path):
-        baserom = source / "baserom/us"
+    def __init__(self, source: Path, version: str = "us"):
+        baserom, self.low = source / "baserom" / version, LOW[version]
         self.code = {**level_programs(baserom / "levels"), rac4_view.FRONT_END: elf_sections(baserom / "frontbin.elf"),
                      MAIN: elf_sections(baserom / "main.elf")}
         self.main = {int(address, 16) for _, address, _ in
-                     (line.split("\t") for line in rac4_view.executable(source).splitlines())}
+                     (line.split("\t") for line in rac4_view.executable(source, version).splitlines())}
         self.table, self.names = [], {}
-        for line in rac4_view.catalogue(source).splitlines():
+        for line in rac4_view.catalogue(source, version).splitlines():
             if line.startswith("#"):
                 continue
             name, _kind, size, *_, where = line.split("\t")
@@ -81,7 +81,7 @@ class Programs:
         """The function at ADDRESS of PROGRAM; the core's and the network code's is the main image's in every one."""
         if (program, address) in self.names:
             return self.names[(program, address)]
-        if address in self.main and (program == MAIN or not LOW <= address < NET):
+        if address in self.main and (program == MAIN or not self.low <= address < NET):
             return f"func_{address:08X}"
         return f"?{address:08X}"
 
@@ -232,6 +232,45 @@ def borrowed(programs: Programs, source: Path, low: int, high: int, gp: int) -> 
     return sorted(out)
 
 
+def misnamed(programs: Programs, source: Path, text: str) -> list[str]:
+    """misnamed_calls.tsv for a release, from the primary's (TEXT): the calls of the same C at the release's own
+    addresses, at the words its code has the calls at."""
+    import decomp_view
+    import release_rac4 as rel
+    with decomp_view.address_view(source, "rac4") as view:
+        us, pal = rel.Disc(view, "us"), rel.Disc(view, "pal")
+    facts = json.loads((rel.RELEASE / "release/release.json").read_text(encoding="utf-8"))
+    names = rel.Names(us, pal, rel.Addresses(rel.rows(rel.RELEASE / "release/addresses.tsv"), facts["addresses"]), {},
+                      {(rel.program_number(r[0]), int(r[1], 16)): int(r[2], 16)
+                       for r in rel.rows(rel.RELEASE / "release/twins.tsv")})
+    own_c = rel.own_functions(facts)
+    sizes = {name: size for name, size, _ in programs.table}
+    places = {name: found for name, _, found in programs.table}
+    out = []
+    for line in text.splitlines():
+        if not line or line.startswith("#"):
+            continue
+        caller, callee, home, canon, _size, own, exe, at = line.split("\t")
+        here = names.function(caller)
+        if not here or here in own_c:
+            continue
+        level = int(home)
+        there = next((a for p, a in places.get(here, []) if p == level), None)
+        target = names.addresses.at(level, int(own, 16)) or names.by_order.get((level, int(own, 16)))
+        if target is None:
+            twin = names.function(us.name_at(level, int(own, 16)) or f"func_{own}")
+            target = next((a for p, a in pal.places.get(twin, []) if p in (level, MAIN)), None)
+        code = there and words(programs.code[level], there, sizes[here])
+        calls_there = [i for i, w in enumerate(code or ()) if target and jal_target(w) == target]
+        if len(calls_there) != len(at.split(",")):
+            print(f"misnamed_calls: {caller} -> {callee}: {here} calls {target and hex(target)} "
+                  f"{len(calls_there)} times, not {len(at.split(','))}", file=sys.stderr)
+            continue
+        out.append("\t".join([here, names.word(callee, MAIN), home, f"{there:08X}", str(sizes[here]), f"{target:08X}", exe,
+                              ",".join(map(str, calls_there))]))
+    return out
+
+
 def main() -> int:
     """Writes the tables beside the game's hostgen.json."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -239,7 +278,7 @@ def main() -> int:
     ap.add_argument("--game", type=Path, required=True, help="the game's hostgen.json: its relocated range and $gp")
     args = ap.parse_args()
     config = json.loads(args.game.read_text())
-    programs = Programs(args.source)
+    programs = Programs(args.source, config.get("release", {}).get("version", "us"))
     folder = args.game.parent / "tables"
     folder.mkdir(exist_ok=True)
     split = programs.split()
@@ -256,6 +295,12 @@ def main() -> int:
                                             + "".join(f"{name}\t{address:08X}\n" for name, address in globals_)
                                             + "".join(f"{name}\t{address:08X}\t{home}\t{own:08X}\n"
                                                       for name, address, home, own in borrowed_))
+    if config.get("release"):
+        primary = (args.game.parent / config["host_shared"][0]).resolve().parent / "tables/misnamed_calls.tsv"
+        rows = misnamed(programs, args.source, primary.read_text())
+        (folder / "misnamed_calls.tsv").write_text(
+            f"# Calls whose C names another function than the disc's code calls: the primary's, here -- {NAME}\n"
+            "# caller\tcallee\thome\tcanon\tsize\town\texe\twords\n" + "".join(row + "\n" for row in rows))
     print(f"split_places: {len(split)} variants of {len({name for name, *_ in split})} functions; variant_callees: {len(variants)} rows; call_copies: {len(copies)} rows, "
           f"{len({r.split(chr(9))[0] for r in copies})} callers; data_copies: {len(globals_) + len(borrowed_)} rows", file=sys.stderr)
     return 0

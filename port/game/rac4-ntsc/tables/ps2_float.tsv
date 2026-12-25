@@ -31,6 +31,7 @@ func_00136638
 func_00136788
 func_00136C90
 func_0013C410
+func_0013C478
 func_0013C4A0
 func_0013C5C0
 func_0013C668
@@ -1233,7 +1234,10 @@ func_L00_005DCC30
 func_L00_005DE380
 func_L00_005DF428
 func_L00_005E0158
+<<<<<<< HEAD
 func_L00_005E0FE0
+=======
+>>>>>>> feat/rac4-port
 func_L00_005E1E20
 func_L00_005E3688
 func_L00_005E3940
