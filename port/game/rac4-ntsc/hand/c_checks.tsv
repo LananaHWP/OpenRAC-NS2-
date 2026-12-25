@@ -4,7 +4,7 @@
 # So are the functions of overrides.tsv, whose C is read with their files' declarations.
 # name	instructions that must have run (0: all)	args	seed file	run for real	note
 func_00127AD0	0	ii	func_00127AD0.h
-func_00131850	0	f		func_00131790
+func_00131850	0	f	func_00131850.h	func_00131790
 func_00142380	0
 func_0015DD78	0
 func_00408528	0
