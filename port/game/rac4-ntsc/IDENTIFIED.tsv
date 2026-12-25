@@ -378,3 +378,4 @@ data	-	0x001DFAB0	profiles_in_use	eight players' options: words up/down, left/ri
 data	-	0x00171D50	look_options	the same by local player; 0x00171DE0 the camera mode by slot, 0x001711D0 the mode chosen
 code	func_0049E048	0x0049E048	message_box_frame	builds the box of the help and prompts (page slot 0x13, layout 2); func_0049DF30 opens it round a text element of slot 0x16
 data	D_00308B80	0x00308B80	player_maps	the radar and map of each player, 0x170 bytes: +0x10 how far the radar has opened into the map, 0 to 1
+code	func_0054CC60	0x0054CC60	menu_draw_letterbox	the bars above and below the loading screen's texts, drawn last; before an online match the port draws its own LOADING here
