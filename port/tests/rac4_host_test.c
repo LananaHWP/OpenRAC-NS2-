@@ -211,6 +211,10 @@ static void test_vu0_programs(void) {
         rac4_vu0_sine_cosine();
         CHECK(fabsf(v[0] - sinf(angle)) < 1e-5f && fabsf(v[1] - cosf(angle)) < 1e-5f);
 
+        /* The accumulator keeps the sum's first half, x - x^3 / 6 of the folded angle. */
+        const float folded = asinf(sinf(angle));
+        CHECK(fabsf(openrac_vu0.acc[0] - (folded - folded * folded * folded / 6.0f)) < 1e-4f);
+
         v[0] = angle;
         rac4_vu0_cosine();
         CHECK(fabsf(v[0] - cosf(angle)) < 1e-5f && fabsf(v[1] - sinf(angle)) < 1e-5f);
