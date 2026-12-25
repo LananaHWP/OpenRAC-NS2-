@@ -3722,6 +3722,11 @@ class Unit:
                     own_f = self.program.lookup(self.unit, sym)
                     if own_f is not None:
                         wide_ret = self._canon_type(own_f.sig.ret)
+                if (self.unit, sym) in self.program.statics and re.search(r"_[0-9A-Fa-f]{6,8}_\w+$", sym):
+                    # The file's own inline helper, named after a function of the disc with a word
+                    # added (Deadlocked's func_L01_005757E0_entry): the address in its name is that
+                    # function's, in another version even, and no place of the helper.
+                    return self.direct_call(sym, args, result_t)
                 named = sym
                 # Calls to a folded function and to the variants split off it (split_places.tsv)
                 # are counted together, in the order they come: retail's k-th call to any of the

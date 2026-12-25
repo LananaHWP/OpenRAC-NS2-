@@ -3,16 +3,29 @@
 
 /*
  * Deadlocked's HUD in a picture wider than the game's, as Up Your Arsenal's (rac3-pal/host/hud.c,
- * func_L01_00478B10 and draw_element): with "HUD: Edges" the draw of the interface's page is a
- * placement of the shared 2D layer (openrac_ui_place_begin). What the page draws left or right of
- * the middle third goes out to the picture's sides; nothing is written into the game's elements.
+ * func_L01_00478B10 and draw_element) and Going Commando's: with "HUD: Edges" the parts that stand in
+ * the screen's corners go out to the picture's sides; nothing is written into the game's elements.
  *
- * One page holds everything, in 0x23 slots (+0x58): the HUD's parts and the pause menu's pages, the
- * map's marks, the message boxes and the results. Only the HUD's slots are placed. Where they lie,
- * in parts of the screen, is in the disc's own layouts (the file at the table of contents' 0x938):
- * the bolts at 0.94, the arena's counters at 0.77 to 0.98 and the meter at 0.92 go right, the
- * directional pad at 0.12 and the quick select at 0.02 to 0.27 go left, the weapon and the health
- * (0.32 to 0.68, two groups that touch) stay in the middle as one.
+ * Which way a part goes is decided here, once for a whole element (openrac_ui_place_whole), by its
+ * slot in the interface's page. The layer's own rule (openrac_ui_place_begin) asks each group of
+ * overlapping quads for its middle, and one message is no such group: its box is in slot 0x13 and its
+ * text in slot 0x16, whose words touch nothing. With that rule on the text's slot, "Use" and "Left." of
+ * the help "Use Right (stick) to look Left." went to the picture's sides, out of the box.
+ *
+ * One page holds everything, in 0x23 slots (+0x58):
+ *   0x05 the bolts, and the arena's and the vehicles' counters       right (between views: middle)
+ *   0x06 the directional pad                                         left
+ *   0x07 the radar, and the map it opens into                        right, the open map middle
+ *   0x08 the health, the experience, a vehicle's health              middle
+ *   0x0A the meter                                                   right (between views: middle)
+ *   0x0B the weapon in hand and the quick select                     left
+ *   0x0C, 0x0D, 0x0F, 0x11 the pause menu's pages, vendor, results   middle
+ *   0x0E, 0x15 the windows' panels and the selected row's frame      middle, with the pages
+ *   0x12, 0x14 the list and the question over the game               middle
+ *   0x13 the messages' box                                           middle, with their text
+ *   0x16 the messages: help, prompts, subtitles                      middle; its parts at an edge
+ *                                                                    (speakers, score) go to it
+ *   0x17 made empty; the other slots are not used                    middle
  *
  * In a split screen each player's page is drawn in his view, and its parts go to the view's edges
  * (split_view, below).
@@ -28,23 +41,39 @@
 #define INTERFACE_PAGES 0x0022203Cu
 #define CURRENT_PLAYER 0x14u
 #define EVERY_PLAYER 4
+/* The maps' records, one a player: how far the radar has opened into the map, 0 to 1. */
+#define MAPS 0x00308B80u
+#define MAP_BYTES 0x170u
+#define MAP_OPEN 0x10u
 /* How the screen is split: 0 one view, 1 two, 2 three, 3 four. */
 #define SPLIT_SCREEN 0x0021EDC8u
 
 #define PAGE_SLOTS 0x58u
 #define SLOTS 0x23u
+/* An element's place across, in parts of the screen. */
+#define ELEMENT_X 0x14u
 
-/* The slots of the HUD's parts (func_00505B70's first argument at each part's set-up). */
+/* The slots of the parts that leave the middle (func_00505B70's first argument at each part's
+ * set-up). */
 enum {
     SLOT_COUNTERS = 0x05, /* the bolts, and the arena's and the vehicles' counters */
     SLOT_DPAD = 0x06,
     SLOT_RADAR = 0x07,
-    SLOT_WEAPON = 0x08, /* the weapon, its ammunition and the health */
+    SLOT_HEALTH = 0x08, /* with the experience and a vehicle's health */
     SLOT_METER = 0x0A,
-    SLOT_QUICK_SELECT = 0x0B,
-    SLOT_POPUPS = 0x16,
-    SLOT_PROMPTS = 0x17
+    SLOT_QUICK_SELECT = 0x0B, /* with the weapon in hand and its ammunition */
+    SLOT_MESSAGES = 0x16
 };
+
+/* Which way an element goes: -1 to the left edge, 1 to the right one. */
+#define LEFT (-1.0f)
+#define MIDDLE 0.0f
+#define RIGHT 1.0f
+
+/* The messages' parts that belong to an edge begin this near to it: the speakers' icons at 0.04 to
+ * 0.055 and the score's lines at 0.97. The rest stands at 0.25 to 0.555. */
+#define NEAR_LEFT 0.2f
+#define NEAR_RIGHT 0.8f
 
 void func_005002A8__game(gaddr page);
 void func_0050C2B0__game(gaddr element, float opacity, int rect, int arg);
@@ -58,6 +87,8 @@ gaddr func_00448A20(int layout);
 static gaddr s_page;
 /* The split screen's own frame is being drawn. */
 static int s_frame;
+/* The messages' slot is being drawn, and its next parts are elements of their own. */
+static int s_messages;
 
 /* The slot of the page being drawn that holds `element`, -1 for a part of one. */
 static int slot_of(gaddr element) {
@@ -70,14 +101,48 @@ static int slot_of(gaddr element) {
     return -1;
 }
 
+/* The player whose page is being drawn, EVERY_PLAYER for the one over all views. */
+static int page_player(void) {
+    const gaddr manager = RAC4_WORD(gaddr, INTERFACE_PAGES);
+
+    return manager != 0 ? GREF(int32_t, manager + CURRENT_PLAYER) : EVERY_PLAYER;
+}
+
+/* Which way the element in `slot` goes. */
+static float slot_toward(int slot) {
+    const int player = page_player();
+    const int shared = player < 0 || player >= EVERY_PLAYER;
+
+    switch (slot) {
+        case SLOT_COUNTERS:
+        case SLOT_METER:
+            /* Between two or more views these are bars across the screen, from 0.0 to 1.0. */
+            return shared && RAC4_WORD(int32_t, SPLIT_SCREEN) != 0 ? MIDDLE : RIGHT;
+
+        case SLOT_RADAR: {
+            /* The radar grows into the map, which stands at 0.29 to 0.95 with its texts: it comes in from
+         * the edge as it opens. */
+            const float open =
+                shared ? 0.0f : RAC4_WORD(float, MAPS + MAP_BYTES * (gaddr)player + MAP_OPEN);
+
+            return RIGHT * (1.0f - (open < 0.0f ? 0.0f : open > 1.0f ? 1.0f : open));
+        }
+
+        case SLOT_DPAD:
+        case SLOT_QUICK_SELECT:
+            return LEFT;
+
+        default:
+            return MIDDLE;
+    }
+}
+
 /* The view of the player whose page is drawn in a split screen, as rac3_split_part gives the HUD's
  * (rac3-pal/host/mp_maps.c). The game lays the page out in its view's part of a 4:3 screen; in a wider
  * picture each view is as much wider as the picture is, about its middle, and the HUD's parts go out
  * to the view's own edges. 0 outside a split screen, and for the page over all views. */
 static int split_view(openrac_ui_split_view* view) {
-    const gaddr manager = RAC4_WORD(gaddr, INTERFACE_PAGES);
-    const int player = manager != 0 ? GREF(int32_t, manager + CURRENT_PLAYER) : EVERY_PLAYER;
-
+    const int player = page_player();
     const float wider = openrac_game_picture_wider();
 
     if (RAC4_WORD(int32_t, SPLIT_SCREEN) == 0 || player < 0 || player >= EVERY_PLAYER
@@ -95,12 +160,11 @@ static int split_view(openrac_ui_split_view* view) {
     const float left = GREF(float, place) * w, right = GREF(float, place + 4u) * w;
 
     *view = (openrac_ui_split_view){
-        .rect = {
-            0.5f * w + (left - 0.5f * w) * wider,
-            GREF(float, place + 8u) * h,
-            0.5f * w + (right - 0.5f * w) * wider,
-            GREF(float, place + 12u) * h
-        },
+        .rect =
+            {0.5f * w + (left - 0.5f * w) * wider,
+             GREF(float, place + 8u) * h,
+             0.5f * w + (right - 0.5f * w) * wider,
+             GREF(float, place + 12u) * h},
         .canvas = {left, GREF(float, place + 8u) * h, right, GREF(float, place + 12u) * h},
         .scale = 1.0f,
         /* The player's setting, for a view's share of the picture. */
@@ -161,11 +225,9 @@ static int covered(int slot) {
     case SLOT_COUNTERS:
     case SLOT_DPAD:
     case SLOT_RADAR:
-    case SLOT_WEAPON:
+    case SLOT_HEALTH:
     case SLOT_METER:
     case SLOT_QUICK_SELECT:
-    case SLOT_POPUPS:
-    case SLOT_PROMPTS:
         return manager != 0 && rac4_match_hud_covered(GREF(int32_t, manager + CURRENT_PLAYER));
     default:
         return 0;
@@ -182,31 +244,30 @@ void func_0050C2B0(gaddr element, float opacity, int rect, int arg) {
         return;
     }
 
-    switch (slot) {
-    case SLOT_COUNTERS:
-    case SLOT_DPAD:
-    case SLOT_RADAR:
-    case SLOT_METER:
-    case SLOT_QUICK_SELECT:
-    case SLOT_POPUPS:
-    case SLOT_PROMPTS:
-        openrac_ui_place_begin(openrac_game_hud_side());
-        func_0050C2B0__game(element, opacity, rect, arg);
-        openrac_ui_place_end();
-        break;
+    float toward = slot >= 0 ? slot_toward(slot) : MIDDLE;
 
-    case SLOT_WEAPON:
-        /* The weapon's parts reach past the middle third by themselves. In a tall view of a split
-         * screen the panel still goes up to the edge. */
-        openrac_ui_place_begin(openrac_game_hud_side());
-        openrac_ui_place_hold_across(1);
-        func_0050C2B0__game(element, opacity, rect, arg);
-        openrac_ui_place_hold_across(0);
-        openrac_ui_place_end();
-        break;
+    /* A part of the messages' slot goes by its own place: each is a box or a line of text, and those of
+     * one message share it. */
+    if (slot < 0 && s_messages) {
+        const float x = GREF(float, element + ELEMENT_X);
 
-    default:
-        func_0050C2B0__game(element, opacity, rect, arg);
-        break;
+        toward = x < NEAR_LEFT ? LEFT : x > NEAR_RIGHT ? RIGHT : MIDDLE;
     }
+
+    const int messages = s_messages;
+
+    s_messages = slot == SLOT_MESSAGES;
+
+    /* What stays needs no placement; a part inside a placed element belongs to it. */
+    if (toward != MIDDLE) {
+        openrac_ui_place_whole(openrac_game_hud_side(), toward);
+    }
+
+    func_0050C2B0__game(element, opacity, rect, arg);
+
+    if (toward != MIDDLE) {
+        openrac_ui_place_end();
+    }
+
+    s_messages = messages;
 }

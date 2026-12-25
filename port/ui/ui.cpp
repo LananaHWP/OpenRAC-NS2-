@@ -33,6 +33,10 @@ constexpr std::uint32_t kQuadFlags =
 float g_side = 0.0f;
 std::uint32_t g_place = 0;
 int g_place_depth = 0;
+// The placement is one element (openrac_ui_place_whole), and which way it goes: -1 left, 1 right.
+bool g_place_whole = false;
+float g_place_toward = 0.0f;
+
 // The placement is held (openrac_ui_place_hold): its items stay.
 bool g_place_held = false;
 
@@ -63,6 +67,17 @@ bool covers_canvas(const openrac_game_ui_item& item) {
 
     return *x0 <= canvas[0] + kCoverSlack && *x1 >= canvas[2] - kCoverSlack
            && *y0 <= canvas[1] + kCoverSlack && *y1 >= canvas[3] - kCoverSlack;
+}
+
+// Gives the item its share of a placement that is one element, `side` the way out on each side.
+void place_whole(openrac_game_ui_item& item, float side) {
+    item.side = g_place_toward * side;
+
+    // One that stays in the middle is in no placement.
+    if (item.side != 0.0f) {
+        item.flags |= OPENRAC_UI_WHOLE;
+        item.place = g_place;
+    }
 }
 
 // Puts an item of the view's canvas in the view's place on the screen.
@@ -103,7 +118,9 @@ void put_in_view(openrac_game_ui_item& item) {
     }
 
     // An element of the HUD goes out towards the view's edges.
-    if (g_place_depth > 0 && !g_place_held) {
+    if (g_place_depth > 0 && g_place_whole && !g_place_held && !g_place_across_held) {
+        place_whole(item, view.side);
+    } else if (g_place_depth > 0 && !g_place_held) {
         // Items held across are elements of their own: they must not join those that go out.
         constexpr std::uint32_t kHeldAcross = 0x80000000u;
 
@@ -122,8 +139,12 @@ int record(openrac_game_ui_item& item) {
     }
 
     if (g_place_depth > 0 && !g_place_held && !g_place_across_held && g_side != 0.0f) {
-        item.side = g_side;
-        item.place = g_place;
+        if (g_place_whole) {
+            place_whole(item, g_side);
+        } else {
+            item.side = g_side;
+            item.place = g_place;
+        }
     }
 
     return openrac_frame_ui_item(&item);
@@ -260,6 +281,17 @@ void openrac_ui_place_begin(int side) {
     if (g_place_depth++ == 0) {
         g_side = static_cast<float>(side);
         g_place = g_place + 1 != 0 ? g_place + 1 : 1;
+        g_place_whole = false;
+    }
+}
+
+void openrac_ui_place_whole(int side, float toward) {
+    openrac_ui_place_begin(side);
+
+    // A placement inside another belongs to it.
+    if (g_place_depth == 1) {
+        g_place_whole = true;
+        g_place_toward = toward;
     }
 }
 
