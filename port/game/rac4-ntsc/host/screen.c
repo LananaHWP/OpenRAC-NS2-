@@ -110,6 +110,7 @@ void func_004594C8(int black) {
     float rect[4];
 
     rac4_ui_install();
+    rac4_draw_everywhere();
 
     if (view_rect(rect)) {
         openrac_frame_clear(rgba, OPENRAC_CLEAR_COLOUR | OPENRAC_CLEAR_DEPTH);
@@ -129,6 +130,7 @@ void func_00449BF8(int red, int green, int blue, int alpha) {
     float rect[4];
 
     rac4_ui_install();
+    rac4_draw_everywhere();
 
     /* A cover of the whole screen is one of the whole window. */
     if (view_rect(rect)) {
@@ -156,6 +158,9 @@ void func_004DCCB8(void) {
 
     quad.flags = OPENRAC_UI_FLAT | OPENRAC_UI_MASK;
     openrac_ui_draw_quad(&quad);
+    /* The settings it was drawn with hold on. */
+    func_004E7990(0x42, 0x64, 0);
+    func_004E7990(0x47, 0x35001, 0);
 }
 
 /* A frame of the fade ends: drawn, shown, and counted. */
@@ -186,6 +191,7 @@ void func_004494E8(int frames, int sound) {
 
         func_00459430();
         func_004E7990(0x42, 0x8000000044ull, 0);
+        rac4_draw_everywhere();
         openrac_frame_fill(
             NULL,
             (uint32_t)(0x80 - (i << 7) / (i + 1)) << 24,
@@ -243,18 +249,33 @@ unsigned long long func_004E7E58(gaddr data, int at, int width, int height) {
 }
 
 /* The console's copies of the drawn frame to the one shown, and the environment that points at it:
- * the window shows what was drawn. */
+ * the window shows what was drawn. What they set holds for the drawing after them all the same. */
 
-/* 0x004596E0: the shown buffer drawn into from here on. */
-void func_004596E0(void) {}
+/* 0x004596E0: the shown buffer drawn into from here on, over the drawn frame's copy: no depth
+ * there, so none is tested or written. */
+void func_004596E0(void) {
+    rac4_whole_screen();
+    rac4_draw_everywhere();
+    func_004E7990(0x4C, 0, 0);
+    func_004E7990(0x4E, 0x100000000ull, 0);
+}
 
 /* 0x004597B8: the drawn frame put on the shown one. */
 void func_004597B8(int alternate) {
     (void)alternate;
+    rac4_after_copy();
 }
 
 /* 0x004F5428: the same, by the transitions' own setting. */
-void func_004F5428(void) {}
+void func_004F5428(void) {
+    rac4_after_copy();
+}
 
 /* 0x00459758: the drawn frame copied where the next one's effects read it. */
-void func_00459758(void) {}
+void func_00459758(void) {
+    /* Its settings (0x0020BCB0) hold on: drawn everywhere with no depth written, the image held at
+     * its edges and filtered. */
+    func_004E7990(0x47, 0x31001, 0);
+    func_004E7990(0x08, 0x5, 0);
+    func_004E7990(0x14, 0x100000261ull, 0);
+}

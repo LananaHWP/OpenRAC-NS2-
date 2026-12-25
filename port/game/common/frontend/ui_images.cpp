@@ -130,8 +130,9 @@ std::vector<std::uint8_t> untiled_pairs(
                                      + ((line & 1) * 16) + (line >> 1);
             // The 16-bit texel that holds it, and that texel's place in the stored picture.
             const std::size_t wide = half / 4;
-            const std::size_t stored_x = ((x >> 5) * 16) + ((wide >> 2) * 2) + (wide & 1);
-            const std::size_t stored_y = ((y >> 4) * 8) + (column * 2) + ((wide >> 1) & 1);
+            const std::size_t stored_x =
+                ((x >> 5) * 16) + ((wide & 1) * 8) + ((wide >> 3) * 2) + ((wide >> 1) & 1);
+            const std::size_t stored_y = ((y >> 4) * 8) + (column * 2) + ((wide >> 2) & 1);
             const std::size_t at = (((stored_y * (width / 2)) + stored_x) * 4) + (half & 3);
 
             // A side smaller than a block has no texel there.

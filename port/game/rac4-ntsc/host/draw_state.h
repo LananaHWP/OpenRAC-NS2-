@@ -34,3 +34,12 @@ void rac4_screen_size(int* width, int* height);
 
 /* Hands the shared 2D layer the game's screen. Later calls do nothing. */
 void rac4_ui_install(void);
+
+/* The cut opened to the whole screen. */
+void rac4_whole_screen(void);
+
+/* What a routine that draws over all there is leaves set: nothing tested. */
+void rac4_draw_everywhere(void);
+
+/* What the console's copy of the drawn frame to the shown one leaves set for the drawing after it. */
+void rac4_after_copy(void);

@@ -3,6 +3,7 @@
 //
 // The 2D layer's game images (game/common/frontend/ui_images.h): 4-bit, 8-bit and 32-bit decodes,
 // the 256-colour palette's stored order, the content hash and the cache's reuse.
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <numeric>
@@ -109,6 +110,73 @@ void test_tiled_texels() {
 
     for (std::size_t i = 0; i < kRows.size() && out.rgba.size() == 256; ++i) {
         CHECK(out.rgba[i * 4] == kRows[i]);
+    }
+}
+
+// A 4-bit image in Deadlocked's stored order (its font pages) decodes in rows. Both sides of the order
+// are written out as tables here: where the 128 texels of 32 by 4 lie in 64 bytes, in half bytes, and
+// where the 32 texels of 16 by 2 lie there for the picture of half the sides it is stored as. The
+// order itself was checked by eye on the disc's own font pages, menu icons and level maps.
+void test_tiled_pairs() {
+    constexpr std::array<std::uint8_t, 128> kNarrow = {
+        0, 8, 32, 40, 64, 72, 96, 104, 2, 10, 34, 42, 66, 74, 98, 106,
+        4, 12, 36, 44, 68, 76, 100, 108, 6, 14, 38, 46, 70, 78, 102, 110,
+        16, 24, 48, 56, 80, 88, 112, 120, 18, 26, 50, 58, 82, 90, 114, 122,
+        20, 28, 52, 60, 84, 92, 116, 124, 22, 30, 54, 62, 86, 94, 118, 126,
+        65, 73, 97, 105, 1, 9, 33, 41, 67, 75, 99, 107, 3, 11, 35, 43,
+        69, 77, 101, 109, 5, 13, 37, 45, 71, 79, 103, 111, 7, 15, 39, 47,
+        81, 89, 113, 121, 17, 25, 49, 57, 83, 91, 115, 123, 19, 27, 51, 59,
+        85, 93, 117, 125, 21, 29, 53, 61, 87, 95, 119, 127, 23, 31, 55, 63,
+    };
+    constexpr std::array<std::uint8_t, 32> kWide = {
+        0, 2, 8, 10, 16, 18, 24, 26, 1, 3, 9, 11, 17, 19, 25, 27,
+        4, 6, 12, 14, 20, 22, 28, 30, 5, 7, 13, 15, 21, 23, 29, 31,
+    };
+    constexpr std::size_t kWidth = 64;
+    constexpr std::size_t kHeight = 32;
+    openrac_game_ui_image image{};
+
+    image.width = kWidth;
+    image.height = kHeight;
+    image.bits = 4;
+    image.palette = 16;
+    image.swizzled = OPENRAC_UI_IMAGE_TILED;
+
+    std::vector<std::uint8_t> pixels(kWidth * kHeight / 2);
+    std::vector<std::uint8_t> palette(64);
+
+    // Colour i has i as its red.
+    for (std::size_t i = 0; i < 16; ++i) {
+        palette[i * 4] = static_cast<std::uint8_t>(i);
+    }
+
+    // A picture whose neighbours all differ, along a row and down a column.
+    const auto wanted = [](std::size_t x, std::size_t y) {
+        return static_cast<std::uint8_t>((x * 7 + y * 5 + x / 16 + y / 8) & 15);
+    };
+
+    for (std::size_t y = 0; y < kHeight; ++y) {
+        for (std::size_t x = 0; x < kWidth; ++x) {
+            const std::size_t column = y % 16 / 4;
+            // Every second group of four lines has the halves of its eights the other way round.
+            const std::size_t half = kNarrow[(y % 4 * 32) + ((x % 32) ^ (column % 2 * 4))];
+            const auto wide = static_cast<std::size_t>(
+                std::find(kWide.begin(), kWide.end(), half / 4) - kWide.begin()
+            );
+            const std::size_t stored_x = (x / 32 * 16) + (wide % 16);
+            const std::size_t stored_y = (y / 16 * 8) + (column * 2) + (wide / 16);
+            const std::size_t at = (stored_y * kWidth / 2 + stored_x) * 4 + half % 4;
+
+            pixels[at / 2] |= static_cast<std::uint8_t>(wanted(x, y) << (at % 2 * 4));
+        }
+    }
+
+    const auto out = openrac::frontend::decode_ui_image(image, pixels, palette);
+
+    CHECK(out.rgba.size() == kWidth * kHeight * 4);
+
+    for (std::size_t i = 0; i < out.rgba.size() / 4; ++i) {
+        CHECK(out.rgba[i * 4] == wanted(i % kWidth, i / kWidth));
     }
 }
 
@@ -219,6 +287,7 @@ int main() {
     test_four_bits_low_nibble_first();
     test_eight_bits_stored_palette();
     test_tiled_texels();
+    test_tiled_pairs();
     test_thirty_two_bits_and_short_input();
     test_cache_by_content();
     test_kept_sources();

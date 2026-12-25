@@ -28,6 +28,10 @@
 #define SCREEN_WIDTH (0x00206A40u + 0x150u)
 #define SCREEN_HEIGHT (0x00206A40u + 0x152u)
 
+/* The tests by the game's name, and its word for none. */
+#define TESTS 0x47u
+#define TESTS_NONE 0x30000u
+
 enum {
     SCREEN_MIN = 64,
     SCREEN_MAX = 1024,
@@ -209,17 +213,33 @@ PREPARED(func_0044D238, (gaddr a), (a))
 PREPARED(func_0044D2B8, (gaddr a, int blend, int wrap, int b), (a, blend, wrap, b))
 PREPARED(func_0044D6D0, (gaddr a, int wrap), (a, wrap))
 
-/* 0x00459430: the frame's drawing environment, the whole screen again. The game's words for it hold
- * the console's buffers; the native target is the window's. */
-void func_00459430(void) {
+void rac4_whole_screen(void) {
     int width, height;
 
     rac4_screen_size(&width, &height);
     func_004E7A70(0, width - 1, 0, height - 1);
-    /* Its settings (assumed: the library's defaults): the blend by alpha, colour and depth written,
-     * nothing tested. */
-    openrac_ui_state_set(0x42u, 0x8000000044ull);
-    openrac_ui_state_set(0x47u, 0x30000ull);
+}
+
+void rac4_draw_everywhere(void) {
+    openrac_ui_state_set(TESTS, TESTS_NONE);
+}
+
+void rac4_after_copy(void) {
+    /* The copy's own (0x0020BF10): untested, its image held at the edges, filtered. */
+    openrac_ui_state_set(TESTS, TESTS_NONE);
+    openrac_ui_state_set(0x08u, 0x5u);
+    openrac_ui_state_set(0x14u, 0x100000261ull);
+    /* What it leaves for the drawing after it (0x003D9F40): the usual tests and blend. */
+    openrac_ui_state_set(TESTS, 0x5360Bu);
+    openrac_ui_state_set(0x42u, 0x44u);
+}
+
+/* 0x00459430: the frame's drawing environment, the whole screen again. 0x004588D0 makes it once: the
+ * console's buffers, which the window stands for here, the cut, colour and depth written, and a
+ * test that draws only nearer than what is there. The blend is not part of it. */
+void func_00459430(void) {
+    rac4_whole_screen();
+    openrac_ui_state_set(TESTS, 0x70000u);
     openrac_ui_state_set(0x4Cu, 0);
-    openrac_ui_state_set(0x4Eu, 0x01000000ull);
+    openrac_ui_state_set(0x4Eu, 0x01000000u);
 }

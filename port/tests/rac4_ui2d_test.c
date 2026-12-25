@@ -40,6 +40,8 @@ void func_004E7990(int name, unsigned long long word, int unused);
 void func_004E7A70(int x0, int x1, int y0, int y1);
 void func_004E7708(void);
 void func_004594C8(int black);
+void func_00459430(void);
+void func_004597B8(int alternate);
 unsigned long long func_004E7E58(gaddr data, int at, int width, int height);
 unsigned long long func_00448F98(int number);
 unsigned long long func_0045EC28(int number);
@@ -432,6 +434,30 @@ static void test_frame(void) {
     CHECK(sends == 1 && sent_chain == 0 && ends == 1 && GREF(int32_t, 0x002206E8u) == 0x60);
 }
 
+/* The drawing environment draws only nearer, which is outside the shapes, and leaves the blend; the
+ * clear after it, and the copy at a frame's end, draw everywhere again. */
+static void test_environment(void) {
+    usual();
+    func_004E7990(0x42, 0x8000000048ull, 0);
+    func_004E7990(0x4C, 0xFFFFFFFF00080000ull, 0);
+    func_004E7A70(16, 99, 0, 100);
+
+    const int before = whole_scissors;
+
+    func_00459430();
+    CHECK(whole_scissors == before + 1);
+    func_00449E98(10, 20, 30, 50, 0x80202020u);
+    CHECK(quad.flags == (OPENRAC_UI_FLAT | OPENRAC_UI_ADD | OPENRAC_UI_OUTSIDE));
+    func_004594C8(0);
+    func_00449E98(10, 20, 30, 50, 0x80202020u);
+    CHECK(quad.flags == (OPENRAC_UI_FLAT | OPENRAC_UI_ADD));
+    func_00459430();
+    func_004597B8(0);
+    func_00449E98(10, 20, 30, 50, 0x80202020u);
+    CHECK(quad.flags == OPENRAC_UI_FLAT);
+    usual();
+}
+
 int main(void) {
     /* The console's memory and its scratchpad, at their own addresses from one base. */
     memory = calloc(1, 0x70004000u);
@@ -445,6 +471,7 @@ int main(void) {
     test_turned();
     test_shapes();
     test_frame();
+    test_environment();
     free(memory);
     return 0;
 }
