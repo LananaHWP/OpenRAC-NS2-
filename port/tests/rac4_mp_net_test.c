@@ -90,8 +90,14 @@ openrac_transport* openrac_transport_connect(
     return (openrac_transport*)&statics;
 }
 
+/* The last bytes sent. */
+static uint8_t written[4096];
+static size_t written_size;
+
 int openrac_transport_write(openrac_transport* t, const uint8_t* data, size_t size) {
-    (void)t, (void)data;
+    (void)t;
+    written_size = size < sizeof written ? size : sizeof written;
+    memcpy(written, data, written_size);
     return (int)size;
 }
 
@@ -697,6 +703,84 @@ static void test_results(void) {
     CHECK(out.team_score[2] == -1);
 }
 
+/* mp_front_words.c's */
+int rac4_front_teams(int mode, const uint8_t rules[0x58]) {
+    (void)rules;
+    return mode != MODE_DEATHMATCH;
+}
+
+/* Where the packet sent last has the match's id, NULL when it has not. */
+static const uint8_t* told(const uint8_t id[16]) {
+    for (size_t at = 0; at + 16 <= written_size; at++) {
+        if (memcmp(written + at, id, 16) == 0) {
+            return written + at;
+        }
+    }
+
+    return NULL;
+}
+
+static int short_at(const uint8_t* p) {
+    return p[0] << 8 | p[1];
+}
+
+/* What the server gets of a match: how it stands, and its end once the host has told everybody. */
+static void test_report(void) {
+    enum { HEAD = 51, ROW = 10 };
+
+    static const uint8_t ASKED[29] =
+        {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 0, 0, 0, 9, 0, 0, 0, 101, 24, 0, 0, 0, 6};
+    uint8_t *end = G(BUFFER), *s = G(SETUP);
+    const uint8_t* body;
+
+    CHECK(rac4_mp_open("server.example", "Player", 1));
+
+    struct mp_client* c = rac4_mp_client();
+
+    enter(c, 1);
+    c->room.epoch = 9;
+    c->room.started = 1;
+    settings_fill(s);
+    s[SETTINGS_MODE] = MODE_CAPTURE_THE_FLAG;
+    s[SETTINGS_TEAMS] = 1;
+    s[SETTINGS_TEAMS + 1] = 0;
+    GREF(gaddr, NET_SETTINGS) = SETUP;
+    rac4_mp_report_start((openrac_net_reader){ASKED, sizeof ASKED});
+
+    /* The end, first as others send it: only this console's own word to everybody counts. */
+    memset(end, 0, MATCH_STATE_BYTES);
+    end[0] = 2;
+    end[0xC] = 0x82;
+    end[0x2C] = 1;
+    end[0x3A8] = 12;     /* kills, slots 0 and 1 */
+    end[0x3A8 + 2] = 7;
+    end[0x3A8 + 4] = 99; /* nobody's */
+    end[0x3BC] = 4;
+    end[0x448] = 3;
+    written_size = 0;
+    rac4_mp_report_sent(0, -1, CHANNEL_MATCH_STATE, end, MATCH_STATE_BYTES);
+    rac4_mp_report_sent(MP_RELIABLE, 1, CHANNEL_MATCH_STATE, end, MATCH_STATE_BYTES);
+    rac4_mp_pump();
+    CHECK(told(ASKED) == NULL);
+    rac4_mp_report_sent(MP_RELIABLE, -1, CHANNEL_MATCH_STATE, end, MATCH_STATE_BYTES);
+    rac4_mp_pump();
+    body = told(ASKED);
+    CHECK(body != NULL && body[-1] == RESULTS_FINAL);
+    body--;
+    CHECK(body + HEAD + 24 * ROW <= written + written_size);
+    CHECK(body[20] == 9 && body[24] == 7 && body[25] == 24 && body[26] == 2 && body[30] == 1);
+    CHECK(short_at(body + 31) == 0 && short_at(body + 33) == 3); /* captures are a team's points */
+    CHECK(short_at(body + HEAD) == 12 && short_at(body + HEAD + 2) == 4 && body[HEAD + 6] == 3);
+    CHECK(short_at(body + HEAD + ROW) == 7 && short_at(body + HEAD + 2 * ROW) == 0);
+
+    /* One end for a match. */
+    written_size = 0;
+    rac4_mp_report_sent(MP_RELIABLE, -1, CHANNEL_MATCH_STATE, end, MATCH_STATE_BYTES);
+    rac4_mp_pump();
+    CHECK(told(ASKED) == NULL);
+    rac4_mp_close();
+}
+
 int main(void) {
     openrac_guest_base = calloc(1, openrac_guest_ram_size);
     CHECK(openrac_guest_base != NULL);
@@ -709,6 +793,7 @@ int main(void) {
     test_guest();
     test_match();
     test_results();
+    test_report();
     free(openrac_guest_base);
     printf("rac4_mp_net: ok\n");
 

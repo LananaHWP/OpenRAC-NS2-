@@ -916,7 +916,7 @@ openrac_add_c_test(mp_server NO_STRICT_ALIASING
 openrac_add_c_test(rac4_mp_net NO_STRICT_ALIASING
   SOURCES tests/rac4_mp_net_test.c game/rac4-ntsc/host/mp_net.c game/rac4-ntsc/host/mp_dme.c
           game/rac4-ntsc/host/mp_netobj.c game/rac4-ntsc/host/mp_medius.c
-          game/rac4-ntsc/host/mp_match.c game/rac4-ntsc/host/mp_results.c
+          game/rac4-ntsc/host/mp_match.c game/rac4-ntsc/host/mp_results.c game/rac4-ntsc/host/mp_report.c
           game/rac4-ntsc/host/mp_probe.c game/rac4-ntsc/host/mp_hits.c
           game/rac4-ntsc/host/mp_objects.c game/rac4-ntsc/host/mp_validate.c
           game/rac4-ntsc/host/mp_ids.c game/common/net/frame.c game/common/net/pulse.c
