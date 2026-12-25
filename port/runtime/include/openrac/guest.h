@@ -117,6 +117,7 @@ typedef uint64_t openrac_guest_hi_args_type[4];
     X(gaddr, guest_last_entry) \
     X(openrac_guest_hi_args_type, guest_hi_args) \
     X(int, guest_hi_pending) \
+    X(uint64_t, guest_hi_result) \
     X(openrac_host_fn, guest_last_fn)
 /* clang-format on */
 /* A game's part on Android reads each of those globals through the pointer the game gave it. */
@@ -129,6 +130,7 @@ typedef uint64_t openrac_guest_hi_args_type[4];
 #define openrac_guest_last_entry (*openrac_part_guest_last_entry)
 #define openrac_guest_hi_args (*openrac_part_guest_hi_args)
 #define openrac_guest_hi_pending (*openrac_part_guest_hi_pending)
+#define openrac_guest_hi_result (*openrac_part_guest_hi_result)
 #define openrac_guest_last_fn (*openrac_part_guest_last_fn)
 #endif
 
@@ -552,6 +554,9 @@ extern OPENRAC_GUEST_GLOBAL gaddr openrac_guest_last_entry;
  * its entry when the flag is set, then clears it. */
 extern OPENRAC_GUEST_GLOBAL uint64_t openrac_guest_hi_args[4];
 extern OPENRAC_GUEST_GLOBAL int openrac_guest_hi_pending;
+/* The upper half of a quadword result ($v0) of a call through a code address, set by the callee's
+ * thunk (hostgen.json "quad_registers"): Deadlocked's C gives and takes vectors by value. */
+extern OPENRAC_GUEST_GLOBAL uint64_t openrac_guest_hi_result;
 /* The host function the last call through a code address went to. */
 extern OPENRAC_GUEST_GLOBAL openrac_host_fn openrac_guest_last_fn;
 

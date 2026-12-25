@@ -57,6 +57,8 @@ A strict test run: `OPENRAC_STRICT=1 OPENRAC_UNCAPPED=1 OPENRAC_AUDIO_TICKED=1`,
 - `tables/` (wrappers split by what they call, calls and globals that differ between a function's copies) is written by
   [copy_tables_rac4.py](../../tools/hostgen/copy_tables_rac4.py) from the program dumps in the
   decompilation's `baserom/us`. Write it again after the catalogue changes.
+- The define `vu0_resize`: `src/game/0044EC80.c` calls that name in a branch nothing takes (every caller passes a length
+  of 1), and the decompilation's headers do not have it.
 - `vu0_state: program` is the one setting rac3 does not have. Up Your Arsenal's C keeps each vector
   value inside one inline statement, which hostgen writes as C on locals. Deadlocked's compiler has
   vector registers as C variables: `include/vu0_reg.h` declares `$vf0`, `$vf15`, `$vf21` and the

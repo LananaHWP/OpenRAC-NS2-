@@ -92,4 +92,8 @@ gaddr rac4_hero(void);
 uint32_t rac4_program_loads(void);
 int rac4_start_level(int level);
 
+/* sound.c */
+/* No answer of the sound library is owed any more: another program starts (exec.c). */
+void rac4_sound_reset(void);
+
 #endif

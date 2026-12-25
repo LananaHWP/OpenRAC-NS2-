@@ -1,0 +1,28 @@
+# The hand C against the disc's own instructions (port/tools/hostgen/discdiff.py says what the columns mean), a row a
+# function, sorted by name. A pass: no trial differs and every instruction ran that can; a number in the second column
+# goes with a note that names the ones nothing can reach. The seed files are in checks/.
+# name	instructions that must have run (0: all)	args	seed file	run for real	note
+func_0011A41C	0	ppi	memory_ranges.h
+func_00129CE0	43	pi			the data cache: nothing to do; unreachable: +AC, behind the return
+func_004454B8	0		func_004454B8.h
+func_004534D0	0	p	small_word.h
+func_00453538	0	p
+func_00453838	0	pppi	or_buffers.h
+func_004538B8	0	p
+func_00453BF8	0	ff	two_angles.h
+func_00453C68	0
+func_004697C0	0	pii	func_00469840.h
+func_00469840	0	pii	func_00469840.h
+func_00469880	12				unreachable: +28..+2C, the wait while the channel is busy (the copy is made), and +38..+54, behind the return
+func_0046E728	0	p	func_0046E728.h
+func_00490AC8	0	w	func_00490AC8.h
+func_004DE778	0	ppi	func_004DE778.h		void: the disc leaves v0 unset for an empty list; C callers discard the result
+func_004FE028	20	pf	func_004FE028.h		unreachable: +50..+54, a length of 0 that is more than the limit squared
+func_004FE178	0	pf	angle.h	func_004FE148
+func_004FE1F0	0	pf	angle.h	func_004FE148
+func_004FE318	0	pp	func_004FE318.h
+func_01EAD6AC	0	pp	net_1EAD6AC.h
+func_01EAE4F0	0	ppi	cipher.h
+func_L00_005E5F40	0	pp	func_L00_005E5F40.h
+func_L00_00607B58	0	p	func_L00_00607B58.h
+func_L01_004BE540	0	pp	func_L01_004BE540.h
