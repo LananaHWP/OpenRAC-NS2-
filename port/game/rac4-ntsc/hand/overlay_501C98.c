@@ -21,5 +21,6 @@ Angles *func_L01_00501C98(Angles *out, Moby *moby, f32 *factor) {
         out->f[3] = 0.0f;
         return out;
     }
-    return ((Angles *(*)(Angles *, Moby *, f32 *))func_L01_00501B38)(out, moby, factor);
+    ((Angles *(*)(Angles *, Moby *, f32 *))func_L01_00501B38)(out, moby, factor);
+    return out;
 }

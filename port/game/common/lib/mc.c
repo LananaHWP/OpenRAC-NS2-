@@ -74,6 +74,7 @@ enum {
 
 /* Results. */
 #define MC_OK 0
+#define MC_NEW_CARD (-1)
 #define MC_NO_CARD (-10)
 #define MC_NOT_FOUND (-4)
 #define MC_EXISTS (-4)
@@ -504,17 +505,26 @@ static int card_present(int port) {
     return stat(path, &st) == 0;
 }
 
+int openrac_lib_card_announced;
+/* Whether each port's card has been answered for since it was put in. */
+static int card_answered[2];
+
 /* sceMcInit */
 int openrac_lib_sceMcInit(void) {
+    card_answered[0] = card_answered[1] = 0;
+
     return 0;
 }
 
-/* sceMcGetInfo(port, slot, type, free, format): a formatted 8 MB card. */
+/* sceMcGetInfo(port, slot, type, free, format): a formatted 8 MB card, answered as new the first time
+ * where the game asks for that (openrac_lib_card_announced). */
 int openrac_lib_sceMcGetInfo(int port, int slot, gaddr type, gaddr free_clusters, gaddr format) {
     (void)slot;
 
     /* No card in the port is the library's "no card". */
     if (!card_present(port)) {
+        card_answered[port & 1] = 0;
+
         return finish(MC_GET_INFO, MC_NO_CARD);
     }
 
@@ -533,7 +543,11 @@ int openrac_lib_sceMcGetInfo(int port, int slot, gaddr type, gaddr free_clusters
         GREF(int, format) = 1;
     }
 
-    return finish(MC_GET_INFO, MC_OK);
+    const int new_card = openrac_lib_card_announced && !card_answered[port & 1];
+
+    card_answered[port & 1] = 1;
+
+    return finish(MC_GET_INFO, new_card ? MC_NEW_CARD : MC_OK);
 }
 
 /* ---- Files ---- */

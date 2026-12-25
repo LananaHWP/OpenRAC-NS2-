@@ -124,6 +124,7 @@ func_0012DA50	kernel	SetSyscall	host	retail simple syscall wrapper 0x74; ps2tek/
 func_0012DA60	kernel	Copy	host	retail simple syscall wrapper 0x5a; ps2tek/kernel.c
 func_0012DAA8	kernel	GetEntryAddress	host	retail simple syscall wrapper 0x5b; ps2tek/kernel.c
 func_004E7450	dma	rac4LoadVu0Programs	host	a chain of VU0 programs loaded: they are native functions (host/dma.c)	void (int)
+func_00138290	cdvd	sceCdReadClock	host	S-command 0xF, RPC 1 into 0x001671C0 (+4 the eight BCD bytes); its callers date the saves (func_004692C8); rac3 func_0012BE28
 func_001381B8	cdvd	sceCdMmode	host	one media argument, S-command 0x22; replace media selection instead of shared command initializer
 func_00139EC8	mc	sceMcInit	host	no-argument card initialization; sceMc_sema_regs diagnostic and RPC 0x80000400
 func_0013A8C0	mc	sceMcGetInfo	host	retail RPC command 1; port/slot and three optional type/free/format outputs; native card query

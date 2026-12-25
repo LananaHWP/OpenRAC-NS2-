@@ -3,10 +3,11 @@
 # Copyright (c) 2026 the OpenRAC contributors
 """Deadlocked's online client against a real game server on this computer, without the game.
 
-rac4_mp_live.py PROGRAM JAR [--java JAVA] [--players 2 8 24] [--seconds 10] [--leave]
+rac4_mp_live.py PROGRAM JAR [--java JAVA] [--players 2 8 24] [--seconds 10] [--leave] [--sleep]
 Runs the OpenRAC Server's jar on loopback ports of its own, then PROGRAM (tests/rac4_mp_live_test.c) once
 for each player, and prints what every room measured. Fails when a console does not hear all others,
-movement runs backwards, or a shot is lost or comes twice. --leave takes the host away in the middle."""
+movement runs backwards, or a shot is lost or comes twice. --leave takes the host away in the middle, --sleep
+stops the last console long enough to lose its link, which it must get back with its seat."""
 from __future__ import annotations
 
 import argparse
@@ -22,12 +23,14 @@ from menus import LocalServer  # noqa: E402
 SHOT_EVERY = 10
 
 
-def room(program: Path, server: LocalServer, home: Path, players: int, seconds: int, leave: bool) -> bool:
+def room(program: Path, server: LocalServer, home: Path, players: int, seconds: int, leave: bool, sleep: bool) -> bool:
     runs = []
     for i in range(players):
         env = {**os.environ, "OPENRAC_LIVE_HOME": str(home), "OPENRAC_LIVE_GUEST": f"{players:032x}{i + 1:032x}"}
         if leave and i == 0:
             env["OPENRAC_LIVE_LEAVE"] = str(seconds // 2)
+        if sleep and i == players - 1:
+            env["OPENRAC_LIVE_SLEEP"] = "2"
         runs.append(subprocess.Popen(
             [program, "join" if i else "host", server.endpoint, f"Live{i + 1}", str(players), str(seconds)],
             env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True))
@@ -50,7 +53,7 @@ def room(program: Path, server: LocalServer, home: Path, players: int, seconds: 
             shots += int(x[4])
             late.append(int(x[5]))
             want = sent.get(who, 0) // SHOT_EVERY
-            if abs(int(x[4]) - want) > 1 and not leave:
+            if abs(int(x[4]) - want) > 1 and not leave and not (sleep and who == str(players - 1)):
                 problems.append(f"client {who}: {x[4]} shots of {want}")
         if problems:
             good = False
@@ -70,6 +73,7 @@ def main() -> int:
     p.add_argument("--players", type=int, nargs="+", default=[2, 8])
     p.add_argument("--seconds", type=int, default=10)
     p.add_argument("--leave", action="store_true")
+    p.add_argument("--sleep", action="store_true")
     a = p.parse_args()
     with tempfile.TemporaryDirectory() as folder:
         # What the server gives a game it holds full rooms of, should this one be older than that.
@@ -77,11 +81,14 @@ def main() -> int:
         server = LocalServer(a.jar, a.java, Path(folder) / "server")
         server.start()
         try:
-            good = [room(a.program.resolve(), server, Path(folder), n, a.seconds, a.leave) for n in a.players]
+            good = [room(a.program.resolve(), server, Path(folder), n, a.seconds, a.leave, a.sleep) for n in a.players]
         finally:
             server.stop()
+        log = (Path(folder) / "server/server.log").read_text().splitlines()
+        if a.sleep:
+            print("\n".join(x for x in log if "VERBOSE" not in x))
         if not all(good):
-            print((Path(folder) / "server/server.log").read_text()[-5000:])
+            print("\n".join([x for x in log if "VERBOSE" not in x][-40:]))
     return 0 if all(good) else 1
 
 
