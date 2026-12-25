@@ -30,7 +30,7 @@ def talked(lines: list[list[str]], players: int) -> list[str]:
     team = [i for i in range(players) if i % 2 == me % 2]
     chat = [" ".join(x[2:]) for x in lines if x[0] == "line" and x[1] != "0"]
     problems = [f"no line of {i}" for i in range(players) if f"hello from {i}" not in chat]
-    if sorted(x for x in chat if x.startswith("team of")) != [f"team of {i}" for i in team]:
+    if sorted(x for x in chat if x.startswith("team of")) != sorted(f"team of {i}" for i in team):
         problems.append("wrong team lines")
     if len(chat) != 2 * players + len(team):
         problems.append(f"{len(chat)} lines")
