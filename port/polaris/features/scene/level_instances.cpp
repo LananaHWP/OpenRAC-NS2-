@@ -700,7 +700,7 @@ void LevelScene::set_variants(const TextureVariants& numbers) {
     // Each texture the game swaps.
     for (std::size_t i = 0; i < m_swaps.size(); ++i) {
         const TextureSwap& swap = m_swaps[i];
-        const int number = numbers[i];
+        const int number = numbers[swap_kind(i)];
 
         // A level without the texture, or a picture it does not have, keeps the one bound.
         if (swap.image < 0 || number < 0

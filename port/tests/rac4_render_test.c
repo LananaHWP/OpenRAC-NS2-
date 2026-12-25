@@ -157,6 +157,23 @@ void func_0044AD28__game(void) {
 
 static float seen_tangent;
 
+/* One screen, and no several players' cameras (tests/rac4_views_test.c has the split screen). */
+float rac4_view_wider(void) {
+    return openrac_game_picture_wider();
+}
+
+float rac4_views_wider(void) {
+    return openrac_game_picture_wider();
+}
+
+int func_00453DA8__game(gaddr sphere, gaddr camera, float radius, gaddr out) {
+    (void)sphere;
+    (void)camera;
+    (void)radius;
+    (void)out;
+    return -1;
+}
+
 int func_00453CB0__game(gaddr sphere, float far) {
     (void)sphere;
     (void)far;
@@ -235,6 +252,13 @@ static void test_mobys(void) {
     func_00470BF0((int)TABLE, 0, -1, 1);
     CHECK(GREF(uint8_t, TABLE + 0x231u) == 1);
     view_opened = 1.0f;
+
+    /* A preview's copies, outside the table, are handed as the mobys they are of. */
+    GREF(gaddr, 0x0022140Cu) = TABLE;
+    GREF(gaddr, 0x00221410u) = TABLE + 0x600u;
+    memcpy(G(0x01FE0000u), G(TABLE + 0x100u), 0x100u);
+    func_00470BF0(0x01FE0000, 0, 1, 0);
+    CHECK(listed == TABLE + 0x100u && listed_count == 1);
 
     /* A menu's list is not the world's. */
     func_00470BF0((int)TABLE + 0x200, 0, 1, 0);

@@ -40,7 +40,7 @@ import errors
 import pictures
 import progress_line
 from spaceships import add_spaceships
-from level import LOADING_SCENES, load_flight, load_level, load_title, load_wad_flight, load_wad_loading
+from level import load_flight, load_level, load_title, load_wad_flight, load_wad_loading
 from level import load_wad_level
 from occlusion import write_stamp as write_pvs_stamp
 from lighting import normal_table, program_normal_table
@@ -250,7 +250,7 @@ def export_port_wad_level(iso: Path, number: int, out: Path, lod: int) -> dict:
 
 
 def export_port_wad_loading(iso: Path, scene: int, out: Path, lod: int) -> dict:
-    """One of Up Your Arsenal's loading screens as levels 92 to 97, the ship's (level.load_wad_loading)."""
+    """One of a later game's loading screens as a level up to 97 (level.load_wad_loading)."""
     disc, source = open_later(iso)
     with disc:
         return PortLevelWriter(out, load_wad_loading(source, scene), source.normals()).write(lod)
@@ -309,9 +309,9 @@ def port(iso: Path, survey: dict, levels: list[int], lod: int, jobs: int, out: P
             if game == "rac2":
                 running += [pool.submit(export_port_wad_flight, iso, i, out, lod)
                             for i in range(wads.RAC2_NTSC.flight_count)]
-            elif game == "rac3":
-                running += [pool.submit(export_port_wad_loading, iso, scene, out, lod)
-                            for scene in range(LOADING_SCENES)]
+            elif game in ("rac3", "rac4"):
+                scenes = next(v.loading_scenes for v in wads.VERSIONS if v.game == game)
+                running += [pool.submit(export_port_wad_loading, iso, scene, out, lod) for scene in range(scenes)]
         progress_line.say("read", 0, len(running))
         try:
             for count, done in enumerate(as_completed(running), 1):

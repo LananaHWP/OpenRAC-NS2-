@@ -1057,7 +1057,7 @@ LoadedLevel load_grid_level(const GridOptions& options) {
 
     // Only exports the baker supports are baked.
     if (!bake_identity_supported(loaded.game, loaded.version)) {
-        throw std::runtime_error("expected a RAC1 PAL or NTSC, RAC2 or RAC3 PAL export");
+        throw std::runtime_error("expected an export of a game and disc version the baker supports");
     }
 
     // The --game-rounding option rounds toward zero.

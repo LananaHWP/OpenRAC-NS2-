@@ -200,7 +200,7 @@ struct Kept {
     std::vector<TargetMoby> target_mobys;
     // The picture of each of the level's swapped textures the game has loaded
     // (GameProfile::texture_variants; -1 keeps the one bound).
-    scene::TextureVariants texture_variants{-1, -1};
+    scene::TextureVariants texture_variants{-1, -1, -1};
     // The world layers drawn this tick: bit n for renderer::Bucket n (kWorldLayers).
     std::uint32_t draws = 0;
     // The tick's camera has a forward axis.
@@ -620,7 +620,7 @@ struct State {
     int skipped = 0;
     // The producer retains the latest captured scene for interpolation; jobs share its immutable storage.
     std::shared_ptr<Kept> kept = std::make_shared<Kept>();
-    std::optional<PreparedTick> prepared_tick;    // At most one owned next-frame CPU capture.
+    std::optional<PreparedTick> prepared_tick;  // At most one owned next-frame CPU capture.
     // The lists sent before the last one of a picture that spans its sends, as each was when it was
     // sent (keep_sent_list); empty for a picture of one list.
     TickDisplayList sent_lists;

@@ -172,7 +172,7 @@ std::vector<u8> invented_level() {
     return g.bytes();
 }
 
-// Checks the section table, a missing section and the refusal of a game whose layout is unknown.
+// Checks the section table, a missing section and a game none of whose sections is placed.
 void sections() {
     const auto bytes = invented_level();
     const GameplayFile file(Game::Rac1, bytes);
@@ -191,16 +191,12 @@ void sections() {
     CHECK(classes && classes->size() == 0x20);
     CHECK(!file.section(Section::Cuboids));
     CHECK(gameplay_section_name(Section::PvarTable) != gameplay_section_name(Section::PvarData));
-    bool refused = false;
 
-    // Deadlocked's file is refused.
-    try {
-        const GameplayFile other(Game::Rac4, bytes);
-    } catch (const AssetError&) {
-        refused = true;
-    }
+    // Deadlocked's sections are elsewhere and none is taken for another game's.
+    const GameplayFile other(Game::Rac4, bytes);
 
-    CHECK(refused);  // Deadlocked's layout is not known yet
+    CHECK(other.sections().empty());
+    CHECK(read_env_transitions(other).transitions.empty());
 }
 
 // Checks the level settings, the class lists and the moby instances read back.
@@ -598,7 +594,7 @@ void test_placed_moby_lights() {
     w.put_at<s32>(second + 0x7c, 81);
     w.put_at<s32>(second + 0x80, 4);
 
-    const auto lights = read_placed_moby_lights(w.bytes());
+    const auto lights = read_placed_moby_lights(Game::Rac3, w.bytes());
 
     CHECK(lights.size() == 2);
     CHECK((lights[0].colour == std::array<s32, 3>{0, 0, 0}));
@@ -607,9 +603,35 @@ void test_placed_moby_lights() {
     CHECK(lights[1].light == 4);
 
     w.put_at<u32>(kMobys, 3);
-    CHECK(asset_error([&] { read_placed_moby_lights(w.bytes()); }));
+    CHECK(asset_error([&] { read_placed_moby_lights(Game::Rac3, w.bytes()); }));
     w.put_at<u32>(0x4c, 0);
-    CHECK(read_placed_moby_lights(w.bytes()).empty());
+    CHECK(read_placed_moby_lights(Game::Rac3, w.bytes()).empty());
+}
+
+// Deadlocked's shorter records, whose light word holds more than the set.
+void test_placed_moby_lights_of_deadlocked() {
+    constexpr std::size_t kMobys = 0x100;
+    ByteWriter w;
+
+    w.resize(kMobys + 0x10 + 2 * 0x70);
+    w.put_at<u32>(0x30, kMobys);
+    w.put_at<u32>(kMobys, 2);
+    const std::size_t second = kMobys + 0x10 + 0x70;
+
+    w.put_at<f32>(second + 0x28, 1.5f);
+    w.put_at<f32>(second + 0x2c, -2.f);
+    w.put_at<f32>(second + 0x30, 3.f);
+    w.put_at<s32>(second + 0x5c, 74);
+    w.put_at<s32>(second + 0x60, 76);
+    w.put_at<s32>(second + 0x64, 81);
+    w.put_at<s32>(second + 0x68, 0x0a000202);
+
+    const auto lights = read_placed_moby_lights(Game::Rac4, w.bytes());
+
+    CHECK(lights.size() == 2);
+    CHECK((lights[1].position == std::array<float, 3>{1.5f, -2.f, 3.f}));
+    CHECK((lights[1].colour == std::array<s32, 3>{74, 76, 81}));
+    CHECK(lights[1].light == 2);
 }
 
 // A rotated, wide portal can be closer than a narrower portal with a nearer centre.
@@ -643,6 +665,7 @@ int main() {
     going_commando();
     test_review_transition();
     test_placed_moby_lights();
+    test_placed_moby_lights_of_deadlocked();
     dobbo_building_scenery();
     test_moby_instances_absent_or_malformed();
     test_pvar_blocks_out_of_range_stay_empty();

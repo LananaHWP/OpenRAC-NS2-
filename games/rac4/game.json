@@ -6,6 +6,7 @@
   "titles": {
     "pal": "Ratchet: Gladiator"
   },
+  "unready": "Deadlocked's PC port does not start yet. Setup and packs work; Play comes with the port.",
   "decomp": {
     "dir": "games/rac4/decomp",
     "name": "rac4-decomp",
@@ -20,6 +21,12 @@
     "ntsc": {
       "dir": "games/rac4/decomp",
       "region": "NTSC-U (North America)",
+      "ship": [
+        "windows",
+        "linux",
+        "macos",
+        "android"
+      ],
       "serial": "SCUS_974.65",
       "bytematch": "OpenRAC/rac4-decomp",
       "disc": {
@@ -97,6 +104,12 @@
     "pal": {
       "dir": "games/rac4/decomp",
       "region": "PAL (Europe)",
+      "ship": [
+        "windows",
+        "linux",
+        "macos",
+        "android"
+      ],
       "serial": "SCES_532.85",
       "bytematch": "OpenRAC/rac4-decomp",
       "disc": {

@@ -165,59 +165,14 @@ static void on_servers(reader* r) {
     }
 }
 
-/* Read high then low. C does not order the two operands of a bitwise OR. */
-static uint64_t read_time(reader* r) {
-    const uint32_t high = (uint32_t)mp_net_rd_i32(r);
-    const uint32_t low = (uint32_t)mp_net_rd_i32(r);
-
-    return (uint64_t)high << 32 | low;
-}
-
 /* func_0014EB98 uses low-delay samples for clock correction. Reject late echoes,
  * including TIME(0) from the loading worker. A long poll gap retires its probe. */
 int mp_net_clock_reply(reader r, int64_t now) {
-    if (r.n != 16) {
+    if (!openrac_net_clock_reply(&server_clock, r, now)) {
         return 0;
     }
 
-    const uint64_t sent = read_time(&r);
-    const uint64_t server = read_time(&r);
-
-    if (!sent || sent != (uint64_t)server_clock.probe || sent > (uint64_t)now
-        || server > INT64_MAX - CLOCK_SAMPLE_RTT_MS) {
-        return 0;
-    }
-
-    server_clock.probe = 0;
-    const int64_t rtt = now - (int64_t)sent;
-
-    if (rtt > CLOCK_SAMPLE_RTT_MS) {
-        return 0;
-    }
-
-    const int64_t sample = (int64_t)server + rtt / 2 - now;
-    const int best = !server_clock.accepted || rtt < server_clock.best_rtt;
-
-    if (best) {
-        server_clock.best_rtt = rtt;
-    }
-
-    if (!server_clock.known && best) {
-        server_clock.smoothed = (double)sample;
-    } else if (server_clock.known && rtt <= server_clock.best_rtt + 60) {
-        const double delta = ((double)sample - server_clock.smoothed) / CLOCK_SMOOTHING;
-
-        server_clock.smoothed += delta > 2 ? 2 : delta < -2 ? -2 : delta;
-    }
-
-    server_clock.offset = (int64_t)floor(server_clock.smoothed + 0.5);
-    server_clock.rtt = rtt;
-    server_clock.accepted++;
-
-    if (!server_clock.known && server_clock.accepted >= 2) {
-        server_clock.known = 1;
-        server_clock.last = 0;
-    }
+    const int64_t rtt = server_clock.rtt;
 
     for (int i = 0; i < ROOM_MAX; i++) {
         if (dme.reported[i]) {

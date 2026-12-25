@@ -3,7 +3,8 @@
 # jobs take the hyperv VMs. LLVM at the pinned version, Python, CMake and Ninja come from pixi
 # (pixi.toml), Visual Studio's compiler and the Windows SDK from Microsoft when missing. rac1-pal
 # builds with the runtime and diagnostic tests and hostgen's; Going Commando's PAL release and each
-# Up Your Arsenal program build with their game tests. Runs for a dev release and by hand.
+# Up Your Arsenal program build with their game tests, and Deadlocked's once games/rac4/game.json
+# no longer says "unready" (tools/ci_scope.py, ready_parts). Runs for a dev release and by hand.
 # .crow/scripts/ci.sh port-windows PART.
 labels:
   platform: windows/amd64
@@ -17,7 +18,7 @@ when:
     evaluate: '(STABLE_VERSION ?? "") == "" && ((DEV_RELEASE ?? "false") != "true" || CI_COMMIT_BRANCH != "develop") && (SDK_RELEASE ?? "false") != "true" && ((ONLY ?? "") == "" || CI_WORKFLOW_NAME in split(ONLY, ",") || CI_WORKFLOW_NAME + "/" + (SYSTEM ?? "") + (PART ?? "") in split(ONLY, ","))'
 
 matrix:
-  PART: [rac1-pal, rac2-pal, rac3-pal, rac3-ntsc]
+  PART: [rac1-pal, rac2-pal, rac3-pal, rac3-ntsc, rac4-ntsc]
 
 variables:
   CCACHE_REMOTE:
