@@ -260,7 +260,7 @@ int rac4_split_canvas(rac4_view_canvas* out) {
     return canvas.width > 0;
 }
 
-int func_00496E38(int local) {
+long long func_00496E38(int local) {
     return map_open >> local & 1;
 }
 
