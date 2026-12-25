@@ -186,6 +186,12 @@ struct mp_client {
     struct mp_room room;
     struct mp_room pending;           /* PARTY_INFO, waiting for its seats */
     int entering;                     /* a create or join is out */
+    /* The room joined by its code, asked again when it changed under the server's answer. */
+    struct {
+        char code[MP_CODE];
+        int tries;
+        int64_t at; /* 0: no other try is due */
+    } join;
     struct mp_advert advert;          /* of the room this console hosts */
     uint8_t slot_client[MP_ROOM_MAX]; /* the settings object's clients: who speaks for a slot */
 

@@ -350,7 +350,7 @@ static int ground_under(void* user, const float at[3], float* z) {
             break;
     }
 
-    *z = GREF(float, LINE_POINT + 8u);
+    *z = RAC4_HERE(float, LINE_POINT + 8u);
 
     return 1;
 }

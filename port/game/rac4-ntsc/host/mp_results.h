@@ -24,8 +24,8 @@ struct mp_results {
     int mode, teams, seconds;
     int winning_team, winning_slot; /* -1: none, a draw */
     int count;
-    int team_score[MP_DISC_SLOTS]; /* -1: nobody was in it */
-    struct mp_result_player player[MP_DISC_SLOTS];
+    int team_score[MP_ROOM_MAX]; /* -1: nobody was in it */
+    struct mp_result_player player[MP_ROOM_MAX];
 };
 
 /* Copies the results, best first. Returns the players in them, 0 before the first match. */

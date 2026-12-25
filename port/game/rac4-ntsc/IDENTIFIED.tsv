@@ -376,3 +376,5 @@ data	-	0x00354630	match_record	what each slot did in the match: kills +0x418, de
 code	func_0045CC28	0x0045CC28	controls_take_back	the end of a match: each local player's look options, camera mode and vibration back into his profile
 data	-	0x001DFAB0	profiles_in_use	eight players' options: words up/down, left/right, turn speed by camera mode, then the mode, the vibration and the profile of each local player
 data	-	0x00171D50	look_options	the same by local player; 0x00171DE0 the camera mode by slot, 0x001711D0 the mode chosen
+code	func_0049E048	0x0049E048	message_box_frame	builds the box of the help and prompts (page slot 0x13, layout 2); func_0049DF30 opens it round a text element of slot 0x16
+data	D_00308B80	0x00308B80	player_maps	the radar and map of each player, 0x170 bytes: +0x10 how far the radar has opened into the map, 0 to 1

@@ -18,6 +18,8 @@ typedef openrac_net_reader reader;
 /* The server hears from a client at least every KEEP_ALIVE_MS; it is lost after this silence, while
  * the game keeps reading. */
 #define SERVER_SILENT_MS 20000
+#define JOIN_TRIES 4
+#define JOIN_AGAIN_MS 250
 #define PUMP_GAP_MS 1000
 #define LIST_MIN_MS 2000
 /* A lost link's seat is held by the server for two minutes. */
@@ -1213,6 +1215,8 @@ static void on_relay(struct mp_client* c, int32_t session, reader r) {
         case RELAY_OBJECT:
         case RELAY_OBJECT_RELEASE:
         case RELAY_REPLAY:
+        case RELAY_WIDE_SETTINGS:
+        case RELAY_WIDE_MATCH:
             TELL(c, object, session, kind, r);
             return;
         default:
@@ -1597,6 +1601,9 @@ static void on_frame(struct mp_client* c, int packet, reader r) {
 
             if (c->phase != MP_READY) {
                 give_up(c, reason);
+            } else if (reason == ERROR_POLICY_CHANGED && c->entering && c->join.code[0]
+                       && c->join.tries < JOIN_TRIES) {
+                c->join.at = openrac_net_ms() + JOIN_AGAIN_MS;
             } else {
                 c->entering = 0;
                 TELL(c, refused, reason);
@@ -1750,6 +1757,8 @@ static void keep_alive(struct mp_client* c, int64_t now) {
     end(c);
 }
 
+static int ask_to_join(struct mp_client* c);
+
 void mp_client_pump(struct mp_client* c) {
     const int64_t now = openrac_net_ms();
 
@@ -1779,6 +1788,15 @@ void mp_client_pump(struct mp_client* c) {
 
     c->pumped = now;
     read_link(c);
+
+    if (c->join.at && now >= c->join.at) {
+        c->join.at = 0;
+
+        if (c->entering && !c->room.in && !ask_to_join(c)) {
+            c->entering = 0;
+            TELL(c, refused, ERROR_POLICY_CHANGED);
+        }
+    }
 
     if (c->stream && c->state.granted && c->room.in) {
         read_samples(c);
@@ -1915,6 +1933,7 @@ int mp_client_join2(struct mp_client* c, const uint8_t* rest, size_t size) {
     }
 
     c->entering = 1;
+    c->join.code[0] = 0;
     put_bytes(c, rest, size);
     return end(c);
 }
@@ -1925,6 +1944,7 @@ int mp_client_invited(struct mp_client* c) {
     }
 
     c->entering = 1;
+    c->join.code[0] = 0;
 
     return 1;
 }
@@ -1971,13 +1991,16 @@ int mp_client_packet(struct mp_client* c, int packet, const uint8_t* body, size_
     return end(c);
 }
 
-int mp_client_join(struct mp_client* c, const char* code) {
-    if (!code[0] || strlen(code) >= MP_CODE || c->entering
-        || !request(c, 0, filtered(c) ? PARTY_JOIN2 : PARTY_JOIN)) {
+static int ask_to_join(struct mp_client* c) {
+    const char* code = c->join.code;
+
+    c->join.at = 0;
+
+    if (!request(c, 0, filtered(c) ? PARTY_JOIN2 : PARTY_JOIN)) {
         return 0;
     }
 
-    c->entering = 1;
+    c->join.tries++;
 
     if (filtered(c)) {
         put_policy(c);
@@ -1992,6 +2015,18 @@ int mp_client_join(struct mp_client* c, const char* code) {
     }
 
     return end(c);
+}
+
+int mp_client_join(struct mp_client* c, const char* code) {
+    if (!code[0] || strlen(code) >= MP_CODE || c->entering) {
+        return 0;
+    }
+
+    memset(&c->join, 0, sizeof c->join);
+    memcpy(c->join.code, code, strlen(code));
+    c->entering = ask_to_join(c);
+
+    return c->entering;
 }
 
 int mp_client_leave(struct mp_client* c) {

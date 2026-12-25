@@ -49,6 +49,15 @@ static int free_row(const struct mp_objects* s) {
     return -1;
 }
 
+/* Whether the room has more slots than the settings object. */
+static int is_wide(const struct mp_objects* s) {
+    return mp_slots(s->client->room.capacity) > MP_DISC_SLOTS;
+}
+
+static uint8_t* wide_rows(const struct mp_objects* s) {
+    return s->host.wide(s->host.user);
+}
+
 /* Whether the bytes the game shares differ. */
 static int differs(int type, const uint8_t* a, const uint8_t* b) {
     if (type == OBJECT_GAME_SETTINGS) {
@@ -68,12 +77,35 @@ static int differs(int type, const uint8_t* a, const uint8_t* b) {
 
 /* Who speaks for a slot follows the settings on every console. */
 static void read_slots(struct mp_objects* s, int row) {
-    if (s->row[row].type == OBJECT_GAME_SETTINGS) {
-        mp_client_slots(
-            s->client,
-            s->host.data(s->host.user, row, OBJECT_GAME_SETTINGS) + SETTINGS_CLIENTS,
-            MP_DISC_SLOTS
-        );
+    uint8_t clients[MP_ROOM_MAX];
+
+    if (s->row[row].type != OBJECT_GAME_SETTINGS) {
+        return;
+    }
+
+    memset(clients, 0xFF, sizeof clients);
+    memcpy(
+        clients,
+        s->host.data(s->host.user, row, OBJECT_GAME_SETTINGS) + SETTINGS_CLIENTS,
+        MP_DISC_SLOTS
+    );
+
+    if (is_wide(s)) {
+        const size_t rows = MP_ROOM_MAX - MP_DISC_SLOTS;
+
+        memcpy(clients + MP_DISC_SLOTS, wide_rows(s) + rows * WIDE_CLIENTS_AT, rows);
+    }
+
+    mp_client_slots(s->client, clients, MP_ROOM_MAX);
+
+    /* The server tells the host alone whether his match runs. A host who left a room before it did
+     * has marked his slot as started, with no time for it (0x0015C2D8). */
+    if (mp_client_index(s->client) != mp_client_host(s->client)) {
+        const uint8_t* data = s->host.data(s->host.user, row, OBJECT_GAME_SETTINGS);
+        int32_t map_at;
+
+        memcpy(&map_at, data + SETTINGS_MAP_AT, 4);
+        s->client->room.started = data[SETTINGS_STATES] >= SLOT_STARTED && map_at != -1;
     }
 }
 
@@ -122,6 +154,13 @@ static int send_row(struct mp_objects* s, int row, int32_t session) {
     const struct mp_object* o = &s->row[row];
     const int32_t head[4] = {o->id, o->type, o->owner, o->creator};
 
+    if (o->type == OBJECT_GAME_SETTINGS && is_wide(s)
+        && !mp_client_relay(
+            s->client, session, RELAY_WIDE_SETTINGS, head, 1, wide_rows(s), MP_SETTINGS_WIDE
+        )) {
+        return 0;
+    }
+
     return mp_client_relay(
         s->client,
         session,
@@ -145,13 +184,21 @@ void mp_objects_send(struct mp_objects* s) {
 
         read_slots(s, i);
 
-        if (o->shown && !differs(o->type, o->sent, data)) {
+        const int wide = o->type == OBJECT_GAME_SETTINGS && is_wide(s);
+
+        if (o->shown && !differs(o->type, o->sent, data)
+            && !(wide && memcmp(s->sent_wide, wide_rows(s), MP_SETTINGS_WIDE))) {
             continue;
         }
 
         /* The settings come first of all: without them nobody's slot is known. */
         if (send_row(s, i, 0)) {
             memcpy(o->sent, data, mp_object_bytes(o->type));
+
+            if (wide) {
+                memcpy(s->sent_wide, wide_rows(s), MP_SETTINGS_WIDE);
+            }
+
             o->shown = 1;
         }
     }
@@ -190,6 +237,13 @@ static void take_object(struct mp_objects* s, int32_t session, openrac_net_reade
      * again once they are here. */
     if (!mp_object_valid(type, r.p, r.n, &from)
         || (row >= 0 && (s->row[row].type != type || s->row[row].session != session))) {
+        s->client->dropped++;
+        return;
+    }
+
+    const int wide = type == OBJECT_GAME_SETTINGS && is_wide(s);
+
+    if (wide && (s->came.id != id || s->came.session != session)) {
         s->client->dropped++;
         return;
     }
@@ -242,6 +296,12 @@ static void take_object(struct mp_objects* s, int32_t session, openrac_net_reade
     }
 
     memcpy(data, r.p, shared_bytes(type));
+
+    if (wide) {
+        memcpy(wide_rows(s), s->came.rows, MP_SETTINGS_WIDE);
+        s->came.id = 0;
+    }
+
     read_slots(s, row);
 
     if (created) {
@@ -256,9 +316,25 @@ static void take_object(struct mp_objects* s, int32_t session, openrac_net_reade
     }
 }
 
+static void take_wide(struct mp_objects* s, int32_t session, openrac_net_reader r) {
+    const struct mp_sender from = mp_client_sender(s->client, session);
+    const int32_t id = r.n == 4 + MP_SETTINGS_WIDE ? openrac_net_read_i32(&r) : 0;
+
+    if (id <= 0 || !mp_settings_wide_valid(r.p, &from)) {
+        s->client->dropped++;
+        return;
+    }
+
+    s->came.id = id;
+    s->came.session = session;
+    memcpy(s->came.rows, r.p, MP_SETTINGS_WIDE);
+}
+
 void mp_objects_receive(struct mp_objects* s, int32_t session, int kind, openrac_net_reader body) {
     if (kind == RELAY_OBJECT) {
         take_object(s, session, body);
+    } else if (kind == RELAY_WIDE_SETTINGS) {
+        take_wide(s, session, body);
     } else if (kind == RELAY_OBJECT_RELEASE && body.n == 4) {
         const int row = mp_objects_find(s, openrac_net_read_i32(&body));
 

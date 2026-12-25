@@ -24,6 +24,11 @@ an expression of the C a row, by its text (`text` below: the C without the casts
 in): a value the port replaces for a reason of its own, a [row][slot] table, a bound that is no
 player count. A row whose text the function's C does not have stops the build, so a changed C is seen.
 
+Deadlocked (rac4-ntsc's mp/wide.json) is all C, so nothing names its instructions. There the rule holds
+for every function ("everywhere"): each access of a table, and each address of a row that is stored or
+handed to a call. "functions" says where a count is one of players, and what the rule must find
+there; "players" is the number of rows the game has, 10.
+
 A function is written from its C only when each table and each kind of edit wide.json has for it found
 its place in it. Otherwise it is translated from the disc's code, and the report says why. That the
 places are all of them, and the right ones, is what discdiff.py --wide checks: the disc's code with
@@ -42,7 +47,7 @@ from openrac_common import tables as tsv  # noqa: E402
 import ctype  # noqa: E402
 from program import has_body, symbol_of  # noqa: E402
 
-PLAYERS = 8
+PLAYERS = 8  # rows of a table, unless wide.json has "players"
 POOL = 24  # the effects' pool, the one table with more entries than the players
 CASTS = ("ParenExpr", "ImplicitCastExpr", "CStyleCastExpr", "ConstantExpr")
 COMPARES = ("<", "<=", ">", ">=", "==", "!=")
@@ -120,6 +125,8 @@ class Rooms:
     needs: dict[str, set[tuple[str, str]]]          # function -> {(kind, table or "")}
     hand: dict[str, list[Row]]                      # function -> its rows
     rows: tuple[int, int, int] = (0, 0, 0)          # the [row][slot] tables of words: where, a table's bytes, how many
+    players: int = PLAYERS
+    everywhere: frozenset[str] = frozenset()        # the tables looked for in every function
 
 
 HAND_ROW = re.compile(r"(?:(?P<arg>.+?) before )?(?P<text>.+?)(?: @ (?P<inside>.+?))?(?:\s+#(?P<which>[\d,]+))?")
@@ -157,10 +164,16 @@ def rooms(wide: dict, needs: dict[str, set[tuple[str, str]]], hand: dict[str, li
             offset = int(offset, 16)
             at = {-1: offset} if place == "at" else {
                 int(level): int(own[place], 16) + offset for level, own in wide["programs"].items() if place in own}
+            if len(entries.split(":")) == 2:
+                # Where some programs have it, beside the one all others do.
+                entries, others = entries.split(":")
+                at |= {int(level): int(where, 16) for level, where in (o.split("=") for o in others.split(","))}
             found[name] = Table(k, int(stride), int(entries), offset if place == "settings" else None, at)
     call = {k: wide[k] for k in ("address", "bound", "rowoff", "rowptr", "scratch") if wide.get(k)}
     rows = wide.get("rows", "0 0 0").split()
-    return Rooms(call, found, int(wide["settings"], 16), needs, hand, (int(rows[0], 16), int(rows[1]), int(rows[2])))
+    everywhere = frozenset(n for n, t in found.items() if t.stride) if wide.get("everywhere") else frozenset()
+    return Rooms(call, found, int(wide["settings"], 16), needs, hand, (int(rows[0], 16), int(rows[1]), int(rows[2])),
+                 wide.get("players", PLAYERS), everywhere)
 
 
 # ---- Sizes and offsets, as the console's compiler lays records out ----
@@ -526,8 +539,8 @@ class Function:
 
     def _offset(self, t: Table, root, at: int) -> int | None:
         """How far into a table an address is; None: not in it."""
-        base = t.settings if root == "settings" else t.at.get(-1, t.at.get(root if root >= 0 else self.level))
-        return at - base if base is not None and 0 <= at - base < t.stride * t.entries else None
+        bases = [t.settings] if root == "settings" else [t.at.get(root if root >= 0 else self.level), t.at.get(-1)]
+        return next((at - base for base in bases if base is not None and 0 <= at - base < t.stride * t.entries), None)
 
 
 class Marks:
@@ -539,7 +552,8 @@ class Marks:
         self.left: dict[str, str] = {}                   # a function left to its instructions -> why
         self.found: dict[str, list[tuple[str, str, str]]] = {}  # function -> its edits as text, for a look at them
         mine = [d for d in _inner(unit.ast) if d.get("kind") == "FunctionDecl" and has_body(d) and unit._mine(d)]
-        wanted = [d for d in mine if unit._defined_symbol(d) in rooms.needs and d.get("storageClass") != "static"]
+        wanted = [d for d in mine if (rooms.everywhere or unit._defined_symbol(d) in rooms.needs)
+                  and d.get("storageClass") != "static"]
         if not wanted:
             return
         self.helpers = {d["name"]: d for d in mine if d.get("storageClass") == "static"}
@@ -556,8 +570,8 @@ class Marks:
 
     def _function(self, decl: dict, wrong: list[str]) -> None:
         name = self.unit._defined_symbol(decl)
-        needs = self.rooms.needs[name]
-        fn = Function(self, decl, needs)
+        needs = self.rooms.needs.get(name, set())
+        fn = Function(self, decl, needs | {(k, t) for t in self.rooms.everywhere for k in ("ea", "value")})
         edits: dict[int, tuple[dict, list]] = {}
         problems = []
         told = set()  # what a row says something of, which the rule does not touch
@@ -585,6 +599,8 @@ class Marks:
         # `table[row][slot]` in the C is both of the instructions' forms.
         same = {"span": "bound"} | ({"rowptr": "rowoff"} if any(k == "rowoff" for k, _ in have) else {})
         missing += [f"no {k}" for k in sorted({same.get(k, k) for k, t in needs if not t} - {k for k, _ in have})]
+        if not edits and not missing and not problems:
+            return
         self.found[name] = [(k, t, text(n)) for n, es in edits.values() for k, t, _ in es]
         if problems or missing:
             self.left[name] = "; ".join(missing + problems)
@@ -633,14 +649,15 @@ class Marks:
             yield n, parent
             stack.extend((c, n) for c in reversed(_inner(n)))
 
-    @staticmethod
-    def _counts(n: dict) -> bool:
-        return n.get("kind") == "IntegerLiteral" and int(n["value"], 0) in (PLAYERS, PLAYERS - 1, POOL)
+    def _counts(self, n: dict) -> bool:
+        players = self.rooms.players
+        return n.get("kind") == "IntegerLiteral" and int(n["value"], 0) in (players, players - 1, POOL)
 
     def _rule(self, fn: Function, needs: set[tuple[str, str]]):
         """What the rule finds in a function: (node, edit, tables)."""
         # What a loop counts to: the players, and the effects' pool, of three a player.
-        bounds = [PLAYERS, PLAYERS - 1] if any(k in ("bound", "span") for k, _ in needs) else []
+        players = self.rooms.players
+        bounds = [players, players - 1] if any(k in ("bound", "span") for k, _ in needs) else []
         if bounds and any(t and self.rooms.tables[t].entries == POOL for _, t in needs):
             bounds.append(POOL)
         for body in fn.bodies:
@@ -716,7 +733,7 @@ class Marks:
                     continue
                 # A state or a button can be 7 or 8 as well: `x < 8` and `x > 7` ask for a slot, and what else
                 # there is, of the variable of a loop alone.
-                asks = n["opcode"] not in ("==", "!=") and (n["opcode"] in under) == (int(a["value"], 0) != PLAYERS - 1)
+                asks = n["opcode"] not in ("==", "!=") and (n["opcode"] in under) == (int(a["value"], 0) != self.rooms.players - 1)
                 if asks or (Function._variable(b) or {}).get("id") in stepped:
                     yield a, "bound", set()
         elif n.get("kind") == "ForStmt" and len(n["inner"]) == 5:

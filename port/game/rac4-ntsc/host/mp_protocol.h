@@ -19,8 +19,18 @@
 /* The largest room this build makes or enters. It becomes MP_ROOM_MAX with the game's own tables and
  * ids, which end at 10 rows and 16 players (docs/MP_PROTOCOL.md, section 9): in a larger room the
  * game would write past them. */
+#ifndef MP_ROOM_LIMIT
 #define MP_ROOM_LIMIT MP_DISC_SLOTS
+#endif
 _Static_assert(MP_ROOM_LIMIT <= MP_ROOM_MAX, "every player has a row");
+
+/* The slots of a room of `capacity`: the game's ten, more in a wider one. */
+static inline int mp_slots(int capacity) {
+    return capacity <= MP_DISC_SLOTS ? MP_DISC_SLOTS
+           : capacity < MP_ROOM_MAX  ? capacity
+                                     : MP_ROOM_MAX;
+}
+
 /* The players of one console: online_session_state + 0x14, and 0x18 more in split screen. */
 #define MP_LOCAL_MAX 2
 
@@ -63,6 +73,8 @@ enum rac4_mp_channel {
 };
 
 #define MATCH_STATE_BYTES 0x4E8
+#define MATCH_STATE_KIND 0x0C /* u8: the match's phase, or the result */
+#define MATCH_FINAL 0x82
 /* A CHANNEL_DAMAGE_EVENT of this kind is a mine's: flags at 0xC, its guber, then its player << 16 and
  * its number (L00_0057E288). */
 #define MINE_KIND 0x18
@@ -118,21 +130,25 @@ struct rac4_mp_field {
 extern const struct rac4_mp_field rac4_mp_player_fields[PLAYER_FIELDS];
 
 /* Fields of OBJECT_GAME_SETTINGS (online_session_create). */
-#define SETTINGS_NAMES 0x000    /* char[MP_DISC_SLOTS][16], as the others up to the accounts */
-#define SETTINGS_CLANS 0x0A0    /* char[10][8] */
-#define SETTINGS_SKINS 0x0F0    /* u8[10] */
-#define SETTINGS_TEAMS 0x0FA    /* u8[10], 0xFF for a free slot */
-#define SETTINGS_CLIENTS 0x104  /* u8[10], the DME client, 0xFF for a free slot */
-#define SETTINGS_STATES 0x10E   /* u8[10], enum rac4_mp_slot_state */
-#define SETTINGS_RANKS 0x124    /* float[10] */
-#define SETTINGS_ACCOUNTS 0x174 /* s32[10] */
-#define SETTINGS_START 0x19C    /* s32, -1 before the start */
-#define SETTINGS_LEVEL 0x1A4    /* s16 */
-#define SETTINGS_PLAYERS 0x1A6  /* u8 */
-#define SETTINGS_MODE 0x1A9     /* u8 */
-#define SETTINGS_TALKING 0x1AC  /* u16, a bit for each client */
-#define SETTINGS_SEED 0x1BC     /* s32 */
-#define SETTINGS_HANDLE 0x1C0   /* s32, the object's id on each console */
+#define SETTINGS_NAMES 0x000       /* char[MP_DISC_SLOTS][16], as the others up to the accounts */
+#define SETTINGS_CLANS 0x0A0       /* char[10][8] */
+#define SETTINGS_SKINS 0x0F0       /* u8[10] */
+#define SETTINGS_TEAMS 0x0FA       /* u8[10], 0xFF for a free slot */
+#define SETTINGS_CLIENTS 0x104     /* u8[10], the DME client, 0xFF for a free slot */
+#define SETTINGS_STATES 0x10E      /* u8[10], enum rac4_mp_slot_state */
+#define SETTINGS_FLAGS 0x118       /* u8[10], each console's own */
+#define SETTINGS_RANKS 0x124       /* float[10] */
+#define SETTINGS_RANKS_AFTER 0x14C /* float[10] */
+#define SETTINGS_ACCOUNTS 0x174    /* s32[10] */
+#define SETTINGS_START 0x19C       /* s32, -1 before the start */
+#define SETTINGS_MAP_AT 0x1A0   /* s32, when the map comes on the room's clock; -1 before the start */
+#define SETTINGS_LEVEL 0x1A4       /* s16 */
+#define SETTINGS_PLAYERS 0x1A6     /* u8 */
+#define SETTINGS_MODE 0x1A9        /* u8 */
+#define SETTINGS_TALKING 0x1AC     /* u16, a bit for each client */
+#define SETTINGS_CHANCES 0x1AF     /* u8[10], 0 to 2 by chance */
+#define SETTINGS_SEED 0x1BC        /* s32 */
+#define SETTINGS_HANDLE 0x1C0      /* s32, the object's id on each console */
 
 /* The modes, settings + 0x1A9, in the order of the create screen's names (mp_game_options_apply). */
 enum rac4_mp_mode {
@@ -144,19 +160,39 @@ enum rac4_mp_mode {
     MP_MODES = 5
 };
 
-/* The kinds of the port's relay, Up Your Arsenal's (the server queues by them). Deadlocked needs
- * neither the wide halves (4, 5) nor the port's own room (6, 7): its settings object has the slots. */
+/* The rows of slots 10 to 23 in RELAY_WIDE_SETTINGS, a column at a time: names, clans, skins, teams,
+ * clients, states, both ranks, accounts. A column
+ * begins at the rows before it times its place in a row. Free rows have the client 0xFF. */
+#define WIDE_NAMES_AT 0
+#define WIDE_CLANS_AT 16
+#define WIDE_SKINS_AT 24
+#define WIDE_TEAMS_AT 25
+#define WIDE_CLIENTS_AT 26
+#define WIDE_STATES_AT 27
+#define WIDE_RANKS_AT 28
+#define WIDE_RANKS_AFTER_AT 32
+#define WIDE_ACCOUNTS_AT 36
+#define MP_SETTINGS_WIDE_ROW 40
+#define MP_SETTINGS_WIDE (MP_SETTINGS_WIDE_ROW * (MP_ROOM_MAX - MP_DISC_SLOTS))
+/* A slot's row in RELAY_WIDE_MATCH. */
+#define MP_MATCH_WIDE_ROW 120
+
+/* The kinds of the port's relay, Up Your Arsenal's (the server queues by them). Deadlocked does not
+ * need the port's own room (6, 7): its settings object has the slots. The wide ones come right before
+ * the settings and before a CHANNEL_MATCH_STATE, to the same players, in rooms wider than ten. */
 enum rac4_mp_relay_kind {
     RELAY_ROOM_PACKET = 1,
     RELAY_OBJECT = 2,
     RELAY_OBJECT_RELEASE = 3,
+    RELAY_WIDE_SETTINGS = 4,
+    RELAY_WIDE_MATCH = 5,
     RELAY_REPLAY = 8,
     RELAY_KINDS = 9,
     RELAY_TYPED = 10
 };
 
 /* The most a relay carries after its kind. */
-#define MP_PACKET_MAX 0x600
+#define MP_PACKET_MAX 0x700
 
 /* DME's send flags: with neither bit the message may be lost or replaced. The game sends movement
  * with the second. */

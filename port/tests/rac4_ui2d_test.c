@@ -458,19 +458,20 @@ int func_00138D70(int mode) {
 }
 
 /* How the shared 2D layer places what is drawn now. */
-static int side_now, across_held;
+static int side_now;
+static float toward_now;
 
 int openrac_game_hud_side(void) {
     return 85;
 }
-void openrac_ui_place_begin(int side) {
+
+void openrac_ui_place_whole(int side, float toward) {
     side_now = side;
+    toward_now = toward;
 }
 void openrac_ui_place_end(void) {
     side_now = 0;
-}
-void openrac_ui_place_hold_across(int held) {
-    across_held = held;
+    toward_now = 0;
 }
 
 /* A page with one element in each slot, the elements numbered as the slots, whose sixth is a group
@@ -479,7 +480,7 @@ void openrac_ui_place_hold_across(int held) {
 #define ELEMENT(slot) (0x00310000u + 0x100u * (slot))
 #define PART 0x00320000u
 
-static uint64_t slots_placed, slots_held;
+static uint64_t slots_left, slots_right;
 static int part_side;
 
 void func_0050C2B0__game(gaddr element, float opacity) {
@@ -492,8 +493,8 @@ void func_0050C2B0__game(gaddr element, float opacity) {
 
     const unsigned slot = (element - ELEMENT(0)) / 0x100u;
 
-    slots_placed |= (uint64_t)(side_now == 85) << slot;
-    slots_held |= (uint64_t)across_held << slot;
+    slots_left |= (uint64_t)(side_now == 85 && toward_now == -1.0f) << slot;
+    slots_right |= (uint64_t)(side_now == 85 && toward_now == 1.0f) << slot;
 
     if (slot == 6) {
         func_0050C2B0(PART, opacity);
@@ -898,8 +899,8 @@ static void test_environment(void) {
     usual();
 }
 
-/* The HUD's slots go to a wide picture's edges, the weapon's panel up and down alone; menus, the
- * results and the message boxes stay. */
+/* The HUD's corners go to a wide picture's edges, each slot its way; the health, menus, results and
+ * messages stay (tests/rac4_hud_layout_test.cpp lays the groups out). */
 int func_00448A68(int player) {
     CHECK(player == 1);
     return 4;
@@ -924,11 +925,8 @@ static void test_hud(void) {
     }
 
     func_005002A8(0x002F0000u);
-    CHECK(
-        slots_placed
-        == (1u << 5 | 1u << 6 | 1u << 7 | 1u << 8 | 1u << 0xA | 1u << 0xB | 1u << 0x16 | 1u << 0x17)
-    );
-    CHECK(slots_held == 1u << 8);
+    CHECK(slots_left == (1u << 6 | 1u << 0xB));
+    CHECK(slots_right == (1u << 5 | 1u << 7 | 1u << 0xA));
     CHECK(part_side == 85);
 
     /* Under a full page of the online match's, the HUD's slots are not drawn; the messages are. */
@@ -944,9 +942,9 @@ static void test_hud(void) {
     GREF(gaddr, 0x0022203Cu) = 0;
 
     /* Outside a page nothing is placed. */
-    slots_placed = 0;
+    slots_left = slots_right = 0;
     func_0050C2B0(ELEMENT(5), 1.0f);
-    CHECK(slots_placed == 0);
+    CHECK(slots_left == 0 && slots_right == 0);
     CHECK(views == 0);
 
     /* The second of three players: his view is the lower left quarter, and reaches the window's side;
