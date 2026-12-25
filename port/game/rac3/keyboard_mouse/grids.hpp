@@ -13,9 +13,13 @@
 #include <vector>
 
 #include "game/common/keyboard_mouse/kbm.hpp"
+#include "game/common/keyboard_mouse/menus.hpp"
 #include "game/rac3-pal/host/menu_grids.h"
 
 namespace kbm3 {
+
+// The lists of texts, which other games' menus have too.
+using namespace kbm::lists;
 
 using Grid = openrac_rac3_menu_grid;
 

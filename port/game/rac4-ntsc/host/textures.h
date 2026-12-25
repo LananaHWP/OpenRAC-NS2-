@@ -28,3 +28,6 @@ int rac4_texture_frame(uint64_t texture, float* width, float* height);
 
 /* What a handle names, for the world's quads (common/lib/strip_state.h's openrac_strip_image). */
 int rac4_strip_image(uint64_t texture, openrac_game_ui_image* out);
+
+/* The port's picture that holds the sides beside a full-screen picture ("R4", 0x11). */
+#define RAC4_PICTURE_SIDES 0x52340011u

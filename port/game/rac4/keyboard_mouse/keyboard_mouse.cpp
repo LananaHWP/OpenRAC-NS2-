@@ -8,18 +8,25 @@
 // gun is turned at the routine that aims it (rac4-ntsc/host/aim_mouse.c), and the number keys take
 // the eight guns of the Quick Select's page through the game's own switch. It writes the pad
 // report and, in play, those cameras' and guns' angles and the item asked for, never other game
-// state. In menus the keys step, the wheel too, and a click is Cross; the rows the pointer is over
-// are not picked yet.
+// state. In menus the mouse points at the rows and the button icons the game drew (menu_mouse.hpp;
+// the selected row is the game's own selection frame), and the button icons in texts are drawn as
+// the player's keys (rac4-ntsc/host/key_caps.c).
 
 #include "keyboard_mouse.h"
 
 #include <array>
+#include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 
 #include "game/common/keyboard_mouse/core.hpp"
 #include "game/common/keyboard_mouse/direct.hpp"
 #include "game/common/keyboard_mouse/free_look.hpp"
+#include "game/common/keyboard_mouse/menu_mouse.hpp"
+#include "game/common/key_labels.h"
+#include "game/rac4-ntsc/host/menu_font.h"
 #include "game/rac4-ntsc/host/mouse_cameras.h"
 #include "openrac/game_host.h"
 #include "openrac/mod.hpp"
@@ -42,6 +49,12 @@ kbm::WeaponKeys g_weapons;
 // The mouse's motion a vehicle's gun has not taken yet, in radians to the left and down.
 float g_gun_left = 0.0f;
 float g_gun_down = 0.0f;
+// The menus' lists under the mouse, the pointer's last place in the game's pixels, and whether the
+// button of a click the mouse took is still down.
+kbm::lists::ListMouse g_list;
+float g_last_px = -1.0f;
+float g_last_py = -1.0f;
+bool g_click_held = false;
 // The free-look camera's tilt limit, from the game's pitch limits at its last turn.
 float g_look_limit = kbm::kFirstPersonTiltLimit;
 // NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
@@ -126,23 +139,171 @@ bool picture_turn(float dx, float dy, openrac::frontend::MouseTurn* out) {
            );
 }
 
+// Out of `play` the mouse points at the menus' items: the row under it becomes the selected one, a
+// click confirms it, and a click on a button's icon presses that button. A click it takes is not
+// the game's Cross while its button stays down, so Cross is taken out of the actions `held`.
+void menus_mouse(const Tick& t, bool play, kbm::ActionSet& held, kbm::Virtual& v) {
+    float width = kbm::kScreenWidth;
+    float height = kbm::kScreenHeight;
+    std::array<float, 4> bar{};
+
+    g_list.take();
+    openrac_rac4_menu_screen(&width, &height);
+
+    // In play, or turned off.
+    if (play || !g_set.menu_mouse) {
+        g_list.stop();
+        g_click_held = false;
+        return;
+    }
+
+    const bool chosen = openrac_rac4_menu_bar(bar.data()) != 0;
+
+    g_list.set_bar(
+        chosen ? std::optional<kbm::lists::Box>({bar[0], bar[1], bar[2], bar[3]}) : std::nullopt
+    );
+
+    const bool click = t.pointer && kbm::mouse_bind(g_set.binds, t, Action::MenuConfirm, true);
+    const bool down = kbm::mouse_bind(g_set.binds, t, Action::MenuConfirm, false);
+    const bool popup = kbm::lists::popup_up(g_list.frame());
+
+    // A step toward the row clicked or pointed at, or its Cross.
+    g_list.step(!popup, g_play.pulses);
+
+    // The pointer is off the picture.
+    if (!t.pointer) {
+        g_list.let_go();
+        return;
+    }
+
+    const float px = t.in->pointer_x * width;
+    const float py = t.in->pointer_y * height;
+    const bool moved = std::abs(px - g_last_px) >= 0.5f || std::abs(py - g_last_py) >= 0.5f;
+    const kbm::lists::RowHit row =
+        popup ? kbm::lists::RowHit{} : kbm::lists::row_at(g_list.frame(), px, py);
+
+    g_last_px = px;
+    g_last_py = py;
+
+    // A slider is held as long as the button is.
+    if (!down) {
+        g_list.let_go();
+    }
+
+    const std::uint16_t icon =
+        click ? kbm::lists::icon_at(g_list.frame(), px, py) : std::uint16_t{0};
+    const bool dialog = popup || t.where == Context::Dialog;
+
+    // A click on a button's icon or its words presses it; else the list has it.
+    if (icon != 0) {
+        g_list.stop_seek();
+        g_play.pulses.push(icon);
+        g_click_held = true;
+    } else if (g_list.sliding()) {
+        g_list.slide(row, px, v);
+    } else if (g_list.point(row, click, moved, px, py, g_play.pulses)
+               || (click && !kbm::lists::click_is_cross(g_list.frame(), row.list, dialog))) {
+        g_click_held = true;
+    }
+
+    // The click's button is still down: its confirm presses nothing.
+    g_click_held = g_click_held && down;
+
+    if (g_click_held) {
+        held &= ~kbm::bit(Action::MenuConfirm);
+    }
+}
+
+// A key that moves or leaves the menu, in the actions `held`, ends the mouse's way to a row: its
+// Cross must not land on another item or page.
+void keys_end_seek(kbm::ActionSet held) {
+    // Each action that moves or leaves.
+    for (const Action a :
+         {Action::MenuBack,
+          Action::Pause,
+          Action::MenuUp,
+          Action::MenuDown,
+          Action::MenuLeft,
+          Action::MenuRight}) {
+        // Held now: the player took over.
+        if (kbm::holds(held, a)) {
+            g_list.stop_seek();
+        }
+    }
+}
+
+// The button icons in the game's texts as the player's keys, while they are on the keyboard and
+// mouse; the game's own on the gamepad.
+void show_keys(const Tick& t) {
+    namespace kp = openrac::key_prompts;
+    // The icons' cells by glyph code, from 0x10: the four shapes, L1, R1, L2, R2 and the sticks.
+    constexpr std::array<kp::Cell, RAC4_ICONS> kCodes = {
+        kp::kCross,
+        kp::kCircle,
+        kp::kTriangle,
+        kp::kSquare,
+        kp::L1,
+        kp::R1,
+        kp::L2,
+        kp::R2,
+        kp::kLeftStick,
+        kp::kRightStick
+    };
+    std::array<Action, 8> actions = kbm::prompt_actions(t.where, -1);
+
+    // Lock-strafe and first person: the shoulder buttons do other jobs (strafe_buttons.hpp).
+    if (kbm::strafes(t.touch)) {
+        actions[kp::L1] = Action::Jump;
+        actions[kp::L2] = Action::FirstPerson;
+        actions[kp::R1] = Action::Fire;
+        actions[kp::R2] = Action::Crouch;
+    } else if (kbm4::in_vehicle(t.touch)) {
+        actions[kp::R1] = Action::Fire;
+        actions[kp::kSquare] = Action::Crouch;
+    }
+
+    const kp::Labels labels = kbm::prompt_labels(g_set, actions);
+    std::array<std::string, RAC4_ICONS> words;
+    std::array<const char*, RAC4_ICONS> shown{};
+
+    // Each icon's key, by its name on a key.
+    for (std::size_t i = 0; i < words.size(); ++i) {
+        const std::string& label = labels[kCodes[i]];
+
+        words[i] = label.empty() ? "" : openrac::keys::icon_label(label);
+        shown[i] = words[i].c_str();
+    }
+
+    openrac_menu_tab_icons(labels[kp::L2].empty() ? 0 : 1);
+    openrac_rac4_key_icons(shown.data());
+}
+
 // The tick's pad from the keyboard and mouse, over the gamepad's `pad`.
 void step(const openrac_input* in, kbm::PadState pad) {
     const Tick t = kbm::touch_tick<Tick>(in, kbm4::context_of);
     bool changed = false;
-    const kbm::ActionSet held = g_play.begin(*g_mod, g_set, t, changed);
+    kbm::ActionSet held = g_play.begin(*g_mod, g_set, t, changed);
     const bool play = t.where == Context::Play;
     kbm::Virtual v;
 
-    v.held = kbm::strafes(t.touch)      ? kbm::foot_strafe_buttons(held)
-             : kbm4::in_vehicle(t.touch) ? kbm4::vehicle_buttons(held)
-                                         : kbm::buttons_with_dialog(t.where, held);
+    // Another place has other items.
+    if (changed) {
+        g_list.stop();
+    }
+
+    keys_end_seek(held);
+    menus_mouse(t, play, held, v);
+
+    v.held |= kbm::strafes(t.touch)     ? kbm::foot_strafe_buttons(held)
+              : kbm4::in_vehicle(t.touch) ? kbm4::vehicle_buttons(held)
+                                          : kbm::buttons_with_dialog(t.where, held);
     g_play.menu_steps(g_set.binds, t, held, true, play, v);
     const bool ring = g_play.quick_select(t, held, g_set, v);
 
     weapons(t);
     cameras(t, ring, pad.look, pad.buttons, v);
     g_play.pad = v;
+    show_keys(t);
 }
 
 // Takes the host's pad read for `port`: fills the `size` bytes of `report` from this tick's keys
@@ -169,6 +330,8 @@ void load(openrac::Mod& mod) {
     g_play.reset();
     g_cams.reset();
     g_weapons = {};
+    g_list = {};
+    g_click_held = false;
     g_gun_left = g_gun_down = 0.0f;
     g_look_limit = kbm::kFirstPersonTiltLimit;
     mod.take_input(OPENRAC_INPUT_KEYBOARD | OPENRAC_INPUT_MOUSE);

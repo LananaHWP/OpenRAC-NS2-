@@ -28,6 +28,48 @@
       "original": "The black bars of a scene, and the fades, cover a 4:3 picture.",
       "port": "They cover the whole of a wider picture.",
       "refs": ["port/game/rac4-ntsc/host/letterbox.c", "port/game/rac4-ntsc/host/screen.c"]
+    },
+    {
+      "id": "wide-moby-effects",
+      "kind": "fix",
+      "group": "widescreen",
+      "name": "Effects at the sides",
+      "discs": ["ntsc"],
+      "original": "An object's own effects run only while it is inside the game's 4:3 view.",
+      "port": "The test runs against the wider picture. Off, effects near its sides are missing.",
+      "setting": {"key": "fix_wide_moby_effects", "default": true},
+      "refs": ["port/game/rac4-ntsc/host/render.c", "port/game/rac4-ntsc/host/wide_view.c"]
+    },
+    {
+      "id": "wide-liquids",
+      "kind": "fix",
+      "group": "widescreen",
+      "name": "Water at the sides",
+      "discs": ["ntsc"],
+      "original": "Open water is cut to the game's 4:3 view.",
+      "port": "It is cut to the wider picture. Off, it ends at the sides of the 4:3 view.",
+      "setting": {"key": "fix_wide_liquids", "default": true},
+      "refs": ["port/game/rac4-ntsc/host/wide_view.c", "port/game/rac4-ntsc/host/water_plane.c"]
+    },
+    {
+      "id": "wide-scope",
+      "kind": "fix",
+      "group": "widescreen",
+      "name": "Dark corners",
+      "discs": ["ntsc"],
+      "original": "The shade in the screen's corners while a camera or a scope is shown ends at the sides of a 4:3 picture.",
+      "port": "It reaches the corners of a wider picture. Off, the world is bright beside the 4:3 middle.",
+      "setting": {"key": "fix_wide_scope", "default": true},
+      "refs": ["port/game/rac4-ntsc/host/ui2d.c"]
+    },
+    {
+      "id": "wide-pictures",
+      "kind": "port",
+      "name": "Sides of loading pictures",
+      "discs": ["ntsc"],
+      "original": "The loading screen's picture is 4:3.",
+      "port": "On a wider picture its sides show the same picture, blurred and darkened.",
+      "refs": ["port/game/common/lib/picture_sides.c", "port/game/rac4-ntsc/host/ui2d.c"]
     }
   ]
 }
