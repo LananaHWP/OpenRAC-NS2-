@@ -5560,6 +5560,8 @@ class Preparation(unittest.TestCase):
                    "long_long_128": {"except_objects": "config/objects", "except_compilers": ["ee29"]}}
             self.assertEqual(hostgen.read_long_long_128(root, cfg), {"src/core/a.c": (), "src/game/b.c": ()})
             self.assertEqual(hostgen.read_long_long_128(root, {"sources": ["src"], "skip": []}), {})
+            cfg["long_long_128"] = {"except_units": ["src/game/b.c"]}
+            self.assertEqual(hostgen.read_long_long_128(root, cfg), {"src/core/a.c": (), "src/core/lib.c": ()})
             cfg["long_long_128"] = {"units": {"src/game/b.c": ["u64"]}}
             self.assertEqual(hostgen.read_long_long_128(root, cfg), {"src/game/b.c": ("u64",)})
 

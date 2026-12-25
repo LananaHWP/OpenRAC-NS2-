@@ -356,6 +356,7 @@ def read_long_long_128(source: Path, cfg: dict) -> dict[str, tuple[str, ...]]:
     build directory first, build-sn/core/00125630.o for src/core/00125630.c) first, the compiler
     third. rac1-pal: SN's GCC 2.95.3, which built the game, has a 128-bit long long; Sony's 2.9-ee
     built the libraries config/core_text.objects marks ee29 (libmpeg's 64-bit `long long v[2]`).
+    "except_units" leaves out units by name (rac4: the one that Sony's compiler built).
     Or {"units": {UNIT: [NAME, ...]}}: those units alone, each with the typedefs of `long long` it
     uses, where few do (rac3's levels copy quadwords through common.h's u64). Each unit -> those."""
     spec = cfg.get("long_long_128")
@@ -364,6 +365,7 @@ def read_long_long_128(source: Path, cfg: dict) -> dict[str, tuple[str, ...]]:
     if "units" in spec:
         return {unit: tuple(names) for unit, names in spec["units"].items()}
     others: set[str] = set()
+    apart = set(spec.get("except_units", []))
     table = source / spec.get("except_objects", "")
     if spec.get("except_objects") and table.is_file():
         compilers = set(spec.get("except_compilers", []))
@@ -378,7 +380,7 @@ def read_long_long_128(source: Path, cfg: dict) -> dict[str, tuple[str, ...]]:
             rel = p.relative_to(source).as_posix()
             if left_out_by(cfg, rel) or other_levels_unit(rel, cfg):
                 continue
-            if any(rel == f"{s.rstrip('/')}/{o}" for s in cfg["sources"] for o in others):
+            if rel in apart or any(rel == f"{s.rstrip('/')}/{o}" for s in cfg["sources"] for o in others):
                 continue
             units.add(rel)
     return dict.fromkeys(sorted(units), ())
