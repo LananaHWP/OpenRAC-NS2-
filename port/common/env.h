@@ -201,6 +201,7 @@ enum class Var : std::uint16_t {
     Rac3Profile,
     Rac4LoadSeconds,
     Rac4MenuLog,
+    Rac4MpPlay,
     Rac4Next,
     Reach,
     Record,

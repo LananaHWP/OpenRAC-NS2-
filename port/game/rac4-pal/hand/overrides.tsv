@@ -49,3 +49,7 @@ func_0047A110	game_4797D8.c
 func_01EB8488	s32 func_01EB8488(s32 *arg0, Type1 arg1, s32 arg2, s32 arg3) { return arg0 != 0 ? ((s32 (*)(s32, Type1, s32, s32))func_01EBECA0)(*arg0, arg1, arg2, arg3) : 2; }
 func_L00_0061CF10	overlay_619EA8.c
 func_L02_004CBF30	overlay_4CA368.c
+# Two loops of the online library that clear tables have a word overwritten on the disc by a branch behind them (the
+# decompilation writes it as .word): the first ends after one entry, the second would clear nothing, which does no harm.
+patched_step	static s32 patched_step(s32 i) { return 11; }
+patched_zero	static s32 patched_zero(void) { return 0; }
