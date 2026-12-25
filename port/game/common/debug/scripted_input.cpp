@@ -482,6 +482,10 @@ void refresh_scripted_pointer() {
     }
 }
 
+bool has_keyboard() {
+    return SDL_GetKeyboardFocus() != nullptr || !s.script.empty() || !s.script_file.empty();
+}
+
 void configure_scripted_input(std::string_view text) {
     // `@PATH` names a command file, read later by refresh_actions.
     if (text.starts_with('@')) {

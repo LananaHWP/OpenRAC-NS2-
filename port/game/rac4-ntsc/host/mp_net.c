@@ -345,6 +345,11 @@ static size_t udp_receive(void* user, uint8_t* body, size_t capacity) {
 static int packet(void* user, int kind, openrac_net_reader body) {
     (void)user;
 
+    if (kind == PACKET_INTEGRITY) {
+        rac4_mp_integrity_receive(body);
+        return 1;
+    }
+
     for (int i = 0; i < net.parts; i++) {
         if (net.part[i].packet && net.part[i].packet(net.part[i].user, kind, body)) {
             return 1;
@@ -445,7 +450,11 @@ int rac4_mp_open(const char* address, const char* name, int locals) {
     }
 
     rac4_talk_open();
+    rac4_mp_integrity_reset();
+    openrac_game_presence = rac4_mp_presence;
     mp_client_init(net.client, &events);
+    net.client->integrity = 1;
+    net.client->extensions |= EXT_FAIRPLAY;
 
     for (int i = 0; i < net.parts; i++) {
         net.client->extensions |= net.part[i].extensions;
@@ -512,6 +521,7 @@ int func_0015ADA8(void) {
     rac4_mp_match_update();
     rac4_talk_tick();
     rac4_mp_report_tick();
+    rac4_mp_integrity_tick();
 
     return result;
 }

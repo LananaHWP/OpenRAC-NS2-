@@ -482,4 +482,37 @@ mod tests {
             assert!(parse(&bytes, &owner).is_none());
         }
     }
+
+    /// A player without a team is a side of his own, by his slot (the server's Seat.getSide).
+    #[test]
+    fn a_winner_without_a_team_is_his_slot() {
+        for (number, map) in [(1u8, 40u8), (2, 42)] {
+            // Everybody for themselves, won by slot 11; then the two of team 1 together.
+            for (alone, winner, teams) in [(1u8, 11u8, [255u8, 255, 255]), (0, 1, [1, 0, 1])] {
+                let layout = Layout::find(number).unwrap();
+                let signer = SigningKey::from_bytes(&[9; 32]);
+                let mut bytes = DOMAIN.to_vec();
+                bytes.push(number);
+                bytes.extend([4; 16]);
+                bytes.extend(signer.verifying_key().as_bytes());
+                bytes.extend(layout.family);
+                bytes.extend([map, 2, 0, 0, 0, 0, alone, 0]);
+                bytes.extend(1000u64.to_be_bytes());
+                bytes.extend(3000u64.to_be_bytes());
+                bytes.extend([1, 0, 0, 0, 0, 0, 2]);
+                bytes.extend(vec![0; 2 * layout.teams]);
+                bytes.extend([winner, 3]);
+                for (slot, team) in [0u8, 5, 11].into_iter().zip(teams) {
+                    let mut seat = vec![0; layout.seat];
+                    (seat[0], seat[1], seat[3], seat[11]) = (slot, slot, team, slot + 1);
+                    seat[12..44].fill(slot + 1);
+                    bytes.extend(seat);
+                }
+                bytes.extend(signer.sign(&bytes).to_bytes());
+                let game = parse(&bytes, &"0c".repeat(32)).unwrap();
+                // The two of team 1 won together; alone, nobody else did.
+                assert_eq!(game.peers, [("01".repeat(32), alone == 0), ("06".repeat(32), false)]);
+            }
+        }
+    }
 }

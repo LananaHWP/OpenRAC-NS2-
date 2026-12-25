@@ -139,6 +139,22 @@ int rac4_strip_image(uint64_t texture, openrac_game_ui_image* out) {
     return OPENRAC_STRIP_IMAGE;
 }
 
+static int panel_shown;
+static int panels;
+static gaddr panel_corners[3];
+
+int rac4_texture_panel(uint64_t texture) {
+    (void)texture;
+    return panel_shown;
+}
+
+void rac4_panel_quad(gaddr positions, gaddr colours, gaddr coordinates) {
+    panel_corners[0] = positions;
+    panel_corners[1] = colours;
+    panel_corners[2] = coordinates;
+    ++panels;
+}
+
 /* The game's own routines. */
 void func_0046EDD8(gaddr moby) {
     posed = moby;
@@ -329,6 +345,19 @@ static void test_strips(void) {
     func_0044CE08(3, at, at + 0x100u, at + 0x200u, 0, 1);
     rac4_in_world_quad = 0;
     CHECK(strips == 2);
+
+    /* Four textured corners that show a panel the game drew go to the window as a quad; a strip of
+     * another count, one without a texture and one with a picture stay strips. */
+    panel_shown = 1;
+    func_0044CE08(4, at, at + 0x100u, at + 0x200u, 0, 1);
+    CHECK(strips == 2 && panels == 1);
+    CHECK(panel_corners[0] == at && panel_corners[1] == at + 0x100u && panel_corners[2] == at + 0x200u);
+    func_0044CE08(3, at, at + 0x100u, at + 0x200u, 0, 1);
+    func_0044CE08(4, at, at + 0x100u, at + 0x200u, 0, 0);
+    CHECK(strips == 4 && panels == 1);
+    panel_shown = 0;
+    func_0044CE08(4, at, at + 0x100u, at + 0x200u, 0, 1);
+    CHECK(strips == 5 && panels == 1);
 }
 
 /* Two callbacks: the first adds a node behind the last. */

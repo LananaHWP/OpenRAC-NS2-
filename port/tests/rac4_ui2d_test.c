@@ -13,6 +13,8 @@
 
 #include "../game/common/lib/strip_state.h"
 #include "../game/rac4-ntsc/host/menu_font.h"
+#include "../game/rac4-ntsc/host/render.h"
+#include "../game/rac4-ntsc/host/textures.h"
 #include "openrac/frame.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
@@ -868,6 +870,26 @@ static void test_world_quads(void) {
     func_0044DB58(0, record, 0, 0);
     CHECK(world_quads == 2 && world_quad.flags == OPENRAC_QUAD_IMAGE);
     CHECK(world_quad.image.pixels == 0x004000C0u && NEAR(world_quad.st[3][1], 0.40625f));
+
+    /* A scene's monitor: the panel at a place the game drew into, by four corners as a strip has them. */
+    {
+        const gaddr at = 0x00721000u;
+        const uint64_t panel = 0x664020800ull;
+        const int before = world_quads;
+
+        rac4_texture_drawn_into((int)(panel & 0x3FFFu));
+        CHECK(rac4_texture_panel(panel) && !rac4_texture_panel(func_00448F98(2)));
+        for (int i = 0; i < 16; ++i) {
+            GREF(float, at + (gaddr)i * 4u) = (float)i;
+            GREF(uint32_t, at + 0x100u + (gaddr)(i / 4) * 4u) = 0x80383838u;
+        }
+        memcpy(G(at + 0x200u), st, sizeof st);
+        rac4_panel_quad(at, at + 0x100u, at + 0x200u);
+        CHECK(world_quads == before + 1 && NEAR(world_quad.corner[3][2], 14.0f));
+        CHECK(NEAR(world_quad.st[1][0], 0.5f) && memcmp(world_quad.rgba, G(at + 0x100u), 16) == 0);
+        rac4_texture_place((int)(panel & 0x3FFFu), 0x00400000u);
+        CHECK(!rac4_texture_panel(panel));
+    }
 
     /* A setting keeps its whole word: a constant weight is in the upper half. */
     func_0044DE80(0, 0x42, 0x4000000068ull, 0);

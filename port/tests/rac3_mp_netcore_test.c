@@ -77,13 +77,13 @@ void rac3_mp_playback_receive(int client, uint8_t* packet, size_t length) {
 
 void rac3_mp_playback_received(void) {}
 
-#include "mpui/scoreboard.h"
-#include "../game/rac3-pal/host/mp_admin.c"
-#include "../game/common/lib/mp_talk.c"
 #include "../game/common/lib/mp_pings.c"
+#include "../game/common/lib/mp_talk.c"
+#include "../game/rac3-pal/host/mp_admin.c"
 #include "../game/rac3-pal/host/mp_chat.c"
 #include "../game/rac3-pal/host/mp_connection.c"
 #include "../game/rac3-pal/host/mp_contacts.c"
+#include "mpui/scoreboard.h"
 /* The game compiles the city formatter without -Wshadow. Its local room
  * (space left in a title) shares a name with the network's room. */
 #pragma GCC diagnostic push
@@ -95,6 +95,7 @@ void rac3_mp_playback_received(void) {}
 #include "../game/rac3-pal/host/mp_filters.c"
 
 /* Keep the observation module's file-local names out of the filter declarations. */
+#include "../game/common/lib/mp_text.c"
 #include "../game/rac3-pal/host/mp_fairplay.c"
 #include "../game/rac3-pal/host/mp_hits.c"
 #include "../game/rac3-pal/host/mp_integrity.c"
@@ -113,7 +114,6 @@ void rac3_mp_playback_received(void) {}
 #include "../game/rac3-pal/host/mp_room.c"
 #include "../game/rac3-pal/host/mp_servers.c"
 #include "../game/rac3-pal/host/mp_stats.c"
-#include "../game/common/lib/mp_text.c"
 #include "../game/rac3-pal/host/mp_validate.c"
 #pragma GCC diagnostic pop
 
@@ -779,11 +779,13 @@ size_t rac3_map_store_ground(
 
 static void setup(void) {
     assert(!dme.first && !obj_count);
-    room = (struct net_room_state){.in = 1,
-                                   .capacity = 8,
-                                   .count = 2,
-                                   .host = 10,
-                                   .m = {{.id = 10, .index = 0}, {.id = 20, .index = 1}}};
+    room = (struct net_room_state){
+        .in = 1,
+        .capacity = 8,
+        .count = 2,
+        .host = 10,
+        .m = {{.id = 10, .index = 0}, {.id = 20, .index = 1}}
+    };
     srv.session = 10;
     server_clock.known = 1;
     dme.connected = dme.joined = 1;
@@ -927,9 +929,9 @@ static void integrity_round(void) {
         init[11 + i] = (uint8_t)i;
     }
 
-    mp_blake2b(hash, init + 11, zeros, 0);
+    openrac_net_blake2b(hash, init + 11, zeros, 0);
     assert(!memcmp(hash, empty, 16));
-    mp_blake2b(hash, init + 11, zeros, sizeof zeros);
+    openrac_net_blake2b(hash, init + 11, zeros, sizeof zeros);
     assert(!memcmp(hash, full, 16));
     integrity_hash(hash, init + 1, 40, gs_data);
     assert(!memcmp(hash, common, 16) && !memcmp(hash + 16, regional, 16));
@@ -3912,7 +3914,9 @@ static void chat_test(void) {
     test_quick = 1;
     assert(!mp_talk_send(0, -1, "manual") && srv.out_len == custom_end);
     /* The lobby's slot 6 is "On my way", phrase 7, which still travels as a quick id. */
-    assert(mp_talk_send(0, 6, NULL) && srv.out[custom_end + 6] == 1 && srv.out[custom_end + 11] == 7);
+    assert(
+        mp_talk_send(0, 6, NULL) && srv.out[custom_end + 6] == 1 && srv.out[custom_end + 11] == 7
+    );
     /* Its slot 0 is "Good luck, have fun", phrase 8, which travels as its English text. */
     const size_t preset = srv.out_len;
     /* Three lines spent the rate limit's credit; 4500 ms of it is room for three more. */
@@ -5737,11 +5741,9 @@ static void custom_maps(void) {
     srv.login = LOGIN_READY;
     srv.session = 10;
     srv.out_len = 0;
-    room = (struct net_room_state){.in = 1,
-                                   .capacity = 8,
-                                   .count = 2,
-                                   .host = 10,
-                                   .m = {{.id = 10}, {.id = 20, .index = 1}}};
+    room = (struct net_room_state){
+        .in = 1, .capacity = 8, .count = 2, .host = 10, .m = {{.id = 10}, {.id = 20, .index = 1}}
+    };
     snprintf(peer_key, sizeof peer_key, "%064d", 7);
     snprintf(srv.host, sizeof srv.host, "example.org");
     mp_custom_link_opened();
@@ -6065,12 +6067,14 @@ static void city_order(void) {
 
     for (int i = 0; i < 4; ++i) {
         lobby.regions[i] = (net_city){.id = i + 1, .host = "test", .port = 7177};
-        probes.results[i] = (city_probe){.id = i + 1,
-                                         .host = "test",
-                                         .port = 7177,
-                                         .ms = i == 0   ? -1
-                                               : i == 1 ? 80
-                                                        : 25};
+        probes.results[i] = (city_probe){
+            .id = i + 1,
+            .host = "test",
+            .port = 7177,
+            .ms = i == 0   ? -1
+                  : i == 1 ? 80
+                           : 25
+        };
     }
 
     assert(mp_city_sorted(0) == 2 && mp_city_sorted(1) == 3);

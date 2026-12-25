@@ -241,6 +241,10 @@ public:
 
     // Draws the button for `press` as the device in use names it. Returns its width.
     float prompt(Point at, float height, std::uint32_t press, float alpha = 1.0f);
+    // Whether a finger does the pressing: rows then need more height.
+    bool touch() const {
+        return m_input.device == Device::TOUCH;
+    }
     float prompt_width(float height, std::uint32_t press) const;
 
     // ---- Small drawings ----

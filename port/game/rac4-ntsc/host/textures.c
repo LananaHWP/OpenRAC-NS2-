@@ -46,10 +46,13 @@ enum {
 static gaddr s_places[PLACES];
 /* The rows of the picture in each place that has fewer than its handle says; 0: as it says. */
 static uint16_t s_rows[PLACES];
+/* Whether the game drew into the place itself: an off-screen panel (render_panel.c). */
+static uint8_t s_drawn[PLACES];
 
 void rac4_texture_place(int block, gaddr data) {
     s_places[(unsigned)block % PLACES] = data & ~1u;
     s_rows[(unsigned)block % PLACES] = 0;
+    s_drawn[(unsigned)block % PLACES] = 0;
 }
 
 void rac4_texture_place_rows(int block, gaddr data, int rows) {
@@ -65,6 +68,7 @@ void rac4_texture_place_tiled(int block, gaddr data) {
 void rac4_texture_drawn_into(int block) {
     s_places[(unsigned)block % PLACES] = 0;
     s_rows[(unsigned)block % PLACES] = 0;
+    s_drawn[(unsigned)block % PLACES] = 1;
 }
 
 /* The places a handle holds. */
@@ -74,6 +78,10 @@ static int picture_place(uint64_t texture) {
 
 static int palette_place(uint64_t texture) {
     return (int)((texture >> 37) & 0x3FFFu);
+}
+
+int rac4_texture_panel(uint64_t texture) {
+    return s_drawn[picture_place(texture)];
 }
 
 int rac4_texture_frame(uint64_t texture, float* width, float* height) {

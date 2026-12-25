@@ -142,11 +142,12 @@ struct mp_client {
     /* EXT_ bits beside this file's own. Set between mp_client_init and mp_client_open: a seat is
      * given back to a client that says the same ones. */
     int32_t extensions;
+    int integrity; /* the game answers PACKET_INTEGRITY's checks (as above) */
     int32_t session, account;
     int features, offer; /* the server's FEATURE_ and OFFER_ bits */
     int admin;           /* HELLO's answer took EXT_ADMIN: longer policies, rosters with roles */
     int protocol_min, protocol_max; /* the relay protocols the server takes, 0 when it said none */
-    char refusal[64];    /* what came with the last PACKET_ERROR, "" for its number alone */
+    char refusal[64]; /* what came with the last PACKET_ERROR, "" for its number alone */
     int64_t opened, heard, pumped, alive;
 
     struct openrac_net_clock clock;
@@ -184,8 +185,9 @@ struct mp_client {
     int64_t listed;
 
     struct mp_room room;
-    struct mp_room pending;           /* PARTY_INFO, waiting for its seats */
-    int entering;                     /* a create or join is out */
+    struct mp_room pending; /* PARTY_INFO, waiting for its seats */
+    int entering;           /* a create or join is out */
+
     /* The room joined by its code, asked again when it changed under the server's answer. */
     struct {
         char code[MP_CODE];
