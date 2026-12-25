@@ -10,6 +10,7 @@
 #include "mp_layout.h"
 #include "mp_match.h"
 #include "mp_net.h"
+#include "mp_probe.h"
 #include "openrac/game_host.h"
 #include "openrac/net_playback.h"
 #include "rac4_game.h"
@@ -481,6 +482,7 @@ void rac4_mp_pump(void) {
 
 /* 0x0015ADA8, net_update: each frame in the menus and in a match. */
 int func_0015ADA8(void) {
+    rac4_mp_probe();
     rac4_mp_pump();
 
     const int result = func_0015ADA8__game();
