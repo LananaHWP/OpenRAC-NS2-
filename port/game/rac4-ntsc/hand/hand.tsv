@@ -27,7 +27,6 @@ func_0013FFE0	#include "port/game/rac3-pal/hand/mpeg.c" func_00133AA0=func_0013F
 func_00147DE0	#include "port/game/rac3-pal/hand/boot_fastfunc.c" func_0038CF10=func_00147DE0
 func_00163408	#include "port/game/rac3-pal/hand/boot_13CC10.c" func_0013D3E0=func_00163408 D_001D4D80=D_0021DC80 0x343FD=0x003343FD
 func_0044BF48	#include "port/game/rac3-pal/hand/boot_3D30F8.c" func_003D30F8=func_0044BF48 vu0_v4=vu0_f4
-func_0044BFA8	#include "port/game/rac3-pal/hand/frontbin_3D2DA0.c" func_003D2DA0=func_0044BFA8
 func_004534D0	#include "port/game/rac3-pal/hand/boot_fastfunc.c" func_0038CEB0=func_004534D0
 func_00453508	#include "port/game/rac3-pal/hand/boot_fastfunc.c" func_0038CEE0=func_00453508
 func_00453568	#include "port/game/rac3-pal/hand/levels_timer.c" func_L01_0040E020=func_00453568
@@ -42,7 +41,6 @@ func_004538F8	#include "port/game/rac3-pal/hand/levels_checksum.c" func_L39_0059
 func_00453B10	#include "port/game/rac3-pal/hand/boot_38DE98.c" func_0038DE98=func_00453B10
 func_00453B58	#include "port/game/rac3-pal/hand/boot_38DE98.c" func_0038DEE0=func_00453B58
 func_00453BF8	#include "port/game/rac3-pal/hand/frontbin_38DBA0.c" func_0038DBA0=func_00453BF8
-func_004697C0	#include "port/game/rac3-pal/hand/levels_436940.c" func_L01_00436940=func_004697C0
 func_00469800	#include "port/game/rac3-pal/hand/levels_436940.c" func_L01_00436980=func_00469800
 func_004698D8	#include "port/game/rac3-pal/hand/boot_3A0580.c" func_003A0658=func_004698D8 vu0_v4=vu0_f4
 func_00470338	#include "port/game/rac3-pal/hand/boot_3C7C38.c" func_003C7C38=func_00470338 0x002FB320u=0x002640E0u
@@ -51,10 +49,6 @@ func_00470410	#include "port/game/rac3-pal/hand/boot_3C7368_mobys.c" func_003C7D
 func_00490AC8	#include "port/game/rac3-pal/hand/boot_3CD4C0.c" func_003CD608=func_00490AC8 D_001DA5C0=D_002214E0 D_002FC640=D_002700C0 D_001DA5C4=D_002214E4 D_001DA5C8=D_002214E8 D_001DA5CC=D_002214EC
 func_00490BC8	#include "port/game/rac3-pal/hand/boot_3CD4C0.c" func_003CD708=func_00490BC8 D_001DA5D8=D_002214F8 D_001DA5C8=D_002214E8 D_001DA5C0=D_002214E0 D_001DA5E0=D_00221500 D_002FCC40=D_002706C0 D_001DA5E4=D_00221504
 func_004DE778	#include "port/game/rac3-pal/hand/boot_3DF348_2.c" func_003E15F0=func_004DE778 D_001DA748=D_00221CBC
-func_004DF848	#include "port/game/rac3-pal/hand/boot_3CEB38.c" func_003CEB38=func_004DF848 D_00225900=D_00237240 D_001DA610=D_00323280 D_001D9260=D_003D9D20 vu0_v4=vu0_f4 D_002223C0=D_00229A80
-func_004DF8F0	#include "port/game/rac3-pal/hand/boot_3CEB38.c" func_003CEBE0=func_004DF8F0 vu0_v4=vu0_f4
-func_004DF9E8	#include "port/game/rac3-pal/hand/boot_3CEB38.c" func_003CECD8=func_004DF9E8 D_001DA050=D_00221E20 vu0_v4=vu0_f4
-func_004DFDD8	#include "port/game/rac3-pal/hand/boot_3CEB38.c" func_003CF0C0=func_004DFDD8 D_001DA610=D_00323280 vu0_v4=vu0_f4 D_00225900=D_00237240
 func_004E3C40	#include "port/game/rac3-pal/hand/boot_3D0188_3.c" func_003D0188=func_004E3C40 vu0_v4=vu0_f4
 func_004E48B8	#include "port/game/rac3-pal/hand/boot_3D0188_2.c" func_003D0DC0=func_004E48B8 D_001DA660=D_00221D00
 func_004E4B48	#include "port/game/rac3-pal/hand/boot_3DA1E0_slots.c" func_003DEDB0=func_004E4B48 D_001DA704=D_00221D48
