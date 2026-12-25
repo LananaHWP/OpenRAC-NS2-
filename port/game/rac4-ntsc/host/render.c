@@ -23,6 +23,7 @@
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
 #include "textures.h"
+#include "views.h"
 
 /* The view block (its rows at +0x160, the eye at +0x140) and the view context (+0xB0 and +0xB4 the
  * tangents of half the view), camera_build_view_matrices (0x00446E90). */
@@ -213,7 +214,7 @@ static moby_tests read_tests(void) {
 
     t.tan_x = tangent(context + 0xB0u, 0.63f);
     t.tan_y = tangent(context + 0xB4u, t.tan_x * 0.756f) * opened;
-    t.tan_x *= *fix ? openrac_game_picture_wider() * opened : 1.0f;
+    t.tan_x *= *fix ? rac4_view_wider() * opened : 1.0f;
     t.sec_x = sqrtf(1.0f + t.tan_x * t.tan_x);
     t.sec_y = sqrtf(1.0f + t.tan_y * t.tan_y);
     t.cap = WORD(int, MOBY_CAP);

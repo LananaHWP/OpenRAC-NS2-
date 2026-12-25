@@ -22,6 +22,7 @@
 #include "openrac/game_host.h"
 #include "openrac/ui.h"
 #include "textures.h"
+#include "views.h"
 
 /* The port's picture that holds the frame drawn so far, for the quads that show it ("R4", 0x10). */
 #define FRAME_SO_FAR 0x52340010u
@@ -198,6 +199,7 @@ void func_00449E98(int y0, int y1, int x0, int x1, unsigned long long rgba) {
     memset(&quad, 0, sizeof quad);
     rac4_ui_install();
     rac4_screen_size(&width, &height);
+    rac4_view_line(&y0, &y1, &x0, &x1);
 
     const int blend = rac4_blend();
 

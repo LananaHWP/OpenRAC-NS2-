@@ -535,6 +535,9 @@ public:
 
     [[nodiscard]] std::optional<std::uint32_t> freeze_mode() const override { return 4; }
 
+    // The story and the matches both split the screen (host/views.c).
+    [[nodiscard]] bool lays_out_two_views() const override { return true; }
+
     [[nodiscard]] bool interpolates_effect_quads() const override { return true; }
 
     [[nodiscard]] std::array<std::uint32_t, 4> scenery_matrices() const override {

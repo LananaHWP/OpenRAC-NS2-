@@ -269,6 +269,8 @@ func_0044CC28	render	StripDraw	host	hand-written: a strip of arrays recorded (ho
 func_0044CE08	render	StripDrawVectors	host	hand-written: the same with positions of four floats and shapes with no texture (host/render.c)	void (int, unsigned int, unsigned int, unsigned int, int, int)
 func_00449448	render	RunDrawCallbacks	host	DrawFrame's lists of draw callbacks, the view opened as wide as the picture, each callback the owner of its quads (host/wide_view.c); rac3 func_L01_00404858 and its four twins	void (unsigned int)
 func_00453CB0	render	SphereTest	wrap	a sphere against the view, opened while a list or an effect's test runs (host/wide_view.c); rac3 func_L01_0040F5F0	int (unsigned int, float)
+func_00453DA8	render	SphereTestCamera	wrap	a sphere against one player's camera, opened as wide as the split screen's views (host/wide_view.c)	int (unsigned int, unsigned int, float, unsigned int)
+func_L00_005AEA40	render	ViewLayoutApply	wrap	a split screen's layout: starts and ends each player's view in the recorder, two players' in the port's rows (host/views.c); rac3 view_layout_apply
 func_0047BDC0	render	CameraTestSphere	wrap	what effects ask before they show: the view opened as wide as the picture (host/wide_view.c)
 func_L02_003C6480	render	WaterPlaneDraw	host	the open water, 31 levels: its grid and two layers drawn as world strips (host/water_plane.c, common/lib/water_plane.c); rac3 func_L02_00310838	void (int)
 func_00441088	collision	rac4CollLine	wrap	the line query (hand-written, every program's copy) on a line the scratchpad holds, mobys with no finite sphere left out (host/coll_line.c); rac3 func_L01_003FA5F0	int (int, int, int, int, int)

@@ -20,9 +20,11 @@
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
 #include "render.h"
+#include "views.h"
 
 #define WIDE_CAMERA OPENRAC_DATA(0x00229A80u)
 #define WIDE_VIEW OPENRAC_DATA(0x00237240u)
+#define WIDE_PICTURE rac4_view_wider()
 #include "../../common/lib/wide_view_lists.h"
 
 gaddr rac4_draw_owner;
@@ -52,6 +54,7 @@ static float g_effect_wider = 1.0f, g_effect_taller = 1.0f;
 static gaddr g_first;
 
 int func_00453CB0__game(gaddr sphere, float far);
+int func_00453DA8__game(gaddr sphere, gaddr camera, float radius, gaddr out);
 int func_0047BDC0__game(__int128 centre, float radius, gaddr out);
 
 /* Whether the callback's argument is a moby the game has freed. */
@@ -116,6 +119,27 @@ static int game_sphere(gaddr sphere, float far) {
  * runs. */
 int func_00453CB0(gaddr sphere, float far) {
     return wide_sphere(game_sphere, sphere, far, g_effects, g_effect_wider, g_effect_taller);
+}
+
+/* 0x00453DA8: the same against one player's camera at `camera`, its depth to `out`: what
+ * camera_test_sphere asks for each of several players, opened as wide as their views. */
+int func_00453DA8(gaddr sphere, gaddr camera, float radius, gaddr out) {
+    float taller;
+    const float wider = g_effects > 0 && wide_wider_for(&g_fix_effects, "fix_wide_moby_effects", &taller) > 1.0f
+                            ? rac4_views_wider() * taller
+                            : 1.0f;
+
+    if (!(wider > 1.0f)) {
+        return func_00453DA8__game(sphere, camera, radius, out);
+    }
+
+    wide_opened clip;
+
+    wide_open_clip(&clip, wider, taller);
+    const int result = func_00453DA8__game(sphere, camera, radius, out);
+
+    wide_close_view(&clip);
+    return result;
 }
 
 /* camera_test_sphere (0x0047BDC0): the sphere at `centre` against the camera's view, or, with several

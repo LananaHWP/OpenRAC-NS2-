@@ -423,6 +423,21 @@ void func_004E7638__game(void) {}
 
 void func_004E7688__game(void) {}
 
+/* The split screen's views (tests/rac4_views_test.c): whether they are being drawn. */
+static int views_drawing;
+
+int rac4_views_drawing(void) {
+    return views_drawing;
+}
+
+void rac4_view_interface(int on) {
+    (void)on;
+}
+
+void rac4_view_line(int* y0, int* y1, int* x0, int* x1) {
+    (void)y0, (void)y1, (void)x0, (void)x1;
+}
+
 void func_004E7830(int mask) {
     (void)mask;
 }
@@ -746,6 +761,12 @@ static void test_frame(void) {
     GREF(int32_t, 0x002206E8u) = 0x7F;
     func_004E7708();
     CHECK(sends == 1 && sent_chain == 0 && ends == 1 && GREF(int32_t, 0x002206E8u) == 0x60);
+
+    /* A split screen's view that is not the last one: the picture goes on. */
+    views_drawing = 1;
+    func_004E7708();
+    views_drawing = 0;
+    CHECK(sends == 1 && ends == 1);
 }
 
 /* Quads of the frame itself: the frame so far kept and put back so that the texels asked for lie on

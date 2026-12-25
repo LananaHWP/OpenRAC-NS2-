@@ -1,0 +1,262 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 the OpenRAC contributors */
+
+/*
+ * Deadlocked's split screen, as Up Your Arsenal's (rac3-pal/host/mp_maps.c, "Split screen"). The
+ * loop (level 0's 0x005962F8; 0x005AF630 in a scene) draws each player's view: 0x00595F48 lays it out
+ * (view_layout_apply, 0x005AEA40, from the row 0x00448A20 gives) and runs DrawFrame (0x005AECE8) with
+ * his camera. Then it lays out the whole screen, layout 0, and draws the lines between.
+ *
+ * So a layout other than 0 starts a view of the frame recorder and the next one ends it. Each view but
+ * the last sends its list; with no vertical blank between them, they are one picture (screen.c).
+ *
+ * The rows of three and four players are quarters of the screen and stay. Two players have the upper
+ * and the lower half: the game squeezes their view by a quarter to fill it, the port draws it in its
+ * own shape, so the row's scale is the one at which what the game places by a point of the world meets
+ * the drawn point. With the option game_split_screen they stand side by side instead, a layout the
+ * game does not have: the row is the whole screen's, about the middle of the half.
+ */
+#include "views.h"
+
+#include <math.h>
+#include <string.h>
+
+#include "draw_state.h"
+#include "openrac/frame.h"
+#include "openrac/game_host.h"
+#include "openrac/guest.h"
+#include "openrac/ui.h"
+
+/* A row of the view layouts' table (0x003D74B0). */
+typedef struct view_layout {
+    /* The scissor's edges, in parts of the screen. */
+    float left, right, top, bottom;
+    /* The view's size and its middle from the screen's, in parts of the screen. */
+    float width, height, middle_x, middle_y;
+    /* Of two players' views: the vertical angle is three fifths. */
+    int32_t low;
+    /* What the camera's angle is multiplied by. */
+    float angle;
+} view_layout;
+
+_Static_assert(sizeof(view_layout) == 0x28, "a row of the view layouts' table");
+
+/* The layouts: one view, then the first of two, three and four players'. */
+enum { WHOLE = 0, TWO = 1, THREE = 3, FOUR = 6 };
+
+/* The view context: the tangents of half the view. */
+#define VIEW_CONTEXT 0x00237240u
+#define VIEW_TAN_X 0xB0u
+#define VIEW_TAN_Y 0xB4u
+/* Where the 2D goes: the size, the middle, the corners on the chip (0x005AEA40 fills it in). */
+#define VIEW_RECT 0x001D3F40u
+/* How the screen is split: 0 one view, 1 two, 2 three, 3 four. */
+#define SPLIT_SCREEN 0x0021EDC8u
+/* The chip's window: the screen's middle in it. */
+#define CHIP_MIDDLE 2048
+
+/* The game's width of a low view, at which its points of the world and the port's drawn ones agree: its
+ * angle is a third wider and three fifths as high, in a half as high. */
+#define LOW_WIDTH (5.0f / 6.0f)
+#define LOW_ANGLE 1.33333f
+/* A tall view shows the world less wide, so it opens more, as Up Your Arsenal's. */
+#define TALL_ANGLE 1.2f
+
+/* 0x00448A20: a layout's row. */
+gaddr func_00448A20(int layout);
+/* 0x00447988: the 2D's half size and pixel size, from its size. */
+void func_00447988(void);
+void func_L00_005AEA40__game(int layout);
+
+static struct {
+    /* The views are being drawn: from the first one's layout to the whole screen's. */
+    int drawing;
+    /* The view being drawn, -1 for none. */
+    int view;
+    /* Two players side by side, as the option stood at the first view. */
+    int beside;
+    /* The lines between two views side by side come next. */
+    int line;
+    /* The game's screen, in its pixels. */
+    float w, h;
+    /* The view's part of the game's screen, and what it covers of the picture in the same pixels: past
+     * the sides in a wider one. Both left, top, right, bottom. */
+    float part[4], rect[4];
+    /* The shape of the view, width over height, as the window shows it. */
+    float shape;
+    openrac_ui_split_view over;
+    /* The horizontal tangent the last view was drawn with. */
+    float tan_x;
+} s = {.view = -1};
+
+int rac4_views_drawing(void) {
+    return s.drawing;
+}
+
+float rac4_view_wider(void) {
+    const gaddr context = OPENRAC_DATA(VIEW_CONTEXT);
+    const float x = GREF(float, context + VIEW_TAN_X), y = GREF(float, context + VIEW_TAN_Y);
+
+    /* The whole screen's view opens as the picture does; so does one the game has not set up. */
+    if (s.view < 0 || !(x > 0.01f && y > 0.01f)) {
+        return openrac_game_picture_wider();
+    }
+
+    /* A view is drawn with the game's vertical angle and opens across to its shape. */
+    return y * s.shape / x;
+}
+
+float rac4_views_wider(void) {
+    const float x = GREF(float, OPENRAC_DATA(VIEW_CONTEXT) + VIEW_TAN_X);
+
+    if (RAC4_WORD(int32_t, SPLIT_SCREEN) == 0 || !(x > 0.01f)) {
+        return openrac_game_picture_wider();
+    }
+
+    return fmaxf(s.tan_x / x, openrac_game_picture_wider());
+}
+
+/* Moves the game's 2D to `r` (left, top, right, bottom on its screen). */
+static void place_2d(const float r[4]) {
+    const int left = (int)floorf(r[0] + 0.5f), top = (int)floorf(r[1] + 0.5f);
+    const int right = (int)floorf(r[2] + 0.5f), bottom = (int)floorf(r[3] + 0.5f);
+    const int origin_x = CHIP_MIDDLE - ((int)s.w >> 1), origin_y = CHIP_MIDDLE - ((int)s.h >> 1);
+    const int32_t rect[8] =
+        {right - left,
+         bottom - top,
+         left + (right - left) / 2,
+         top + (bottom - top) / 2,
+         (origin_x + left) * 16,
+         (origin_y + top) * 16,
+         (origin_x + right) * 16,
+         (origin_y + bottom) * 16};
+
+    memcpy(G(OPENRAC_DATA(VIEW_RECT)), rect, sizeof rect);
+    func_00447988();
+}
+
+void rac4_view_interface(int on) {
+    if (s.view < 0) {
+        return;
+    }
+
+    place_2d(on ? s.part : s.over.canvas);
+    openrac_ui_view(&s.over);
+}
+
+void rac4_view_line(int* y0, int* y1, int* x0, int* x1) {
+    /* Only the line itself: from side to side, from the middle line to the next. */
+    if (!s.line || *y0 != (int)s.h >> 1 || *y1 != *y0 + 1 || *x0 != 0 || *x1 != (int)s.w) {
+        return;
+    }
+
+    s.line = 0;
+    *x0 = ((int)s.w >> 1) - 1;
+    *x1 = ((int)s.w >> 1) + 1;
+    *y0 = 0;
+    *y1 = (int)s.h;
+}
+
+/* How many players share the screen in `layout`, and the first of their layouts. */
+static int first_of(int layout) {
+    return layout >= FOUR ? FOUR : layout >= THREE ? THREE : TWO;
+}
+
+/* Writes the row of two players' `player`, which the game reads next. */
+static void write_row(int layout, int player) {
+    const float wider = openrac_game_picture_wider();
+    const float half = player == 0 ? 0.0f : 0.5f, middle = player == 0 ? -0.25f : 0.25f;
+    view_layout v =
+        {0.0f, 1.0f, half, half + 0.5f, LOW_WIDTH, 0.5f, 0.0f, middle, 1, LOW_ANGLE};
+
+    /* A tall view is the whole screen's about the middle of its half of the picture. */
+    if (s.beside) {
+        v = (view_layout){half, half + 0.5f, 0.0f, 1.0f, 1.0f, 1.0f, middle * wider, 0.0f, 0, TALL_ANGLE};
+    }
+
+    memcpy(G(func_00448A20(layout)), &v, sizeof v);
+}
+
+/* Starts the view of `layout`, which the game has laid out. */
+static void start(int layout) {
+    view_layout v;
+    const float wider = openrac_game_picture_wider();
+    const float more = (wider - 1.0f) * s.w * 0.5f;
+
+    memcpy(&v, G(func_00448A20(layout)), sizeof v);
+
+    /* A row with no part of the screen is no view. */
+    if (!(v.right > v.left && v.bottom > v.top)) {
+        return;
+    }
+
+    s.view = layout - first_of(layout);
+    s.part[0] = v.left * s.w;
+    s.part[1] = v.top * s.h;
+    s.part[2] = v.right * s.w;
+    s.part[3] = v.bottom * s.h;
+
+    memcpy(s.rect, s.part, sizeof s.rect);
+    s.rect[0] = s.part[0] * wider - more;
+    s.rect[2] = s.part[2] * wider - more;
+
+    /* The game's screen is 4:3 whatever its pixels are. */
+    const float across = s.rect[2] - s.rect[0], down = s.rect[3] - s.rect[1];
+
+    s.shape = (4.0f / 3.0f) * (across / s.w) / (down / s.h);
+    s.tan_x = GREF(float, OPENRAC_DATA(VIEW_CONTEXT) + VIEW_TAN_Y) * s.shape;
+
+    /* What stands over the world is placed about the game's middle of the view, which comes to the
+     * middle of what the view covers. */
+    const float x = (0.5f + v.middle_x) * s.w, y = (0.5f + v.middle_y) * s.h;
+
+    s.over = (openrac_ui_split_view){
+        .rect = {s.rect[0], s.rect[1], s.rect[2], s.rect[3]},
+        .canvas = {x - across * 0.5f, y - down * 0.5f, x + across * 0.5f, y + down * 0.5f},
+        .scale = 1.0f,
+    };
+
+    /* The recorder takes the view in shares of the whole picture. */
+    const openrac_frame_viewport share = {s.part[0], s.part[1], s.part[2], s.part[3]};
+
+    openrac_frame_screen(s.w, s.h);
+    openrac_frame_view_begin(s.view, &share);
+    rac4_view_interface(0);
+}
+
+/* 0x005AEA40 of level 0, view_layout_apply: `layout` 0 is the whole screen, any other a view of it. */
+void func_L00_005AEA40(int layout) {
+    /* The view before it ends while the camera is still its own. */
+    if (s.view >= 0) {
+        openrac_ui_view(NULL);
+        openrac_frame_view_end();
+    }
+
+    s.view = -1;
+
+    if (layout == WHOLE) {
+        s.line = s.drawing && s.beside;
+        s.drawing = 0;
+        func_L00_005AEA40__game(layout);
+        return;
+    }
+
+    /* The option is read once a picture: its views lie the same way. */
+    if (!s.drawing) {
+        int width, height;
+
+        rac4_screen_size(&width, &height);
+        s.w = (float)width;
+        s.h = (float)height;
+        s.beside = layout < THREE && openrac_game_option("game_split_screen", 0) != 0;
+        s.drawing = 1;
+        s.line = 0;
+    }
+
+    if (layout < THREE) {
+        write_row(layout, layout - TWO);
+    }
+
+    func_L00_005AEA40__game(layout);
+    start(layout);
+}

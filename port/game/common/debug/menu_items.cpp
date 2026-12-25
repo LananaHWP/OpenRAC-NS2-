@@ -25,6 +25,7 @@
 #include "debug/menu_ui.h"
 #include "frontend.h"
 #include "game/common/frontend/active_input.h"
+#include "game/common/profile.h"
 #include "mod_touch.h"
 #include "mods.h"
 #include "openrac/game_host.h"
@@ -183,8 +184,8 @@ Item row_choice(int row) {
     return item;
 }
 
-// The game's own option for how two players' views lie (rac3-pal/host/mp_maps.c): 0 one above the
-// other, 1 side by side.
+// The game's own option for how two players' views lie (rac3-pal/host/mp_maps.c,
+// rac4-ntsc/host/views.c): 0 one above the other, 1 side by side.
 constexpr std::string_view kSplitScreen = "game_split_screen";
 
 // Why the enhanced graphics cannot be changed now, or nothing when they can.
@@ -258,10 +259,11 @@ std::optional<Item> screen_item(Id id, std::uint8_t where) {
             it.shown = set.aspect != settings::Aspect::Standard;
             return it;
         case Id::SplitScreen: {
-            // Only Up Your Arsenal, whose matches two can play on one screen, has the front end.
+            // Up Your Arsenal, whose matches two can play on one screen, has the front end.
             const bool beside = settings::game_option(kSplitScreen, 0) != 0;
 
-            it.shown = openrac_game_front_end != nullptr;
+            it.shown = openrac_game_front_end != nullptr
+                       || host::game_profile(openrac_game.id).lays_out_two_views();
             it.value = beside ? "Side by side" : "Top and bottom";
             it.can_lower = beside;
             it.can_raise = !beside;
