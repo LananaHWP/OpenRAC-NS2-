@@ -222,6 +222,8 @@ add_library(openrac_mpui STATIC
   mpui/front/common.cpp
   mpui/front/front.cpp
   mpui/front/icons.cpp
+  mpui/front/look.cpp
+  mpui/front/look_deadlocked.cpp
   mpui/front/painter.cpp
   mpui/front/server_pages.cpp
   mpui/front/text_edit.cpp
