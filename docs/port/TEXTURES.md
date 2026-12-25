@@ -17,6 +17,9 @@ tables, the way the game's code does before it builds an upload:
 |---|---|---|---|
 | rac3 | HUD and menu images (by texture number, HudTextureTex0's argument) | entries `*0x001D9EA8` (boot, frontbin) or L01 `*0x001DFD20` (levels): {u16 palette, u16 image}; images and palettes the next two words: {data, u16, u8 log2 w, u8 log2 h} | `rac3_hud_image` (`rac3-pal/host/textures.c`) |
 | rac3 | font pages | the font headers at `0x001D55D0` | `rac3_ui_font_page` (`rac3-pal/host/ui_adapter.c`) |
+| rac4 | effect textures (by number) | 16-byte records at `0x00237D40` from the address at `0x0022120C`: handle, picture and palette offsets, log2 sides, kind | `rac4-ntsc/host/textures.c` |
+| rac4 | HUD and menu images | the HUD bank at `0x0023F430`: number to (palette, picture) at +0x14, pictures +0x18, palettes +0x1C | `rac4-ntsc/host/textures.c` |
+| rac4 | font pages, picture files (`PIF2`) | the fonts at `0x001743C0`, `0x0017CF80`, `0x003E5940`; a file's palette is at +0x20 | `rac4-ntsc/host/textures.c` |
 
 The window decodes the image once per content (`frontend/ui_images`) and the texture pool keeps
 one GPU texture per content hash (`TexturePool::ui_image`). The content hash is the **content id**:
@@ -82,6 +85,6 @@ Host C builds one in `common/lib/world_quad.h`.
 
 ## 5. Where each game stands
 
-rac1, rac2 and rac3 name their fonts, HUD images, pictures, effect quads and strips by the game's
+rac1, rac2, rac3 and rac4 name their fonts, HUD images, pictures, effect quads and strips by the game's
 data. What the port made on the chip's side (a texture the game drew or loaded without an image in
 its memory) is found by its texture word (section 1).

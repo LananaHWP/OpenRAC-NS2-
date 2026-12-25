@@ -193,6 +193,11 @@ code	func_01EAD6AC	0x01EAD6AC	big_at_least	two numbers of 128 words compared fro
 code	func_01EAE4F0	0x01EAE4F0	stream_decrypt	the stream cipher over bytes in place, each byte written moving the second index on
 code	func_L00_005E5F40	0x005E5F40	moby_volume_tint	the fog or light volume a moby is in, its colour and kinds mixed at +0x38
 code	func_L01_004BE540	0x004BE540	same_place	two points no more than 0.001 apart on each axis
+code	func_L01_003C9108	0x003C9108	mission_pad_update	moby class 3950: ends or starts a mission and puts the heroes at a cuboid; its variables have the mission at +0x6C, the cuboid at +0x74 (-1 none), the next pad at +0x78
+code	func_004A1E70	0x004A1E70	title_menu_open	the title's five rows: single player, cooperative play, multiplayer, game settings, language
+code	func_004A2158	0x004A2158	single_player_menu_open	New Game and Load; the cursor is on Load when the card has a saved game
+code	func_004B5FF0	0x004B5FF0	pause_menu_open	the pause menu's rows, each a text, an action and whether it is on
+code	func_004B6378	0x004B6378	pause_options_open	the pause menu's Options: controls, settings, save, load, quit
 code	func_005127A8	0x005127A8	hero_take_damage	takes a hit's points from a hero's health; the hook point rac4.player.take_damage
 code	func_005128B0	0x005128B0	hero_heal	adds health to a hero, up to his most, and shows his health bar; the hook point rac4.player.heal
 code	func_005185D0	0x005185D0	hero_handle_hit	reads the hit waiting on a hero's moby; the hook point rac4.player.handle_hit
