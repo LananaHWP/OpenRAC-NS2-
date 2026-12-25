@@ -172,7 +172,8 @@ std::optional<scene::GameScenery> scenery_matrices(
         {g->render.level.instances[static_cast<std::size_t>(scene::Layer::Ties)].size(),
          g->render.level.instances[static_cast<std::size_t>(scene::Layer::Shrubs)].size()},
         g->render.profile->scenery_matrices_level(),
-        g->render.profile->tie_cap_after_records(),
+        {g->render.profile->tie_cap_after_records(),
+         g->render.profile->terrain_before_tie_records()},
         {g->render.level.tie_classes, g->render.profile->game_distance_ties()}
     );
 

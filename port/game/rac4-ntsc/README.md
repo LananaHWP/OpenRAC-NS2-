@@ -20,6 +20,10 @@ A strict test run: `OPENRAC_STRICT=1 OPENRAC_UNCAPPED=1 OPENRAC_AUDIO_TICKED=1`,
 | `hostgen.json` | `skip` leaves out `src/pal` (PAL's C, not this disc's), the loader and the compiler's libraries; `returns_64` keeps 64-bit TEX0 values whole |
 | `libraries.tsv` | the library calls the port answers |
 | `host/ui2d.c`, `draw_state.c`, `textures.c`, `screen.c` | the 2D layer and the frame, handed to the frame recorder ([FRAME_RECORDER.md](../../../docs/port/FRAME_RECORDER.md)): no display list is sent or read, and a recording is drawn in the order it was made |
+| `profile.cpp` | what the front end reads each frame: camera, lens, fog, the live mobys with their skins, bangles and missions' classes, lights, and where the level's instances are |
+| `host/render.c`, `render.h` | the world's passes, handed to the native renderers; what MobyProc also does for the game (its drawn flags, wider in a wide picture); particles and strips |
+| `host/wide_view.c` | the draw callbacks' lists and the view tests, opened as wide as the picture and the field of view |
+| `host/water_plane.c` | the open water of 31 levels (`common/lib/water_plane.c`) |
 | `host/entry.c`, `heap.c`, `dma.c`, `wad.c`, `trig.c` | startup, memory, the two hardware sends (nothing), the WAD decompressor and VU0 sine (shared bodies in `common/lib/`) |
 | `host/program.c` | which program is loaded, and the relocation of what it replaces |
 | `host/vu0_programs.c` | the resident VU0 programs as functions |
@@ -56,5 +60,6 @@ A strict test run: `OPENRAC_STRICT=1 OPENRAC_UNCAPPED=1 OPENRAC_AUDIO_TICKED=1`,
   `openrac_vu0`, the state rac3's translated assembly already uses; nothing is emulated beyond the
   values, and the resident VU0 programs are plain functions in `host/vu0_programs.c`.
 
+ctest `rac4_profile`, `rac4_render` and `water_plane` test the world's hand-over (no disc).
 ctest `rac4_io` tests the pad and sound adapters with mock devices (no disc). Changing a startup
 state word is not a fix for a missing input service.

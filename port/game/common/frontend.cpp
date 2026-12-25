@@ -599,6 +599,7 @@ void use_profile(const std::string& game_id) {
     g->render.profile = &host::game_profile(game_id);
     scene::set_moby_anim_fields(g->render.profile->moby_anim_fields());
     scene::set_moby_layer_records(g->render.profile->moby_layer_records());
+    scene::set_moby_built_joints(g->render.profile->moby_built_joints());
     const auto [inner, span] = g->render.profile->stick_dead_zone();
     g->input.set_stick_dead_zone({inner, span});
 }
@@ -646,8 +647,9 @@ void size_window(platform::WindowConfig& config, const settings::Settings& chose
         // The window as the player left it.
         config.width = chosen.window_width;
         config.height = chosen.window_height;
-    } else if (chosen.aspect != settings::Aspect::Standard
-               && chosen.aspect != settings::Aspect::Window) {
+    } else if (
+        chosen.aspect != settings::Aspect::Standard && chosen.aspect != settings::Aspect::Window
+    ) {
         // A window of the picture's shape.
         config.width =
             static_cast<int>(std::lround(static_cast<float>(config.height) * picture_aspect(0, 0)));

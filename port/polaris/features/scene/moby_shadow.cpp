@@ -288,21 +288,29 @@ MobyShadowState moby_shadow_state_on_axis(
     std::span<const std::uint8_t> ram,
     std::uint32_t moby,
     std::uint32_t directions,
-    const renderer::Mat4& view
+    const renderer::Mat4& view,
+    const MobyShadowSlab& slab
 ) {
     MobyShadowState state;
 
     // MobyProc queues a shadow only with mode bit 0x400 and a nonzero half thickness (the word);
     // bits 0x81 of the mode also keep the shadow off (seen in game code: MobyProc).
-    if (!record_casts(ram, moby, 0x81) || read_ram<std::uint32_t>(ram, moby + 0x74) == 0) {
+    if (!record_casts(ram, moby, 0x81) || read_ram<std::uint32_t>(ram, moby + slab.half) == 0) {
         return state;
     }
 
-    const auto up = read_ram<renderer::Vec3>(ram, moby + 0xe0);
+    auto up = read_ram<renderer::Vec3>(ram, moby + 0xe0);
     const auto position = read_ram<renderer::Vec3>(ram, moby + 0x10);
-    const float offset = read_ram<float>(ram, moby + 0x70);
-    const float half = read_ram<float>(ram, moby + 0x74);
-    const auto index = static_cast<std::int8_t>(ram[moby + 0xbd]);
+    const float offset = read_ram<float>(ram, moby + slab.offset);
+    const float half = read_ram<float>(ram, moby + slab.half);
+    const auto index = static_cast<std::int8_t>(ram[moby + slab.direction]);
+    const bool own_axis = (read_ram<std::uint16_t>(ram, moby + 0x36) & 0x40) != 0;
+
+    // Without the flag Deadlocked reads its table by the byte as it is, and -1 is no row of it.
+    if (slab.axis_by_flag && !own_axis && index < 0) {
+        return state;
+    }
+
     const auto picked = axis_direction(ram, directions, index, up);
 
     // An index with no direction casts no shadow.
@@ -311,6 +319,13 @@ MobyShadowState moby_shadow_state_on_axis(
     }
 
     const renderer::Vec3 direction = *picked;
+
+    // Deadlocked's slab: level, or across the cast itself.
+    if (slab.axis_by_flag && !own_axis) {
+        up = {0.0f, 0.0f, 1.0f};
+    } else if (slab.axis_by_flag && index >= 0) {
+        up = {-direction[0], -direction[1], -direction[2]};
+    }
 
     state.direction_index = static_cast<std::uint8_t>(index < 0 ? 3 : index);
     const float length2 = renderer::dot(direction, direction);
@@ -343,7 +358,7 @@ MobyShadowState moby_shadow_state_on_axis(
     }
 
     const int remaining =
-        static_cast<int>(static_cast<float>(ram[moby + 0x6f]) * 1024.0f - view_depth) >> 1;
+        static_cast<int>(static_cast<float>(ram[moby + slab.fade]) * 1024.0f - view_depth) >> 1;
     state.scale = static_cast<float>(std::clamp(remaining, 0, 4096)) / 4096.0f;
     extrude(state, direction);
 

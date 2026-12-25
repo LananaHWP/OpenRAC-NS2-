@@ -1,0 +1,530 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 the OpenRAC contributors
+//
+// Deadlocked's built-in keyboard and mouse (game/rac4/keyboard_mouse) loaded as the port loads it,
+// against a host table of the test's own, as Up Your Arsenal's test: the on-screen pad's context
+// decides what the keys press; the mouse turns the follow and free-look cameras and a vehicle's gun
+// itself; the number keys take a gun of the Quick Select.
+
+#include <array>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include "game/common/frontend/mouse_turn.h"
+#include "game/common/keyboard_mouse/core.hpp"
+#include "game/common/keyboard_mouse/kbm.hpp"
+#include "game/common/mods.h"
+#include "game/rac4-ntsc/host/mouse_cameras.h"
+#include "game/rac4/keyboard_mouse/keyboard_mouse.h"
+#include "game/rac4/keyboard_mouse/places.hpp"
+#include "openrac/game_host.h"
+#include "openrac/openrac_mod.h"
+#include "platform/gyro.h"
+
+#define CHECK(c)                                                                                   \
+    do {                                                                                           \
+        if (!(c)) {                                                                                \
+            std::fprintf(stderr, "%s:%d: CHECK(%s)\n", __FILE__, __LINE__, #c);                    \
+            std::exit(1);                                                                          \
+        }                                                                                          \
+    } while (0)
+
+// What keyboard_mouse_in_use() answers: the keyboard and mouse were used last.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables): stubs get no context.
+bool g_keyboard_mouse_in_use = true;
+// What typing() answers: whether a text entry of the game's is up.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables): stubs get no context.
+bool g_typing = false;
+
+namespace openrac::mods {
+
+// Takes an overlay's activity predicate; these checks draw no overlay.
+void set_builtin_overlay_activity(openrac_mod*, bool (*)()) {}
+
+}  // namespace openrac::mods
+
+namespace openrac::frontend {
+// Returns whether the checks set the keyboard and mouse as in use.
+bool keyboard_mouse_in_use() {
+    return g_keyboard_mouse_in_use;
+}
+
+// Returns whether the checks have a text entry up.
+bool typing() {
+    return g_typing;
+}
+
+// Takes the keys for the mods' button labels; the checks do not read them.
+void set_prompt_keys(const std::string*, int) {}
+
+// Takes the device the labels show; the checks do not read it.
+void set_prompt_device(int) {}
+
+// Takes the mouse-with-gamepad option; the checks do not read it.
+void set_mouse_with_gamepad(bool) {}
+
+// Takes the gyro options; the checks do not read them.
+void set_gyro_options(const openrac::platform::GyroOptions&) {}
+
+// Gives no gyro.
+bool gyro_turn(float& yaw, float& pitch) {
+    yaw = pitch = 0.0f;
+    return false;
+}
+
+// Gives no turn waiting to be read.
+void pending_gyro(float& yaw, float& pitch) {
+    yaw = pitch = 0.0f;
+}
+
+// The mouse turn hook the mod set (frontend/mouse_turn.h).
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables): stubs get no context.
+MouseTurnFn g_mouse_turn = nullptr;
+
+// Keeps the mouse turn hook the mod set.
+void set_mouse_turn(MouseTurnFn fn) {
+    g_mouse_turn = fn;
+}
+}  // namespace openrac::frontend
+
+// The host C's side (mouse_cameras.h), as the game's build keeps it.
+extern "C" {
+// NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables): stubs get no context.
+openrac_rac4_follow_mouse_fn g_follow_mouse = nullptr;  // the follow camera's hook
+openrac_rac4_free_look_fn g_free_look = nullptr;        // the free-look camera's hook
+openrac_rac4_gun_mouse_fn g_gun_mouse = nullptr;        // a vehicle's gun's hook
+bool g_gun = false;                                     // whether the seat has a gun
+std::int32_t g_in_hand = 2;                             // the item in the hero's hand
+std::vector<std::int32_t> g_equipped;                   // the items asked for
+
+// NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
+
+// Keeps the follow camera's hook the mod set.
+void openrac_rac4_set_follow_mouse(openrac_rac4_follow_mouse_fn fn) {
+    g_follow_mouse = fn;
+}
+
+// Keeps the free-look camera's hook the mod set.
+void openrac_rac4_set_free_look(openrac_rac4_free_look_fn fn) {
+    g_free_look = fn;
+}
+
+// Keeps the gun's hook the mod set.
+void openrac_rac4_set_gun_mouse(openrac_rac4_gun_mouse_fn fn) {
+    g_gun_mouse = fn;
+}
+
+// Answers g_gun.
+int openrac_rac4_gun_turned(void) {
+    return g_gun ? 1 : 0;
+}
+
+// Gives a Quick Select whose third slot is empty.
+int openrac_rac4_quick_select(std::int32_t items[8], std::int32_t* held) {
+    constexpr std::array<std::int32_t, 8> kItems = {2, 3, 0, 7, 6, 5, 8, 15};
+
+    std::memcpy(items, kItems.data(), sizeof kItems);
+    *held = g_in_hand;
+    return 1;
+}
+
+// Records the item asked for and returns 1 for asked.
+int openrac_rac4_equip(std::int32_t item) {
+    g_equipped.push_back(item);
+    return 1;
+}
+}
+
+// Where the game is, as touch.c would say.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables): stubs get no context.
+const char* g_context = "foot";
+// The context's hint, null for none.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables): stubs get no context.
+const char* g_hint = nullptr;
+
+// The game's touch hook: it answers `g_context`, or fails when there is none.
+extern "C" int (*openrac_game_touch)(const char**, const char* [OPENRAC_TOUCH_HINTS_MAX]) =
+    [](const char** context, const char* hints[OPENRAC_TOUCH_HINTS_MAX]) {
+        *context = g_context;
+        hints[0] = g_hint;
+        return g_context != nullptr ? 0 : -1;
+    };
+
+namespace {
+
+// The guest memory the mod sees: 2 MiB, enough for the addresses the checks write.
+constexpr std::uint32_t kMemorySize = 0x00200000u;
+// A follow camera, its data and the stick values the game reads into.
+constexpr std::uint32_t kCamera = 0x00150000u;
+constexpr std::uint32_t kData = 0x00151000u;
+constexpr std::uint32_t kTurn = 0x00152000u;
+constexpr std::uint32_t kTilt = 0x00152004u;
+// A free-look camera's state.
+constexpr std::uint32_t kFps = 0x00153000u;
+
+// The host's state as the mod sees it, set and read by the checks.
+// NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables): stubs get no context.
+std::vector<std::uint8_t> g_memory(kMemorySize);
+std::string g_version = "ntsc";   // the game version
+std::string g_game = "rac4";     // the game
+openrac_input g_input{};         // this frame's keys and mouse
+openrac_pad_fn g_pad = nullptr;  // the mod's pad callback
+void* g_pad_user = nullptr;      // the pad callback's user pointer
+int g_capture = -1;              // the mouse capture asked last, -1 for none
+std::uint32_t g_taken = 0;       // the devices the mod took
+
+// NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
+
+// Prints a message of the mod's.
+void host_log(openrac_mod*, int level, const char* text) {
+    std::printf("[%d] keyboard-mouse: %s\n", level, text);
+}
+
+// Prints the reason the mod gave for failing to load.
+void host_fail(openrac_mod*, const char* reason) {
+    std::printf("failed: %s\n", reason);
+}
+
+// Returns the yes or no settings: the cursor captured and the menus' mouse on, the rest off.
+int setting_bool(openrac_mod*, const char* key) {
+    return std::strcmp(key, "capture_cursor") == 0 || std::strcmp(key, "menu_mouse") == 0 ? 1 : 0;
+}
+
+// Returns 0 for every whole-number setting.
+std::int64_t setting_int(openrac_mod*, const char*) {
+    return 0;
+}
+
+// Returns both mouse sensitivities at 1, walking at half the stick, and 0 for the rest.
+double setting_float(openrac_mod*, const char* key) {
+    // Both mouse sensitivities at 1, so a turn is the mouse's motion.
+    if (std::strcmp(key, "mouse_sensitivity") == 0
+        || std::strcmp(key, "mouse_sensitivity_y") == 0) {
+        return 1.0;
+    }
+
+    return std::strcmp(key, "walk_speed") == 0 ? 0.5 : 0.0;
+}
+
+// Returns every bind's default key, the gyro off and the camera tilt held.
+const char* setting_string(openrac_mod*, const char* key) {
+    // Every bind is its default key.
+    for (const kbm::ActionInfo& a : kbm::kActions) {
+        // The action named by `key` gives its default.
+        if (std::strcmp(a.key, key) == 0) {
+            return a.fallback;
+        }
+    }
+
+    // The gyro is off.
+    if (std::strcmp(key, "gyro") == 0) {
+        return "off";
+    }
+
+    return std::strcmp(key, "camera_tilt") == 0 ? "hold" : "";
+}
+
+// Keeps the mod's pad callback.
+int host_on_pad(openrac_mod*, openrac_pad_fn fn, void* user) {
+    g_pad = fn;
+    g_pad_user = user;
+    return 0;
+}
+
+// Takes the settings callback; the checks never call it.
+int host_on_settings(openrac_mod*, openrac_frame_fn, void*) {
+    return OPENRAC_HOOK_OK;
+}
+
+// Returns the address unchanged: the test's memory has no relocation.
+openrac_gaddr host_relocate(openrac_gaddr a) {
+    return a;
+}
+
+// Returns this frame's keys and mouse.
+const openrac_input* host_input() {
+    return &g_input;
+}
+
+// Records the devices the mod took.
+int host_take_input(openrac_mod*, std::uint32_t devices) {
+    g_taken |= devices;
+    return 0;
+}
+
+// Records the mouse capture the mod asked for.
+void host_capture_mouse(openrac_mod*, int capture) {
+    g_capture = capture;
+}
+
+// Answers that the play status is unknown.
+int host_play_status(openrac_play_status*) {
+    return OPENRAC_HOOK_UNKNOWN;
+}
+
+// Returns the host table the mod loads with: the test's game, memory and callbacks.
+openrac_api make_api() {
+    openrac_api api{};
+
+    api.size = sizeof api;
+    api.api_major = OPENRAC_MOD_API_MAJOR;
+    api.api_minor = OPENRAC_MOD_API_MINOR;
+    api.game = g_game.c_str();
+    api.version = g_version.c_str();
+    api.openrac_version = "0.0.0";
+    api.platform = "test";
+    api.memory = g_memory.data();
+    api.log = host_log;
+    api.fail = host_fail;
+    api.setting_bool = setting_bool;
+    api.setting_int = setting_int;
+    api.setting_float = setting_float;
+    api.setting_string = setting_string;
+    api.on_pad = host_on_pad;
+    api.relocate_data = host_relocate;
+    api.input = host_input;
+    api.take_input = host_take_input;
+    api.capture_mouse = host_capture_mouse;
+    api.on_settings = host_on_settings;
+    api.play_status = host_play_status;
+
+    return api;
+}
+
+// Starts a new frame with no key held, focused and the mouse captured.
+void tick() {
+    const std::uint32_t t = g_input.tick + 1;
+
+    g_input = openrac_input{};
+    g_input.size = sizeof g_input;
+    g_input.tick = t;
+    g_input.focused = 1;
+    g_input.captured = 1;
+}
+
+// The pad report the mod writes: the buttons (pressed is 0) and the sticks.
+struct Report {
+    std::uint8_t bytes[18];  // The report's bytes, as the game reads them.
+
+    // Returns whether `button` is pressed.
+    [[nodiscard]] bool held(std::uint16_t button) const {
+        return ((bytes[0] | (bytes[1] << 8)) & button) == 0;
+    }
+};
+
+// Returns the report the mod writes over an idle pad (no button, sticks centred).
+Report read_pad() {
+    Report r{};
+
+    r.bytes[0] = r.bytes[1] = 0xFF;
+    r.bytes[2] = r.bytes[3] = r.bytes[4] = r.bytes[5] = 0x80;
+    g_pad(g_pad_user, 0, r.bytes, 18);
+
+    return r;
+}
+
+// USB HID key codes of the keys the checks press.
+constexpr int kKeyC = 6;
+constexpr int kKeyW = 26;
+constexpr int kKeySpace = 44;
+constexpr int kKeyEnter = 40;
+constexpr int kDigit2 = 31;
+constexpr int kDigit3 = 32;
+
+// The table lives on: the mod keeps it.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables): stubs get no context.
+openrac_api g_api{};
+
+// Loads the mod with the test's host table; returns what load returned.
+int load() {
+    g_api = make_api();
+    return openrac::keyboard_mouse::load(&g_api, reinterpret_cast<openrac_mod*>(1));
+}
+
+// Returns the float at guest address `a`.
+float mem_float(std::uint32_t a) {
+    float f = 0.0f;
+
+    std::memcpy(&f, g_memory.data() + a, 4);
+    return f;
+}
+
+// Writes `f` at guest address `a`.
+void set_float(std::uint32_t a, float f) {
+    std::memcpy(g_memory.data() + a, &f, 4);
+}
+
+// Writes the 32-bit `v` at guest address `a`.
+void set_word(std::uint32_t a, std::uint32_t v) {
+    std::memcpy(g_memory.data() + a, &v, 4);
+}
+
+// Checks which keys and buttons each of the game's places stands for.
+void contexts() {
+    for (const char* play :
+         {"foot", "foot_strafe", "swim", "grind", "default", "vehicle", "hoverbike", "gunner"}) {
+        CHECK(kbm4::context_of(play) == kbm::Context::Play);
+    }
+
+    CHECK(kbm4::context_of("menu") == kbm::Context::Menu);
+    CHECK(kbm4::context_of("front_end") == kbm::Context::Menu);
+    CHECK(kbm4::context_of("dialog") == kbm::Context::Dialog);
+    CHECK(kbm4::context_of("cutscene") == kbm::Context::Cutscene);
+    CHECK(kbm4::context_of(nullptr) == kbm::Context::Cutscene);
+}
+
+// Loads only on Deadlocked, and hooks the cameras and the gun.
+void loading() {
+    g_game = "rac3";
+    CHECK(load() != 0);
+    g_game = "rac4";
+    CHECK(load() == 0);
+    CHECK(g_taken == (OPENRAC_INPUT_KEYBOARD | OPENRAC_INPUT_MOUSE));
+    CHECK(g_follow_mouse != nullptr && g_free_look != nullptr && g_gun_mouse != nullptr);
+    CHECK(openrac::frontend::g_mouse_turn != nullptr);
+}
+
+// W is the left stick and Space Cross; C crouches, by R2 with lock-strafe and by R1 without, and is
+// Square in a vehicle; in a menu Enter is Cross and the cursor is free.
+void keys() {
+    g_context = "foot";
+    tick();
+    g_input.keys[kKeyW] = g_input.keys[kKeySpace] = OPENRAC_KEY_HELD;
+    g_input.keys[kKeyC] = OPENRAC_KEY_HELD;
+    Report r = read_pad();
+
+    CHECK(r.bytes[5] < 0x40 && r.held(kbm::kCross));
+    CHECK(r.held(kbm::kR1) && !r.held(kbm::kR2) && g_capture == 1);
+    g_context = "foot_strafe";
+    tick();
+    g_input.keys[kKeyC] = OPENRAC_KEY_HELD;
+    r = read_pad();
+    CHECK(r.held(kbm::kR2) && !r.held(kbm::kR1));
+    g_context = "vehicle";
+    tick();
+    g_input.keys[kKeyC] = OPENRAC_KEY_HELD;
+    r = read_pad();
+    CHECK(r.held(kbm::kSquare) && !r.held(kbm::kR1));
+    g_context = "menu";
+    tick();
+    read_pad();
+    tick();
+    g_input.keys[kKeyEnter] = OPENRAC_KEY_HELD | OPENRAC_KEY_PRESSED;
+    r = read_pad();
+    CHECK(r.held(kbm::kCross) && g_capture == 0);
+}
+
+// The number keys take their slot's gun, an empty slot nothing; none in a vehicle.
+void weapons() {
+    g_context = "foot";
+    CHECK(load() == 0);
+    tick();
+    read_pad();
+    tick();
+    g_input.keys[kDigit2] = OPENRAC_KEY_HELD | OPENRAC_KEY_PRESSED;
+    read_pad();
+    CHECK(!g_equipped.empty() && g_equipped.back() == 3);
+    g_in_hand = 3;
+    g_equipped.clear();
+    tick();
+    g_input.keys[kDigit3] = OPENRAC_KEY_HELD | OPENRAC_KEY_PRESSED;
+    read_pad();
+    CHECK(g_equipped.empty());
+    g_context = "vehicle";
+    tick();
+    g_input.keys[kDigit2] = OPENRAC_KEY_HELD | OPENRAC_KEY_PRESSED;
+    read_pad();
+    CHECK(g_equipped.empty());
+}
+
+// The follow camera's two arms turn at once by the mouse.
+void follow_camera() {
+    constexpr float kUp[3] = {0.0f, 0.0f, 1.0f};
+
+    g_context = "foot";
+    CHECK(load() == 0);
+    set_word(kCamera + 0x70u, kData);
+    set_word(kData + 0x1F0u, 0);
+    set_float(kData + 0x180u, -5.0f);
+    set_float(kData + 0x190u, -5.0f);
+
+    // A tick for the mod to see the camera, then one with the mouse moved.
+    for (const float dx : {0.0f, 100.0f}) {
+        tick();
+        g_input.mouse_dx = dx;
+        read_pad();
+        g_follow_mouse(kCamera, kTurn, kTilt, kUp);
+    }
+
+    const float yaw = -100.0f * kbm::kRadiansPerPixel;
+
+    CHECK(std::abs(mem_float(kData + 0x184u) - (-5.0f * std::sin(yaw))) < 1e-4f);
+    CHECK(std::abs(mem_float(kData + 0x194u) - (-5.0f * std::sin(yaw))) < 1e-4f);
+}
+
+// Lock-strafe's camera turns by its angles.
+void free_look() {
+    g_context = "foot_strafe";
+    CHECK(load() == 0);
+    set_float(kFps + 0xB4u, 0.8f);
+    set_float(kFps + 0xB8u, -0.8f);
+
+    // A tick for the mod to see the camera, then one with the mouse moved.
+    for (const float d : {0.0f, 100.0f}) {
+        tick();
+        g_input.mouse_dx = d;
+        g_input.mouse_dy = d;
+        read_pad();
+        g_free_look(kFps);
+    }
+
+    CHECK(std::abs(mem_float(kFps + 0x40u) + 100.0f * kbm::kRadiansPerPixel) < 1e-4f);
+    CHECK(mem_float(kFps + 0x60u) > 0.0f);
+}
+
+// In a vehicle with a gun the mouse turns the gun, once, and the stick rests; without one the mouse
+// is the right stick.
+void vehicle_gun() {
+    float left = 0.0f;
+    float down = 0.0f;
+
+    g_context = "gunner";
+    g_gun = true;
+    CHECK(load() == 0);
+    tick();
+    read_pad();
+    tick();
+    g_input.mouse_dx = 100.0f;
+    g_input.mouse_dy = 50.0f;
+    const Report still = read_pad();
+
+    CHECK(still.bytes[2] >= 0x7F && still.bytes[2] <= 0x80);
+    CHECK(g_gun_mouse(&left, &down) == 1);
+    CHECK(std::abs(left + 100.0f * kbm::kRadiansPerPixel) < 1e-4f && down > 0.0f);
+    CHECK(g_gun_mouse(&left, &down) == 0);
+    g_gun = false;
+    g_context = "hoverbike";
+    tick();
+    g_input.mouse_dx = 100.0f;
+    CHECK(read_pad().bytes[2] > 0x90);
+    CHECK(g_gun_mouse(&left, &down) == 0);
+}
+
+}  // namespace
+
+int main() {
+    contexts();
+    loading();
+    keys();
+    weapons();
+    follow_camera();
+    free_look();
+    vehicle_gun();
+    std::puts("keyboard-mouse rac4: all passed");
+
+    return 0;
+}

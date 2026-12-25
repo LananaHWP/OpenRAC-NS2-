@@ -357,8 +357,10 @@ void read_lighting(const fs::path& dir, LevelData& out) {
     // ignored.
     if (!json::parse_file(lighting_path.string(), lighting, parse_error)) {
         log::warn("{}: {}", lighting_path.string(), parse_error);
-    } else if (lighting["version"].number() != 1
-               || lighting["fill_light"].type() != json::Value::Type::Bool) {
+    } else if (
+        lighting["version"].number() != 1
+        || lighting["fill_light"].type() != json::Value::Type::Bool
+    ) {
         // The version or fill_light is wrong.
         log::warn("{}: expected version 1 and a boolean fill_light", lighting_path.string());
     } else {
@@ -693,6 +695,11 @@ void read_tie_relight(LevelLoad& load, int id, const json::Value& r) {
     // The position of each light slot.
     for (const json::Value& n : r["slot_positions"].items()) {
         relight.positions.push_back(static_cast<std::int16_t>(n.number(0)));
+    }
+
+    // The brightness of each light slot, in Deadlocked's classes that have one.
+    for (const json::Value& n : r["slot_brightness"].items()) {
+        relight.brightness.push_back(static_cast<std::uint8_t>(n.number(0)));
     }
 
     relight.scale = static_cast<float>(r["scale"].number(1.0));

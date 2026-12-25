@@ -877,6 +877,12 @@ openrac_add_test(keyboard_mouse_rac3
                          game/common/key_prompts.cpp platform/gyro.cpp
                  INCLUDES . ../sdk/include game/common/include runtime/include
                  LIBS openrac_sharp_cells)
+# Deadlocked's keyboard and mouse (game/rac4/keyboard_mouse), loaded as a built-in mod.
+openrac_add_test(keyboard_mouse_rac4
+                 SOURCES tests/keyboard_mouse_rac4_test.cpp game/rac4/keyboard_mouse/keyboard_mouse.cpp
+                         game/common/key_prompts.cpp platform/gyro.cpp
+                 INCLUDES . ../sdk/include game/common/include runtime/include
+                 LIBS openrac_sharp_cells)
 # Up Your Arsenal's key icons (game/rac3/keyboard_mouse/key_icons.hpp) on made-up fonts.
 openrac_add_test(key_icons_rac3 SOURCES tests/key_icons_rac3_test.cpp game/common/key_prompts.cpp
                                 INCLUDES . ../sdk/include LIBS openrac_sharp_cells)
@@ -903,6 +909,16 @@ openrac_warnings(openrac_game_rac3_pal_profile)
 openrac_add_test(rac3_profile LIBS openrac_game_rac3_pal_profile)
 openrac_add_test(rac3_profile_state LIBS openrac_game_rac3_pal_profile)
 add_library(openrac_game_rac3_profile ALIAS openrac_game_rac3_pal_profile)
+
+# Deadlocked's profile (game/rac4-ntsc/profile.cpp), which openrac-rac4-ntsc compiles itself, as a
+# library for its test.
+add_library(openrac_game_rac4_ntsc_profile STATIC game/rac4-ntsc/profile.cpp)
+target_include_directories(openrac_game_rac4_ntsc_profile PRIVATE runtime/include
+  "${CMAKE_CURRENT_BINARY_DIR}/generated")
+target_link_libraries(openrac_game_rac4_ntsc_profile PUBLIC openrac_scene_renderer openrac_game_moby_proc)
+openrac_warnings(openrac_game_rac4_ntsc_profile)
+openrac_add_test(rac4_profile INCLUDES runtime/include LIBS openrac_game_rac4_ntsc_profile)
+openrac_add_test(moby_built_joints LIBS openrac_scene)
 
 # Tests are registered through openrac_add_test (cmake/Tests.cmake), which makes the program
 # <subject>_test and the ctest test <subject>; a program that runs under more names gets them with

@@ -68,7 +68,9 @@ MobyReader::MobyReader(
       m_state(state),
       m_texture_mobys(texture_mobys),
       m_pass(pass),
-      m_animate_sleeping(!settings::get().original_active_distance),
+      m_animate_sleeping(
+          !settings::get().original_active_distance && !g->render.profile->moby_built_joints()
+      ),
       m_replacements(mods::moby_visuals()),
       m_view_states(g->view_states),
       m_free_camera(debug_overlay::free_camera_drawn()),

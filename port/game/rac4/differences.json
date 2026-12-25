@@ -1,0 +1,33 @@
+{
+  "about": "What the port of Deadlocked does differently from the PS2 game. Read by the port's build (port/cmake/Differences.cmake: the game fixes' settings). docs/port/SETTINGS.md section 7 says how to add an entry.",
+  "game": "rac4",
+  "differences": [
+    {
+      "id": "wide-picture",
+      "kind": "port",
+      "name": "Wider pictures",
+      "discs": ["ntsc"],
+      "original": "A 4:3 picture, or the game's own widescreen option.",
+      "port": "The port draws the picture at the window's own shape. Its Video page takes the place of the game's widescreen option, in the audio and video options of the title screen and the pause menu.",
+      "refs": ["port/game/rac4-ntsc/host/options.c"]
+    },
+    {
+      "id": "wide-hud",
+      "kind": "port",
+      "name": "HUD on a wider picture",
+      "discs": ["ntsc"],
+      "original": "The HUD is laid out for a 4:3 picture.",
+      "port": "On a wider picture the HUD's parts stand at its edges, in the middle or where the player puts them, by the HUD setting of the Video page. They keep their size and shape.",
+      "refs": ["port/game/rac4-ntsc/host/hud.c"]
+    },
+    {
+      "id": "wide-letterbox",
+      "kind": "port",
+      "name": "Letterbox and fades",
+      "discs": ["ntsc"],
+      "original": "The black bars of a scene, and the fades, cover a 4:3 picture.",
+      "port": "They cover the whole of a wider picture.",
+      "refs": ["port/game/rac4-ntsc/host/letterbox.c", "port/game/rac4-ntsc/host/screen.c"]
+    }
+  ]
+}

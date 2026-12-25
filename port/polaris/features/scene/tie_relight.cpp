@@ -391,6 +391,16 @@ void relight_tie(
     LitSlots lit{};
     const std::size_t count = light_directional(cls, slots, set, axes, lit);
 
+    // Deadlocked's brightness of each slot (gc_tie_colours.vertex_colours).
+    for (std::size_t i = 0; i < std::min(count, cls.brightness.size()); ++i) {
+        // Its four channels.
+        for (std::size_t k = 0; k < 4; ++k) {
+            const int value = (lit[i][k] * cls.brightness[i]) >> 7;
+
+            lit[i][k] = (k == 3 ? std::max(value, 0x80) : value) & 0xFF;
+        }
+    }
+
     // Slot 511 holds the class's flat colour, which no light changes.
     if (cls.flat) {
         lit[511] = bytes(*cls.flat);

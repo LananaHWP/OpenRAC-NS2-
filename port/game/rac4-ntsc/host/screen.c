@@ -279,3 +279,37 @@ void func_00459758(void) {
     func_004E7990(0x08, 0x5, 0);
     func_004E7990(0x14, 0x100000261ull, 0);
 }
+
+/* The screen glow, as Up Your Arsenal's (rac3-pal/host/screen.c): each frame that something drew
+ * with the glow's blend, the console copies the frame at 256 x 256, keeps what its alpha is above
+ * 0x80, by how much (the palette 0x004F9D38 makes: alpha less 0x7F), shrinks and blurs it, and adds
+ * it back. The window does it with its own passes, from the game's strength.
+ *
+ * The recorder's target holds alpha up to 1.0 (0x80), and the effect takes a pixel or leaves it: the
+ * frame's glowing pixels have to be written above it before anything glows. Until the world's
+ * draws do that, the effect adds nothing. */
+
+/* The room the glow's buffers take in the console's memory, which the effects' own copies of the
+ * frame (host/textures.c) look at. */
+#define GLOW_ROOM_WORD 0x002209BCu
+#define GLOW_STRENGTH 0x002209D0u
+#define GLOW_ROOM 0x6000
+
+/* 0x004FA8D0: the copy, shrunk and blurred. */
+void func_004FA8D0(void) {
+    RAC4_WORD(int32_t, GLOW_ROOM_WORD) = GLOW_ROOM;
+}
+
+/* 0x004FAAA8: the glow over the frame. */
+void func_004FAAA8(void) {
+    const uint32_t strength = RAC4_WORD(uint32_t, GLOW_STRENGTH);
+    openrac_screen_effect effect = {0};
+
+    effect.kind = OPENRAC_SCREEN_GLOW;
+    effect.tint = 0x80808080u;
+    effect.threshold = 0x80u;
+    effect.strength = strength > 0xFFu ? 0xFFu : strength;
+    openrac_frame_screen_effect(&effect);
+
+    RAC4_WORD(int32_t, GLOW_ROOM_WORD) = 0;
+}

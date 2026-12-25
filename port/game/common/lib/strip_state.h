@@ -68,7 +68,8 @@ typedef int (*openrac_strip_image)(uint64_t texture, openrac_game_ui_image* imag
 /* A strip of the game's: `count` vertices with their positions (three floats each), colours (a word
  * each) and texture coordinates (two floats each) at these addresses. `layer`: 0, or 1 for the
  * second layer of a pair, which has settings of its own. `cut`: the game's program cuts it at the
- * edges of the view. `flags`: more of openrac_frame_strip_desc's. */
+ * edges of the view. `flags`: more of openrac_frame_strip_desc's. `vectors`: a position is four
+ * floats, the last unused. `plain`: colours alone, no texture. */
 typedef struct openrac_strip {
     int count;
     gaddr positions;
@@ -77,6 +78,8 @@ typedef struct openrac_strip {
     int layer;
     int cut;
     uint32_t flags;
+    int vectors;
+    int plain;
     openrac_strip_image image;
 } openrac_strip;
 
