@@ -41,6 +41,60 @@ class Rac4(unittest.TestCase):
         # Its first value is worked out once, and the second only when that is 0.
         self.assertEqual(out, ["7", "101", "102", "5", "2.500"])
 
+    def test_a_shifts_count_is_cut_as_the_console_cuts_it(self):
+        # Turns by a data-dependent word, as RC6's (func_003FFC50).
+        out = self.run_program({"main.c": """
+            typedef struct { u32 key[4]; u32 out[4]; } Block;
+            #define TURN(x, n) (((u32)(x) >> (32 - (n))) | ((x) << (n)))
+            s32 test_main(void) {
+                Block block = {{0x12345678, 0x9ABCDEF0, 0x0F1E2D3C, 0x4B5A6978}, {0}};
+                u32 a = block.key[0], b = block.key[1], i;
+                u64 wide = 1;
+                for (i = 0; i < 4; i++) {
+                    u32 t = TURN(b * (2 * b + 1), 5);
+                    a = TURN(a ^ t, t) + block.key[i];
+                    b = a >> t;
+                    block.out[i] = a ^ t;
+                }
+                for (i = 0; i < 4; i++) test_print((s32)block.out[i]);
+                wide <<= block.key[0];
+                test_print((s32)(wide >> 32));
+                return 0;
+            }
+        """}, config={"mask_shifts": True})
+        expected, key = [], [0x12345678, 0x9ABCDEF0, 0x0F1E2D3C, 0x4B5A6978]
+        a, b, full = key[0], key[1], 0xFFFFFFFF
+
+        def turn(x, n):
+            return ((x >> (32 - n & 31)) | (x << (n & 31))) & full
+        for word in key:
+            t = turn(b * (2 * b + 1) & full, 5)
+            a = (turn(a ^ t, t) + word) & full
+            b = a >> (t & 31)
+            expected.append(a ^ t)
+        signed = [v - (1 << 32) if v >> 31 else v for v in expected]
+        self.assertEqual(out, [str(v) for v in (*signed, (1 << (key[0] & 63)) >> 32)])
+
+    def test_a_doubles_bits_where_the_other_side_of_a_call_has_an_integer(self):
+        out = self.run_program({
+            "00400000.c": "double func_00400000(double a, double b) { return a / b; }\n",
+            "00400100.c": "u64 func_00400100(u64 a) { return a + (1ULL << 52); }\n",
+            "main.c": """
+                extern u64 func_00400000(u64, u64);
+                extern double func_00400100(double);
+                typedef union { double d; u64 bits; } Both;
+                s32 test_main(void) {
+                    Both a, b, r;
+                    a.d = 3.0;
+                    b.d = 2.0;
+                    r.bits = func_00400000(a.bits, b.bits);
+                    test_print_float((f32)r.d);
+                    test_print_float((f32)func_00400100(1.5));
+                    return 0;
+                }
+            """})
+        self.assertEqual(out, ["1.500", "3.000"])
+
     def test_a_function_declared_by_a_datums_name_is_the_function_there(self):
         out = self.run_program({
             "00400000.c": "s32 func_00400000(s32 a) { return a + 1; }\n",

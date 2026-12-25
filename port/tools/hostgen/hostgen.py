@@ -2489,6 +2489,8 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
     program.level_short_names = re.compile(short_names) if short_names else None
     # hostgen.json "vu0_state": "program": the C's VU0 assembly works on the program's one vector unit (vu0asm.py).
     program.vu0_shared = cfg.get("vu0_state") == "program"
+    # hostgen.json "mask_shifts": a shift's count that is no constant is cut to five or six bits, as the EE's (lower.py).
+    program.mask_shifts = bool(cfg.get("mask_shifts"))
     program.vu0_programs = {int(k, 0): v for k, v in cfg.get("asm", {}).get("vu0_programs", {}).items()}
     # Locals that receive a "returns_64" call's result but which the original keeps in a stack slot across calls,
     # where its 32-bit store and load leave the low half sign-extended (hostgen.json "spilled_locals": function ->
