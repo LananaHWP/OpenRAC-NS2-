@@ -489,7 +489,7 @@ static int weapon_picture(int n) {
 static void fill(openrac_front_state* state) {
     rac3_front_fill_filters(state);
     rac3_front_fill_create(state);
-    rac3_front_fill_settings(state);
+    openrac_front_fill_settings(state);
 }
 
 static void take(const openrac_front_command* command) {
@@ -504,7 +504,7 @@ static void take(const openrac_front_command* command) {
             rac3_front_filter(command->id, command->value);
             break;
         default:
-            rac3_front_settings_command(command);
+            openrac_front_settings_command(command);
             break;
     }
 }
@@ -553,6 +553,7 @@ static const openrac_front_demo_game GAME = {
     .map_name = rac3_front_map_name,
     .mode_name = rac3_front_mode_name,
     .map_picture = map_picture,
+    .community = "Metropolis Nights",
     .map_plan = map_plan,
     .weapon_picture = weapon_picture,
     .fill = fill,

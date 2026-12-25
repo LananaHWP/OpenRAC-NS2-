@@ -239,7 +239,8 @@ std::optional<host::LiveMoby> read_live_moby(std::span<const std::uint8_t> ram, 
     const float scale = host::read_guest<float>(ram, m + kMobyScale);
 
     // A position or scale that is not sane is a record not built yet.
-    if (!std::isfinite(pos[0]) || !std::isfinite(scale) || scale <= 0.0f || scale > 1000.0f) {
+    if (!std::ranges::all_of(pos, [](float value) { return std::isfinite(value); })
+        || !std::isfinite(scale) || scale <= 0.0f || scale > 1000.0f) {
         return std::nullopt;
     }
 
@@ -540,6 +541,9 @@ public:
     [[nodiscard]] bool level_is_menus(int number) const override { return number == 99; }
 
     [[nodiscard]] std::optional<std::uint32_t> freeze_mode() const override { return 4; }
+
+    // Every 2D writer of the game records its shapes (host/ui2d.c); none leaves packets in the list.
+    [[nodiscard]] bool world_without_list_is_whole() const override { return true; }
 
     // The world of the loading screen that plays, a pack of its own on the disc (level_change_begin,
     // 0x004F3DA8, picks it by the trip): exported as levels 95 to 97 (extractor/level.py,

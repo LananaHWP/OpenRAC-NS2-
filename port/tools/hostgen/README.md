@@ -348,6 +348,21 @@ Where a game's tables get more slots (`"asm"` `"wide"`), both sides run with tho
 ([tests/discdiff_wide.h](tests/discdiff_wide.h)), and the report lists the edits no trial took past the
 game's own slots.
 
+### Checking a whole game against the disc
+
+[discgate.py](discgate.py) does the same with every function of Deadlocked that hostgen wrote C for, before anyone
+plays: the test program is built once, each function is a shared object, and the port's own `runtime/guest.cpp` finds
+what a level's program moved. It needs x86-64 Linux and hostgen's output (`games/rac4-ntsc/gen` of a build).
+
+```sh
+python3 port/tools/hostgen/discgate.py --gen GEN --source <rac4-decomp> --work DIR --reuse run   # what changed since
+python3 port/tools/hostgen/discgate.py --gen GEN --source <rac4-decomp> --work DIR show func_00422320
+python3 port/tools/hostgen/discgate.py --gen GEN --source <rac4-decomp> --work DIR check
+```
+
+`check` fails on a function that differs and has no row with a reason in the game's `checks/discgate.tsv`, and on a row
+whose function no longer differs that way. The verdicts are at the head of the file.
+
 Work in that order: read what the routine does, write the C, run the second command on it alone
 (seconds, no build), then add its rows to `hand.tsv`, `checks.tsv` and `"ps2_float"`. When it
 says an instruction never ran, write a seed file that leads there. Build the port once for a
@@ -508,8 +523,10 @@ describes every key). What hostgen itself reads:
 | `unpassed_registers` | `true`: an argument a call to a K&R function leaves out is the register the caller left there, its own argument in that position, as for a prototyped callee (Calls, above), not 0. Clang refuses such a call, so [clangast.py](clangast.py) fills the missing arguments with `openrac_hostgen_unset()`, which [lower.py](lower.py) drops when this is on and writes as 0 otherwise. Up Your Arsenal's func_003ABB30 calls `func_003AB3F0()` to hand it its own three arguments. A call through a computed address of a K&R type (`void (*)()`) hands on the caller's own arguments the same way (`openrac_guest_call_regs`), since the function reached is known only at run time: the front end's page dispatchers (func_003E73D0 to func_003E7470) call a page's callback `fn()` with the page still in `$a0`, and the pages' updates take it (without it, backing out of LOAD GAME wrote through a host address's low word and crashed) |
 | `executable_extents` | `{"sources": [DIR, ...]}` (the decompilation's C definitions and `INCLUDE_ASM` / `ASM_FUNC` / `LINKER_REMNANT` lines under those directories, each running to the next) and/or `{"report": PATH, "units": PREFIX}` (the sizes of its objdiff progress report): an executable address inside a function so placed starts no function of its own ([retail.py](retail.py) `starts_of`). A name the C only declares there (another program's or another release's address) otherwise cuts the function in two and drops its jump tables' targets past the cut: Up Your Arsenal's pad update, func_003A3B40, kept one of its switch's 79 cases |
 | `level_extents` | `true`: the same for the levels, from the catalogue's places and sizes: a level place strictly inside a function the catalogue places there starts nothing for a name the C only declares. Up Your Arsenal's func_L03_0044DC88 declares func_L01_003242C8 (rac2's name for another routine), 0x128 bytes into func_L01_003241A0, whose state switch then kept one of its eleven cases |
+| `hand_addresses` | `true`: an address written with its eight digits in the port's own C ("hand", "overrides", "own_units") that the levels' programs move ("relocate") is the loaded level's, a macro that is added to included (`#define GRID 0x002480E0`). Without it only a constant cast to a pointer is; Deadlocked's queries of the moby grid read the executable's grid in every level. A mask in that range is written with fewer digits |
 | `level_file_data` | `true`: a global a level's file names by its address alone (`D_00222358`) is that level's in the file's static helpers too, as it is in the level's functions, not the executable's datum of that address. Deadlocked's func_L00_005D3C40 (level 0) turns a table's offsets into pointers through a helper; read as the executable's, the offsets stayed offsets in every level |
 | `ps2_float` | functions whose float `+ - * /` (and their compound assignments), comparisons, truth tests and conversions between `int` and `float` are the EE FPU's own, computed in software ([ps2float.h](../../runtime/include/openrac/ps2float.h), the model of [ps2_float.h](../../common/ps2_float.h)), where the host's arithmetic gives a result the game tells apart: a sum cut to an integer, a comparison one last place decides. The values hold the console's bit patterns, so a divide by zero's `0x7FFFFFFF` is a large number there, not the host's NaN. A name with no C to translate is an index problem. rac1/pal's: FastTweenColor (`func_001FA8A8`). It can be a table instead, a name a line: Deadlocked's names every function that computes with floats ([float_functions.py](float_functions.py)) |
+| `ps2_double` | `true`: the C's doubles are worked out as the console's, which were libgcc's software ([ps2double.h](../../runtime/include/openrac/ps2double.h)): `+ - * /`, their compound assignments and a double cut to a float round to the nearest, where the game thread's own doubles round toward zero. Without it a float that the C works out in doubles (`x * 0.5`, `x < 0.1 ? ...`) is one unit in the last place off half the time, and Deadlocked's `rint` is one off |
 | `entries` | `{"func_L06_0024A080": "0x20"}`: functions whose C begins that many bytes into their catalogue place (rac1/pal's HUD gauge draw: the catalogue starts it at four `addiu $sp, $sp, N; nop` pairs the function before left in front of it, its callers pass `func_L06_0024A080 + 0x20`, and its C is the body). `functions.c` registers each place plus the offset too, so a call through that address reaches the C |
 | `libraries` | the game's table of library entry points ([port/game/rac1-pal/libraries.tsv](../../game/rac1-pal/libraries.tsv)) |
 | `library_api` | the shared replacements' table, `../common/libraries.tsv` by default |
@@ -658,6 +675,7 @@ and a function's per-caller alias is the function at its place (`"words"`):
 | [tests/assembler.py](tests/assembler.py) | the tests' small assembler: assembly files written the way the setup writes them |
 | [wide_c.py](wide_c.py), [test_wide_c.py](test_wide_c.py) | more players than the game's tables have slots for, in the functions' C: where the edits of `"asm"` `"wide"` (rac3-pal's `mp/wide.json`) go |
 | [test_hostgen.py](test_hostgen.py), [tests/harness.c](tests/harness.c) | small programs in the console's C, translated, built, run and checked |
+| [discgate.py](discgate.py), [tests/discdiff_linked.h](tests/discdiff_linked.h), [test_discgate.py](test_discgate.py) | Every function's C against the disc's instructions (above). |
 | [discdiff.py](discdiff.py), [tests/discdiff.cpp](tests/discdiff.cpp), [tests/discdiff_calls.h](tests/discdiff_calls.h), [tests/discdiff_guide.h](tests/discdiff_guide.h), [tests/discdiff_wide.h](tests/discdiff_wide.h) | hand C against the disc's own instructions, for `hand/checks.tsv` ([above](#checking-hand-c-against-the-disc)) |
 | [release_hand.py](release_hand.py), [rac3_hand_pairs.py](rac3_hand_pairs.py), [test_rac3_hand_pairs.py](test_rac3_hand_pairs.py) | the primary release's hand C read in another release's names (`hand_shared`); rac3's names, paired from both discs |
 | [game_copies_rac3.py](game_copies_rac3.py), [test_game_copies_rac3.py](test_game_copies_rac3.py) | Up Your Arsenal's multiplayer functions that run the main game's C: `mp/game_copies.tsv` |

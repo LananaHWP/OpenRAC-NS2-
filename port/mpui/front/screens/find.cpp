@@ -15,8 +15,8 @@
 namespace openrac::mpui::front {
 namespace {
 
-// The tabs of modes, "ALL" first; the numbers are the game's.
-constexpr std::array<const char*, 4> kTabs{"games|ALL", "SIEGE", "CTF", "DEATHMATCH"};
+// Up Your Arsenal's modes by its numbers, for a game that names none.
+constexpr std::array<openrac_front_mode, 3> kModes{{{0, "SIEGE"}, {1, "CTF"}, {2, "DEATHMATCH"}}};
 
 // The list's columns at the right of the game's name.
 constexpr float kPing = 48.0f;
@@ -179,10 +179,25 @@ void draw_find(Front& front, Area body) {
         draw_count(front, top, text);
     }
 
-    // The game numbers Siege 0, Capture the Flag 1 and Deathmatch 2.
-    std::array<std::string_view, kTabs.size()> labels;
-    std::ranges::transform(kTabs, labels.begin(), [](const char* tab) { return say(tab); });
-    memory.game_mode = ui.tabs(top, labels, memory.game_mode + 1) - 1;
+    // "ALL" first, then a tab for each mode.
+    std::span<const openrac_front_mode> modes = kModes;
+
+    if (state.modes != nullptr && state.mode_count > 0) {
+        modes = {state.modes, static_cast<std::size_t>(state.mode_count)};
+    }
+
+    std::vector<std::string_view> labels{say("games|ALL")};
+    int tab = 0;
+
+    for (const openrac_front_mode& mode : modes) {
+        if (mode.mode == memory.game_mode) {
+            tab = static_cast<int>(labels.size());
+        }
+        labels.push_back(say(mode.name));
+    }
+
+    tab = ui.tabs(top, labels, tab);
+    memory.game_mode = tab > 0 ? modes[static_cast<std::size_t>(tab - 1)].mode : -1;
 
     const Area detail = body.cut_right(front.wide() ? 252.0f : 172.0f);
     body.cut_right(theme::kGap);

@@ -1,6 +1,10 @@
 # The port's own C for the wrappers tables/split_places.tsv parts, each by the function its own jal reaches
 # (hostgen.json "own_units") -- port/tools/hostgen/variant_units_rac4.py; those written by hand are hand/variants.tsv's
 # name	the function itself, or the decompilation's file of the one it was parted from, OLD=NEW names
+func_0013C478	core_13C478.c
+func_0011D6F0	extern int func_0011C2D8(int); int func_0011D6F0(int file) { return func_0011C2D8(file); }
+func_0012CBE0	extern int func_0012C680(int, int, int, int *); int func_0012CBE0(int path, int arguments, int size, int *result) { return func_0012C680(path, arguments, size, result); }
+func_0015DB88	extern void func_0015DB48(int); void func_0015DB88(int block) { func_0015DB48(block); }
 func_00414F48	#include "../levels/shared/L01_003DE2E0.c" func_L01_003DE2E0=func_00414F48
 func_L00_00530CE8	#include "../game/003FD508.c" func_003FD508=func_L00_00530CE8 func_00403210=func_L00_00533200
 func_L00_00531AB0	#include "../game/003FE500.c" func_003FE500=func_L00_00531AB0 func_003FE6C0=func_L00_00531C70 func_003FD508=func_L00_00530CE8

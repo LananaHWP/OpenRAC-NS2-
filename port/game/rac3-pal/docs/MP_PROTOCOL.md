@@ -2180,7 +2180,7 @@ The handoff between the translated game and the native network core uses these c
 ## Server status (packet 16)
 
 STATUS goes over a fresh connection to a game server, after the TLS 1.3 handshake. The game
-(`host/mp_status.c`) sends a normal big-endian frame with body `10 01` (hex, id and version)
+(`common/lib/mp_status.c`) sends a normal big-endian frame with body `10 01` (hex, id and version)
 instead of HELLO, to read a server's rules. Version 2 asks what the SERVERS list shows. The server
 answers once and closes. No session, player identity, login proof or UDP datagram is involved.
 Plaintext, other versions, extra bytes and requests after HELLO are refused. Older servers may
@@ -2208,7 +2208,7 @@ A server's offer names the digest of its rules (above). The game goes on only wh
 accepted that digest for that TLS key. Otherwise:
 
 1. `rules_accepted()` (`host/mp_packets.c`) closes the link before any proof is sent.
-2. `host/mp_rules.c` asks the server for its rules with STATUS and shows them (`screens/rules.cpp`).
+2. `common/lib/mp_rules.c` asks the server for its rules with STATUS and shows them (`screens/rules.cpp`).
    The game's own waits stand still meanwhile.
 3. **Accept** saves the digest of the text that was on the screen, and logs in again. **Cancel** ends
    what waited. The server is then asked again only when the player goes there.
@@ -2217,7 +2217,7 @@ New rules or a new TLS key ask again. A match that is taken up again after a los
 asks: the seat is given up, and the lobby asks at the next login. A server that names no rules, or
 has no TLS, asks nothing.
 
-`rac3-servers.txt` in the player's data home keeps the answers (`host/mp_known.c`). The first line is
+`rac3-servers.txt` in the player's data home keeps the answers (`common/lib/mp_known.c`). The first line is
 the version, `1`. Each server is a line of fields with tabs between them, the newest first, 64 at
 most:
 

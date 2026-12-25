@@ -1,4 +1,4 @@
-# rac4-ntsc's table in PAL's names. Written by port/tools/hostgen/release_rac4.py; do not edit.
+# rac4-ntsc's in PAL's names. Written by port/tools/hostgen/release_rac4.py; do not edit.
 # unit	name	symbol
 src/core/00133250.c	halF	D_00193A28
 src/core/00133250.c	ln2HI	D_00193A40
@@ -9,6 +9,8 @@ src/core/00133960.c	dp_l	D_00193AC8
 src/core/001341F0.c	two_over_pi	D_00193B40
 src/core/001341F0.c	npio2_hw	D_00193E58
 src/core/001353B8.c	TWO52	D_00193F60
+src/libm/kf_rem_pio2.c	init_jk	D_00193F00
+src/libm/kf_rem_pio2.c	PIo2	D_00193F10
 src/levels/shared/L00_005CB880.c	D_gp_v	D_L00_0021DAB0
 src/levels/00_multiplayer_menu/L00_00728050.c	D_gp_a	D_L00_00220AD1
 src/levels/00_multiplayer_menu/L00_00752858.c	D_gp_a	D_L00_00221494

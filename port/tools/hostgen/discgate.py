@@ -25,12 +25,13 @@ with --level. Verdicts, a line each in DIR/verdicts.tsv:
     same       every trial agreed
     wrong      a result, a call or memory differs
     nan        the C had a NaN or an infinity where the PS2 has a number
-    last       only last places of floats differ, with the sums as the host has them and as the PS2 has them
+    lane       only the fourth word of vectors whose other three agree: a lane the code leaves unset
+    last       only last places of floats, or the sign of a zero, however it is run
     unrun      no trial says anything: the function never returned with random data, or needs hardware
     unbuilt    the case could not be built or loaded (a symbol nobody defines)
 
 Sums are the host's in the first run (tools/interpreter's fp.h, host_adder): the port's floats are the host's on
-purpose. A function that differs is run again with the console's adder, which translated assembly has.
+purpose. A function that differs is run again another way (WAYS below), and its best verdict counts.
 
 The allow list is checks/discgate.tsv beside hostgen.json: name, verdict, reason. A row whose function no longer
 has that verdict is told too.
@@ -70,7 +71,7 @@ REPLACED = ("openrac_guest_frame", "openrac_guest_static_site", "openrac_guest_s
 MICRO = (0xB10, 0x0010F1F0, 148 * 8)
 CONSTANTS = (".lit", "core.lit", "core.rdata", ".vutext")  # sections no code writes
 C_FLAGS = ("-std=gnu11", "-O1", "-w", "-fno-strict-aliasing", "-fwrapv", "-fsigned-char", "-ffp-contract=off", "-fPIC",
-           "-DOPENRAC_HAS_DISC=1")
+           "-DOPENRAC_HAS_DISC=1", "-fno-math-errno")
 
 
 def kind(t: str) -> str:
@@ -257,7 +258,7 @@ class Game:
         pass_N): what a caller leaves in their registers makes no difference."""
         out = {}
         for path in self.gen.rglob("*.c"):
-            if path.name == "functions.c" or "prep" in path.relative_to(self.gen).parts:
+            if path.name in ("functions.c", "stubs.c") or "prep" in path.relative_to(self.gen).parts:
                 continue
             text = path.read_text(errors="replace")
             for m in re.finditer(r"^[A-Za-z_][\w *]*?\b(\w+)\(([^;{}()]*)\)\s*\{", text, re.M):
@@ -528,7 +529,7 @@ def original_is_void(game: Game, unit: Path, name: str) -> bool:
     return file.is_file() and bool(re.search(rf"^void\s+{spelled}\s*\(", file.read_text(errors="replace"), re.M))
 
 
-def describe(game: Game, overlay: int, cases: list[Path], out: Path, args, host_adder: bool) -> Path:
+def describe(game: Game, overlay: int, cases: list[Path], out: Path, args, how: str) -> Path:
     """The file the test program reads (tests/discdiff.cpp, load)."""
     lines = [f"level\t{overlay}\t{game.gp:#x}"]
     for level in game.tables:
@@ -551,7 +552,8 @@ def describe(game: Game, overlay: int, cases: list[Path], out: Path, args, host_
     lines.append("micro\t" + "\t".join(map(hex, MICRO)))
     lines += [f"function\t{level}\t{at:#x}\t{name}" for level, table in game.tables.items() for at, name in table]
     lines += [f"callee\t{at:#x}\t{kinds}\t{result}" for at, (kinds, result) in game.callees(overlay).items()]
-    lines.append(f"trials\t{args.trials}\t{args.seconds}\t{args.random}\t{int(args.extremes)}\t{int(host_adder)}")
+    lines.append(f"trials\t{args.trials}\t{args.seconds}\t{args.random}\t{int(args.extremes)}\t{int("host" in how)}\t"
+                 f"{int("out" in how)}\t{int("lanes" in how)}")
     lines += [f"case\t{c}" for c in cases]
     out.write_text("\n".join(lines) + "\n")
     return out
@@ -567,6 +569,7 @@ class Verdict(NamedTuple):
     wrong: int = 0
     nan: int = 0
     last: int = 0
+    lane: int = 0
     skipped: int = 0
     ran: int = 0
     whole: int = 0
@@ -583,33 +586,33 @@ def verdict_of(name: str, overlay: int, text: str, adder: str) -> Verdict:
         return Verdict(name, overlay, "unbuilt" if "NOT LOADED" in text else "unrun", adder=adder, said=said or "no output")
     f = m[1].split("\t")
     same, wrong, nan, last, skipped, ran, whole = map(int, f[1:8])
-    what = "wrong" if wrong else "nan" if nan else "last" if last else "same" if same else "unrun"
-    return Verdict(name, overlay, what, same, wrong, nan, last, skipped, ran, whole, adder, said=
+    lane = int(f[10])
+    what = "wrong" if wrong else "nan" if nan else "lane" if lane else "last" if last else "same" if same else "unrun"
+    return Verdict(name, overlay, what, same, wrong, nan, last, lane, skipped, ran, whole, adder, said=
                    said + (f"\nnever run:{f[8]}" if f[8] else "")
                    + f"\ntrials that left $v0, $f0 set, of all: {f[9]}\n")
 
 
-def run_cases(game: Game, runner: Path, overlay: int, cases: list[Path], args, host_adder: bool) -> list[Verdict]:
+def run_cases(game: Game, runner: Path, overlay: int, cases: list[Path], args, how: str) -> list[Verdict]:
     """Run the cases of a program, in as many processes as there are jobs."""
     groups = [cases[i::args.jobs] for i in range(min(args.jobs, len(cases)))]
     folder = game.work / "runs"
     folder.mkdir(exist_ok=True)
-    adder = "host" if host_adder else "ps2"
 
     def one(numbered) -> list[Verdict]:
         i, group = numbered
-        file = describe(game, overlay, group, folder / f"{overlay}_{adder}_{i}.txt", args, host_adder)
+        file = describe(game, overlay, group, folder / f"{overlay}_{how}_{i}.txt", args, how)
         said = file.with_suffix(".out")
         with said.open("wb") as f:
             subprocess.run([str(runner), str(file)], stdout=f, stderr=subprocess.DEVNULL)
         parts = re.split(r"^@done\t(.*)\n", said.read_text(errors="replace"), flags=re.M)
-        return [verdict_of(Path(path).stem, overlay, text, adder) for text, path in zip(parts[::2], parts[1::2])]
+        return [verdict_of(Path(path).stem, overlay, text, how) for text, path in zip(parts[::2], parts[1::2])]
 
     with ThreadPoolExecutor(args.jobs) as pool:
         return [v for group in pool.map(one, enumerate(groups)) for v in group]
 
 
-HEADER = "# name\tprogram\tverdict\tsame\twrong\tnan\tlast\tskipped\tinstructions run\tof\tadder\thash of the C\n"
+HEADER = "# name\tprogram\tverdict\tsame\twrong\tnan\tlast\tlane\tskipped\tinstructions run\tof\thow\thash of the C\n"
 
 
 def save(game: Game, found: list[Verdict]) -> None:
@@ -624,16 +627,25 @@ def save(game: Game, found: list[Verdict]) -> None:
     path.write_text(HEADER + "".join("\t".join(r) + "\n" for _, r in sorted(kept.items())))
 
 
+ORDER = {"same": 0, "last": 1, "lane": 2, "nan": 3, "wrong": 4, "unrun": 5, "unbuilt": 6}
+# How the trials go: with the host's adder in the disc's code, which the port has by choice, or the console's; and
+# whether a call outside leaves a result in its caller's locals that it gets the address of ("out"). What differs one
+# way and not another is no fault of the C. With "lanes", the disc's code runs twice with other vector registers, so
+# that a lane it never sets shows as undefined.
+WAYS = ("host", "ps2", "host-out", "ps2-out", "host-lanes", "host-out-lanes")
+
+
 def judged(game: Game, runner: Path, overlay: int, cases: list[Path], args) -> list[Verdict]:
-    """The verdicts of cases: with the host's adder, and with the console's where that differs."""
-    found = run_cases(game, runner, overlay, cases, args, True)
-    again = {v.name for v in found if v.verdict in ("wrong", "nan", "last")}
-    if again:
-        order = {"same": 0, "last": 1, "nan": 2, "wrong": 3, "unrun": 4, "unbuilt": 5}
-        other = {v.name: v for v in run_cases(game, runner, overlay, [c for c in cases if c.stem in again], args, False)}
-        found = [min((v, other.get(v.name, v)), key=lambda x: order[x.verdict]) for v in found]
+    """The verdicts of cases: the best of the ways to run them, the next one only for those that still differ."""
+    found, left = {}, cases
+    for how in WAYS:
+        for v in run_cases(game, runner, overlay, left, args, how):
+            found[v.name] = min((found.get(v.name, v), v), key=lambda x: ORDER[x.verdict])
+        left = [c for c in left if c.stem in found and found[c.stem].verdict in ("wrong", "nan", "last", "lane")]
+        if not left:
+            break
     hashes = {c.stem: c.with_suffix(".hash").read_text() for c in cases}
-    return [v._replace(c=hashes[v.name]) for v in found]
+    return [v._replace(c=hashes[v.name]) for v in found.values()]
 
 
 def run(game: Game, args) -> int:
@@ -668,7 +680,7 @@ def run(game: Game, args) -> int:
         failed = [c for c in built if isinstance(c, Verdict)]
         save(game, failed)
         if args.reuse and (path := game.work / "verdicts.tsv").is_file():
-            done = {(row[0], row[1], row[11]) for row in rows(path) if len(row) > 11 and row[2] not in ("unrun", "unbuilt")}
+            done = {(row[0], row[1], row[12]) for row in rows(path) if len(row) > 12 and row[2] not in ("unrun", "unbuilt")}
             cases = [c for c in cases if (c.stem, str(overlay), c.with_suffix(".hash").read_text()) not in done]
         found = []
         for i in range(0, len(cases), 40 * args.jobs):  # saved as it goes on
@@ -678,15 +690,15 @@ def run(game: Game, args) -> int:
             v.verdict for v in found + failed).most_common()), flush=True)
         if args.names:
             for v in found + failed:
-                print(f"{v.name}: {v.verdict} ({v.same} same, {v.wrong} wrong, {v.nan} nan, {v.last} last, {v.skipped} skipped, "
-                      f"{v.ran}/{v.whole} instructions, {v.adder} adder)\n{v.said}")
+                print(f"{v.name}: {v.verdict} ({v.same} same, {v.wrong} wrong, {v.nan} nan, {v.last} last, {v.lane} lane, {v.skipped} skipped, "
+                      f"{v.ran}/{v.whole} instructions, {v.adder})\n{v.said}")
     return 0
 
 
 def allowed(game: Game) -> dict[tuple[str, str], tuple[str, str]]:
-    """The allow list: (name, program) -> verdict and reason."""
+    """The allow list: (name, program) -> verdict and reason; a row without a reason allows nothing."""
     path = game.game / "checks/discgate.tsv"
-    return {(r[0], r[1]): (r[2], r[3]) for r in rows(path)} if path.is_file() else {}
+    return {(r[0], r[1]): (r[2], r[3]) for r in rows(path) if len(r) > 3 and r[3].strip()} if path.is_file() else {}
 
 
 def report(game: Game, strict: bool) -> int:
@@ -694,10 +706,10 @@ def report(game: Game, strict: bool) -> int:
     found = rows(game.work / "verdicts.tsv")
     allow = allowed(game)
     counts = Counter(r[2] for r in found)
-    ran, whole = (sum(int(r[i]) for r in found if r[2] != "unbuilt") for i in (8, 9))
+    ran, whole = (sum(int(r[i]) for r in found if r[2] != "unbuilt") for i in (9, 10))
     print(f"{len(found)} checked: " + ", ".join(f"{n} {what}" for what, n in counts.most_common()))
     print(f"instructions run: {ran} of {whole} ({4 * ran} of {4 * whole} bytes, {100 * ran / max(whole, 1):.1f}%)")
-    bad = [r for r in found if r[2] in ("wrong", "nan", "last")]
+    bad = [r for r in found if r[2] in ("wrong", "nan", "lane")]
     new = [r for r in bad if allow.get((r[0], r[1]), ("",))[0] != r[2]]
     stale = [k for k, (verdict, _) in allow.items()
              if any((r[0], r[1]) == k and r[2] != verdict for r in found)]

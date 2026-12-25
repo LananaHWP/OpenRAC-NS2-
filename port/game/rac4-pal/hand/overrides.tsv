@@ -1,5 +1,6 @@
 # Written by port/tools/hostgen/release_rac4.py from port/game/rac4-ntsc/hand/overrides.tsv; do not edit.
 func_00127AD0	core_127AD0.c
+func_00131850	core_131850.c
 func_L00_005E3980	overlay_5E0FE0.c
 get_place	overlay_52DF68_get_place.c
 func_L01_00503CE8	overlay_501C98.c
@@ -22,6 +23,8 @@ func_L00_0051F328	s32 func_L00_0051F328(Type1 *arg0, s32 a1, s32 a2, s32 a3) { r
 func_L00_00540E60	s32 func_L00_00540E60(s32 *arg0, s32 arg1, s32 arg2, s32 arg3, s32 arg4) { if (arg4 < 0) arg4 = arg0[1]; return arg4 != 0 ? ((s32 (*)(s32 *, s32, s32, s32))func_L00_0051A8D0)(arg0, arg1, arg2, arg3) : ((s32 (*)(s32 *, s32, s32, s32))func_L00_0051A950)(arg0, arg1, arg2, arg3); }
 func_L00_00541AE0	s32 func_L00_00541AE0(s32 *arg0, s32 *arg1, s32 arg2) { s32 r = func_L00_00520878(arg0, arg1[0], arg1[1], arg1[3], arg1[4], (arg1[5] & 2) != 0 || (arg2 & 2) != 0 ? 2 : 0); arg0[2] = arg1[2]; return r; }
 func_L01_00417C48	overlay_417050.c
+func_004F7518	s32 func_004F7518(s32 *p, s32 n) { s32 at = (*p + 0x1FFF) & -0x2000; *p = at + n; return at; }
+func_L01_0067D0D8	s32 func_L01_0067D0D8(Type1 *arg0) { s32 level = func_L01_0067CF48(); arg0->f2650 = level; return level; }
 func_L01_006540C0	f32 func_L01_006540C0(s32 most, f32 scale) { s32 was = D_0021DFEC; f32 r; if (most < was) D_0021DFEC = most; r = ((f32 (*)(f32))func_L01_00653FD8)(scale); D_0021DFEC = was; return r; }
 func_L01_006547B0	overlay_64F680.c
 func_L01_00598CF0	f32 func_L01_00598CF0(f32 from, f32 to, f32 part) { return ((f32 (*)(f32, f32))func_00454328)(from, func_00454370(to, from) * part); }
@@ -32,3 +35,6 @@ func_004788A8	quad func_004788A8(quad a, quad b, long c, float d) { return ((qua
 func_L01_005A3798	s128 func_L01_005A3798(void *arg0, s32 toward) { return ((s128 (*)(s128, s32))func_0047B5F8)(*(s128 *)((u8 *)arg0 + 0x10), toward); }
 func_L01_005A3878	s128 func_L01_005A3878(void *arg0, s128 point, f32 distance) { return ((s128 (*)(s128, s128, f32))func_0047B728)(*(s128 *)((u8 *)arg0 + 0x10), point, distance); }
 func_0047A110	game_4797D8.c
+func_01EB8488	s32 func_01EB8488(s32 *arg0, Type1 arg1, s32 arg2, s32 arg3) { return arg0 != 0 ? ((s32 (*)(s32, Type1, s32, s32))func_01EBECA0)(*arg0, arg1, arg2, arg3) : 2; }
+func_L00_0061CF10	overlay_619EA8.c
+func_L02_004CBF30	overlay_4CA368.c

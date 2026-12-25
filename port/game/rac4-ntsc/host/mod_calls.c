@@ -15,7 +15,9 @@
 #include <math.h>
 #include <string.h>
 
+#include "game/common/lib/ee_number.h"
 #include "game/common/lib/hero_place.h"
+#include "openrac/ps2float.h"
 #include "rac4_game.h"
 
 int func_00441088(gaddr from, gaddr to, int what, gaddr skip, int extra); /* coll_test_line */
@@ -214,7 +216,7 @@ void rac4_mod_post_hit(
     if (push[0] * push[0] + push[1] * push[1] + push[2] * push[2] < 1e-6f) {
         /* Each of x, y and z. */
         for (unsigned i = 0; i < 3; ++i) {
-            push[i] = GREF(float, victim + MOBY_POS + 4u * i) - position[i];
+            push[i] = openrac_ee_number(GREF(float, victim + MOBY_POS + 4u * i)) - position[i];
         }
     }
 
@@ -290,7 +292,7 @@ int rac4_mod_hero_hurt(int damage) {
         func_005127A8(hero, (float)damage);
     }
 
-    return (int)GREF(float, hero + HERO_HEALTH);
+    return openrac_ps2_ftoi(GREF(float, hero + HERO_HEALTH));
 }
 
 /* The place a mod asked for, and the level's program it was asked in. */

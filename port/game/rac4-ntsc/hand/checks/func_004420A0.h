@@ -16,7 +16,7 @@ static uint32_t corner() {
     return (x & 0x3FF) | (y & 0x3FF) << 10 | (uint32_t)(z & 0xFFF) << 20;
 }
 
-static void seed(uint32_t* a) {
+static void seed_(uint32_t* a) {
     uint32_t base = arena(16);
     uint32_t tree = base + 0x1000, mobys = base + 0x20000, meshes = base + 0x30000;
     uint32_t cache = base + 0x50000, tags = base + 0x58000, out = base + 0x60000;
@@ -183,6 +183,6 @@ static void seed(uint32_t* a) {
     memcpy(&a[3], &r, 4);
 }
 
-#define SEED(a) seed(a)
+#define SEED(a) seed_(a)
 // The caller's registers, which the disc parks in VU0's memory, are nothing the port has.
 #define AFTER_DISC(ram, vf) memcpy(disc.vu_data.data(), mem(kVu0Memory), kVu0Bytes)

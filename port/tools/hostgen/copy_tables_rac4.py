@@ -232,6 +232,89 @@ def borrowed(programs: Programs, source: Path, low: int, high: int, gp: int) -> 
     return sorted(out)
 
 
+def strayed(programs: Programs, source: Path, low: int, high: int, gp: int) -> list[tuple[str, int, int, int, int]]:
+    """data_copies.tsv's rows of four columns too: a global the C of a level function names in a level whose copy of
+    the function does not form it, when another level's copy does: the file is named after one level and its globals
+    after another's code (func_L01_00577C70 says level 0's D_0023EB40, the collision's place, for level 1's
+    0x00242340). A copy that forms the start of a record only with a field's offset added counts as forming it.
+    Last in a row, for strayed_in: the level whose address the C says."""
+    placed = {name: (size, places) for name, size, places in programs.table}
+    c = {rac4_view.own_name(row[0]): row[1] for row in rac4_view._rows(source / "config/us/map.tsv") if row[2] == "match"}
+    out = []
+    for name, file in sorted(c.items()):
+        if not name.startswith("func_L") or name not in placed:
+            continue
+        home = int(name[6:8])
+        said = {(int(level or home), int(a, 16)) for level, a in
+                re.findall(r"\bD_(?:L(\d\d)_)?([0-9A-F]{8})", (source / file).read_text())}
+        said = {(level, address) for level, address in said if low <= address < high}
+        if not said:
+            continue
+        size, places = placed[name]
+        forms = {level: set(formed(code, gp).values()) for level, _, code in programs.copies(name, size, places)}
+        for level, address in sorted(said):
+            if any(address <= a < address + 0x100 for a in forms.get(level, ())):
+                continue
+            theirs = sorted(other for other, found in forms.items() if address in found and other != MAIN)
+            if theirs:
+                out.append((name, address, theirs[0], address, level))
+    return out
+
+
+def first_names():
+    """rac4-pal's tables of the first release's names (release_rac4.py): addresses, functions by name, and the files
+    whose copy of a function is left out."""
+    import release_rac4 as rel  # it needs none of this file's
+    facts = json.loads((rel.RELEASE / "release/release.json").read_text(encoding="utf-8"))
+    table = json.loads((rel.RELEASE / "release/release_names.json").read_text(encoding="utf-8"))
+    return rel.Addresses(rel.rows(rel.RELEASE / "release/addresses.tsv"), facts.get("addresses", {})), table["names"], table["gone_in"]
+
+
+def refiled(release: Programs, source: Path, low: int, high: int, gp: int) -> list[tuple[str, int, int, int]]:
+    """data_copies.tsv's rows of four columns in a release whose catalogue folds copies the first one's does not: the
+    C is a level's file, and the function it is there is named after another program (func_L02_004DC448 is
+    func_L01_00527280 on PAL). Its globals are the file's level's, not that program's."""
+    addresses, functions, gone = first_names()
+    placed = {name: (size, places) for name, size, places in release.table}
+    paths, out = rac4_view.paths(source), []
+    for row in rac4_view._rows(source / "config/us/map.tsv"):
+        name, file = rac4_view.own_name(row[0]), row[1]
+        function = functions.get(name, name)
+        if row[2] != "match" or not name.startswith("func_L") or function not in placed or name[:8] == function[:8] \
+                or paths.get(file, file) in gone.get(name, []) + gone.get(function, []):
+            continue
+        home, (size, places) = int(name[6:8]), placed[function]
+        theirs = int(function[6:8]) if function.startswith("func_L") else MAIN
+        forms = {level: set(formed(code, gp).values()) for level, _, code in release.copies(function, size, places)}
+        for level, digits in set(re.findall(r"\bD_(?:L(\d\d)_)?([0-9A-F]{8})", rac4_view.own_name((source / file).read_text()))):
+            at = addresses.at(int(level or home), int(digits, 16))
+            if at is not None and low <= at < high and not any(at <= a < at + 0x100 for a in forms.get(theirs, ())):
+                out.append((function, at, int(level or home), at))
+    return out
+
+
+def strayed_in(release: Programs, primary: list[tuple[str, int, int, int, int]], gp: int) -> list[tuple[str, int, int, int]]:
+    """strayed's rows of the first release (PRIMARY) in a RELEASE's addresses: the address its C says, as
+    release_rac4.py writes the name in the file's level, and the one of the level that forms it, which its own copy
+    of the function there has to form."""
+    addresses, functions, _ = first_names()
+    placed = {name: (size, places) for name, size, places in release.table}
+    out = []
+    for name, address, home, own, said in primary:
+        here, theirs, function = addresses.at(said, address), addresses.at(home, own), functions.get(name, name)
+        if function not in placed:
+            raise SystemExit(f"data_copies: {name} has no place on PAL")
+        size, places = placed[function]
+        forms = {level: set(formed(code, gp).values()) for level, _, code in release.copies(function, size, places)}
+        if theirs not in forms.get(home, ()):
+            raise SystemExit(f"data_copies: {name}: level {home}'s {own:08X} is {theirs and hex(theirs)} on PAL, which "
+                             f"{function} does not form there")
+        if here is None:
+            raise SystemExit(f"data_copies: {name}: PAL has no address for level {said}'s {address:08X}, so the C has a dead name")
+        out.append((function, here, home, theirs))
+    return out
+
+
 def misnamed(programs: Programs, source: Path, text: str) -> list[str]:
     """misnamed_calls.tsv for a release, from the primary's (TEXT): the calls of the same C at the release's own
     addresses, at the words its code has the calls at."""
@@ -299,7 +382,18 @@ def main() -> int:
     split = programs.split()
     variants, copies = tables(programs)
     moved = (*config["relocate"], int(config["asm"]["gp"], 0))
-    globals_, borrowed_ = data(programs, *moved), borrowed(programs, args.source, *moved)
+    globals_ = data(programs, *moved)
+    borrowed_ = set(borrowed(programs, args.source, *moved))
+    # The C says the first release's addresses, which only its own programs can be asked about.
+    if not config.get("release"):
+        borrowed_ |= {row[:4] for row in strayed(programs, args.source, *moved)}
+    else:
+        first = json.loads(((args.game.parent / config["host_shared"][0]).resolve().parent / "hostgen.json").read_text())
+        borrowed_ |= set(strayed_in(programs, strayed(Programs(args.source, "us"), args.source, *first["relocate"],
+                                                      int(first["asm"]["gp"], 0)), moved[2]))
+        known = {row[:2] for row in borrowed_}  # by what the code forms: surer than the level the C says
+        borrowed_ |= {row for row in refiled(programs, args.source, *moved) if row[:2] not in known}
+    borrowed_ = sorted(borrowed_)
     (folder / "split_places.tsv").write_text(f"# function\tvariant\tplaces -- {NAME}\n" + "".join(
         f"{name}\t{variant}\t{','.join(f'{level:02d}:{at:08X}' for level, at in places)}\n" for name, variant, places in split))
     (folder / "variant_callees.tsv").write_text(VARIANT_HEADER.replace("port/tools/hostgen/variant_callees.py", NAME)
