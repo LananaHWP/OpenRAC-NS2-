@@ -1,0 +1,11 @@
+# How each function of hand.tsv is checked against the disc's instructions (port/tools/hostgen/discdiff.py,
+# which says what the columns are): only functions that are the same with every reachable instruction run.
+# name	instructions run	args	seed file (checks/)	run on the disc's side	note
+func_0046DAF8	22		func_0046DAF8.h
+func_0046DB80	64	iipp	func_0046DB80.h		the console marks the joints in VU0 memory as well
+func_0046E810	36	pi	func_0046E810.h
+func_0046E8A8	76	pif	func_0046E8A8.h		three instructions behind its last jump never run
+func_004700C8	10	pppp
+func_004FE080	22				its arm for a zero vector: none is longer than a length
+func_004FE4A0	14		vu0_memory_apart.h
+func_004EE4A8	70	piiifff	func_004EE4A8.h
