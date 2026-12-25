@@ -568,6 +568,10 @@ openrac_add_c_test(rac4_render NO_FP_CONTRACT MATH
 openrac_add_c_test(rac4_views NO_FP_CONTRACT MATH
   SOURCES tests/rac4_views_test.c game/rac4-ntsc/host/views.c
   INCLUDES . runtime/include game/common/include)
+# Deadlocked's snow, dust and embers, as world quads.
+openrac_add_c_test(rac4_snow NO_FP_CONTRACT MATH
+  SOURCES tests/rac4_snow_test.c game/rac4-ntsc/host/snow.c
+  INCLUDES . runtime/include game/common/include)
 # The open water of Up Your Arsenal and Deadlocked, as strips.
 openrac_add_c_test(water_plane NO_FP_CONTRACT MATH
   SOURCES tests/water_plane_test.c game/common/lib/water_plane.c
