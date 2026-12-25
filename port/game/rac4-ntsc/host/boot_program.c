@@ -13,8 +13,8 @@
 
 #include "../../common/lib/program_records.h"
 #include "openrac/guest.h"
+#include "rac4_version.h"
 
-#define BOOT_RECORDS "programs/SCUS_974.65.records"
 #define CRT0 0x001574E8u
 
 void rac4_load_boot_program(void);
@@ -24,12 +24,12 @@ void rac4_load_boot_program(void) {
     uint32_t first = 0;
 
     /* The game's own entry has to be in place. */
-    if (openrac_program_load(BOOT_RECORDS, "rac4") != 0) {
+    if (openrac_program_load(RAC4_BOOT_RECORDS, "rac4") != 0) {
         memcpy(&first, G(CRT0), sizeof first);
     }
 
     if (first == 0) {
-        fprintf(stderr, "rac4: %s holds no game (not Deadlocked's?)\n", BOOT_RECORDS);
+        fprintf(stderr, "rac4: %s holds no game (not Deadlocked's?)\n", RAC4_BOOT_RECORDS);
         exit(1);
     }
 }
