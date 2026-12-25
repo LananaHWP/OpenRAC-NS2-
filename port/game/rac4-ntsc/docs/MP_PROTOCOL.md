@@ -366,7 +366,8 @@ number of players and at most 1,162 bytes.
 - **Joined datagrams.** The server may gather what came for one member for up to 4 ms. The older form's
   reader takes samples of several players in one bundle too, so that needs no grant.
 - **Wanted.** For a player whose bit is clear the server forwards only movement that is whole (bits 0x0C
-  of body byte 0x17 are not 0x08), 15 packets a second, and no partial one. Copies of events always go.
+  of body byte 0x17 are not 0x08), 15 packets a second, and no partial one but those that end with a full state (bit 0x01 of that byte):
+  no other packet repeats that state. Copies of events always go.
   The last list counts for 1 s, then everybody is wanted. With eight players or fewer, a console's second
   one counted, the client sets every bit. In a larger room it sets at least eight: everybody who hit or
   pushed one of its players or came into the match in the last 2 s, then the nearest, where one in view

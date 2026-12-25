@@ -8,7 +8,8 @@
  *
  *   room COUNT CLIENT | started | from CLIENT MOVES LAST SHOTS LATE_MS | end HOST DROPPED REPEATS COMPACT
  *
- * OPENRAC_LIVE_LEAVE is the second in which this console goes early. */
+ * OPENRAC_LIVE_LEAVE is the second in which this console goes early, OPENRAC_LIVE_SLEEP the one in
+ * which it stops for SLEEP_S, longer than the server waits for a silent link. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,6 +20,7 @@
 
 #define FRAME_MS 16
 #define SHOT_EVERY 10
+#define SLEEP_S 35
 
 /* rac4_mp_live_udp.cpp: the runtime's secure datagrams, without its sound. */
 void live_udp_open(openrac_transport* link, int32_t session, const uint8_t* offer, size_t size);
@@ -185,6 +187,7 @@ int main(int argc, char** argv) {
     const int64_t begun = wall_ms();
     int64_t until = begun + 30000, asked = 0, started = 0;
     int number = 0;
+    const char* nap = getenv("OPENRAC_LIVE_SLEEP");
 
     mp_client_init(&client, &events);
 
@@ -233,6 +236,14 @@ int main(int argc, char** argv) {
 
         if (started && now < until - 2000) {
             play(++number);
+        }
+
+        if (started && nap && now - started > 1000L * atoi(nap)) {
+            const struct timespec wait = {SLEEP_S, 0};
+
+            nap = NULL;
+            nanosleep(&wait, NULL);
+            until += SLEEP_S * 1000;
         }
 
         if (started && leave && now - started > 1000L * atoi(leave)) {
