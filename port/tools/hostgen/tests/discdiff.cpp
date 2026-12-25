@@ -78,7 +78,10 @@ uint32_t openrac_folded_address(
 namespace {
 
 constexpr uint32_t kRam = 0x02000000u;
-#if defined(DISCDIFF_LINKED) || defined(DISCDIFF_HIGH_STACK)
+#ifdef DISCDIFF_LINKED
+constexpr uint32_t kStack = 0x01F80000u, kStackLow = 0x01F60000u;  // as below, but every trial copies all of it
+constexpr uint32_t kStatics = 0x01FA0000u;
+#elif defined(DISCDIFF_HIGH_STACK)
 constexpr uint32_t kStack = 0x01F80000u, kStackLow = 0x01F40000u;  // past Deadlocked's net.nostomp
 constexpr uint32_t kStatics = 0x01FA0000u;  // where the C's function statics live
 #else
@@ -95,7 +98,7 @@ constexpr uint32_t kScratchpad = 0x70000000u, kScratchpadBytes = 0x4000u;
 constexpr uint32_t kHardware = 0x10000000u, kHardwareBytes = 0x20000u;
 constexpr uint32_t kVu0Memory = 0x11004000u, kVu0Bytes = 0x1000u;
 #ifdef DISCDIFF_LINKED
-constexpr uint32_t kArena = 0x01800000u, kArenaBytes = 0x00040000u;  // a quarter: many more cases
+constexpr uint32_t kArena = 0x01800000u, kArenaBytes = 0x00020000u;  // less, for many more cases
 #else
 constexpr uint32_t kArena = 0x01800000u, kArenaBytes = 0x00100000u;  // fresh in each trial
 #endif
@@ -1063,14 +1066,31 @@ void fill(Disc& disc) {
     // Every other trial has pointers among the numbers, for code that follows them.
     const bool pointers = DECOMPILED && rnd(2) != 0;
 
-    for (uint32_t i = 0; i < kArenaBytes; i += 4) {
-        W32(kArena + i,
-            pointers && rnd(2)          ? arena()
-            : DECOMPILED && rnd(3) == 0 ? spice()
-            : rnd(2)                    ? fbits(rndf(-100, 100))
-            : rnd(4)                    ? rnd(64)
-                                        : any_word());
+    const auto word = [&] {
+        return pointers && rnd(2)          ? arena()
+               : DECOMPILED && rnd(3) == 0 ? spice()
+               : rnd(2)                    ? fbits(rndf(-100, 100))
+               : rnd(4)                    ? rnd(64)
+                                           : any_word();
+    };
+
+#ifdef DISCDIFF_LINKED
+    // Words made once for a case, with pointers and without; a trial takes them from another place on. Making them
+    // anew was most of a trial's time.
+    static std::vector<uint32_t> made[2];
+    std::vector<uint32_t>& words = made[pointers];
+    constexpr uint32_t count = kArenaBytes / 4;
+
+    while (words.size() < 2 * count) {
+        words.push_back(word());
     }
+
+    memcpy(mem(kArena), &words[4 * rnd(count / 4)], kArenaBytes);
+#else
+    for (uint32_t i = 0; i < kArenaBytes; i += 4) {
+        W32(kArena + i, word());
+    }
+#endif
 
     // The globals its code names: other values in most trials, those of the disc's data in the rest.
     for (const uint32_t at : GLOBALS) {
@@ -1570,7 +1590,7 @@ void report(const Disc& disc, int same, int bad, int skipped) {
     );
 
     if (!own.missed.empty()) {
-        printf("  never run:%s\n", own.missed.substr(0, 600).c_str());
+        printf("  never run:%s\n", own.missed.substr(0, 6000).c_str());
     }
 
 #ifdef WIDE
@@ -1581,7 +1601,7 @@ void report(const Disc& disc, int same, int bad, int skipped) {
         const Coverage helper = coverage(disc, r[0], r[1]);
 
         if (&r < &RUN[OWN] && r[0] != ENTRY && helper.ran != 0 && !helper.missed.empty()) {
-            printf("  in %08X, never run:%s\n", r[0], helper.missed.substr(0, 600).c_str());
+            printf("  in %08X, never run:%s\n", r[0], helper.missed.substr(0, 6000).c_str());
         }
     }
 }
@@ -1638,6 +1658,10 @@ uint32_t openrac_guest_static_site(uint32_t, uint64_t, int* fresh) {
     *fresh = 0;
     return kStatics;
 }
+
+#ifdef DISCDIFF_LINKED
+void openrac_guest_reach_first(openrac_reach_site*) {}
+#endif
 
 #ifndef DISCDIFF_LINKED
 uint64_t openrac_guest_cache_generation(void) {
@@ -1746,7 +1770,9 @@ uint64_t openrac_guest_call_regs(
  *  registers the C left them in, as the disc's are. Of a function nobody knows only where it goes is
  *  compared, and both kinds of result register have the same. */
 namespace {
-uint32_t pointer_called;
+// A pointer's arguments can be calls through others: each gets an entry of its own, and they take turns.
+constexpr uint32_t kPointers = 256;
+uint32_t pointers_called[kPointers], pointers_made;
 
 const Callee* callee_at(uint32_t a) {
     // A case's own come last.
@@ -1760,16 +1786,18 @@ const Callee* callee_at(uint32_t a) {
 }
 }  // namespace
 
-/** What discdiff_through_pointer keeps: the six integer registers, eight float ones, the results. */
+/** What discdiff_through_pointer keeps: the six integer registers, eight float ones, the results, the entry. */
 struct Registers {
     uint64_t general[6];
     double single[8];
     uint64_t low, high;
     double real;
+    uint64_t entry;
 };
 
 void discdiff_from_registers(Registers* at, const uint64_t* stack) {
-    const Callee* const c = callee_at(pointer_called);
+    const uint32_t called = pointers_called[at->entry % kPointers];
+    const Callee* const c = callee_at(called);
     std::vector<uint32_t> args;
     int integers = 0, floats = 0;
     const auto next = [&] {
@@ -1819,7 +1847,7 @@ void discdiff_from_registers(Registers* at, const uint64_t* stack) {
 
     uint32_t back[4] = {};
     discdiff_call_words(
-        pointer_called, c != nullptr ? c->result : 'w', static_cast<int>(args.size()), args.data(), back
+        called, c != nullptr ? c->result : 'w', static_cast<int>(args.size()), args.data(), back
     );
     const bool whole = c != nullptr && strchr("qdo", c->result) != nullptr;
     at->low = whole ? back[0] | uint64_t{back[1]} << 32
@@ -1829,7 +1857,7 @@ void discdiff_from_registers(Registers* at, const uint64_t* stack) {
 }
 
 #if defined(__x86_64__)
-void discdiff_through_pointer(void);
+void discdiff_pointers(void);
 __asm__(
     ".globl discdiff_through_pointer\n"
     "discdiff_through_pointer:\n"
@@ -1838,18 +1866,26 @@ __asm__(
     "  movq %rcx, 24(%rsp)\n  movq %r8, 32(%rsp)\n  movq %r9, 40(%rsp)\n"
     "  movsd %xmm0, 48(%rsp)\n  movsd %xmm1, 56(%rsp)\n  movsd %xmm2, 64(%rsp)\n"
     "  movsd %xmm3, 72(%rsp)\n  movsd %xmm4, 80(%rsp)\n  movsd %xmm5, 88(%rsp)\n"
-    "  movsd %xmm6, 96(%rsp)\n  movsd %xmm7, 104(%rsp)\n"
+    "  movsd %xmm6, 96(%rsp)\n  movsd %xmm7, 104(%rsp)\n  movq %r11, 136(%rsp)\n"
     "  movq %rsp, %rdi\n  leaq 16(%rbp), %rsi\n  call discdiff_from_registers\n"
     "  movq 112(%rsp), %rax\n  movq 120(%rsp), %rdx\n  movsd 128(%rsp), %xmm0\n"
     "  leave\n  ret\n"
+    ".balign 16\n.globl discdiff_pointers\n"
+    "discdiff_pointers:\n"
+    ".set entry, 0\n"
+    ".rept 256\n"
+    "  .balign 16\n  movl $entry, %r11d\n  jmp discdiff_through_pointer\n"
+    "  .set entry, entry + 1\n"
+    ".endr\n"
 );
 #else
 #error "discgate.py runs on x86-64: a call through a pointer reads its arguments from the registers"
 #endif
 
 openrac_host_fn openrac_guest_function(gaddr a) {
-    pointer_called = a;
-    return reinterpret_cast<openrac_host_fn>(discdiff_through_pointer);
+    const uint32_t entry = pointers_made++ % kPointers;
+    pointers_called[entry] = a;
+    return reinterpret_cast<openrac_host_fn>(reinterpret_cast<char*>(discdiff_pointers) + 16 * entry);
 }
 
 uint64_t openrac_guest_call_regs(

@@ -123,7 +123,7 @@ int32_t mp_net_member_game_id(const member* m) {
 /* Close the generation on every exit, including exits with no further DME updates. */
 static void party_end(int error) {
     mp_replay_forget();
-    mp_chat_end_feed();
+    mp_talk_end_feed();
     openrac_online.voice.game_muted = 0;
     memset(&pending, 0, sizeof pending);
     memset(&slots, 0, sizeof slots);

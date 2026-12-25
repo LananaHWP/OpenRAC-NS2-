@@ -11,7 +11,7 @@
 #include "mpui/words.h"
 
 /* Past the shared rows, whose ids are their places and 1. */
-enum { FILTER_MAP = 40, FILTER_MODE, FILTER_FRIENDS, FILTER_WAITING };
+enum { FILTER_MAP = 40, FILTER_MODE, FILTER_FRIENDS, FILTER_WAITING, FILTER_SEATS };
 
 #define FILTERS_MOST 24
 
@@ -59,6 +59,12 @@ void rac4_front_fill_filters(openrac_front_state* state) {
     add(&count, FILTER_WAITING, OPENRAC_FRONT_OPTION_TOGGLE, "Hide started games")->on = g_waiting;
     state->filters_on = g_map >= 0 || g_mode >= 0 || g_friends || g_waiting;
 
+    /* It hides nothing: who joins from here is chosen where the games are. */
+    openrac_front_option* seats =
+        add(&count, FILTER_SEATS, OPENRAC_FRONT_OPTION_CHOICE, "Players on this screen");
+
+    snprintf(seats->value, sizeof seats->value, "%d", rac4_front_seats());
+
     for (int row = 0; row < mp_filter_count(0); row++) {
         const int choice = mp_filter_choice(0, row);
         const char* value = mp_filter_value(0, row, choice);
@@ -97,6 +103,8 @@ void rac4_front_filter(int id, int by) {
         g_friends = by;
     } else if (id == FILTER_WAITING) {
         g_waiting = by;
+    } else if (id == FILTER_SEATS) {
+        rac4_front_seats_step();
     } else if (id <= mp_filter_count(0)) {
         /* A switch says what it wants to be; a choice says which way. */
         if (!is_switch(id - 1)) {

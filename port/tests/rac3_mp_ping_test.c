@@ -33,6 +33,7 @@ static void* test_addr(gaddr address) {
 #undef G
 #define G(a) test_addr((gaddr)(a))
 #include "../game/rac3-pal/host/mp_ping_hud.c"
+#include "../game/common/lib/mp_ping_draw.c"
 
 gaddr openrac_guest_frame(uint32_t size) {
     openrac_guest_sp -= size;
@@ -151,6 +152,9 @@ static void trace_test(PingCamera camera) {
     CHECK(calls == 4);
 }
 
+#include <rac3_version.h>
+#define TEST_FONT RAC3_MADDR(0x00241470u)
+
 static int icons, labels;
 static int badges[MPUI_BADGES];
 static Reticle records[9];
@@ -172,8 +176,12 @@ static void marker(int address, float x, float y) {
     py[icons++] = y;
 }
 
+static int test_font(void) {
+    return GREF(int, TEST_FONT);
+}
+
 static int select_font(int id) {
-    GREF(int, PING_FONT) = id;
+    GREF(int, TEST_FONT) = id;
     return id;
 }
 
@@ -192,7 +200,7 @@ static void print(
     float b
 ) {
     CHECK(x > 0 && x < 512 && y > 0 && y < 448 && sx > 0 && sy > 0 && colour);
-    CHECK(GREF(int, PING_FONT) == 1 && shadow == 0x80000000ull);
+    CHECK(GREF(int, TEST_FONT) == 1 && shadow == 0x80000000ull);
     CHECK(ax == 1 && ay == 1 && a == b && len == (int)strlen(G(text)));
     if (strstr(G(text), "release")) {
         CHECK(strstr(
@@ -223,25 +231,25 @@ static void hud_test(PingCamera camera) {
          {{{18000, 16384, 16384}}, 1, 4, 3, 0}};
     select_font(7);
     const MpHud hud = {
-        .marker = marker, .font = select_font, .print = print, .width = measure, .text = ping_text
+        .font_now = test_font, .marker = marker, .font = select_font, .print = print, .width = measure, .text = ping_text
     };
     expected_label = "Go here";
     expected_id = 0x10FC;
     strcpy(G(0x7100), "Paradox ERR");
     openrac_online.seats[0] = (struct openrac_online_seat){1, 0, 7};
     hidden_option = "game_ping_markers";
-    mp_ping_draw(&camera, markers, 0, 0, 0, &hud);
+    mp_ping_draw(&camera, markers, 0, 0, 0, rac3_ping_styles, &hud);
     CHECK(!icons && !labels);
     hidden_option = NULL;
-    mp_ping_draw(&camera, markers, 0, 0, 0, &hud);
+    mp_ping_draw(&camera, markers, 0, 0, 0, rac3_ping_styles, &hud);
     CHECK(badges[MPUI_TEAM + 7] == 1);
     openrac_online.seats[0].session = 0;
-    CHECK(icons == 3 && labels == 1 && GREF(int, PING_FONT) == 7);
+    CHECK(icons == 3 && labels == 1 && GREF(int, TEST_FONT) == 7);
     CHECK(px[0] == 256 && py[0] == 224 && records[0].texture == 0x26);
     CHECK(px[1] == 256 && py[1] == 432 && (records[1].colour >> 24) == 85);
     CHECK(px[2] == 496 && py[2] == 224);
     icons = labels = 0;
-    mp_ping_draw(&camera, markers, 2000, 0, 0, &hud);
+    mp_ping_draw(&camera, markers, 2000, 0, 0, rac3_ping_styles, &hud);
     CHECK(icons == 2 && labels == 0);
     /* Widening the HUD moves the clamp, leaving a visible world point fixed. */
     float x, y;
@@ -270,8 +278,8 @@ static void hud_test(PingCamera camera) {
         expected_id = texts[selected];
         icons = labels = 0;
         openrac_online.input = selected == 0 ? 5 : selected == 1 ? 4 : 0;
-        mp_ping_draw(&camera, markers, 6000, selected + 1, 1, &hud);
-        CHECK(icons == 9 && labels == 1 && GREF(int, PING_FONT) == 7);
+        mp_ping_draw(&camera, markers, 6000, selected + 1, 1, rac3_ping_styles, &hud);
+        CHECK(icons == 9 && labels == 1 && GREF(int, TEST_FONT) == 7);
         for (int i = 0; i < 4; ++i) {
             const int face = 2 + 2 * i;
             CHECK(records[face].texture == textures[i] && py[face] < 224);
@@ -382,6 +390,7 @@ int mp_panel_lost_connection(void) {
     return 0;
 }
 
+#include "../game/common/lib/mp_match_hud.c"
 #include "../game/rac3-pal/host/mp_chat_hud.c"
 #include "../game/rac3-pal/host/mp_score_hud.c"
 
@@ -392,7 +401,7 @@ int openrac_game_loaded_overlay(void) {
 static int board_slots, faded;
 
 /* This map already has a visible feed. Netcore exercises queueing during a load. */
-int mp_chat_present(int64_t now) {
+int mp_talk_present(int64_t now) {
     return now == openrac_online.now() && openrac_online.hud.visible;
 }
 
@@ -497,7 +506,7 @@ static void hud_print(
     /* Labels centred both ways (4), or chat rows as the map's departure lines print them. */
     CHECK(ink && shadow);
     CHECK((align == 4 && shaded == 1 && dx == 1 && dy == 1) || (!align && !shaded && !dx && !dy));
-    CHECK(GREF(int, HUD_FONT) == 1 && len == (int)strlen(G(str)));
+    CHECK(GREF(int, TEST_FONT) == 1 && len == (int)strlen(G(str)));
     const char* text = G(str);
     player_buttons += !strcmp(text, "PLAYERS");
     warnings += !strcmp(text, "Listen only");
@@ -527,7 +536,7 @@ static void chat_view(int player, const MpHud* hud) {
 }
 
 static void chat_test(void) {
-    const MpHud hud = {marker, select_font, hud_print, measure, lookup, colour, box};
+    const MpHud hud = {marker, select_font, hud_print, measure, lookup, colour, box, NULL};
     struct openrac_match_hud* view = &openrac_online.hud;
     const gaddr camera = OPENRAC_LDATA(39, PING_VIEW);
     GREF(int, camera + 0x248) = 0;
@@ -699,7 +708,7 @@ static void chat_test(void) {
     const int prior_speakers = speakers;
     chat_view(0, &hud);
     CHECK(waiting_rows == 1 && speakers == prior_speakers + 5);
-    CHECK(GREF(int, HUD_FONT) == 7 && openrac_guest_sp == sizeof ram);
+    CHECK(GREF(int, TEST_FONT) == 7 && openrac_guest_sp == sizeof ram);
 }
 
 /* Use the game's page layout, but with a known palette and one visible direction. */

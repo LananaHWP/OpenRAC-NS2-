@@ -55,6 +55,7 @@
   ],
   "vu0_state": "program",
   "mask_shifts": true,
+  "other_spelling_answers": true,
   "host_functions": [
     "func_0012D580",
     "func_0012DC30",
@@ -371,12 +372,12 @@
   "call_copies_same_shape": true,
   "misnamed_calls": "tables/misnamed_calls.tsv",
   "data_copies": "tables/data_copies.tsv",
-  "from_assembly": [
-    "func_00433F30",
-    "func_L00_006EC4C8",
-    "func_L01_005017D8"
-  ],
   "aliases": ["config/us/library_names.h"],
+  "unit_aliases": {
+    "src/levels/shared/L41_0040DD68.c": {
+      "func_004D7488": "func_00453B10"
+    }
+  },
   "headers": "headers",
   "overrides": "hand/overrides.tsv",
   "own_units": "hand/units.tsv",

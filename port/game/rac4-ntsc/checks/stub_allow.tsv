@@ -1,0 +1,4 @@
+# Stubs that translated code calls and that may stay stubs (hostgen.json "stub_allow", hostgen.py stub_guard): what
+# hostgen cannot translate from the disc and the names no code is at. A stub returns 0 having done nothing, so each one
+# the program's code calls needs C (a host row in libraries.tsv) or a row here saying why it may stay one.
+# name	reason

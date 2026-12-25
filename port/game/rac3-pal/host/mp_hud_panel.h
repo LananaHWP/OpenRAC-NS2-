@@ -11,10 +11,6 @@
 
 #include "mp_ping.h"
 
-enum {
-    MP_PANEL_ROWS = 3
-};
-
 /* Borrow a local player's current GUI page for the HUD pass, or zero if unavailable. */
 uint32_t mp_panel_page(int local);
 
@@ -39,8 +35,6 @@ void mp_panel_players_hide(int local);
 /* The panel's rows and title, in fractions of the view (the pause menu's places). */
 float mp_panel_row_y(int row);
 float mp_panel_title_y(void);
-#define MP_PANEL_X 0.502f
-#define MP_PANEL_W 0.45f
 /* The highlight on `row`: its centre and height, in fractions of the view, for a console with
  * `views` players (func_L39_005E3F08's two sets). */
 float mp_panel_highlight_y(int row, int views);

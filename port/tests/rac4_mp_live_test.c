@@ -16,6 +16,7 @@
 #include <time.h>
 
 #include "mp_client.h"
+#include "mp_objects.h"
 #include "openrac/host_env.h"
 
 #define FRAME_MS 16
@@ -29,6 +30,8 @@ int live_udp_send(void* user, const uint8_t* body, size_t size);
 size_t live_udp_receive(void* user, uint8_t* body, size_t capacity);
 
 static struct mp_client client;
+static struct mp_objects objects;
+static uint8_t memory[MP_OBJECTS][GAME_SETTINGS_BYTES];
 static struct mp_world world =
     {.heroes = 0x3FF,
      .mobys = 500,
@@ -119,7 +122,37 @@ static void live_udp_setup(void* u, openrac_transport* link, const uint8_t* offe
 }
 
 static void on_object(void* u, int32_t session, int kind, openrac_net_reader body) {
-    (void)u, (void)session, (void)kind, (void)body;
+    (void)u;
+    mp_objects_receive(&objects, session, kind, body);
+}
+
+static uint8_t* memory_of(void* u, int row, int type) {
+    (void)u, (void)type;
+    return memory[row];
+}
+
+static void on_row(void* u, int row, const struct mp_object* o) {
+    (void)u, (void)row, (void)o;
+}
+
+static void on_field(void* u, int row, const struct mp_object* o, int field) {
+    (void)u, (void)row, (void)o, (void)field;
+}
+
+/* The server lets nothing of a match through before the host's settings name the map. */
+static void seat_everybody(int players) {
+    uint8_t* d = memory[mp_objects_create(&objects, OBJECT_GAME_SETTINGS)];
+
+    for (int i = 0; i < MP_DISC_SLOTS; i++) {
+        d[SETTINGS_CLIENTS + i] = (uint8_t)(i < players ? i : 0xFF);
+        d[SETTINGS_TEAMS + i] = (uint8_t)(i < players ? i & 1 : 0xFF);
+        d[SETTINGS_STATES + i] = (uint8_t)(i < players ? 7 : 0);
+    }
+
+    d[SETTINGS_PLAYERS] = (uint8_t)players;
+    d[SETTINGS_MODE] = MODE_DEATHMATCH;
+    d[SETTINGS_LEVEL] = 44;
+    mp_objects_send_all(&objects, 0);
 }
 
 static const struct mp_world* world_of(void* u) {
@@ -137,6 +170,7 @@ static void turn(void) {
 
     mp_client_pump(&client);
     mp_client_deliver(&client);
+    mp_objects_send(&objects);
     nanosleep(&pause, NULL);
 }
 
@@ -190,6 +224,9 @@ int main(int argc, char** argv) {
     const char* nap = getenv("OPENRAC_LIVE_SLEEP");
 
     mp_client_init(&client, &events);
+    mp_objects_init(
+        &objects, &client, &(struct mp_object_host){NULL, memory_of, on_row, on_field, on_row}
+    );
 
     if (!mp_client_open(&client, argv[2], argv[3], 1)) {
         return 1;
@@ -217,6 +254,7 @@ int main(int argc, char** argv) {
         }
 
         if (client.room.in && host && !client.room.started && client.room.count >= players) {
+            seat_everybody(players);
             mp_client_started(&client, 1);
         }
 
