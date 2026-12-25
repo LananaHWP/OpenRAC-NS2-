@@ -1,4 +1,3 @@
-# The port's own C for the hand-written assembly of the main image and the level programs (as rac3-pal's hand.tsv).
 func_0011A41C	#include "port/game/rac3-pal/hand/boot_1194E8_memmove.c" func_0011A160=func_0011A41C
 func_00129CE0	#include "port/game/rac3-pal/hand/boot_121D70.c" func_00121F38=func_00129CE0
 func_004454B8	game_453538.c
