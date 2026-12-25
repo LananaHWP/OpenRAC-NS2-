@@ -35,6 +35,7 @@ helpers (W32, W16, W8, WF, R32, rnd, rndf, pick_float, arena). It may define:
                              address, what is compared is the word there after it
     VU0_BEFORE(vf)           VU0's registers before the disc's side runs
     AFTER_DISC(ram, vf)      after the disc's side: what the C keeps elsewhere, copied to where it does
+    NO_RESULT                the disc's code leaves $v0 as its caller had it, and no caller reads it: not compared
     TAKES_NOTHING(at)        whether the function at an address reads no argument, though its declaration has one:
                              what the registers hold when it is called is not compared
 
@@ -447,8 +448,8 @@ class DiscRac4(Disc):
     def __init__(self, source: Path, baserom: Path, game: Path, work: Path):
         cfg = json.loads((game / "hostgen.json").read_text(encoding="utf-8"))
         self.baserom, self.work, self.source, self.core = baserom / "us", work, source, "main"
-        self.sizes = {("main", int(r[2], 16)): int(r[3]) for r in rows(source / rac4_view.INVENTORY) if r[0] == "main"}
-        catalogue = rows(source / rac4_view.CATALOGUE)
+        self.sizes = {("main", int(r[2], 16)): int(r[3]) for r in rows(source / rac4_view.INVENTORY.format("us")) if r[0] == "main"}
+        catalogue = rows(source / rac4_view.CATALOGUE.format("us"))
         self.level_sizes = {r[0]: int(r[2]) for r in catalogue}
         self.level_places = {r[0]: {int(p.split(":")[0]): int(p.split(":")[1], 16) for p in r[6].split(",")}
                              for r in catalogue}
@@ -587,7 +588,8 @@ def translate(game: Path, source: Path, hand: Path, names: list[str], work: Path
 def other_games(row: str, out: Path) -> Path:
     """A row of a hand table that takes another game's file under this one's names (hostgen.py read_table_of_c):
     `#include "port/FILE" OLD=NEW ...`, as a file of its own. The first name is the function: the file's other
-    functions are only declared."""
+    functions are only declared, and a function of the other game that the row does not name (other_func_...) shows
+    as a symbol nobody has when it is called."""
     from hostgen import top_level_items
 
     _, file, *renamed = row.split()
@@ -597,7 +599,8 @@ def other_games(row: str, out: Path) -> Path:
         code = re.sub(r"/\*.*?\*/", "", item, flags=re.S).strip()
         own = re.match(r"[\w \t\n*]*?\b(func_\w+)\s*\(", code) if function and not code.startswith("static") else None
         items.append(item if own is None or own[1] == wanted else code[:code.index("{")].rstrip() + ";")
-    text = re.sub(r"\b(?:" + "|".join(map(re.escape, names)) + r")\b", lambda m: names[m[0]], "\n".join(items) + "\n")
+    text = re.sub(r"\b\w+\b", lambda m: names.get(m[0], "other_" * m[0].startswith("func_") + m[0]),
+                  "\n".join(items) + "\n")
     out.parent.mkdir(exist_ok=True)
     out.write_text(text, encoding="utf-8")
     return out

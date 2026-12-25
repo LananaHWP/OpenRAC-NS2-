@@ -227,7 +227,7 @@ void export_suns(const scene::LevelData& level, unsigned light_set, BakeScene& t
     }
 }
 
-// Whether the export carries Going Commando's or Up Your Arsenal's liquid surfaces
+// Whether the export carries Going Commando's, Up Your Arsenal's or Deadlocked's liquid surfaces
 // (bake-inputs/liquids.json).
 bool rac2_liquids(const scene::LevelData& level) {
     // Without a level folder there are no liquids.

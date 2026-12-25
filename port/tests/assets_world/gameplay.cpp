@@ -524,6 +524,7 @@ void test_a_table_entry_past_the_file_gives_an_empty_block() {
 // and the matching shrub group, regardless of elevation. Distant groups stay unmarked.
 void dobbo_building_scenery() {
     ByteWriter w;
+
     w.resize(0x800);
     constexpr std::size_t kTies = 0x100;
     constexpr std::size_t kTieGroups = 0x300;
@@ -566,6 +567,7 @@ void dobbo_building_scenery() {
     w.put_at<u16>(kShrubGroups + 0x24, 0x8000);
 
     const auto scenery = read_dobbo_building_scenery(w.bytes());
+
     CHECK((scenery.ties == std::vector<bool>{true, true, false, false}));
     CHECK((scenery.shrubs == std::vector<bool>{false, true, true}));
 
@@ -637,18 +639,22 @@ void test_placed_moby_lights_of_deadlocked() {
 // A rotated, wide portal can be closer than a narrower portal with a nearer centre.
 void test_review_transition() {
     std::array<EnvTransition, 2> volumes{};
+
     volumes[0].flags = 2;
     volumes[0].inverse = {{{0, 1, 0, 0}, {.25f, 0, 0, 0}, {0, 0, 1, 0}, {-1, 0, 0, 1}}};
     volumes[1].flags = 1;
     volumes[1].inverse = {{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {-3, -3, 0, 1}}};
 
     const auto inside = closest_env_transition(volumes, {0, 6, 0});
+
     CHECK(inside.volume == &volumes[0]);
     CHECK(inside.blend == .75f);
     const auto outside = closest_env_transition(volumes, {0, 9, 0});
+
     CHECK(outside.volume == &volumes[0]);
     CHECK(outside.blend == 1.f);
     const auto nearer = closest_env_transition(volumes, {3, 3, 0});
+
     CHECK(nearer.volume == &volumes[1]);
     CHECK(nearer.blend == .5f);
     CHECK(closest_env_transition({}, {0, 0, 0}).volume == nullptr);

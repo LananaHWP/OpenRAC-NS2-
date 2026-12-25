@@ -17,6 +17,9 @@ writing the frame dump (docs/port/DEBUGGING.md, "The frame dump") and the trace.
   game whose random numbers do not follow the tick can differ: --drift N);
 - a rate above the tick's must draw frames between the ticks.
 
+Run it on a computer with nothing else to do: one that cannot keep up runs the game slowly, and the
+check fails as it should.
+
 The report (OUT/report.md) has each run's frames a second and its frame time: the median, the 99th
 percentile, the worst, the frames over 1.5 times the median, and the game's own time a tick. The
 times are this computer's, and say nothing about another. Exit status 0 when the checks pass.

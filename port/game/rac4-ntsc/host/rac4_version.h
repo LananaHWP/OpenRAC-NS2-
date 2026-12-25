@@ -1,0 +1,34 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 the OpenRAC contributors */
+
+/*
+ * What the host C both of Deadlocked's discs share has to know of the disc, besides functions and
+ * addresses: NTSC-U's (SCUS-97465). Those are written plainly in the shared C, and PAL's build
+ * rewrites them (tools/hostgen/release_rac4.py); the PAL disc's own copy of this header is
+ * rac4-pal/host/rac4_version.h, first on its program's include path.
+ */
+#ifndef OPENRAC_RAC4_VERSION_H
+#define OPENRAC_RAC4_VERSION_H
+
+/* The game's folder on the memory card, as its loader writes it. */
+#define RAC4_SAVE_FOLDER "BASCUS-97465RATCHET"
+/* The size of a save's global section, the sum of its table's chunks (save_format.h). */
+#define RAC4_SAVE_GLOBAL_SIZE 37132u
+/* The program's records on the disc (host/boot_program.c). */
+#define RAC4_BOOT_RECORDS "programs/SCUS_974.65.records"
+
+/* The audio and video page (0x004BA958): the rows' names from the top, and what shows the
+ * progressive scan's value, the row before the last. */
+#define RAC4_OPTION_ROWS 8
+#define RAC4_OPTION_NAMES {0x2347, 0x2348, 0x2349, 0x234A, 0x3503, 0x234B, 0x234C, 0x234D}
+#define RAC4_OPTION_PROGRESSIVE 6
+int func_004BA3B0(int by);
+#define RAC4_SHOW_PROGRESSIVE() func_004BA3B0(0)
+
+/* What is left to do when a program was copied into game memory (its overlay, or
+ * OPENRAC_OVERLAY_EXE for the boot program): PAL's data is set to 60 Hz. */
+static inline void rac4_program_loaded(int program) {
+    (void)program;
+}
+
+#endif /* OPENRAC_RAC4_VERSION_H */

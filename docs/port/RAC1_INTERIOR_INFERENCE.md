@@ -68,14 +68,17 @@ conservative enclosure checks can leave narrow/exposed routes unresolved. A labe
 not exact runtime state, source coverage or sufficient illumination. Reports and overlays show
 actual placed rectangles.
 
-### Up Your Arsenal
+### Up Your Arsenal and Deadlocked
 
-Most of its levels have no lighting transition (Starship Phoenix and Annihilation Nation among them),
-so nothing above labels their rooms. Each placed moby carries the ambient colour and light set of
+Most of Up Your Arsenal's levels have no lighting transition (Starship Phoenix and Annihilation Nation
+among them) and Deadlocked's have none at all, so nothing above labels their rooms. Each placed moby carries the ambient colour and light set of
 its room instead. The baker spreads them through enclosed air as weaker evidence: they light a floor
 that no transition and no authored source reaches. These levels allow ceiling lights up to 48, not
 12, for their tall halls. A `lighting-environments.json` replaces that limit with its own settings.
-The other games' bakes do not read placed mobys.
+Deadlocked's missions lay most of
+their crates and characters over a level: the export writes every mission's mobys once
+(`bake-inputs/mission-mobys.json`), and they count as the level's own do, for the rooms and for the
+regions round the crates. The other games' bakes do not read placed mobys.
 
 ## Interior sources
 

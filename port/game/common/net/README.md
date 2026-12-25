@@ -10,6 +10,11 @@ and the outgoing queue. No login bytes leave until the connection is trusted.
   capability bits. They are the same for every game.
 - [net_frame.h](../include/openrac/net_frame.h) reads and writes frames, paces a hub link, keeps the
   server's clock, and runs the worker that keeps a link alive during a load.
+- [net_state.h](../include/openrac/net_state.h) holds movement over secure UDP: the bundles that
+  repeat it, what came of each member, copies of events, and what a broken link lost.
+- [net_playback.h](../include/openrac/net_playback.h) plays a remote player's movement at the pace of
+  its connection ([net_timeline.h](../include/openrac/net_timeline.h)), in any game whose player and
+  packet queue it knows the offsets of.
 - [pins.h](../include/openrac/pins.h) connects the C client to the application's data folder.
 
 ## Depends on
@@ -51,7 +56,13 @@ one exact private endpoint. Legacy logins expose credentials to anyone on the ne
 
 `ctest -R '^transport$'` runs an isolated loopback server. It checks fragmented reads, writes
 larger than a record, an unknown CA, first use, session resumption, a changed pin, downgrade
-refusal and explicit legacy TCP.
+refusal and explicit legacy TCP. `net_playback` plays an hour of bad lines on the packet queues of
+two games, and `rac4_mp` runs the bundles and resumes between consoles.
+
+## Copies in rac3
+
+Up Your Arsenal still has its own mp_repeat, mp_replay, mp_timeline and mp_playback, from which these
+were written. It moves to these in a step of its own. Until then a fix of one belongs in both.
 
 ## Further reading
 

@@ -1,0 +1,418 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (c) 2026 the OpenRAC contributors
+ *
+ * See mp_net.h. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "mp_layout.h"
+#include "mp_match.h"
+#include "mp_net.h"
+#include "openrac/game_host.h"
+#include "openrac/net_playback.h"
+#include "rac4_game.h"
+
+int func_0015ADA8(void);
+int func_0015ADA8__game(void);
+void func_L00_006EC4C8(gaddr hero);
+void func_L00_006EC4C8__game(gaddr hero);
+void func_L00_006ED1F8(gaddr hero);
+void func_L00_006ED1F8__game(gaddr hero);
+void func_L00_006E8DC8(gaddr hero);
+void func_L00_006E8DC8__game(gaddr hero);
+void func_L00_006ECBD0(gaddr hero);
+
+static struct {
+    struct mp_client* client; /* made by the first rac4_mp_open */
+    struct mp_objects objects;
+    struct mp_world world;
+    int open, ended;
+    struct rac4_mp_part part[RAC4_MP_PARTS];
+    int parts;
+    int (*rules)(void* user, const char* key, const char* policy);
+    void* rules_user;
+} net;
+
+struct mp_client* mp_net_client(void) {
+    return net.open ? net.client : NULL;
+}
+
+struct mp_client* rac4_mp_client(void) {
+    return mp_net_client();
+}
+
+struct mp_objects* mp_net_objects(void) {
+    return &net.objects;
+}
+
+int rac4_mp_ended(void) {
+    return net.ended;
+}
+
+gaddr mp_net_words(int32_t a, int32_t b, int32_t c) {
+    static gaddr words;
+
+    if (!words) {
+        words = openrac_guest_static(16);
+    }
+
+    GREF(int32_t, words) = a;
+    GREF(int32_t, words + 4) = b;
+    GREF(int32_t, words + 8) = c;
+    GREF(int32_t, words + 12) = 0;
+
+    return words;
+}
+
+/* ---- The loaded map ---- */
+
+#define MOBY_FIRST 0x002213F4u
+#define MOBY_END 0x00221410u
+#define MOBY_BYTES 0x100
+#define MOBY_MOST 0x4000
+#define GUBER_COUNTS 0x003D37A0u
+#define EVENT_FREE 0x00220D88u
+#define EVENT_NEXT 0x58u
+#define KILLS_QUEUED 0x00220E4Cu
+#define KILLS_MOST 30
+#define EVENTS_ENOUGH 2 /* mp_validate.c asks for no more */
+
+/* Whether the hero in slot `slot` takes messages: the game's own test in its receivers
+ * (L00_00703320). */
+static int hero_live(int slot) {
+    const gaddr hero = RAC4_HERE(gaddr, HERO_POINTERS + 4u * (unsigned)slot);
+
+    if (!hero || GREF(int32_t, hero + HERO_STATE) == 0x9B) {
+        return 0;
+    }
+
+    const gaddr link = GREF(gaddr, hero + 0x2F28);
+
+    return link && GREF(int32_t, link + 4) != 0;
+}
+
+static int in_match(void) {
+    const int level = GREF(int32_t, CURRENT_LEVEL);
+
+    return level >= 41 && level < 75 && rac4_in_level();
+}
+
+static const struct mp_world* world_now(void* user) {
+    (void)user;
+
+    if (!in_match()) {
+        return NULL;
+    }
+
+    struct mp_world* w = &net.world;
+    const gaddr first = RAC4_HERE(gaddr, MOBY_FIRST), end = RAC4_HERE(gaddr, MOBY_END);
+
+    memset(w, 0, sizeof *w);
+
+    for (int i = 0; i < MP_DISC_SLOTS; i++) {
+        w->heroes |= (unsigned)hero_live(i) << i;
+    }
+
+    if (first && end > first && (end - first) / MOBY_BYTES <= MOBY_MOST) {
+        w->mobys = (int)((end - first) / MOBY_BYTES);
+    }
+
+    for (unsigned i = 0; i < MP_GUBERS; i++) {
+        const int count = RAC4_HERE(int32_t, GUBER_COUNTS + 4 * i);
+
+        w->gubers[i] = count > 0 && count <= 0x1000 ? count : 0;
+    }
+
+    for (gaddr e = RAC4_HERE(gaddr, EVENT_FREE); e && w->events_free < EVENTS_ENOUGH;
+         e = GREF(gaddr, e + EVENT_NEXT)) {
+        w->events_free++;
+    }
+
+    w->kills_free = KILLS_MOST - RAC4_HERE(int32_t, KILLS_QUEUED);
+
+    return w;
+}
+
+/* A match's message is for a map that is loaded, whose sender has his hero. */
+static enum mp_takes takes(void* user, int client, int channel) {
+    const uint8_t* slots = net.client->slot_client;
+
+    (void)user;
+
+    /* The room's own messages wait for the game to be in it, as after a match. */
+    if (channel >= CHANNEL_ROOM_JOIN_REQUEST) {
+        return mp_dme_joined() ? MP_TAKES_NOW : MP_TAKES_LATER;
+    }
+
+    if (!mp_dme_joined()) {
+        return net.client->room.started ? MP_TAKES_LATER : MP_TAKES_NEVER;
+    }
+
+    if (!in_match()) {
+        return MP_TAKES_LATER;
+    }
+
+    for (int i = 0; i < MP_DISC_SLOTS; i++) {
+        if (slots[i] == client && hero_live(i)) {
+            return MP_TAKES_NOW;
+        }
+    }
+
+    return MP_TAKES_LATER;
+}
+
+/* ---- The client's events ---- */
+
+static void left(void* user, int kicked) {
+    (void)user;
+    rac4_mp_match_out(kicked);
+
+    /* The game notices by itself in a map, and ends the match with its own message. Its room is
+     * torn down when it leaves (mp_dme.c), as it still reads the settings until then. */
+    if (mp_dme_joined()) {
+        GREF(uint8_t, NET_LINK_LOST) = 1;
+    }
+}
+
+static void closed(void* user, int reason) {
+    (void)user;
+    net.ended = reason ? reason : -1;
+}
+
+static void refused(void* user, int reason) {
+    (void)user;
+    rac4_mp_match_refused(reason);
+}
+
+static void departed(void* user, int32_t session, int client) {
+    (void)user, (void)session;
+
+    if (mp_dme_joined() && client >= 0) {
+        /* The game keeps the leaver's score from the settings, so it hears of it first. */
+        mp_dme_member(client, 1);
+        mp_objects_departed(&net.objects, client);
+    }
+}
+
+static void changed(void* user) {
+    (void)user;
+
+    for (int i = 0; mp_dme_joined() && i < net.client->room.count; i++) {
+        const struct mp_member* m = &net.client->room.member[i];
+
+        if (m->client >= 0 && m->session != net.client->session) {
+            mp_dme_member(m->client, 0);
+        }
+    }
+}
+
+static void host(void* user, int before, int now) {
+    (void)user, (void)before;
+
+    if (mp_dme_joined() && now >= 0) {
+        mp_dme_host(now);
+        mp_objects_host(&net.objects, now);
+    }
+}
+
+static void message(void* user, int client, int channel, const uint8_t* body, size_t size) {
+    (void)user;
+
+    if (mp_dme_joined()) {
+        mp_dme_message(client, channel, body, size);
+    }
+}
+
+static void object(void* user, int32_t session, int kind, openrac_net_reader body) {
+    (void)user;
+
+    /* What comes before this console's game is in the room is asked for again when it is. */
+    if (mp_dme_joined()) {
+        mp_objects_receive(&net.objects, session, kind, body);
+    }
+}
+
+/* The secure datagrams are the runtime's, which the voice shares. */
+static void udp_setup(void* user, openrac_transport* link, const uint8_t* offer, size_t size) {
+    (void)user;
+
+    if (openrac_online.voice_setup) {
+        openrac_online.voice_setup(link, offer, size);
+    }
+}
+
+static int udp_send(void* user, const uint8_t* body, size_t size) {
+    (void)user;
+    return openrac_online.state_send && openrac_online.state_send(body, size);
+}
+
+static size_t udp_receive(void* user, uint8_t* body, size_t capacity) {
+    unsigned dropped = 0;
+
+    (void)user;
+    return openrac_online.state_receive ? openrac_online.state_receive(body, capacity, &dropped)
+                                        : 0;
+}
+
+static int packet(void* user, int kind, openrac_net_reader body) {
+    (void)user;
+
+    for (int i = 0; i < net.parts; i++) {
+        if (net.part[i].packet && net.part[i].packet(net.part[i].user, kind, body)) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+static int rules(void* user, const char* key, const char* policy) {
+    (void)user;
+    return net.rules && net.rules(net.rules_user, key, policy);
+}
+
+int rac4_mp_part(const struct rac4_mp_part* part) {
+    if (net.parts == RAC4_MP_PARTS) {
+        return 0;
+    }
+
+    net.part[net.parts++] = *part;
+
+    return 1;
+}
+
+void rac4_mp_rules(int (*ask)(void* user, const char* key, const char* policy), void* user) {
+    net.rules = ask;
+    net.rules_user = user;
+}
+
+static const struct mp_events events = {
+    .closed = closed,
+    .refused = refused,
+    .changed = changed,
+    .left = left,
+    .departed = departed,
+    .host = host,
+    .message = message,
+    .takes = takes,
+    .world = world_now,
+    .object = object,
+    .rules = rules,
+    .packet = packet,
+    .datagrams = {udp_setup, udp_send, udp_receive},
+};
+
+/* ---- The players' movement ---- */
+
+static gaddr hero_of(int slot) {
+    return slot >= 0 && slot < MP_DISC_SLOTS ? RAC4_HERE(gaddr, HERO_POINTERS + 4u * (unsigned)slot)
+                                             : 0;
+}
+
+static int send_part(const uint8_t* packet, size_t size, int spare) {
+    return net.open && mp_client_send_part(net.client, packet, size, spare);
+}
+
+static int playing_online(void) {
+    return net.open && mp_dme_joined();
+}
+
+void func_L00_006EC4C8(gaddr hero) {
+    if (playing_online()) {
+        openrac_net_playback_pad(hero, func_L00_006EC4C8__game);
+    } else {
+        func_L00_006EC4C8__game(hero);
+    }
+}
+
+void func_L00_006ED1F8(gaddr hero) {
+    if (playing_online()) {
+        openrac_net_playback_update(hero, func_L00_006ED1F8__game, func_L00_006ECBD0);
+    } else {
+        func_L00_006ED1F8__game(hero);
+    }
+}
+
+void func_L00_006E8DC8(gaddr hero) {
+    if (!playing_online()) {
+        func_L00_006E8DC8__game(hero);
+        return;
+    }
+
+    openrac_net_playback_own_begin(hero, 0);
+    func_L00_006E8DC8__game(hero);
+    openrac_net_playback_own_end();
+}
+
+/* ---- The link's life ---- */
+
+int rac4_mp_open(const char* address, const char* name, int locals) {
+    static const struct openrac_net_layout layout =
+        {RAC4_NET_LAYOUT, .player = hero_of, .send_part = send_part};
+
+    rac4_mp_close();
+
+    if (!net.client) {
+        net.client = calloc(1, sizeof *net.client);
+
+        if (!net.client) {
+            return 0;
+        }
+    }
+
+    mp_client_init(net.client, &events);
+
+    for (int i = 0; i < net.parts; i++) {
+        net.client->extensions |= net.part[i].extensions;
+    }
+
+    mp_objects_init(&net.objects, net.client, &mp_netobj_host);
+    openrac_net_playback_layout(&layout);
+    mp_dme_reset();
+    net.ended = 0;
+    net.open = mp_client_open(net.client, address, name, locals);
+
+    return net.open;
+}
+
+void rac4_mp_close(void) {
+    if (!net.open) {
+        return;
+    }
+
+    if (mp_dme_joined()) {
+        GREF(uint8_t, NET_LINK_LOST) = 1;
+    }
+
+    mp_client_close(net.client);
+    net.open = 0;
+
+    if (openrac_online.voice_close) {
+        openrac_online.voice_close(0);
+    }
+}
+
+void rac4_mp_pump(void) {
+    if (!net.open) {
+        return;
+    }
+
+    mp_client_pump(net.client);
+
+    /* The game takes its messages in dme_update. Before it is in the room, only the roster is due. */
+    if (!mp_dme_joined()) {
+        mp_client_deliver(net.client);
+    }
+}
+
+/* 0x0015ADA8, net_update: each frame in the menus and in a match. */
+int func_0015ADA8(void) {
+    rac4_mp_pump();
+
+    const int result = func_0015ADA8__game();
+
+    rac4_mp_match_update();
+
+    return result;
+}

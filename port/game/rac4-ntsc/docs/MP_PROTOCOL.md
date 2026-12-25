@@ -14,10 +14,10 @@ written out.
 | Libraries | SCE-RT 2.10 (build paths `scert_2.10_insomniac_branch`), DME, Medius client, rt_msg, rt_udp and rt_p2p, rt_crypt, plus rt_ssl and an HTTP, XML and web page client (SVO 2.11.0561) **C** | SCE-RT 2.7, no web client | answered above the libraries: no socket, cipher or DNAS |
 | Servers | `ratchetdl-prod.pdonline.scea.com`, DNAS in both menus **C** | `randc3-master.online.scee.com` | the OpenRAC hub and game servers |
 | Topology | client and server through a DME world; one console is host and owns the settings and the match **C** (0x0015A170 connects, 0x0015AA58 joins). Peer paths are in the library; whether the game takes them is not settled **I** | the same | every message is a relay of the game server |
-| Players | ten slots, ten heroes, ten DME clients, two on one console **C** | eight | ten, so no wide halves (rac3's `mp_wide.c`) |
+| Players | ten slots, ten heroes, ten DME clients, two on one console **C** | eight | meant for 24 (section 9); ten until the game's tables are widened |
 | Voice | the same Nellymoser codec for a USB headset, its transforms VU0 programs **C** | the same | the port's own voice; `host/voice.c` |
-| Clans, buddies, ladders, news, files | Medius requests in `src/net/lobby`, one function per request (`net_send_request_CLASS_TYPE`) **C** | the same requests | rac3's `mp_lobby.c`, `mp_stats.c`; not carried over yet |
-| New requests | class 4: 0x1F, 0x23, 0x25, 0x28, 0x2A, 0x2D, 0x2F, 0x31, 0x33, 0x35, 0x37 **C**; what they ask **not studied** | not there | nothing |
+| Clans, buddies, ladders, news, files | Medius requests in `src/net/lobby`, one function per request (`net_send_request_CLASS_TYPE`) **C** | the same requests | Medius is never started (`host/mp_medius.c`); the port's own screens will ask the server |
+| New requests | class 4: 0x1F, 0x23, 0x25, 0x28, 0x2A, 0x2D, 0x2F, 0x31, 0x33, 0x35, 0x37 **C**: 0x1F channel list, 0x23 chat text, 0x25 chat filter, 0x28 about clans, 0x2F create game, 0x31 clear and 0x33 set the game list's filter, 0x35 game information, 0x37 game list, from their callers; 0x2A has no caller, 0x2D (level 0, 0x0077CCD8) is not known | not there | nothing |
 
 ## 2. A room
 
@@ -43,7 +43,7 @@ Two types, as in Up Your Arsenal **C** (0x0015E848):
 
 | Object | Bytes | Owner | Fields |
 |---|---|---|---|
-| `OBJECT_PLAYER_DATA` | 0xC0 | each player | 18 replicated fields; the slot at +0x54; +0xB4 the mask of changed fields, local |
+| `OBJECT_PLAYER_DATA` | 0xC0 | each player | 17 replicated fields (`rac4_mp_player_fields`); the slot at +0x54; +0xB4 the mask of changed fields, local |
 | `OBJECT_GAME_SETTINGS` | 0x1C4 | the host | ten names (16) and clans (8), skins +0xF0, teams +0xFA, clients +0x104, states +0x10E, ranks +0x124 and +0x14C, accounts +0x174, start +0x19C, players +0x1A6, mode +0x1A9, talkers +0x1AC, seed +0x1BC; the handle at +0x1C0 is each console's own |
 
 The rules of the match are a third block, `match_rules` (0x58 bytes), sent on channel 23.
@@ -51,8 +51,8 @@ The rules of the match are a third block, `match_rules` (0x58 bytes), sent on ch
 ## 4. Channels
 
 All are DME class 2. 0x0015DDF0 registers 0 to 18 and 0x0015E848 the rest right after it (0x0015DD78),
-so the numbers follow the order **I** (the library hands out the next free id). Sizes are what each
-handler returns **C**.
+so the numbers follow the order **C** (0x01E9E138 hands out the next number of the class, from 0).
+Sizes are what each handler returns **C**.
 
 | Id | Name | Bytes | Against Up Your Arsenal |
 |---|---|---|---|
@@ -74,72 +74,295 @@ handler returns **C**.
 | 19 to 22 | join request, slot update, join answer, talking flag | 0x58, 0x20, 0xF8, 4 | the answer is 4 bytes there; here it brings every name |
 | 23 | `CHANNEL_MATCH_RULES` | 0x58 | new |
 
-6, 7, 8 and 13 have receivers with no handler.
+6, 7, 8 and 13 have receivers with no handler. The port uses 13 for its own hit claims, as Up Your
+Arsenal's does.
 
 ## 5. Modes and maps
 
 Eleven maps, 41 to 54, each with a split-screen program 20 higher (22 programs) **C**; the table is in
-`mp/mp_validate.c`. The mode is a number at settings +0x1A9; the code compares it with 0, 1 and 2.
-Conquest 0, Capture the Flag 1, Deathmatch 2, King of the Hill 3, Juggernaut 4 are **I** and need a
-look in the game. The lobby packs a game's options into words by a table of 70 rows of 16 bytes at
+`host/mp_validate.c`. The mode is a number at settings +0x1A9: Conquest 0, Capture the Flag 1,
+Deathmatch 2, King of the Hill 3, Juggernaut 4 **C** (the create screen's texts, in the order that
+`mp_game_options_apply` turns into the number). The lobby packs a game's options into words by a table of 70 rows of 16 bytes at
 0x004B7210 of level 0 **C**; its columns are the word and the bits.
 
 ## 6. What stands
 
+Nothing here has run in the game or against a server.
+
 | Piece | File | State |
 |---|---|---|
-| The server's wire, frames, clock, keep-alive | `common/net`, shared with rac3 | tested |
-| Link, login, list, create, join, seats, host change, kick, resume | `mp/mp_client.c` | tested against a server in memory, not against OpenRAC/Server |
-| Checks of every message and object | `mp/mp_validate.c` | tested with broken and random input |
-| Net objects | `mp/mp_objects.c` | tested with three consoles |
-| No headset codec | `host/voice.c` | compiles; the game has not run with it |
-| Binding to the game: `dme_*`, `func_01EC93E8` and its family, `net_send_message` | none | to do. The cuts are section 7 |
-| Medius answers, clans, ladders, stats, results | none | to do |
-| Online screens (`openrac/mp_front.h`), the game's message box, voice in the room and match | none | to do |
+| The server's wire, frames, clock, keep-alive; movement's repeats, playback; resends | `common/net` | tested; rac3 has its own copies until a later step |
+| Link, login, list, create, join, seats, host change, kick, resume, movement over UDP | `host/mp_client.c` | tested against a server in memory with a third of the datagrams lost |
+| Checks of every message and object, against the loaded map's own counts | `host/mp_validate.c`, `mp_ids.c` | tested with broken and random input |
+| Net objects | `host/mp_objects.c`, `mp_netobj.c` | tested with three consoles, and through the game's calls |
+| DME | `host/mp_dme.c`, `mp_net.c` | tested through the game's calls, on a room written in the test |
+| Medius, the network adaptor | `host/mp_medius.c` | never started |
+| No headset codec | `host/voice.c` | compiles |
+| A game from its room to its map and back, the results | `host/mp_match.c`, `mp_results.c` | tested on memory written in the test |
+| Hub, ladders, friends, clans | the menus' lane | in work |
+| Chat, voice, pings, scoreboard | none | to do |
+| Online screens (`openrac/mp_front.h`), the game's message box | none | to do |
 
 The server drops a client that said it resumes after 5 s of silence. So the keep-alive worker starts
 with the login, before any load, and not with the room.
 
-The game trusts what it receives: it indexes its hero, slot and moby tables with message bytes. The
-checks cover indices, sizes, names, floats and who may speak. **Still open**: channel 4's fields and
-the guber ids of channels 1, 3 and 12 are only size-checked, and channel 11's moby index needs the
-map's count. The binding must check these before the game reads them.
-
 ## 7. Where the binding cuts
 
-| Address | Function | Twin in rac3-pal/mp/libraries.tsv |
-|---|---|---|
-| 0x01E9E360, 0x01E9E6B0, 0x01E9E8C8 | `dme_connect`, `dme_connect_status`, `dme_disconnect` | func_0014ADD0, 0014B040, 0014B218 |
-| 0x01E9EB08, 0x01E9E838 | `dme_join`, `dme_leave` | func_0014B448, 0014B1B8 |
-| 0x01E9E798, 0x01E9E668, 0x01E9E630 | `dme_update`, `dme_get_time`, `dme_get_local_time` | func_0014B118, 0014B008 |
-| 0x01E9E270, 0x01E9E198 | `dme_send_app`, `dme_send_message` | func_0014AD08, 0014CAB8 |
-| 0x01E9E5D0, 0x01E9E0C0, 0x01E9DE38 | `dme_my_index`, `dme_set_timeouts`, `dme_initialize` | func_0014AF70, 0014AAB0 |
-| 0x01EC95D0, 0x01EC9640 | object type and its callbacks | func_0016EE30, 0016EEB0 |
-| 0x01EC93E8, 0x01EC94C0, 0x01EC96C0 | object create, find, send | func_0016EC18, 0016ED00, 0016EF40 |
-| 0x01EC9530, 0x01EC9580, 0x01EC9730 | object functions not told apart yet | func_0016ED68, 0016EDD0 |
-| 0x01ED5DD0, 0x01ED5E08 | `net_send_message` (Medius), `net_connect` | func_0017DFA8, 0017DFE0 |
-| 0x01ED6098, 0x01ED6120, 0x01ED6218 | Medius update | func_0017E1A0, 0017E208, 0017E2D0 |
-| 0x01E9A2B0 to 0x01E9A9A8 | `ez_net_*` | func_00136ED0 to 00137700 |
+`libraries.tsv` names each function, at the end of the file. Until `rac4_mp_open` they answer that
+there is no network, and a match with no network runs as on the disc.
 
-To switch it on: name the files of `mp/` in the game's host list, add the rows, and link
-`openrac_transport` (Games.cmake does so for a host file called `mp_net.c`).
+- **Order.** The port's screens log in and enter the room. Then the game's own 0x0015D818 (start),
+  0x0015A170 (connect) and 0x0015AA58 (join) run and find it done. `dme_update` calls the game back:
+  joined, each client, the host. On the host 0x0015B498 then makes the settings object.
+- **After a match** the game leaves (0x0015B370) and joins again. The server's room stays, so the
+  players do not part. What another console sends in between waits, and objects are asked for again.
+- **A lost link** sets the byte `online_session_state` + 0x1681 once the seat cannot be had back. The
+  game then ends the match with its own message. The settings stay readable until it leaves.
+- **Callbacks of objects** look their object up with `net_object_get_data` and some leave the id out
+  (0x0015F110, 0x0015F1D0, 0x0015F228), so the port gives them the object the callback is about.
+- **The host gives the settings up** when a match starts (0x0015F0D0). The port keeps them the host's
+  and passes them on when he leaves.
+- **Starting a match**: state 7 in slot 0, `settings` + 0x1A0 = the clock and 4 s, 0x0015F0D0, then the
+  level through 0x0045CA60. Mode 15 of the frame loop waits for every player.
 
 ## 8. What the server needs (OpenRAC/Server)
 
 No server was changed or asked. Each point is what this client sends or expects.
 
-1. HELLO version `rac4-online-1`, and the family `rac4-60-1` with its own list, 2 to 10 players.
-2. Width 10 in HELLO and seats 0 to 9 in `PARTY_SLOTS`.
-3. Relay checks for the table in section 4, in place of rac3's: 19 and 20 are Deadlocked's join and
-   slot channels, 5, 17, 21 and 23 are the host's alone, class 0 is nobody's.
-4. Relay kinds 1, 2, 3, 8, 9 and 10. Kinds 4 to 7 never come. A settings record has 16 + 452 bytes
+1. HELLO version `rac4-online-1`, and the family `rac4-60-1` with its own list.
+2. Extensions in HELLO: `EXT_SECURE_UDP`, `EXT_RELAY_STATE`, `EXT_FILTERS`, `EXT_ROOMS` and
+   `EXT_STATE_REPEAT`, with their meaning for Up Your Arsenal: packet 20's grant, movement in
+   `PACKET_RELAY_STATE` over UDP or TCP, bundles with acknowledgements, a new generation with each
+   change of the roster.
+3. HELLO's width byte: the players this build can show, 10 now and 24 once section 9 is done. The
+   ids have Up Your Arsenal's form (`mp_ids.h`): a room of 16 or fewer has the game's own bytes.
+4. Relay checks for the table in section 4 in place of rac3's: 19 and 20 are the join and slot
+   channels, 5, 17, 21 and 23 are the host's alone, class 0 is nobody's. Channel 13 is the port's
+   hit claim, 52 bytes.
+5. Relay kinds 1, 2, 3, 8, 9 and 10, and 4 and 5 in rooms wider than ten (section 11). A settings record has 16 + 452 bytes
    and no trailer, a player's 16 + 192.
-5. Movement: kind 10 with channel 9 and no bit of 0x50 may be thinned to the newest of each player
-   (bit 25 of the body's word 0x14).
-6. The advert: 126 bytes, version 1 (`mp_advert_write`). `PARTY_CREATE` and `PARTY_JOIN` go in their
-   first form. A server that asks for CREATE2 and JOIN2 once the filters are negotiated needs those
-   from the client first. **To confirm.**
-7. `PARTY_RESUME` with the room's code, held session and token, for a client of extensions 0xA0
-   (filters and rooms).
-8. The hub: servers that list the family, and ladders and career bytes of Deadlocked's sizes.
-9. Signed results: a schema for 0x4E8 byte tables of ten players and five modes.
+6. Samples: channel 9 without a bit of 0x50, whole or its first ticks (bits 0x0C of body byte 0x17 are
+   0x08), and copies of channels 0, 1, 3, 13, 14 and 15, which also go over TCP.
+7. The advert: 126 bytes, version 1 (`mp_advert_write`). `PARTY_CREATE` and `PARTY_JOIN` keep working
+   in their first form after the filters are negotiated. CREATE2, JOIN2 and LIST2 are for passwords,
+   private rooms and filters, with Up Your Arsenal's rows, policy version 1.
+8. `PARTY_RESUME` with the room's code, held session and token, and the count of frames that came; its
+   answer ends with the server's count, and each side sends the rest again.
+9. The hub: servers that list the family, and ladders and career bytes of Deadlocked's sizes.
+10. Signed results: a schema for 0x4E8 byte tables of ten players and five modes, wider with 24.
+
+## 9. Past ten players
+
+Rooms are for 24. The wire, the ids and the port's rows are; the game's own memory is not, so
+`MP_ROOM_LIMIT` is 10 until each row below is done as rac3's `mp_wide.c` does it.
+
+Ids of 4 bits **C**:
+
+| Where | What | Past 16 |
+|---|---|---|
+| 0x00511318 `guber_make_id` | creator << 28, category << 24, a use count in bits 12 to 23, the slot | bit 23 is the creator's fifth bit, the count 11 bits |
+| 0x0015C6E8 | a shot's or a player's id: client << 28, type << 24, a count from 1 | the same bit |
+| 0x0043BB28, 0x00446848 (level 41) | `id >> 28` against this client | `mp_uid_creator` |
+| `guber_type7_elect_client` | `id >> 28` in a hash, the same on every console | stays |
+| 0x0053C920 | an event's sender, bits 10 to 13 of its head | the relay's sender; `guber_type7_handle_control_event` takes the owner from it |
+| 0x00703320, channel 14 | byte 2, `& 0xF` | bit 0x10 is free; the sender writes the whole number |
+| 0x006EA9C8, 0x005198B8, 0x007034B8, channel 15 | byte 13, the high half is the kick | byte 15 has the whole slot; the game leaves it unset |
+| 0x0054AFB8, 0x00703588, channels 16 and 17 | a byte cut to 4 bits | the whole byte |
+| 0x00512748 | a moby's team, bits 11 to 14 | **to study** |
+| settings +0x1AC | who talks, 16 bits | the port's own voice does not use it |
+
+An id made by nobody (-1) has 15 there, and 31 with the fifth bit, which no client of 24 has.
+
+Tables of ten rows **C**:
+
+| Table | Rows |
+|---|---|
+| Settings object (0x1C4) | names, clans, skins, teams, clients, states, ranks, accounts |
+| Join answer (channel 21, 0xF8) | names and clans |
+| Match state (channel 5, 0x4E8) | every mode's score columns |
+| `online_session_state` | clients present, client to slot, last heard, kept names, teams and values |
+| 0x01F31380 | the players' network records, 0xAD0 each |
+| `hero_list` and the heroes | ten of 0x31F0 bytes |
+| 0x002121A0, `match_results` | copies for going on alone, results |
+
+About 86 functions run to ten over them: 26 in the core and network files, 22 of level 0's screens
+(which the port replaces), 15 of the game, the rest in the maps. The ids inside channel 12's events
+are whole words, so bit 23 serves them.
+
+## 10. For the port's screens
+
+A screen reads `struct mp_client` (`rac4_mp_client()`, NULL while closed) and never writes it. All of
+it is the game thread's. Constants of a room's size are `MP_ROOM_LIMIT` (rooms this build makes, 10 now
+and 24 later) and `MP_DISC_SLOTS` (rows of the game's own tables).
+
+**The link** (`mp_net.h`)
+
+| Call | Does |
+|---|---|
+| `rac4_mp_part(&part)` | once at start: the extension bits a part speaks and its packet handler |
+| `rac4_mp_rules(ask, user)` | who shows a server's rules; without one a server with rules is not entered |
+| `rac4_mp_open(address, name, locals)` | connects; 0 when it cannot. `locals` 1 or 2 |
+| `rac4_mp_pump()` | reads and sends; every frame a screen is up (in a map the game's `net_update` does it) |
+| `rac4_mp_ended()` | why the link ended: `enum openrac_net_error`, -1 lost, 0 none |
+| `rac4_mp_close()` | leaves and closes |
+
+`client->phase` goes GREETING, OFFER, CHALLENGE, PROOF, READY. RESUMING, or `resume.until` set, is a
+link that broke while its seat is asked back: show "reconnecting", up to two minutes. `client->features`
+and `client->offer` are the server's `FEATURE_` and `OFFER_` bits.
+
+**The browser.** `mp_client_list(c)` at most every 2 s; then `games[game_count]`: code, host, players,
+capacity, and `advert` (mode, level, name, started, the 0x58 bytes of rules). `mp_client_list2` answers
+through the packet handler as `PACKET_PARTY` with the opcode `PARTY_LIST2` first.
+
+**A room** (`mp_match.h`; the staging room and what follows)
+
+| Call | Does |
+|---|---|
+| `rac4_mp_match_rules(mode, rules)` | the disc's rules for a mode, to change and put in the advert |
+| `rac4_mp_match_create(&advert, &player)`, `_create2(…, rest, size)` | makes a room |
+| `rac4_mp_match_join(code, &player)`, `_join2(&player, rest, size)` | joins one |
+| `rac4_mp_match_change(slot, team, skin, ready)` | this console's own slots, while staging |
+| `rac4_mp_match_can_start()`, `_start()` | the host: every guest is ready, and go |
+| `rac4_mp_match_countdown()` | seconds to the map, -1 before the start |
+| `rac4_mp_match_leave()` | leaves the room, the link stays |
+| `rac4_mp_match_update()` | every frame in level 0; `net_update` calls it |
+| `rac4_mp_match_phase()` | NONE, ENTERING, SETTINGS, ASKING, STAGING, STARTING, PLAYING |
+| `rac4_mp_match_trouble()` | why a room was refused or lost, told once; `_reason()` has the server's |
+| `mp_client_kick(c, client)` | the host, with `FEATURE_KICK` |
+
+The players of a room are in the settings object, `RAC4_HERE(gaddr, NET_SETTINGS)`: a slot is taken
+when its byte at `SETTINGS_CLIENTS` is not 0xFF; its name, clan, skin, team, state (`SLOT_READY` is 6) and
+rank are at the offsets in `mp_protocol.h`. `room.member[]` has the consoles: name, `client` (what the
+slot's byte names), `away`. The host is `mp_client_host(c)`.
+
+**After a match** the game is back in level 0 with the room still there. `rac4_mp_match_played(0)` says
+there are results nobody has seen, `(1)` marks them seen. `rac4_mp_results(&r)` (`mp_results.h`) has the
+mode, the winner, the teams' scores and each player's row, best first.
+
+**Rules**, `net_game_settings` (0x001737E8), what `mp_game_options_apply` writes **C**:
+
+| Byte | Rule |
+|---|---|
+| 0x00 to 0x05 | vehicles |
+| 0x0A, 0x16, 0x23 | Conquest's kind |
+| 0x18 | time limit |
+| 0x19 | frag limit (Deathmatch, Juggernaut) |
+| 0x1A | captures (Capture the Flag) |
+| 0x1B | Conquest's score / 10 |
+| 0x1D | time on the hill / 30 |
+| 0x1E | last one alive |
+| 0x22 | teams |
+| 0x24 | respawn time |
+| 0x37, 0x39, 0x3A | Capture the Flag's options |
+| 0x3C | weapons, a bit each |
+
+**The way in** (level 0). `mp_menu_change_page` (func_L00_00719430) opens a page: 0xE is the network
+setup, the disc's own way online, and 0x1A the page before it. The menu's manager has the page at
++0x108 and the next at +0x118. A wrap that sees 0xE opens the port's screens instead.
+`mp_menu_manager_update` is func_L00_00718910, `mp_menu_draw_frame` func_L00_00707F28,
+`mp_menu_pad_event` func_L00_00718768, a menu's sound func_L00_007647B0 (3 move, 0x1C select, 0x1A and
+0x1B back).
+
+**Fonts.** Three: headers at 0x0021DE98, glyphs at 0x0021DEA8, kerning at 0x0021DEB8. A header has the
+palettes' count at 0, the pages' at 4, the palettes' format at +0x30, the pages' at +0x40, sizes as powers
+of two at +0x50, palette offsets at +0x90, page offsets at +0xD0. Pages are swizzled. A glyph's record is
+Up Your Arsenal's.
+
+## 11. The wire
+
+Frames and packets are `net_wire.h`'s; numbers are big-endian outside the game's own bytes, which are
+little-endian. Text has a u16 length.
+
+**HELLO**: `rac4-online-1`, player name, flags u8 (`CLIENT_RESUMES`, `SLOTS`, `KEEPS_ALIVE`, `KEYS`, `POLICY`,
+`CHAT`, `EXTENDED`), relay protocol u16 = 1, build text, region u8 = 2, width u8 = `MP_ROOM_LIMIT`, mods text
+`none`, extensions u32: `EXT_SECURE_UDP`, `EXT_RELAY_STATE`, `EXT_FILTERS`, `EXT_ROOMS`, `EXT_STATE_REPEAT`
+and those of the parts. A resume sends the same bits. Width 24 also means the ids of section 9.
+
+**A room** is `PARTY_CREATE` (title, `rac4-60-1`, locals u8, capacity u8) followed by `PARTY_ADVERT`; or
+CREATE2 followed by the same advert. Every member needs `PARTY_INFO` and `PARTY_SLOTS`, whose seat is
+the DME client on every console. `PARTY_STATE` 1 comes from the host as it starts.
+
+**The advert**, 126 bytes: version u8 = 1, mode u8 (section 5), level u8 (41 to 54), players u8, capacity
+u8, started u8, name 32 bytes, then the 0x58 bytes of rules at 38.
+
+**A relay**: target session i32 (0 everybody), kind u8, then:
+
+| Kind | Body |
+|---|---|
+| 2 object | id, type, owner, creator as i32; then 0x1C4 bytes (settings, type 1, the host's) or 0xC0 (player, type 0, the slot at +0x54). An id is (creator's client + 1) << 16 and a count |
+| 3 object gone | id i32 |
+| 4 wide settings | before every settings object in a room wider than ten: id i32, then slots 10 to 23, always 14 rows, a column at a time: names 14 x 16, clans 14 x 8, skins, teams, clients, states 14 each (client 0xFF is free), ranks f32 (+0x124), ranks f32 (+0x14C), accounts i32. 564 bytes |
+| 5 wide match state | before every channel 5 message in a room wider than ten: width u8, then for slots 10 to width - 1 a column at a time in the order below: four tables of 9 s16, s32, twelve s16, six u8, f32, f32, three s16. 1 + 120 a slot |
+| 8 replay | nothing: send your objects again |
+| 9 kinds | nothing: the sender reads kind 10 |
+| 10 game message | flags u8 (with a bit of 0x50 reliable, 0x80 may be replaced), class u8 = 2, channel u8, the message (section 4) |
+| 1 | the same without the flags, to a member that has not said 9 |
+
+Kinds 4 and 5 are not sent before rooms are wider than ten.
+
+**Who may send**: 5, 17, 21 and 23 the host; 19 and 20 anybody, to the host; the rest a player for a slot
+of its own. 5 is the match's state while byte 0xC is not 0x82, and its result when it is.
+
+**Channel 5**, 0x4E8 bytes. Rows are the slots, ten of them:
+
+| At | What |
+|---|---|
+| 0x000 | u8 why it ended |
+| 0x004, 0x008 | s32 time limit, start |
+| 0x00C | u8 0x82 final, else the match's state |
+| 0x00D | u8 teams |
+| 0x00E | s16[10] a team's score (Conquest: nodes' points) |
+| 0x02C, 0x030 | s32 winning team, winning slot, -1 for none |
+| 0x034 | s32 clock |
+| 0x038 | four tables of s16[10][9] by weapon |
+| 0x308 | s32[10] |
+| 0x330 | twelve s16[10]: 2 at 0x358, 6 kills at 0x3A8, 7 deaths at 0x3BC, 8 suicides at 0x3D0 |
+| 0x420 | six u8[10]: 4 captures at 0x448 |
+| 0x45C | f32[10] seconds on the hill |
+| 0x484 | f32[10] |
+| 0x4AC | three s16[10]: the last, 0x4D4, a player's Conquest score |
+
+A player's score is his Conquest score in that mode; in the others kills less suicides (not on the hill),
+ten for each capture and his seconds on the hill **C**.
+
+**The host's report for signed results** (`EXT_RESULTS`, not sent yet): width u8 (at least 10), reason u8,
+winner i32, u16[10] team scores, then for each slot u16 kills, deaths, suicides, u8 captures, u8 saves,
+u16 objective.
+
+## 12. Movement in rooms of 24
+
+`EXT_STATE_COMPACT` = 0x20000, asked for in HELLO with `EXT_STATE_REPEAT` and granted in the extensions of
+`PACKET_SECURE_UDP`. It is the same for both games (`common/net/compact.c`). Without the grant every byte
+is as before. With it each end writes the form below on UDP and still reads the older one. TCP
+(`PACKET_RELAY_STATE`) keeps full stamps.
+
+A player is named by his seat, the DME client of `PARTY_SLOTS`, 0 to 23. A seat can pass to another
+player only with a new roster, and that begins a new generation, so a generation and a seat name one
+player. Numbers are big-endian. A u8 generation and a u16 sequence are the low bits: the reader takes
+the nearest to the generation it knows, and to the highest sequence it has of that player in that
+generation (0 when it has none).
+
+| Bytes | Client to server | Server to client |
+|---|---|---|
+| 4 | 0 | 0 |
+| 1 | 0x81 | 0x82 |
+| 1 | generation of the acks | generation of the ack |
+| | u32 wanted: a bit for each seat whose movement is to come at the full rate | u8 1 with an ack, else 0 |
+| | u32 acked: a bit for each seat with an ack | u16 the client's own sequence that came, with that ack |
+| | u16 for each bit of `acked`, the lowest seat first | |
+| | samples to the end | samples to the end |
+
+A sample: length u16 of what follows, seat u8 (to the server the target or 0xFF for everybody, to the
+client the source), generation u8, sequence u16, DME's flags u8, channel u8, the message. It stands for the
+full stamp with relay kind 10 and class 2. At least one sample follows. One datagram holds samples of any
+number of players and at most 1,162 bytes.
+
+- **Acks** say, as before, that this packet and all before it came. The client puts one into the two
+  uploads after a player's sequence moved, not into every upload.
+- **Joined datagrams.** The server may gather what came for one member for up to 4 ms. The older form's
+  reader takes samples of several players in one bundle too, so that needs no grant.
+- **Wanted.** For a player whose bit is clear the server forwards only movement that is whole (bits 0x0C
+  of body byte 0x17 are not 0x08), 15 packets a second, and no partial one. Copies of events always go.
+  The last list counts for 1 s, then everybody is wanted. With eight or fewer in the room the client sets
+  every bit. A player is wanted when he is near or in view, carries a flag, was hit by or hit this
+  console's players, is watched, or has just appeared; he stays wanted 2 s after the last reason.
