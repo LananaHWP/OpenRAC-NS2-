@@ -1448,7 +1448,7 @@ def inputs_digest(source: Path, config: Path, cfg: dict, options: list[str], cac
         paths += sorted(shared.glob("*.c"))
     if (cfg.get("asm") or {}).get("wide_c"):
         paths.append(config.parent / cfg["asm"]["wide_c"])
-    for key in ("libraries", "hand", "assembly_allow", "stub_allow", "result_allow", "data_allow", "overrides", "own_units", "split_places", "call_copies", "misnamed_calls", "data_copies", "level_twins", "folded_wrappers", "play_queries"):
+    for key in ("libraries", "hand", "assembly_allow", "stub_allow", "result_allow", "data_allow", "overrides", "own_units", "unit_data", "split_places", "call_copies", "misnamed_calls", "data_copies", "level_twins", "folded_wrappers", "play_queries"):
         if cfg.get(key):
             paths.append(config.parent / cfg[key])
     if cfg.get("drafts"):
@@ -2436,6 +2436,7 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
     # hostgen.json "level_extents": a name the C only declares at a place strictly inside a level
     # function the catalogue sizes starts nothing there (retail.starts_of).
     program.level_extents = cfg.get("level_extents", False)
+    program.level_file_data = cfg.get("level_file_data", False)
     program.small_copies_own_data = cfg.get("small_copies_own_data", 0)
     # hostgen.json "unit_aliases": a name in one file that is another function there (a twin written
     # from another level's copy, with that level's names): unit -> {name: the function}.
@@ -2554,6 +2555,7 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
     # openrac/ps2float.h): lower.py.
     program.ps2_float = set(cfg.get("ps2_float", [])) | program.literals_apart
     program.ps2_float_helpers = bool(cfg.get("ps2_float_helpers"))
+    program.ps2_double = bool(cfg.get("ps2_double"))
     program.records_by_address = bool(cfg.get("records_by_address"))
     program.records_in_registers = bool(cfg.get("records_in_registers"))
     program.map_wrappers = split_named_copies(program, cfg, port_host_text(args, cfg))

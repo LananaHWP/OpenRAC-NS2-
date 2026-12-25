@@ -36,6 +36,10 @@ func_0012C240	sif	sceSifAllocIopHeap	host	libkernl.a strict relocation-field com
 func_0012CBC0	sif	sceSifLoadModuleBuffer	host	libkernl.a/eeloadfile.o strict relocation-field comparison, 28 bytes; native service module boundary
 func_0012CE00	sif	sceSifRebootIop	host	libkernl.a strict relocation-field comparison
 func_0012CDB0	sif	sceSifSyncIop	host	checks IOP reboot-complete flag 0x40000; the native port has no IOP	int (void)
+func_00155AE0	sif	sceSifMInitRpc	host	the network library's own RPC: no IOP to answer (host/net_rpc.c); rac3 func_00192460	void (int)
+func_00155E10	sif	sceSifMBindRpc	host	bound at once (host/net_rpc.c); rac3 func_00192790	int (unsigned int, int, int, int, int, int)
+func_00155FE0	sif	sceSifMUnBindRpc	host	unbound at once (host/net_rpc.c)	int (unsigned int, int)
+func_00156120	sif	sceSifMCallRpc	host	fails: online play does not go through it (host/net_rpc.c)	int (unsigned int, int, int, unsigned int, int, unsigned int, int, unsigned int, unsigned int)
 func_001555C0	scf	sceScfGetLanguage	host	libscf.a strict relocation-field comparison
 func_00155A98	scf	sceScfGetLocalTimefromRTC	host	libscf.a strict relocation-field comparison
 func_001376B0	cdvd	sceCdInit	host	debugger found bind loop for CDVD RPC server 0x80000592; one mode argument; native disc service
@@ -184,7 +188,7 @@ func_0044DB58	draw	DrawWorldQuad	wrap	the world's quad (heat and lenses show the
 func_00497AE0	draw	FillBar	wrap	a bar filled over its track; the menus' sliders are kept for the mouse (host/menu_font.c)	void (unsigned int, unsigned int, unsigned int, float, float)
 func_004F3800	draw	ChangePass	wrap	a pass of the change of levels: the campaign's flight is held as long as the console reads, and Start skips it (host/loading.c); rac3 func_003BCE00	int (int)
 func_005002A8	draw	DrawInterfacePage	wrap	the interface's page, the HUD's slots of which go to a wide picture's edges (host/hud.c); rac3 func_L01_00478B10	void (unsigned int)
-func_0050C2B0	draw	DrawInterfaceElement	wrap	an element of the page: a HUD part is placed (host/hud.c); rac3 func_003E60C8	void (unsigned int, float)
+func_0050C2B0	draw	DrawInterfaceElement	wrap	an element of the page: a HUD part is placed (host/hud.c); rac3 func_003E60C8	void (unsigned int, float, int, int)
 func_004BA958	menu	BuildVideoOptions	wrap	the audio and video options' page: the port's Video page takes the wide picture's row (host/options.c); rac3 func_L01_00490A50	void (void)
 func_004B9DF8	menu	CloseVideoOptions	wrap	the page goes: the port's Video page with it (host/options.c)	void (void)
 func_004BA888	menu	VideoOptionsButtons	wrap	the page's buttons, the port's rows' while they show (host/options.c); rac3 func_L01_00490970	void (void)
@@ -454,3 +458,9 @@ func_L00_006E8DC8	hero	LocalUpdate	wrap	a local player's update, which sends his
 func_00474488	combat	NetHitQueue	wrap	online the shooter's console decides about a direct hit (host/mp_hits.c); rac3 func_L39_005B5FD0
 func_00474580	combat	NetHitAdd	wrap	the same for a hit in pieces; rac3 func_L39_005B60C8
 func_00517BB0	combat	NetHitAttacker	wrap	a claimed hit keeps its weapon (host/mp_hits.c); rac3 func_L39_00626998
+# The C library's hand-written assembly and the 32 MB console's memory map, as Up Your Arsenal's rows (rac4/h3).
+func_0011A518	libc	memset	host	rac3-pal func_0011A264
+func_0011A700	libc	strchr	host	the vector C library's search for a byte
+func_0011AB04	libc	strlen	host	rac3-pal func_0011B868
+func_0011AFC8	libc	strncpy	host	rac3-pal func_0011BB58
+func_0012D058	kernel	_InitTLB	host	on a 32 MB console the library writes the TLB itself (func_0012D098, the code of rac3-pal's 0x001245A0), else the system call (func_00127010): the port has no TLB

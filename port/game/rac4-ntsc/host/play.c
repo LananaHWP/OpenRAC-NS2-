@@ -18,6 +18,7 @@
 #include "mod_calls.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
+#include "openrac/ps2float.h"
 #include "rac4_game.h"
 #include "rac4_version.h"
 #include "save_format.h"
@@ -390,7 +391,7 @@ static int hero_pose(openrac_game_pose* out) {
 
     out->scale = GREF(float, moby + MOBY_SCALE);
     out->state = GREF(int32_t, hero + HERO_STATE);
-    out->health = (int32_t)GREF(float, hero + HERO_HEALTH);
+    out->health = openrac_ps2_ftoi(GREF(float, hero + HERO_HEALTH));
     const int32_t held = GREF(int32_t, hero + HERO_HELD);
 
     out->item = held > 0 ? held : -1;

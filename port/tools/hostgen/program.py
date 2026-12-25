@@ -188,6 +188,8 @@ class Program:
     # hostgen.json "place_levels": the levels whose programs this executable loads, or None for every
     # level the catalogue has (keep_place_levels).
     place_levels: frozenset | None = None
+    # hostgen.json "level_file_data": a D_XXXXXXXX of a level's file is that level's address.
+    level_file_data: bool = False
     placed: dict = field(default_factory=dict)  # (overlay, address) -> the catalogue's function (index_places)
     by_place: dict = field(default_factory=dict)  # (overlay, address) -> the symbol defined there
     level_names: dict = field(default_factory=dict)  # a level's build's name -> (overlay, address)
@@ -213,6 +215,8 @@ class Program:
     literals_apart: set = field(default_factory=set)
     # hostgen.json "ps2_float_helpers": the static helpers a "ps2_float" function reaches compute as the EE too.
     ps2_float_helpers: bool = False
+    # hostgen.json "ps2_double": doubles are worked out as the console's software did (openrac/ps2double.h).
+    ps2_double: bool = False
     # hostgen.json "records_by_address": a record of more than eight bytes is passed as the address of a copy.
     records_by_address: bool = False
     # hostgen.json "records_in_registers": a smaller one, or one that is a quadword, in the argument register.
@@ -874,7 +878,8 @@ def params_from_declarations(program: Program) -> list[str]:
     arg). The longest such declaration's extra parameters are added to the signature (what callers are matched to)
     and to the definition (lower.py), so the definition's own short calls pass them through (lower.py's
     passthrough). Only where the declaration agrees with the definition on which of the shared parameters are
-    floats, and every extra one is a scalar. Not for the port's own host or wrapped functions. Returns
+    floats, and every extra one is a scalar. Not for the port's own host functions, nor its wrapped ones unless
+    "extra_params" names them: the port's C then takes them after its own and hands them to <name>__game. Returns
     "symbol: n parameter(s)" of each one."""
     changed = []
     # hostgen.json "params_from_declarations" as a list: only those functions (Up Your Arsenal's,
@@ -884,8 +889,8 @@ def params_from_declarations(program: Program) -> list[str]:
         if only is not None and f.symbol not in only:
             continue
         listed = f.symbol in getattr(program, "extra_params", {})
-        if (f.unit is None or f.asm or f.static or f.symbol in program.host or f.symbol in program.wrap
-                or (f.symbol in getattr(program, "host_called", ()) and not listed)
+        if (f.unit is None or f.asm or f.static or f.symbol in program.host
+                or ((f.symbol in program.wrap or f.symbol in getattr(program, "host_called", ())) and not listed)
                 or not (f.sig.prototyped or listed) or f.sig.variadic):
             continue
         n = len(f.sig.params)

@@ -2,7 +2,7 @@
 "about": "PAL's view of rac4-decomp. Written by port/tools/hostgen/release_rac4.py; do not edit.",
 "evidence": {
 "function: at most of its places": 135,
-"function: at the same places": 17010
+"function: at the same places": 17008
 },
 "names": {
 "D_001599A8": "D_001599D8",
@@ -620,6 +620,10 @@
 "D_00193390": "D_00193410",
 "D_001933A0": "D_00193420",
 "D_001937C0": "D_00193840",
+"D_001937D0": "D_00193850",
+"D_001937E0": "D_00193860",
+"D_001937F0": "D_00193870",
+"D_001938D8": "D_00193958",
 "D_00193A18": "D_00193A98",
 "D_00193ABC": "D_00193B3C",
 "D_00193ED0": "D_00193F50",

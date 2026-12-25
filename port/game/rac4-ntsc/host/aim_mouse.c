@@ -13,6 +13,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "game/common/lib/ee_number.h"
 #include "mouse_cameras.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
@@ -82,8 +83,9 @@ static void turn_gun(gaddr hero, gaddr yaw, gaddr pitch) {
         return;
     }
 
-    GREF(float, yaw) = __builtin_remainderf(GREF(float, yaw) + left, 6.2831855f);
-    GREF(float, pitch) += down;
+    /* (A NaN of the host's would stay in the gun's yaw.) */
+    GREF(float, yaw) = __builtin_remainderf(openrac_ee_number(GREF(float, yaw)) + left, 6.2831855f);
+    GREF(float, pitch) = openrac_ee_number(GREF(float, pitch)) + down;
 }
 
 /* A seat's gun on the ground: the mouse, then the sticks. */
