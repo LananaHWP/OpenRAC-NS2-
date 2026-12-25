@@ -148,12 +148,15 @@ class Game:
         self.low, self.high = self.cfg["relocate"]
         self.gp = int(self.cfg["asm"]["gp"], 16)
         self.sizes, self.places = {}, defaultdict(dict)
+        self.folded: dict[tuple[int, int], dict[int, int]] = {}  # a function of a level: its other programs' copies
         for name, at, size in rows_of(rac4_view.executable(self.source)):
             self.sizes[MAIN, int(at, 16)] = int(size)
         for r in rows_of(rac4_view.catalogue(self.source)):
-            for place in r[6].split(","):
-                level, at = place.split(":")
-                self.sizes[int(level), int(at, 16)] = int(r[2])
+            copies = {int(level): int(at, 16) for level, at in (place.split(":") for place in r[6].split(","))}
+            self.sizes.update({place: int(r[2]) for place in copies.items()})
+            if r[1] == "main":
+                copies[MAIN] = int(r[0][-8:], 16)
+            self.folded.update(dict.fromkeys(copies.items(), copies))
         # Where the port has registered each function, and under which name (functions.c).
         self.tables, overlay = defaultdict(list), MAIN
         for line in (self.gen / "functions.c").read_text().splitlines():
@@ -175,8 +178,11 @@ class Game:
         # The C library's functions by name, which the C calls the host's of.
         self.of_c_library = {r[1]: int(r[2], 16) for r in rows(self.source / "config/libc.tsv")}
         self.of_c_library |= {r[0]: int(r[1], 16) for r in rows(self.source / "config/library_callees.tsv")}
+        self.of_c_library |= {r[1]: int(r[2], 16) for r in rows(self.source / "config/libm.tsv")}
         self.host = {r[0] for r in libraries if len(r) > 3 and r[3] == "host"}
-        self.compiler = {int(r[0][-8:], 16) for r in libraries if r[1:2] == ["libgcc"]}
+        # libgcc is in one piece; those of its routines the game's C has no name for have no row.
+        libgcc = [int(r[0][-8:], 16) for r in libraries if r[1:2] == ["libgcc"]]
+        self.compiler = {at for where, at in self.sizes if where == MAIN and min(libgcc) <= at <= max(libgcc)}
         self.programs: dict[int, Program] = {}
         self.entries: set[int] = {at for _, at in self.sizes}
         self.starts: dict[int, list[int]] = {}
@@ -231,7 +237,11 @@ class Game:
         if MAIN in places:
             return places[MAIN]
         m = re.fullmatch(r"func_(?:L(\d\d)_)?([0-9A-F]{8})", name)
-        return int(m[2], 16) if m and (m[1] is None or int(m[1]) == overlay) else None
+        if m and (at := self.folded.get((int(m[1] or MAIN), int(m[2], 16)), {}).get(overlay)):
+            return at  # the C calls a function's copy by its name in another program
+        if m and (m[1] is None or overlay in (MAIN, int(m[1]))):
+            return int(m[2], 16)
+        return self.of_c_library.get(name.removeprefix("game_")) if name.startswith("game_") else None
 
     def callees(self, overlay: int) -> dict[int, tuple[str, str]]:
         """What the functions in memory take and return, by address: their kinds and the result's."""
@@ -413,6 +423,19 @@ def stub(symbol: str, game: Game, at: int) -> tuple[str, str]:
     return f'{{0x{at:X}u, "{kinds}", \'{result}\'}}', " ".join(body) + " }"
 
 
+def copies_memory(symbol: str, game: Game, at: int) -> str | None:
+    """The body of a stub for memcpy, memmove or memset, which does it."""
+    kinds, result = game.signature(symbol)
+    params = ", ".join(f"{C_TYPES['w' if k in 'BbHh' else k]} a{i}" for i, k in enumerate(kinds))
+    does = {game.of_c_library.get("memcpy"): "memmove(openrac_guest_base + a0, openrac_guest_base + a1, a2)",
+            game.of_c_library.get("memmove"): "memmove(openrac_guest_base + a0, openrac_guest_base + a1, a2)",
+            game.of_c_library.get("memset"): "memset(openrac_guest_base + a0, a1, a2)"}.get(at)
+    if does is None or kinds != "www":
+        return None
+    return (f"extern uint8_t* openrac_guest_base; {C_TYPES[result]} {symbol}({params}) "
+            f"{{ if (a2 < 0x100000u) {does}; {'' if result == 'v' else 'return a0; '}}}")
+
+
 def alone(text: str, name: str) -> str:
     """A unit with one of its functions only; the others it defines are calls out."""
     whole = re.sub(rf"\b{name}__game\b", name, text)
@@ -449,8 +472,12 @@ def build_case(game: Game, name: str, unit: Path, place: Place, known: set[str])
            PORT / "game/common/include", "-I", PORT / "runtime/include", "-I", PORT, "-include", Path(__file__).parent / "tests/discdiff_pointers.h", "-c", source, "-o", f"{source}.o"])
     wanted = {line.split()[-1] for line in shell(["nm", "-u", f"{source}.o"]).splitlines() if line.split()} - known
     callees, bodies, called = [], [], set()
+    calls = {(w & 0x3FFFFFF) << 2 for w in game.words(place.overlay, place.address, place.size // 4) if w >> 26 in (2, 3)}
     for s in sorted(wanted):
         if (at := game.address_in(s, place.overlay)) is not None:
+            if at not in calls and (body := copies_memory(s, game, at)):
+                bodies.append(body)  # the original compiler wrote it out
+                continue
             called.add(at)
             row, body = stub(s, game, at)
             callees.append(row)

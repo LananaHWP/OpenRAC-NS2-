@@ -111,6 +111,11 @@ void rac4_front_create_text(int id, const char* text);
 void rac4_front_new_game(
     struct rac4_front_new* out, void (*defaults)(int mode, uint8_t rules[RULE_BYTES])
 );
+/* The weapons `rules` have, a bit each in the create screen's order. */
+uint32_t rac4_front_weapons(const uint8_t rules[RULE_BYTES]);
+/* The players of this console, 1 or 2, and the other choice. */
+int rac4_front_seats(void);
+void rac4_front_seats_step(void);
 /* Which vehicles a map has, a bit each in the order Hoverbike, Puma, Hovership, Landstalker
  * (0x004EE6B8 of level 0). */
 unsigned rac4_front_map_vehicles(int map);

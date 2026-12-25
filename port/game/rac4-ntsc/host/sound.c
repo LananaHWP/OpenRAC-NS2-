@@ -33,7 +33,7 @@
 #define RAC4_SND_UNLOAD_BANK 0x6u
 #define RAC4_SND_RESOLVE_XREFS 0x8u
 #define RAC4_SND_STILL_PLAYING 0x19u
-#define RAC4_SND_STREAM_TIME_LEFT 0x30u
+#define RAC4_SND_STREAM_TRACKS 0x30u
 #define RAC4_SND_CLOSE_STREAMS 0x35u
 #define RAC4_SND_CUSTOM_USER_DATA 0x68u
 
@@ -127,7 +127,7 @@ static void rac4_queue_callback(gaddr callback, int reply, long long userdata) {
 /* One row of the bank file's table. */
 typedef struct Rac4BankRow {
     uint32_t offset; /* From the file's start, in bytes. */
-    uint32_t bytes;
+    uint32_t bytes;  /* 0 where the next row has the same bank. */
     int32_t number; /* The class its sounds are for; -1 for no bank. */
 } Rac4BankRow;
 
@@ -160,8 +160,9 @@ static uint32_t rac4_load_streamed_bank(int32_t number) {
     for (unsigned int i = 0; rac4_bank_sector != 0 && number != -1 && i < RAC4_BANK_ROWS; ++i) {
         const Rac4BankRow* row = &rac4_bank_rows[i];
 
-        /* A class may have a row with no sounds. */
-        if (row->number == number && row->bytes != 0) {
+        /* The Dual Vipers' row gives no size, but the place of the next row's bank, and that bank holds
+         * their six sounds: the two share it. The bank's own header has its size. */
+        if (row->number == number) {
             return openrac_sound_load_bank_from_disc(
                 rac4_bank_sector + row->offset / RAC4_SECTOR_BYTES, row->offset % RAC4_SECTOR_BYTES
             );
@@ -328,9 +329,9 @@ static int rac4_dispatch_command(
                 openrac_stream_live(handle) || openrac_sound_playing(handle) ? handle : 0;
             return 1;
         }
-        case RAC4_SND_STREAM_TIME_LEFT:
-            /* The music's tick (0x004894D8) asks this of its track, as Up Your Arsenal's does. */
-            *reply_out = (uint32_t)openrac_stream_remaining_ms(rac4_first_word(bytes, host_data));
+        case RAC4_SND_STREAM_TRACKS:
+            /* The music's tick (0x004894D8) asks how many tracks its stream still has. */
+            *reply_out = (uint32_t)openrac_stream_track_count(rac4_first_word(bytes, host_data));
             return 1;
         case RAC4_SND_CLOSE_STREAMS:
             openrac_stream_stop(0);

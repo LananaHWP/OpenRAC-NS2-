@@ -63,6 +63,6 @@ set_tests_properties(transport PROPERTIES TIMEOUT 30)
 openrac_add_c_test(rac4_mp_live NO_TEST
   SOURCES tests/rac4_mp_live_test.c tests/rac4_mp_live_udp.cpp voice/transport.cpp
           voice/datagram.cpp game/rac4-ntsc/host/mp_client.c game/rac4-ntsc/host/mp_validate.c
-          game/rac4-ntsc/host/mp_ids.c
+          game/rac4-ntsc/host/mp_ids.c game/rac4-ntsc/host/mp_objects.c
   INCLUDES game/rac4-ntsc/host game/common/include runtime/include game/common "${PROJECT_SOURCE_DIR}"
   LIBS openrac_transport MbedTLS::mbedtls Threads::Threads)

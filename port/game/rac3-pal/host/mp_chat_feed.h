@@ -1,14 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (c) 2026 the OpenRAC contributors
  *
- * The map starts its chat timers on the first visible feed pass.
+ * The map starts its chat timers on the first visible feed pass: mp_talk_present and
+ * mp_talk_end_feed.
  */
 #pragma once
 
-#include <stdint.h>
-
-/* Start queued lines once for both local views. Return zero while the feed is covered. */
-int mp_chat_present(int64_t now);
-
-/* Discard pending display times when leaving the match, keeping scrollback intact. */
-void mp_chat_end_feed(void);
+#include "../../common/lib/mp_talk.h"

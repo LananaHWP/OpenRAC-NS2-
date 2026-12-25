@@ -59,6 +59,15 @@ int rac4_mp_ended(void);
 /* Reads and sends. Any place that runs each frame may call it. */
 void rac4_mp_pump(void);
 
+/* ---- The host's report of a match, for signed results (mp_report.c) ---- */
+
+/* The server asks for one: RESULTS_START, after its opcode. */
+void rac4_mp_report_start(openrac_net_reader body);
+/* A message of this console's went out. */
+void rac4_mp_report_sent(int flags, int to, int channel, const uint8_t* body, size_t size);
+/* Each frame. */
+void rac4_mp_report_tick(void);
+
 /* ---- Between the four files ---- */
 
 struct mp_client* mp_net_client(void);

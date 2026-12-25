@@ -577,7 +577,13 @@ static void s_frame(int link, int packet, openrac_net_reader r) {
         t->session = ++server.next_session;
         r.p += r.n - 4, r.n = 4;
         server.extensions = openrac_net_read_i32(&r);
-        s_begin(PACKET_HELLO), s_i32(t->session), s_send(link);
+        s_begin(PACKET_HELLO), s_i32(t->session);
+
+        if (server.extensions & EXT_ADMIN) {
+            s_u8(1), s_bytes("\0\2\0\3", 4);
+        }
+
+        s_send(link);
         s_offer(link);
     } else if (packet == PACKET_ACCOUNT) {
         const int op = openrac_net_read_u8(&r);
@@ -1903,6 +1909,8 @@ static void test_parts(void) {
     assert(mp_client_open(&b->client, "play.example:7200", "Bea", 1));
     run(2000);
     assert(server.extensions == EXTENSIONS && a->packets == 0);
+    assert(a->client.admin && a->client.protocol_min == 2 && a->client.protocol_max == 3);
+    assert(!b->client.admin && !b->client.protocol_max);
 
     assert(mp_client_packet(&a->client, PACKET_WHISPER, (const uint8_t*)"hello", 5));
     run(500);

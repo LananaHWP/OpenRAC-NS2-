@@ -171,6 +171,7 @@ class Program:
     # An address view restores symbol keys but keeps the source's local type names.
     # The part built later from the disc needs the same spellings as the port.
     address_view: bool = False
+    other_spelling_answers: bool = False  # hostgen.json: a name without C, its place answered by the C under another
     own_level_first: bool = False  # hostgen.json "own_level_first": a level's own function first at its address
     caller_aliases: bool = False  # hostgen.json "caller_aliases": per-caller declarations of wrapped functions are them
     from_assembly: set = field(default_factory=set)  # C left out for C from the instructions (hostgen.json "from_assembly")
@@ -538,6 +539,12 @@ class Program:
         taken = {(overlay, addr) for overlay, entries in tables.items() for addr, _ in entries}
         more = [(sym, (-1, addr)) for sym, addrs in sorted(self.boot_places.items()) for addr in addrs]
         more += [(sym, place) for sym in spare for place in self.code_places(sym)]
+        if self.other_spelling_answers:
+            # (Every name the catalogue has too: nothing need call a function by it.)
+            for sym in sorted({*spare, *self.places}):
+                f = self.functions.get(sym)
+                if f is None or f.unit is None:
+                    more += [(self.canonical(sym), place) for place in self.code_places(sym)]
         for sym, place in more:
             f = self.functions.get(sym)
             if f is None or f.unit is None or prototype(f, self.typedefs) is None or place in taken:

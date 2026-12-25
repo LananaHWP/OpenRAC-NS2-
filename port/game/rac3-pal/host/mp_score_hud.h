@@ -4,14 +4,7 @@
  * Copy the live scores into a page for the current view. No addresses cross the view boundary. */
 #pragma once
 
-#include "mpui/scoreboard.h"
-
-typedef struct {
-    mpui_score_page rows;
-    int teams, flags;
-    unsigned page, pages;
-    char names[MPUI_PAGE_SIZE][17];
-} MpBoard;
+#include "../../common/lib/mp_match_hud.h"
 
 /* Return zero while the game has no board up or no players to display. */
 int mp_score_read(int local, MpBoard* board);
