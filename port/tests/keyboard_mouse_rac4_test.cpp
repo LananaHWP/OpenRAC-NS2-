@@ -18,6 +18,7 @@
 #include "game/common/keyboard_mouse/core.hpp"
 #include "game/common/keyboard_mouse/kbm.hpp"
 #include "game/common/mods.h"
+#include "game/rac4-ntsc/host/menu_font.h"
 #include "game/rac4-ntsc/host/mouse_cameras.h"
 #include "game/rac4/keyboard_mouse/keyboard_mouse.h"
 #include "game/rac4/keyboard_mouse/places.hpp"
@@ -118,6 +119,45 @@ void openrac_rac4_set_gun_mouse(openrac_rac4_gun_mouse_fn fn) {
     g_gun_mouse = fn;
 }
 
+// The menus' picture (menu_font.h): the rows' texts, the hints' icons and the selection frame.
+// NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables): stubs get no context.
+std::vector<openrac_menu_text> g_menu_texts;
+std::vector<openrac_menu_icon> g_menu_icons;
+std::array<float, 4> g_menu_bar{};
+std::array<std::string, RAC4_ICONS> g_keys;  // the keys shown for the button icons
+
+// NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
+
+int openrac_take_menu_texts(openrac_menu_text* out) {
+    std::copy(g_menu_texts.begin(), g_menu_texts.end(), out);
+    return static_cast<int>(g_menu_texts.size());
+}
+
+int openrac_take_menu_icons(openrac_menu_icon* out) {
+    std::copy(g_menu_icons.begin(), g_menu_icons.end(), out);
+    return static_cast<int>(g_menu_icons.size());
+}
+
+int openrac_take_menu_boxes(openrac_menu_box*) {
+    return 0;
+}
+
+void openrac_menu_tab_icons(int) {}
+
+void openrac_rac4_menu_screen(float* width, float* height) {
+    *width = 512.0f;
+    *height = 416.0f;
+}
+
+int openrac_rac4_menu_bar(float bar[4]) {
+    std::copy(g_menu_bar.begin(), g_menu_bar.end(), bar);
+    return g_menu_bar[2] > 0.0f ? 1 : 0;
+}
+
+void openrac_rac4_key_icons(const char* const labels[RAC4_ICONS]) {
+    std::copy(labels, labels + RAC4_ICONS, g_keys.begin());
+}
+
 // Answers g_gun.
 int openrac_rac4_gun_turned(void) {
     return g_gun ? 1 : 0;
@@ -189,9 +229,11 @@ void host_fail(openrac_mod*, const char* reason) {
     std::printf("failed: %s\n", reason);
 }
 
-// Returns the yes or no settings: the cursor captured and the menus' mouse on, the rest off.
+// Returns the yes or no settings: the cursor captured, the menus' mouse and the key icons on, the rest off.
 int setting_bool(openrac_mod*, const char* key) {
-    return std::strcmp(key, "capture_cursor") == 0 || std::strcmp(key, "menu_mouse") == 0 ? 1 : 0;
+    return std::strcmp(key, "capture_cursor") == 0 || std::strcmp(key, "menu_mouse") == 0
+                   || std::strcmp(key, "key_prompts") == 0
+               ? 1 : 0;
 }
 
 // Returns 0 for every whole-number setting.
@@ -516,6 +558,84 @@ void vehicle_gun() {
 
 }  // namespace
 
+// The mouse in a list of four rows 30 apart from y 100, whose selection frame the game moves: the
+// row pointed at gets selected, a click goes to a row and confirms it, and one on a hint presses its
+// button.
+void menu_list() {
+    int selected = 0;
+    int confirmed = -1;
+    std::uint16_t before = 0;
+
+    g_context = "menu";
+    CHECK(load() == 0);
+    g_menu_icons = {{0x12, 391.0f, 390.0f, 463.0f, 405.0f}};
+
+    const auto step = [&](float x, float y, bool down, bool now) {
+        const float at = 100.0f + 30.0f * static_cast<float>(selected);
+
+        g_menu_bar = {46.0f, at - 10.0f, 464.0f, at + 10.0f};
+        g_menu_texts = {{391.0f, 390.0f, 463.0f, 405.0f, 1}};
+
+        for (int i = 0; i < 4; ++i) {
+            const float row = 100.0f + 30.0f * static_cast<float>(i);
+
+            g_menu_texts.push_back({200.0f, row - 7.0f, 312.0f, row + 7.0f, 0});
+        }
+
+        tick();
+        g_input.captured = 0;
+        g_input.pointer_inside = 1;
+        g_input.pointer_x = x / 512.0f;
+        g_input.pointer_y = y / 416.0f;
+        g_input.mouse_held = down ? OPENRAC_MOUSE_LEFT : 0;
+        g_input.mouse_pressed = now ? OPENRAC_MOUSE_LEFT : 0;
+        const Report r = read_pad();
+        const auto held = static_cast<std::uint16_t>(
+            (r.held(kbm::kUp) ? kbm::kUp : 0) | (r.held(kbm::kDown) ? kbm::kDown : 0)
+            | (r.held(kbm::kCross) ? kbm::kCross : 0)
+        );
+        const auto went = static_cast<std::uint16_t>(held & ~before);
+
+        before = held;
+        selected += (went & kbm::kDown) != 0 ? 1 : (went & kbm::kUp) != 0 ? -1 : 0;
+        confirmed = (went & kbm::kCross) != 0 ? selected : confirmed;
+
+        return r;
+    };
+    const auto rest = [&](float x, float y) {
+        for (int i = 0; i < 60; ++i) {
+            step(x, y, false, false);
+        }
+    };
+
+    rest(256.0f, 160.0f);
+    CHECK(selected == 2 && confirmed == -1);
+    step(256.0f, 100.0f, true, true);
+    rest(256.0f, 100.0f);
+    CHECK(selected == 0 && confirmed == 0);
+    CHECK(step(430.0f, 397.0f, true, true).held(kbm::kTriangle));
+    rest(430.0f, 397.0f);
+    CHECK(selected == 0);
+    g_menu_bar = {};
+    g_menu_texts.clear();
+    g_menu_icons.clear();
+}
+
+// The button icons show the player's keys by where the game is, and the game's own on the gamepad.
+void key_icons() {
+    g_context = "foot_strafe";
+    CHECK(load() == 0);
+    tick();
+    read_pad();
+    CHECK(g_keys[0x14 - RAC4_FIRST_ICON] == "SPACE" && g_keys[0x15 - RAC4_FIRST_ICON] == "LMB");
+    CHECK(g_keys[0x18 - RAC4_FIRST_ICON] == "WASD" && g_keys[0x19 - RAC4_FIRST_ICON] == "MOUSE");
+    g_keyboard_mouse_in_use = false;
+    tick();
+    read_pad();
+    CHECK(g_keys[0].empty() && g_keys[0x18 - RAC4_FIRST_ICON].empty());
+    g_keyboard_mouse_in_use = true;
+}
+
 int main() {
     contexts();
     loading();
@@ -524,6 +644,8 @@ int main() {
     follow_camera();
     free_look();
     vehicle_gun();
+    menu_list();
+    key_icons();
     std::puts("keyboard-mouse rac4: all passed");
 
     return 0;

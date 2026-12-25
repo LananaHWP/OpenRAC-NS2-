@@ -515,10 +515,13 @@ public:
         return essential_moby(class_id);
     }
 
-    // The game's state (0x0021DDB4), Up Your Arsenal's numbers: 2 a scene, 4 a menu over the world.
+    // The game's state (0x0021DDB4, host/rac4_game.h): 2 a scene, 3 the pause menu, 4 an overlay
+    // (vendor, quick select and messages) over the world as it stopped.
     [[nodiscard]] std::optional<std::uint32_t> cutscene_mode() const override { return 2; }
 
-    [[nodiscard]] std::optional<std::uint32_t> pause_mode() const override { return 4; }
+    [[nodiscard]] std::optional<std::uint32_t> pause_mode() const override { return 3; }
+
+    [[nodiscard]] std::optional<std::uint32_t> freeze_mode() const override { return 4; }
 
     [[nodiscard]] bool interpolates_effect_quads() const override { return true; }
 

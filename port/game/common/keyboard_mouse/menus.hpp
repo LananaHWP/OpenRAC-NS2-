@@ -1,22 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the OpenRAC contributors
 //
-// Up Your Arsenal's menus under the mouse, apart from the game so they are tested alone. A list is
+// Lists of texts under the mouse (Up Your Arsenal's menus and Deadlocked's), apart from the games so
+// they are tested alone. A list is
 // known by what the game drew: its selected row has a bar behind it, and the other rows are texts
 // lined up with the bar's own. The mouse only presses the d-pad and the buttons: a step, a look at
 // where the bar went, then the next step, so rows the game skips and lists that scroll cost nothing
-// but the way. The same reads serve single player and a match (game/rac3-pal/host/menu_texts.c).
+// but the way. The same reads serve single player and a match (game/common/lib/menu_texts.c). A
+// game that says itself where the selected row is (Deadlocked) sets MenuFrame::bar.
 
 #pragma once
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "game/common/keyboard_mouse/kbm.hpp"
 
-namespace kbm3 {
+namespace kbm::lists {
 
 // A box on the game's 2D screen: left, top, right, bottom.
 struct Box {
@@ -57,6 +60,7 @@ struct MenuFrame {
     std::vector<MenuText> texts;
     std::vector<MenuIcon> icons;
     std::vector<Box> boxes;  // the untextured ones: bars, tracks, panels, lines
+    std::optional<Box> bar;  // the selected row, from a game that keeps it; else found in boxes
 };
 
 // The heights a selected row's bar has, and the least width (seen: 20 to 40 by 220 to 420).
@@ -98,6 +102,11 @@ inline std::uint16_t button_of_code(int code) {
 // The bar behind the selected row: the box of a row's size with texts of one line in it, and no
 // button icon. Null when no list is up.
 inline const Box* selected_bar(const MenuFrame& f) {
+    // The game's own word for it.
+    if (f.bar) {
+        return &*f.bar;
+    }
+
     const Box* bar = nullptr;
 
     // The last one drawn wins: it is over the others.
@@ -414,4 +423,4 @@ inline bool click_is_cross(const MenuFrame& f, bool list, bool dialog) {
     return cross && !(dialog && other);
 }
 
-}  // namespace kbm3
+}  // namespace kbm::lists

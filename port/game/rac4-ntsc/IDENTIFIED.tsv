@@ -112,6 +112,17 @@ code	func_L00_005B0A10	0x005B0A10	letterbox_draw	the cutscenes' bars (level 0's 
 code	func_004FA8D0	0x004FA8D0	screen_glow_begin	the frame copied at 256 x 256, its alpha above 0x7F as the weight, shrunk and blurred (rac3 func_L01_004DE670)
 code	func_004FAAA8	0x004FAAA8	screen_glow_draw	the glow added over the frame by the word at 0x002209D0 (rac3 func_L01_004DE6F0)
 code	func_004FAFE8	0x004FAFE8	screen_soften_draw	the frame blurred and mixed back by a table of the depth (rac3 func_L01_004DF310); no C sets its switch (0x002209D8, 0x002202D8 in level 0)
+data	-	0x0021DDB4	game_mode	what a program's loop runs: 0 play, 1 a movie, 2 a scene in the level, 3 the pause menu, 4 an overlay (its kind at 0x0021ED20), 6 between levels, 7 a moby's own screen, 15 a match waiting for its players (func_0047EFA8, func_L00_00594458)
+data	-	0x0021EDBC	level_change_pending	1 once a level is asked for; the word at 0x002212E0 says which (func_0045CA60)
+data	-	0x00171B40	progress	+0 the bolts (a pickup adds to it, func_L01_0046AE78), +0xC the score a mission of 400,000 points counts (func_004FCE78)
+data	-	0x003D80F0	save_global_table	28 rows {address, size, id, state}, 37,132 bytes packed; the table at 0x003D82D0 is a level's (796 bytes, 15 times)
+code	func_0051FDC0	0x0051FDC0	hero_teleport	place, rotation, state, then whether the camera and the pad start again
+code	func_L00_0058E6A8	0x0058E6A8	follow_camera_read_stick	the sticks for the follow camera of the player at camera +0x94 (rac3 func_L01_003E92F8); func_L00_0058E940 turns the arm at data +0x180 by them
+code	func_L00_005C2100	0x005C2100	free_look_update	first person and lock-strafe (rac3 func_L01_00413138): yaw +0x40, pitch +0x60, its limits +0xB4 and +0xB8, the player +0x138
+code	func_L01_004E8DB0	0x004E8DB0	vehicle_gun_aim	a seat's gun by the sticks: its yaw and speed, its pitch and speed, by address
+code	func_L05_00468760	0x00468760	vehicle_turret_aim	the same for a flying vehicle's gun
+code	func_004908D0	0x004908D0	button_for_player	the button that does a job with the player's camera setting: with lock-strafe or first person L1 and R1 become L2, Cross also L1, Triangle also R2
+data	-	0x003D17A0	quick_select_rows	the quick select's pages, eight items each: 2 3 4 7 6 5 8 15, then 0 14 0 9 10
 data	D_00229BE0	0x00229BE0	camera_rows	the view block's three axes; the eye 0x20 before it; the block itself (its view matrix) 0x160 before: rac3's view block, by the code that fills it (0x00446E90)
 data	D_00237240	0x00237240	view_context	rac3's view context: near +0xA0, half-angle tangents +0xB0/+0xB4, focal +0xC0/+0xD4, fog +0x228 to +0x250, background +0x25C, sphere test +0x280 to +0x2E0
 data	D_00221434	0x00221434	moby_draw_cap	MobyProc's cap on a moby's own draw distance
@@ -134,11 +145,8 @@ code	func_0047BDC0	0x0047BDC0	camera_test_sphere	what an effect asks before it s
 code	func_0044CE08	0x0044CE08	strip_draw_shape	strips of four-float positions, plain when the last argument's bit 0 is clear
 code	func_004DF098	0x004DF098	sky_draw_shell	one shell of the sky; the stars are 0x004DF468's
 code	func_L02_003C6480	0x003C6480	water_surface_draw	the open water's draw callback, rac3's func_L02_00310838 (host/water_plane.c)
-data	-	0x0021DDB4	game_mode	what a program's loop runs: 0 play, 1 a movie, 2 a scene in the level, 3 the pause menu, 4 an overlay (its kind at 0x0021ED20), 6 between levels, 7 a moby's own screen, 15 a match waiting for its players (func_0047EFA8, func_L00_00594458)
-data	-	0x0021EDBC	level_change_pending	1 once a level is asked for; the word at 0x002212E0 says which (func_0045CA60)
-data	-	0x00171B40	progress	+0 the bolts (a pickup adds to it, func_L01_0046AE78), +0xC the score a mission of 400,000 points counts (func_004FCE78)
-data	-	0x003D80F0	save_global_table	28 rows {address, size, id, state}, 37,132 bytes packed; the table at 0x003D82D0 is a level's (796 bytes, 15 times)
 code	func_L00_005D2BE8	0x005D2BE8	moby_instances_create	the level's placed mobys: +0xB0 the mission, +0xB2 the number in the level's file, +0xBC the class
+<<<<<<< HEAD
 code	func_0051FDC0	0x0051FDC0	hero_teleport	place, rotation, state, then whether the camera and the pad start again
 code	func_L00_0058E6A8	0x0058E6A8	follow_camera_read_stick	the sticks for the follow camera of the player at camera +0x94 (rac3 func_L01_003E92F8); func_L00_0058E940 turns the arm at data +0x180 by them
 code	func_L00_005C2100	0x005C2100	free_look_update	first person and lock-strafe (rac3 func_L01_00413138): yaw +0x40, pitch +0x60, its limits +0xB4 and +0xB8, the player +0x138
@@ -147,3 +155,13 @@ code	func_L05_00468760	0x00468760	vehicle_turret_aim	the same for a flying vehic
 code	func_004908D0	0x004908D0	button_for_player	the button that does a job with the player's camera setting: with lock-strafe or first person L1 and R1 become L2, Cross also L1, Triangle also R2
 data	-	0x003D17A0	quick_select_rows	the quick select's pages, eight items each: 2 3 4 7 6 5 8 15, then 0 14 0 9 10
 code	func_004706F0	0x004706F0	moby_place	a moby's rows (+0xC0) from its angles (+0xF0), its sphere (+0x00) and the grid cells it covers (+0xA4); rac3 func_003C7FF0
+=======
+code	func_0049BFC0	0x0049BFC0	menu_frame_move	sends a selection frame to a new middle and size, in parts of the view
+code	func_0049BAB0	0x0049BAB0	menu_frame_draw	places the elements of a selection frame
+data	-	0x003070D8	menu_frames	the players' selection frames: 0x200 bytes a player, 4 of 0x34 (host/menu_font.c)
+data	-	0x00306F28	menu_frames_shared	whether the frames over all views are up; they follow it
+code	func_L00_005940A0	0x005940A0	split_frame_draw	the lines between a split screen's views, the panels beside them and the page over all
+code	func_00448A20	0x00448A20	view_layout	a view layout's place in parts of the screen: left, right, top, bottom
+code	func_00448A68	0x00448A68	view_layout_of_player	the layout of a player's view for the split (0x0021EDC8)
+code	func_0054C8C0	0x0054C8C0	loading_screen_draw	the loading picture (512 x 512), then the scene and the texts over it
+>>>>>>> feat/rac4-port

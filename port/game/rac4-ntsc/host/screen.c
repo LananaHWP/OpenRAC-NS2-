@@ -13,6 +13,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "../../common/lib/picture_sides.h"
 #include "draw_state.h"
 #include "openrac/frame.h"
 #include "openrac/game_host.h"
@@ -235,6 +236,11 @@ unsigned long long func_004E7E58(gaddr data, int at, int width, int height) {
 
         rac4_ui_install();
         rac4_screen_size(&screen_width, &screen_height);
+
+        if (width >= screen_width && height >= screen_height) {
+            openrac_picture_sides(RAC4_PICTURE_SIDES, G(data & 0x01FFFFFFu), width, height);
+        }
+
         openrac_frame_picture_image(
             &image,
             width == screen_width && height == screen_height ? NULL : rect,

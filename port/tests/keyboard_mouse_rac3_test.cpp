@@ -22,11 +22,11 @@
 #include "game/common/keyboard_mouse/kbm.hpp"
 #include "game/common/mods.h"
 #include "game/rac3-pal/host/menu_grids.h"
-#include "game/rac3-pal/host/menu_texts.h"
+#include "game/common/lib/menu_texts.h"
 #include "game/rac3-pal/host/mouse_cameras.h"
 #include "game/rac3/keyboard_mouse/grids.hpp"
 #include "game/rac3/keyboard_mouse/keyboard_mouse.h"
-#include "game/rac3/keyboard_mouse/menus.hpp"
+#include "game/common/keyboard_mouse/menus.hpp"
 #include "game/rac3/keyboard_mouse/places.hpp"
 #include "openrac/game_host.h"
 #include "openrac/openrac_mod.h"
@@ -125,9 +125,9 @@ int g_vehicle_left = 0;
 bool g_ship = false;
 std::array<float, 2> g_ship_stick = {0.0f, 0.0f};
 // What the game's menu draws, and whether it takes the mouse itself.
-std::vector<openrac_rac3_menu_text> g_menu_texts;
-std::vector<openrac_rac3_menu_icon> g_menu_icons;
-std::vector<openrac_rac3_menu_box> g_menu_boxes;
+std::vector<openrac_menu_text> g_menu_texts;
+std::vector<openrac_menu_icon> g_menu_icons;
+std::vector<openrac_menu_box> g_menu_boxes;
 bool g_menu_own_mouse = false;
 // The menus of pictures up.
 std::vector<openrac_rac3_menu_grid> g_menu_grids;
@@ -210,19 +210,19 @@ int openrac_rac3_ship_stick(float yaw, float down, float* x, float* y) {
 }
 
 // Gives the menu's texts.
-int openrac_rac3_take_menu_texts(openrac_rac3_menu_text* out) {
+int openrac_take_menu_texts(openrac_menu_text* out) {
     std::copy(g_menu_texts.begin(), g_menu_texts.end(), out);
     return static_cast<int>(g_menu_texts.size());
 }
 
 // Gives the menu's button icons.
-int openrac_rac3_take_menu_icons(openrac_rac3_menu_icon* out) {
+int openrac_take_menu_icons(openrac_menu_icon* out) {
     std::copy(g_menu_icons.begin(), g_menu_icons.end(), out);
     return static_cast<int>(g_menu_icons.size());
 }
 
 // Gives the menu's boxes.
-int openrac_rac3_take_menu_boxes(openrac_rac3_menu_box* out) {
+int openrac_take_menu_boxes(openrac_menu_box* out) {
     std::copy(g_menu_boxes.begin(), g_menu_boxes.end(), out);
     return static_cast<int>(g_menu_boxes.size());
 }
@@ -241,7 +241,7 @@ int openrac_rac3_menu_grids(openrac_rac3_menu_grid* out) {
 }
 
 // The tabs' icons are the host's to draw.
-void openrac_rac3_menu_tab_icons(int) {}
+void openrac_menu_tab_icons(int) {}
 
 // Gives the font table the test set.
 uint32_t openrac_rac3_kbm_fonts(void) {

@@ -187,6 +187,7 @@ func_004BA958	menu	BuildVideoOptions	wrap	the audio and video options' page: the
 func_004B9DF8	menu	CloseVideoOptions	wrap	the page goes: the port's Video page with it (host/options.c)	void (void)
 func_004BA888	menu	VideoOptionsButtons	wrap	the page's buttons, the port's rows' while they show (host/options.c); rac3 func_L01_00490970	void (void)
 func_004BA338	menu	WidePictureRow	host	the wide picture's row opens the port's Video page; the byte stays off (host/options.c); rac3 func_003B6588	void (int)
+func_L00_005940A0	draw	DrawSplitFrame	wrap	the lines between a split screen's views and the panels beside them, over the whole of a wider window (host/hud.c)	void (void)
 func_L00_005B0A10	draw	DrawLetterbox	wrap	the cutscenes' bars, drawn by the window (host/letterbox.c); rac3 func_L01_004054F0	void (void)
 func_004FA8D0	draw	StartScreenGlow	host	the frame's glowing pixels copied and blurred: the window's own passes (host/screen.c); rac3 func_L01_004DE670	void (void)
 func_004FAAA8	draw	DrawScreenGlow	host	the glow added over the frame (host/screen.c); rac3 func_L01_004DE6F0	void (void)
@@ -241,6 +242,13 @@ func_0013AA40	mc	sceMcGetDir	host	request 13; the shared card service
 func_0013AB98	mc	sceMcFormat	host	request 16; the shared card service
 func_0013AC68	mc	sceMcDelete	host	request 15; the shared card service
 func_0013AD98	mc	sceMcUnformat	host	request 17; the shared card service
+# The cameras and guns the mouse turns itself.
+func_L00_0058E6A8	camera	FollowCameraReadStick	wrap	the follow camera's sticks: the mouse's turn, the late latch (host/camera_latch.c); rac3 func_L01_003E92F8	void (unsigned int, unsigned int, unsigned int)
+func_L00_005C2100	camera	FreeLookUpdate	wrap	first person and lock-strafe turned by the mouse first (host/aim_mouse.c); rac3 func_L01_00413138
+func_L01_004E8DB0	camera	VehicleGunAim	wrap	a vehicle's gun turned by the mouse first (host/aim_mouse.c)
+func_L05_00468760	camera	VehicleTurretAim	wrap	a flying vehicle's gun turned by the mouse first (host/aim_mouse.c)
+# The save page.
+func_004CAA50	draw	SaveSlotRedraw	wrap	a slot's texts, with the mark of a save that has mods in it (host/save_marks.c)
 # The world (p3): each pass of DrawFrame (level 0's 0x005AECE8) handed to the native renderers.
 func_004E2ED0	render	TfragDraw	host	the terrain, and the world's place in the frame (host/render.c); rac3 func_L01_004B1728	void (void)
 func_L00_006703A0	render	TieDraw	host	the ties drawn natively (host/render.c); rac3 func_L01_004B3238	void (void)
@@ -296,10 +304,6 @@ func_00126950	kernel	DisableIntc	host	syscall wrapper -0x1B, from an interrupt (
 func_00126960	kernel	EnableDmac	host	syscall wrapper -0x1C, from an interrupt (rac4-decomp src/core/00126790.c)
 func_00126970	kernel	DisableDmac	host	syscall wrapper -0x1D, from an interrupt (rac4-decomp src/core/00126790.c)
 # The cameras and guns the mouse turns itself.
-func_L00_0058E6A8	camera	FollowCameraReadStick	wrap	the follow camera's sticks: the mouse's turn, the late latch (host/camera_latch.c); rac3 func_L01_003E92F8	void (unsigned int, unsigned int, unsigned int)
-func_L00_005C2100	camera	FreeLookUpdate	wrap	first person and lock-strafe turned by the mouse first (host/aim_mouse.c); rac3 func_L01_00413138
-func_L01_004E8DB0	camera	VehicleGunAim	wrap	a vehicle's gun turned by the mouse first (host/aim_mouse.c)
-func_L05_00468760	camera	VehicleTurretAim	wrap	a flying vehicle's gun turned by the mouse first (host/aim_mouse.c)
 # The save page.
 func_004CAA50	draw	SaveSlotRedraw	wrap	a slot's texts, with the mark of a save that has mods in it (host/save_marks.c)
 # The joints and places of mobys: hand-written routines that start VU0's programs (host/moby_anim.c).

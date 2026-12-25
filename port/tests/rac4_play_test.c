@@ -24,6 +24,7 @@ const openrac_game_play* openrac_game_play_host;
 const openrac_front_end* openrac_game_front_end;
 const openrac_game_tools* openrac_game_tools_host;
 int (*openrac_game_mode)(uint32_t* mode);
+int (*openrac_game_skip_buttons)(void);
 int (*openrac_game_hero_position)(float xyz[3]);
 int (*openrac_game_hero)(float position[3], float rotation[3], int32_t* state);
 int (*openrac_game_bolts)(void);
@@ -148,8 +149,10 @@ static void test_play(void) {
     a_level();
     CHECK(p->phase(&level) == OPENRAC_GAME_PHASE_PLAYING && level == 21);
     GREF(int32_t, GAME_MODE) = MODE_SCENE;
+    CHECK(openrac_game_skip_buttons() == 0x0008);
     CHECK(p->phase(NULL) == OPENRAC_GAME_PHASE_SCENE);
     GREF(int32_t, GAME_MODE) = MODE_PAUSE;
+    CHECK(openrac_game_skip_buttons() == 0);
     CHECK(p->phase(NULL) == OPENRAC_GAME_PHASE_MENU);
     GREF(int32_t, GAME_MODE) = MODE_PLAY;
     CHECK(p->travel(4) && asked == 4);
