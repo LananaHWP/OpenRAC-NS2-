@@ -1573,6 +1573,10 @@ class Unit:
             if (dst < len(outs) and "m" in cons["out"][dst] and len(outs) <= src < len(outs) + len(ins)
                     and cons["in"][src - len(outs)].strip() == "r"):
                 stored = f"({self.lv(outs[dst]).text} = {self.convert(ins[src - len(outs)], self.ty(outs[dst]))});"
+                if self.canon(self.ty(ins[src - len(outs)])) in ("__int128", "unsigned __int128"):
+                    # A quadword's low word as it is (vu0.h's vu0_store_x, of a vector), not its number as a float.
+                    stored = (f"{{ const openrac_ti w_ = (openrac_ti)({self.rv(ins[src - len(outs)])}); "
+                              f"memcpy(&({self.lv(outs[dst]).text}), &w_, 4); }}")
                 return " ".join(["GBARRIER();", stored, *self._asm_tied(cons, outs, ins, skip=dst)])
         call = self._asm_call(text, cons, _inner(n))
         if call is not None:
