@@ -57,7 +57,7 @@
 #include "effect_state.h"
 #include "exec.h"
 #include "game_protos.h"
-#include "menu_texts.h"
+#include "menu_font.h"
 #include "mp/game_protos.h"
 #include "mp_ping.h"
 #include "openrac/frame.h"
@@ -283,7 +283,7 @@ static int send_flat(const openrac_game_ui_rect* q, gaddr cursor) {
     }
 
     quad.flags = OPENRAC_UI_FLAT | ((q->flags & 32u) != 0 ? OPENRAC_UI_SHADED : 0u);
-    rac3_menu_box(quad.x, quad.y);
+    openrac_menu_box_drawn(quad.x, quad.y);
     rac3_ui_adapter_install();
     anchor_at(cursor);
 
@@ -626,7 +626,7 @@ static int record_glyph_corners(
     glyph.rect[2] = ((float)c[2] - ofx) / 16.0f;
     glyph.rect[3] = ((float)c[3] - ofy) / 16.0f;
     note_glyph(from_page);
-    rac3_menu_text_glyph(u, v, glyph.rect);
+    openrac_menu_text_glyph(u, v, glyph.rect);
 
     /* A glyph of a known page draws from the page's distance field. */
     if (from_page) {
@@ -745,7 +745,7 @@ static Print print_begin(gaddr cursor, const FontTables* fonts) {
 /* Ends a print, taking its unused header out when every glyph was drawn natively. */
 static void print_end(gaddr cursor, Print p) {
     --g_glyphs;
-    rac3_menu_text_end();
+    openrac_menu_text_end();
 
     /* Only a print drawn wholly natively has its unused header taken out. */
     if (g_print.native > 0 && g_print.sent == 0) {
@@ -758,7 +758,7 @@ void rac3_menu_log_text(float x, float y, gaddr text, int length); /* menu_log.c
 /* A print of `text` at (`x`, `y`) starts: for the menu log and for the mouse in the menus. */
 static void note_text(float x, float y, gaddr text, int length) {
     rac3_menu_log_text(x, y, text, length);
-    rac3_menu_text_begin(text, length);
+    openrac_menu_text_begin(&rac3_menu_font, text, length);
 }
 
 /* Begins a print of `text` at (`x`, `y`) with the level's fonts at the display list `cursor`. */

@@ -25,12 +25,12 @@
 #include "game/common/keyboard_mouse/core.hpp"
 #include "game/common/keyboard_mouse/direct.hpp"
 #include "game/common/keyboard_mouse/free_look.hpp"
+#include "game/common/keyboard_mouse/menu_mouse.hpp"
+#include "game/rac3-pal/host/menu_font.h"
 #include "game/rac3-pal/host/menu_grids.h"
-#include "game/rac3-pal/host/menu_texts.h"
 #include "game/rac3-pal/host/mouse_cameras.h"
 #include "grids.hpp"
 #include "key_icons.hpp"
-#include "menus.hpp"
 #include "mp_weapons.hpp"
 #include "openrac/game_host.h"
 #include "openrac/mod.hpp"
@@ -63,11 +63,8 @@ bool g_stick_mark = false;
 kbm::WeaponKeys g_weapons;
 // The button icons painted as the player's keys.
 kbm3::KeyIcons g_icons;
-// What the menus drew last, and the ticks since they did.
-kbm3::MenuFrame g_menu;
-int g_menu_age = 0;
-// The row of a list the selection is on its way to.
-kbm3::ListSeek g_seek;
+// The menus' lists: what they drew last and what the mouse does on them.
+kbm3::ListMouse g_list;
 // The menus of pictures up now, how many, and the item the selection is on its way to.
 std::array<kbm3::Grid, OPENRAC_RAC3_GRIDS_MAX> g_grids{};
 int g_grid_count = 0;
@@ -75,11 +72,8 @@ kbm3::GridSeek g_grid_seek;
 // The pointer's last place in a menu, in the game's pixels.
 float g_last_px = -1.0f;
 float g_last_py = -1.0f;
-// Whether the button of a click the mouse took is still down, whether it holds a slider, and the
-// way the slider goes (0 when it is there).
+// Whether the button of a click the mouse took is still down.
 bool g_click_held = false;
-bool g_sliding = false;
-std::uint16_t g_slide = 0;
 // The free-look camera's tilt limit, from the game's pitch limits at its last turn.
 float g_fps_limit = kbm::kFirstPersonTiltLimit;
 // The mouse's way on the respawn map since its last step, and the ticks until the next.
@@ -159,122 +153,11 @@ Tick tick_of(const openrac_input* in) {
 
 // ---- The menus ----
 
-// The ticks the menus' last picture stands while no frame draws any.
-constexpr int kMenuKeptTicks = 3;
-// How near the pointer a slider's knob stops, and how far from its track a click takes it.
-constexpr float kSliderReach = 4.0f;
-constexpr float kSliderGrip = 8.0f;
-
-// Takes what the menus drew since the last tick.
-void take_menu() {
-    std::array<openrac_rac3_menu_text, OPENRAC_RAC3_MENU_TEXTS_MAX> texts{};
-    std::array<openrac_rac3_menu_icon, OPENRAC_RAC3_MENU_ICONS_MAX> icons{};
-    std::array<openrac_rac3_menu_box, OPENRAC_RAC3_MENU_BOXES_MAX> boxes{};
-    const auto n_texts = static_cast<std::size_t>(openrac_rac3_take_menu_texts(texts.data()));
-    const auto n_icons = static_cast<std::size_t>(openrac_rac3_take_menu_icons(icons.data()));
-    const auto n_boxes = static_cast<std::size_t>(openrac_rac3_take_menu_boxes(boxes.data()));
-
-    // No frame drew any: the last ones stand a little longer.
-    if (n_texts + n_boxes == 0 && ++g_menu_age <= kMenuKeptTicks) {
-        return;
-    }
-
-    g_menu_age = 0;
-    g_menu.texts.clear();
-    g_menu.icons.clear();
-    g_menu.boxes.clear();
-
-    // Each text.
-    for (std::size_t i = 0; i < n_texts; ++i) {
-        const openrac_rac3_menu_text& t = texts[i];
-
-        g_menu.texts.push_back({{t.x0, t.y0, t.x1, t.y1}, t.has_icon != 0});
-    }
-
-    // Each button icon.
-    for (std::size_t i = 0; i < n_icons; ++i) {
-        const openrac_rac3_menu_icon& t = icons[i];
-
-        g_menu.icons.push_back({kbm3::button_of_code(t.code), {t.x0, t.y0, t.x1, t.y1}});
-    }
-
-    // Each box.
-    for (std::size_t i = 0; i < n_boxes; ++i) {
-        g_menu.boxes.push_back({boxes[i].x0, boxes[i].y0, boxes[i].x1, boxes[i].y1});
-    }
-}
-
 // Forgets what the mouse was doing in a menu.
 void drop_menu_mouse() {
-    g_seek.stop();
+    g_list.stop();
     g_grid_seek.stop();
     g_grid_count = 0;
-    g_sliding = false;
-    g_slide = 0;
-}
-
-// The slider the mouse holds, with the pointer at `px`: left or right held into `v` until the knob
-// is under the pointer. A slider moves in steps, so it stops where it would turn back.
-void slide(const kbm3::RowHit& row, float px, kbm::Virtual& v) {
-    const kbm3::Slider s = row.list ? kbm3::slider_on(g_menu, row.bar) : kbm3::Slider{};
-
-    // The slider is gone.
-    if (!s.there) {
-        g_sliding = false;
-        return;
-    }
-
-    const float goal = kbm::clamp(px, s.track.x0, s.track.x1);
-    const std::uint16_t way = goal < s.knob ? kbm::kLeft : kbm::kRight;
-
-    // The first press of a hold picks the way; the pointer moved on picks again.
-    if (g_slide == 0 && std::abs(goal - s.knob) > kSliderReach) {
-        g_slide = way;
-    } else if (g_slide != way) {
-        g_slide = 0;
-    }
-
-    v.held = static_cast<std::uint16_t>(v.held | g_slide);
-}
-
-// A `click` or a move of the pointer onto (`px`, `py`) of a list's `row`. Returns whether it took
-// the click.
-bool list_mouse(const kbm3::RowHit& row, bool click, bool moved, float px, float py) {
-    // On no row.
-    if (!row.hit) {
-        return false;
-    }
-
-    // Already there: a click confirms, or takes the slider's knob.
-    if (row.selected) {
-        // The way ends here; a click's is about to confirm by itself.
-        if (!click) {
-            return false;
-        }
-
-        const kbm3::Slider s = kbm3::slider_on(g_menu, row.bar);
-
-        g_seek.stop();
-
-        // A slider follows the mouse while the button is down.
-        if (s.there && s.track.contains(px, py, kSliderGrip)) {
-            g_sliding = true;
-            g_slide = 0;
-        } else {
-            g_play.pulses.push(kbm::kCross);
-        }
-
-        return true;
-    }
-
-    // Another row: a click goes there and confirms, a move only goes there.
-    if (click && g_seek.to(row.y)) {
-        g_seek.confirm();
-    } else if (click || (moved && !g_seek.to(row.y))) {
-        g_seek.start(row.y, click);
-    }
-
-    return click;
 }
 
 // A `click` or a move of the pointer onto (`px`, `py`) of the menus of pictures up now. Returns
@@ -334,7 +217,7 @@ void menus_mouse(const Tick& t, bool play, kbm::ActionSet& held, kbm::Virtual& v
     float width = kbm::kScreenWidth;
     float height = kbm::kScreenHeight;
 
-    take_menu();
+    g_list.take();
 
     // In play, on menus that take the mouse themselves, or turned off.
     if (play || openrac_rac3_menu_screen(&width, &height) == 0 || !g_set.menu_mouse) {
@@ -345,21 +228,15 @@ void menus_mouse(const Tick& t, bool play, kbm::ActionSet& held, kbm::Virtual& v
 
     const bool click = t.pointer && kbm::mouse_bind(g_set.binds, t, Action::MenuConfirm, true);
     const bool down = kbm::mouse_bind(g_set.binds, t, Action::MenuConfirm, false);
-    const bool popup = kbm3::popup_up(g_menu);
+    const bool popup = kbm3::popup_up(g_list.frame());
 
     g_grid_count = popup ? 0 : openrac_rac3_menu_grids(g_grids.data());
 
     // A page of pictures has no list.
-    const kbm3::Box* bar = popup || g_grid_count > 0 ? nullptr : kbm3::selected_bar(g_menu);
-    const std::uint16_t step = g_seek.update(bar, g_play.pulses.idle());
+    const bool lists = !popup && g_grid_count == 0;
 
-    // A step toward the row clicked or pointed at, or its Cross; a slider clicked there is held.
-    if (step == kbm::kCross && kbm3::slider_on(g_menu, *bar).there) {
-        g_sliding = true;
-        g_slide = 0;
-    } else if (step != 0) {
-        g_play.pulses.push(step);
-    }
+    // A step toward the row clicked or pointed at, or its Cross.
+    g_list.step(lists, g_play.pulses);
 
     const std::uint16_t grid_step =
         g_grid_seek.update(g_grids.data(), g_grid_count, g_play.pulses.idle());
@@ -371,34 +248,38 @@ void menus_mouse(const Tick& t, bool play, kbm::ActionSet& held, kbm::Virtual& v
 
     // The pointer is off the picture.
     if (!t.pointer) {
-        g_sliding = false;
+        g_list.let_go();
         return;
     }
 
     const float px = t.in->pointer_x * width;
     const float py = t.in->pointer_y * height;
     const bool moved = std::abs(px - g_last_px) >= 0.5f || std::abs(py - g_last_py) >= 0.5f;
-    const kbm3::RowHit row = bar == nullptr ? kbm3::RowHit{} : kbm3::row_at(g_menu, px, py);
+    const kbm3::RowHit row = lists ? kbm3::row_at(g_list.frame(), px, py) : kbm3::RowHit{};
 
     g_last_px = px;
     g_last_py = py;
-    g_sliding = g_sliding && down;
 
-    const std::uint16_t icon = click ? kbm3::icon_at(g_menu, px, py) : std::uint16_t{0};
+    // A slider is held as long as the button is.
+    if (!down) {
+        g_list.let_go();
+    }
+
+    const std::uint16_t icon = click ? kbm3::icon_at(g_list.frame(), px, py) : std::uint16_t{0};
     const bool dialog = popup || t.where == Context::Dialog;
 
     // A click on a button's icon or its words presses it; else the list has it.
     if (icon != 0) {
-        g_seek.stop();
+        g_list.stop_seek();
         g_grid_seek.stop();
         g_play.pulses.push(icon);
         g_click_held = true;
-    } else if (g_sliding) {
-        slide(row, px, v);
+    } else if (g_list.sliding()) {
+        g_list.slide(row, px, v);
     } else if (g_grid_count > 0) {
         g_click_held = grid_mouse(click, moved, px, py) || g_click_held;
-    } else if (list_mouse(row, click, moved, px, py)
-               || (click && !kbm3::click_is_cross(g_menu, row.list, dialog))) {
+    } else if (g_list.point(row, click, moved, px, py, g_play.pulses)
+               || (click && !kbm3::click_is_cross(g_list.frame(), row.list, dialog))) {
         g_click_held = true;
     }
 
@@ -423,7 +304,7 @@ void keys_end_seek(kbm::ActionSet held) {
           Action::MenuRight}) {
         // Held now: the player took over.
         if ((held & kbm::bit(a)) != 0) {
-            g_seek.stop();
+            g_list.stop_seek();
             g_grid_seek.stop();
         }
     }
@@ -665,7 +546,7 @@ void paint_icons(const Tick& t) {
         labels = typing_labels();
     }
 
-    openrac_rac3_menu_tab_icons(labels[kp::L2].empty() ? 0 : 1);
+    openrac_menu_tab_icons(labels[kp::L2].empty() ? 0 : 1);
     g_icons.update(g_mod->memory(), openrac_rac3_kbm_fonts(), labels);
 }
 
@@ -724,7 +605,7 @@ void reset_state() {
     g_play.reset();
     g_cams.reset();
     g_weapons = {};
-    g_menu = {};
+    g_list = {};
     g_click_held = false;
     drop_menu_mouse();
     g_fps_limit = kbm::kFirstPersonTiltLimit;
