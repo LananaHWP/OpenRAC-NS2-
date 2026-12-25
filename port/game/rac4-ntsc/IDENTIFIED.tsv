@@ -32,7 +32,6 @@ code	func_L00_006965E0	0x006965E0	mission_swap_in	removes the last mission's cla
 code	func_L00_005D5CE0	0x005D5CE0	mission_register_classes	registers the classes of a mission's class lump
 code	func_004640A0	0x004640A0	moby_class_register_extra	one class over the level's own, with its pictures; skipped when the number is taken
 code	func_L00_005D5E70	0x005D5E70	mission_unregister_classes	drops the D_0021EA00 classes the last mission added
-code	func_L00_005D2BE8	0x005D2BE8	moby_spawn_instances	mobys from 0x70-byte instance records; a2 1 puts them behind the level's own
 code	func_L00_005D33D8	0x005D33D8	moby_groups_build	the instance groups
 code	func_L00_005D3228	0x005D3228	moby_pvars_place	copies the pvars to their place and points the mobys there
 code	func_L00_005D3318	0x005D3318	moby_pvar_links	instance numbers in pvars to moby numbers
@@ -135,3 +134,15 @@ code	func_0047BDC0	0x0047BDC0	camera_test_sphere	what an effect asks before it s
 code	func_0044CE08	0x0044CE08	strip_draw_shape	strips of four-float positions, plain when the last argument's bit 0 is clear
 code	func_004DF098	0x004DF098	sky_draw_shell	one shell of the sky; the stars are 0x004DF468's
 code	func_L02_003C6480	0x003C6480	water_surface_draw	the open water's draw callback, rac3's func_L02_00310838 (host/water_plane.c)
+data	-	0x0021DDB4	game_mode	what a program's loop runs: 0 play, 1 a movie, 2 a scene in the level, 3 the pause menu, 4 an overlay (its kind at 0x0021ED20), 6 between levels, 7 a moby's own screen, 15 a match waiting for its players (func_0047EFA8, func_L00_00594458)
+data	-	0x0021EDBC	level_change_pending	1 once a level is asked for; the word at 0x002212E0 says which (func_0045CA60)
+data	-	0x00171B40	progress	+0 the bolts (a pickup adds to it, func_L01_0046AE78), +0xC the score a mission of 400,000 points counts (func_004FCE78)
+data	-	0x003D80F0	save_global_table	28 rows {address, size, id, state}, 37,132 bytes packed; the table at 0x003D82D0 is a level's (796 bytes, 15 times)
+code	func_L00_005D2BE8	0x005D2BE8	moby_instances_create	the level's placed mobys: +0xB0 the mission, +0xB2 the number in the level's file, +0xBC the class
+code	func_0051FDC0	0x0051FDC0	hero_teleport	place, rotation, state, then whether the camera and the pad start again
+code	func_L00_0058E6A8	0x0058E6A8	follow_camera_read_stick	the sticks for the follow camera of the player at camera +0x94 (rac3 func_L01_003E92F8); func_L00_0058E940 turns the arm at data +0x180 by them
+code	func_L00_005C2100	0x005C2100	free_look_update	first person and lock-strafe (rac3 func_L01_00413138): yaw +0x40, pitch +0x60, its limits +0xB4 and +0xB8, the player +0x138
+code	func_L01_004E8DB0	0x004E8DB0	vehicle_gun_aim	a seat's gun by the sticks: its yaw and speed, its pitch and speed, by address
+code	func_L05_00468760	0x00468760	vehicle_turret_aim	the same for a flying vehicle's gun
+code	func_004908D0	0x004908D0	button_for_player	the button that does a job with the player's camera setting: with lock-strafe or first person L1 and R1 become L2, Cross also L1, Triangle also R2
+data	-	0x003D17A0	quick_select_rows	the quick select's pages, eight items each: 2 3 4 7 6 5 8 15, then 0 14 0 9 10

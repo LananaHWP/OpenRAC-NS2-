@@ -20,11 +20,8 @@
 
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
+#include "rac4_game.h"
 
-#define FRONTBIN_OVERLAY 99
-
-/* The level whose program is loaded, or is being loaded (seen in game code: func_001579A0). */
-#define CURRENT_LEVEL 0x0021DE10u
 
 /* What a level's program replaces: hostgen.json's "relocate". */
 #define PROGRAMS_LOW 0x0021E180u
@@ -59,8 +56,31 @@ static const struct {
 
 /* The game's own 0x001579A0, translated: copies the next program in and returns its entry. */
 int func_001579A0__game(void);
+void func_0045CA60(int level, int save, int mission);
 
 static int loaded_overlay = OPENRAC_OVERLAY_EXE;
+/* How many programs were loaded since the start. */
+static uint32_t program_loads;
+
+uint32_t rac4_program_loads(void) {
+    return program_loads;
+}
+
+/* Asks for level `level` as the game's own menus and exits do: level_change_request (0x0045CA60),
+ * which every program has a copy of; the loop of the program running ends on the word it sets. With
+ * no save on the way (its second argument 0) and no mission (-1). Returns 0 for a number the disc
+ * has no level for. */
+int rac4_start_level(int level) {
+    /* The menus' own program (level 0) and the levels play.c names. */
+    if (level != 0 && !rac4_level_known(level)) {
+        return 0;
+    }
+
+    func_0045CA60(level, 0, -1);
+    fprintf(stderr, "[info] rac4: asked for level %d\n", level);
+
+    return 1;
+}
 
 /* Returns the overlay of the program whose entry is `entry`; OPENRAC_OVERLAY_EXE when none is. */
 static int overlay_of(gaddr entry) {
@@ -99,6 +119,7 @@ int func_001579A0(void) {
 
     memcpy(&level, G(CURRENT_LEVEL), sizeof level);
     loaded_overlay = overlay_of((gaddr)entry);
+    ++program_loads;
     fprintf(
         stderr,
         "[info] rac4: next program: level %d, overlay %d, entry 0x%08x\n",

@@ -36,11 +36,11 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "game/common/lib/camera_turn.h"
 #include "game_protos.h"
 #include "mouse_cameras.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
-#include "openrac/ps2float.h"
 #include "rac3_version.h"
 
 /* A global of Veldin's program, in the program loaded now. */
@@ -60,10 +60,6 @@
 #define STATE_TURN_SPEED 0x14u
 #define STATE_SIZE 0x30u
 
-/* The spring the turn eases through (0x00382BC8's arguments at func_L01_003E9500's call). */
-#define SPRING_STIFFNESS 2.0f
-#define SPRING_DAMPING 4.0f
-
 static gaddr s_state;     /* the stick state the last read was for */
 static unsigned s_player; /* the camera's player (the moby's +0x94) */
 static unsigned s_reads;  /* how many reads so far: the frontend sees whether one ran this tick */
@@ -71,29 +67,6 @@ static openrac_rac3_follow_mouse_fn s_follow_mouse; /* the mouse's turn (mouse_c
 
 void openrac_rac3_set_follow_mouse(openrac_rac3_follow_mouse_fn fn) {
     s_follow_mouse = fn;
-}
-
-/* abs.s and neg.s: the sign bit cleared or flipped, the rest of the pattern kept (the EE's values
- * travel as bit patterns: openrac/ps2float.h). */
-static float ps2_abs(float x) {
-    uint32_t bits;
-
-    memcpy(&bits, &x, sizeof bits);
-    bits &= 0x7FFFFFFFu;
-    memcpy(&x, &bits, sizeof x);
-
-    return x;
-}
-
-/* neg.s: x with its sign bit flipped. */
-static float ps2_neg(float x) {
-    uint32_t bits;
-
-    memcpy(&bits, &x, sizeof bits);
-    bits ^= 0x80000000u;
-    memcpy(&x, &bits, sizeof x);
-
-    return x;
 }
 
 /* Returns whether the stick state's flags hold the camera still (bit 0). */
@@ -136,25 +109,9 @@ void func_L01_003E92F8(gaddr camera, gaddr x, gaddr y) {
     }
 }
 
-/* The pad's analog x for a report byte (the pad code's, 0x003A31C8), then as the camera reads it. */
+/* The pad's analog x for a report byte (the pad code's, 0x003A31C8), as the camera reads it. */
 static float stick_turn(uint8_t x) {
-    const int d = x < 0x7F ? 0x7F - x : x - 0x7F;
-
-    /* The pad code's dead zone turns nothing (seen in game code: 0x003A31C8). */
-    if (d < 0x30) {
-        return 0.0f;
-    }
-
-    float f = (float)(d - 0x30) / (float)0x4C;
-
-    f = f > 1.0f ? 1.0f : f;
-
-    /* A stick left of centre turns the other way. */
-    if (x < 0x7F) {
-        f = -f;
-    }
-
-    f *= openrac_game_camera_speed;
+    const float f = openrac_camera_stick(x) * openrac_game_camera_speed;
     const unsigned setting = GREF(uint8_t, CAMERA_SETTING);
 
     /* Only the three camera settings have an invert row; another turns nothing. */
@@ -194,36 +151,15 @@ static int camera_turn(
     for (int i = 0; i < 3; ++i) {
         axis[i] = GREF(float, entry + 0x20u + 4u * (unsigned)i);
     }
-    /* 0x00382BC8, a tick at a time, the last one in part, in the EE's arithmetic as the game's
-     * spring computes it (hostgen.json "ps2_float"); the parts of a tick and their sum are the
-     * picture's own. */
-    const float speed = GREF(float, s_state + STATE_TURN_SPEED);
-    float r = GREF(float, s_state + STATE_VALUE);
-    float v = GREF(float, s_state + STATE_SPEED);
-    float turned = 0.0f;
 
-    /* One spring step a tick; a part tick at the end counts in part. */
-    for (float left = ticks; left > 0.0f; left -= 1.0f) {
-        const float diff = openrac_ps2_sub(target, r);
-        const float most = ps2_abs(diff);
-
-        v = openrac_ps2_add(
-            v,
-            openrac_ps2_sub(
-                openrac_ps2_mul(SPRING_STIFFNESS, diff), openrac_ps2_mul(SPRING_DAMPING, v)
-            )
-        );
-
-        /* Kept within the distance left, either way. */
-        if (openrac_ps2_lt(most, v)) {
-            v = most;
-        } else if (openrac_ps2_lt(v, ps2_neg(most))) {
-            v = ps2_neg(most);
-        }
-
-        r = openrac_ps2_add(r, v);
-        turned += openrac_ps2_mul(speed, r) * (left < 1.0f ? left : 1.0f);
-    }
+    /* The game's own spring, 0x00382BC8 (hostgen.json "ps2_float"). */
+    const float turned = openrac_camera_turn_ahead(
+        target,
+        GREF(float, s_state + STATE_VALUE),
+        GREF(float, s_state + STATE_SPEED),
+        GREF(float, s_state + STATE_TURN_SPEED),
+        ticks
+    );
 
     *radians = turned;
 

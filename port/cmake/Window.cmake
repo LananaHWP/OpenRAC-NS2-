@@ -877,6 +877,12 @@ openrac_add_test(keyboard_mouse_rac3
                          game/common/key_prompts.cpp platform/gyro.cpp
                  INCLUDES . ../sdk/include game/common/include runtime/include
                  LIBS openrac_sharp_cells)
+# Deadlocked's keyboard and mouse (game/rac4/keyboard_mouse), loaded as a built-in mod.
+openrac_add_test(keyboard_mouse_rac4
+                 SOURCES tests/keyboard_mouse_rac4_test.cpp game/rac4/keyboard_mouse/keyboard_mouse.cpp
+                         game/common/key_prompts.cpp platform/gyro.cpp
+                 INCLUDES . ../sdk/include game/common/include runtime/include
+                 LIBS openrac_sharp_cells)
 # Up Your Arsenal's key icons (game/rac3/keyboard_mouse/key_icons.hpp) on made-up fonts.
 openrac_add_test(key_icons_rac3 SOURCES tests/key_icons_rac3_test.cpp game/common/key_prompts.cpp
                                 INCLUDES . ../sdk/include LIBS openrac_sharp_cells)

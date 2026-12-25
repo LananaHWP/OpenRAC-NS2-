@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 the OpenRAC contributors
+//
+// Keyboard and mouse for Deadlocked, built into the port (keyboard_mouse.h), as Up Your Arsenal's
+// (game/rac3/keyboard_mouse/keyboard_mouse.cpp). What every game does alike is
+// game/common/keyboard_mouse's; the follow and free-look cameras are Up Your Arsenal's too
+// (free_look.hpp), and so are the buttons on foot (strafe_buttons.hpp). What differs: a vehicle's
+// gun is turned at the routine that aims it (rac4-ntsc/host/aim_mouse.c), and the number keys take
+// the eight guns of the Quick Select's page through the game's own switch. It writes the pad
+// report and, in play, those cameras' and guns' angles and the item asked for, never other game
+// state. In menus the keys step, the wheel too, and a click is Cross; the rows the pointer is over
+// are not picked yet.
+
+#include "keyboard_mouse.h"
+
+#include <array>
+#include <cstdint>
+#include <string>
+
+#include "game/common/keyboard_mouse/core.hpp"
+#include "game/common/keyboard_mouse/direct.hpp"
+#include "game/common/keyboard_mouse/free_look.hpp"
+#include "game/rac4-ntsc/host/mouse_cameras.h"
+#include "openrac/game_host.h"
+#include "openrac/mod.hpp"
+#include "places.hpp"
+
+namespace {
+
+using kbm::Action;
+using kbm::Context;
+
+// NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables): the mod's free functions and the game's hooks carry no state pointer (11.4)
+// The mod's handle, set at load.
+openrac::Mod* g_mod = nullptr;
+// The settings, read at load and again when they change.
+kbm::Settings g_set;
+// What the keys and the mouse hold now, the cameras the mouse turns and the weapon keys.
+kbm::PlayState g_play;
+kbm::DirectCameras g_cams;
+kbm::WeaponKeys g_weapons;
+// The mouse's motion a vehicle's gun has not taken yet, in radians to the left and down.
+float g_gun_left = 0.0f;
+float g_gun_down = 0.0f;
+// The free-look camera's tilt limit, from the game's pitch limits at its last turn.
+float g_look_limit = kbm::kFirstPersonTiltLimit;
+// NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
+
+// A tick's input and where the game is, with the on-screen pad's context.
+struct Tick : kbm::TickInput {
+    const char* touch = nullptr;  // The on-screen pad's context name, null for none.
+    const char* hint = nullptr;   // Its first hint, null for none.
+};
+
+// The number keys, the wheel and Last weapon: the Quick Select item they name, asked for as the
+// game's own switch does. Only on foot, and not while the Quick Select is open.
+void weapons(const Tick& t) {
+    std::array<std::int32_t, kbm::kQuickSelectSlots> slots{};
+    std::int32_t held = 0;
+
+    // The Quick Select open, not on foot, or no hero.
+    if (g_play.ring_open || !kbm::on_foot(t.touch)
+        || openrac_rac4_quick_select(slots.data(), &held) == 0) {
+        return;
+    }
+
+    const std::int32_t item = g_weapons.pick(g_set.binds, t, slots, held, g_play.tick);
+
+    // An item to take that the game took up.
+    if (item != 0 && openrac_rac4_equip(item) != 0) {
+        g_weapons.asked_for(item, g_play.tick);
+    }
+}
+
+// The mouse and the gyro on the cameras, with the `ring` closed and the pad's right stick not
+// turning them (`pad_look`): in play with the cursor captured the mouse turns the follow and
+// free-look cameras and a vehicle's gun itself, and is the right stick into `v` where none of them
+// runs; the pad's own stick (`pad_buttons` held for the gyro's aim) wins.
+void cameras(const Tick& t, bool ring, bool pad_look, std::uint16_t pad_buttons, kbm::Virtual& v) {
+    const bool vehicle = kbm4::in_vehicle(t.touch);
+    kbm::DirectCameras::Motion m =
+        g_cams.motion(t, g_set, ring, pad_look, v.held | pad_buttons, 1.0f, false, g_play.tick);
+
+    // From a tilt held to a speed, or back: the stick starts again at rest.
+    if (vehicle != g_cams.stick_speed) {
+        g_play.look.reset();
+    }
+
+    g_cams.stick_speed = vehicle;
+
+    // A gun that the mouse turns takes the motion at its own update; the stick stays at rest.
+    if (vehicle && openrac_rac4_gun_turned() != 0) {
+        g_gun_left += m.looks ? kbm::DirectLook::yaw(m.dx, m.dy, g_set.look) : 0.0f;
+        g_gun_down += m.looks ? kbm::DirectLook::pitch(m.dx, m.dy, g_set.look) : 0.0f;
+        m.looks = false;
+    } else {
+        g_gun_left = g_gun_down = 0.0f;
+    }
+
+    g_cams.apply(t, m, pad_look, g_play.tick, g_play.look, g_set, v);
+}
+
+// A vehicle's gun, before it turns by the stick (mouse_cameras.h): the motion kept for it.
+int gun_mouse(float* left, float* down) {
+    *left = g_gun_left;
+    *down = g_gun_down;
+    g_gun_left = g_gun_down = 0.0f;
+
+    return *left != 0.0f || *down != 0.0f ? 1 : 0;
+}
+
+// The turn the next tick makes for mouse motion it has not read yet (frontend/mouse_turn.h).
+bool picture_turn(float dx, float dy, openrac::frontend::MouseTurn* out) {
+    // No mod yet: the frames are the interpolated camera.
+    return g_mod != nullptr
+           && g_cams.frame_turn(
+               dx,
+               dy,
+               g_set,
+               false,
+               kbm::kWorldUp,
+               {},
+               g_look_limit,
+               kbm::follow_max_elevation(kbm::kFollowTiltRange),
+               out
+           );
+}
+
+// The tick's pad from the keyboard and mouse, over the gamepad's `pad`.
+void step(const openrac_input* in, kbm::PadState pad) {
+    const Tick t = kbm::touch_tick<Tick>(in, kbm4::context_of);
+    bool changed = false;
+    const kbm::ActionSet held = g_play.begin(*g_mod, g_set, t, changed);
+    const bool play = t.where == Context::Play;
+    kbm::Virtual v;
+
+    v.held = kbm::strafes(t.touch)      ? kbm::foot_strafe_buttons(held)
+             : kbm4::in_vehicle(t.touch) ? kbm4::vehicle_buttons(held)
+                                         : kbm::buttons_with_dialog(t.where, held);
+    g_play.menu_steps(g_set.binds, t, held, true, play, v);
+    const bool ring = g_play.quick_select(t, held, g_set, v);
+
+    weapons(t);
+    cameras(t, ring, pad.look, pad.buttons, v);
+    g_play.pad = v;
+}
+
+// Takes the host's pad read for `port`: fills the `size` bytes of `report` from this tick's keys
+// and mouse.
+void on_pad(int port, std::uint8_t* report, int size) {
+    g_play.read_pad(*g_mod, port, report, size, step);
+}
+
+// Loads the mod on Deadlocked: resets the state and hooks the cameras, the guns and the pad.
+// Throws on another game or an old port.
+void load(openrac::Mod& mod) {
+    // This build is for Deadlocked alone.
+    if (mod.game() != "rac4") {
+        throw openrac::Error("this is Deadlocked's keyboard and mouse");
+    }
+
+    // The keyboard and mouse need the port's input interface.
+    if (!mod.has_input()) {
+        throw openrac::Error("needs OpenRAC with mod interface 1.3 (the keyboard and mouse)");
+    }
+
+    g_mod = &mod;
+    g_set = kbm::read_settings(mod, 60.0f);
+    g_play.reset();
+    g_cams.reset();
+    g_weapons = {};
+    g_gun_left = g_gun_down = 0.0f;
+    g_look_limit = kbm::kFirstPersonTiltLimit;
+    mod.take_input(OPENRAC_INPUT_KEYBOARD | OPENRAC_INPUT_MOUSE);
+    openrac_rac4_set_follow_mouse(
+        [](std::uint32_t camera, std::uint32_t turn, std::uint32_t tilt, const float up[3]) {
+            kbm::follow_camera_mouse(
+                g_mod->memory(),
+                g_cams,
+                g_cams.take_follow(g_play.tick),
+                g_set.look,
+                false,
+                camera,
+                turn,
+                tilt,
+                {up[0], up[1], up[2]}
+            );
+        }
+    );
+    openrac_rac4_set_free_look([](std::uint32_t state) {
+        kbm::free_look_mouse(
+            g_mod->memory(), g_cams, g_cams.take_aim(g_play.tick), g_set.look, g_look_limit, state
+        );
+    });
+    openrac_rac4_set_gun_mouse(gun_mouse);
+    openrac::frontend::set_mouse_turn(picture_turn);
+    kbm::hook_ticks(mod, [] { g_set = kbm::read_settings(*g_mod, 60.0f); }, on_pad);
+}
+
+}  // namespace
+
+namespace openrac::keyboard_mouse {
+
+void query(openrac_mod_info* info) {
+    kbm::query(info);
+}
+
+int load(const openrac_api* api, openrac_mod* mod) {
+    return kbm::load(api, mod, ::load);
+}
+
+}  // namespace openrac::keyboard_mouse

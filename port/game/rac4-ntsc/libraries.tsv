@@ -294,3 +294,10 @@ func_00126940	kernel	EnableIntc	host	syscall wrapper -0x1A, from an interrupt (r
 func_00126950	kernel	DisableIntc	host	syscall wrapper -0x1B, from an interrupt (rac4-decomp src/core/00126790.c)
 func_00126960	kernel	EnableDmac	host	syscall wrapper -0x1C, from an interrupt (rac4-decomp src/core/00126790.c)
 func_00126970	kernel	DisableDmac	host	syscall wrapper -0x1D, from an interrupt (rac4-decomp src/core/00126790.c)
+# The cameras and guns the mouse turns itself.
+func_L00_0058E6A8	camera	FollowCameraReadStick	wrap	the follow camera's sticks: the mouse's turn, the late latch (host/camera_latch.c); rac3 func_L01_003E92F8	void (unsigned int, unsigned int, unsigned int)
+func_L00_005C2100	camera	FreeLookUpdate	wrap	first person and lock-strafe turned by the mouse first (host/aim_mouse.c); rac3 func_L01_00413138
+func_L01_004E8DB0	camera	VehicleGunAim	wrap	a vehicle's gun turned by the mouse first (host/aim_mouse.c)
+func_L05_00468760	camera	VehicleTurretAim	wrap	a flying vehicle's gun turned by the mouse first (host/aim_mouse.c)
+# The save page.
+func_004CAA50	draw	SaveSlotRedraw	wrap	a slot's texts, with the mark of a save that has mods in it (host/save_marks.c)
