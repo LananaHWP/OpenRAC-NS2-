@@ -227,9 +227,9 @@ class PortLevelWriter(LevelWriter):
         # Commando's terrain and shrubs are lit so (world_lighting); its ties have a reader of
         # their own, and the games with no table go out unlit, their vertex colours left to the
         # renderer's defaults.
-        lights = (light_bank(level.gameplay), self.normals) if self.normals is not None and fmt.lighting else None
+        lights = (light_bank(level.instances, fmt.lights), self.normals) if self.normals is not None and fmt.lighting else None
         terrain_lights = (lights if lights is not None or not fmt.world_lighting or self.normals is None
-                          else (light_bank(level.gameplay), self.normals))
+                          else (light_bank(level.instances, fmt.lights), self.normals))
         stored = getattr(level, "terrain_as_stored", False)
         if stored:
             terrain_lights = None
@@ -290,10 +290,10 @@ class PortLevelWriter(LevelWriter):
         """Each instance's colour per vertex of its class (Going Commando): the gameplay file's
         colour entry lit by the instance's directional light set, as the game's vertex colour
         cache holds it (gc_tie_colours); a vertex's light slot is its place in that list."""
-        level = self.level
-        entries = gc_tie_colours.colour_entries(level.gameplay)
+        level, fmt, header = self.level, self.fmt, self.fmt.tie_header.slot_header
+        entries = gc_tie_colours.colour_entries(level.instances, fmt.tie_colours)
         bank = [[list(struct.unpack("<4f", struct.pack("<4I", *v))) for v in s]
-                for s in light_bank(level.gameplay)]
+                for s in light_bank(level.instances, fmt.lights)]
         blobs = {}
         for entry in level.table(0x20, 32):
             start, class_id = unpack("<II", entry)
@@ -306,7 +306,8 @@ class PortLevelWriter(LevelWriter):
                 continue
             try:
                 p["colours"] = gc_tie_colours.vertex_colours(
-                    entry, blob, p["matrix"], bank[p["directional_lights"] & 0xF])
+                    entry, blob, p["matrix"], bank[p["directional_lights"] & 0xF],
+                    header=header)
                 # What the game lights again when it moves the instance (format 15): its slots
                 # before lighting, and its class's slot normals and vertex makeup (relight).
                 count, = unpack("<H", blob, 0x38)
@@ -314,11 +315,13 @@ class PortLevelWriter(LevelWriter):
                               for r, g, b, a in gc_tie_colours.decode_slots(entry, count)]
                 if p["class_id"] not in self.tie_relight:
                     flat = gc_tie_colours.flat_colour(blob)
+                    bright = gc_tie_colours.slot_brightness(blob, header)
                     self.tie_relight[p["class_id"]] = {
-                        "scale": gc_tie_colours.class_scale(blob),
-                        "slot_normals": gc_tie_colours.slot_normal_codes(blob),
-                        "slot_positions": gc_tie_colours.slot_positions(blob),
+                        "scale": gc_tie_colours.position_scale(blob, header),
+                        "slot_normals": gc_tie_colours.slot_normal_codes(blob, header),
+                        "slot_positions": gc_tie_colours.slot_positions(blob, header),
                         "vertex_slots": [x for ref in gc_tie_colours.vertex_slot_refs(blob) for x in ref],
+                        **({"slot_brightness": bright} if bright else {}),
                         **({"flat_colour": flat} if flat is not None else {})}
             except (struct.error, IndexError) as exc:
                 if level.problems is not None:
@@ -488,7 +491,7 @@ class PortLevelWriter(LevelWriter):
             # (colour A with its back factor in w, direction A, colour B, direction B): what
             # the game lights its mobys with.
             manifest["lights"] = [[list(struct.unpack("<4f", struct.pack("<4I", *v))) for v in s]
-                                  for s in light_bank(self.level.gameplay)]
+                                  for s in light_bank(self.level.instances, self.fmt.lights)]
         (self.dir / "placements.json").write_text(json.dumps(self.placements, indent=1, allow_nan=False) + "\n", encoding="utf-8", newline="\n")
         (self.dir / "manifest.json").write_text(json.dumps(manifest, indent=2, allow_nan=False) + "\n", encoding="utf-8", newline="\n")
         return self.stats

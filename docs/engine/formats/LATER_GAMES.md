@@ -141,7 +141,33 @@ strip's winding; Wrench's `rc34_winding_order`), where RAC1 and RAC2 store
 0 or 1. The per-vertex light slots RAC1 keeps at packet bytes 0xA and 0xB
 mean something else after it (`rgba_count`, `multipass_ofs`) and are not
 read. RAC2–4 keep each tie instance's ambient colours in a block of their
-own (gameplay +0x94, RAC4 art instances +0x20), variable-sized; not read.
+own (gameplay +0x94, RAC4 art instances +0x20), one entry an instance, ended
+by instance -1: `{s16 instance, u16 n, n u16}`. How an entry becomes the
+colours of the instance's vertices is in `extractor/gc_tie_colours.py`, and
+is the same in the three games (RAC2 0x002F3E78, RAC3's 0x004B6ED0, RAC4's
+func_L00_00674160). What differs is the block of light slots at +0x34, whose
+number is the u16 at +0x38:
+
+| | RAC2, RAC3 | RAC4 |
+|---|---|---|
+| before the records | nothing | f32 scale of the positions, u32 flags, 8 bytes unused |
+| a record (8 bytes) | s16 x, y, z; u16 normal | s8 x, y, z; 2 bytes 0; u8 brightness; u16 normal |
+| a position's scale | class scale / 1024 | the block's (always 257.21 / 1024 of the class scale) |
+
+With flag 1 the lit colour is multiplied by brightness / 128 (375 of the 423
+classes of every sixth level have it; no brightness is above 128). RAC4's
+point-light pass reads the first three slots of a class at 256 times their
+place and the others right: a fault of the game's, which the export leaves
+out. Its point lights are the port's at run time, as in RAC3.
+
+The directional light sets (gameplay +0x04, RAC4 art instances +0x00: s32
+count, 12 bytes, 64 bytes a set) go into a bank of 16. RAC4 copies twelve sets
+even when the level has fewer (func_L00_005D4570), and set 15 stays black.
+Every tie of its 47 levels names a set the level has, or 15. The terrain and
+the shrubs are lit as RAC3's (func_004E4000, func_L00_00668B80), with the
+(cos, sin) table in the level's own program. A few ties have no entry
+(class 8791 in levels 1 and 21, class 9291 in level 67) and go out without
+colours.
 
 ### 2.7 Moby packets
 
@@ -447,7 +473,7 @@ has 16,198 textures (16,196 on PAL) and 6,925 moby models of 9,616 classes.
 | Textures | yes; the chrome map is missing | yes; the same | yes (swizzled); the same |
 | Sky | yes | yes | yes |
 | Collision (core and chunks) | yes | yes | yes |
-| Lighting at load, tie ambient colours | no | no | no |
+| Lighting at load, tie ambient colours | yes | yes | yes |
 | Moby class names | no | no | no |
 | Missions (RAC4's per-mission instances and classes) | | | yes |
 | Packing back | no | no | no |
@@ -458,10 +484,6 @@ What a level could not read is listed in its `level.json` (OpenRAC Editor) or
 ## Open
 
 - RAC2's and RAC3's flagged moby frames; the block at +0x18 of RAC4's sequences.
-- The tie ambient colour blocks and the directional lights (gameplay +0x04
-  in RAC2 and RAC3, art instances +0x00 in RAC4), for lighting as the games
-  do: that also needs each executable's normal table, which is known for
-  RAC1 only.
 - Where the later games' chrome map is, and the pictures of the moby classes whose
   texture slots are empty.
 - The level packer for the later games: their gameplay records, the level

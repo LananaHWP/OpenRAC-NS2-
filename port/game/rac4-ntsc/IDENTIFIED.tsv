@@ -42,3 +42,7 @@ code	func_L01_00653498	0x00653498	mission_current	the mission in place (D_001711
 code	func_L01_003CB160	0x003CB160	mission_controller_update	the moby that picks, loads, starts and ends missions
 data	D_001711A8	0x001711A8	mission_loader	+0 mission in place, +4 loading, +0xC asked for, +0x12 busy, +0x1C/+0x20 the two class buffers, +0x24 step
 data	D_001CEBF0	0x001CEBF0	level_header	the level's 0xC68-byte header as on the disc (D_001C2040 + 0xCBB0)
+code	func_004E4000	0x004E4000	terrain_light_at_load	lights the terrain's vertices by the level's sets, as rac3's func_003D0180 (extractor/lighting.py)
+code	func_L00_00668B80	0x00668B80	shrub_light_at_load	lights a shrub instance's 24 colours, as rac3's twin
+code	func_L00_00674160	0x00674160	tie_light_vertices	the ties' vertex colours: slots, sets, point lights, brightness, remap (extractor/gc_tie_colours.py; rac3's func_003DD768)
+code	func_L00_005D4570	0x005D4570	art_instances_load	places the art file: light sets, ties, shrubs, their colours

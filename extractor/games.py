@@ -102,18 +102,22 @@ class TieHeader:
     # A packet may draw its faces a second time with another material ("multipass", packet byte
     # 0xb): the glowing lamps of Hrugis Cloud's struts (Going Commando)
     multipass: bool = False
+    # The light slots' records open with 16 bytes: the scale of their positions, which are bytes
+    # then, and a flag that gives each slot a brightness of its own (Deadlocked)
+    slot_header: int = 0
 
 
 RAC1_TIE = TieHeader(packet_count=0x20, texture_count=0x23, ad_gifs=0x2c, normals=0x0c, light_slots=True)
 GC_TIE = TieHeader(packet_count=0x0c, texture_count=0x0f, ad_gifs=0x1c, normals=0x34, light_slots=False,
                    vertex_colours=True, multipass=True)
-UYA_DL_TIE = TieHeader(packet_count=0x0c, texture_count=0x0f, ad_gifs=0x1c, normals=0x34, light_slots=False,
-                       winding_flag=True)
 # Up Your Arsenal's ties take their colours per vertex as Going Commando's: its PatchTieVertexLighting
 # (Veldin's 0x004B6ED0) is 0x2F3E78's instructions, and the gameplay file's word 0x94 points at one
 # colour entry per tie instance there too.
 UYA_TIE = TieHeader(packet_count=0x0c, texture_count=0x0f, ad_gifs=0x1c, normals=0x34, light_slots=False,
                     winding_flag=True, vertex_colours=True)
+# Deadlocked's take theirs the same way (func_L00_00674160, the same routine but for the records).
+DL_TIE = TieHeader(packet_count=0x0c, texture_count=0x0f, ad_gifs=0x1c, normals=0x34, light_slots=False,
+                   winding_flag=True, vertex_colours=True, slot_header=0x10)
 
 
 @dataclass(frozen=True)
@@ -160,6 +164,10 @@ class Format:
     # reader of their own (Going Commando: its PatchTfragVertexLighting, 0x2F0468, is
     # LightTfrags and its shrubs' routine, 0x2E2C38, LightShrubs).
     world_lighting: bool = False
+    # The header words of the light sets and of the ties' colours (gc_tie_colours), in the file the
+    # tie instances are in
+    lights: int = 0x04
+    tie_colours: int = 0x94
     class_names: bool = False
     packable: bool = False
     # Early access: a class or block that does not decode is left out and listed (level.problems)
@@ -236,7 +244,7 @@ RAC3 = Format("rac3", "Ratchet & Clank: Up Your Arsenal", ties=0x34, shrubs=0x40
               world_lighting=True, moby_glow_tail=True, moby_lights=True, moby_bangles=True,
               moby_palettes=True, bound_textures=True, level_names=LEVEL_NAMES["rac3"], **LATER)
 RAC4 = Format("rac4", "Ratchet: Deadlocked", ties=0x08, shrubs=0x14, mobys=0x30, moby=DL_MOBY,
-              tie_header=UYA_DL_TIE, ratchet_sequences=False, swizzled_textures=True, skeleton_3x4=True,
+              tie_header=DL_TIE, lights=0x00, tie_colours=0x20, world_lighting=True, moby_lights=True, ratchet_sequences=False, swizzled_textures=True, skeleton_3x4=True,
               sky_short_shells=True, moby_bangles=True, maps_in_textures=True,
               moby_palettes=True, moby_glow_tail=True, level_names=LEVEL_NAMES["rac4"], **LATER)
 FORMATS = {f.game: f for f in (RAC1, RAC2, RAC3, RAC4)}
