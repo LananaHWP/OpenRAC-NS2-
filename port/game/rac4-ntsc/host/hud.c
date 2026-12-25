@@ -59,6 +59,7 @@ enum {
     SLOT_COUNTERS = 0x05, /* the bolts, and the arena's and the vehicles' counters */
     SLOT_DPAD = 0x06,
     SLOT_RADAR = 0x07,
+    SLOT_HEALTH = 0x08, /* with the experience and a vehicle's health */
     SLOT_METER = 0x0A,
     SLOT_QUICK_SELECT = 0x0B, /* with the weapon in hand and its ammunition */
     SLOT_MESSAGES = 0x16
@@ -224,11 +225,9 @@ static int covered(int slot) {
     case SLOT_COUNTERS:
     case SLOT_DPAD:
     case SLOT_RADAR:
-    case SLOT_WEAPON:
+    case SLOT_HEALTH:
     case SLOT_METER:
     case SLOT_QUICK_SELECT:
-    case SLOT_POPUPS:
-    case SLOT_PROMPTS:
         return manager != 0 && rac4_match_hud_covered(GREF(int32_t, manager + CURRENT_PLAYER));
     default:
         return 0;
