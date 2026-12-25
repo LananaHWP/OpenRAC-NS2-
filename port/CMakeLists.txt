@@ -613,6 +613,10 @@ openrac_add_c_test(rac4_program
   SOURCES tests/rac4_program_test.c game/rac4-ntsc/host/program.c
           game/rac4-ntsc/host/boot_program.c game/common/lib/program_records.c
   INCLUDES . runtime/include game/common/include)
+# LoadExecPS2: Deadlocked started again with its arguments.
+openrac_add_c_test(load_exec
+  SOURCES tests/load_exec_test.c game/rac4-ntsc/host/exec.c game/common/lib/load_exec.c
+  INCLUDES . runtime/include game/common/include)
 # Program-table selection at the real rac3 loader boundary, using synthetic records.
 openrac_add_test(rac3_program
   SOURCES tests/rac3_program_test.cpp game/rac3-pal/host/program.c game/rac3-pal/host/pal60_data.c

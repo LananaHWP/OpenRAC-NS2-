@@ -28,16 +28,12 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "game/common/lib/load_exec.h"
 #include "game/common/lib/program_records.h"
 #include "openrac/guest.h"
 #include "rac3_version.h"
 
-static jmp_buf exec_jump;
-static int exec_armed;
 static int running = RAC3_EXEC_BOOT;
-static char exec_path[128];
-static int exec_argc;
-static char exec_argv[8][128];
 
 int rac3_exec_program(void) {
     return running;
@@ -48,8 +44,7 @@ void rac3_exec_set_program(int program) {
 }
 
 jmp_buf* rac3_exec_jump(void) {
-    exec_armed = 1;
-    return &exec_jump;
+    return openrac_load_exec_jump();
 }
 
 /* The records of a program (programs/<file>.records, the extractor's unpacking of the loader's
@@ -62,98 +57,26 @@ uint32_t rac3_exec_load_program(const char* file) {
     return openrac_program_load(path, "rac3");
 }
 
-/* The argument block a crt0 reads (its argc, then argv): the path the program was started by,
- * then the arguments LoadExecPS2 was given, the strings after the pointers. */
+/* The argument block a crt0 reads (common/lib/load_exec.c). */
 void rac3_exec_write_arguments(gaddr block) {
-    const int argc = exec_path[0] != '\0' ? exec_argc + 1 : 0;
-    gaddr strings = block + 4u + 4u * (gaddr)argc;
-
-    memcpy(G(block), &argc, sizeof argc);
-
-    /* Each argv entry points at its string, which is copied after the pointers on a 4-byte
-     * boundary. */
-    for (int k = 0; k < argc; ++k) {
-        const char* s = k == 0 ? exec_path : exec_argv[k - 1];
-        const size_t n = strlen(s) + 1;
-
-        memcpy(G(block + 4u + 4u * (gaddr)k), &strings, sizeof strings);
-        memcpy(G(strings), s, n);
-        strings = (gaddr)((strings + n + 3u) & ~3u);
-    }
-}
-
-/* Copies the game's string at `at` into `out`, cut to `size` and always ended; an address outside
- * memory gives "". */
-static void copy_string(char* out, size_t size, gaddr at) {
-    size_t k = 0;
-
-    /* A null or out-of-memory pointer gives an empty string rather than a read outside the game's
-     * memory. */
-    if (at != 0 && at < 0x02000000u) {
-        const char* s = (const char*)G(at);
-
-        /* The copy stops at the end of `out`, the end of main memory or the string's end. */
-        while (k + 1 < size && at + k < 0x02000000u && s[k] != '\0') {
-            out[k] = s[k];
-            ++k;
-        }
-    }
-
-    out[k] = '\0';
+    openrac_load_exec_write_arguments(block);
 }
 
 /* LoadExecPS2(path, argc, argv): the program named starts in place of the one running, which does
  * not come back. */
 void rac3_load_exec(gaddr path, int argc, gaddr argv) {
-    copy_string(exec_path, sizeof exec_path, path);
-    exec_argc = argc < 0 ? 0 : argc > 8 ? 8 : argc;
-
-    /* Each argument is copied out now, as the program that passed them is about to be
-     * overwritten. */
-    for (int k = 0; k < exec_argc; ++k) {
-        gaddr arg;
-
-        memcpy(&arg, G(argv + 4u * (gaddr)k), sizeof arg);
-        copy_string(exec_argv[k], sizeof exec_argv[k], arg);
-    }
-
-    const char* name = exec_path;
-
-    /* The program's name is what follows the last device, folder or drive separator in its path. */
-    for (const char* p = exec_path; *p != '\0'; ++p) {
-        /* Each separator moves the name's start past it. */
-        if (*p == '\\' || *p == '/' || *p == ':') {
-            name = p + 1;
-        }
-    }
-
-    int next = -1;
+    const char* name = openrac_load_exec_keep("rac3", path, argc, argv);
 
     /* Only the game's own two executables are started; the boot file is named by the release. */
     if (strncmp(name, "I5BOOTN.ELF", 11) == 0) {
-        next = RAC3_EXEC_MULTIPLAYER;
+        running = RAC3_EXEC_MULTIPLAYER;
+        openrac_load_exec_go();
     } else if (strncmp(name, RAC3_BOOT_FILE, 11) == 0) {
-        next = RAC3_EXEC_BOOT;
+        running = RAC3_EXEC_BOOT;
+        openrac_load_exec_go();
     }
 
-    fprintf(
-        stderr,
-        "[info] rac3: LoadExecPS2(\"%s\", %d)%s%s%s\n",
-        exec_path,
-        exec_argc,
-        exec_argc > 0 ? ": \"" : "",
-        exec_argc > 0 ? exec_argv[exec_argc - 1] : "",
-        exec_argc > 0 ? "\"" : ""
-    );
-
-    /* A program the port does not run, or a jump with nothing armed, leaves the caller running. */
-    if (next < 0 || !exec_armed) {
-        /* Another program of the disc (the Sly 2 demo, the network settings): not part of the
-         * port, which goes on in the program that asked (as before LoadExecPS2 was answered). */
-        fprintf(stderr, "[info] rac3: %s is not one of the game's programs: not started\n", name);
-        return;
-    }
-
-    running = next;
-    longjmp(exec_jump, 1);
+    /* Another program of the disc (the Sly 2 demo, the network settings): not part of the port, which
+     * goes on in the program that asked (as before LoadExecPS2 was answered). */
+    fprintf(stderr, "[info] rac3: %s is not one of the game's programs: not started\n", name);
 }
