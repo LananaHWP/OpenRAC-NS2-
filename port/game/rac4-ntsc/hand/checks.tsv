@@ -127,6 +127,7 @@ func_004FE318	0	pp	func_004FE318.h
 func_004FE4A0	14		vu0_memory_apart.h
 func_004FE4D8	4
 func_01EAD5D8	0	p	numbers.h
+func_01EAD64C	0	pp	numbers.h
 func_01EAD6AC	0	pp	net_1EAD6AC.h
 func_01EAD714	0	pi	big_numbers.h
 func_01EAD840	82	pi	func_01EAD840.h

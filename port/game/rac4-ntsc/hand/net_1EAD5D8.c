@@ -24,6 +24,18 @@ s32 func_01EAD5D8(const u32 *number) {
     return top * 32 + bits;
 }
 
+/* Whether a > b. */
+s32 func_01EAD64C(const u32 *a, const u32 *b) {
+    s32 i;
+
+    for (i = WORDS - 1; i >= 0; i--) {
+        if (a[i] != b[i]) {
+            return a[i] > b[i];
+        }
+    }
+    return 0;
+}
+
 /* a += b; what leaves the highest word is lost. */
 void func_01EAD988(u32 *a, const u32 *b) {
     u64 carry = 0;

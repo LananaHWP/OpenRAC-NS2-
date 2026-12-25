@@ -250,6 +250,10 @@
   ],
   "vu0_assembly_from_retail": true,
   "variadic_thunks": true,
+  "stack_arguments": {
+    "func_L01_004A70D8": 7,
+    "func_L15_004D6800": 11
+  },
   "keep_spent_arguments": true,
   "fallen_results": true,
   "unpassed_registers": true,
