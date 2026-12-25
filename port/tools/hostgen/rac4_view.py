@@ -12,7 +12,8 @@ relocation (guest.h) serves it as it stands. The view gives it a level's number,
 - src/overlays/ is src/levels/, where hostgen looks for level files;
 - config/us/functions.tsv, the level catalogue, also has frontbin's places (99:X), from
   config/us/frontend_pairs.tsv, and rows for the functions that only the main image and frontbin
-  have, or frontbin alone, from config/us/inventory.tsv.
+  have, or frontbin alone, from config/us/inventory.tsv;
+- config/us/library_names.h has the library functions' names, each a macro for its address name.
 """
 from __future__ import annotations
 
@@ -24,9 +25,17 @@ _OWN = re.compile(r"\b(func|D)_FB_(?=[0-9A-F]{8})")
 CATALOGUE = "config/us/functions.tsv"
 PAIRS = "config/us/frontend_pairs.tsv"
 INVENTORY = "config/us/inventory.tsv"
-# Tables of library functions: the path, and the columns of the name and the address.
+# Tables of library functions: the path, and the columns of the name and the address. The C calls and defines these
+# functions by their names (`powf`, src/libm's `floorf`) and by their addresses (`func_001359A8`): ALIASES makes one
+# function of each.
 LIBRARY_NAMES = (("config/library_callees.tsv", 0, 1), ("config/libgcc.tsv", 1, 2), ("config/libm.tsv", 1, 2))
 EXECUTABLE = "config/us/executable.tsv"  # written by the view: hostgen.json's catalogue
+ALIASES = "config/us/library_names.h"  # written by the view: hostgen.json's "aliases"
+# The names the game's compiler writes an instruction for (abs.s, sqrt.s; sqrtf itself is called after that only for
+# the error of a result that is no number). They are the library's functions in the library itself and in a file built
+# without those (`-fno-builtin` in its flags); anywhere else they stay what C says they are.
+INSTRUCTIONS = ("fabs", "fabsf", "sqrtf")
+_CALLED = re.compile(r"\A/\* cflags:[^\n]*-fno-builtin")
 
 
 def is_rac4(source: Path) -> bool:
@@ -92,29 +101,43 @@ def catalogue(source: Path) -> str:
 
 
 def executable(source: Path) -> str:
-    """The main image's functions: name, address, size (without the linker's remnants); then the names the C
-    also calls some by, the compiler's libraries' and those in LIBRARY_NAMES."""
-    own = {int(address, 16): size for program, _section, address, size, kind in _rows(source / INVENTORY)
+    """The main image's functions: name, address, size (without the linker's remnants)."""
+    return "".join(f"func_{int(address, 16):08X}\t0x{int(address, 16):08X}\t{size}\n"
+                   for program, _section, address, size, kind in _rows(source / INVENTORY)
+                   if program == "main" and kind != "remnant")
+
+
+def library_functions(source: Path) -> dict[str, str]:
+    """The names in LIBRARY_NAMES -> the main image's function at the address."""
+    own = {int(address, 16) for program, _section, address, _size, kind in _rows(source / INVENTORY)
            if program == "main" and kind != "remnant"}
-    out = [f"func_{at:08X}\t0x{at:08X}\t{size}\n" for at, size in own.items()]
-    for table, name, address in LIBRARY_NAMES:
-        for row in _rows(source / table) if (source / table).is_file() else ():
-            at = int(row[address], 16)
-            if at in own:
-                out.append(f"{row[name]}\t0x{at:08X}\t{own[at]}\n")
-    return "".join(out)
+    return {row[name]: f"func_{int(row[address], 16):08X}"
+            for table, name, address in LIBRARY_NAMES if (source / table).is_file()
+            for row in _rows(source / table) if int(row[address], 16) in own}
+
+
+def called_by_address(path: str, text: str, functions: dict[str, str]) -> str:
+    """TEXT of a file at PATH with the INSTRUCTIONS it calls, or defines, by the library's addresses."""
+    if not path.startswith("src/libm/") and not _CALLED.match(text):
+        return text
+    return re.sub(rf"\b(?:{'|'.join(INSTRUCTIONS)})\b", lambda m: functions.get(m[0], m[0]), text)
 
 
 def export(source: Path, folder: Path) -> None:
     """Writes the files the view changes under FOLDER, by their paths in SOURCE."""
+    functions = library_functions(source)
     for top in ("src", "include"):
         for path in (source / top).rglob("*.[ch]"):
-            text = path.read_bytes()
-            if b"_FB_" in text:
+            given = path.read_bytes().decode("utf-8", "surrogateescape")
+            text = own_name(given) if "_FB_" in given else given
+            text = called_by_address(path.relative_to(source).as_posix(), text, functions)
+            if text != given:
                 out = folder / path.relative_to(source)
                 out.parent.mkdir(parents=True, exist_ok=True)
-                out.write_bytes(own_name(text.decode("utf-8", "surrogateescape")).encode("utf-8", "surrogateescape"))
+                out.write_bytes(text.encode("utf-8", "surrogateescape"))
     out = folder / CATALOGUE
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(catalogue(source), encoding="utf-8", newline="\n")
     (folder / EXECUTABLE).write_text(executable(source), encoding="utf-8", newline="\n")
+    (folder / ALIASES).write_text("".join(f"#define {name} {function}\n" for name, function in functions.items()
+                                         if name not in INSTRUCTIONS), encoding="utf-8", newline="\n")
