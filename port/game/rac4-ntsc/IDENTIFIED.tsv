@@ -178,6 +178,21 @@ data	-	0x003DB8B0	loading_packs_by_trip	which pack a trip shows; only 1, 2 and 3
 code	func_00462080	0x00462080	player_paint_load	loads the player's paint job (12) over the first set of ready-made pictures
 data	-	0x001DFCA0	player_paint_loaded	the one loaded, -1 before the first
 data	-	0x00171BA4	player_paint	the one the save asks for
+code	func_0011A41C	0x0011A41C	memmove	the instructions of rac3-pal func_0011A160
+code	func_00129CE0	0x00129CE0	sceSifWriteBackDCache	the data cache written back over a range, as rac3-pal func_00121F38
+code	func_004454B8	0x004454B8	coll_surface_kind	bits 5 and 6 of the last collision's surface word (0x00239740 +0x1C), -1 when there is none
+code	func_00453538	0x00453538	timer_tick_u16	a countdown halfword: 1 idle, 0 running, 2 just run out; 0x00453508 is the signed one
+code	func_004538B8	0x004538B8	pack_colour	four floats truncated to bytes, as rac3-pal func_0038D058
+code	func_00453C68	0x00453C68	blend_colours	two packed colours mixed by a float, as rac3-pal func_0038DBD8
+code	func_00469840	0x00469840	scratchpad_to_memory	the pose's copy out of the scratchpad (DMA on the console); 0x00469880 waits for it
+code	func_004FE028	0x004FE028	limit_xy	a vector's x and y scaled down to a length; 0x004FE080 is x, y and z
+code	func_004FE178	0x004FE178	matrix_turn_x	four rows that turn about x; 0x004FE1B8 about y
+code	func_004FE1F0	0x004FE1F0	matrix_turn_z	three rows that turn about z
+code	func_004FE318	0x004FE318	point_in_sphere	1 when a point is nearer a sphere's centre than its radius (w)
+code	func_01EAD6AC	0x01EAD6AC	big_at_least	two numbers of 128 words compared from the top (RSA)
+code	func_01EAE4F0	0x01EAE4F0	stream_decrypt	the stream cipher over bytes in place, each byte written moving the second index on
+code	func_L00_005E5F40	0x005E5F40	moby_volume_tint	the fog or light volume a moby is in, its colour and kinds mixed at +0x38
+code	func_L01_004BE540	0x004BE540	same_place	two points no more than 0.001 apart on each axis
 code	func_005127A8	0x005127A8	hero_take_damage	takes a hit's points from a hero's health; the hook point rac4.player.take_damage
 code	func_005128B0	0x005128B0	hero_heal	adds health to a hero, up to his most, and shows his health bar; the hook point rac4.player.heal
 code	func_005185D0	0x005185D0	hero_handle_hit	reads the hit waiting on a hero's moby; the hook point rac4.player.handle_hit

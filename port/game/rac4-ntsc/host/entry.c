@@ -11,9 +11,11 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "game/common/lib/load_exec.h"
 #include "openrac/guest.h"
 
 void rac4_load_boot_program(void); /* boot_program.c */
+void rac4_exec_reload(void);       /* exec.c */
 
 /* The game's own startup steps and main loop, which this file calls (the decompilation's names). */
 int func_0012D690(void);
@@ -71,9 +73,20 @@ int func_001275F0(void) {
 /* Runs the retail startup's user-mode steps, then the main loop with crt0's argument block. Returns
  * what the main loop returns. */
 int func_001574E8(void) {
+    static gaddr stack;
+    static int installed;
     uint32_t argc;
 
-    rac4_load_boot_program();
+    stack = openrac_guest_sp;
+
+    /* LoadExecPS2 comes back here (exec.c), the stack of the program that called it dropped. */
+    if (setjmp(*openrac_load_exec_jump()) == 0) {
+        rac4_load_boot_program();
+    } else {
+        openrac_guest_sp = stack;
+        rac4_exec_reload();
+    }
+
     trace_boot("func_0012D690");
     func_0012D690();
     trace_boot("func_00126E20");
@@ -85,11 +98,15 @@ int func_001574E8(void) {
     /* crt0's argument block (seen in game code: func_001574E8): argc at 0x001BD300, argv after it. */
     memcpy(&argc, G(0x001BD300u), sizeof argc);
 
-    rac4_options_install();
-    rac4_play_install();
-    rac4_tools_install();
-    rac4_camera_latch_install();
-    rac4_walk_install();
+    /* The hooks stay over a LoadExecPS2: they are the port's, not the program's. */
+    if (!installed) {
+        installed = 1;
+        rac4_options_install();
+        rac4_play_install();
+        rac4_tools_install();
+        rac4_camera_latch_install();
+        rac4_walk_install();
+    }
 
     return func_00157C58((int)argc, 0x001BD304);
 }
