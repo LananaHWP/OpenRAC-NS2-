@@ -285,7 +285,11 @@ uint32_t pick_float() {
  * the first write to each faults. A trial copies and compares those alone, not all 32 MB.
  */
 struct Watched {
+#ifdef DISCDIFF_LINKED
+    static constexpr uint32_t kBlock = 4096;  // a page: the gate runs on x86-64 Linux
+#else
     static constexpr uint32_t kBlock = 65'536;
+#endif
     uint8_t* ram = nullptr;
     std::array<bool, kRam / kBlock> written{};
 
@@ -485,6 +489,12 @@ int differs(
         const uint32_t block = i / Watched::kBlock;
 
         if (base == 0 && !watched[0].written[block] && !watched[1].written[block]) {
+            i += Watched::kBlock - 4;
+            continue;
+        }
+
+        if (i % Watched::kBlock == 0 && bytes - i >= Watched::kBlock
+            && memcmp(disc + i, c + i, Watched::kBlock) == 0) {
             i += Watched::kBlock - 4;
             continue;
         }
@@ -2103,6 +2113,8 @@ int main(int argc, char** argv) {
     guide.begin(before, seed);
 #ifdef DISCDIFF_LINKED
     int kinds_of[kWrong + 1] = {};
+    int left[3] = {};
+    uint32_t first_v0 = 0, first_f0 = 0;
     size_t last_reached = 0;
     int since = 0;
 #endif
@@ -2225,6 +2237,8 @@ int main(int argc, char** argv) {
 #ifdef DISCDIFF_LINKED
             keep_first(disc.ee, disc.memory.ram(0), disc.memory.scratchpad(0));
             result_words(disc.ee, back_again);
+            first_v0 = static_cast<uint32_t>(disc.ee.gpr[2].lo);
+            first_f0 = disc.ee.fpr[0];
 #endif
             result_again = RESULT == 'f' ? disc.ee.fpr[0]
                            : RESULT == 'q' || RESULT == 'd'
@@ -2269,6 +2283,10 @@ int main(int argc, char** argv) {
 
 #ifdef DISCDIFF_LINKED
         result_words(disc.ee, back_disc);
+        // Of a function whose C is void: does the disc's leave something in the result's registers?
+        left[0] += static_cast<uint32_t>(disc.ee.gpr[2].lo) == first_v0;
+        left[1] += disc.ee.fpr[0] == first_f0;
+        left[2]++;
         give_vu0(vu0_before, vi_before, acc_before, q_before);
         seen = 0;
         openrac_guest_last_entry = ENTRY;
@@ -2364,8 +2382,9 @@ int main(int argc, char** argv) {
     {
         const Coverage own = coverage(disc, ENTRY, SIZE);
         printf(
-            "@case\t%s\t%d\t%d\t%d\t%d\t%d\t%u\t%u\t%s\n", NAME, same, kinds_of[kWrong], kinds_of[kNan],
-            kinds_of[kLastPlace], skipped, own.ran, SIZE / 4, own.missed.substr(0, 400).c_str()
+            "@case\t%s\t%d\t%d\t%d\t%d\t%d\t%u\t%u\t%s\t%d/%d/%d\n", NAME, same, kinds_of[kWrong], kinds_of[kNan],
+            kinds_of[kLastPlace], skipped, own.ran, SIZE / 4, own.missed.substr(0, 400).c_str(),
+            left[0], left[1], left[2]
         );
         fflush(nullptr);
         _exit(0);

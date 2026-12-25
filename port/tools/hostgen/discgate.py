@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import argparse
 import bisect
+import hashlib
 import json
 import multiprocessing
 import os
@@ -479,7 +480,13 @@ def build_case(game: Game, name: str, unit: Path, place: Place, known: set[str])
            f"{source}.o", "-o", out])
     for path in (source, Path(f"{source}.o"), descr):
         path.unlink()
+    out.with_suffix(".hash").write_text(hash_of(unit, name))
     return out
+
+
+def hash_of(unit: Path, name: str) -> str:
+    """Which generated C a case and its verdict are of: a hash of the unit's C that belongs to the function."""
+    return hashlib.sha1(alone(unit.read_text(errors="replace"), name).encode()).hexdigest()[:12]
 
 
 _building: tuple[Game, set[str]] | None = None
@@ -494,12 +501,14 @@ def begin_building(game: Game, known: set[str]) -> None:
 def build(item: tuple[str, Path, Place]) -> Path | Verdict:
     """A case's shared object, or the verdict that says why there is none."""
     name, unit, place = item
-    if (made := _building[0].work / f"cases_{place.overlay}/{name}.so").is_file():
+    made = _building[0].work / f"cases_{place.overlay}/{name}.so"
+    hashed = made.with_suffix(".hash")
+    if made.is_file() and hashed.is_file() and hashed.read_text() == hash_of(unit, name):
         return made  # --reuse; without it the folder was emptied
     try:
         return build_case(_building[0], name, unit, place, _building[1])
     except (RuntimeError, KeyError, ValueError) as e:
-        return Verdict(name, place.overlay, "unbuilt", said=str(e))
+        return Verdict(name, place.overlay, "unbuilt", c=hash_of(unit, name), said=str(e))
 
 
 def original_is_void(game: Game, unit: Path, name: str) -> bool:
@@ -555,6 +564,7 @@ class Verdict(NamedTuple):
     ran: int = 0
     whole: int = 0
     adder: str = "host"
+    c: str = ""
     said: str = ""
 
 
@@ -567,8 +577,9 @@ def verdict_of(name: str, overlay: int, text: str, adder: str) -> Verdict:
     f = m[1].split("\t")
     same, wrong, nan, last, skipped, ran, whole = map(int, f[1:8])
     what = "wrong" if wrong else "nan" if nan else "last" if last else "same" if same else "unrun"
-    return Verdict(name, overlay, what, same, wrong, nan, last, skipped, ran, whole, adder,
-                   said + (f"\nnever run:{f[8]}" if len(f) > 8 and f[8] else ""))
+    return Verdict(name, overlay, what, same, wrong, nan, last, skipped, ran, whole, adder, said=
+                   said + (f"\nnever run:{f[8]}" if f[8] else "")
+                   + f"\ntrials that left $v0, $f0 set, of all: {f[9]}\n")
 
 
 def run_cases(game: Game, runner: Path, overlay: int, cases: list[Path], args, host_adder: bool) -> list[Verdict]:
@@ -591,7 +602,7 @@ def run_cases(game: Game, runner: Path, overlay: int, cases: list[Path], args, h
         return [v for group in pool.map(one, enumerate(groups)) for v in group]
 
 
-HEADER = "# name\tprogram\tverdict\tsame\twrong\tnan\tlast\tskipped\tinstructions run\tof\tadder\n"
+HEADER = "# name\tprogram\tverdict\tsame\twrong\tnan\tlast\tskipped\tinstructions run\tof\tadder\thash of the C\n"
 
 
 def save(game: Game, found: list[Verdict]) -> None:
@@ -604,6 +615,18 @@ def save(game: Game, found: list[Verdict]) -> None:
         kept[v.name, str(v.program)] = [str(x) for x in v[:-1]]
         (game.work / f"said/{v.name}.{v.program}").write_text(v.said)
     path.write_text(HEADER + "".join("\t".join(r) + "\n" for _, r in sorted(kept.items())))
+
+
+def judged(game: Game, runner: Path, overlay: int, cases: list[Path], args) -> list[Verdict]:
+    """The verdicts of cases: with the host's adder, and with the console's where that differs."""
+    found = run_cases(game, runner, overlay, cases, args, True)
+    again = {v.name for v in found if v.verdict in ("wrong", "nan", "last")}
+    if again:
+        order = {"same": 0, "last": 1, "nan": 2, "wrong": 3, "unrun": 4, "unbuilt": 5}
+        other = {v.name: v for v in run_cases(game, runner, overlay, [c for c in cases if c.stem in again], args, False)}
+        found = [min((v, other.get(v.name, v)), key=lambda x: order[x.verdict]) for v in found]
+    hashes = {c.stem: c.with_suffix(".hash").read_text() for c in cases}
+    return [v._replace(c=hashes[v.name]) for v in found]
 
 
 def run(game: Game, args) -> int:
@@ -636,13 +659,14 @@ def run(game: Game, args) -> int:
             built = list(pool.map(build, wanted, chunksize=8))
         cases = [c for c in built if isinstance(c, Path)]
         failed = [c for c in built if isinstance(c, Verdict)]
-        found = run_cases(game, runner, overlay, cases, args, True)
-        again = {v.name for v in found if v.verdict in ("wrong", "nan", "last")}
-        if again:
-            order = {"same": 0, "last": 1, "nan": 2, "wrong": 3, "unrun": 4, "unbuilt": 5}
-            other = {v.name: v for v in run_cases(game, runner, overlay, [c for c in cases if c.stem in again], args, False)}
-            found = [min((v, other.get(v.name, v)), key=lambda x: order[x.verdict]) for v in found]
-        save(game, found + failed)
+        save(game, failed)
+        if args.reuse and (path := game.work / "verdicts.tsv").is_file():
+            done = {(row[0], row[1], row[11]) for row in rows(path) if len(row) > 11 and row[2] not in ("unrun", "unbuilt")}
+            cases = [c for c in cases if (c.stem, str(overlay), c.with_suffix(".hash").read_text()) not in done]
+        found = []
+        for i in range(0, len(cases), 40 * args.jobs):  # saved as it goes on
+            found += (some := judged(game, runner, overlay, cases[i:i + 40 * args.jobs], args))
+            save(game, some)
         print(f"program {overlay}: " + ", ".join(f"{n} {what}" for what, n in Counter(
             v.verdict for v in found + failed).most_common()), flush=True)
         if args.names:
@@ -691,7 +715,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--extremes", action="store_true", help="also floats only the PS2 has (exponent 255), denormals")
     ap.add_argument("--level", type=int, help="run each function in this level's copy instead of its own program")
     ap.add_argument("--keep-runner", action="store_true", help="do not build the test program again")
-    ap.add_argument("--reuse", action="store_true", help="keep the cases built before (the C is the same)")
+    ap.add_argument("--reuse", action="store_true", help="keep the cases and verdicts of before where the C is the same")
     ap.add_argument("command", choices=("run", "show", "report", "check"))
     ap.add_argument("names", nargs="*")
     args = ap.parse_args(argv)
