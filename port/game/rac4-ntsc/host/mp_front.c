@@ -24,7 +24,7 @@
 #include "rac4_game.h"
 
 /* The menus' manager, and what it keeps: the page asked for, -1 for none. */
-#define MENU_MANAGER 0x00220D14u
+#define MENU_MANAGER 0x00220D14u /* level 0's own address, not to be moved */
 #define MANAGER_NEXT 0x118u
 #define PAGE_NETWORK_SETUP 0xE
 #define MENU_OVERLAY 0
@@ -305,7 +305,7 @@ void func_L00_00718910(gaddr manager) {
 
 /* 0x00707F28, mp_menu_draw_frame: the picture behind the menus, then the manager's pages. */
 void func_L00_00707F28(void) {
-    const gaddr place = OPENRAC_DATA(MENU_MANAGER);
+    const gaddr place = MENU_MANAGER;
     const gaddr manager = GREF(gaddr, place);
 
     if (!g_open || manager == 0) {
