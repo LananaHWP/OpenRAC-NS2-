@@ -61,6 +61,9 @@ typedef struct openrac_game_ui_image {
 #define OPENRAC_UI_OUTSIDE 512u
 /* Added to what is drawn already, by its alpha, not mixed with it. */
 #define OPENRAC_UI_ADD 1024u
+/* Its placement is one element whatever its items overlap: every item of it goes `side` pixels
+ * across, below 0 to the left (openrac_ui_place_whole). */
+#define OPENRAC_UI_WHOLE 2048u
 
 /* A quad of the 2D layer: four corners in strip order (0-1-2, 1-2-3) in the game's screen pixels,
  * from the top left of the screen the game draws its 2D in (`screen_width` x `screen_height`: 512 x
