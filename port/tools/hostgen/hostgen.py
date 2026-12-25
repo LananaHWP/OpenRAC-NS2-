@@ -28,6 +28,7 @@ import bisect
 import gc
 import hashlib
 import json
+import multiprocessing
 import os
 import pickle
 import re
@@ -3361,9 +3362,11 @@ def translate(args: argparse.Namespace, cfg: dict, source: Path, address_view: b
     state["program"] = program
     # The workers are forked with the whole program: a collection there would write to every object it
     # visits, and so give each worker its own copy of the program's pages (Deadlocked's are 5 GB).
+    # Python 3.14 no longer forks on Linux by default, and a worker started any other way reads a copy.
     gc.collect()
     gc.freeze()
-    with ProcessPoolExecutor(args.jobs, initializer=_init, initargs=(state,)) as ex:
+    fork = multiprocessing.get_context("fork") if sys.platform == "linux" else None
+    with ProcessPoolExecutor(args.jobs, mp_context=fork, initializer=_init, initargs=(state,)) as ex:
         reports = list(ex.map(_lower_one, units))
     refusals = [r.refused for r in reports if getattr(r, "refused", "")]
     if refusals:
