@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -33,6 +35,33 @@ private:
     // The listed class numbers, sorted, each once.
     std::vector<int> m_classes;
     // One message per row left out.
+    std::vector<std::string> m_errors;
+};
+
+// One game's draw_distance_places.tsv, read: boxes of a level where the game keeps mobys in store, out
+// of sight only by their draw distance. Four fields split by tabs: level, the box's low corner and its
+// high corner ("x y z"), how many mobys stand there. A row that does not fit is named in errors().
+class DrawDistancePlaces {
+public:
+    // Reads the places from `tsv`.
+    explicit DrawDistancePlaces(std::string_view tsv);
+
+    // Whether `at` lies in one of `level`'s places.
+    [[nodiscard]] bool has(int level, const std::array<float, 3>& at) const;
+
+    // How many places there are.
+    [[nodiscard]] std::size_t size() const { return m_places.size(); }
+
+    // One line for each row left out, with its line number.
+    [[nodiscard]] const std::vector<std::string>& errors() const { return m_errors; }
+
+private:
+    struct Place {
+        int level = 0;
+        std::array<int, 3> low{}, high{};
+    };
+
+    std::vector<Place> m_places;
     std::vector<std::string> m_errors;
 };
 

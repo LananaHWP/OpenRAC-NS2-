@@ -34,7 +34,7 @@ ALWAYS = ("spawn_id", "group", "pvar_index")
 
 
 def moby_instances(gameplay: bytes, fmt: games.Format = games.RAC1) -> list[dict]:
-    """Each instance: index, class_id, matrix (column-major 4x4), the
+    """Each instance: index, class_id, light (its light word), matrix (column-major 4x4), the
     Euler angles and scale it came from, and its other fields. The record is the game's
     (fmt.moby: 0x78 bytes in Ratchet & Clank, 0x88 in Going Commando and Up Your Arsenal, 0x70
     in Deadlocked), its table at the gameplay header word fmt.mobys."""
@@ -57,7 +57,7 @@ def moby_records(gameplay: bytes, start: int, fmt: games.Format) -> list[dict]:
         fields = {k: record[k] for k in ALWAYS}
         fields["colour"] = [record["r"], record["g"], record["b"]]
         fields.update({k: record[k] for k, usual in layout.usual.items() if record[k] != usual})
-        out.append({"index": i, "class_id": record["class_id"], "fields": fields,
+        out.append({"index": i, "class_id": record["class_id"], "fields": fields, "light": record.get("light", 0),
                     "rotation": (record["rx"], record["ry"], record["rz"]), "scale": record["scale"],
                     "matrix": matrix((record["x"], record["y"], record["z"]),
                                      (record["rx"], record["ry"], record["rz"]), record["scale"])})

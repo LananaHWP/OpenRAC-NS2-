@@ -1,0 +1,127 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (c) 2026 the OpenRAC contributors
+ *
+ * Deadlocked's scripted runs with no disc (host/walk.c): the levels and missions OPENRAC_RAC4_NEXT
+ * asks for, each once at its frame, and the menu log's lines. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "openrac/game_host.h"
+#include "openrac/guest.h"
+#include "../game/rac4-ntsc/host/rac4_game.h"
+
+void rac4_walk_install(void);
+void rac4_menu_log_text(float x, float y, gaddr text, int length);
+void func_0045CA60(int level, int save, int mission);
+void func_0046A290(int mission);
+
+#define LOG "rac4_walk_test.log"
+
+uint8_t* openrac_guest_base;
+uint32_t openrac_guest_ram_size = 0x02000000u;
+gaddr openrac_relocate_low, openrac_relocate_high;
+void (*openrac_game_on_frame)(unsigned frame);
+int openrac_game_start_level = -1;
+
+static int asked_level = -1, asked_mission = -1, asked_count;
+static int swapped = -1;
+static int in_level;
+static unsigned first_hook;
+
+#define CHECK(value) check((value), __LINE__)
+
+static void check(int ok, int line) {
+    if (!ok) {
+        fprintf(stderr, "rac4 walk check failed at line %d\n", line);
+        exit(1);
+    }
+}
+
+gaddr openrac_relocate_code(gaddr address) {
+    return address;
+}
+gaddr openrac_relocate_data(gaddr address) {
+    return address;
+}
+int openrac_game_loaded_overlay(void) {
+    return in_level ? 1 : FRONTBIN_OVERLAY;
+}
+uint32_t rac4_program_loads(void) {
+    return 3;
+}
+int rac4_level_known(int level) {
+    return level == 1 || level == 4;
+}
+int rac4_in_level(void) {
+    return in_level;
+}
+const char* openrac_env_string(const char* name) {
+    if (strcmp(name, "OPENRAC_RAC4_MENU_LOG") == 0) {
+        return LOG;
+    }
+    return strcmp(name, "OPENRAC_RAC4_NEXT") == 0 ? "60:1,200:1:7,300:4:2,400:77" : NULL;
+}
+
+/* The game's own requests. */
+void func_0045CA60(int level, int save, int mission) {
+    CHECK(save == 0);
+    asked_level = level;
+    asked_mission = mission;
+    ++asked_count;
+}
+void func_0046A290(int mission) {
+    swapped = mission;
+}
+
+static void earlier_hook(unsigned frame) {
+    first_hook = frame;
+}
+
+int main(void) {
+    char text[4096] = {0};
+
+    openrac_guest_base = calloc(1, openrac_guest_ram_size);
+    CHECK(openrac_guest_base != NULL);
+    openrac_game_on_frame = earlier_hook;
+    rac4_walk_install();
+    CHECK(openrac_game_on_frame != earlier_hook);
+
+    /* A string of the font, with a button icon and the line's own separator in it. */
+    memcpy(G(0x00500000u), "PRESS \x10 A|B", 12);
+    rac4_menu_log_text(12.5f, 40.0f, 0x00500000u, -1);
+    rac4_menu_log_text(1.0f, 2.0f, 0x00500000u, 5);
+    rac4_menu_log_text(1.0f, 2.0f, 0x00500000u, 0);
+    GREF(int32_t, GAME_MODE) = 3;
+    GREF(int32_t, CURRENT_LEVEL) = 1;
+    openrac_game_on_frame(59);
+    CHECK(first_hook == 59 && asked_count == 0);
+    openrac_game_on_frame(60);
+    CHECK(asked_count == 1 && asked_level == 1 && asked_mission == -1);
+
+    /* Nothing is asked for while the game is on its way; then the mission of the level played. */
+    GREF(int32_t, CHANGE_PENDING) = 1;
+    openrac_game_on_frame(200);
+    CHECK(swapped == -1);
+    GREF(int32_t, CHANGE_PENDING) = 0;
+    in_level = 1;
+    openrac_game_on_frame(201);
+    CHECK(swapped == 7 && asked_count == 1);
+
+    /* Another level, with its mission; the unknown level after it ended the list. */
+    openrac_game_on_frame(300);
+    CHECK(asked_count == 2 && asked_level == 4 && asked_mission == 2);
+    openrac_game_on_frame(500);
+    CHECK(asked_count == 2);
+
+    FILE* log = fopen(LOG, "r");
+
+    CHECK(log != NULL && fread(text, 1, sizeof text - 1, log) > 0);
+    fclose(log);
+    CHECK(strstr(text, "59\tmode=3\tlevel=1\tprogram=99\tloads=3\tpage=0\theld=0000"
+                       "\t12,40|PRESS \\x10 A\\x7CB\t1,2|PRESS\n60\t") == text);
+    remove(LOG);
+    free(openrac_guest_base);
+
+    return 0;
+}

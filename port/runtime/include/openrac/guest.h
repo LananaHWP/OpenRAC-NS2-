@@ -552,6 +552,9 @@ extern OPENRAC_GUEST_GLOBAL gaddr openrac_guest_last_entry;
  * its entry when the flag is set, then clears it. */
 extern OPENRAC_GUEST_GLOBAL uint64_t openrac_guest_hi_args[4];
 extern OPENRAC_GUEST_GLOBAL int openrac_guest_hi_pending;
+/* The upper half of a quadword result ($v0) of a call through a code address, set by the callee's
+ * thunk (hostgen.json "quad_registers"): Deadlocked's C gives and takes vectors by value. */
+extern OPENRAC_GUEST_GLOBAL uint64_t openrac_guest_hi_result;
 /* The host function the last call through a code address went to. */
 extern OPENRAC_GUEST_GLOBAL openrac_host_fn openrac_guest_last_fn;
 

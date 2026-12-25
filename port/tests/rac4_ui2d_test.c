@@ -85,6 +85,11 @@ unsigned long long func_004E7E58(gaddr data, int at, int width, int height);
 unsigned long long func_00448F98(int number);
 unsigned long long func_0045EC28(int number);
 
+/* No panel is open here (host/render_panel.c). */
+void openrac_panel_close(gaddr cursor) {
+    (void)cursor;
+}
+
 /* No draw callback runs here (host/wide_view.c, host/render.c). */
 gaddr rac4_draw_owner;
 gaddr rac4_draw_callback;
@@ -417,6 +422,21 @@ void func_0044D6D0__game(gaddr a, int wrap) {
 void func_004E7638__game(void) {}
 
 void func_004E7688__game(void) {}
+
+/* The split screen's views (tests/rac4_views_test.c): whether they are being drawn. */
+static int views_drawing;
+
+int rac4_views_drawing(void) {
+    return views_drawing;
+}
+
+void rac4_view_interface(int on) {
+    (void)on;
+}
+
+void rac4_view_line(int* y0, int* y1, int* x0, int* x1) {
+    (void)y0, (void)y1, (void)x0, (void)x1;
+}
 
 void func_004E7830(int mask) {
     (void)mask;
@@ -779,6 +799,12 @@ static void test_frame(void) {
     GREF(int32_t, 0x002206E8u) = 0x7F;
     func_004E7708();
     CHECK(sends == 1 && sent_chain == 0 && ends == 1 && GREF(int32_t, 0x002206E8u) == 0x60);
+
+    /* A split screen's view that is not the last one: the picture goes on. */
+    views_drawing = 1;
+    func_004E7708();
+    views_drawing = 0;
+    CHECK(sends == 1 && ends == 1);
 }
 
 /* Quads of the frame itself: the frame so far kept and put back so that the texels asked for lie on
@@ -1019,6 +1045,11 @@ static void test_sides(void) {
     func_004E7E58(pixels, 0x00080000, 256, 256);
     CHECK(side_pictures == 1);
     wider_now = 1.0f;
+}
+
+void rac4_menu_log_text(float x, float y, gaddr text, int length);
+void rac4_menu_log_text(float x, float y, gaddr text, int length) {
+    (void)x, (void)y, (void)text, (void)length;
 }
 
 int main(void) {

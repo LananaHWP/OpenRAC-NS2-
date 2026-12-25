@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (c) 2026 the OpenRAC contributors
  *
- * Ratchet & Clank: where the hero stands beside a point (hero_place.c), apart from game memory so
- * that a test can run it (port/tests/hero_place_test.c).
+ * Where the hero stands beside a point (openrac_api.hero_place: rac1/host/hero_place.c,
+ * rac4-ntsc/host/mod_calls.c), apart from game memory so that a test can run it
+ * (port/tests/hero_place_test.c).
  *
  * The ring. `anchor` is where another player stands. The first spot looked at is kPlaceRing units
  * behind `yaw`, the rest around the ring from there; each must be reachable from the anchor at
@@ -12,8 +13,8 @@
  * itself, the other player being the proof that a hero can stand there. No ground under the anchor
  * either (it stood on a moby that has moved on): no place at all.
  */
-#ifndef OPENRAC_RAC1_HERO_PLACE_H
-#define OPENRAC_RAC1_HERO_PLACE_H
+#ifndef OPENRAC_HERO_PLACE_H
+#define OPENRAC_HERO_PLACE_H
 
 #include <math.h>
 

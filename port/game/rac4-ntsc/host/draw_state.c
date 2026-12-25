@@ -17,6 +17,7 @@
 
 #include <string.h>
 
+#include "../../common/lib/render_panel.h"
 #include "../../common/lib/ui_state.h"
 #include "openrac/frame.h"
 
@@ -257,8 +258,10 @@ void rac4_after_copy(void) {
 
 /* 0x00459430: the frame's drawing environment, the whole screen again. 0x004588D0 makes it once: the
  * console's buffers, which the window stands for here, the cut, colour and depth written, and a
- * test that draws only nearer than what is there. The blend is not part of it. */
+ * test that draws only nearer than what is there. The blend is not part of it. A panel drawn into
+ * until now (render_panel.c) ends. */
 void func_00459430(void) {
+    openrac_panel_close(0);
     rac4_whole_screen();
     openrac_ui_state_set(TESTS, 0x70000u);
     openrac_ui_state_set(0x4Cu, 0);

@@ -19,6 +19,7 @@
 #include "openrac/game_host.h"
 #include "openrac/ui.h"
 #include "textures.h"
+#include "views.h"
 
 /* The display list: its write pointer, its two buffers, the one being built, their size, and the
  * bytes used last and at most (seen in game code: 0x004E7708). */
@@ -66,6 +67,12 @@ void func_004E7638(void) {
 /* 0x004E7688: the other buffer: the next frame's drawing starts. */
 void func_004E7688(void) {
     func_004E7688__game();
+
+    /* A split screen's next view: the picture goes on. */
+    if (rac4_views_drawing()) {
+        return;
+    }
+
     openrac_frame_begin();
     rac4_ui_install();
 }
@@ -83,9 +90,12 @@ void func_004E7708(void) {
         RAC4_WORD(int32_t, LIST_MOST) = used;
     }
 
-    openrac_frame_end();
-    /* No list: the window draws the recording. */
-    openrac_game_dma_send(DRAWING_CHANNEL, 0);
+    /* No list: the window draws the recording, all the views of a split screen in one. */
+    if (!rac4_views_drawing()) {
+        openrac_frame_end();
+        openrac_game_dma_send(DRAWING_CHANNEL, 0);
+    }
+
     RAC4_WORD(int32_t, LIST_BUSY) &= ~LIST_BUSY_BITS;
 }
 

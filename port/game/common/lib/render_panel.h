@@ -5,7 +5,7 @@
  * of the frame recorder (docs/port/FRAME_RECORDER.md, section 3.3). A game points its draws at an area of frame
  * memory, draws the objects, puts the screen back and shows the area as a quad's texture. Each game's
  * host C wraps the three routines that do it and calls these beside the game's own. `cursor` is the
- * address of the word holding the display list's cursor. Nothing is recorded without a window. */
+ * address of the word holding the display list's cursor, or 0 for a game that sends no list. Nothing is recorded without a window. */
 #ifndef OPENRAC_LIB_RENDER_PANEL_H
 #define OPENRAC_LIB_RENDER_PANEL_H
 

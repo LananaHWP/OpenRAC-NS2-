@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../game/rac1/host/hero_place.h"
+#include "../game/common/lib/hero_place.h"
 /* Prints the line of a failed check and ends the test with 1. */
 #define CHECK(c)                                                                                   \
     do {                                                                                           \
