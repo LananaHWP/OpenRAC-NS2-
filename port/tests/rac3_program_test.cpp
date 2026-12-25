@@ -365,6 +365,15 @@ std::uint64_t openrac_guest_call_regs(gaddr, const std::uint64_t*, const float*,
     return 0;
 }
 
+// No disc: the shared record reader's other half (common/lib/program_records.c) is not run here.
+std::uint64_t openrac_disc_file_size(const char*) {
+    return 0;
+}
+
+int openrac_disc_read_file(const char*, void*, std::uint64_t) {
+    return 0;
+}
+
 // Answers that no OPENRAC_* variable is set.
 const char* openrac_env_string(const char*) {
     return nullptr;
