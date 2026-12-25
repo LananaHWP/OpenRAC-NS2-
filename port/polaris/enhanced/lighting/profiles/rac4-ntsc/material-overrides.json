@@ -1057,6 +1057,19 @@
           "contrast": 2
         }
       }
+    },
+    {
+      "id": "emission-082",
+      "name": "lamp: PAL levels 01 terrain_0063, 05 tie_0119",
+      "match": {
+        "texture_file_sha256": "893f8fcb1593bf9aa1ca3e0111b3777503a0da86206310685df070fc0e757090"
+      },
+      "set": {
+        "emission": {
+          "runtime_intensity": 1,
+          "contrast": 2
+        }
+      }
     }
   ]
 }
