@@ -125,3 +125,13 @@ code	func_0047BDC0	0x0047BDC0	camera_test_sphere	what an effect asks before it s
 code	func_0044CE08	0x0044CE08	strip_draw_shape	strips of four-float positions, plain when the last argument's bit 0 is clear
 code	func_004DF098	0x004DF098	sky_draw_shell	one shell of the sky; the stars are 0x004DF468's
 code	func_L02_003C6480	0x003C6480	water_surface_draw	the open water's draw callback, rac3's func_L02_00310838 (host/water_plane.c)
+code	func_005002A8	0x005002A8	gui_page_draw	draws the current page: callbacks, the 0x23 slots at +0x58, callbacks (rac3 func_003B3158)
+code	func_0050C2B0	0x0050C2B0	gui_element_draw	draws an element of the page through its class with the opacity of its parents (rac3 func_003E60C8)
+data	D_00270CC0	0x00270CC0	gui_layouts	the 59 layouts of the interface's groups, "HBN_BEG.04.05.02", read from the disc's file at the table of contents' 0x938; func_00501638 builds a group from one
+data	D_00171D38	0x00171D38	options	the options block: +5 a byte, +6 subtitles, +8 stereo, +0xC, +0x10, +0x14 volumes (0 to 0x400), +0xB3 wide picture, +0xBD language (1 English, 2 French, 3 German, 4 Spanish, 5 Italian)
+code	func_004983E8	0x004983E8	menu_button_take	the button pressed, as its number in 0x003D8CF0: 1 Cross, 2 Triangle, 3 Square, 4 Circle, 5 up, 6 down, 7 left, 8 right, 13 Start or Select
+code	func_004BA958	0x004BA958	av_options_build	the audio and video options: eight rows at 0x003D9528 of {enabled, bar, name, value, action}
+code	func_L00_005B0A10	0x005B0A10	letterbox_draw	the cutscenes' bars (level 0's place): the height at 0x002221B4 climbs to 52 while the word at 0x002221B0 is set (rac3 func_L01_004054F0)
+code	func_004FA8D0	0x004FA8D0	screen_glow_begin	the frame copied at 256 x 256, its alpha above 0x7F as the weight, shrunk and blurred (rac3 func_L01_004DE670)
+code	func_004FAAA8	0x004FAAA8	screen_glow_draw	the glow added over the frame by the word at 0x002209D0 (rac3 func_L01_004DE6F0)
+code	func_004FAFE8	0x004FAFE8	screen_soften_draw	the frame blurred and mixed back by a table of the depth (rac3 func_L01_004DF310); no C sets its switch (0x002209D8, 0x002202D8 in level 0)

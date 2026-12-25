@@ -109,6 +109,13 @@ int func_0011EAD0(int callback) {
     return 0;
 }
 
+static int options_installed;
+
+/* The options' part of the port, started before the main loop. */
+void rac4_options_install(void) {
+    options_installed = 1;
+}
+
 /* Stands in for the game's main loop, recording its arguments; returns a value to pass through. */
 int func_00157C58(int count, int entries) {
     record_step('d');

@@ -18,6 +18,7 @@ int func_0012D690(void);
 void func_00126E20(int cache);
 int func_0011EAD0(int callback);
 int func_00157C58(int count, int entries);
+void rac4_options_install(void); /* options.c */
 
 /* Writes the startup step `step` to stderr at once, so a hang shows the last step reached. */
 static void trace_boot(const char* step) {
@@ -69,6 +70,8 @@ int func_001574E8(void) {
 
     /* crt0's argument block (seen in game code: func_001574E8): argc at 0x001BD300, argv after it. */
     memcpy(&argc, G(0x001BD300u), sizeof argc);
+
+    rac4_options_install();
 
     return func_00157C58((int)argc, 0x001BD304);
 }
