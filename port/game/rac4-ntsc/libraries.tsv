@@ -36,6 +36,10 @@ func_0012C240	sif	sceSifAllocIopHeap	host	libkernl.a strict relocation-field com
 func_0012CBC0	sif	sceSifLoadModuleBuffer	host	libkernl.a/eeloadfile.o strict relocation-field comparison, 28 bytes; native service module boundary
 func_0012CE00	sif	sceSifRebootIop	host	libkernl.a strict relocation-field comparison
 func_0012CDB0	sif	sceSifSyncIop	host	checks IOP reboot-complete flag 0x40000; the native port has no IOP	int (void)
+func_00155AE0	sif	sceSifMInitRpc	host	the network library's own RPC: no IOP to answer (host/net_rpc.c); rac3 func_00192460	void (int)
+func_00155E10	sif	sceSifMBindRpc	host	bound at once (host/net_rpc.c); rac3 func_00192790	int (unsigned int, int, int, int, int, int)
+func_00155FE0	sif	sceSifMUnBindRpc	host	unbound at once (host/net_rpc.c)	int (unsigned int, int)
+func_00156120	sif	sceSifMCallRpc	host	fails: online play does not go through it (host/net_rpc.c)	int (unsigned int, int, int, unsigned int, int, unsigned int, int, unsigned int, unsigned int)
 func_001555C0	scf	sceScfGetLanguage	host	libscf.a strict relocation-field comparison
 func_00155A98	scf	sceScfGetLocalTimefromRTC	host	libscf.a strict relocation-field comparison
 func_001376B0	cdvd	sceCdInit	host	debugger found bind loop for CDVD RPC server 0x80000592; one mode argument; native disc service
