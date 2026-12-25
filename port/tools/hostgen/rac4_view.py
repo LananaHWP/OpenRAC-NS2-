@@ -43,6 +43,7 @@ ALIASES = "config/us/library_names.h"  # written by the view: hostgen.json's "al
 # the error of a result that is no number). They are the library's functions in the library itself and in a file built
 # without those (`-fno-builtin` in its flags); anywhere else they stay what C says they are.
 INSTRUCTIONS = ("fabs", "fabsf", "sqrtf")
+_TYPE = re.compile(r"\btypedef\b[^;{}]*\(\s*\*\s*(\w+)\s*\)\s*\(")
 _CALLED = re.compile(r"\A/\* cflags:[^\n]*-fno-builtin")
 
 
@@ -133,6 +134,14 @@ def called_by_address(path: str, text: str, functions: dict[str, str]) -> str:
     return re.sub(rf"\b(?:{'|'.join(INSTRUCTIONS)})\b", lambda m: functions.get(m[0], m[0]), text)
 
 
+def types_apart(text: str, functions: dict[str, str]) -> str:
+    """TEXT with a function type that has a library function's name (003FB200.c: `typedef void *(*memset)(...)`) under
+    one of its own: ALIASES would make it the function."""
+    for name in {m[1] for m in _TYPE.finditer(text)} & {*functions, "memset", "memcpy"}:
+        text = re.sub(rf"\b{name}\b", f"{name}_type", text)
+    return text
+
+
 def export(source: Path, folder: Path) -> None:
     """Writes the files the view changes under FOLDER, by their paths in SOURCE."""
     functions = library_functions(source)
@@ -141,6 +150,7 @@ def export(source: Path, folder: Path) -> None:
             given = path.read_bytes().decode("utf-8", "surrogateescape")
             text = own_name(given) if "_FB_" in given else given
             text = _RESIDENT.sub("func_", text)
+            text = types_apart(text, functions)
             text = called_by_address(path.relative_to(source).as_posix(), text, functions)
             if text != given:
                 out = folder / path.relative_to(source)
