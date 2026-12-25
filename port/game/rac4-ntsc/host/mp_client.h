@@ -225,6 +225,8 @@ int mp_client_create2(
     struct mp_client* c, const struct mp_advert* advert, const uint8_t* rest, size_t size
 );
 int mp_client_join2(struct mp_client* c, const uint8_t* rest, size_t size);
+/* The server gives this console a seat it did not ask for by a code: an invitation was accepted. */
+int mp_client_invited(struct mp_client* c);
 int mp_client_list2(struct mp_client* c, const uint8_t* rest, size_t size);
 int mp_client_leave(struct mp_client* c);
 int mp_client_kick(struct mp_client* c, int client);

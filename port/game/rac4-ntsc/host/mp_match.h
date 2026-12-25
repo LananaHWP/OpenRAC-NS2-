@@ -52,6 +52,8 @@ int rac4_mp_match_create2(
     size_t size
 );
 int rac4_mp_match_join2(const struct mp_match_player* player, const uint8_t* rest, size_t size);
+/* The same after an invitation, which the server answers with a seat. */
+int rac4_mp_match_invited(const struct mp_match_player* player);
 void rac4_mp_match_leave(void);
 
 /* In the staging room: this console's own slots, and the host's start. */

@@ -1,0 +1,221 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (c) 2026 the OpenRAC contributors
+ *
+ * The host's report of a match, from which a server makes the result it signs (PACKET_RESULTS). The
+ * final one repeats the match's end as the host has just sent it to everybody, which the server
+ * compares; the checkpoints tell how it stands, in case the host is lost. */
+#include <string.h>
+
+#include "mp_front.h"
+#include "mp_match.h"
+#include "mp_net.h"
+#include "openrac/net_wire.h"
+#include "openrac/ps2float.h"
+#include "rac4_game.h"
+
+#define CHECKPOINT_MS 20000
+#define ID_BYTES 16
+#define START_BYTES 29
+#define ROW_BYTES 10
+#define TEAMS 10
+
+/* CHANNEL_MATCH_STATE, and the live tables it is made from (0x00540B40), which stand in the same
+ * order from COLUMNS on. */
+#define END_REASON 0x000u
+#define END_FINAL 0x00Cu
+#define END_TEAM_SCORES 0x00Eu
+#define END_TEAM 0x02Cu
+#define END_SLOT 0x030u
+#define COLUMNS 0x308u
+#define KILLS 0x3A8u
+#define DEATHS 0x3BCu
+#define SUICIDES 0x3D0u
+#define CAPTURES 0x448u
+#define SAVES 0x452u
+#define HILL_SECONDS 0x45Cu
+#define JUGGERNAUT_SECONDS 0x484u
+#define CONQUEST_POINTS 0x4D4u
+#define FINAL 0x82
+#define LIVE_RULES 0x001737E8u
+#define LIVE_TABLES 0x003549A8u
+/* The live tables have ten words more after the first floats. */
+#define LIVE_GAP_FROM 0x484u
+#define LIVE_GAP 0x28u
+
+static struct {
+    uint8_t id[ID_BYTES];
+    int32_t epoch, host, sequence;
+    int width;
+    int64_t next;
+} report;
+
+void rac4_mp_report_start(openrac_net_reader r) {
+    if (r.n != START_BYTES) {
+        return;
+    }
+
+    memcpy(report.id, r.p, ID_BYTES);
+    r.p += ID_BYTES;
+    r.n -= ID_BYTES;
+    report.epoch = openrac_net_read_i32(&r);
+    report.host = openrac_net_read_i32(&r);
+    report.width = openrac_net_read_u8(&r);
+    report.sequence = openrac_net_read_i32(&r);
+    report.next = 0;
+
+    if (report.host <= 0 || report.sequence < 0 || report.width < TEAMS
+        || report.width > MP_ROOM_MAX) {
+        report.host = 0;
+    }
+}
+
+/* This console hosts the match the server asked about. */
+static int is_asked(const struct mp_client* c) {
+    return c != NULL && c->phase == MP_READY && c->room.in && c->room.host == c->session
+           && report.host == c->session && report.epoch == c->room.epoch;
+}
+
+static const uint8_t* live(unsigned at) {
+    const gaddr table = LIVE_TABLES - COLUMNS + at + (at >= LIVE_GAP_FROM ? LIVE_GAP : 0);
+
+    return G(OPENRAC_DATA(table));
+}
+
+static int half(const uint8_t* p) {
+    int16_t v;
+
+    memcpy(&v, p, sizeof v);
+    return v;
+}
+
+static int whole_seconds(const uint8_t* p) {
+    float v;
+
+    memcpy(&v, p, sizeof v);
+    return openrac_ps2_ftoi(v);
+}
+
+static int clamped(int v) {
+    return v < 0 ? 0 : v > 0xFFFF ? 0xFFFF : v;
+}
+
+static void put_u16(uint8_t* out, size_t* at, int v) {
+    openrac_net_put_u8(out, at, clamped(v) >> 8);
+    openrac_net_put_u8(out, at, clamped(v) & 0xFF);
+}
+
+/* The bytes of a column's slot: of the end if there is one, else of the match as it runs. */
+static const uint8_t* cell(const uint8_t* end, unsigned column, int slot, int size) {
+    return (end != NULL ? end + column : live(column)) + slot * size;
+}
+
+struct row {
+    int kills, deaths, suicides, captures, saves, objective;
+};
+
+static struct row row_of(const uint8_t* end, int mode, int slot) {
+    struct row row = {.kills = half(cell(end, KILLS, slot, 2)),
+                      .deaths = half(cell(end, DEATHS, slot, 2)),
+                      .suicides = half(cell(end, SUICIDES, slot, 2)),
+                      .captures = *cell(end, CAPTURES, slot, 1),
+                      .saves = *cell(end, SAVES, slot, 1)};
+
+    row.objective =
+        mode == MODE_CONQUEST           ? half(cell(end, CONQUEST_POINTS, slot, 2))
+        : mode == MODE_KING_OF_THE_HILL ? whole_seconds(cell(end, HILL_SECONDS, slot, 4))
+        : mode == MODE_JUGGERNAUT       ? whole_seconds(cell(end, JUGGERNAUT_SECONDS, slot, 4))
+                                        : 0;
+
+    return row;
+}
+
+/* What the game's own results show of a team, which the end does not say outside of Conquest. */
+static int points(const struct row* row, int mode) {
+    return mode == MODE_CAPTURE_THE_FLAG   ? row->captures
+           : mode == MODE_KING_OF_THE_HILL ? row->objective
+                                           : row->kills - row->suicides;
+}
+
+static void send_report(struct mp_client* c, const uint8_t* end) {
+    const gaddr s = RAC4_HERE(gaddr, NET_SETTINGS);
+    const int mode = GREF(uint8_t, s + SETTINGS_MODE);
+    struct row rows[MP_ROOM_MAX] = {0};
+    int scores[TEAMS] = {0}, winner = -1;
+    uint8_t body[1 + ID_BYTES + 8 + 26 + ROW_BYTES * MP_ROOM_MAX];
+    size_t at = 0;
+
+    /* A free slot's row is empty, whatever the game left there. */
+    for (int slot = 0; slot < MP_DISC_SLOTS; slot++) {
+        if (GREF(uint8_t, s + SETTINGS_CLIENTS + (gaddr)slot) != 0xFF) {
+            rows[slot] = row_of(end, mode, slot);
+        }
+    }
+
+    if (end != NULL) {
+        const int alone = !rac4_front_teams(mode, G(LIVE_RULES));
+
+        memcpy(&winner, end + (alone ? END_SLOT : END_TEAM), sizeof winner);
+
+        for (int slot = 0; slot < MP_DISC_SLOTS; slot++) {
+            const int team = GREF(uint8_t, s + SETTINGS_TEAMS + (gaddr)slot);
+
+            if (mode == MODE_CONQUEST) {
+                scores[slot] = half(end + END_TEAM_SCORES + 2 * slot);
+            } else if (!alone && team < TEAMS) {
+                scores[team] += points(&rows[slot], mode);
+            }
+        }
+    }
+
+    openrac_net_put_u8(body, &at, end != NULL ? RESULTS_FINAL : RESULTS_CHECKPOINT);
+    openrac_net_put_bytes(body, &at, report.id, ID_BYTES);
+    openrac_net_put_i32(body, &at, report.epoch);
+    openrac_net_put_i32(body, &at, ++report.sequence);
+    openrac_net_put_u8(body, &at, report.width);
+    openrac_net_put_u8(body, &at, end != NULL ? end[END_REASON] : 0);
+    openrac_net_put_i32(body, &at, winner);
+
+    for (int team = 0; team < TEAMS; team++) {
+        put_u16(body, &at, scores[team]);
+    }
+
+    for (int slot = 0; slot < report.width; slot++) {
+        put_u16(body, &at, rows[slot].kills);
+        put_u16(body, &at, rows[slot].deaths);
+        put_u16(body, &at, rows[slot].suicides);
+        openrac_net_put_u8(body, &at, rows[slot].captures);
+        openrac_net_put_u8(body, &at, rows[slot].saves);
+        put_u16(body, &at, rows[slot].objective);
+    }
+
+    mp_client_packet(c, PACKET_RESULTS, body, at);
+}
+
+void rac4_mp_report_sent(int flags, int to, int channel, const uint8_t* body, size_t size) {
+    struct mp_client* c = rac4_mp_client();
+
+    if (channel != CHANNEL_MATCH_STATE || size != MATCH_STATE_BYTES || !(flags & MP_RELIABLE)
+        || (to != -1 && to != 0xFFFE) || body[END_FINAL] != FINAL || !is_asked(c)) {
+        return;
+    }
+
+    send_report(c, body);
+    report.host = 0; /* a match has one end */
+}
+
+void rac4_mp_report_tick(void) {
+    struct mp_client* c = rac4_mp_client();
+    const int64_t now = openrac_net_ms();
+
+    if (!is_asked(c) || !c->room.started || GREF(int32_t, CURRENT_LEVEL) == 0 || !rac4_in_level()
+        || now < report.next) {
+        return;
+    }
+
+    /* The first comes after a while: at the start there is nothing to tell. */
+    if (report.next != 0) {
+        send_report(c, NULL);
+    }
+
+    report.next = now + CHECKPOINT_MS;
+}

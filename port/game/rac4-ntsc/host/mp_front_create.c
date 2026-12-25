@@ -392,6 +392,28 @@ static int stepped(int value, int by, int low, int high, int step) {
     return low + place % count * step;
 }
 
+uint32_t rac4_front_weapons(const uint8_t rules[RULE_BYTES]) {
+    const uint32_t bits = rules[RULE_WEAPONS] | (uint32_t)rules[RULE_WEAPONS + 1] << 8;
+    uint32_t weapons = 0;
+
+    for (int n = 0; n < RAC4_WEAPONS; n++) {
+        weapons |= (bits >> WEAPON_BITS[n] & 1u) << n;
+    }
+
+    return weapons;
+}
+
+int rac4_front_seats(void) {
+    start();
+
+    return g_new.seats;
+}
+
+void rac4_front_seats_step(void) {
+    start();
+    g_new.seats = 3 - g_new.seats;
+}
+
 void rac4_front_create_step(int id, int by) {
     start();
 
@@ -408,7 +430,7 @@ void rac4_front_create_step(int id, int by) {
     } else if (id == NEW_MOST) {
         g_new.most = stepped(g_new.most, by, 2, MP_ROOM_LIMIT, 1);
     } else if (id == NEW_SEATS) {
-        g_new.seats = 3 - g_new.seats;
+        rac4_front_seats_step();
     } else if (id >= NEW_HOST_FIRST && id < NEW_HOST_FIRST + mp_filter_count(1)) {
         const int row = id - NEW_HOST_FIRST;
 

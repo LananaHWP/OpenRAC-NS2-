@@ -420,6 +420,16 @@ int rac4_mp_match_join2(const struct mp_match_player* player, const uint8_t* res
     return entering(player, 0);
 }
 
+int rac4_mp_match_invited(const struct mp_match_player* player) {
+    if (!free_to_enter() || !mp_client_invited(rac4_mp_client())) {
+        return 0;
+    }
+
+    match.game = (struct mp_advert){0};
+
+    return entering(player, 0);
+}
+
 void rac4_mp_match_leave(void) {
     if (match.phase != MATCH_NONE) {
         stop(TROUBLE_NONE, 0);
