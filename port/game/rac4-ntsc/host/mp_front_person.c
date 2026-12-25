@@ -146,6 +146,7 @@ static uint32_t powers_of(int32_t session) {
         {OPENRAC_STAFF_MUTE_CHAT, OPENRAC_FRONT_POWER_MUTE_CHAT},
         {OPENRAC_STAFF_MUTE_VOICE, OPENRAC_FRONT_POWER_MUTE_VOICE},
         {OPENRAC_STAFF_BAN_KEY, OPENRAC_FRONT_POWER_BAN},
+        {OPENRAC_STAFF_BAN_DEVICE, OPENRAC_FRONT_POWER_BAN},
         {OPENRAC_STAFF_TEAM, OPENRAC_FRONT_POWER_TEAM},
         {OPENRAC_STAFF_RENAME, OPENRAC_FRONT_POWER_RENAME},
     };
@@ -339,6 +340,10 @@ static void moderate(
 
     for (int n = 0; n < COUNT(ACTS); n++) {
         if (ACTS[n].power == power) {
+            /* A guest has no key: the ban is for the console. */
+            const int guest = power == OPENRAC_FRONT_POWER_BAN
+                              && !(openrac_staff_powers(player->session)
+                                   & 1u << OPENRAC_STAFF_BAN_KEY);
             /* The front end's other team is the next one of the game's. */
             const int team = power == OPENRAC_FRONT_POWER_TEAM
                                  ? rac4_front_next_team(player->session)
@@ -346,7 +351,7 @@ static void moderate(
 
             done = openrac_staff_act(
                 player->session,
-                ACTS[n].operation,
+                guest ? OPENRAC_STAFF_BAN_DEVICE : ACTS[n].operation,
                 minutes,
                 team,
                 reason[0] != 0 ? reason : openrac_staff_reason(0)

@@ -229,7 +229,12 @@ int main(int argc, char** argv) {
 
     mp_client_init(&client, &events);
     mp_objects_init(
-        &objects, &client, &(struct mp_object_host){NULL, memory_of, on_row, on_field, on_row}
+        &objects, &client, &(struct mp_object_host){
+                                .data = memory_of,
+                                .created = on_row,
+                                .updated = on_field,
+                                .destroyed = on_row
+                            }
     );
 
     if (talks) {

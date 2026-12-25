@@ -903,13 +903,14 @@ openrac_add_c_test(rac4_mp_front NO_STRICT_ALIASING
   game/rac4-ntsc/host/mp_front_link.c game/rac4-ntsc/host/mp_front_person.c
   game/common/lib/mp_server.c game/common/lib/mp_staff.c game/common/lib/mp_listing.c
   game/common/lib/mp_ladder.c
+  game/rac4-ntsc/host/mp_wide.c game/rac4-ntsc/host/mp_ids.c
   game/rac4-ntsc/host/mp_front_words.c game/rac4-ntsc/host/mp_front_create.c
   game/rac4-ntsc/host/mp_front_filter.c game/rac4-ntsc/host/mp_front_letters.c
   game/common/lib/mp_front_people.c game/common/lib/mp_front_settings.c
   game/common/lib/mp_filter_rows.c game/common/lib/mp_known.c game/common/lib/mp_rules.c
   game/common/lib/mp_text.c game/common/net/frame.c
   INCLUDES . game/common/include runtime/include ../sdk/include game/rac4-ntsc/host
-  LIBS openrac_words Threads::Threads)
+  DEFINITIONS MP_ROOM_LIMIT=24 LIBS openrac_words Threads::Threads)
 # What a server says beside the game: its staff, notices, invitations and ladder, from packets here.
 openrac_add_c_test(mp_server NO_STRICT_ALIASING
   SOURCES tests/mp_server_test.c game/common/lib/mp_server.c game/common/lib/mp_staff.c
@@ -920,7 +921,7 @@ openrac_add_c_test(mp_server NO_STRICT_ALIASING
 openrac_add_c_test(rac4_mp_net NO_STRICT_ALIASING
   SOURCES tests/rac4_mp_net_test.c game/rac4-ntsc/host/mp_net.c game/rac4-ntsc/host/mp_dme.c
           game/rac4-ntsc/host/mp_netobj.c game/rac4-ntsc/host/mp_medius.c
-          game/rac4-ntsc/host/mp_match.c game/rac4-ntsc/host/mp_results.c
+          game/rac4-ntsc/host/mp_match.c game/rac4-ntsc/host/mp_results.c game/rac4-ntsc/host/mp_report.c
           game/rac4-ntsc/host/mp_probe.c game/rac4-ntsc/host/mp_hits.c
           game/rac4-ntsc/host/mp_objects.c game/rac4-ntsc/host/mp_validate.c
           game/rac4-ntsc/host/mp_wide.c game/rac4-ntsc/host/mp_wide_ids.c

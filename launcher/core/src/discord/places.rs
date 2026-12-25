@@ -174,6 +174,24 @@ pub fn rac3_map(level: u32) -> Option<&'static str> {
     (map < 16).then(|| RAC3_MAPS[map % RAC3_MAPS.len()])
 }
 
+/// The name of the multiplayer map that is level `level` of Deadlocked.
+pub fn rac4_map(level: u32) -> Option<&'static str> {
+    Some(match level {
+        41 => "Battledome Tower",
+        42 => "Catacrom Graveyard",
+        44 => "Sarathos Swamp",
+        45 => "Dark Cathedral",
+        46 => "Temple of Shaar",
+        47 => "Valix Lighthouse",
+        48 => "Mining Facility",
+        50 => "Torval Ruins",
+        51 => "Tempus Station",
+        53 => "Maraxus Prison",
+        54 => "Ghost Station",
+        _ => return None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -58,8 +58,6 @@ void rac4_front_link_tick(void);
 void rac4_front_link_close(void);
 /* Signs in at the hub under `name`, unless that is done or on its way. */
 void rac4_front_hub_open(const char* name);
-/* Whether the hub's list may still come. */
-int rac4_front_hub_waits(void);
 /* The address of the hub once it turned out to be a game server's, "" otherwise. */
 const char* rac4_front_hub_direct(void);
 /* Asks for the open games, and the last answer. */
