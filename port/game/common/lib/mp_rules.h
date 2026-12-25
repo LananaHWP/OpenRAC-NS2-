@@ -4,8 +4,8 @@
  * A game server's rules and privacy policy, which the player accepts before the login there. The
  * offer of a server whose rules are not accepted ends the connection (mp_packets.c); this module
  * then reads the rules, the front end shows them, and the player's answer connects again or not. */
-#ifndef OPENRAC_RAC3_MP_RULES_H
-#define OPENRAC_RAC3_MP_RULES_H
+#ifndef OPENRAC_MP_RULES_H
+#define OPENRAC_MP_RULES_H
 
 #include <stdint.h>
 

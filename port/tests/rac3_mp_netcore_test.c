@@ -512,6 +512,14 @@ int rac3_mp_ui_max_players(int fallback) {
     return fallback;
 }
 
+void openrac_game_note(const char* message) {
+    (void)message;
+}
+
+void openrac_game_warn(const char* message) {
+    (void)message;
+}
+
 void rac3_mp_log(const char* format, ...) {
     (void)format;
 }

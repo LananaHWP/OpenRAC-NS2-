@@ -861,7 +861,7 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     game/rac3-pal/host/mp_front_records.c tests/rac3_mp_records_test.c
     game/common/lib/mp_front_settings.c game/common/lib/mp_filter_rows.c
     tests/rac3_mp_settings_test.c
-    game/rac3-pal/host/mp_known.c game/rac3-pal/host/mp_rules.c game/rac3-pal/host/mp_status.c)
+    game/common/lib/mp_known.c game/common/lib/mp_rules.c game/common/lib/mp_status.c)
   openrac_add_test_run(rac3_mp_records rac3_mp_netcore records)
   openrac_add_test_run(rac3_mp_settings rac3_mp_netcore settings)
   openrac_add_c_test(rac3_mp_hits NO_STRICT_ALIASING MATH
