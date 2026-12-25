@@ -1,0 +1,19 @@
+# The hand C against the disc (port/tools/hostgen/discdiff.py), as rac3-pal's table:
+# name	instructions that must have run (0: all)	args	seed file (checks/)	run for real	note
+func_0011A41C	0	ppi	memory_ranges.h
+func_00129CE0	43	pi			the data cache: nothing to do; unreachable: +AC, behind the return
+func_004454B8	0		func_004454B8.h
+func_00453538	0	p
+func_004538B8	0	p
+func_00453C68	0
+func_00469840	0	pii	func_00469840.h
+func_00469880	12				unreachable: +28..+2C, the wait while the channel is busy (the copy is made), and +38..+54, behind the return
+func_0046E728	0	p	func_0046E728.h
+func_004FE028	20	pf	func_004FE028.h		unreachable: +50..+54, a length of 0 that is more than the limit squared
+func_004FE178	0	pf	angle.h	func_004FE148
+func_004FE1F0	0	pf	angle.h	func_004FE148
+func_004FE318	0	pp	func_004FE318.h
+func_01EAD6AC	0	pp	net_1EAD6AC.h
+func_01EAE4F0	0	ppi	cipher.h
+func_L00_005E5F40	0	pp	func_L00_005E5F40.h
+func_L01_004BE540	0	pp	func_L01_004BE540.h

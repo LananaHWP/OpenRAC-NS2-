@@ -7,3 +7,4 @@ func_L00_005E0FE0	overlay_5E0FE0.c
 get_place	overlay_52DF68_get_place.c
 func_L01_00501C98	overlay_501C98.c
 copy_settings	core_15F4A0_copy_settings.c
+func_L01_004BE540	overlay_4BE540.c

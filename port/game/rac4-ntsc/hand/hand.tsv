@@ -1,0 +1,17 @@
+# The port's own C for the hand-written assembly of the main image and the level programs (as rac3-pal's hand.tsv).
+func_0011A41C	#include "port/game/rac3-pal/hand/boot_1194E8_memmove.c" func_0011A160=func_0011A41C
+func_00129CE0	#include "port/game/rac3-pal/hand/boot_121D70.c" func_00121F38=func_00129CE0
+func_004454B8	game_453538.c
+func_00453538	game_453538.c
+func_004538B8	#include "port/game/rac3-pal/hand/frontbin_38CF68.c" func_0038D058=func_004538B8 vu0_v4=vu0_f4
+func_00453C68	#include "port/game/rac3-pal/hand/frontbin_38DBD8.c" func_0038DBD8=func_00453C68 vu0_v4=vu0_f4
+func_00469840	game_469840.c
+func_00469880	game_469840.c
+func_0046E728	game_46E728.c
+func_004FE028	game_4FE028.c
+func_004FE178	game_4FE028.c
+func_004FE1F0	game_4FE028.c
+func_004FE318	game_4FE028.c
+func_01EAD6AC	net_1EAD6AC.c
+func_01EAE4F0	net_1EAD6AC.c
+func_L00_005E5F40	overlay_5E5F40.c
