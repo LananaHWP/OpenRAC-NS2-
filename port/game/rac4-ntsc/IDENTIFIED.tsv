@@ -277,3 +277,5 @@ code	func_004EEEB0	0x004EEEB0	movie_play	the native player answers it, so 0x004E
 code	func_00127030	0x00127030	vblank_wait	polls for the vertical blank; no caller, nor of 0x001270C0
 code	func_00128310	0x00128310	serial_putc	a character to the development serial port; only 0x001283F8 calls it
 code	func_01EA9D28	0x01EA9D28	random_seed	the online library's random numbers from the timers, whose registers are plain memory in the port
+code	func_004FD268	0x004FD268	script_read_line	splits a line of a script into words, numbers, signs and texts and lists its commands
+code	func_004FDC78	0x004FDC78	script_read_number	the number at a place in the text (atof) and the place after it; its matching C cuts the double to an int
