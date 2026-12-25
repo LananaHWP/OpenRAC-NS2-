@@ -555,13 +555,17 @@ openrac_add_c_test(rac4_moby_anim NO_FP_CONTRACT MATH
 openrac_add_c_test(rac4_print
   SOURCES tests/rac4_print_test.c game/rac4-ntsc/host/print.c game/common/lib/guest_format.c
   INCLUDES . runtime/include game/common/include)
+# Deadlocked's reading of numbers from texts.
+openrac_add_c_test(rac4_numbers MATH
+  SOURCES tests/rac4_numbers_test.c game/rac4-ntsc/host/numbers.c
+  INCLUDES . runtime/include game/common/include)
 # Deadlocked's audio and video options with the port's Video page in them.
 openrac_add_c_test(rac4_options
   SOURCES tests/rac4_options_test.c game/rac4-ntsc/host/options.c
   INCLUDES . runtime/include game/common/include
   LIBS openrac_words)
 # Deadlocked's play calls, the window's tools and the saves, on memory laid out here.
-openrac_add_c_test(rac4_play
+openrac_add_c_test(rac4_play MATH
   SOURCES tests/rac4_play_test.c game/rac4-ntsc/host/play.c game/rac4-ntsc/host/save_marks.c
           game/rac4-ntsc/host/loading.c game/rac4-ntsc/host/tools.c
           game/rac4-ntsc/host/mod_calls.c

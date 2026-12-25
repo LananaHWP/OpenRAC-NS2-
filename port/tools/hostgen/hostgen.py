@@ -132,6 +132,7 @@ def _index_one(rel: str):
     part.set_names(s["names"].get("code"), s["names"].get("data"))
     part.groups = s["groups"]
     part.records_by_address = s.get("records_by_address", False)
+    part.records_in_registers = s.get("records_in_registers", False)
     problems = index_unit(part, rel, unit.ast)
     for fix in unit.fixes:
         if fix.startswith("alias "):
@@ -362,6 +363,16 @@ def read_aliases(source: Path, cfg: dict) -> dict[str, str]:
             # carried names above are the release's already).
             out.update({k: in_release(v) for k, v in prep.read_aliases(prep.read_alias_header(path)).items()})
     return out
+
+
+def read_unit_data(config_dir: Path, cfg: dict) -> dict[tuple[str, str], str]:
+    """hostgen.json "unit_data": a table of the globals a file defines under a name of its own that gives no
+    address (unit, name, the name with the address: D_00193AC0, D_L00_002213D4)."""
+    if not cfg.get("unit_data"):
+        return {}
+    rows = [line.split("\t") for line in (config_dir / cfg["unit_data"]).read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.startswith("#")]
+    return {(unit, name): symbol for unit, name, symbol, *_ in rows}
 
 
 def read_drafts(config_dir: Path, cfg: dict) -> tuple[str, set[str]] | None:
@@ -2414,6 +2425,7 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
     # from another level's copy, with that level's names): unit -> {name: the function}.
     program.aliases.update({(unit, name): symbol for unit, names in cfg.get("unit_aliases", {}).items()
                             for name, symbol in names.items()})
+    program.unit_data = read_unit_data(args.game.parent, cfg)
     program.global_views = bool(cfg.get("global_views", False))
     # hostgen.json "sda": {"story_gp": ..., "gp": ...}: $gp slots named under another program's $gp
     # (rac3-decomp's D_XXXXXXXX_sda) are at this program's (Program.data_address).
@@ -2523,6 +2535,7 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
     program.ps2_float = set(cfg.get("ps2_float", [])) | program.literals_apart
     program.ps2_float_helpers = bool(cfg.get("ps2_float_helpers"))
     program.records_by_address = bool(cfg.get("records_by_address"))
+    program.records_in_registers = bool(cfg.get("records_in_registers"))
     program.map_wrappers = split_named_copies(program, cfg, port_host_text(args, cfg))
     # hostgen.json "same_c": {name: function}, an address the disc's code calls that is not the start of FUNCTION
     # but whose instructions do what its C does (a nop comes first): NAME runs that C.
@@ -3328,7 +3341,8 @@ def translate(args: argparse.Namespace, cfg: dict, source: Path, address_view: b
         flags.append(clangast.SHARED_VU0)
     state = {"clang": clangast.clang_binary(), "root": root, "flags": flags, "out": out,
              "names": cfg["names"], "groups": cfg["groups"], "prefix": cfg.get("prefix", ""),
-             "records_by_address": bool(cfg.get("records_by_address"))}
+             "records_by_address": bool(cfg.get("records_by_address")),
+             "records_in_registers": bool(cfg.get("records_in_registers"))}
 
     if (cfg.get("asm") or {}).get("resident_predicates"):
         program.resident_excluded = set(used) | set(overridden)

@@ -868,6 +868,65 @@ class Translate(unittest.TestCase):
         self.assertRegex(self.last_generated, r"int func_00100100\(gaddr a, int n, gaddr b\)")
         self.assertRegex(self.last_generated, r"int func_00100200\(Two t\)")
 
+    def test_records_in_the_argument_registers_and_results_by_value(self):
+        # hostgen.json "records_in_registers": Deadlocked's network library passes its addresses, eight bytes, by
+        # value (func_01EA8BA0), and gives them back so (func_01EA48D8) or, bigger ones, in the caller's place
+        # (func_01EDB3E0). A table's caller spells the record its own way, or as the 64-bit integer.
+        files = {
+            "callee.c": """
+                typedef int quad __attribute__((mode(TI)));
+                typedef struct { int a; int b; } Two;
+                typedef struct { quad q; } Boxed;
+                typedef struct { int v[6]; } Six;
+                extern int func_00100500(int, Two);
+                int func_00100100(float f, Two t, int n) { Two *p = &t; p->a += n; return t.a * 100 + t.b + (int)f; }
+                Two func_00100200(int a, int b) { Two t; t.a = a; t.b = b; return t; }
+                Six func_00100300(int a) { Six s; int i; for (i = 0; i < 6; i++) s.v[i] = a + i; return s; }
+                int func_00100400(int n, Boxed b) { return ((int *)&b)[3] + n; }
+                int func_00100600(int n, Two t) { return func_00100500(n, t); }
+                static Two swap(Two t) { Two r; r.a = t.b; r.b = t.a; return r; }
+                Two func_00100700(Two t) { return swap(t); }
+            """,
+            "caller.c": """
+                typedef int quad __attribute__((mode(TI)));
+                typedef union { long long whole; unsigned char b[8]; int w[2]; } Id;
+                typedef struct { int w[2]; } Pair;
+                typedef struct { quad q; } Boxed;
+                typedef struct { int a, b, c, d, e, f; } Six;
+                extern int func_00100100(float, Id, int);
+                extern Pair func_00100200(int, int);
+                extern Six func_00100300(int);
+                extern int func_00100400(int, Boxed);
+                extern int func_00100600(int, long long);
+                extern Pair func_00100700(Pair);
+                int func_00100500(int n, Pair p) { return n + p.w[1]; }
+                int test_main(void) {
+                    int (*through)(Pair, float, int) = (int (*)(Pair, float, int))func_00100100;
+                    Six (*six)(int) = func_00100300;
+                    Pair (*turned)(Pair) = func_00100700;
+                    Id id; Pair p; Six s; Boxed b; int i;
+                    id.w[0] = 3; id.w[1] = 4;
+                    p = func_00100200(5, 6);
+                    test_print(func_00100100(2.0f, id, 1)); test_print(id.w[0]);
+                    test_print(through(p, 1.0f, 2));
+                    s = func_00100300(10); test_print(s.f);
+                    s = six(20); test_print(s.a + s.f);
+                    test_print(six(p.w[0]).b);
+                    for (i = 0; i < 4; i++) ((int *)&b)[i] = i + 7;
+                    test_print(func_00100400(1, b));
+                    test_print(func_00100600(1, id.whole));
+                    p = turned(p); test_print(p.w[0]);
+                    return 0;
+                }
+            """,
+        }
+        out = self.run_program(files, config={"records_by_address": True, "records_in_registers": True,
+                                              "quad_registers": True})
+        self.assertEqual(out, ["406", "3", "707", "15", "45", "6", "11", "5", "6"])
+        self.assertRegex(self.last_generated, r"int func_00100100\(float f, unsigned long long t, int n\)")
+        self.assertRegex(self.last_generated, r"gaddr func_00100300\(gaddr result_, int a\)")
+        self.assertRegex(self.last_generated, r"int func_00100400\(int n, unsigned __int128 b\)")
+
     def test_the_ports_own_c_for_functions_no_file_has(self):
         # hostgen.json "own_units": rac3's func_L03_003FFC60 is a name tables/split_places.tsv gives, and
         # func_0012FE98 one its callers only declare.
@@ -1752,6 +1811,25 @@ class Translate(unittest.TestCase):
         """})
         self.assertEqual(out, ["52", "150", "225", "375"])
         self.assertEqual(self.last_report["inline_assembly_skipped"], {})
+
+    def test_a_float_moved_to_an_integer_register_keeps_its_bits(self):
+        # Deadlocked's vu0_float_x: the float comes in $f12 and GCC moves it over with mfc1; its value, converted,
+        # made every number a vector is multiplied by a tiny one.
+        out = self.run_program({"a.c": """
+            typedef int quad __attribute__((mode(TI)));
+            static __inline__ quad low(float value) { quad x; __asm__("move %0, %1" : "=r"(x) : "r"(value)); return x; }
+            static __inline__ float back(int bits) { float f; __asm__("move %0, %1" : "=r"(f) : "r"(bits)); return f; }
+            static __inline__ void put(int *p, float f) { __asm__("sw %1, 0(%0)" : : "r"(p), "r"(f) : "memory"); }
+            static __inline__ int tied(float f) { int x; __asm__("" : "=r"(x) : "0"(f)); return x; }
+            int test_main(void) {
+                quad q = low(1.5f);
+                int at;
+                put(&at, 2.0f);
+                test_print(((int *)&q)[0]); test_print((int)(back(0x40A00000) * 2.0f)); test_print(at); test_print(tied(-1.0f));
+                return 0;
+            }
+        """})
+        self.assertEqual(out, [str(0x3FC00000), "10", str(0x40000000), str(0xBF800000 - (1 << 32))])
 
     def test_a_quadword_cleared_and_a_pointer_moved_in_assembly_run(self):
         # The front end's QZERO (func_003A8220, `sq $0,0x0(%0)`) and func_003AAB68's

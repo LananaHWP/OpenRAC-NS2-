@@ -196,6 +196,9 @@ func_004FAAA8	draw	DrawScreenGlow	host	the glow added over the frame (host/scree
 func_0011D920	libc	sprintf	host	newlib's, which walks the saved argument registers: formatted by the port (host/print.c); rac3 func_0011B2E8	int (unsigned int, unsigned int, ...)
 func_0011D878	libc	snprintf	host	newlib's: formatted by the port (host/print.c)	int (unsigned int, unsigned int, unsigned int, ...)
 func_0011D5D8	libc	printf	host	newlib's, to the console's TTY: formatted by the port, to the log (host/print.c); rac3 func_0011AF48	int (unsigned int, ...)
+func_0011EB70	libc	atof	host	newlib's, whose double the matching C has as an int (host/numbers.c)	double (unsigned int)
+func_00121CF8	libc	strtod	host	newlib's, whose double the matching C has as an int (host/numbers.c)	double (unsigned int, unsigned int)
+func_00120E00	libc	_strtod_r	host	newlib's (host/numbers.c)	double (unsigned int, unsigned int, unsigned int)
 func_0044DE80	draw	SetSettingOnce	host	one setting unless it is known to be set (host/world_quad.c): the decompiled C cuts its word to 32 bits	void (int, int, unsigned long long, int)
 func_00448F98	draw	EffectTex0	wrap	an effect texture's handle by its number: its picture and palette noted (host/textures.c); rac3 func_00389978	unsigned long long (int)
 func_0045EC28	draw	HudTextureTex0	wrap	a HUD texture's handle by its number: its picture and palette noted (host/textures.c); rac3 func_00396E18	unsigned long long (int)
@@ -388,6 +391,11 @@ func_L00_006796D0	graph	RestoreFrame	host	that picture drawn over the window, ea
 func_0012D9D8	kernel	rac4LoadExec	host	LoadExecPS2's wrapper (0x0012D8B8 builds the argument block, then syscall 6): the game started again with "multi" or without (host/exec.c); rac3 func_00124ED8	void (unsigned int, int, unsigned int)
 func_00127968	kernel	WakeupThread	host	iGetThreadId, then iWakeupThread or a queued wake-up for the calling thread itself, from the SIF calls' end and an alarm; rac3's multiplayer func_00127068
 func_0013C518	vu0	sceVu0RotMatrixZ	host	the instructions of rac3-pal func_0012FFE0
+# Hand-written routines whose work the port does another way.
+func_0011A1F0	libc	memchr	host	newlib's in assembly (src/core/0011A1F0.c); rac3 func_00119F3C
+func_0011A370	libc	memcpy	host	newlib's in assembly (src/core/0011A370.c); rac3 func_0011A0B0
+func_0015A078	dma	KickVif0Chain	host	sends a program to VU0; the port has those as C (host/vif0.c, vu0_programs.c); rac3 func_003A9348	void (unsigned int)
+func_01EA9C98	net	RandomSeedPool	host	14 words of chance from the cycle counter and the Random register: the system's (host/entropy.c); no two runs agree, on the console neither	void (unsigned int)
 # Online play (host/mp_*.c, docs/MP_PROTOCOL.md): SCE-RT's libraries at the calls the game makes. Without the port's online
 # entry each answers that there is no network.
 func_0015DBB8	net	NetLibraryStart	host	starts SCE-RT's libraries: nothing to start; the game's messages and objects register with the port (host/mp_dme.c)	int (void)
