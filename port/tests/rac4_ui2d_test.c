@@ -1047,6 +1047,11 @@ static void test_sides(void) {
     wider_now = 1.0f;
 }
 
+void rac4_menu_log_text(float x, float y, gaddr text, int length);
+void rac4_menu_log_text(float x, float y, gaddr text, int length) {
+    (void)x, (void)y, (void)text, (void)length;
+}
+
 int main(void) {
     /* The console's memory and its scratchpad, at their own addresses from one base. */
     memory = calloc(1, 0x70004000u);
