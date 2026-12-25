@@ -5052,6 +5052,20 @@ class Places(unittest.TestCase):
             for addr in ("0x00354DF8u", "0x003564D0u", "0x00352E28u"):
                 self.assertIn(f"{{{addr}, (openrac_host_fn)func_L00_00354DF8", text)
 
+    def test_a_place_whose_c_has_another_programs_name_answers_calls(self):
+        # hostgen.json "other_spelling_answers": Deadlocked's func_00433098, a class's callback in the main image's
+        # data. Its C is in the decompilation under level 0's name for it.
+        def executables(config, caller="extern int func_00433098(int a);\n"
+                                       "int func_00433200(int a) { return func_00433098(a); }\n"):
+            with tempfile.TemporaryDirectory() as tmp:
+                out = self.generate(Path(tmp),
+                    caller + "int func_L00_00581AB8(int a) { return a + 3; }\n",
+                    "func_00433098\tmain\t176\tfp\t0\t1\t00:00581AB8\n", config)
+                return (out / "functions.c").read_text().split("k_exe[] = {", 1)[1].split("};", 1)[0]
+        self.assertNotIn("0x00433098u", executables({}))
+        self.assertIn("{0x00433098u, (openrac_host_fn)func_L00_00581AB8", executables({"other_spelling_answers": True}))
+        self.assertIn("{0x00433098u, (openrac_host_fn)func_L00_00581AB8", executables({"other_spelling_answers": True}, ""))
+
     def test_a_release_catalogues_boot_place_answers_calls_in_the_executable(self):
         # NTSC-J's card menu calls 0x0020A448, a copy of func_L00_0024BAE8. A copy that uses level
         # data is kept too (the runtime pairs its data). One whose bytes differ from the primary's
