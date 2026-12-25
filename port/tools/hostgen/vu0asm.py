@@ -67,7 +67,12 @@ GPR_OPS = {
     "pcpyld": (3, False), "pcpyud": (3, False), "por": (3, False), "pand": (3, False), "pnor": (3, False),
     "prot3w": (2, False), "pexew": (2, False), "plzcw": (2, False), "psraw": (2, True), "psrlw": (2, True),
     "psllw": (2, True), "sub": (3, False),
+    # The shift amount register, from a byte offset (its destination is no numbered register), and the funnel shift
+    # by it. Only as a pair in one statement (parse).
+    "mtsab": (1, True), "qfsrv": (3, False),
 }
+# The random number register's: R, or the lane or the fields they name (vu0.h spells R out).
+_RANDOM = ("vrinit", "vrxor", "vrnext", "vrget")
 # The FPU's: its registers alone, destination first (mula.s and adda.s write its accumulator).
 FPU_OPS = {"abs.s": 2, "sqrt.s": 2, "neg.s": 2, "mov.s": 2, "cvt.w.s": 2, "cvt.s.w": 2, "add.s": 3, "sub.s": 3,
            "mul.s": 3, "div.s": 3, "max.s": 3, "min.s": 3, "mula.s": 2, "adda.s": 2, "madd.s": 3, "msub.s": 3}
@@ -283,8 +288,10 @@ def parse(text: str, n_ops: int, shared: bool = False) -> list[_Ins]:
             count, immediate = GPR_OPS[op]
             if len(args) != count + immediate:
                 raise Vu0Unsupported(f"{op} {rest}")
-            out.append(_Ins("gpr", op, regs=tuple(_gpr(a, n_ops) for a in args[:count]),
-                            imm=args[-1] if immediate else None))
+            regs = tuple(_gpr(a, n_ops) for a in args[:count])
+            if op == "qfsrv" and not any(i.text == "mtsab" for i in out):
+                raise Vu0Unsupported("qfsrv by a shift amount set elsewhere")
+            out.append(_Ins("gpr", op, regs=(0, *regs) if op == "mtsab" else regs, imm=args[-1] if immediate else None))
             continue
         if shared and op in FPU_OPS:
             if len(args) != FPU_OPS[op]:
@@ -312,7 +319,8 @@ def parse(text: str, n_ops: int, shared: bool = False) -> list[_Ins]:
                     raise Vu0Unsupported(f"{op} {rest}")
                 rd = int(m.group(1) or m.group(2))
                 # Only integer registers and Q have tracked values in the function-local state.
-                if rd >= 16 and rd != 22:
+                # The program's one state has the flags too: STATUS, MAC and the clip flag.
+                if rd >= 16 and rd != 22 and not (shared and base == "cfc2" and rd in (16, 17, 18)):
                     raise Vu0Unsupported(f"{base} of untracked control register {rd}")
             else:
                 rd = _vf(args[1], n_ops)[0]
@@ -363,6 +371,16 @@ def parse(text: str, n_ops: int, shared: bool = False) -> list[_Ins]:
             if len(args) != 2:
                 raise Vu0Unsupported(f"{op} {rest}")
             out.append(_Ins(base, op, dest=dest, ft=_vf(args[0], n_ops)[0], fs=_vf(args[1], n_ops)[0]))
+            continue
+        if shared and base in _RANDOM:
+            regs = [a for a in args if a.upper() != "R"]
+            if len(args) != 2 or len(regs) != 1:
+                raise Vu0Unsupported(f"{op} {rest}")
+            reg, lane = _vf(regs[0], n_ops)
+            if base in ("vrinit", "vrxor"):
+                out.append(_Ins(base, op, fs=reg, bc=lane or 0))
+            else:
+                out.append(_Ins(base, op, dest=dest, ft=reg))
             continue
         if base == "vclipw":
             if len(args) != 2:
@@ -492,6 +510,10 @@ def _effects(i: _Ins) -> tuple[set, set, set]:
         w(i.ft)
     elif op == "vclipw":
         reads |= {i.fs, i.ft}
+    elif op in ("vrinit", "vrxor"):
+        reads.add(i.fs)
+    elif op in ("vrnext", "vrget"):
+        w(i.ft)
     elif op == "vopmula":
         reads |= {i.fs, i.ft}
         wpart.add("acc")
@@ -532,6 +554,10 @@ def _component_reads(i: _Ins) -> dict[int | str, int]:
         add(i.ft, 8 >> i.ftf)
     elif i.op == "vsqrt":
         add(i.ft, 8 >> i.ftf)
+    elif i.op in ("vrinit", "vrxor"):
+        add(i.fs, 8 >> i.bc)
+    elif i.op in ("vrnext", "vrget"):
+        pass
     elif i.op in _MOVES:
         mask = i.dest
         if i.op == "vmr32":
@@ -723,6 +749,10 @@ def lower_statement(text: str, operands: list[Operand], state: FunctionState, *,
             elif isinstance(r, tuple) and r[0] == "r" and r[1] < 32:
                 gpr_written.add(r[1])
     em = _Emitter(vu, vu_flush, ps2)
+    # The flags, where something reads them: this statement, or the next one (vu0.h's vu0_moved compares into $vf0,
+    # which only they show, and reads them in a statement of its own).
+    em.vu_flags = shared and (any(i.op == "cfc2" and i.rd in (16, 17) for i in insns) or any(
+        i.op.startswith(("vadd", "vsub")) and i.fd == 0 and not i.op.startswith(("vadda", "vsuba")) for i in insns))
     pre: list[str] = []
     body: list[str] = []
     post: list[str] = []
@@ -972,6 +1002,17 @@ def lower_statement(text: str, operands: list[Operand], state: FunctionState, *,
                      f"{em.H(i.rt)} = (openrac_u64)openrac_ee_bits({em.vf(i.rd, 2)}) | ((openrac_u64)openrac_ee_bits({em.vf(i.rd, 3)}) << 32);"]
         elif op == "qmfc2":
             pass
+        elif op in _RANDOM:
+            # R holds 23 bits as a float from 1 to 2. vrnext shifts them left by one, with bit 4 xor bit 22 coming in.
+            if op in ("vrinit", "vrxor"):
+                old = f"openrac_ee_bits({em.vu}->r) ^ " if op == "vrxor" else ""
+                body.append(f"{em.vu}->r = openrac_ee_f((({old}openrac_ee_bits({em.vf(i.fs, i.bc)})) & 0x7FFFFFu) | 0x3F800000u);")
+            else:
+                if op == "vrnext":
+                    body.append(f"m_ = openrac_ee_bits({em.vu}->r); {em.vu}->r = openrac_ee_f((((m_ << 1) | "
+                                "((m_ >> 4 ^ m_ >> 22) & 1u)) & 0x7FFFFFu) | 0x3F800000u);")
+                if i.ft != 0:
+                    body += [f"{em.vf(i.ft, c)} = {em.vu}->r;" for c in _comps(i.dest)]
         else:
             try:
                 body += em.vu0(i)
@@ -1020,6 +1061,8 @@ def _general(em: _Emitter, i: _Ins, imm: str) -> list[str]:
     """A general register instruction (GPR_OPS) on the 64-bit halves R and H of its registers. The 32-bit
     ones extend their result's sign, as the EE does; the parallel ones write all 128 bits."""
     d, args = i.regs[0], i.regs[1:]
+    if i.text == "mtsab":
+        return [f"m_ = (((openrac_u32){em.R(args[0])} ^ (openrac_u32)({imm})) & 15u) * 8u;"]
     if d == 0:
         return []
     r, h = [em.R(a) for a in args], [em.H(a) for a in args]
@@ -1071,6 +1114,10 @@ def _general(em: _Emitter, i: _Ins, imm: str) -> list[str]:
         return both(f"(openrac_u64){r[0]} {sign} (openrac_u64){r[1]}", f"(openrac_u64){h[0]} {sign} (openrac_u64){h[1]}")
     if op == "pnor":
         return both(f"~((openrac_u64){r[0]} | (openrac_u64){r[1]})", f"~((openrac_u64){h[0]} | (openrac_u64){h[1]})")
+    if op == "qfsrv":
+        whole = [f"((openrac_uti){high} << 64 | (openrac_uti){low})" for low, high in zip(r, h)]
+        return [f"{{ const openrac_uti a_ = {whole[0]}, b_ = {whole[1]}, w_ = m_ ? b_ >> m_ | a_ << (128u - m_) : b_; "
+                f"{em.R(d)} = (openrac_u64)w_; {em.H(d)} = (openrac_u64)(w_ >> 64); }}"]
     if op == "pcpyld":
         return both(f"(openrac_u64){r[1]}", f"(openrac_u64){r[0]}")
     if op == "pcpyud":

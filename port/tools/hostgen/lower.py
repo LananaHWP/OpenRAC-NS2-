@@ -120,6 +120,8 @@ HOST_TYPES = {
     "size_t", "ssize_t", "ptrdiff_t", "wchar_t", "max_align_t", "off_t", "time_t", "FILE",
     "int8_t", "int16_t", "int32_t", "int64_t", "uint8_t", "uint16_t", "uint32_t", "uint64_t",
     "intptr_t", "uintptr_t", "intmax_t", "uintmax_t",
+    # A type named after the function it calls through a cast (Deadlocked's 003FB200.c).
+    "memset", "memcpy", "memmove", "memcmp",
 }
 
 # The call hostgen puts where Clang could not read inline assembly (clangast.py).
@@ -1571,6 +1573,10 @@ class Unit:
             if (dst < len(outs) and "m" in cons["out"][dst] and len(outs) <= src < len(outs) + len(ins)
                     and cons["in"][src - len(outs)].strip() == "r"):
                 stored = f"({self.lv(outs[dst]).text} = {self.convert(ins[src - len(outs)], self.ty(outs[dst]))});"
+                if self.canon(self.ty(ins[src - len(outs)])) in ("__int128", "unsigned __int128"):
+                    # A quadword's low word as it is (vu0.h's vu0_store_x, of a vector), not its number as a float.
+                    stored = (f"{{ const openrac_ti w_ = (openrac_ti)({self.rv(ins[src - len(outs)])}); "
+                              f"memcpy(&({self.lv(outs[dst]).text}), &w_, 4); }}")
                 return " ".join(["GBARRIER();", stored, *self._asm_tied(cons, outs, ins, skip=dst)])
         call = self._asm_call(text, cons, _inner(n))
         if call is not None:

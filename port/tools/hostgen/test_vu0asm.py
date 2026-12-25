@@ -14,6 +14,7 @@ import sys
 import tempfile
 import unittest
 
+import prep
 import vu0asm
 
 RUNTIME = Path(__file__).resolve().parents[2] / "runtime/include"
@@ -154,6 +155,47 @@ class NativeArithmetic(unittest.TestCase):
             ran = subprocess.run([str(binary)], capture_output=True, text=True, timeout=10)
             self.assertEqual(ran.returncode, 0, ran.stderr)
             return [float(value) for value in ran.stdout.split()]
+
+    def shared(self, text: str, operands: list[vu0asm.Operand]) -> str:
+        return vu0asm.lower_statement(text, operands, vu0asm.FunctionState.whole(), vu_flush=False, shared=True,
+                                      vu="openrac_vu_")
+
+    def test_a_compare_into_vf0_leaves_its_flags_for_the_next_statement(self):
+        # Deadlocked's vu0_moved: MAC has a zero nibble and a sign nibble, x highest.
+        flags = vu0asm.Operand(0, "=r", True, "int", "int", lv_text="flags")
+        body = self.shared("vsubx.xyz $vf0, %0, %1x\nvnop", [memory(0, "a"), memory(1, "b")])
+        body += self.shared("cfc2.ni %0, $vi17", [flags])
+        result = self.execute("float out[4] = {0}, a[4] = {1, 2, 3, 9}, b[4] = {2}; int flags = 0;",
+                              body + "out[0] = flags;")
+        self.assertEqual(result, [0x84, 0, 0, 0])  # x below, y equal, z above
+
+    def test_the_clip_flag_reads_the_last_judgement(self):
+        flags = vu0asm.Operand(0, "=r", True, "int", "int", lv_text="flags")
+        body = self.shared("vclipw.xyz %1, $vf0w\nvnop\ncfc2.ni %0, $vi18", [flags, memory(1, "a")])
+        result = self.execute("float out[4] = {0}, a[4] = {2, 0, -3, 1}; int flags = 0;",
+                              body + "out[0] = flags & 0x3F;")
+        self.assertEqual(result, [0x21, 0, 0, 0])
+
+    def test_the_random_register_steps_as_a_23_bit_shift(self):
+        word = vu0asm.Operand(0, "=m", True, "arr", "float[4]", lv_text="out")
+        body = self.shared("vrinit R, %0w", [memory(0, "a")]) + self.shared("vrnext.w %0, R", [word])
+        result = self.execute("float out[4] = {0}, a[4] = {0, 0, 0, 1.5f};", body)
+        # 0x400000 shifted out, its bit 22 comes in at the bottom.
+        self.assertEqual(result, [0, 0, 0, 1.0])
+
+    def test_a_funnel_shift_turns_the_lanes(self):
+        operands = [vu0asm.Operand(0, "=r", True, "int", "openrac_uti", lv_text="turned"),
+                    vu0asm.Operand(1, "r", False, "int", "openrac_uti", value="given"),
+                    vu0asm.Operand(2, "r", False, "int", "int", value="offset")]
+        body = self.shared("nop\nmtsab %2, 0\nqfsrv %0, %1, %1", operands)
+        result = self.execute("float out[4] = {0}, a[4] = {1, 2, 3, 4}; int offset = 8; openrac_uti given, turned = 0; "
+                              "memcpy(&given, a, 16);", body + "memcpy(out, &turned, 16);")
+        self.assertEqual(result, [3, 4, 1, 2])
+
+    def test_a_register_named_by_a_macro_argument_becomes_a_macro_of_its_own(self):
+        text = prep.named_register_macros('#define ROW(row, x) \\\n    __asm__("vmove %0, $vf" #row "" : "=j"(x))\nROW(27, v);\n')
+        self.assertIn("#define ROW(row, x) ROW_vf##row(x)", text)
+        self.assertIn('"vmove %0, $vf27" : "=j"(x)', " ".join(text.split()))
 
     def test_vector_operands_add_all_four_components(self):
         body = vu0asm.lower_statement("vadd.xyzw %0, %1, %2", [

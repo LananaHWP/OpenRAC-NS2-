@@ -599,7 +599,12 @@ class Program:
         if own is None and len(sym) == 13 and sym.startswith("func_80") and address in self.executable_starts:
             # An uncached spelling of the address (func_80122B00, the double helpers L14 calls).
             return self.by_place.get((-1, address), f"func_{address:08X}")
-        return own or self.placed.get((int(found.group(1)), address)) or sym
+        placed = None if own else self.placed.get((int(found.group(1)), address))
+        if placed and placed not in self.functions:
+            # A wrapper parted from its folded function that nothing else calls: through the function it was
+            # parted from, whose calls the caller's own jal places (lower.py _folded_places).
+            placed = self.split_parent.get(placed, placed)
+        return own or placed or sym
 
     def level_short_miss(self, unit: str, sym: str, function: str = "") -> str | None:
         """Level 0's function a six-digit name in a level's file would call when its own level has

@@ -1,4 +1,9 @@
-# The port's own C for functions whose matching C is C around inline assembly the host does not run
+# The port's own C for functions whose matching C is C around inline assembly the host does not run, or returns a
+# record its callers take by a pointer
 # (hostgen.json "overrides").
 # name	file (relative to this table)
 func_00127AD0	core_127AD0.c
+func_L00_005E0FE0	overlay_5E0FE0.c
+get_place	overlay_52DF68_get_place.c
+func_L01_00501C98	overlay_501C98.c
+copy_settings	core_15F4A0_copy_settings.c

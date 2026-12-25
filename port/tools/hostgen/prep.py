@@ -297,6 +297,32 @@ def pinned_registers(text: str) -> str:
     return text
 
 
+_REGISTER_MACRO = re.compile(r"^#define (\w+)\(([^()]*)\)((?:[^\n]*\\\n)*[^\n]*)", re.M)
+
+
+def named_register_macros(text: str) -> str:
+    """A macro that spells a vector register's number with a parameter (vu0.h's vu0_quat_row_by: `"... $vf" #row
+    "x"`), whose instructions cannot be read where they stand: one macro for each number instead, which the call's
+    literal picks (vu0_quat_row_by_vf27)."""
+    if '$vf" #' not in text:
+        return text
+
+    def split(m: re.Match) -> str:
+        name, params, body = m[1], [p.strip() for p in m[2].split(",")], m[3]
+        used = set(re.findall(r'\$vf" #(\w+)', body)) & set(params)
+        if len(used) != 1:
+            return m[0]
+        row = used.pop()
+        rest = ", ".join(p for p in params if p != row)
+        flat = re.sub(r"\s*\\\n\s*", " ", body)
+        lines = [f"#define {name}({m[2]}) {name}_vf##{row}({rest})"]
+        for n in range(1, 32):
+            lines.append(f"#define {name}_vf{n}({rest})" + re.sub(rf'\$vf" #{row} "', f"$vf{n}", flat))
+        return "\n".join(lines)
+
+    return _REGISTER_MACRO.sub(split, text)
+
+
 def gcc_only_constraints(text: str) -> str:
     """The register classes Clang does not know ("j" a vector register, "h", "l" and "a" HI, LO and the
     accumulator) in every asm statement: "m" for an output, "r" for an input, whose value lower.py
@@ -317,6 +343,7 @@ def gcc_only_constraints(text: str) -> str:
                 held, operand = held + " __typeof__(lo) low_ = (lo);", '"m"(low_), "m"(given_)'
             text = (text[:before] + f"{declared} {held}" + text[before + len(declared):at] + operand
                     + text[at + len(given):])
+    text = named_register_macros(text)
     out, last = [], 0
     for m in _ANY_ASM.finditer(text):
         if m.start() < last:
