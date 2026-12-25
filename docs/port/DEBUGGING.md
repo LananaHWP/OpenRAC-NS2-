@@ -282,6 +282,9 @@ env -i HOME=$HOME PATH=/usr/bin:/bin XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_
   slot 1, and a Down (`540:40:4`) first loads slot 2. `OPENRAC_RAC3_HERO=FILE` also writes a
   `scene` line whenever the first flight's scene picker changes (see its row below).
 - `montage` (ImageMagick) turns a run's shots into one contact sheet to read at a glance.
+- `port/tools/game_checks/hidden_run.py` does all of this for any game: it finds the desktop session's
+  display, mutes the sound, uses its own settings, controls and card, stops at 55 seconds, and makes the
+  sheet. It does not start while someone plays on that computer.
 
 ## Pause, single step, slow motion
 
