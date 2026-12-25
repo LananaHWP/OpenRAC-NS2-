@@ -1,3 +1,4 @@
 # Rows of hand/units.tsv the tool cannot write (port/tools/hostgen/variant_units_rac4.py): written by hand, the same columns.
 func_L14_004AEEB8	#include "../levels/shared/L02_00493F80.c" func_L02_00493F80=func_L14_004AEEB8 func_L00_006EA9C0=func_L01_004C09C0 func_00544188=func_L14_0054F548
 func_L01_005BE8A0	extern s32 D_L01_0021EDE0; extern s32 func_00490968(s32); s32 func_L01_005BE8A0(s32 type) { s32 count = D_L01_0021EDE0, entry; D_L01_0021EDE0 = -1; entry = func_00490968(type); D_L01_0021EDE0 = count; return entry; }
+func_00414F48	#include "../levels/shared/L01_003DE2E0.c" func_L01_003DE2E0=func_00414F48

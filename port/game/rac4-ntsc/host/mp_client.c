@@ -29,8 +29,9 @@ typedef openrac_net_reader reader;
 #define MOVEMENT_BACKLOG 32
 #define SPARE_PLAYERS 8       /* In a larger room a packet for each tick is too many. */
 #define SECURE_OFFER_BYTES 81 /* PACKET_SECURE_UDP: version, extensions, session, keys */
-#define MP_RELAY_WORDS 4      /* The most words before a relay's bytes. */
-#define ACK_MS 1000           /* A source this long silent has nothing left to confirm. */
+#define MP_PACKET_SEND (MP_FRAME_SEND - 64)
+#define MP_RELAY_WORDS 4 /* The most words before a relay's bytes. */
+#define ACK_MS 1000      /* A source this long silent has nothing left to confirm. */
 /* What HELLO asks for: secure datagrams with movement and its repeats, private rooms and filters.
  * A resume compares it, so it never changes. */
 #define EXTENSIONS (EXT_SECURE_UDP | EXT_RELAY_STATE | EXT_FILTERS | EXT_ROOMS | EXT_STATE_REPEAT)
@@ -275,7 +276,7 @@ static int connect_now(struct mp_client* c) {
     put_u8(c, 2); /* NTSC-U */
     put_u8(c, MP_ROOM_LIMIT);
     put_text(c, "none"); /* mp_client_open refused a game with mods */
-    put_i32(c, EXTENSIONS);
+    put_i32(c, EXTENSIONS | c->extensions);
     end(c);
 
     return 1;
@@ -393,6 +394,8 @@ static void on_offer(struct mp_client* c, reader r) {
             return;
         }
     }
+
+    c->offer = offer;
 
     const char* key = openrac_transport_peer_key(c->stream);
     const int secure = key && strlen(key) == 64 && openrac_transport_secure(c->stream);
@@ -853,6 +856,8 @@ static void on_list(struct mp_client* c, reader r) {
 }
 
 static void on_party(struct mp_client* c, reader r) {
+    const reader whole = r;
+
     switch (openrac_net_read_u8(&r)) {
         case PARTY_INFO:
             on_info(c, r);
@@ -895,6 +900,7 @@ static void on_party(struct mp_client* c, reader r) {
             on_list(c, r);
             break;
         default:
+            TELL(c, packet, PACKET_PARTY, whole);
             break;
     }
 }
@@ -1543,6 +1549,10 @@ static void on_frame(struct mp_client* c, int packet, reader r) {
             break;
         }
         default:
+            if (c->phase == MP_READY) {
+                TELL(c, packet, packet, r);
+            }
+
             break;
     }
 }
@@ -1690,29 +1700,103 @@ static void send_advert(struct mp_client* c) {
     }
 }
 
-int mp_client_create(struct mp_client* c, const struct mp_advert* advert) {
+/* Asks for a room of the advert's. What the list would refuse is no game to host. */
+static int begin_create(struct mp_client* c, const struct mp_advert* advert, int opcode) {
     uint8_t bytes[MP_ADVERT_BYTES];
     struct mp_advert checked;
 
-    /* What the list would refuse is no game to host. */
     mp_advert_write(advert, bytes);
 
-    if (!mp_advert_read(&checked, bytes, sizeof bytes) || c->entering
-        || !request(c, 0, PARTY_CREATE)) {
+    if (!mp_advert_read(&checked, bytes, sizeof bytes) || c->entering || !request(c, 0, opcode)) {
         return 0;
     }
 
     c->advert = checked;
     c->entering = 1;
-    put_text(c, checked.name);
+
+    return 1;
+}
+
+int mp_client_create(struct mp_client* c, const struct mp_advert* advert) {
+    if (!begin_create(c, advert, PARTY_CREATE)) {
+        return 0;
+    }
+
+    put_text(c, c->advert.name);
     put_text(c, MP_FAMILY);
     put_u8(c, c->locals);
-    put_u8(c, checked.capacity);
+    put_u8(c, c->advert.capacity);
     end(c);
     /* The server takes it after the create it made room for. */
     send_advert(c);
 
     return 1;
+}
+
+int mp_client_create2(
+    struct mp_client* c, const struct mp_advert* advert, const uint8_t* rest, size_t size
+) {
+    if (size > MP_PACKET_SEND || !begin_create(c, advert, PARTY_CREATE2)) {
+        return 0;
+    }
+
+    put_bytes(c, rest, size);
+    end(c);
+    send_advert(c);
+
+    return 1;
+}
+
+int mp_client_join2(struct mp_client* c, const uint8_t* rest, size_t size) {
+    if (size > MP_PACKET_SEND || c->entering || !request(c, 0, PARTY_JOIN2)) {
+        return 0;
+    }
+
+    c->entering = 1;
+    put_bytes(c, rest, size);
+    return end(c);
+}
+
+int mp_client_list2(struct mp_client* c, const uint8_t* rest, size_t size) {
+    const int64_t now = openrac_net_ms();
+
+    if (size > MP_PACKET_SEND || (c->listed && now - c->listed < LIST_MIN_MS)
+        || !request(c, 0, PARTY_LIST2)) {
+        return 0;
+    }
+
+    c->listed = now;
+    put_bytes(c, rest, size);
+    return end(c);
+}
+
+/* Whether this file sends a packet itself: its counts and the room's state hang on it. */
+static int own_packet(int packet, const uint8_t* body, size_t size) {
+    switch (packet) {
+        case PACKET_HELLO:
+        case PACKET_ACCOUNT:
+        case PACKET_RELAY:
+        case PACKET_RELAY_STATE:
+        case PACKET_STATE_GENERATION:
+        case PACKET_SECURE_UDP:
+        case PACKET_TIME:
+        case PACKET_UDP:
+            return 1;
+        case PACKET_PARTY:
+            return size < 1 || body[0] <= PARTY_LIST2;
+        default:
+            return packet < 0 || packet > 255;
+    }
+}
+
+int mp_client_packet(struct mp_client* c, int packet, const uint8_t* body, size_t size) {
+    if (size > MP_PACKET_SEND || c->phase != MP_READY || c->resume.until
+        || own_packet(packet, body, size) || !begin(c, packet, -1)) {
+        return 0;
+    }
+
+    put_bytes(c, body, size);
+    return end(c);
 }
 
 int mp_client_join(struct mp_client* c, const char* code) {

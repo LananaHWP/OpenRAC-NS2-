@@ -10,6 +10,10 @@ gives each its name there. A macro per name would chain: v1.01's `func_0028E458`
 `func_0028ECD8`, which is itself one of v1.01's names the host C uses. So the build compiles copies
 written in one pass, every name once (cmake/Games.cmake), and hostgen reads the host C so too.
 
+Deadlocked's table (host/rac4_names.tsv, release_rac4.py) also has the addresses of the game's memory, "0x00237240"
+and PAL's, so its host C and profile write each one plainly and no other one goes through unseen: the
+tool that writes the table stops at an address it has no pair for.
+
     release_host.py --names port/game/rac2-pal/host/rac2_names.tsv --out <dir> port/game/rac2/host/*.c
 """
 from __future__ import annotations
@@ -21,6 +25,10 @@ from pathlib import Path
 
 # A function name, or one of a second executable's with its prefix (rac3's multiplayer mp_func_).
 TOKEN = re.compile(r"\b(?:mp_)?func_\w+\b")
+
+
+# An address of the game's memory as the C writes it: eight digits.
+ADDRESS = re.compile(r"\b0x([0-9A-Fa-f]{8})(?=[uU]?\b)")
 
 
 def read_names(path: Path) -> dict[str, str]:
@@ -46,7 +54,10 @@ def rename(text: str, names: dict[str, str]) -> str:
     parts = OMITTED.split(text)
     kept = OMITTED.findall(text)
     out = [TOKEN.sub(lambda m: names.get(m.group(0), m.group(0)), p) for p in parts]
-    return "".join(x for pair in zip(out, kept + [""]) for x in pair)
+    text = "".join(x for pair in zip(out, kept + [""]) for x in pair)
+    if any(name.startswith("0x") for name in names):
+        text = ADDRESS.sub(lambda m: names.get(f"0x{m.group(1).upper()}", m.group(0)), text)
+    return text
 
 
 def main(argv: list[str] | None = None) -> int:

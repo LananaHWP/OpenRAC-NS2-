@@ -12,6 +12,8 @@
 
 /* The game's folder on the memory card, as its loader writes it. */
 #define RAC4_SAVE_FOLDER "BASCUS-97465RATCHET"
+/* The size of a save's global section, the sum of its table's chunks (save_format.h). */
+#define RAC4_SAVE_GLOBAL_SIZE 37132u
 /* The program's records on the disc (host/boot_program.c). */
 #define RAC4_BOOT_RECORDS "programs/SCUS_974.65.records"
 

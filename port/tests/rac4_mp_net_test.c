@@ -8,7 +8,9 @@
 #include <string.h>
 
 #include "../game/rac4-ntsc/host/mp_client.c"
+#include "../game/rac4-ntsc/host/mp_match.h"
 #include "../game/rac4-ntsc/host/mp_net.h"
+#include "../game/rac4-ntsc/host/mp_results.h"
 #include "../game/rac4-ntsc/host/rac4_game.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
@@ -268,6 +270,54 @@ void func_L00_006ECBD0(gaddr hero) {
     (void)hero;
 }
 
+/* The game's session, as short as the port sees it. */
+#define PHASE NET_STATE
+#define SETUP 0x00500000u
+
+static struct {
+    int level, started, left, connects;
+} session;
+
+int func_0015D818(void) {
+    GREF(int32_t, PHASE) = 5;
+    return 0;
+}
+
+int func_0015A170(gaddr address) {
+    CHECK(address && GREF(int32_t, address) == 0);
+    session.connects++;
+    GREF(int32_t, PHASE) = 7;
+    return 0;
+}
+
+int func_0015AA58(void) {
+    GREF(int32_t, PHASE) = 10;
+    return 0;
+}
+
+void func_0015B370(void) {
+    session.left++;
+    GREF(int32_t, PHASE) = 5;
+    GREF(gaddr, NET_SETTINGS) = 0;
+}
+
+void func_0015F0D0(void) {
+    session.started++;
+}
+
+void func_001608D0(int mode) {
+    GREF(uint8_t, 0x001737E8u) = (uint8_t)mode;
+}
+
+void func_0045CA60(int level, int warp, int mission) {
+    CHECK(warp == 0 && mission == -1);
+    session.level = level;
+}
+
+void func_L00_00707A98(void) {}
+
+void func_L00_0075C110(void) {}
+
 /* ---- A room ---- */
 
 #define BUFFER 0x00201000u
@@ -323,6 +373,7 @@ static void object_from(
 static void enter(struct mp_client* c, int host) {
     c->phase = MP_READY;
     c->session = 101;
+    c->entering = 0;
     c->room = (struct mp_room){.in = 1, .count = 2, .capacity = 10, .host = host ? 101 : 100};
     c->room.member[0] = (struct mp_member){.session = 100, .client = 0, .typed = 1};
     c->room.member[1] = (struct mp_member){.session = 101, .client = 1, .typed = 1};
@@ -476,6 +527,126 @@ static void test_guest(void) {
     CHECK(func_01E9E798() == 12 && func_01E9E838(MP_CONNECTION) == 0 && !mp_dme_joined());
 }
 
+static void change(uint8_t* s, int slot, int client, int state) {
+    s[SETTINGS_CLIENTS + slot] = (uint8_t)client;
+    s[SETTINGS_STATES + slot] = (uint8_t)state;
+}
+
+/* A host's game from its room to its map and back into the room, then a guest's. */
+static void test_match(void) {
+    static const struct mp_match_player player = {.skin = 3, .team = 1};
+    struct mp_advert game_made =
+        {.mode = MODE_DEATHMATCH, .level = 44, .players = 1, .capacity = 10, .name = "Our game"};
+    uint8_t* s = G(SETUP);
+
+    in_level = 0;
+    GREF(int32_t, CURRENT_LEVEL) = 0;
+    GREF(gaddr, 0x0021DDA4u) = 0x00500800u;
+    CHECK(!rac4_mp_match_create(&game_made, &player));
+    CHECK(rac4_mp_open("server.example", "Player", 1));
+
+    struct mp_client* c = rac4_mp_client();
+
+    c->phase = MP_READY;
+    c->session = 101;
+    rac4_mp_match_rules(MODE_DEATHMATCH, game_made.rules);
+    CHECK(game_made.rules[0] == MODE_DEATHMATCH);
+    CHECK(rac4_mp_match_create(&game_made, &player) && !rac4_mp_match_create(&game_made, &player));
+    rac4_mp_match_update();
+    CHECK(rac4_mp_match_phase() == MATCH_ENTERING);
+    enter(c, 1);
+    rac4_mp_match_update();
+    CHECK(rac4_mp_match_phase() == MATCH_SETTINGS && session.connects == 1);
+    CHECK(GREF(uint16_t, NET_STATE + 0x198) == 44 && GREF(int32_t, 0x0021DBC0u) == MODE_DEATHMATCH);
+
+    settings_fill(s);
+    s[SETTINGS_LEVEL] = 44;
+    GREF(int32_t, SETUP + 0x1A0) = -1;
+    GREF(gaddr, NET_SETTINGS) = SETUP;
+    GREF(int32_t, NET_STATE + 0x10) = 1;
+    GREF(uint8_t, NET_STATE + 0x250) = 1;
+    change(s, 0, 1, SLOT_JOINED);
+    change(s, 1, 0, SLOT_JOINED);
+    rac4_mp_match_update();
+    CHECK(rac4_mp_match_phase() == MATCH_STAGING && !rac4_mp_match_can_start());
+    CHECK(rac4_mp_match_change(0, 1, 5, 1) && s[SETTINGS_SKINS] == 5);
+    CHECK(!rac4_mp_match_change(1, 1, 5, 1) && !rac4_mp_match_change(0, 1, MP_SKINS, 1));
+    s[SETTINGS_STATES + 1] = SLOT_READY;
+
+    /* The slot of a host who left says "started" with no time: no map loads by it. */
+    s[SETTINGS_STATES] = SLOT_STARTED;
+    rac4_mp_match_update();
+    CHECK(rac4_mp_match_phase() == MATCH_STAGING && !s[SETTINGS_STATES]);
+    GREF(int32_t, NET_STATE + 0x218) = 1000;
+    CHECK(rac4_mp_match_can_start() && rac4_mp_match_start() && session.started == 1);
+    rac4_mp_match_update();
+    CHECK(rac4_mp_match_phase() == MATCH_STARTING && rac4_mp_match_countdown() == 4);
+    GREF(int32_t, NET_STATE + 0x218) = 5000;
+    rac4_mp_match_update();
+    CHECK(rac4_mp_match_phase() == MATCH_PLAYING && session.level == 44);
+    CHECK(GREF(int32_t, 0x00500800u) == 1);
+    rac4_mp_match_update(); /* the menu runs a few frames more */
+    CHECK(rac4_mp_match_phase() == MATCH_PLAYING);
+    in_level = 1;
+    GREF(int32_t, CURRENT_LEVEL) = 44;
+    rac4_mp_match_update();
+
+    /* Back in level 0: the results, and the same room again. */
+    in_level = 0;
+    GREF(int32_t, CURRENT_LEVEL) = 0;
+    rac4_mp_match_update();
+    CHECK(session.left == 1 && rac4_mp_match_played(0) && c->room.in && !c->room.started);
+    rac4_mp_match_update();
+    CHECK(rac4_mp_match_phase() == MATCH_SETTINGS && session.connects == 2);
+    CHECK(rac4_mp_match_played(1) && !rac4_mp_match_played(0));
+    rac4_mp_match_leave();
+    CHECK(rac4_mp_match_phase() == MATCH_NONE && !c->room.in && session.left == 2);
+
+    /* A guest asks for his slot; the host says the room is full. */
+    c->game_count = 1;
+    strcpy(c->games[0].code, "ABCD");
+    CHECK(rac4_mp_match_join("ABCD", &player));
+    enter(c, 0);
+    rac4_mp_match_update();
+    change(s, 0, 0, SLOT_JOINED);
+    change(s, 1, 0xFF, SLOT_JOINED);
+    GREF(gaddr, NET_SETTINGS) = SETUP;
+    GREF(uint8_t, NET_STATE + 0x250) = 0;
+    rac4_mp_match_update();
+    CHECK(rac4_mp_match_phase() == MATCH_ASKING && GREF(uint8_t, NET_STATE + 0x634) == 1);
+    rac4_mp_match_update();
+    CHECK(rac4_mp_match_phase() == MATCH_ASKING);
+    GREF(uint8_t, NET_STATE + 0x634) = 0;
+    GREF(int32_t, NET_STATE + 0x638) = JOIN_ROOM_FULL;
+    rac4_mp_match_update();
+    CHECK(rac4_mp_match_phase() == MATCH_NONE && rac4_mp_match_trouble() == TROUBLE_FULL);
+    CHECK(rac4_mp_match_trouble() == TROUBLE_NONE);
+    rac4_mp_close();
+}
+
+/* The results a map leaves, as match_finish writes them. */
+static void test_results(void) {
+    const gaddr r = 0x001E0D78u;
+    struct mp_results out;
+
+    CHECK(rac4_mp_results(&out) == 0);
+    GREF(int32_t, r) = 5;
+    GREF(int32_t, r + 8) = MODE_CAPTURE_THE_FLAG;
+    GREF(int32_t, r + 0x10) = 61000;
+    GREF(int32_t, r + 0x1C) = 1;
+    GREF(int32_t, r + 0x20) = -1;
+    strcpy(G(r + 0x410), "Blue");
+    strcpy(G(r + 0x410 + 7 * 16), "Red");
+    GREF(int32_t, r + 0x500 + 4 * 7) = 1;
+    GREF(int32_t, r + 0x7C0 + 4 * 7) = 30;
+    GREF(int16_t, r + 0x6A4 + 2 * 7) = 12;
+    GREF(int32_t, r + 0x838 + 4) = 3;
+    CHECK(rac4_mp_results(&out) == 2 && out.teams && out.seconds == 61);
+    CHECK(out.player[0].slot == 7 && out.player[0].won && out.player[0].kills == 12);
+    CHECK(!out.player[1].won && out.team_score[1] == 3 && out.team_score[0] == 0);
+    CHECK(out.team_score[2] == -1);
+}
+
 int main(void) {
     openrac_guest_base = calloc(1, openrac_guest_ram_size);
     CHECK(openrac_guest_base != NULL);
@@ -485,6 +656,8 @@ int main(void) {
     CHECK(!mp_dme_joined());
     game.gone = 0;
     test_guest();
+    test_match();
+    test_results();
     free(openrac_guest_base);
     printf("rac4_mp_net: ok\n");
 

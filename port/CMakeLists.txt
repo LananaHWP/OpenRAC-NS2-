@@ -222,6 +222,8 @@ add_library(openrac_mpui STATIC
   mpui/front/common.cpp
   mpui/front/front.cpp
   mpui/front/icons.cpp
+  mpui/front/look.cpp
+  mpui/front/look_deadlocked.cpp
   mpui/front/painter.cpp
   mpui/front/server_pages.cpp
   mpui/front/text_edit.cpp
@@ -617,6 +619,10 @@ openrac_add_c_test(rac4_program
   SOURCES tests/rac4_program_test.c game/rac4-ntsc/host/program.c
           game/rac4-ntsc/host/boot_program.c game/common/lib/program_records.c
   INCLUDES . runtime/include game/common/include)
+# Deadlocked's PAL disc at 60 Hz: its scenes' blocks and its programs' numbers.
+openrac_add_c_test(rac4_pal60 NO_FP_CONTRACT MATH
+  SOURCES tests/rac4_pal60_test.c game/rac4-pal/host/scene60.c game/rac4-pal/host/pal60.c
+  INCLUDES . runtime/include game/common/include game/rac4-pal/host)
 # LoadExecPS2: Deadlocked started again with its arguments.
 openrac_add_c_test(load_exec
   SOURCES tests/load_exec_test.c game/rac4-ntsc/host/exec.c game/common/lib/load_exec.c
@@ -849,6 +855,8 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     game/rac3-pal/host/mp_known.c game/rac3-pal/host/mp_rules.c game/rac3-pal/host/mp_status.c)
   openrac_add_test_run(rac3_mp_records rac3_mp_netcore records)
   openrac_add_test_run(rac3_mp_settings rac3_mp_netcore settings)
+  openrac_add_c_test(rac3_mp_hits NO_STRICT_ALIASING MATH
+    INCLUDES tests/rac3_host game/rac3-pal/host game/common/include runtime/include . ../sdk/include)
   target_compile_options(rac3_mp_netcore_test PRIVATE -ffunction-sections -fdata-sections)
   if(APPLE)
     target_link_options(rac3_mp_netcore_test PRIVATE -Wl,-dead_strip)
@@ -857,6 +865,9 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(rac3_mp_netcore_test PRIVATE pthread)
   endif()
 endif()
+openrac_add_c_test(rac3_mp_playback NO_STRICT_ALIASING MATH
+  SOURCES tests/rac3_mp_playback_test.c game/rac3-pal/host/mp_timeline.c
+  INCLUDES tests/rac3_host game/rac3-pal/host game/common/include runtime/include)
 openrac_add_c_test(rac3_mp_known INCLUDES game/rac3-pal/host game/common/include runtime/include)
 openrac_add_c_test(rac3_mp_text SOURCES tests/rac3_mp_text_test.c game/rac3-pal/host/mp_text.c
   INCLUDES game/rac3-pal/host)
@@ -869,6 +880,7 @@ openrac_add_c_test(rac4_mp SOURCES tests/rac4_mp_test.c game/rac4-ntsc/host/mp_v
 openrac_add_c_test(rac4_mp_net NO_STRICT_ALIASING
   SOURCES tests/rac4_mp_net_test.c game/rac4-ntsc/host/mp_net.c game/rac4-ntsc/host/mp_dme.c
           game/rac4-ntsc/host/mp_netobj.c game/rac4-ntsc/host/mp_medius.c
+          game/rac4-ntsc/host/mp_match.c game/rac4-ntsc/host/mp_results.c
           game/rac4-ntsc/host/mp_objects.c game/rac4-ntsc/host/mp_validate.c
           game/rac4-ntsc/host/mp_ids.c game/common/net/frame.c game/common/net/pulse.c
           game/common/net/repeat.c game/common/net/stream.c game/common/net/replay.c

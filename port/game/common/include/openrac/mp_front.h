@@ -55,6 +55,7 @@ typedef struct openrac_front_host {
     int (*shape)(int id, float pose, openrac_front_shape* out);
     /* Lets what is drawn next reach the sides of a window wider than the game's picture. */
     void (*spread)(int on);
+    int look; /* enum openrac_front_look */
 } openrac_front_host;
 
 /* Keeps `host` (not copied) for every openrac_front_frame() from now on. */
