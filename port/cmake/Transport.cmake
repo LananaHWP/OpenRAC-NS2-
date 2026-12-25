@@ -68,3 +68,26 @@ openrac_add_c_test(rac4_mp_live NO_TEST
   INCLUDES game/rac4-ntsc/host game/common/include runtime/include game/common "${PROJECT_SOURCE_DIR}"
            "${PROJECT_SOURCE_DIR}/../sdk/include"
   LIBS openrac_words openrac_transport MbedTLS::mbedtls Threads::Threads)
+
+# The online screens on that client and a real server, for tests/rac4_mp_front_live.py.
+openrac_add_c_test(rac4_mp_front_live NO_TEST NO_STRICT_ALIASING
+  SOURCES tests/rac4_mp_front_live_test.c tests/rac4_mp_live_udp.cpp voice/transport.cpp voice/datagram.cpp
+          game/rac4-ntsc/host/mp_client.c game/rac4-ntsc/host/mp_validate.c game/rac4-ntsc/host/mp_ids.c
+          game/rac4-ntsc/host/mp_wide.c game/rac4-ntsc/host/mp_report.c game/rac4-ntsc/host/mp_front_state.c
+          game/rac4-ntsc/host/mp_front_drive.c game/rac4-ntsc/host/mp_front_servers.c
+          game/rac4-ntsc/host/mp_front_link.c game/rac4-ntsc/host/mp_front_person.c
+          game/rac4-ntsc/host/mp_front_tab.c game/rac4-ntsc/host/mp_front_words.c
+          game/rac4-ntsc/host/mp_front_create.c game/rac4-ntsc/host/mp_front_filter.c
+          game/rac4-ntsc/host/mp_front_letters.c game/common/lib/mp_server.c game/common/lib/mp_staff.c
+          game/common/lib/mp_listing.c game/common/lib/mp_ladder.c game/common/lib/mp_hub.c
+          game/common/lib/mp_talk.c game/common/lib/mp_pings.c game/common/lib/mp_front_people.c
+          game/common/lib/mp_front_settings.c game/common/lib/mp_filter_rows.c game/common/lib/mp_known.c
+          game/common/lib/mp_rules.c game/common/lib/mp_status.c game/common/lib/mp_text.c
+          game/common/lib/mp_ui.cpp game/common/lib/social.c runtime/ps2float.cpp common/ps2_float.cpp
+  INCLUDES game/rac4-ntsc/host game/common/include runtime/include game/common "${PROJECT_SOURCE_DIR}"
+           "${PROJECT_SOURCE_DIR}/../sdk/include"
+  DEFINITIONS MP_ROOM_LIMIT=24
+  LIBS openrac_mpui openrac_words openrac_common openrac_transport MbedTLS::mbedtls Threads::Threads)
+# The test has the launcher's profile of its own.
+set_source_files_properties(game/common/lib/social.c TARGET_DIRECTORY rac4_mp_front_live_test
+                            PROPERTIES COMPILE_DEFINITIONS "")

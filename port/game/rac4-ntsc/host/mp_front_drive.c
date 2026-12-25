@@ -13,6 +13,7 @@
 #include "mp_front_live.h"
 #include "mp_match.h"
 #include "mp_net.h"
+#include "mp_wide.h"
 #include "mpui/words.h"
 #include "openrac/game_host.h"
 #include "openrac/mp_front_people.h"
@@ -749,9 +750,9 @@ static void change(int seat, int team, int skin, int ready) {
 
     if (!waits) {
         g_drive.wish[seat].slot = slot;
-        g_drive.wish[seat].team = GREF(uint8_t, s + SETTINGS_TEAMS + (gaddr)slot);
-        g_drive.wish[seat].skin = GREF(uint8_t, s + SETTINGS_SKINS + (gaddr)slot);
-        g_drive.wish[seat].ready = GREF(uint8_t, s + SETTINGS_STATES + (gaddr)slot) == SLOT_READY;
+        g_drive.wish[seat].team = GREF(uint8_t, mp_wide_at(WIDE_GS_TEAMS, slot));
+        g_drive.wish[seat].skin = GREF(uint8_t, mp_wide_at(WIDE_GS_SKINS, slot));
+        g_drive.wish[seat].ready = GREF(uint8_t, mp_wide_at(WIDE_GS_STATES, slot)) == SLOT_READY;
     }
 
     g_drive.skin = skin >= 0 && seat == 0 ? skin : g_drive.skin;
@@ -772,7 +773,7 @@ static void toggle_ready(void) {
         return;
     }
 
-    const int ready = GREF(uint8_t, s + SETTINGS_STATES + (gaddr)slot) != SLOT_READY;
+    const int ready = GREF(uint8_t, mp_wide_at(WIDE_GS_STATES, slot)) != SLOT_READY;
 
     change(0, -1, -1, ready);
     change(1, -1, -1, ready);

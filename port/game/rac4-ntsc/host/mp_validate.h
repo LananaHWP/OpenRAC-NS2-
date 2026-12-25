@@ -41,6 +41,9 @@ int mp_message_valid(
 );
 
 /* The same for the data of a net object of `type`. */
+/* The rows of slots 10 to 23 beside a settings object (RELAY_WIDE_SETTINGS). */
+int mp_settings_wide_valid(const uint8_t rows[MP_SETTINGS_WIDE], const struct mp_sender* from);
+
 int mp_object_valid(int type, const uint8_t* data, size_t size, const struct mp_sender* from);
 
 #endif

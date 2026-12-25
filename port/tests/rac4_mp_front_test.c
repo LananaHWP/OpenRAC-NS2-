@@ -54,6 +54,18 @@ gaddr openrac_relocate_data(gaddr address) {
     return address;
 }
 
+gaddr openrac_guest_static(uint32_t size) {
+    static gaddr next = 0x01000000u;
+    const gaddr at = next;
+
+    next += (size + 15) & ~15u;
+    return at;
+}
+
+uint32_t rac4_program_loads(void) {
+    return 1;
+}
+
 struct mp_client* rac4_mp_client(void) {
     return online ? &client : NULL;
 }

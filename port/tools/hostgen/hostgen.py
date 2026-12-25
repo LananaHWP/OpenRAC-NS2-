@@ -2314,6 +2314,10 @@ def wide_functions(program: Program, cfg: dict, source: Path) -> dict[str, set[t
     the catalogue after splitting copies and in the same core inventory used for PAL60.
     """
     wide = (cfg.get("asm") or {}).get("wide")
+    if wide and "functions" in wide:
+        # Written by name: "ea TABLE; bound" says what wide_c.py's rule must find there.
+        return {name: {(kind, table) for kind, _, table in (what.strip().partition(" ") for what in edits.split(";"))}
+                for name, edits in wide["functions"].items()}
     if not wide or not program.places:
         return {}
     sites = {-1 if home == "core" else int(home): sorted(int(pc, 16) for pc in rows)

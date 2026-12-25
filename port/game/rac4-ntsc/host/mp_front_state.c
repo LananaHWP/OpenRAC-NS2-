@@ -12,6 +12,7 @@
 #include "mp_match.h"
 #include "mp_net.h"
 #include "mp_results.h"
+#include "mp_wide.h"
 #include "mpui/words.h"
 #include "openrac/game_host.h"
 #include "openrac/mp_front_people.h"
@@ -50,6 +51,9 @@ void rac4_front_results_seen(void) {
     rac4_mp_match_played(1);
 }
 
+/* A byte of a slot in the settings object. */
+#define slot_byte(table, slot) GREF(uint8_t, mp_wide_at(table, slot))
+
 /* Copies a name of the settings object, which may fill its field. */
 static void read_name(char* out, size_t size, gaddr at, size_t field) {
     uint8_t bytes[17] = {0};
@@ -62,8 +66,8 @@ int rac4_front_own_slot(const struct mp_client* c, int seat) {
     const gaddr s = RAC4_HERE(gaddr, NET_SETTINGS);
     const int me = c != NULL ? mp_client_index(c) : -1;
 
-    for (int n = 0; s != 0 && me >= 0 && n < MP_DISC_SLOTS; n++) {
-        if (GREF(uint8_t, s + SETTINGS_CLIENTS + (gaddr)n) == me && seat-- == 0) {
+    for (int n = 0; s != 0 && me >= 0 && n < mp_wide_slots(); n++) {
+        if (slot_byte(WIDE_GS_CLIENTS, n) == me && seat-- == 0) {
             return n;
         }
     }
@@ -193,21 +197,21 @@ static void fill_games(openrac_front_state* state) {
 /* ---- The room ---- */
 
 static void fill_seat(
-    openrac_front_state* state, const struct mp_client* c, gaddr s, int slot, int second
+    openrac_front_state* state, const struct mp_client* c, int slot, int second
 ) {
     openrac_front_person* out = &g_people[state->people_count++];
-    const int client = GREF(uint8_t, s + SETTINGS_CLIENTS + (gaddr)slot);
+    const int client = slot_byte(WIDE_GS_CLIENTS, slot);
     const struct mp_member* member = mp_client_member_at(c, client);
-    const int state_of = GREF(uint8_t, s + SETTINGS_STATES + (gaddr)slot);
+    const int state_of = slot_byte(WIDE_GS_STATES, slot);
     const int own = client == mp_client_index(c);
     char name[33], clan[17];
 
-    read_name(name, sizeof name, s + SETTINGS_NAMES + 16u * (gaddr)slot, 16);
-    read_name(clan, sizeof clan, s + SETTINGS_CLANS + 8u * (gaddr)slot, 8);
+    read_name(name, sizeof name, mp_wide_at(WIDE_GS_NAMES, slot), 16);
+    read_name(clan, sizeof clan, mp_wide_at(WIDE_GS_CLANS, slot), 8);
     rac4_front_person(out, member != NULL ? member->session : 0, name);
     out->slot = slot;
-    out->team = GREF(uint8_t, s + SETTINGS_TEAMS + (gaddr)slot);
-    out->skin = GREF(uint8_t, s + SETTINGS_SKINS + (gaddr)slot);
+    out->team = slot_byte(WIDE_GS_TEAMS, slot);
+    out->skin = slot_byte(WIDE_GS_SKINS, slot);
 
     if (clan[0] != 0) {
         snprintf(out->clan, sizeof out->clan, "%s", clan);
@@ -246,13 +250,13 @@ int rac4_front_next_team(int32_t session) {
     const gaddr s = RAC4_HERE(gaddr, NET_SETTINGS);
     const struct mp_client* c = rac4_mp_client();
 
-    for (int n = 0; s != 0 && c != NULL && n < MP_DISC_SLOTS; n++) {
+    for (int n = 0; s != 0 && c != NULL && n < mp_wide_slots(); n++) {
         const struct mp_member* member =
-            mp_client_member_at(c, GREF(uint8_t, s + SETTINGS_CLIENTS + (gaddr)n));
+            mp_client_member_at(c, slot_byte(WIDE_GS_CLIENTS, n));
 
         if (member != NULL && member->session == session) {
             /* The staff's act knows the first two teams. */
-            return GREF(uint8_t, s + SETTINGS_TEAMS + (gaddr)n) == 0;
+            return slot_byte(WIDE_GS_TEAMS, n) == 0;
         }
     }
 
@@ -269,11 +273,11 @@ static void fill_room(openrac_front_state* state, const struct mp_client* c) {
         return;
     }
 
-    for (int n = 0; n < MP_DISC_SLOTS; n++) {
-        const int client = GREF(uint8_t, s + SETTINGS_CLIENTS + (gaddr)n);
+    for (int n = 0; n < mp_wide_slots(); n++) {
+        const int client = slot_byte(WIDE_GS_CLIENTS, n);
 
         if (client != NO_CLIENT) {
-            fill_seat(state, c, s, n, client == before);
+            fill_seat(state, c, n, client == before);
             before = client;
         }
     }
@@ -286,7 +290,7 @@ static void fill_room(openrac_front_state* state, const struct mp_client* c) {
     match->can_start = rac4_mp_match_can_start();
     match->can_ready = 1;
     match->team_play = rac4_front_teams(mode, rules);
-    match->teams = mode == MODE_CAPTURE_THE_FLAG || mode == MODE_CONQUEST ? 2 : MP_DISC_SLOTS;
+    match->teams = mode == MODE_CAPTURE_THE_FLAG || mode == MODE_CONQUEST ? 2 : OPENRAC_FRONT_TEAMS;
     match->players = state->people_count;
     match->most = c->room.capacity > 0 ? c->room.capacity : MP_ROOM_LIMIT;
     match->countdown = rac4_mp_match_countdown();

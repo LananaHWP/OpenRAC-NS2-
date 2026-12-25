@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <optional>
+#include <string>
 
 #include "openrac/game_host.h"
 #include "openrac/host_env.h"
@@ -63,10 +64,33 @@ openrac_online_mod openrac_game_online_mod(unsigned) {
     return {};
 }
 
+// OPENRAC_LIVE_SIGN is a command that prints a player's proof for "hub" or "game" and a challenge.
 openrac_login_result openrac_player_answer(
-    int, const char*, size_t, char* answer, size_t capacity
+    int hub, const char* challenge, size_t length, char* answer, size_t capacity
 ) {
-    std::snprintf(answer, capacity, "%s", std::getenv("OPENRAC_LIVE_GUEST"));
-    return OPENRAC_LOGIN_GUEST;
+    const char* guest = std::getenv("OPENRAC_LIVE_GUEST");
+    const char* sign = std::getenv("OPENRAC_LIVE_SIGN");
+
+    if (guest) {
+        std::snprintf(answer, capacity, "%s", guest);
+        return OPENRAC_LOGIN_GUEST;
+    }
+
+    const std::string words(challenge, length);
+    answer[0] = 0;
+
+    // A challenge has letters, digits, colons and hyphens alone: nothing for the shell to read.
+    if (sign && words.find_first_not_of(
+                    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-"
+                ) == std::string::npos) {
+        const auto command = std::string(sign) + (hub ? " hub " : " game ") + words;
+
+        if (FILE* from = popen(command.c_str(), "r")) {
+            answer[std::fread(answer, 1, capacity - 1, from)] = 0;
+            pclose(from);
+        }
+    }
+
+    return answer[0] ? OPENRAC_LOGIN_PLAYER : OPENRAC_LOGIN_FAILED;
 }
 }

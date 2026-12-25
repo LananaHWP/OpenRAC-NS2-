@@ -1213,6 +1213,8 @@ static void on_relay(struct mp_client* c, int32_t session, reader r) {
         case RELAY_OBJECT:
         case RELAY_OBJECT_RELEASE:
         case RELAY_REPLAY:
+        case RELAY_WIDE_SETTINGS:
+        case RELAY_WIDE_MATCH:
             TELL(c, object, session, kind, r);
             return;
         default:
