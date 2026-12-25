@@ -24,6 +24,7 @@ It writes, in port/game/rac4-pal:
 - release/skip.txt: the files with nothing left in them;
 - hostgen.json, libraries.tsv, hand/names.tsv, hand/overrides.tsv: rac4-ntsc's, in PAL's names;
 - tables/ps2_float.tsv: which functions compute with floats;
+- tables/unit_data.tsv: the globals a file defines under its own name, at PAL's addresses;
 - host/rac4_names.tsv: the functions and the addresses of the shared host C and profile (release_host.py);
 - release/release_carry.json: what the above rests on besides the same code, and what was left out.
 
@@ -518,6 +519,10 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
     floats = {names.word(r[0], MAIN) for r in rows(PRIMARY / "tables/ps2_float.tsv")}
     floats |= {name for (file, _), name in kept.items() if own_tree(file)}
 
+    # (PAL has its own C of a file whose data it has nothing for.)
+    unit_data = [(unit, name, names.word(symbol, unit_program(unit)))
+                 for unit, name, symbol, *_ in rows(PRIMARY / "tables/unit_data.tsv")]
+
     def text(lines) -> str:
         return "".join(f"{line}\n" for line in lines)
     out = {
@@ -526,6 +531,8 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
         "hostgen.json": json.dumps(config, indent=2) + "\n",
         "tables/ps2_float.tsv": text([f"# rac4-ntsc's list in PAL's names, and PAL's own C. Written by {ME}; do not edit.",
                                       *sorted(n for n in floats if f"_{release.DEAD}_" not in n)]),
+        "tables/unit_data.tsv": text([f"# rac4-ntsc's in PAL's names. Written by {ME}; do not edit.", "# unit\tname\tsymbol",
+                                      *("\t".join(r) for r in unit_data if f"_{release.DEAD}_" not in r[2])]),
         "libraries.tsv": text([f"# Written by {ME} from port/game/rac4-ntsc/libraries.tsv; do not edit.", *library]),
         "hand/names.tsv": text([f"# rac4-ntsc's hand C in PAL's names. Written by {ME}; do not edit.", "# file\tNTSC-U's\tPAL's",
                                 *("\t".join(r) for r in hand_names(hand, names, report, facts.get("host_addresses", {})))]),
