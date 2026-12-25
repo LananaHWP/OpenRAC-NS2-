@@ -1085,6 +1085,28 @@ class Translate(unittest.TestCase):
         self.assertEqual(out, ["-1", "4660", "-1", "4660", "0", "22136"])
         self.assertIn("middle: parameter 2 (unsigned long long)", self.last_report["params_widened"])
 
+    def test_a_parameter_only_passed_on_to_a_vector_is_a_vector(self):
+        # Deadlocked's func_L01_005AB208(s32, s32) hands its callers' vector on to func_0047F8A0: the robots of
+        # level 1 went to x, 0, 0 (hostgen.json "quad_registers").
+        files = {"a.c": """
+            typedef int quad __attribute__((mode(TI)));
+            int callee(int a, quad v, int mode) { int *w = (int *)&v; test_print(w[0]); test_print(w[1]); test_print(w[3]); return a + mode; }
+        """, "b.c": """
+            extern int callee(int, int, int);
+            int middle(int a, int v) { return callee(a, v, 0); }
+        """, "c.c": """
+            typedef int quad __attribute__((mode(TI)));
+            extern int middle(int, quad);
+            int test_main(void) {
+                quad q; int *w = (int *)&q;
+                w[0] = 5; w[1] = 6; w[2] = 7; w[3] = 8;
+                test_print(middle(1, q));
+                return 0;
+            }
+        """}
+        self.assertEqual(self.run_program(files, config={"quad_registers": True}), ["5", "6", "8", "1"])
+        self.assertRegex(" ".join(self.last_report["params_widened"]), r"middle: parameter 2 \((unsigned )?__int128\)")
+
     def test_a_widened_parameter_is_whole_in_64_bit_casts_and_its_low_half_in_arithmetic(self):
         # DrawFramedText's `s32 color` (rac1): `(s32)color >> 24` is a sra of the register's low half,
         # `(s64)color & ...` an and of the whole register, and the colour is passed on to a u64 as well; its
