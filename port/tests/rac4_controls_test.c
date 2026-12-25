@@ -50,7 +50,7 @@ gaddr rac4_hero(void) {
 }
 
 /* The game's own reads and turns: a stick at 0.5, and nothing. */
-void func_L00_0058E6A8__game(gaddr camera, gaddr x, gaddr y) {
+void func_L00_0058E6A8__hooked(gaddr camera, gaddr x, gaddr y) {
     (void)camera;
     GREF(float, x) = 0.5f;
     GREF(float, y) = 0.0f;
