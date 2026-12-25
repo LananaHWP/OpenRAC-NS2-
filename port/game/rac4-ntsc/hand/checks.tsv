@@ -9,6 +9,26 @@ func_00129CE0	43	pi			the data cache: nothing to do; unreachable: +AC, behind th
 func_0013C478	0	p
 func_0013C5C0	0	ppf	func_0013C5C0.h	func_0013C4A0
 func_00147E00	8
+func_0012E320	0		func_0012E320.h
+func_0013C668	0	ppf	func_0013C668.h	func_0013C4A0	turn about y
+func_0013F0D8	0	ppp	func_0013F0D8.h
+func_0013F408	0	p	mpeg_motion_void.h
+func_0013F480	0	p	mpeg_motion_void.h
+func_0013F518	0	p	mpeg_motion.h
+func_0013F5D0	0	p	mpeg_motion_void.h
+func_0013F6A0	0	p	mpeg_motion.h
+func_0013F750	0	p	mpeg_motion.h
+func_0013F808	0	p	mpeg_motion.h
+func_0013F900	0	p	mpeg_motion_void.h
+func_0013FA00	0	p	mpeg_motion.h
+func_0013FAA0	0	p	mpeg_motion.h
+func_0013FB50	0	p	mpeg_motion.h
+func_0013FC30	0	p	mpeg_motion_void.h
+func_0013FD18	0	p	mpeg_motion.h
+func_0013FDF0	0	p	mpeg_motion.h
+func_0013FEC0	0	p	mpeg_motion.h
+func_0013FFE0	0	p	mpeg_motion_void.h
+func_00147DE0	0
 func_00147E20	10
 func_001480F8	0	pwi	func_001480F8.h
 func_001481C0	68		copy.h
@@ -33,17 +53,24 @@ func_004454B8	0		func_004454B8.h
 func_0044BF48	0
 func_0044BFA8	362	pp	func_0044BFA8.h	func_0044C568,func_0044C5E8,func_0044C628,func_0044BD10,func_0044BE88,func_0044BF48	the code of rac3-pal's func_003D2DA0__frontbin but for the addresses: its note names the 6 of 368 nothing reaches
 func_004534D0	0	p	small_word.h
+func_00453508	0
 func_00453538	0	p
 func_00453568	0
+func_004535A0	0
+func_004535E0	0
+func_00453608	0
 func_00453630	0
 func_00453658	0	pi	func_00453658.h
 func_00453718	46
 func_004537D0	14		quads.h
 func_00453808	12		quads.h
 func_00453838	0	pppi	or_buffers.h
+func_00453868	0	pii
 func_004538B8	0	p
 func_00453958	0	f
 func_004539F0	70
+func_004538F8	0
+func_00453B10	0
 func_00453B58	0
 func_00453BA0	22
 func_00453BF8	0	ff	two_angles.h
@@ -54,10 +81,12 @@ func_00453DA8	0	pppf	func_00453DA8.h
 func_00453EB0	16	w	func_00453EB0.h
 func_00453EF0	40	ppp	camera.h
 func_004697C0	0	pii	func_00469840.h
+func_00469800	12				unreachable: +28..+2C, the wait while the channel is busy (the copy is made)
 func_00469840	0	pii	func_00469840.h
 func_00469880	12				unreachable: +28..+2C, the wait while the channel is busy (the copy is made), and +38..+54, behind the return
 func_00469968	132		texture_queue.h		+210..+2D4 are the ends of other routines after its jr ra
 func_0046DAF8	22		func_0046DAF8.h
+func_004698D8	0
 func_0046DB50	0	ip	func_0046DB50.h
 func_0046DB80	64	iipp	func_0046DB80.h		the console marks the joints in VU0 memory as well
 func_0046E470	173	p	func_0046E470.h
@@ -80,6 +109,11 @@ func_004DDA50	0	pi	func_004DDA50.h
 func_004DE778	0	ppi	func_004DE778.h		void: the disc leaves v0 unset for an empty list; C callers discard the result
 func_004E48B8	0	ppi	func_004E48B8.h
 func_004EE370	32		shifted_points.h
+func_00470338	20	ii	func_00470338.h		unreachable: +50..+5C, the trap when a block is free already
+func_004E3C40	0		func_004E3C40.h
+func_004E4B48	0	ppi	func_004E4B48.h
+func_004E8168	0		func_004E8168.h
+func_004E8268	0
 func_004EE3F0	46
 func_004EE4A8	70	piiifff	func_004EE4A8.h
 func_004FE028	20	pf	func_004FE028.h		unreachable: +50..+54, a length of 0 that is more than the limit squared
@@ -119,7 +153,11 @@ func_L00_00670020	98	ppip	func_L00_00670020.h
 func_L00_006735D8	0	w	func_L00_006735D8.h
 func_L00_006753F8	0	ppip	light_slots.h
 func_L00_00695700	14	pf		func_L00_00695658:48
+func_L00_00673898	0		func_L00_00673898.h	func_L00_00673FE0,func_L00_00674008,func_L00_00674128
 func_L01_004BE540	0	pp	func_L01_004BE540.h
+func_L01_0055D508	0	ppi	func_L01_0055D508.h
 func_L01_0055D570	0	pp
 func_L01_00652110	16	pf		func_L01_006520A0:48
 func_L02_0050F9B8	0
+func_L01_0062F6A8	0	pwww	func_L01_0062F6A8.h
+func_L13_005226C0	0

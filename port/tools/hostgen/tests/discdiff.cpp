@@ -342,6 +342,12 @@ Watched watched[2];  // the disc's, the C's
 #include SEED_FILE
 #endif
 
+#ifdef NO_RESULT  // the disc's code leaves the result's register as it was
+constexpr bool kNoResult = true;
+#else
+constexpr bool kNoResult = false;
+#endif
+
 #ifndef TAKES_NOTHING  // a seed file names the functions whose arguments nobody reads
 #define TAKES_NOTHING(at) false
 #endif
@@ -1067,7 +1073,7 @@ int compare(Disc& disc, uint64_t result) {
 #ifdef DISCDIFF_LINKED
                              true ? true :
 #endif
-                             RESULT == 'v'          ? true
+                             RESULT == 'v' || kNoResult ? true
                              : openrac_no_result    ? true
                              : back != result_again ? true
                              : RESULT == 'f' ? static_cast<uint32_t>(result) == disc.ee.fpr[0]
