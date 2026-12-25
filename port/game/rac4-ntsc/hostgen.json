@@ -234,14 +234,22 @@
       "func_00135980": "int (float)",
       "func_001359A8": "float (float)",
       "func_00135A90": "int (float)",
-      "func_00135AB8": "float (float, int)",
-      "func_00136278": "float (float)",
       "func_00136378": "float (float)",
       "func_001364F0": "float (float)",
       "func_00136638": "float (float)",
       "func_00136788": "float (float, float)",
       "func_00136C90": "float (float)",
-      "func_0015DB88": "float (float, float)"
+      "func_0015DB88": "float (float, float)",
+      "func_00130B90": "unsigned int (unsigned int, unsigned int, unsigned int)"
+    },
+    "signature_allow": {
+      "func_00133250": "__ieee754_expf: k is left unset on the path that `huge + x > one` always leaves",
+      "func_0044BFA8": "a hand-written clipper whose helpers (0x0044C568, 0x0044C5E8, 0x0044C628) work on its registers; every caller passes its three arguments",
+      "func_0046E078": "hand-written, reached only by a branch inside the joint decoder, whose registers it works on",
+      "func_00470B38": "hand-written: it keeps its two arguments in $f0 and $f1 across the calls, which leave them alone",
+      "func_01EADA78": "hand-written big-number routine of the online library: its loops shift in $t0 to $t3, which each pass sets before it reads them again; the C declares its real arguments",
+      "func_01EADE5C": "hand-written big-number routine of the online library: its loops shift in $t0 to $t3, which each pass sets before it reads them again; the C declares its real arguments",
+      "func_01EADFBC": "hand-written big-number routine of the online library: its loops shift in $t0 to $t3, which each pass sets before it reads them again; the C declares its real arguments"
     }
   },
   "returns_64": [
@@ -305,5 +313,6 @@
     "func_L41_00445648"
   ],
   "overrides": "hand/overrides.tsv",
-  "split_places": "tables/split_places.tsv"
+  "split_places": "tables/split_places.tsv",
+  "tick_rate": 60
 }
