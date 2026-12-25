@@ -194,6 +194,9 @@ class Program:
     # hostgen.json "variadic_thunks": a variadic function called through its code address goes by
     # its thunk on every platform, not only where OPENRAC_REGS_THUNKS is on (functions.c)
     variadic_thunks: bool = False
+    # hostgen.json "quad_registers": a call with the EE's registers keeps all 128 bits of a vector
+    # passed or given back by value (lower.py _call_with_registers, hostgen.py thunk_text)
+    quad_registers: bool = False
     bare_names_in_level_0: bool = False  # hostgen.json: a C name with no level may be level 0's code
     # hostgen.json "formed_as": a name to the address its code really forms, for an address no
     # instruction forms itself (the program's end, formed only rounded up). Relocated by that one.

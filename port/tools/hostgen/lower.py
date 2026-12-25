@@ -3990,9 +3990,16 @@ class Unit:
             return None
         # Each argument into a local first, in the call's order, so that calls among them (the
         # game's random numbers) run in the order they did through the call site's type.
-        locals_, ints, floats = [], [], []
+        locals_, ints, floats, highs = [], [], [], []
+        quads = ("__int128", "unsigned __int128") if self.program.quad_registers else ()
         for k, (a, c) in enumerate(zip(args, classes)):
-            if c == "i":
+            if c == "i" and self.canon(self.ty(a)) in quads:
+                # A vector by value: its upper half beside the register (guest.h).
+                locals_.append(f"unsigned __int128 a{k}_ = (unsigned __int128)({self.rv(a)});")
+                if len(ints) < 4:
+                    highs.append(f"openrac_guest_hi_args[{len(ints)}] = (uint64_t)(a{k}_ >> 64);")
+                ints.append(f"(uint64_t)a{k}_")
+            elif c == "i":
                 # Pass a hook's integers as for a known doubleword parameter. In particular,
                 # lw sign-extends a 32-bit load even when the source calls it a pointer.
                 value = self._as_param(a, ctype.Base("unsigned long long")) if level_hook else self.rv(a)
@@ -4011,7 +4018,13 @@ class Unit:
         float_result = 1 if result_cls == "float" else 0
         regs = (f"openrac_guest_call_regs({fp}, (const uint64_t[8]){{{', '.join(ints)}}}, "
                 f"(const float[8]){{{', '.join(floats)}}}, &fr_, {float_result})")
+        if highs:
+            locals_ += [*highs, "openrac_guest_hi_pending = 1;"]
+            regs = f"({{ uint64_t lo_ = {regs}; openrac_guest_hi_pending = 0; lo_; }})"
         head = " ".join(["float fr_;", *locals_])
+        if self.canon(result_t) in quads:
+            return (f"({{ {head} openrac_guest_hi_result = 0; uint64_t low_ = {regs}; "
+                    f"({self.host(ctype.strip_quals(result_t))})(((unsigned __int128)openrac_guest_hi_result << 64) | low_); }})")
         if result_cls == "void":
             return f"({{ {head} (void){regs}; }})"
         if result_cls == "float":
