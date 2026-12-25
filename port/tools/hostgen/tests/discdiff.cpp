@@ -85,6 +85,11 @@ constexpr uint32_t kStatics = 0x01FA0000u;  // where the C's function statics li
 constexpr uint32_t kStack = 0x01F00000u, kStackLow = 0x01EC0000u;
 constexpr uint32_t kStatics = 0x01EA0000u;
 #endif
+#ifdef DISCDIFF_LINKED
+constexpr bool kLinked = true;  // vectors by value as discdiff_words() has them
+#else
+constexpr bool kLinked = false;
+#endif
 constexpr uint32_t kStackArguments = 0x100u;  // the caller's frame: the arguments past the eighth
 constexpr uint32_t kScratchpad = 0x70000000u, kScratchpadBytes = 0x4000u;
 constexpr uint32_t kHardware = 0x10000000u, kHardwareBytes = 0x20000u;
@@ -911,7 +916,7 @@ bool Disc::run(const uint32_t* args) {
             memcpy(memory.ram(kStack + 8 * on_stack++), &wide, bytes);
         } else if (KINDS[i] == 'f') {
             ee.fpr[single++] = args[i];
-        } else if (KINDS[i] == 'o') {  // the vector at the argument's address
+        } else if (KINDS[i] == 'o' && !kLinked) {  // the vector at the argument's address
             memcpy(&ee.gpr[general].lo, mem(args[i] & ~15u), 8);
             memcpy(&ee.gpr[general++].hi, mem((args[i] & ~15u) + 8), 8);
         } else {
@@ -937,7 +942,7 @@ bool Disc::run(const uint32_t* args) {
 
     alarm(0);
 
-    if (RESULT == 'o') {
+    if (RESULT == 'o' && !kLinked) {
         memcpy(memory.ram(kQuadResult), &ee.gpr[2].lo, 8);
         memcpy(memory.ram(kQuadResult + 8), &ee.gpr[2].hi, 8);
         ee.gpr[2] = {0, 0};
