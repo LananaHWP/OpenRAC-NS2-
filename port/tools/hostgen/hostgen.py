@@ -303,6 +303,28 @@ def read_table_of_c(table: Path, within: str = "", shared: Shared | None = None)
     return out
 
 
+WRITTEN_ADDRESS = re.compile(r"(?<![\w.])0x00[0-9A-Fa-f]{6}(?=[uU]?\b)[uU]?")
+
+
+def written_addresses(texts: dict[str, str], cfg: dict) -> dict[str, str]:
+    """The port's own C with its addresses as pointers (hostgen.json "hand_addresses"). An address with all its
+    eight digits that the levels' programs move ("relocate") may stand in it as a number, `#define GRID 0x002480E0`,
+    to be added to: a sum of numbers says nothing of an address, so it would stay the executable's while the code
+    beside it reads the loaded level's. As a constant made a pointer it is moved (lower.py's _literal_pointer).
+    A number no word starts at (a mask such as 0x003FFFFF) is none."""
+    if not cfg.get("hand_addresses"):
+        return texts
+    first, end = cfg["relocate"]
+
+    def pointer(m: re.Match) -> str:
+        address = int(m[0].rstrip("uU"), 16)
+        return f"((u32)(u8 *){m[0]})" if first <= address < end and address % 4 == 0 else m[0]
+
+    # Names that share a file keep sharing its text.
+    made = {id(text): WRITTEN_ADDRESS.sub(pointer, text) for text in texts.values()}
+    return {name: made[id(text)] for name, text in texts.items()}
+
+
 def read_hand(config_dir: Path, cfg: dict, within: str = "") -> dict[str, str]:
     """The port's own C for the game's hand-written assembly (hostgen.json
     "hand": a table beside the game's configuration, files relative to it):
@@ -311,7 +333,7 @@ def read_hand(config_dir: Path, cfg: dict, within: str = "") -> dict[str, str]:
     table = cfg.get("hand")
     if not table or not (config_dir / table).is_file():
         return {}
-    return read_table_of_c(config_dir / table, within, Shared(config_dir, cfg))
+    return written_addresses(read_table_of_c(config_dir / table, within, Shared(config_dir, cfg)), cfg)
 
 
 def read_overrides(config_dir: Path, cfg: dict, within: str = "") -> dict[str, str]:
@@ -322,7 +344,7 @@ def read_overrides(config_dir: Path, cfg: dict, within: str = "") -> dict[str, s
     table = cfg.get("overrides")
     if not table or not (config_dir / table).is_file():
         return {}
-    return read_table_of_c(config_dir / table, within, Shared(config_dir, cfg))
+    return written_addresses(read_table_of_c(config_dir / table, within, Shared(config_dir, cfg)), cfg)
 
 
 def read_long_long_128(source: Path, cfg: dict) -> dict[str, tuple[str, ...]]:
@@ -2095,7 +2117,7 @@ def own_unit_texts(config_dir: Path, cfg: dict) -> dict[str, str]:
     if not table or not (config_dir / table).is_file():
         return {}
     out: dict[str, str] = {}
-    of_name = read_table_of_c(config_dir / table, "", Shared(config_dir, cfg))
+    of_name = written_addresses(read_table_of_c(config_dir / table, "", Shared(config_dir, cfg)), cfg)
     seen: set[int] = set()   # the texts of of_name, which keeps them
     for name, whole in of_name.items():
         text = whole
