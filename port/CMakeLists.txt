@@ -253,6 +253,16 @@ openrac_warnings(openrac_mpui)
 openrac_add_test(mpui_words LIBS openrac_words)
 openrac_add_test(mpui_description LIBS openrac_mpui)
 openrac_add_test(mpui_front LIBS openrac_mpui)
+# Deadlocked's online screens drawn to picture files, without the game (tools/mpui_shots).
+add_executable(mpui_shots EXCLUDE_FROM_ALL tools/mpui_shots/mpui_shots.cpp
+  game/common/lib/mp_front.cpp game/common/lib/mp_front_demo.c game/common/lib/mp_front_settings.c
+  game/common/lib/mp_filter_rows.c game/common/lib/mp_text.c
+  game/rac4-ntsc/host/mp_front_create.c game/rac4-ntsc/host/mp_front_demo.c
+  game/rac4-ntsc/host/mp_front_filter.c game/rac4-ntsc/host/mp_front_letters.c
+  game/rac4-ntsc/host/mp_front_words.c)
+target_include_directories(mpui_shots PRIVATE . game/common/include runtime/include
+  game/rac4-ntsc/host)
+target_link_libraries(mpui_shots PRIVATE openrac_mpui openrac_words)
 # The C contract the games use (game/common/lib/mp_ui.cpp), on its own.
 openrac_add_test(mp_ui SOURCES tests/mp_ui_test.cpp game/common/lib/mp_ui.cpp
                  INCLUDES . game/common/include runtime/include LIBS openrac_mpui)
@@ -692,6 +702,8 @@ target_link_libraries(openrac_ps2float PUBLIC openrac_runtime)
 openrac_warnings(openrac_ps2float)
 
 openrac_add_c_test(ps2float NO_FP_CONTRACT LIBS openrac_ps2float)
+# libgcc's doubles, which the console's programs compute with (openrac/ps2double.h).
+openrac_add_c_test(ps2double NO_FP_CONTRACT LIBS openrac_ps2float)
 
 # Encoders are offline; enhanced builds also decode blocks for asset checks and CPU reference sampling.
 option(OPENRAC_PROBE_BAKER "Build the offline Embree 4 probe baker" OFF)
@@ -851,12 +863,15 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
   target_sources(rac3_mp_netcore_test PRIVATE game/common/lib/social.c
     game/common/net/frame.c game/common/net/pulse.c
     game/rac3-pal/host/mp_front_records.c tests/rac3_mp_records_test.c
-    game/rac3-pal/host/mp_front_settings.c tests/rac3_mp_settings_test.c
-    game/rac3-pal/host/mp_known.c game/rac3-pal/host/mp_rules.c game/rac3-pal/host/mp_status.c)
+    game/common/lib/mp_front_settings.c game/common/lib/mp_filter_rows.c
+    tests/rac3_mp_settings_test.c
+    game/common/lib/mp_known.c game/common/lib/mp_rules.c game/common/lib/mp_status.c)
   openrac_add_test_run(rac3_mp_records rac3_mp_netcore records)
   openrac_add_test_run(rac3_mp_settings rac3_mp_netcore settings)
   openrac_add_c_test(rac3_mp_hits NO_STRICT_ALIASING MATH
     INCLUDES tests/rac3_host game/rac3-pal/host game/common/include runtime/include . ../sdk/include)
+  # Direct hits decided by the shooter, between two consoles of the test's.
+  openrac_add_c_test(net_hits NO_STRICT_ALIASING MATH INCLUDES game/common/include runtime/include)
   target_compile_options(rac3_mp_netcore_test PRIVATE -ffunction-sections -fdata-sections)
   if(APPLE)
     target_link_options(rac3_mp_netcore_test PRIVATE -Wl,-dead_strip)
@@ -869,21 +884,35 @@ openrac_add_c_test(rac3_mp_playback NO_STRICT_ALIASING MATH
   SOURCES tests/rac3_mp_playback_test.c game/rac3-pal/host/mp_timeline.c
   INCLUDES tests/rac3_host game/rac3-pal/host game/common/include runtime/include)
 openrac_add_c_test(rac3_mp_known INCLUDES game/rac3-pal/host game/common/include runtime/include)
-openrac_add_c_test(rac3_mp_text SOURCES tests/rac3_mp_text_test.c game/rac3-pal/host/mp_text.c
-  INCLUDES game/rac3-pal/host)
+openrac_add_c_test(rac3_mp_text SOURCES tests/rac3_mp_text_test.c game/common/lib/mp_text.c
+  INCLUDES . game/rac3-pal/host)
 # Deadlocked's online play: every message checked, and consoles against a slow, lossy server in memory.
 openrac_add_c_test(rac4_mp SOURCES tests/rac4_mp_test.c game/rac4-ntsc/host/mp_validate.c
   game/rac4-ntsc/host/mp_ids.c game/common/net/frame.c game/common/net/pulse.c
-  game/common/net/repeat.c game/common/net/stream.c game/common/net/replay.c
+  game/common/net/repeat.c game/common/net/compact.c
+          game/common/net/wanted.c game/common/net/hits.c game/common/net/stream.c game/common/net/replay.c
   INCLUDES game/common/include runtime/include game/rac4-ntsc/host MATH LIBS Threads::Threads)
+# The online screens' state and commands, on a client and a room written in the test.
+openrac_add_c_test(rac4_mp_front NO_STRICT_ALIASING
+  SOURCES tests/rac4_mp_front_test.c game/rac4-ntsc/host/mp_front_state.c
+  game/rac4-ntsc/host/mp_front_drive.c game/rac4-ntsc/host/mp_front_servers.c
+  game/rac4-ntsc/host/mp_front_words.c game/rac4-ntsc/host/mp_front_create.c
+  game/rac4-ntsc/host/mp_front_filter.c game/rac4-ntsc/host/mp_front_letters.c
+  game/common/lib/mp_front_people.c game/common/lib/mp_front_settings.c
+  game/common/lib/mp_filter_rows.c game/common/lib/mp_known.c game/common/lib/mp_rules.c
+  game/common/lib/mp_text.c game/common/net/frame.c
+  INCLUDES . game/common/include runtime/include ../sdk/include game/rac4-ntsc/host
+  LIBS openrac_words Threads::Threads)
 # The game's calls into DME, its objects and Medius, on a room written in the test.
 openrac_add_c_test(rac4_mp_net NO_STRICT_ALIASING
   SOURCES tests/rac4_mp_net_test.c game/rac4-ntsc/host/mp_net.c game/rac4-ntsc/host/mp_dme.c
           game/rac4-ntsc/host/mp_netobj.c game/rac4-ntsc/host/mp_medius.c
           game/rac4-ntsc/host/mp_match.c game/rac4-ntsc/host/mp_results.c
+          game/rac4-ntsc/host/mp_probe.c game/rac4-ntsc/host/mp_hits.c
           game/rac4-ntsc/host/mp_objects.c game/rac4-ntsc/host/mp_validate.c
           game/rac4-ntsc/host/mp_ids.c game/common/net/frame.c game/common/net/pulse.c
-          game/common/net/repeat.c game/common/net/stream.c game/common/net/replay.c
+          game/common/net/repeat.c game/common/net/compact.c
+          game/common/net/wanted.c game/common/net/hits.c game/common/net/stream.c game/common/net/replay.c
           game/common/net/timeline.c game/common/net/playback.c
   INCLUDES game/common/include runtime/include game/rac4-ntsc/host MATH LIBS openrac_ps2float Threads::Threads)
 # Remote players' movement over bad lines, on the packet queues of Up Your Arsenal and Deadlocked.

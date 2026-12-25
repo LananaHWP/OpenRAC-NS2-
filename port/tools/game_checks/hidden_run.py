@@ -141,9 +141,9 @@ def make_sheet(shots: dict[int, Path], out: Path, columns: int = 4, width: int =
 def run(exe: Path, data: Path, levels: Path | None, out: Path, *, press: str = "", frames: int = 1500,
         shots: list[int] | None = None, every: int = 100, start: int = 0, seconds: float = 55.0,
         settings: dict[str, str] | None = None, card: Path | None = None, env: dict[str, str | None] | None = None,
-        args: list[str] | None = None) -> Result:
+        args: list[str] | None = None, movies: bool = False) -> Result:
     """Plays one hidden run into OUT. shots: the frames to keep; without it every `every`th from
-    `start` on. press: OPENRAC_PRESS's text."""
+    `start` on. press: OPENRAC_PRESS's text. movies: play them, as they are skipped otherwise."""
     player = someone_plays()
     if player is not None:
         raise SystemExit(f"a game is open (process {player}): no hidden run while someone plays")
@@ -179,7 +179,7 @@ def run(exe: Path, data: Path, levels: Path | None, out: Path, *, press: str = "
     command = [str(exe), "--data", str(data)]
     if levels is not None:
         command += ["--levels", str(levels)]
-    command += ["--window", "--skip-movies", "--settings", str(out / "settings.ini"), "--controls",
+    command += ["--window", *([] if movies else ["--skip-movies"]), "--settings", str(out / "settings.ini"), "--controls",
                 str(out / "controls"), "--cards", str(out / "card"), "--frames", str(frames), *(args or [])]
     (out / "trace.jsonl").unlink(missing_ok=True)
     started = time.monotonic()
@@ -256,6 +256,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--out", type=Path, required=True)
     r.add_argument("--press", default="")
     r.add_argument("--frames", type=int, default=1500)
+    r.add_argument("--movies", action="store_true", help="play the movies (skipped otherwise)")
     r.add_argument("--shots", type=lambda t: [int(n) for n in t.split(",")])
     r.add_argument("--every", type=int, default=100)
     r.add_argument("--start", type=int, default=0)
@@ -275,7 +276,7 @@ def main(argv: list[str] | None = None) -> int:
         print(made or "no pictures")
         return 0 if made else 1
     result = run(a.exe, a.data, a.levels, a.out, press=a.press, frames=a.frames, shots=a.shots, every=a.every,
-                 start=a.start, seconds=a.seconds, card=a.card, env=dict(a.env), args=more,
+                 start=a.start, seconds=a.seconds, card=a.card, env=dict(a.env), args=more, movies=a.movies,
                  settings={"window_size": a.size, "aspect": a.aspect} | dict(a.set))
     print(f"{result.status}: exit {result.exit_code}, {result.seconds} s, last frame {result.last_frame}, "
           f"{len(result.shots)} pictures; {result.sheet or 'no sheet'}")

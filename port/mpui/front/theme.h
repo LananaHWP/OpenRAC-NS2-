@@ -30,7 +30,7 @@ inline constexpr const Colour& kScrim = g_colours.scrim;
 inline constexpr const Colour& kBar = g_colours.bar;
 inline constexpr const Colour& kBarHover = g_colours.bar_hover;
 // The eight team colours, in the game's order.
-inline constexpr const Colour (&kTeams)[8] = g_colours.teams;
+inline constexpr const Colour (&kTeams)[10] = g_colours.teams;
 
 // Measures, in units.
 inline constexpr float kRow = 22.5f;           // A row's pitch, the game's.

@@ -15,7 +15,7 @@
 #include "mp_playback.h"
 #include "mp_repeat.h"
 #include "mp_replay.h"
-#include "mp_text.h"
+#include "../../common/lib/mp_text.h"
 #include "mp_validate.h"
 #include "openrac/game_host.h"
 

@@ -8,7 +8,7 @@
 #include "mp_custom_map.h"
 #include "mp_net_internal.h"
 #include "mp_rooms.h"
-#include "mp_text.h"
+#include "../../common/lib/mp_text.h"
 #include "openrac/game_host.h"
 
 static struct {

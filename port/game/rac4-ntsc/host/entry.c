@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "game/common/lib/load_exec.h"
+#include "openrac/game_lib.h"
 #include "openrac/guest.h"
 
 void rac4_load_boot_program(void); /* boot_program.c */
@@ -78,6 +79,10 @@ int func_001574E8(void) {
     uint32_t argc;
 
     stack = openrac_guest_sp;
+
+    /* The game's card poll (func_00466310) empties its list of saves only on a card's first answer: without it
+     * a file just made showed four used slots. */
+    openrac_lib_card_announced = 1;
 
     /* LoadExecPS2 comes back here (exec.c), the stack of the program that called it dropped. */
     if (setjmp(*openrac_load_exec_jump()) == 0) {

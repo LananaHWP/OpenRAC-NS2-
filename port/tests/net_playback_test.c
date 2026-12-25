@@ -254,7 +254,8 @@ static double chance(void) {
     return rand() / (RAND_MAX + 1.0);
 }
 
-static int g_step;            /* ticks between two sends: 1, or 2 on a busy line */
+static int g_step;            /* ticks between two sends: 1, 2 on a busy line, or 4 from afar, */
+static int g_turns;           /* or 1 and 4 in turns, as a player comes near and goes away */
 static double arrival[TICKS]; /* of each part, and the whole of each packet */
 
 /* When each packet is there. A lost one comes with the next that passes, as the bundles repeat it,
@@ -279,6 +280,13 @@ static int send_all(const struct line* l) {
 
     for (int p = packets - 2; p >= 0; p--) {
         arrival[p] = isinf(arrival[p]) ? arrival[p + 1] : arrival[p];
+    }
+
+    /* Only whole packets come from a player who is not wanted (openrac_net_wanted_update). */
+    for (int p = 0; g_turns && p + 3 < packets; p += 4) {
+        if (p / 300 & 1) {
+            arrival[p] = arrival[p + 1] = arrival[p + 2] = arrival[p + 3];
+        }
     }
 
     for (int p = 1; p < packets; p++) {
@@ -325,6 +333,19 @@ static void run(const struct line* l, unsigned seed) {
     const double still = seen.still * 1000 / l->receiver / minutes;
     const double held = seen.held / minutes;
     const double missed = seen.missed * 200.0 / TICKS;
+
+    /* Of packets with four ticks the last three wait. No tick is lost by it, and nobody stands. */
+    const int whole = g_step == 4 || g_turns;
+    const struct line own = *l,
+                      afar = {
+                          .name = l->name,
+                          .over = l->over + 35,
+                          .still = l->still,
+                          .held = 2 * l->held + (g_turns ? 45 : 15), /* a few with each turn */
+                          .missed = 1.5 * l->missed + 1.5,
+                      };
+
+    l = whole ? &afar : &own;
 
     if (over > l->over || still > l->still || held > l->held || missed > l->missed) {
         fprintf(
@@ -763,6 +784,12 @@ static void check_game(const struct openrac_net_layout* layout) {
         for (unsigned seed = 1; seed <= 10; seed++) {
             g_step = 1 + (seed & 1);
             run(&k_lines[i], seed);
+            g_step = 4;
+            run(&k_lines[i], seed);
+            g_step = 1;
+            g_turns = 1;
+            run(&k_lines[i], seed);
+            g_turns = 0;
         }
     }
 
