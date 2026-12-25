@@ -1,8 +1,38 @@
 # The decompilation's own C, as hostgen writes it for the port, against the disc's instructions (discdiff.py --gen
 # with hostgen's output; discdiff.py says what the columns mean), for functions that were translated from their
 # instructions before: checks.tsv has the port's own.
+# So are the functions of overrides.tsv, whose C is read with their files' declarations.
 # name	instructions that must have run (0: all)	args	seed file	run for real	note
+func_00127AD0	0	ii	func_00127AD0.h
+func_00142380	0
+func_0015DD78	0
+func_00408528	0
+func_0040DE18	0
+func_0040E5F8	0
+func_00431568	0
+func_00477F80	0
+func_004FDC78	0
 func_01EB5018	217	pippp	func_01EB5018.h		the other 7: X
+func_01F00D68	0
+func_L00_0051ED40	0
+func_L00_0051EE00	0
+func_L00_0051EE28	0
+func_L00_00528568	0
+func_L00_005285D8	0
+func_L00_00540960	0
+func_L00_005415E0	0
+func_L00_00556F28	0
+func_L00_0058FCA0	0
+func_L00_005940A0	0
 func_L00_0059FC78	0	opf	func_L00_0059FC78.h
 func_L00_005DF428	0	p	func_L00_005DF428.h
+func_L00_005E0FE0	0
 func_L00_005E1E20	0		func_L00_005E1E20.h
+func_L00_0077CBA8	0
+func_L01_00417050	0
+func_L01_00501C98	0	ppp	func_L01_00501C98.h
+func_L01_00594A10	0
+func_L01_0059F420	0
+func_L01_0059F500	0
+func_L01_0064EF90	0
+func_L01_0064F680	0

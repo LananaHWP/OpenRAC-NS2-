@@ -11,6 +11,7 @@
 
 #include <string.h>
 
+#include "../../common/lib/ee_number.h"
 #include "draw_state.h"
 
 /* The font in use: its glyphs, two words each. */
@@ -67,7 +68,8 @@ int openrac_rac4_menu_bar(float bar[4]) {
         }
 
         for (gaddr k = 0; k < 4; ++k) {
-            to[k] = GREF(float, frame + FRAME_START + 4u * k) + GREF(float, frame + FRAME_WAY + 4u * k);
+            to[k] = openrac_ee_number(GREF(float, frame + FRAME_START + 4u * k)) +
+                    openrac_ee_number(GREF(float, frame + FRAME_WAY + 4u * k));
         }
 
         /* Middle and size to the four sides. */
