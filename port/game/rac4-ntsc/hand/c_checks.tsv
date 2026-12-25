@@ -1,0 +1,7 @@
+# The decompilation's own C of functions the port took from the disc before, or that need a seed file: how each is
+# checked against the disc's instructions, as hostgen has it (port/tools/hostgen/discdiff.py --gen, which says what the
+# columns are).
+# name	instructions that must have run (0: all)	args	seed file	run for real	note
+func_0048C5C0	560	ppp	func_0048C5C0.h		+1C8..+2A0 and +958..+A28: the waits when the graph does not fit, 70 million counts some 5 and 10 times, which no trial lasts for; read by hand
+func_L01_00493350	225	ppp	func_L01_00493350.h		+EC..+F0 and +1FC..+200: a direction without length, which the code cannot see (it tests two lanes, of which one is 1)
+func_L01_003EA770	351	ppp	func_L01_003EA770.h		+354..+35C: as func_L01_00493350's
