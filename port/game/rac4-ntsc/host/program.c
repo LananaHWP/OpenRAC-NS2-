@@ -22,6 +22,7 @@
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
 #include "rac4_game.h"
+#include "rac4_version.h"
 
 /* What a level's program replaces: hostgen.json's "relocate". */
 #define PROGRAMS_LOW 0x0021E180u
@@ -145,6 +146,7 @@ int func_001579A0(void) {
     memcpy(&level, G(CURRENT_LEVEL), sizeof level);
     loaded_overlay = overlay_of((gaddr)entry);
     ++program_loads;
+    rac4_program_loaded(loaded_overlay);
     fprintf(
         stderr,
         "[info] rac4: next program: level %d, overlay %d, entry 0x%08x\n",

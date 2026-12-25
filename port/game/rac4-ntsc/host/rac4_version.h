@@ -23,4 +23,10 @@
 int func_004BA3B0(int by);
 #define RAC4_SHOW_PROGRESSIVE() func_004BA3B0(0)
 
+/* What is left to do when a program was copied into game memory (its overlay, or
+ * OPENRAC_OVERLAY_EXE for the boot program): PAL's data is set to 60 Hz. */
+static inline void rac4_program_loaded(int program) {
+    (void)program;
+}
+
 #endif /* OPENRAC_RAC4_VERSION_H */
