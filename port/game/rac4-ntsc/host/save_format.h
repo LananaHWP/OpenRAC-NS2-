@@ -18,10 +18,10 @@
 #include <stdint.h>
 
 #include "../../common/lib/save_sections.h"
+#include "rac4_version.h"
 
-/* The sizes of the global section, a level section and the whole file, and the level sections'
- * count. */
-#define RAC4_SAVE_GLOBAL_SIZE 37132u
+/* The sizes of a level section and the whole file, and the level sections' count; the global
+ * section's is the disc's (rac4_version.h). */
 #define RAC4_SAVE_LEVEL_SIZE 796u
 #define RAC4_SAVE_LEVELS 15u
 #define RAC4_SAVE_SIZE (8u + RAC4_SAVE_GLOBAL_SIZE + RAC4_SAVE_LEVELS * RAC4_SAVE_LEVEL_SIZE)
