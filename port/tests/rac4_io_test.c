@@ -30,9 +30,10 @@ int func_0013C210(int, int);
 int func_00158A30(int, int, int);
 int func_00158C60(int, int, int, int, long long);
 int func_00157F98(void);
+int func_00159258(int, int, int, int, int, int, int, int, int, int, int, long long);
 
 /* Guest memory the packets and sound commands are written in. */
-static uint8_t memory[128];
+static uint8_t memory[2048];
 uint8_t* openrac_guest_base = memory;
 /* The fake pad's state: buttons (active low), the four stick bytes and whether port 0 is in. */
 static uint16_t sample_buttons = 0xFFFF;
@@ -148,9 +149,60 @@ void openrac_sound_stop_all(void) {
 
 /* Takes a sound bank and loads nothing. */
 uint32_t openrac_sound_load_bank(const void* data, size_t size) {
-    (void)data;
     (void)size;
-    return 0;
+    return data == memory + 256 ? 0x51u : 0u;
+}
+
+/* A stream's handle, and what the fakes of the disc, the banks and the streams were given last. */
+#define STREAM 0x40000001
+static uint32_t disc_sector, disc_offset, unloaded;
+static int stream_right, stream_left;
+
+/* The bank file at sector 9: a class with no sounds, and one with a bank 0x1014 bytes in. */
+int openrac_disc_read(uint64_t offset, void* dst, uint64_t size) {
+    static const uint32_t rows[6] = {0x248u, 0u, 0x1094u, 0x1000u + 0x14u, 0x800u, 0x1087u};
+
+    CHECK(offset == 9u * 2048u && size == 0x248u);
+    memset(dst, 0xFF, (size_t)size);
+    memcpy(dst, rows, sizeof rows);
+    return 1;
+}
+
+uint32_t openrac_sound_load_bank_from_disc(uint32_t sector, uint32_t offset) {
+    disc_sector = sector;
+    disc_offset = offset;
+    return 0x52u;
+}
+
+void openrac_sound_unload_bank(uint32_t bank) {
+    unloaded = bank;
+}
+
+int openrac_sound_playing(uint32_t sound) {
+    return sound == 3u;
+}
+
+int openrac_stream_live(uint32_t stream) {
+    return stream == STREAM;
+}
+
+int32_t openrac_stream_remaining_ms(uint32_t stream) {
+    return stream == STREAM ? 1234 : 0;
+}
+
+void openrac_stream_stop(uint32_t stream) {
+    (void)stream;
+}
+
+int openrac_lib_snd_PlayVAGStreamTwoParts_CB(
+    int right, int left, int a2, int a3, int volume, int pan, int group, int queue_on, int a8,
+    int flags, int callback, long long argument
+) {
+    (void)a2, (void)a3, (void)volume, (void)pan, (void)group, (void)queue_on, (void)a8;
+    (void)flags, (void)callback, (void)argument;
+    stream_right = right;
+    stream_left = left;
+    return 1;
 }
 
 /* Checks the pad calls, the pressure and motor packets, the sound transport and Astrm requests. */
@@ -265,21 +317,59 @@ int main(void) {
             func_00157F98() == 0 && callback_calls == 2 && callback_last_reply == 0
             && callback_last_userdata == 99LL
         );
-        /* The transfer wait and streamed-bank slot both need a callback, even
-         * though the host has no Astrm implementation. */
-        const uint32_t requests[] = {8u, 0xCu};
+        /* A bank in the game's memory, and a class's bank from the open file: each handle goes to
+         * the callback at the next flush, not at once. */
+        const uint32_t opening[4] = {0xBFE87362u, 0xAu, 0x80u, 128u};
 
-        /* Each request is answered at the next flush, not at once. */
+        GREF(uint32_t, 128u + 0x10u) = 9u;
+        GREF(uint32_t, 128u + 0x6Cu) = 512u;
+        memcpy(memory + 32, opening, sizeof opening);
+        CHECK(func_00158A30(0x68, 0x8C, 32) == 1);
+        CHECK(GREF(uint32_t, 512u + 12u) == 0x1014u && GREF(uint32_t, 512u + 20u) == 0x1087u);
+
+        const uint32_t requests[][4] = {
+            {8u, 256u, 0u, 0x51u}, {0xCu, 0x1087u, 0u, 0x52u}, {0xCu, 0x1094u, 0u, 0u}, {0xCu, 7u, 0u, 0u}
+        };
+
         for (unsigned int i = 0; i < sizeof requests / sizeof requests[0]; ++i) {
-            astrm[1] = requests[i];
-            memcpy(memory + 32, astrm, sizeof astrm);
+            const uint32_t words[7] = {0xBFE87362u, requests[i][0], requests[i][1]};
             const int before = callback_calls;
 
-            CHECK(func_00158C60(0x4C, 28, 32, 0x200, requests[i]) == 1);
-            CHECK(callback_calls == before);
+            memcpy(memory + 32, words, sizeof words);
+            CHECK(func_00158C60(0x4C, 28, 32, 0x200, i) == 1 && callback_calls == before);
             CHECK(func_00157F98() == 0 && callback_calls == before + 1);
-            CHECK(callback_last_reply == 0 && callback_last_userdata == requests[i]);
+            CHECK(callback_last_reply == (int)requests[i][3] && callback_last_userdata == i);
         }
+
+        CHECK(disc_sector == 11u && disc_offset == 0x14u);
+
+        /* The file closed: no bank comes from it. */
+        astrm[1] = 0xBu;
+        memcpy(memory + 32, astrm, sizeof astrm);
+        CHECK(func_00158A30(0x4C, 28, 32) == 0);
+        astrm[1] = 0xCu;
+        astrm[2] = 0x1087u;
+        memcpy(memory + 32, astrm, sizeof astrm);
+        CHECK(func_00158C60(0x4C, 28, 32, 0x200, 0) == 1 && func_00157F98() == 0);
+        CHECK(callback_last_reply == 0);
+
+        /* What the game asks of a stream it plays: whether it goes on, and its time left. */
+        GREF(uint32_t, 32u) = STREAM;
+        CHECK(func_00158C60(0x19, 4, 32, 0x200, 0) == 1 && func_00157F98() == 0);
+        CHECK(callback_last_reply == STREAM);
+        CHECK(func_00158C60(0x30, 4, 32, 0x200, 0) == 1 && func_00157F98() == 0);
+        CHECK(callback_last_reply == 1234);
+        GREF(uint32_t, 32u) = 5u;
+        CHECK(func_00158A30(0x19, 4, 32) == 0);
+        CHECK(func_00158C60(6, 4, 32, 0, 0) == 1 && unloaded == 5u);
+
+        /* Music: the left file first, but a queued pair the other way round; speech is one file. */
+        func_00159258(100, 200, 0, 0, 0x400, 0, 1, 0, 0, 1, 0, 0);
+        CHECK(stream_right == 200 && stream_left == 100);
+        func_00159258(400, 300, 0, 0, 0x400, 0, 1, STREAM, 0, 4, 0, 0);
+        CHECK(stream_right == 400 && stream_left == 300);
+        func_00159258(500, 0, 0, 0, 0x400, 0, 6, 0, 0, 1, 0, 0);
+        CHECK(stream_right == 500 && stream_left == 0);
 
         astrm[0] = 0x12345678u;
         memcpy(memory + 32, astrm, sizeof astrm);

@@ -207,7 +207,7 @@ func_001587E0	989snd	snd_StopSound	host	the instructions of rac3-pal func_0013C1
 func_00158838	989snd	snd_StopAllSounds	host	the instructions of rac3-pal func_0013C170
 func_00158868	989snd	snd_PauseAllSoundsInGroup	host	the instructions of rac3-pal func_0013C1A0
 func_00158898	989snd	snd_ContinueAllSoundsInGroup	host	the instructions of rac3-pal func_0013C1D0
-func_00159258	989snd	snd_PlayVAGStreamTwoParts_CB	host	the instructions of rac3-pal func_0013CB20
+func_00159258	989snd	rac4SndPlayStream	host	the instructions of rac3-pal func_0013CB20 (snd_PlayVAGStreamTwoParts_CB); its left file comes first unless it is queued (host/sound.c)	int (int, int, int, int, int, int, int, int, int, int, int, long long)
 func_001592D8	989snd	snd_PauseVAGStream	host	the instructions of rac3-pal func_0013CC10
 func_00159308	989snd	snd_ContinueVAGStream	host	the instructions of rac3-pal func_0013CC40
 func_00159368	989snd	snd_GetVAGStreamTimeRemaining_CB	host	the instructions of rac3-pal func_0013CCA0

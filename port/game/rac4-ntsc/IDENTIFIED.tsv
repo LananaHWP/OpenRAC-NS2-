@@ -56,3 +56,21 @@ data	D_00221E20	0x00221E20	list_cursor	the display list's write pointer; the por
 data	D_001DFCF0	0x001DFCF0	video_buffers	byte places of the shown, drawn and depth buffers
 data	D_001D3F40	0x001D3F40	view	width, height, centre x, y, then the drawing offset in sixteenths
 data	D_00237D40	0x00237D40	effect_textures	16-byte records: handle, picture and palette offsets (64 bytes), log2 sides, kind; texels tiled
+code	func_00439810	0x00439810	streamed_banks_open	opens the bank file (disc table +0x690, 48 rows of offset, size, class) and hands the table to 0x0020BA10; three slots
+code	func_00439930	0x00439930	streamed_banks_close	closes it
+code	func_00439B00	0x00439B00	streamed_banks_want	asks for class a0's bank for user a1 (0x0020B9C4, two users)
+code	func_00439B28	0x00439B28	streamed_banks_tick	fills a free slot with the bank a user waits for, lets go of the one it had
+code	func_004396F0	0x004396F0	streamed_bank_ready	the slot's bank is in: its handle into the sound table (0x001D2290) and the class's sounds
+code	func_004399A0	0x004399A0	streamed_banks_drop	unloads every slot, and waits for it
+code	func_004F2530	0x004F2530	sound_bank_from_memory	loads a bank from the game's memory and waits for its handle
+code	func_004F3220	0x004F3220	level_sound_banks_load	loads the level's banks, one after another
+code	func_004394A8	0x004394A8	astrm_stop	stops the plug-in's transfers
+code	func_00488F30	0x00488F30	music_play	starts track a0 (two mono files: entries a0, the left, and a0 + 1) paused
+code	func_00489030	0x00489030	music_play_now	the same, playing
+code	func_00489130	0x00489130	music_queue	queues the next pair behind the playing one, the right file first
+code	func_00489278	0x00489278	music_play_transition	starts one file as the third channel
+code	func_00489740	0x00489740	music_tick	the music's tick: fades, the change of track, its volume
+code	func_004894D8	0x004894D8	music_channel_tick	one channel's: asks whether it plays and its time left
+code	func_0048A498	0x0048A498	speech_tick	the three speech lines' tick
+code	func_0048AA30	0x0048AA30	speech_play	starts a line: its volume group, a voice, one mono file (or two)
+code	func_0048ACC0	0x0048ACC0	stream_sectors	a line's sectors by its kind and the language

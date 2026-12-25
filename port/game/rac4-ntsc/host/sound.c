@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "openrac/game_host.h"
 #include "openrac/game_lib.h"
 #include "openrac/guest.h"
 #include "openrac/sound_engine.h"
@@ -27,9 +28,22 @@
 /* The callbacks held until a flush; a full queue is delivered early. */
 #define RAC4_CALLBACK_CAPACITY 256u
 
+/* The commands of 989snd's callback forms, answered here from the batch (the library's numbers). */
+#define RAC4_SND_UNLOAD_BANK 0x6u
+#define RAC4_SND_RESOLVE_XREFS 0x8u
+#define RAC4_SND_STILL_PLAYING 0x19u
+#define RAC4_SND_STREAM_TIME_LEFT 0x30u
+#define RAC4_SND_CLOSE_STREAMS 0x35u
+#define RAC4_SND_CUSTOM_USER_DATA 0x68u
+
+/* The bank file (0x00439810): 48 rows of a bank's place in it, its size and its number, then two
+ * words; the banks follow. */
+#define RAC4_BANK_ROWS 48u
+#define RAC4_BANK_TABLE_BYTES 0x248u
+#define RAC4_SECTOR_BYTES 2048u
+
 /* The low 16 bits hold the command or Astrm subcommand number. */
 #define RAC4_WARN_SYNC_ASTRM_REJECTED 0x4C0000u
-#define RAC4_WARN_ASYNC_ASTRM_STUBBED 0x4C10000u
 #define RAC4_WARN_ASYNC_ASTRM_REJECTED 0x4C20000u
 #define RAC4_WARN_SYNC_COMMAND_REJECTED 0x10000000u
 #define RAC4_WARN_ASYNC_COMMAND_REJECTED 0x20000000u
@@ -109,9 +123,59 @@ static void rac4_queue_callback(gaddr callback, int reply, long long userdata) {
     };
 }
 
-/* Handles Insomniac's Astrm custom IOP plugin (handler ID 0xBFE87362) via 989snd cmd 0x4c. */
+/* One row of the bank file's table. */
+typedef struct Rac4BankRow {
+    uint32_t offset; /* From the file's start, in bytes. */
+    uint32_t bytes;
+    int32_t number; /* The class its sounds are for; -1 for no bank. */
+} Rac4BankRow;
+
+/* The bank file the game opened: its first sector (0: none) and its table. */
+static uint32_t rac4_bank_sector;
+static Rac4BankRow rac4_bank_rows[RAC4_BANK_ROWS];
+
+/* Opens the bank file `request` names (0x00439810 fills it: the first sector at +0x10, the game's
+ * copy of the table at +0x6C) and hands the game its table. 1, or 0 when it cannot be read. */
+static int rac4_open_banks(gaddr request) {
+    uint8_t table[RAC4_BANK_TABLE_BYTES];
+    const uint32_t sector = GREF(uint32_t, request + 0x10u);
+    const gaddr copy = GREF(gaddr, request + 0x6Cu);
+
+    rac4_bank_sector = 0;
+
+    if (sector == 0 || copy == 0
+        || !openrac_disc_read((uint64_t)sector * RAC4_SECTOR_BYTES, table, sizeof table)) {
+        return 0;
+    }
+
+    memcpy(rac4_bank_rows, table, sizeof rac4_bank_rows);
+    memcpy(G(copy), table, sizeof table);
+    rac4_bank_sector = sector;
+    return 1;
+}
+
+/* Loads bank `number` of the open file straight from the disc: its handle, 0 when there is none. */
+static uint32_t rac4_load_streamed_bank(int32_t number) {
+    for (unsigned int i = 0; rac4_bank_sector != 0 && number != -1 && i < RAC4_BANK_ROWS; ++i) {
+        const Rac4BankRow* row = &rac4_bank_rows[i];
+
+        /* A class may have a row with no sounds. */
+        if (row->number == number && row->bytes != 0) {
+            return openrac_sound_load_bank_from_disc(
+                rac4_bank_sector + row->offset / RAC4_SECTOR_BYTES, row->offset % RAC4_SECTOR_BYTES
+            );
+        }
+    }
+
+    return 0;
+}
+
+/* The engine's own plug-in to the sound library, "Astrm" (IDENTIFIED.tsv): it brings sound banks in
+ * while the game runs. The music and the speech are not its business: they are the library's
+ * streams (snd_PlayVAGStreamTwoParts_CB). 1 with the answer in `reply_out`, 0 for a request that is
+ * not one of its own. */
 static int rac4_handle_astrm(int bytes, const void* host_data, int is_sync, uint32_t* reply_out) {
-    /* The request's seven words: handler id, subcommand, then its arguments (assumed). */
+    /* The plug-in's id, the request's number, then its five arguments. */
     uint32_t words[7];
 
     /* A request shorter than the seven words is not an Astrm one. */
@@ -121,53 +185,52 @@ static int rac4_handle_astrm(int bytes, const void* host_data, int is_sync, uint
 
     memcpy(words, host_data, sizeof words);
 
-    /* A custom command for another IOP handler is not answered. */
+    /* A custom command for another handler is not answered. */
     if (words[0] != RAC4_ASTRM_HANDLER_ID) {
         return 0;
     }
 
-    const unsigned int subcmd = (unsigned int)words[1];
+    const unsigned int request = (unsigned int)words[1];
 
-    /* The synchronous form answers only the idle poll and the teardown. */
-    if (is_sync) {
-        /* Both answer 0 at once: no stream is ever busy. */
-        if (subcmd == 5u || subcmd == 0xBu) { /* poll idle (0) or teardown */
-            *reply_out = 0;
+    *reply_out = 0;
+
+    switch (request) {
+        case 5u: /* Whether the last stop is still under way (0x004394A8): it never is. */
+        case 7u: /* Stop its transfers: each has ended by the time the game goes on. */
+        case 9u: /* The state of its two channels (0x00439410): idle. */
             return 1;
-        }
-
-        rac4_warn_once_key(
-            RAC4_WARN_SYNC_ASTRM_REJECTED | (subcmd & RAC4_WARN_COMMAND_MASK),
-            "[warning] RAC4 synchronous Astrm subcommand %#x is unsupported; rejected without "
-            "IOP\n",
-            subcmd
-        );
-        return 0;
-    }
-
-    /* The asynchronous subcommands the game sends (assumed: seen in its calls). */
-    switch (subcmd) {
-        case 7u: /* stop/reset streams */
-        case 9u: /* per-frame dual-channel poll -> 0 (idle) */
-            *reply_out = 0;
+        case 8u: /* A bank in the game's memory (0x004F2530, the levels' own): its handle. */
+            *reply_out = words[2] != 0 ? openrac_sound_load_bank(
+                                             G(words[2]), 0x02000000u - (words[2] & 0x01FFFFFFu)
+                                         )
+                                       : 0;
             return 1;
-        case 8u: /* sync-waited transfer (func_004F2530): must answer callback to avoid *result == -1 hang */
-        case 0xCu: /* streamed bank slot request (func_00439B28): 0 resets slot state cleanly at flush */
-            rac4_warn_once_key(
-                RAC4_WARN_ASYNC_ASTRM_STUBBED | (subcmd & RAC4_WARN_COMMAND_MASK),
-                "[warning] RAC4 Astrm subcommand %#x is stubbed without IOP; answering 0\n",
-                subcmd
-            );
-            *reply_out = 0;
+        case 0xBu: /* The bank file closed (0x00439930). */
+            rac4_bank_sector = 0;
+            return 1;
+        case 0xCu: /* A class's bank for a free slot (0x00439B28): its handle. */
+            *reply_out = rac4_load_streamed_bank((int32_t)words[2]);
             return 1;
         default:
             rac4_warn_once_key(
-                RAC4_WARN_ASYNC_ASTRM_REJECTED | (subcmd & RAC4_WARN_COMMAND_MASK),
-                "[warning] RAC4 Astrm subcommand %#x is unsupported; rejected without IOP\n",
-                subcmd
+                (is_sync ? RAC4_WARN_SYNC_ASTRM_REJECTED : RAC4_WARN_ASYNC_ASTRM_REJECTED)
+                    | (request & RAC4_WARN_COMMAND_MASK),
+                "[warning] RAC4 Astrm request %#x is unknown; not answered\n",
+                request
             );
             return 0;
     }
+}
+
+/* What a command of one word asks about: that word, or 0. */
+static uint32_t rac4_first_word(int bytes, const void* host_data) {
+    uint32_t word = 0;
+
+    if (bytes >= (int)sizeof word && host_data != NULL) {
+        memcpy(&word, host_data, sizeof word);
+    }
+
+    return word;
 }
 
 /* Validate the guest payload and report whether the command has a native reply. */
@@ -231,6 +294,47 @@ static int rac4_dispatch_command(
             return 1;
         case RAC4_SND_CUSTOM_USER_CMD:
             return rac4_handle_astrm(bytes, host_data, is_sync, reply_out);
+        case RAC4_SND_CUSTOM_USER_DATA: {
+            /* The plug-in's id, the request (0xA: open the bank file), and at the fourth word the
+             * request's data (0x00159948). */
+            uint32_t words[4];
+
+            if (bytes < (int)sizeof words) {
+                return 0;
+            }
+
+            memcpy(words, host_data, sizeof words);
+
+            if (words[0] != RAC4_ASTRM_HANDLER_ID || words[1] != 0xAu || words[3] == 0) {
+                return 0;
+            }
+
+            *reply_out = (uint32_t)rac4_open_banks(words[3]);
+            return 1;
+        }
+        case RAC4_SND_UNLOAD_BANK:
+            openrac_sound_unload_bank(rac4_first_word(bytes, host_data));
+            *reply_out = 0;
+            return 1;
+        case RAC4_SND_RESOLVE_XREFS:
+            *reply_out = 0;
+            return 1;
+        case RAC4_SND_STILL_PLAYING: {
+            /* The handle while the sound or the stream plays, then 0. */
+            const uint32_t handle = rac4_first_word(bytes, host_data);
+
+            *reply_out =
+                openrac_stream_live(handle) || openrac_sound_playing(handle) ? handle : 0;
+            return 1;
+        }
+        case RAC4_SND_STREAM_TIME_LEFT:
+            /* The music's tick (0x004894D8) asks this of its track, as Up Your Arsenal's does. */
+            *reply_out = (uint32_t)openrac_stream_remaining_ms(rac4_first_word(bytes, host_data));
+            return 1;
+        case RAC4_SND_CLOSE_STREAMS:
+            openrac_stream_stop(0);
+            *reply_out = 0;
+            return 1;
         default:
             return 0;
     }
@@ -297,6 +401,22 @@ int func_00158C60(
     );
 
     return 0;
+}
+
+/* 0x00159258, snd_PlayVAGStreamTwoParts_CB: a stream of one or two mono files. Music is started with
+ * its left file first (the disc's names end in _l, then _r), but queued behind itself with the right
+ * one first (0x00489130), so the library must take a queued pair the other way round (inferred: the
+ * sides would change places at every loop otherwise). The shared call wants the right one first. */
+int func_00159258(
+    int first, int second, int a2, int a3, int volume, int pan, int group, int queue_on, int a8,
+    int flags, int callback, long long argument
+) {
+    const int left_first = second != 0 && queue_on == 0;
+
+    return openrac_lib_snd_PlayVAGStreamTwoParts_CB(
+        left_first ? second : first, left_first ? first : second, a2, a3, volume, pan, group,
+        queue_on, a8, flags, callback, argument
+    );
 }
 
 /* Deliver Deadlocked command replies and the shared deferred disc completions. */
