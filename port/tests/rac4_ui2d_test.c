@@ -933,12 +933,12 @@ static void test_hud(void) {
     GREF(gaddr, 0x0022203Cu) = 0x002F0100u;
     GREF(int32_t, 0x002F0114u) = 1;
     covered_player = 1;
-    slots_placed = 0;
+    slots_left = slots_right = 0;
     func_005002A8(0x002F0000u);
-    CHECK(slots_placed == 0);
+    CHECK((slots_left | slots_right) == 0);
     covered_player = 0;
     func_005002A8(0x002F0000u);
-    CHECK(slots_placed != 0);
+    CHECK((slots_left | slots_right) != 0);
     GREF(gaddr, 0x0022203Cu) = 0;
 
     /* Outside a page nothing is placed. */
