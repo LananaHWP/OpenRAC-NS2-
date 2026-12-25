@@ -1812,6 +1812,27 @@ class Translate(unittest.TestCase):
         self.assertEqual(out, ["52", "150", "225", "375"])
         self.assertEqual(self.last_report["inline_assembly_skipped"], {})
 
+    def test_a_global_under_a_files_own_name_is_placed_by_the_table(self):
+        # hostgen.json "unit_data": two files' `D_gp_a` are two $gp slots, and a library's table keeps its own name.
+        own = "int D_gp_a = 0;\nstatic const int table[2] = {5, 6};\n"
+        out = self.run_program(
+            {"a.c": own + "void func_00100100(int n) { D_gp_a = n + table[1]; }\n",
+             "b.c": "int D_gp_a = 0;\nint func_00100200(void) { return ++D_gp_a; }\n",
+             "c.c": """
+                extern void func_00100100(int); extern int func_00100200(void);
+                extern int D_00200000, D_00200010, D_00200020[];
+                int test_main(void) {
+                    D_00200020[1] = 6;
+                    func_00100100(30);
+                    test_print(func_00100200()); test_print(D_00200000); test_print(D_00200010);
+                    return 0;
+                }
+             """},
+            config={"unit_data": "tables/unit_data.tsv"},
+            extra_files={"tables/unit_data.tsv": "# unit\tname\tsymbol\nsrc/a.c\tD_gp_a\tD_00200000\n"
+                                                 "src/b.c\tD_gp_a\tD_00200010\nsrc/a.c\ttable\tD_00200020\n"})
+        self.assertEqual(out, ["1", "36", "1"])
+
     def test_a_float_moved_to_an_integer_register_keeps_its_bits(self):
         # Deadlocked's vu0_float_x: the float comes in $f12 and GCC moves it over with mfc1; its value, converted,
         # made every number a vector is multiplied by a tiny one.
