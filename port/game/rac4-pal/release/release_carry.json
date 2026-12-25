@@ -1,0 +1,35 @@
+{
+ "about": "What rac4-pal rests on besides the same code. Written by port/tools/hostgen/release_rac4.py; do not edit.",
+ "left_out": {},
+ "host_unresolved": {
+  "func_004BA3B0": [
+   "options.c"
+  ],
+  "0x01000000": [
+   "draw_state.c"
+  ],
+  "0x0021E180": [
+   "program.c"
+  ],
+  "0x00780000": [
+   "program.c"
+  ],
+  "0x01FFFFFF": [
+   "screen.c",
+   "sound.c",
+   "sound.c",
+   "ui2d.c"
+  ],
+  "0x00220A48": [
+   "water_plane.c"
+  ]
+ },
+ "hand_unresolved": {},
+ "marked": {
+  "D_L07_0039D380 (7)": [
+   "src/levels/07_valix_lighthouse/L07_004064C8.c"
+  ]
+ },
+ "without_c": [],
+ "host_unused": []
+}

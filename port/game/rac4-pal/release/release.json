@@ -1,0 +1,57 @@
+{
+ "about": "What port/tools/hostgen/release_rac4.py needs of the PAL disc (SCES_532.85) besides rac4-decomp's tables and rac4-ntsc's port. By hand, each entry with its evidence.",
+ "hostgen": {
+  "about": "Keys over rac4-ntsc's hostgen.json (null takes one out, a dict goes into the one there).",
+  "id": "rac4-pal",
+  "title": "Ratchet: Deadlocked (PAL)",
+  "serial": "SCES_532.85",
+  "skip": [
+   "src/core/00131E80.c",
+   "src/libgcc",
+   "src/libm",
+   "src/loader"
+  ],
+  "skip_table": "release/skip.txt",
+  "catalogues": [
+   "config/pal/executable.tsv"
+  ],
+  "executable_functions": "config/pal/executable.tsv",
+  "places": "config/pal/functions.tsv",
+  "places_in_release": true,
+  "relocate": [
+   2220544,
+   7864320
+  ],
+  "asm": {
+   "gp": "0x002259FF",
+   "retail": {
+    "image": "baserom/SCES_532.85.iso"
+   }
+  },
+  "release": {
+   "version": "pal",
+   "table": "release/release_names.json"
+  },
+  "derived": {
+   "table": "release/release_names.json"
+  },
+  "host_shared": [
+   "../rac4-ntsc/host"
+  ],
+  "profile_shared": "../rac4-ntsc/profile.cpp",
+  "hand_shared": {
+   "dir": "../rac4-ntsc/hand",
+   "names": "hand/names.tsv"
+  }
+ },
+ "twins": {
+  "about": "NTSC-U functions no field pairs, PAL's name, the evidence."
+ },
+ "addresses": {
+  "about": "PROGRAM:NTSC-U's address, PAL's, the evidence: what no field of a function both discs have proves."
+ },
+ "host_levels": {},
+ "host_addresses": {
+  "about": "Numbers of the shared host C: PAL's value, why."
+ }
+}

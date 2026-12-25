@@ -55,6 +55,9 @@ import derived as derived_mod  # noqa: E402
 # An address name: func_, FUN_ or D_, a release tag, a level, eight digits; a suffix after it stays. Also behind the
 # prefixes of rac1-decomp's VIA_BASE macro (include/via_base.h, OpenRAC's patch): VIA_BASE_D_0013F450.
 NAME = re.compile(r"(?:(?<![\w])|(?<=\bVIA_BASE_)|(?<=\bvia_))(func|FUN|D)_(?:(?!L\d\d_)([A-Z][A-Z0-9]{0,3})_)?(?:L(\d\d)_)?([0-9A-Fa-f]{8})(?![0-9A-Za-z])")
+# An address name in a file that is the release's already (rac4-decomp's src/pal/): one the primary has too for
+# something else is marked there, func_00406848__pal.
+OWN_NAME = re.compile(r"(?<!\w)((?:func|D|jtbl)_(?:L\d\d_)?[0-9A-F]{8})(__pal)?(?![0-9A-Za-z])")
 # A level's file: its level's number (src/levels/01_oozla/..., src/pal/levels/shared/L00_...), as
 # hostgen's program.py reads it.
 UNIT_LEVEL = re.compile(r"(?:^|/)(?:L|levels/)(\d\d)_")
@@ -314,6 +317,10 @@ class Release:
         self.release_places: dict[str, dict[int, int]] = {}
         # The decompilation's readable names (names.h): readable name -> the primary's address name.
         self.readable: dict[str, str] = {}
+        # rac4: a level's files say a datum of its own by the address alone (D_00222D90), which each program
+        # has elsewhere: level -> names. And the folders whose files are the release's own C.
+        self.names_in: dict[str, dict[str, str]] = table.get("names_in", {})
+        self.own_trees: tuple[str, ...] = tuple(table.get("own", ()))
         # The release's own tag (PAL, US2): its own data names are at its addresses already.
         self.own_tag: str | None = None
 
@@ -471,6 +478,10 @@ class Release:
         """A file's text in the release's names: every address name, in code, strings (assembler
         names) and comments alike, and the unit's own short names."""
         own = self.units.get(unit or "", {})
+        if self.own_trees and unit is not None and unit.startswith(self.own_trees):
+            return OWN_NAME.sub(lambda m: own.get(m.group(0)) or m.group(1), text)
+        if self.names_in and (home := UNIT_LEVEL.search(unit or "")):
+            own = {**self.names_in.get(str(int(home.group(1))), {}), **own}
         found = UNIT_LEVEL.search(unit or "") if self.level_local else None
         level = int(found.group(1)) if found else None
         exe_unit = level is None and unit is not None and UNIT_LEVEL.search(unit) is None

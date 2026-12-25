@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import bisect
+import functools
 import gc
 import hashlib
 import json
@@ -222,11 +223,26 @@ def generated_name(rel: str) -> str:
     return rel[4:] if rel.startswith("src/") else rel
 
 
+@functools.lru_cache(maxsize=4)
+def _skip_set(skip: tuple[str, ...]) -> frozenset[str]:
+    return frozenset(s.rstrip("/") for s in skip)
+
+
+def left_out_by(cfg: dict, rel: str) -> bool:
+    """Whether "skip" names the file REL or a folder it is in."""
+    skipped = _skip_set(tuple(cfg["skip"]))
+    parts = rel.split("/")
+    return any("/".join(parts[:n]) in skipped for n in range(1, len(parts) + 1))
+
+
 def load_config(path: Path) -> dict:
     """A game's hostgen.json, with the defaults of the keys it leaves out."""
     cfg = json.loads(path.read_text())
     cfg.setdefault("sources", ["src"])
     cfg.setdefault("skip", [])
+    if cfg.get("skip_table"):
+        # More of them, in a file beside hostgen.json (rac4-pal's, written by release_rac4.py).
+        cfg["skip"] = [*cfg["skip"], *(row[0] for row in tables.read_tsv(path.parent / cfg["skip_table"]))]
     cfg.setdefault("includes", ["include", "src"])
     cfg.setdefault("defines", [])
     cfg.setdefault("host_functions", [])
@@ -324,7 +340,7 @@ def read_long_long_128(source: Path, cfg: dict) -> dict[str, tuple[str, ...]]:
     for src in cfg["sources"]:
         for p in (source / src).rglob("*.c"):
             rel = p.relative_to(source).as_posix()
-            if any(rel == s or rel.startswith(s.rstrip("/") + "/") for s in cfg["skip"]) or other_levels_unit(rel, cfg):
+            if left_out_by(cfg, rel) or other_levels_unit(rel, cfg):
                 continue
             if any(rel == f"{s.rstrip('/')}/{o}" for s in cfg["sources"] for o in others):
                 continue
@@ -669,7 +685,7 @@ def units_of(root: Path, cfg: dict) -> list[str]:
         found = (p.relative_to(root).as_posix() for p in (root / src).rglob("*.c"))
         # In the same order on Windows, whose own paths sort without regard to case.
         for rel in sorted((moved.get(rel, rel) for rel in found), key=PurePosixPath):
-            if any(rel == s or rel.startswith(s.rstrip("/") + "/") for s in cfg["skip"]) or other_levels_unit(rel, cfg):
+            if left_out_by(cfg, rel) or other_levels_unit(rel, cfg):
                 continue
             units.append(rel)
     # The levels' copies that run the front end's C (frontbin_copy_units): the prepared copy has

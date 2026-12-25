@@ -1,0 +1,514 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 the OpenRAC contributors
+"""Deadlocked's PAL port (rac4-pal), written from NTSC-U's (rac4-ntsc is the primary release).
+
+rac4-decomp holds both discs in one tree. src/ is named by NTSC-U's addresses, and most of it is PAL's code
+too; src/pal/ is PAL's own C, named by PAL's addresses, where the code differs. Nothing of rac4-pal is
+written by hand but release/release.json: this makes the rest from these tables:
+
+- config/us/map.tsv and config/pal/map.tsv: which C is which disc's function, and where;
+- config/<disc>/functions.tsv, frontend_pairs.tsv, inventory.tsv: every function's name and places (rac4_view.py);
+- release/addresses.tsv, twins.tsv and measured_names.tsv: PAL's address of each address of NTSC-U's programs, and
+  the names src/pal's C has for other addresses than they state, as the linker's fields of both discs prove them
+  (version_relocs_rac4.py, which needs the discs);
+- release/release.json (by hand): this disc's own keys, and what no field proves, each with its evidence.
+
+It writes, in port/game/rac4-pal:
+
+- release/release_names.json: the release table hostgen reads (release.py). "names": NTSC-U's names in PAL's.
+  "names_in": the same for the files of one level, where a bare D_XXXXXXXX is that level's program's. "units":
+  one file's. "own": the folders whose names are PAL's already (`__pal`, which keeps them apart from
+  NTSC-U's, is dropped). "gone": definitions that are not this disc's code, or that src/ has already. A
+  name PAL has nothing for gets release.DEAD's mark, so what reads it is a stub in hostgen's report;
+- release/skip.txt: the files with nothing left in them;
+- hostgen.json, libraries.tsv, hand/names.tsv, hand/overrides.tsv: rac4-ntsc's, in PAL's names;
+- host/rac4_names.tsv: the functions and the addresses of the shared host C and profile (release_host.py);
+- release/release_carry.json: what the above rests on besides the same code, and what was left out.
+
+    python3 port/tools/hostgen/release_rac4.py --source games/rac4/decomp [--check]
+"""
+from __future__ import annotations
+
+import argparse
+import bisect
+import json
+import re
+import sys
+from collections import Counter, defaultdict
+from functools import cache
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import decomp_view  # noqa: E402
+import rac4_view  # noqa: E402
+import release  # noqa: E402
+import release_hand  # noqa: E402
+import release_host  # noqa: E402
+
+PORT = Path(__file__).resolve().parents[2]
+PRIMARY = PORT / "game/rac4-ntsc"
+RELEASE = PORT / "game/rac4-pal"
+ME = "port/tools/hostgen/release_rac4.py"
+
+MAIN = -1
+OWN = ("src/pal/", "include/pal/")
+NAME = re.compile(r"(?<!\w)(func|D|jtbl)_(?:L(\d\d)_)?([0-9A-F]{8})(?![0-9A-Za-z])")
+OWN_NAME = release.OWN_NAME
+MEMORY = range(0x00100000, 0x02000000)   # where the programs and their data are
+LOADER = range(0x00800000, 0x00900000)   # the disc's loader, which the port does not run
+ADDRESS = release_host.ADDRESS
+
+
+def rows(path: Path) -> list[list[str]]:
+    return [line.split("\t") for line in path.read_text(encoding="utf-8").splitlines() if line.strip() and not line.startswith("#")]
+
+
+def spelled(kind: str, level: int | None, address: int) -> str:
+    return f"{kind}_{f'L{level:02d}_' if level is not None else ''}{address:08X}"
+
+
+class Disc:
+    """One disc's functions: the main program's by address, the levels' by their places, and what C each has."""
+
+    def __init__(self, source: Path, version: str):
+        self.main: dict[int, str] = {}
+        for name, address, *_ in rows(source / rac4_view.EXECUTABLE.format(version)):
+            self.main.setdefault(int(address, 16), name)
+        self.places: dict[str, list[tuple[int, int]]] = {name: [(MAIN, at)] for at, name in self.main.items()}
+        self.names: dict[tuple[int, int], str] = {}
+        for name, _kind, _size, _print, _remnant, _levels, where in rows(source / rac4_view.CATALOGUE.format(version)):
+            found = [(int(p[:2]), int(p[3:], 16)) for p in where.split(",")]
+            self.places.setdefault(name, []).extend(found)
+            self.names.update(dict.fromkeys(found, name))
+        # (file, name) -> its catalogue name and first place, of the C that is this disc's code.
+        self.c: dict[tuple[str, str], tuple[str, tuple[int, int]]] = {}
+        moved = rac4_view.paths(source) if rac4_view.is_rac4(source) else {}
+        for name, file, status, names, places, *_ in rows(source / f"config/{version}/map.tsv"):
+            if status == "match" and places != "-" and not places.startswith("loader:"):
+                program, _, at, _ = places.split(",")[0].split(":")
+                place = program_number(program), int(at, 16)
+                # (By the place: the map gives a few of the menus' functions frontbin's name alone.)
+                self.c[moved.get(file, viewed(file)), rac4_view.own_name(name)] = (
+                    self.name_at(*place) or rac4_view.own_name(names), place)
+
+    def name_at(self, program: int, address: int) -> str | None:
+        """The function at ADDRESS of a program: the core's and the network code's are the main program's in each."""
+        found = self.names.get((program, address)) if program != MAIN else None
+        return found or (self.main.get(address) if program == MAIN or not moves(address) else None)
+
+
+def program_number(name: str) -> int:
+    return MAIN if name == "main" else rac4_view.FRONT_END if name == "frontbin" else int(name.removeprefix("level_"))
+
+
+def viewed(file: str) -> str:
+    """A file of rac4-decomp where rac4_view.py puts it."""
+    file = re.sub(r"^(src/(?:pal/)?)overlays/(?:l(?=\d\d_))?", r"\1levels/", file)
+    return re.sub(r"^(src/(?:pal/)?)frontbin/FB_", rf"\1levels/{rac4_view.FRONT_END}_front_end/L{rac4_view.FRONT_END}_", file)
+
+
+def moves(address: int) -> bool:
+    """Whether an address of NTSC-U's or PAL's memory is a level program's, not the core's or the network code's."""
+    return 0x0021E180 <= address < 0x01E9A000
+
+
+class Addresses:
+    """release/addresses.tsv: PAL's address of an address of one of NTSC-U's programs."""
+
+    def __init__(self, table: list[list[str]], by_hand: dict[str, dict]):
+        self.runs: dict[int, list[tuple[int, int, int]]] = defaultdict(list)
+        for program, first, last, shift, *_ in table:
+            if program == "loader":
+                continue
+            self.runs[program_number(program)].append((int(first, 16), int(last, 16), int(shift, 0)))
+        for found in self.runs.values():
+            found.sort()
+        self.hand = {}
+        for key, row in by_hand.items():
+            if isinstance(row, dict):
+                program, _, address = key.partition(":")
+                self.hand[program_number(program), int(address, 16)] = int(row["is"], 16)
+
+    def at(self, program: int, address: int) -> int | None:
+        """PAL's address, or None between two runs that part."""
+        if address not in MEMORY or address in LOADER:
+            return address  # the hardware's, the scratchpad's, the loader's: the same on every disc
+        if not moves(address):
+            program = MAIN
+        if (program, address) in self.hand:
+            return self.hand[program, address]
+        found = self.runs.get(program, [])
+        i = bisect.bisect_right(found, (address, 1 << 40, 0)) - 1
+        return address + found[i][2] if i >= 0 and address <= found[i][1] else None
+
+
+class Names:
+    """NTSC-U's names in PAL's."""
+
+    def __init__(self, us: Disc, pal: Disc, addresses: Addresses, twins: dict[str, str], by_order: dict | None = None):
+        self.by_order: dict[tuple[int, int], int] = by_order or {}  # release/twins.tsv
+        self.us, self.pal, self.addresses, self.twins = us, pal, addresses, twins
+        self.evidence: Counter = Counter()
+        self.absent: dict[str, str] = {}
+        self.function = cache(self.function)
+        self.datum = cache(self.datum)
+
+    def function(self, name: str) -> str | None:
+        """The PAL function that NAME is, by the places the discs' fields pair, or None."""
+        if name in self.twins:
+            self.evidence["function: by hand (release.json twins)"] += 1
+            return self.twins[name]
+        places = self.us.places.get(name)
+        if places is None:
+            # Not a catalogue name: an address of the level its name gives, where a function of another name is or none.
+            _, level, digits = NAME.fullmatch(name).groups()
+            program = int(level) if level else MAIN
+            if named := self.us.name_at(program, int(digits, 16)):
+                return self.function(named)
+            at = self.addresses.at(program, int(digits, 16))
+            return None if at is None else spelled("func", program if level else None, at)
+        votes: Counter = Counter()
+        for program, address in places:
+            at = self.addresses.at(program, address)
+            found = None if at is None else self.pal.name_at(program, at)
+            if not found and (program, address) in self.by_order:
+                found = self.pal.name_at(program, self.by_order[program, address])
+            if found:
+                # A place of its own name counts for more: its other copies can be folded with other functions.
+                votes[found] += 1 + len(places) * ((program, address) == places[0])
+        if not votes:
+            return None
+        self.evidence["function: at the same places" if len(votes) == 1 else "function: at most of its places"] += 1
+        return votes.most_common(1)[0][0]
+
+    def in_program(self, kind: str, program: int, address: int, bare: bool) -> str | None:
+        """A bare or level name of ADDRESS in PROGRAM."""
+        at = self.addresses.at(program, address)
+        return None if at is None else spelled(kind, None if bare else program, at)
+
+    def datum(self, word: str, program: int) -> str | None:
+        """PAL's name of a datum (or jump table) as C of PROGRAM says it."""
+        kind, level, digits = NAME.fullmatch(word).groups()
+        return self.in_program(kind, int(level) if level else program, int(digits, 16), not level)
+
+    def word(self, word: str, program: int) -> str:
+        """PAL's spelling of any name NTSC-U's C of PROGRAM has; marked when PAL has nothing for it."""
+        kind, level, digits = NAME.fullmatch(word).groups()
+        if kind != "func":
+            new = self.datum(word, program)
+        elif word in self.us.places or level or program == MAIN:
+            new = self.function(word)
+        else:
+            # A level's file says one of its own functions by the address alone.
+            named = self.us.name_at(program, int(digits, 16))
+            new = self.function(named) if named else self.in_program("func", program, int(digits, 16), True)
+        return new or word.replace(f"{kind}_", f"{kind}_{release.DEAD}_", 1)
+
+
+# A declaration of one line: a name nothing else in the file has is not read.
+DECLARED = re.compile(r"^[ \t]*(?:extern\b[^;{}\n]*|[A-Za-z_][\w \t*]*\([^;{}\n]*\));[ \t]*$", re.M)
+
+
+def own_tree(rel: str) -> bool:
+    return rel.startswith(OWN)
+
+
+def unit_program(rel: str) -> int:
+    found = release.UNIT_LEVEL.search(rel)
+    return int(found[1]) if found else MAIN
+
+
+def in_assembly(view: Path) -> set[str]:
+    """The functions rac4-decomp has as assembly in a C file (ASM_FUNC): there is no C of theirs to leave out, and
+    hostgen reads the disc's own."""
+    found = set()
+    for path in (view / "src").rglob("*.c"):
+        text = path.read_text(encoding="utf-8", errors="surrogateescape")
+        if "ASM_FUNC(" in text:
+            found.update(re.findall(r"\bASM_FUNC\(\s*(\w+)", text))
+    return found
+
+
+def definitions(us: Disc, pal: Disc, assembly: set[str]) -> tuple[dict[str, list[str]], list[str], dict[tuple[str, str], str]]:
+    """The definitions left out, name -> files; the files with none left; and what stays: (file, name) -> PAL's
+    catalogue name. src/'s C is taken where it is PAL's code, src/pal's for the rest."""
+    gone, kept = defaultdict(list), {}
+    shared = {key: name for key, (name, _) in pal.c.items() if not own_tree(key[0])}
+    of_shared = set(shared.values())
+    every = {key for key in us.c if not own_tree(key[0])} | set(pal.c)
+    files = defaultdict(list)
+    taken: dict[str, tuple[str, str]] = {}
+    for key in sorted(every):
+        file, name = key
+        here = pal.c.get(key)
+        stays = here is not None
+        if stays and own_tree(file):
+            stays = here[0] not in of_shared and here[0] not in taken
+            taken.setdefault(here[0], key)
+        files[file].append(stays)
+        if stays:
+            kept[key] = here[0]
+        elif name not in assembly:
+            gone[name].append(file)
+    empty = [file for file, found in sorted(files.items()) if not any(found)]
+    return dict(gone), empty, kept
+
+
+def names_table(view: Path, names: Names, gone: dict, empty: list[str], measured: list[list[str]], cfg: dict) -> dict:
+    """The release table (release.Release) of the decompilation's names."""
+    table = release.Release({"gone": sorted(gone), "gone_in": {k: sorted(v) for k, v in sorted(gone.items())}})
+    plain, by_level, marked = {}, defaultdict(dict), defaultdict(set)
+    skip = set(cfg["skip"]) | set(empty)
+    for top in ("src", "include"):
+        for path in sorted((view / top).rglob("*.[ch]")):
+            rel = path.relative_to(view).as_posix()
+            if own_tree(rel) or any(rel == s or rel.startswith(s.rstrip("/") + "/") for s in skip):
+                continue
+            text = path.read_text(encoding="utf-8", errors="surrogateescape")
+            if path.suffix == ".c":
+                text = table.splice(text, rel)
+            program = unit_program(rel)
+            code = release_hand.strip_comments(text)
+            used = set(NAME.findall(DECLARED.sub("", code)))
+            for m in NAME.finditer(code):
+                word, level = m[0], m[2]
+                if program == MAIN or level:
+                    new = names.word(word, program)
+                    plain[word] = new
+                else:
+                    new = by_level[program][word] = names.word(word, program)
+                if f"_{release.DEAD}_" in new and m.groups() in used:
+                    marked[f"{word} ({'main' if program == MAIN else program})"].add(rel)
+    # The name in the main program's files stands for a level's where it is the same.
+    names_in = {str(level): {k: v for k, v in sorted(found.items()) if plain.get(k, k) != v}
+                for level, found in sorted(by_level.items())}
+    units: dict[str, dict[str, str]] = defaultdict(dict)
+    for file, word, new in measured:
+        units[viewed(file)][rac4_view.own_name(word)] = rac4_view.own_name(new)
+    return {"names": {k: v for k, v in sorted(plain.items()) if k != v}, "names_in": names_in,
+            "units": {k: dict(sorted(v.items())) for k, v in sorted(units.items())}, "own": list(OWN),
+            "gone": sorted(gone), "gone_in": {k: sorted(v) for k, v in sorted(gone.items())},
+            "marked": {k: sorted(v) for k, v in sorted(marked.items())}}
+
+
+def carried(value, names: Names, report: dict, where: str):
+    """A value of hostgen.json with every function name PAL's; what PAL has nothing for is left out."""
+    def one(text: str) -> str | None:
+        if not NAME.fullmatch(text):
+            return text
+        new = names.word(text, MAIN)
+        if f"_{release.DEAD}_" in new:
+            report["left_out"].setdefault(where, []).append(text)
+            return None
+        return new
+    if isinstance(value, dict):
+        return {new: carried(v, names, report, f"{where}.{k}" if not NAME.fullmatch(k) else where)
+                for k, v in value.items() if (new := one(k)) is not None}
+    if isinstance(value, list):
+        return [new for v in value if (new := carried(v, names, report, where)) is not None]
+    return one(value) if isinstance(value, str) else value
+
+
+def merge(base: dict, over: dict) -> dict:
+    """OVER's keys on BASE: null takes a key out, a dict goes into the one there."""
+    out = dict(base)
+    for key, value in over.items():
+        if key == "about":
+            continue
+        if value is None:
+            out.pop(key, None)
+        elif isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = merge(out[key], value)
+        else:
+            out[key] = value
+    return out
+
+
+LEVEL_MACRO = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(\w+)\((\w+)\)[^\n]*\bOPENRAC_LDATA\((\d+),", re.M)
+
+
+def host_addresses(files: list[Path], names: Names, facts: dict, report: dict) -> dict[str, str]:
+    """PAL's value of every address the shared host C and profile write, "0xXXXXXXXX" -> the same. An address of a
+    level's program is one inside OPENRAC_LDATA(level, ...) or a macro of it, or release.json "host_levels"
+    (file -> level). A number that is none, and one no field pairs, is release.json's ("host_addresses")."""
+    out: dict[str, str] = {}
+    by_hand = {k: v for k, v in facts.get("host_addresses", {}).items() if isinstance(v, dict)}
+    used = set()
+    for path in files:
+        text = release_hand.strip_comments(path.read_text(encoding="utf-8"))
+        macros = {m[1]: int(m[3]) for m in LEVEL_MACRO.finditer(text)}
+        constants = {}
+        for name, at in re.findall(r"^#define[ \t]+(\w+)[ \t]+\(?(0x[0-9A-Fa-f]+)u?\b", text, re.M):
+            uses = re.search(rf"\bOPENRAC_LDATA\((\d+), *{name}\b", text)
+            if uses:
+                constants[int(at, 16)] = int(uses[1])
+        for m in ADDRESS.finditer(text):
+            address = int(m[1], 16)
+            if address not in MEMORY:
+                continue
+            key = f"0x{address:08X}"
+            if key in by_hand:
+                new = int(by_hand[key]["is"], 16)
+                used.add(key)
+            else:
+                before = text[max(0, m.start() - 60):m.start()]
+                inside = re.search(r"\b(\w+)\((?:\(gaddr\)\()?$", before)
+                direct = re.search(r"\bOPENRAC_LDATA\((\d+), *$", before)
+                level = (int(direct[1]) if direct else macros.get(inside[1]) if inside else None)
+                level = constants.get(address) if level is None else level
+                level = facts.get("host_levels", {}).get(f"{path.name}:{key}") if level is None else level
+                program = MAIN if level is None else level
+                found = names.addresses.at(program, address)
+                if found is None and program == MAIN and (entry := entry_of(names, address)):
+                    found = entry
+                if found is None:
+                    report["host_unresolved"].setdefault(key, []).append(path.name)
+                    continue
+                new = found
+            if out.setdefault(key, f"0x{new:08X}") != f"0x{new:08X}":
+                report["host_unresolved"].setdefault(key, []).append(f"{path.name}: two values, {out[key]} and 0x{new:08X}")
+    report["host_unused"] = sorted(set(by_hand) - used)
+    return out
+
+
+def entry_of(names: Names, address: int) -> int | None:
+    """PAL's entry of the program whose entry is ADDRESS on NTSC-U (config/<disc>/levels.tsv)."""
+    return names.entries.get(address)
+
+
+def entries(view: Path) -> dict[int, int]:
+    """Each level program's and frontbin's entry on NTSC-U -> on PAL."""
+    def of(version: str) -> dict[str, int]:
+        out = {r[0]: int(r[5], 16) for r in rows(view / f"config/{version}/levels.tsv")}
+        return out | {r[0]: int(r[4], 16) for r in rows(view / f"config/{version}/programs.tsv") if r[4] != "-"}
+    us, pal = of("us"), of("pal")
+    return {at: pal[key] for key, at in us.items()}
+
+
+def host_names(files: list[Path], names: Names, report: dict) -> dict[str, str]:
+    """PAL's names of the functions the shared host C and profile name."""
+    out = {}
+    for path in files:
+        for word in set(release_host.TOKEN.findall(release_hand.strip_comments(path.read_text(encoding="utf-8")))):
+            m = re.fullmatch(r"(func_(?:L\d\d_)?[0-9A-F]{8})(\w*)", word)
+            if not m:
+                continue
+            new = names.word(m[1], MAIN)
+            if f"_{release.DEAD}_" in new:
+                report["host_unresolved"].setdefault(m[1], []).append(path.name)
+            elif new != m[1]:
+                out[word] = new + m[2]
+    return dict(sorted(out.items()))
+
+
+def hand_names(files: list[Path], names: Names, report: dict) -> list[tuple[str, str, str]]:
+    out = []
+    for path in files:
+        for word in sorted(release_hand.words(path.read_text(encoding="utf-8"))):
+            if word.startswith("0x"):
+                at = names.addresses.at(MAIN, int(word, 16))
+                new = None if at is None else f"0x{at:08X}"
+            else:
+                m = NAME.match(word)
+                new = m and names.word(m[0], MAIN) + word[m.end():]
+            if new is None or f"_{release.DEAD}_" in new:
+                report["hand_unresolved"].setdefault(path.name, []).append(word)
+            elif new != word:
+                out.append((path.name, word, new))
+    return out
+
+
+def generate(source: Path) -> tuple[dict[str, str], dict]:
+    """Every file of rac4-pal this writes, by its path there, and the report."""
+    facts = json.loads((RELEASE / "release/release.json").read_text(encoding="utf-8"))
+    cfg = json.loads((PRIMARY / "hostgen.json").read_text(encoding="utf-8"))
+    report: dict = {"about": f"What rac4-pal rests on besides the same code. Written by {ME}; do not edit.",
+                    "left_out": {}, "host_unresolved": {}, "hand_unresolved": {}}
+    own = merge(cfg, facts["hostgen"])
+    with decomp_view.address_view(source, "rac4") as view:
+        us, pal = Disc(view, "us"), Disc(view, "pal")
+        addresses = Addresses(rows(RELEASE / "release/addresses.tsv"), facts.get("addresses", {}))
+        twins = {k: v["is"] for k, v in facts.get("twins", {}).items() if isinstance(v, dict)}
+        by_order = {(program_number(r[0]), int(r[1], 16)): int(r[2], 16) for r in rows(RELEASE / "release/twins.tsv")}
+        names = Names(us, pal, addresses, twins, by_order)
+        names.entries = entries(view)
+        gone, empty, kept = definitions(us, pal, in_assembly(view))
+        table = names_table(view, names, gone, empty, rows(RELEASE / "release/measured_names.tsv"), own)
+    report["marked"] = table.pop("marked")
+    without = sorted({n for n in pal.places} - set(kept.values()) - set(own.get("from_assembly", [])))
+    report["without_c"] = [n for n in without if n.startswith("func_")]
+    table = {"about": f"PAL's view of rac4-decomp. Written by {ME}; do not edit.",
+             "evidence": dict(sorted(names.evidence.items())), **table, "values": {}, "level_data": {}}
+
+    config = carried({k: v for k, v in cfg.items() if k not in facts["hostgen"] or isinstance(v, dict)}, names, report, "hostgen")
+    config = merge({"about": f"Written by {ME} from port/game/rac4-ntsc/hostgen.json and release/release.json; do not edit."} | config,
+                   facts["hostgen"])
+    config["skip"] = own["skip"]
+    order = ["about", *cfg, *facts["hostgen"]]
+    config = dict(sorted(config.items(), key=lambda item: order.index(item[0])))
+
+    library = []
+    for line in (PRIMARY / "libraries.tsv").read_text(encoding="utf-8").splitlines():
+        symbol, tab, rest = line.partition("\t")
+        if line.startswith("#") or not NAME.fullmatch(symbol):
+            library.append(line)
+            continue
+        new = names.word(symbol, MAIN)
+        if f"_{release.DEAD}_" in new:
+            report["left_out"].setdefault("libraries", []).append(symbol)
+        else:
+            library.append(new + tab + rest)
+
+    hosts = [*sorted((PRIMARY / "host").glob("*.[ch]")), PRIMARY / "profile.cpp"]
+    functions = host_names(hosts, names, report)
+    values = {k: v for k, v in sorted(host_addresses(hosts, names, facts, report).items()) if k != v}
+    hand = sorted((PRIMARY / "hand").glob("*.c"))
+    overrides = []
+    for line in (PRIMARY / "hand/overrides.tsv").read_text(encoding="utf-8").splitlines():
+        symbol, tab, rest = line.partition("\t")
+        overrides.append((names.word(symbol, MAIN) if NAME.fullmatch(symbol) else symbol) + tab + rest)
+
+    def text(lines) -> str:
+        return "".join(f"{line}\n" for line in lines)
+    out = {
+        "release/release_names.json": json.dumps(table, indent=0) + "\n",
+        "release/skip.txt": text([f"# Files with no function of PAL's left in them. Written by {ME}; do not edit.", *empty]),
+        "hostgen.json": json.dumps(config, indent=2) + "\n",
+        "libraries.tsv": text([f"# Written by {ME} from port/game/rac4-ntsc/libraries.tsv; do not edit.", *library]),
+        "hand/names.tsv": text([f"# rac4-ntsc's hand C in PAL's names. Written by {ME}; do not edit.", "# file\tNTSC-U's\tPAL's",
+                                *("\t".join(r) for r in hand_names(hand, names, report))]),
+        "hand/overrides.tsv": text([f"# Written by {ME} from port/game/rac4-ntsc/hand/overrides.tsv; do not edit.", *overrides]),
+        "host/rac4_names.tsv": text([f"# The shared host C's functions and addresses, NTSC-U's and PAL's. Written by {ME}; do not edit.",
+                                     *(f"{a}\t{b}" for a, b in (functions | values).items())]),
+    }
+    out["release/release_carry.json"] = json.dumps(report, indent=1) + "\n"
+    return out, report
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Write rac4-pal's files, or with --check say which are not what they should be."""
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--source", type=Path, required=True, help="rac4-decomp")
+    ap.add_argument("--check", action="store_true", help="write nothing; fail when a file is out of step")
+    args = ap.parse_args(argv)
+    out, report = generate(args.source.resolve())
+    stale = []
+    for rel, text in out.items():
+        path = RELEASE / rel
+        if path.is_file() and path.read_text(encoding="utf-8") == text:
+            continue
+        stale.append(rel)
+        if not args.check:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8", newline="\n")
+    for key in ("host_unresolved", "hand_unresolved"):
+        for name, where in report[key].items():
+            print(f"{name}: PAL's is not known ({', '.join(where)}): a row in release/release.json", file=sys.stderr)
+    print(f"{len(stale)} files {'out of step' if args.check else 'written'}: {', '.join(stale) or 'none'}; "
+          f"{len(report['marked'])} names PAL has nothing for, {len(report['without_c'])} functions without C", file=sys.stderr)
+    return 1 if report["host_unresolved"] or report["hand_unresolved"] or (args.check and stale) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

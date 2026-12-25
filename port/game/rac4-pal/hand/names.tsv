@@ -1,0 +1,8 @@
+# rac4-ntsc's hand C in PAL's names. Written by port/tools/hostgen/release_rac4.py; do not edit.
+# file	NTSC-U's	PAL's
+overlay_501C98.c	func_004539F0	func_00454208
+overlay_501C98.c	func_0047BBD8	func_0047C510
+overlay_501C98.c	func_L01_00501B38	func_L01_00503B88
+overlay_501C98.c	func_L01_00501C98	func_L01_00503CE8
+overlay_52DF68_get_place.c	func_L00_005E0FE0	func_L00_005E3980
+overlay_5E0FE0.c	func_L00_005E0FE0	func_L00_005E3980
