@@ -9,8 +9,8 @@
 // corner may leave the middle.
 //
 // The places are those of the interface's layouts and set-ups in parts of the screen (hud.c). The
-// texts are no language's: the game breaks a text into lines at its box's width, so the longest one
-// of any language is lines from edge to edge, which is what the longest here are.
+// longest text with a button in it of each language is given by its lines' widths in pixels, measured
+// with the game's glyphs and broken where the game breaks them, at the help box's 0.4 of the screen.
 
 #include <algorithm>
 #include <array>
@@ -118,7 +118,7 @@ enum class Align {
 std::vector<Rect> words(const Rect& in, const std::vector<float>& lines, Align align, bool icon) {
     constexpr float kWord = 26.0f;
     constexpr float kGap = 6.0f;
-    constexpr float kMargin = 5.0f;
+    constexpr float kMargin = 11.5f;  // The box is 0.045 wider than its text.
     const float room = in.x1 - in.x0 - 2 * kMargin;
     const float step = (in.y1 - in.y0) / static_cast<float>(lines.size());
     std::vector<Rect> out;
@@ -167,8 +167,54 @@ Group message(
     };
 }
 
+// The help box's text is at most this wide, in pixels.
+constexpr float kHelpWidth = 0.4f * kWidth;
+
+// The lines of the longest text with a button in it, by language, the same on both discs.
+const std::vector<std::pair<std::string, std::vector<float>>>& longest_texts() {
+    static const std::vector<std::pair<std::string, std::vector<float>>> kLongest = {
+        {"English", {108, 201, 181, 188, 177, 157, 196, 202, 165, 182, 189, 183, 175, 193, 94}},
+        {"French",
+         {117, 187, 155, 190, 195, 174, 94, 165, 172, 130, 196, 197, 187, 161, 182, 204, 176, 43}},
+        {"German", {193, 201, 188, 66, 138, 155, 186, 166, 195, 201,
+                    145, 164, 182, 79, 193, 203, 147, 159, 139, 182}},
+        {"Spanish",
+         {170, 112, 201, 201, 127, 159, 202, 152, 156, 181, 193, 169, 196, 168, 186, 198, 135, 68}},
+        {"Italian",
+         {191, 199, 132, 200, 188, 175, 184, 154, 184, 160, 192, 204, 200, 157, 168, 186, 140, 87}},
+    };
+
+    return kLongest;
+}
+
 std::vector<Group> groups(int split) {
     std::vector<Group> all;
+
+    // Every language's longest, in the help's box and the page over all views'.
+    for (const auto& [language, widths] : longest_texts()) {
+        std::vector<float> lines;
+
+        for (const float width : widths) {
+            lines.push_back(width / kHelpWidth);
+        }
+
+        for (const Align align : {Align::Left, Align::Middle, Align::Right}) {
+            for (const int page : {0, kShared}) {
+                all.push_back(message(
+                    "help: " + language + ", align " + std::to_string(static_cast<int>(align)),
+                    0.5f,
+                    0.5f,
+                    0.445f,
+                    0.04f * static_cast<float>(lines.size()),
+                    lines,
+                    align,
+                    true,
+                    page
+                ));
+            }
+        }
+    }
+
     const std::vector<std::pair<std::string, std::vector<float>>> texts = {
         {"one word", {0.1f}},
         {"one line", {1.0f}},
@@ -642,8 +688,9 @@ int main() {
                 of_player.player = group.player == kShared ? kShared : player;
                 GREF(float, kMaps + 0x170u * static_cast<gaddr>(player) + 0x10u) = group.map_open;
 
-                // 16:9, 21:9 and 32:9 against 4:3.
-                for (const float shape : {16.0f / 9.0f, 21.0f / 9.0f, 32.0f / 9.0f}) {
+                // 16:9, 21:9, 32:9 and a shape of the player's own (16:10) against 4:3.
+                for (const float shape :
+                     {16.0f / 9.0f, 21.0f / 9.0f, 32.0f / 9.0f, 16.0f / 10.0f}) {
                     for (const bool edges : {true, false}) {
                         ++laid_out;
                         failed += holds(of_player, split, shape * 0.75f, edges) ? 0 : 1;
