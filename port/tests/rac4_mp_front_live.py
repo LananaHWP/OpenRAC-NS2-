@@ -184,7 +184,8 @@ class Stage:
                            "SERVER_DESCRIPTION": "For tests", "SERVER_OWNER_KEY": self.keys["Bob"].root_id,
                            "FAMILY_PARTY_SIZES": "rac3-60-1:24,rac4-60-1:24", "SERVER_PASSWORD": "",
                            "HOST_ELECTION_FAMILIES": "rac3-60-1,rac4-60-1", "REGION_REPORT_SECONDS": "1",
-                           "MODERATION_DIR": str(folder / "moderation"), "SERVER_LOCKED": "false", **settings})
+                           "MODERATION_DIR": str(folder / "moderation"), "SERVER_LOCKED": "false",
+                           "MAX_CONNECTIONS_PER_ADDRESS": "200", **settings})
         self.server = LocalServer(a.jar, a.java, folder / "server", ui=ui)
 
     def __enter__(self) -> "Stage":
@@ -364,6 +365,30 @@ def rooms(a: argparse.Namespace, folder: Path) -> None:
         assert person["slot"] == 0
 
 
+def full(a: argparse.Namespace, folder: Path) -> None:
+    """A room of 24 consoles: the server's seats, the staging room, the start."""
+    with Stage(a, folder) as stage:
+        host = stage.online("P1")
+        make_room(host)
+        others = [stage.online(f"P{n}", hub=False) for n in range(2, 25)]
+        assert host.show()["games"] == [] and others[0].until("open game", lambda s: s["games"])["games"][0]["most"] == 24
+        for console in others:
+            join(console)
+        for console in (host, others[-1]):
+            state = console.until("everybody", lambda s: len(s["people"]) == 24, 30)
+            assert sorted(p["slot"] for p in state["people"]) == list(range(24))
+            assert len({p["name"] for p in state["people"]}) == 24
+        late = stage.online("Late", hub=False)
+        state = late.until("full game", lambda s: s["games"] and s["games"][0]["players"] == 24)
+        assert state["games"][0]["flags"] & N["GAME_FULL"], state["games"]
+        host.do("START")
+        others[-1].until("start", lambda s: s["stage"] == N["STAGE_LOADING"])
+        time.sleep(a.match)
+        host.tell("end 0 0 " + " ".join(str(n) for n in range(1, 25)))
+        host.until("signed result", lambda s: s["receipts"] == 1)
+        print("  24 in the room, started and ended with a signed result")
+
+
 def staff(a: argparse.Namespace, folder: Path) -> None:
     """A report, and every act of the staff."""
     with Stage(a, folder) as stage:
@@ -452,7 +477,7 @@ def ladder(a: argparse.Namespace, folder: Path) -> None:
         assert any(r["name"].startswith("Bob") for r in state["ranks"])
 
 
-TESTS = {f.__name__: f for f in (hub, direct, locked, chat, rooms, staff, ladder)}
+TESTS = {f.__name__: f for f in (hub, direct, locked, chat, rooms, full, staff, ladder)}
 
 
 def main() -> int:
