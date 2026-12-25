@@ -49,7 +49,9 @@
     X(NET_SAVED_ACCOUNTS, 0x00172A10u, 4)                                                          \
     X(NET_RECORDS, 0x01F31380u, 0xAD0) /* the players' network records */                          \
     X(NET_ALONE, 0x002121A0u, 0xC0)    /* their data in a match without a network */               \
-    X(HERO_LIST, 0x003367B8u, 4)
+    X(HERO_LIST, 0x003367B8u, 4)                                                                   \
+    X(CAMERA_MODES, 0x00171DE0u, 1)        /* a player's camera mode, in the options */            \
+    X(CHOSEN_MODES, 0x001711D0u, 4)        /* and the one he has chosen */
 
 /* The match's: its scores, in the order RELAY_WIDE_MATCH has them. */
 #define MP_WIDE_MATCH(X)                                                                           \
@@ -160,6 +162,9 @@ int mp_wide_match_valid(const uint8_t* in, size_t size, int slots);
 
 /* What the game's C calls. */
 uint32_t rac4_mp_wide_address(uint32_t address, int table);
+/* The options of each slot are words by option (three tables), camera mode and slot: the offset in one
+ * of the tables of `slot` times 4 and `row` times 40. */
+uint32_t rac4_mp_wide_rowoff(uint32_t slot, uint32_t row);
 int rac4_mp_wide_bound(int count);
 
 #endif
