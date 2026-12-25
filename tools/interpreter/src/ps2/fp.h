@@ -23,6 +23,8 @@
 
 #include <bit>
 #include <cmath>
+#include <type_traits>
+#include <utility>
 
 #include "types.h"
 
@@ -76,6 +78,23 @@ constexpr bool is_zero(u32 x) {
 }
 
 /**
+ * Test-only (port/tools/hostgen/discgate.py): sums of ordinary numbers are the exact sum cut to 24 bits,
+ * as the port's floats have them, without what the console's adder drops first, and what is too large is
+ * the host's largest number. A difference in the last place, or by a factor, is then the C's.
+ */
+inline bool host_adder = false;
+
+/** The console's adder while it lives: for a microprogram, which the port has as C that adds so. */
+struct ConsoleAdder {
+    const bool was = std::exchange(host_adder, false);
+
+    ConsoleAdder() = default;
+    ConsoleAdder(const ConsoleAdder&) = delete;
+    ConsoleAdder& operator=(const ConsoleAdder&) = delete;
+    ~ConsoleAdder() { host_adder = was; }
+};
+
+/**
  * Builds a pattern from a sign, a magnitude and a unit, cutting the magnitude to 24 bits.
  *
  * The value is sign * magnitude * 2^(unit - 150): `unit` is the biased exponent a magnitude of
@@ -99,6 +118,12 @@ constexpr u32 pack(u32 sign, u64 magnitude, s32 unit, u32& flags) {
 
     // Bits below the 24 kept are dropped, so the result is cut and never rounded (documented).
     u64 m = top >= 23 ? magnitude >> (top - 23) : magnitude << (23 - top);
+
+    // The host's numbers end one exponent sooner (host_adder).
+    if (!std::is_constant_evaluated() && host_adder && e > 254) {
+        flags |= kOverflow;
+        return sign | 0x7F7FFFFFu;
+    }
 
     // A biased exponent past 255 is too large: the largest number with the sign (documented).
     if (e > 255) {
@@ -138,6 +163,25 @@ constexpr u32 mul(u32 a, u32 b, u32& flags) {
 }
 
 /**
+ * The host's sum, which it is asked for with the rounding towards zero.
+ *
+ * @param a The first addend.
+ * @param b The second addend.
+ * @param[out] sum The sum.
+ * @return Whether the numbers and their sum are ordinary: else the console's rules are asked for.
+ */
+inline bool host_sum(u32 a, u32 b, u32& sum) {
+    if (is_zero(a) || is_zero(b) || exponent(a) == 255 || exponent(b) == 255) {
+        return false;
+    }
+
+    volatile float x = std::bit_cast<float>(a), y = std::bit_cast<float>(b);
+    volatile float z = x + y;
+    sum = std::bit_cast<u32>(static_cast<float>(z));
+    return !is_zero(sum) && exponent(sum) < 254;
+}
+
+/**
  * Adds two numbers, with the console's adder: it keeps one bit of the smaller below the larger.
  *
  * @param a The first addend.
@@ -146,6 +190,12 @@ constexpr u32 mul(u32 a, u32 b, u32& flags) {
  * @return The sum.
  */
 constexpr u32 add(u32 a, u32 b, u32& flags) {
+    if (!std::is_constant_evaluated() && host_adder) {
+        if (u32 sum = 0; host_sum(a, b, sum)) {
+            return sum;
+        }
+    }
+
     // A zero operand leaves the other one as it is.
     if (is_zero(a) || is_zero(b)) {
         // Only b is zero, so the sum is a.
@@ -219,7 +269,7 @@ constexpr u32 div(u32 a, u32 b, u32& flags) {
     if (is_zero(b)) {
         // 0 / 0 is invalid; any other number over zero is a divide by zero.
         flags |= is_zero(a) ? kInvalid : kDivideByZero;
-        return sign | kMax;
+        return sign | (!std::is_constant_evaluated() && host_adder ? 0x7F7FFFFFu : kMax);
     }
 
     // A zero dividend over a nonzero divisor is a zero.
@@ -295,7 +345,7 @@ constexpr u32 rsqrt(u32 a, u32 b, u32& flags) {
     if (is_zero(b)) {
         // 0 / 0 is invalid; any other number over zero is a divide by zero.
         flags |= is_zero(a) ? kInvalid : kDivideByZero;
-        return (a & kSign) | kMax;
+        return (a & kSign) | (!std::is_constant_evaluated() && host_adder ? 0x7F7FFFFFu : kMax);
     }
 
     return div(a, sqrt(b, flags), flags);
