@@ -244,7 +244,7 @@ std::vector<Group> groups(int split) {
                 );
 
                 // The pages, results, vendor and the port's unnamed slots: a box and its text.
-                for (const int slot : {0x00, 0x0C, 0x0D, 0x0F, 0x11, 0x17, 0x22}) {
+                for (const int slot : {0x00, 0x0D, 0x0F, 0x11, 0x17, 0x22}) {
                     const Rect page = box(0.5f, 0.5f, 0.86f, 0.7f);
                     std::vector<Rect> quads = words(page, lines, align, icon);
 
@@ -400,6 +400,10 @@ int openrac_game_hud_side(void) {
 
 float openrac_game_picture_wider(void) {
     return g_wider;
+}
+
+int rac4_match_hud_covered(int) {
+    return 0;
 }
 
 void rac4_screen_size(int* width, int* height) {
@@ -668,6 +672,106 @@ bool holds(const Group& group, int split, float wider, bool edges) {
     return fault.empty();
 }
 
+// The part of the window a page's picture has: a view's, or the whole of it.
+Rect window(const Group& group, float wider) {
+    const gaddr place = func_00448A20(func_00448A68(group.player));
+    const float middle = kWidth / 2, out = kWidth * wider;
+
+    return {
+        middle + (GREF(float, place) - 0.5f) * out,
+        GREF(float, place + 8u) * kHeight,
+        middle + (GREF(float, place + 4u) - 0.5f) * out,
+        GREF(float, place + 12u) * kHeight
+    };
+}
+
+// The weapon in hand and the quick select, `open` of the way (0 closed, 1 open): the layouts' places
+// (0x0F, and 0x10 for a quarter of the screen), the group moved as the game does (func_004A98C0).
+Group quick_select(bool quarter, float open) {
+    const float middle = quarter ? 0.127f : 0.137f;
+    const float in = -0.1f * (1.0f - open);
+    Part grid{0.5f, {box(middle + in, 0.304f, 0.223f, 0.281f)}};
+
+    // The nine cells, whose icons are this large at most.
+    for (int cell = 0; cell < 9; ++cell) {
+        const float x = middle + 0.076f * static_cast<float>(cell % 3 - 1);
+        const float y = 0.308f + 0.0935f * static_cast<float>(cell / 3 - 1);
+
+        grid.quads.push_back(box(x + in, y, 0.066f, 0.082f));
+    }
+
+    // The page's button, at the grid's top right.
+    grid.quads.push_back(box(middle + 0.12f + in, 0.195f, 0.03f, 0.04f));
+
+    const Part weapon{
+        0.5f,
+        {box(0.061f, 0.083f, 0.074f, 0.094f),
+         box(0.141f, 0.087f, 0.09f, 0.04f),
+         box(0.28f, 0.14f, 0.3f, 0.04f)}
+    };
+
+    return {"quick select", 0x0B, 0, -1.0f, {weapon, grid}};
+}
+
+// Every part of the open quick select is in the window, or in its player's view.
+bool quick_select_in_sight(int split, int player, float wider, bool edges, float open) {
+    Group group = quick_select(split == 3, open);
+    bool in = true;
+
+    group.player = player;
+
+    const std::vector<Rect> at = drawn(group, split, wider, edges);
+    const Rect all = window(group, wider);
+
+    for (const Rect& r : at) {
+        in = in && r.x0 >= all.x0 - 0.5f && r.x1 <= all.x1 + 0.5f && r.y0 >= all.y0 - 0.5f
+             && r.y1 <= all.y1 + 0.5f;
+    }
+
+    return in && at.size() == 14;
+}
+
+// The results' groups, by the places of their outermost parts in the screen when they have slid in,
+// and where each waits (func_004B4A98).
+struct Sliding {
+    const char* name;
+    float left, right;
+    float waits;
+};
+
+constexpr Sliding kSliding[] = {
+    {"title", 0.0f, 0.93f, -0.5f},
+    {"list", 0.173f, 0.93f, 1.35f},
+    {"item's picture", 0.4f, 0.6f, -0.25f},
+    {"item's name", 0.308f, 0.692f, 1.25f},
+};
+
+// A group of the results is out of sight where it waits, and in the middle once it has slid in.
+bool results_hold(const Sliding& part, int split, int player, float wider, bool edges) {
+    const auto at = [&](float x) {
+        const float in = x - 0.5f;
+        Group group{
+            part.name,
+            0x0C,
+            player,
+            0.0f,
+            {{x, {{(part.left + in) * kWidth, 100.0f, (part.right + in) * kWidth, 200.0f}}}}
+        };
+
+        return drawn(group, split, wider, edges).at(0);
+    };
+    const Rect all = window({"", 0x0C, player, 0.0f, {}}, wider);
+    const Rect waits = at(part.waits), there = at(0.5f);
+    const float middle = (all.x0 + all.x1) / 2;
+    const bool viewed = split != 0 && player != kShared;
+    const gaddr place = func_00448A20(func_00448A68(player));
+    const float share = viewed ? GREF(float, place + 4u) - GREF(float, place) : 1.0f;
+
+    return (waits.x1 <= all.x0 || waits.x0 >= all.x1)
+           && near(there.x0, middle + (part.left - 0.5f) * kWidth * share)
+           && near(there.x1, middle + (part.right - 0.5f) * kWidth * share);
+}
+
 }  // namespace
 
 int main() {
@@ -703,6 +807,29 @@ int main() {
     std::printf("%d layouts, %d failed\n", laid_out, failed);
     CHECK(laid_out > 1000);
     CHECK(failed == 0);
+
+    // The quick select as it opens, and the results as they slide in, in every window and split.
+    for (const auto& [split, players] : {std::pair{0, 1}, {1, 2}, {2, 3}, {3, 4}}) {
+        for (const float shape :
+             {4.0f / 3.0f, 16.0f / 10.0f, 16.0f / 9.0f, 21.0f / 9.0f, 32.0f / 9.0f}) {
+            for (const bool edges : {true, false}) {
+                for (int player = 0; player < players; ++player) {
+                    CHECK(quick_select_in_sight(split, player, shape * 0.75f, edges, 1.0f));
+                    // Its closed place, which it leaves by a fade, is past the edge as on the console:
+                    // one drawn there is not one a player sees.
+                    CHECK(!quick_select_in_sight(split, player, 1.0f, edges, 0.0f));
+                }
+
+                for (const Sliding& part : kSliding) {
+                    CHECK(results_hold(part, split, kShared, shape * 0.75f, edges));
+
+                    for (int player = 0; player < players; ++player) {
+                        CHECK(results_hold(part, split, player, shape * 0.75f, edges));
+                    }
+                }
+            }
+        }
+    }
 
     return openrac::test::result();
 }

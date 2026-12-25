@@ -19,7 +19,9 @@
  *   0x08 the health, the experience, a vehicle's health              middle
  *   0x0A the meter                                                   right (between views: middle)
  *   0x0B the weapon in hand and the quick select                     left
- *   0x0C, 0x0D, 0x0F, 0x11 the pause menu's pages, vendor, results   middle
+ *   0x0D, 0x0F, 0x11 the pause menu's pages, vendor                  middle
+ *   0x0C a challenge's results: its groups wait beside the screen    middle; from as far beside the
+ *        and slide in                                                picture as beside the screen
  *   0x0E, 0x15 the windows' panels and the selected row's frame      middle, with the pages
  *   0x12, 0x14 the list and the question over the game               middle
  *   0x13 the messages' box                                           middle, with their text
@@ -62,6 +64,7 @@ enum {
     SLOT_HEALTH = 0x08, /* with the experience and a vehicle's health */
     SLOT_METER = 0x0A,
     SLOT_QUICK_SELECT = 0x0B, /* with the weapon in hand and its ammunition */
+    SLOT_RESULTS = 0x0C,
     SLOT_MESSAGES = 0x16
 };
 
@@ -87,8 +90,9 @@ gaddr func_00448A20(int layout);
 static gaddr s_page;
 /* The split screen's own frame is being drawn. */
 static int s_frame;
-/* The messages' slot is being drawn, and its next parts are elements of their own. */
-static int s_messages;
+/* The slot whose parts are drawn next, each an element of its own (the messages, the results), 0 for
+ * none. */
+static int s_parts_of;
 
 /* The slot of the page being drawn that holds `element`, -1 for a part of one. */
 static int slot_of(gaddr element) {
@@ -106,6 +110,17 @@ static int page_player(void) {
     const gaddr manager = RAC4_WORD(gaddr, INTERFACE_PAGES);
 
     return manager != 0 ? GREF(int32_t, manager + CURRENT_PLAYER) : EVERY_PLAYER;
+}
+
+/* How far the picture reaches past the game's screen on each side, whatever the player's setting. */
+static int way_out(void) {
+    int width, height;
+
+    rac4_screen_size(&width, &height);
+
+    const float out = 0.5f * (float)width * (openrac_game_picture_wider() - 1.0f);
+
+    return out > 0.0f ? (int)out : 0;
 }
 
 /* Which way the element in `slot` goes. */
@@ -167,8 +182,8 @@ static int split_view(openrac_ui_split_view* view) {
              GREF(float, place + 12u) * h},
         .canvas = {left, GREF(float, place + 8u) * h, right, GREF(float, place + 12u) * h},
         .scale = 1.0f,
-        /* The player's setting, for a view's share of the picture. */
-        .side = (float)openrac_game_hud_side() * (right - left) / w,
+        /* The way out for a view's share of the picture. The player's setting is in what moves. */
+        .side = (float)way_out() * (right - left) / w,
     };
 
     return 1;
@@ -222,15 +237,15 @@ static int covered(int slot) {
     const gaddr manager = RAC4_WORD(gaddr, INTERFACE_PAGES);
 
     switch (slot) {
-    case SLOT_COUNTERS:
-    case SLOT_DPAD:
-    case SLOT_RADAR:
-    case SLOT_HEALTH:
-    case SLOT_METER:
-    case SLOT_QUICK_SELECT:
-        return manager != 0 && rac4_match_hud_covered(GREF(int32_t, manager + CURRENT_PLAYER));
-    default:
-        return 0;
+        case SLOT_COUNTERS:
+        case SLOT_DPAD:
+        case SLOT_RADAR:
+        case SLOT_HEALTH:
+        case SLOT_METER:
+        case SLOT_QUICK_SELECT:
+            return manager != 0 && rac4_match_hud_covered(GREF(int32_t, manager + CURRENT_PLAYER));
+        default:
+            return 0;
     }
 }
 
@@ -244,23 +259,36 @@ void func_0050C2B0(gaddr element, float opacity, int rect, int arg) {
         return;
     }
 
+    int side = openrac_game_hud_side();
     float toward = slot >= 0 ? slot_toward(slot) : MIDDLE;
 
     /* A part of the messages' slot goes by its own place: each is a box or a line of text, and those of
      * one message share it. */
-    if (slot < 0 && s_messages) {
+    if (slot < 0 && s_parts_of == SLOT_MESSAGES) {
         const float x = GREF(float, element + ELEMENT_X);
 
         toward = x < NEAR_LEFT ? LEFT : x > NEAR_RIGHT ? RIGHT : MIDDLE;
     }
 
-    const int messages = s_messages;
+    /* With the HUD in the middle nothing of it goes out. */
+    if (side == 0) {
+        toward = MIDDLE;
+    }
 
-    s_messages = slot == SLOT_MESSAGES;
+    /* The results' groups stand in the middle, 0.5, and wait at -0.5 to 1.35, where a wider picture
+     * would show them: they go as far beyond it as they wait beyond the screen, with any setting. */
+    if (slot < 0 && s_parts_of == SLOT_RESULTS) {
+        side = way_out();
+        toward = 2.0f * GREF(float, element + ELEMENT_X) - 1.0f;
+    }
+
+    const int parts_of = s_parts_of;
+
+    s_parts_of = slot == SLOT_MESSAGES || slot == SLOT_RESULTS ? slot : 0;
 
     /* What stays needs no placement; a part inside a placed element belongs to it. */
     if (toward != MIDDLE) {
-        openrac_ui_place_whole(openrac_game_hud_side(), toward);
+        openrac_ui_place_whole(side, toward);
     }
 
     func_0050C2B0__game(element, opacity, rect, arg);
@@ -269,5 +297,5 @@ void func_0050C2B0(gaddr element, float opacity, int rect, int arg) {
         openrac_ui_place_end();
     }
 
-    s_messages = messages;
+    s_parts_of = parts_of;
 }
