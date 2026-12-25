@@ -117,7 +117,8 @@ def play(a: argparse.Namespace, server, links: list) -> list:
         folder = a.out / f"console{i + 1}"
         address = links[i].endpoint if links[i] else server.endpoint
         what = f"join {address} Guest{i + 1}" if i else f"host {address} Host {a.players} {a.map} {a.mode}"
-        env = {"OPENRAC_RAC4_MP_PLAY": what, "XDG_DATA_HOME": str(folder / "home"), "OPENRAC_UNCAPPED": None}
+        env = {"OPENRAC_RAC4_MP_PLAY": what, "XDG_DATA_HOME": str(folder / "home"), "OPENRAC_UNCAPPED": None,
+               "OPENRAC_RAC4_LOAD_SECONDS": "0", **dict(e.split("=", 1) for e in a.env)}
         results[i] = hidden_run.run(a.exe, a.data, a.levels, folder, press=presses(i), frames=100000,
                                     shots=None, every=a.every, start=RUN_FROM, seconds=a.seconds, env=env,
                                     alone=False)
@@ -166,6 +167,7 @@ def main() -> int:
     p.add_argument("--link", default="")
     p.add_argument("--seconds", type=float, default=58)
     p.add_argument("--every", type=int, default=200, help="frames between two pictures")
+    p.add_argument("--env", action="append", default=[], help="NAME=VALUE for every console")
     p.add_argument("--room-only", action="store_true")
     a = p.parse_args()
     from menus import LocalServer  # rac3's, which the lab there uses too

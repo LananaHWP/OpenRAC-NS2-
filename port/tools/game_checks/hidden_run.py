@@ -24,6 +24,7 @@ A script of its own menu walk calls run() with its presses and reads Result.shot
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import os
 import shutil
@@ -34,6 +35,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 MOST_SECONDS = 60.0
+# Where online play looks when a run names no server: nothing answers there.
+NO_SERVER = "127.0.0.1:1"
 # The log lines a failed run's outcome repeats.
 LAST_LINES = 30
 
@@ -50,6 +53,19 @@ class Result:
     log: Path
     shots: dict[int, Path] = field(default_factory=dict)
     sheet: Path | None = None
+
+
+def local_server(address: str) -> str:
+    """ADDRESS when it is of this computer or its local network. Online play signs in at the server it is
+    given and, without one, at the public hub, so no tool may start a game with any other address."""
+    host, _, port = address.rpartition(":")
+    try:
+        ip = ipaddress.IPv4Address("127.0.0.1" if host == "localhost" else host)
+    except ValueError:
+        ip = None
+    if ip is None or not port.isdigit() or not (ip.is_loopback or ip in ipaddress.IPv4Network("192.168.0.0/16")):
+        raise SystemExit(f"a run may only ask a server on this computer or its network, not {address!r}")
+    return address
 
 
 def desktop_env() -> dict[str, str]:
@@ -175,13 +191,12 @@ def run(exe: Path, data: Path, levels: Path | None, out: Path, *, press: str = "
     environment.update(desktop_env())
     environment.update({"SDL_AUDIO_DRIVER": "dummy", "SDL_AUDIODRIVER": "dummy", "OPENRAC_HIDDEN": "1",
                         "OPENRAC_UNCAPPED": "1", "OPENRAC_AUDIO_TICKED": "1",
-                        # Online play finds no server unless a run names one: never the public ones.
-                        "OPENRAC_SERVER": "127.0.0.1:1",
                         "OPENRAC_TRACE": str(out / "trace.jsonl"),
                         "OPENRAC_SHOT": f"{every}:{out / 'shots' / 'f'}", "OPENRAC_SHOT_FROM": str(start)})
     if press:
         environment["OPENRAC_PRESS"] = press
     environment.update(env or {})
+    environment["OPENRAC_SERVER"] = local_server(environment.get("OPENRAC_SERVER") or NO_SERVER)
     # A name given as None is left out: OPENRAC_UNCAPPED, for a run in real time.
     environment = {k: v for k, v in environment.items() if v is not None}
 

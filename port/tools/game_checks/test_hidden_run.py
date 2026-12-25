@@ -56,6 +56,24 @@ class HiddenRun(unittest.TestCase):
         self.assertEqual(list(result.shots), [30, 75, 120])
         self.assertEqual(json.loads((self.root / "out/run.json").read_text())["press"], "10:8:4")
 
+    def test_online_play_asks_no_public_server(self):
+        for good in ("127.0.0.1:7170", "127.0.0.2:1", "localhost:7170", "192.168.1.87:7177"):
+            self.assertEqual(hidden_run.local_server(good), good)
+        for bad in ("hub.openrac.dev:7177", "8.8.8.8:1", "10.0.0.1:1", "192.169.0.1:1", "127.0.0.1", "127.0.0.1.org:1", ":1"):
+            with self.assertRaises(SystemExit):
+                self.play(env={"OPENRAC_SERVER": bad})
+        seen = {}
+        popen = hidden_run.subprocess.Popen
+
+        def start(*args, **more):
+            seen.update(more["env"])
+            return popen(*args, **more)
+
+        for given in (None, {"OPENRAC_SERVER": None}, {"OPENRAC_SERVER": ""}):
+            with mock.patch.object(hidden_run.subprocess, "Popen", side_effect=start):
+                self.play(frames=10, env=given)
+            self.assertEqual(seen["OPENRAC_SERVER"], "127.0.0.1:1")
+
     def test_the_card_given_is_not_written_to(self):
         card = self.root / "mine"
         card.mkdir()
