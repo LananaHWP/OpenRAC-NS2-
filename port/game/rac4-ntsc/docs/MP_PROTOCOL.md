@@ -328,3 +328,41 @@ ten for each capture and his seconds on the hill **C**.
 **The host's report for signed results** (`EXT_RESULTS`, not sent yet): width u8 (at least 10), reason u8,
 winner i32, u16[10] team scores, then for each slot u16 kills, deaths, suicides, u8 captures, u8 saves,
 u16 objective.
+
+## 12. Movement in rooms of 24
+
+`EXT_STATE_COMPACT` = 0x20000, asked for in HELLO with `EXT_STATE_REPEAT` and granted in the extensions of
+`PACKET_SECURE_UDP`. It is the same for both games (`common/net/compact.c`). Without the grant every byte
+is as before. With it each end writes the form below on UDP and still reads the older one. TCP
+(`PACKET_RELAY_STATE`) keeps full stamps.
+
+A player is named by his seat, the DME client of `PARTY_SLOTS`, 0 to 23. A seat can pass to another
+player only with a new roster, and that begins a new generation, so a generation and a seat name one
+player. Numbers are big-endian. A u8 generation and a u16 sequence are the low bits: the reader takes
+the nearest to the generation it knows, and to the highest sequence it has of that player in that
+generation (0 when it has none).
+
+| Bytes | Client to server | Server to client |
+|---|---|---|
+| 4 | 0 | 0 |
+| 1 | 0x81 | 0x82 |
+| 1 | generation of the acks | generation of the ack |
+| | u32 wanted: a bit for each seat whose movement is to come at the full rate | u8 1 with an ack, else 0 |
+| | u32 acked: a bit for each seat with an ack | u16 the client's own sequence that came, with that ack |
+| | u16 for each bit of `acked`, the lowest seat first | |
+| | samples to the end | samples to the end |
+
+A sample: length u16 of what follows, seat u8 (to the server the target or 0xFF for everybody, to the
+client the source), generation u8, sequence u16, DME's flags u8, channel u8, the message. It stands for the
+full stamp with relay kind 10 and class 2. At least one sample follows. One datagram holds samples of any
+number of players and at most 1,162 bytes.
+
+- **Acks** say, as before, that this packet and all before it came. The client puts one into the two
+  uploads after a player's sequence moved, not into every upload.
+- **Joined datagrams.** The server may gather what came for one member for up to 4 ms. The older form's
+  reader takes samples of several players in one bundle too, so that needs no grant.
+- **Wanted.** For a player whose bit is clear the server forwards only movement that is whole (bits 0x0C
+  of body byte 0x17 are not 0x08), 15 packets a second, and no partial one. Copies of events always go.
+  The last list counts for 1 s, then everybody is wanted. With eight or fewer in the room the client sets
+  every bit. A player is wanted when he is near or in view, carries a flag, was hit by or hit this
+  console's players, is watched, or has just appeared; he stays wanted 2 s after the last reason.
