@@ -82,12 +82,8 @@
    "func_L99_005484B8"
   ]
  },
- "at_60": 1508,
- "marked": {
-  "D_L07_0039D380 (7)": [
-   "src/levels/07_valix_lighthouse/L07_004064C8.c"
-  ]
- },
+ "at_60": 1507,
+ "marked": {},
  "without_c": [],
  "host_unused": []
 }

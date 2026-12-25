@@ -20,4 +20,7 @@
 #define RAC4_OPTION_NAMES {0x2347, 0x2348, 0x2349, 0x234A, 0x3503, 0x234B, 0x234D}
 #define RAC4_SHOW_PROGRESSIVE() ((void)0)
 
+/* A program was copied into game memory: its data is set to 60 Hz (pal60.c). */
+void rac4_program_loaded(int program);
+
 #endif /* OPENRAC_RAC4_VERSION_H */

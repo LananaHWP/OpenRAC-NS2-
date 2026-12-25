@@ -68,6 +68,14 @@
   "level_00:002204C4": {
    "is": "00220574",
    "why": "func_L00_006BE570, PAL's twin of func_L00_006BAC80, reads its bytes 2 and 7 in the same places."
+  },
+  "level_07:0039D380": {
+   "is": "0039D2A0",
+   "why": "The pointer level 7 has at 0x00220E34, and PAL's at 0x00220EE4 beside the same words."
+  },
+  "main:0021DC84": {
+   "is": "0021DD04",
+   "why": "func_00157C58 of both discs sets it in the same place."
   }
  },
  "host_levels": {},
@@ -102,6 +110,12 @@
     "func_00438C68",
     "func_00445C70",
     "func_004A3180"
+   ]
+  },
+  {
+   "why": "A second start after the first notices sets a word of PAL's own (0x0021DD08), which its boot (0x00438470, 0x00438C68) reads.",
+   "functions": [
+    "func_00157C58"
    ]
   },
   {
@@ -335,5 +349,10 @@
     ]
    ]
   }
- }
+ },
+ "libraries": [
+  "func_00464648\tscene\tscene_block_load\twrap\tunpacks a scene's block and hangs it on the scene: spread over 96 ticks (host/scene60.c)\tvoid (void)",
+  "func_0046F6B8\tmoby\tmoby_pose\twrap\tmakes a moby's matrices from its pose: a scene's moby at the pose of this tick (host/scene60.c)\tvoid (unsigned int)"
+ ],
+ "libraries_why": "Rows of libraries.tsv that only PAL's port has: its scenes are 50 frames a second."
 }

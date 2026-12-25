@@ -498,6 +498,7 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
             report["left_out"].setdefault("libraries", []).append(symbol)
         else:
             library.append(new + tab + rest)
+    library += facts.get("libraries", [])
 
     # (A file rac4-pal has a copy of its own of is not shared: rac4_version.h.)
     hosts = [f for f in sorted((PRIMARY / "host").glob("*.[ch]")) if not (RELEASE / "host" / f.name).is_file()]

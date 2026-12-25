@@ -2,7 +2,7 @@
 "about": "PAL's view of rac4-decomp. Written by port/tools/hostgen/release_rac4.py; do not edit.",
 "evidence": {
 "function: at most of its places": 135,
-"function: at the same places": 17011
+"function: at the same places": 17010
 },
 "names": {
 "D_001599A8": "D_001599D8",
@@ -2402,11 +2402,7 @@
 "D_0021DC22": "D_0021DCA2",
 "D_0021DC28": "D_0021DCA8",
 "D_0021DC80": "D_0021DD00",
-"D_0021DC84": "D_V1_0021DC84",
 "D_0021DC88": "D_0021DD10",
-"D_0021DC90": "D_0021DD18",
-"D_0021DC98": "D_0021DD20",
-"D_0021DCA0": "D_0021DD28",
 "D_0021DCA8": "D_0021DD30",
 "D_0021DCAC": "D_0021DD34",
 "D_0021DCB0": "D_0021DD38",
@@ -2477,7 +2473,6 @@
 "D_0021DE40": "D_0021DEC8",
 "D_0021DE50": "D_0021DED8",
 "D_0021DE68": "D_0021DEF0",
-"D_0021DE69": "D_0021DEF1",
 "D_0021DE6C": "D_0021DEF4",
 "D_0021DE70": "D_0021DEF8",
 "D_0021DE74": "D_0021DEFC",
@@ -4705,7 +4700,7 @@
 "D_L07_0038B480": "D_L07_0038B400",
 "D_L07_0038BACC": "D_L07_0038BA4C",
 "D_L07_00391A70": "D_L07_003919F0",
-"D_L07_0039D380": "D_V1_L07_0039D380",
+"D_L07_0039D380": "D_L07_0039D2A0",
 "D_L07_0039D3E0": "D_L07_0039D300",
 "D_L07_0039D3F8": "D_L07_0039D318",
 "D_L07_0039D410": "D_L07_0039D330",
@@ -5361,7 +5356,6 @@
 "func_00437E18": "func_00438318",
 "func_00437E40": "func_00438400",
 "func_00437E70": "func_00438430",
-"func_00437EB0": "func_00438470",
 "func_00438C88": "func_00439280",
 "func_00438C90": "func_00439288",
 "func_00438CD0": "func_004392C8",
@@ -30067,7 +30061,7 @@
 "func_00155AE0__pal",
 "func_00157888__pal",
 "func_00157B30__pal",
-"func_00157C58__pal",
+"func_00157C58",
 "func_001582B8",
 "func_00159140",
 "func_00159268",
@@ -35346,8 +35340,8 @@
 "func_00157B30__pal": [
 "src/pal/core/00157B30.c"
 ],
-"func_00157C58__pal": [
-"src/pal/core/00157C58.c"
+"func_00157C58": [
+"src/core/00157C58.c"
 ],
 "func_001582B8": [
 "src/pal/core/00159140.c"
