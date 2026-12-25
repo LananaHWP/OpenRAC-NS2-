@@ -20,3 +20,11 @@ void rac4_texture_place(int block, gaddr data);
 void rac4_texture_place_tiled(int block, gaddr data);
 /* As rac4_texture_place, for a picture of `rows` rows, fewer than its handle's power of two. */
 void rac4_texture_place_rows(int block, gaddr data, int rows);
+
+/* Whether the handle `texture` names the frame itself, not an image: the buffer drawn in or the one
+ * shown (a texel a pixel), or the game's small copies of the first (0x004FB4E0). The size of the
+ * whole frame in its texels goes to `width` and `height`. */
+int rac4_texture_frame(uint64_t texture, float* width, float* height);
+
+/* What a handle names, for the world's quads (common/lib/strip_state.h's openrac_strip_image). */
+int rac4_strip_image(uint64_t texture, openrac_game_ui_image* out);

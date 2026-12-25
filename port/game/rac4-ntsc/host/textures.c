@@ -13,6 +13,8 @@
  */
 #include "textures.h"
 
+#include "../../common/lib/effect_texture.h"
+#include "../../common/lib/strip_state.h"
 #include "draw_state.h"
 #include "openrac/game_host.h"
 
@@ -24,6 +26,8 @@
 #define HUD_PAIRS (0x0023F430u + 0x14u)
 #define HUD_IMAGES (0x0023F430u + 0x18u)
 #define HUD_PALETTES (0x0023F430u + 0x1Cu)
+/* The places of the frame's buffers, in bytes: shown, drawn in, depth. */
+#define FRAME_BUFFERS 0x001DFCF0u
 
 enum {
     PLACES = 0x4000,
@@ -65,6 +69,41 @@ static int picture_place(uint64_t texture) {
 
 static int palette_place(uint64_t texture) {
     return (int)((texture >> 37) & 0x3FFFu);
+}
+
+int rac4_texture_frame(uint64_t texture, float* width, float* height) {
+    /* A place in the first buffers (0x001DFCF0, bytes: shown, drawn in), 32-bit texels, 512 a side. */
+    const uint64_t shape = texture & ~0x3FFFull;
+    const int place = picture_place(texture);
+
+    if (openrac_effect_frame_copy(texture)) {
+        *width = (float)(1u << ((texture >> 26) & 0xFu));
+        *height = (float)(1u << ((texture >> 30) & 0xFu));
+        return 1;
+    }
+
+    if (shape == 0x664020000ull
+        && (place == RAC4_WORD(int32_t, FRAME_BUFFERS) >> 8
+            || place == RAC4_WORD(int32_t, FRAME_BUFFERS + 4u) >> 8)) {
+        int screen_width, screen_height;
+
+        rac4_screen_size(&screen_width, &screen_height);
+        *width = (float)screen_width;
+        *height = (float)screen_height;
+        return 1;
+    }
+
+    return 0;
+}
+
+int rac4_strip_image(uint64_t texture, openrac_game_ui_image* out) {
+    float width, height;
+
+    if (rac4_texture_frame(texture, &width, &height)) {
+        return OPENRAC_STRIP_PICTURE;
+    }
+
+    return rac4_texture_image(texture, out) ? OPENRAC_STRIP_IMAGE : OPENRAC_STRIP_NO_IMAGE;
 }
 
 int rac4_texture_image(uint64_t texture, openrac_game_ui_image* out) {

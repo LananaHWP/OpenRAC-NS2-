@@ -140,6 +140,37 @@ uint32_t rac4_quad_flags(int textured) {
 /* The cut in effect, first and last column, then first and last line. */
 static uint16_t s_cut[4];
 
+/* Whether the cut in effect is no cut: the whole screen, which a wide window goes past. */
+static int cut_whole(void) {
+    int width, height;
+
+    rac4_screen_size(&width, &height);
+
+    /* None set yet, or all of the screen. */
+    return s_cut[1] == 0
+           || (s_cut[0] == 0 && s_cut[2] == 0 && s_cut[1] + 1 >= width && s_cut[3] + 1 >= height);
+}
+
+void rac4_cut_to(const float rect[4]) {
+    float cut[4] = {
+        (float)s_cut[0], (float)s_cut[2], (float)(s_cut[1] + 1), (float)(s_cut[3] + 1)
+    };
+
+    if (cut_whole()) {
+        openrac_ui_scissor(rect);
+        return;
+    }
+
+    for (int i = 0; rect != NULL && i < 2; ++i) {
+        cut[i] = rect[i] > cut[i] ? rect[i] : cut[i];
+        cut[i + 2] = rect[i + 2] < cut[i + 2] ? rect[i + 2] : cut[i + 2];
+        /* Nothing left of it: an empty cut, not a turned one. */
+        cut[i + 2] = cut[i + 2] < cut[i] ? cut[i] : cut[i + 2];
+    }
+
+    openrac_ui_scissor(cut);
+}
+
 /* Records the cut when what the game set last changed it: columns and lines `cut` holds, the last
  * of each drawn too. */
 static void follow_cut(void) {
@@ -152,18 +183,8 @@ static void follow_cut(void) {
 
     memcpy(s_cut, cut, sizeof s_cut);
 
-    const float rect[4] = {
-        (float)cut[0], (float)cut[2], (float)(cut[1] + 1), (float)(cut[3] + 1)
-    };
-    int width, height;
-
     rac4_ui_install();
-    rac4_screen_size(&width, &height);
-
-    /* The whole screen is no cut: a wide window goes past it. */
-    const int whole = cut[0] == 0 && cut[2] == 0 && cut[1] + 1 >= width && cut[3] + 1 >= height;
-
-    openrac_ui_scissor(whole ? NULL : rect);
+    rac4_cut_to(NULL);
 }
 
 /* 0x004E7990: one setting, by the game's name for it. */

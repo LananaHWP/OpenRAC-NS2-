@@ -15,6 +15,7 @@
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
 #include "openrac/ui.h"
+#include "../game/common/lib/strip_state.h"
 
 /* The routines under test, by the game's names. */
 void func_00449E98(int y0, int y1, int x0, int x1, unsigned long long rgba);
@@ -41,6 +42,8 @@ void func_004E7A70(int x0, int x1, int y0, int y1);
 void func_004E7708(void);
 void func_004594C8(int black);
 void func_00459430(void);
+void func_0044DB58(gaddr list, gaddr record, gaddr matrix, int flags);
+void func_0044DE80(int list, int name, unsigned long long word, int always);
 void func_004597B8(int alternate);
 unsigned long long func_004E7E58(gaddr data, int at, int width, int height);
 unsigned long long func_00448F98(int number);
@@ -71,6 +74,12 @@ static void check(int ok, int line) {
 #define CHECK(value) check((value), __LINE__)
 #define NEAR(a, b) (fabsf((a) - (b)) < 0.001f)
 
+/* The frame's own picture: how often it was kept and drawn, and how last. */
+static float frame_rect[4], frame_cut[4];
+static int snapshots, frame_pictures, frame_whole, frame_blend, cut_on;
+static openrac_game_quad world_quad;
+static int world_quads;
+
 /* What reached the shared layer and the recorder last, and how often. */
 static openrac_ui_quad quad;
 static openrac_ui_glyph glyph;
@@ -93,12 +102,50 @@ int openrac_ui_draw_glyph(const openrac_ui_glyph* g) {
 }
 
 void openrac_ui_scissor(const float* rect) {
+    cut_on = rect != NULL;
     if (rect != NULL) {
         memcpy(scissor, rect, sizeof scissor);
         ++scissors;
     } else {
         ++whole_scissors;
     }
+}
+
+void openrac_frame_snapshot(uint32_t id) {
+    CHECK(id == 0x52340010u);
+    ++snapshots;
+}
+
+void openrac_frame_picture(uint32_t id, const float* rect, uint32_t rgba, int blend) {
+    CHECK(id == 0x52340010u && rgba != 0);
+    frame_whole = rect == NULL;
+    frame_blend = blend;
+
+    if (rect != NULL) {
+        CHECK(cut_on);
+        memcpy(frame_rect, rect, sizeof frame_rect);
+        memcpy(frame_cut, scissor, sizeof frame_cut);
+    }
+
+    ++frame_pictures;
+}
+
+float openrac_game_picture_wider(void) {
+    return 1.0f;
+}
+
+void openrac_game_effect_quad(const openrac_game_quad* q) {
+    world_quad = *q;
+    ++world_quads;
+}
+
+void func_0044DB58__game(gaddr list, gaddr record, gaddr matrix, int flags) {
+    (void)list, (void)record, (void)matrix, (void)flags;
+}
+
+int func_0044DF08(int list, unsigned int name, long long word) {
+    (void)list, (void)name, (void)word;
+    return 1;
 }
 
 void openrac_ui_set_adapter(const openrac_ui_adapter* adapter) {
@@ -434,6 +481,66 @@ static void test_frame(void) {
     CHECK(sends == 1 && sent_chain == 0 && ends == 1 && GREF(int32_t, 0x002206E8u) == 0x60);
 }
 
+/* Quads of the frame itself: the frame so far kept and put back so that the texels asked for lie on
+ * the quad, cut to it, then the game's own cut again. */
+static void test_frame_quads(void) {
+    const unsigned long long drawn = 0x800ull | 0x664020000ull, copy = 0x900ull | 0x620210000ull;
+    const int before = quads;
+
+    usual();
+    func_004E7A70(0, 511, 0, 415);
+    GREF(int32_t, 0x001DFCF4u) = 0x00080000;
+
+    /* The middle of the frame, 128 x 104 pixels of it, twice as large. */
+    func_0044A080(100, 50, 256, 208, 192, 156, 128, 104, 0x80808080u, drawn);
+    CHECK(quads == before && snapshots == 1 && frame_pictures == 1);
+    CHECK(NEAR(frame_rect[0], 99.5f - 384.0f) && NEAR(frame_rect[2], 99.5f + 640.0f));
+    CHECK(NEAR(frame_rect[1], 49.5f - 312.0f) && NEAR(frame_rect[3], 49.5f + 520.0f));
+    CHECK(NEAR(frame_cut[0], 99.5f) && NEAR(frame_cut[2], 355.5f) && !cut_on);
+    CHECK(frame_blend == OPENRAC_BLEND_MIX);
+
+    /* Through the game's own cut. */
+    func_004E7A70(0, 199, 0, 415);
+    func_0044A080(100, 50, 256, 208, 192, 156, 128, 104, 0x80808080u, drawn);
+    CHECK(NEAR(frame_cut[0], 99.5f) && NEAR(frame_cut[2], 200.0f));
+    CHECK(cut_on && scissor[0] == 0.0f && scissor[2] == 200.0f);
+    func_004E7A70(0, 511, 0, 415);
+
+    /* The whole of the small copy over the screen: the whole window. */
+    func_0044A080(0, 0, 512, 416, 0, 0, 256, 256, 0x40808080u, copy);
+    CHECK(snapshots == 3 && frame_pictures == 3 && frame_whole);
+    CHECK(frame_blend == (OPENRAC_BLEND_MIX | OPENRAC_PICTURE_WHOLE));
+
+    /* A turned one is left out. */
+    func_0045EE90(160.0f, 320.0f, 32.0f, 64.0f, 0.5f, 64, 32, drawn);
+    CHECK(snapshots == 3 && quads == before);
+}
+
+/* The world's quad: with an image, and with the frame behind it, its texels a part of the whole. */
+static void test_world_quads(void) {
+    const gaddr record = 0x00720000u;
+    const float st[8] = {0.0f, 0.0f, 0.5f, 0.0f, 0.0f, 0.40625f, 0.5f, 0.40625f};
+
+    usual();
+    memset(G(record), 0, 0x90);
+    memcpy(G(record + 0x50u), st, sizeof st);
+    GREF(uint64_t, record + 0x78u) = 0x664020800ull;
+    func_0044DB58(0, record, 0, 0);
+    CHECK(world_quads == 1 && world_quad.flags == OPENRAC_QUAD_FRAME_COPY);
+    CHECK(NEAR(world_quad.st[3][0], 0.5f) && NEAR(world_quad.st[3][1], 0.5f));
+    CHECK(world_quad.material.source_k == 1 && world_quad.material.dest_k == -1);
+
+    GREF(uint64_t, record + 0x78u) = func_00448F98(2);
+    func_0044DB58(0, record, 0, 0);
+    CHECK(world_quads == 2 && world_quad.flags == OPENRAC_QUAD_IMAGE);
+    CHECK(world_quad.image.pixels == 0x004000C0u && NEAR(world_quad.st[3][1], 0.40625f));
+
+    /* A setting keeps its whole word: a constant weight is in the upper half. */
+    func_0044DE80(0, 0x42, 0x4000000068ull, 0);
+    CHECK(openrac_strip_state_now().blend == 0x4000000068ull);
+    usual();
+}
+
 /* The drawing environment draws only nearer, which is outside the shapes, and leaves the blend; the
  * clear after it, and the copy at a frame's end, draw everywhere again. */
 static void test_environment(void) {
@@ -472,6 +579,8 @@ int main(void) {
     test_shapes();
     test_frame();
     test_environment();
+    test_frame_quads();
+    test_world_quads();
     free(memory);
     return 0;
 }

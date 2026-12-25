@@ -17,9 +17,12 @@
 
 #include "draw_state.h"
 #include "openrac/frame.h"
+#include "openrac/game_host.h"
 #include "openrac/ui.h"
 #include "textures.h"
 
+/* The port's picture that holds the frame drawn so far, for the quads that show it ("R4", 0x10). */
+#define FRAME_SO_FAR 0x52340010u
 /* The colour a turned sprite is drawn in (0x0045EE90's packet). */
 #define TURNED_COLOUR 0x807F7F7Fu
 /* The number of the view being drawn (0x0044B800). */
@@ -78,13 +81,61 @@ static void colour(openrac_ui_quad* quad, uint32_t rgba) {
     }
 }
 
+/* Draws `quad`, whose texels are the frame's own, `width` by `height` of them: the frame drawn so far
+ * kept, and put back over the quad, so that the texels the quad asks for lie on its corners, cut to
+ * it. Upright quads only: a turned one is left out. */
+static void draw_frame(const openrac_ui_quad* quad, float width, float height) {
+    const float* x = quad->x;
+    const float* y = quad->y;
+    const float across = quad->u[3] - quad->u[0], down = quad->v[3] - quad->v[0];
+
+    if (x[0] != x[2] || x[1] != x[3] || y[0] != y[1] || y[2] != y[3] || x[3] <= x[0]
+        || y[3] <= y[0] || across <= 0.0f || down <= 0.0f) {
+        return;
+    }
+
+    const float scale_x = (x[3] - x[0]) / across, scale_y = (y[3] - y[0]) / down;
+    const float left = x[0] - quad->u[0] * scale_x, top = y[0] - quad->v[0] * scale_y;
+    /* A wider window's frame goes past the game's picture on both sides, and is kept whole. */
+    const float past = 0.5f * (openrac_game_picture_wider() - 1.0f) * width * scale_x;
+    const float all[4] = {
+        left - past, top, left + width * scale_x + past, top + height * scale_y
+    };
+    const float cut[4] = {x[0], y[0], x[3], y[3]};
+    int screen_width, screen_height;
+
+    rac4_screen_size(&screen_width, &screen_height);
+
+    /* The whole frame over the whole screen: the whole window's (corners are half a pixel up). */
+    const int whole = across >= width && down >= height && x[0] <= 0.0f && y[0] <= 0.0f
+                      && x[3] >= (float)screen_width - 0.5f && y[3] >= (float)screen_height - 0.5f;
+
+    openrac_frame_snapshot(FRAME_SO_FAR);
+
+    if (whole) {
+        openrac_frame_picture(
+            FRAME_SO_FAR, NULL, quad->rgba[3], rac4_blend() | OPENRAC_PICTURE_WHOLE
+        );
+        return;
+    }
+
+    rac4_cut_to(cut);
+    openrac_frame_picture(FRAME_SO_FAR, all, quad->rgba[3], rac4_blend());
+    rac4_cut_to(NULL);
+}
+
 /* Draws `quad` with the image `texture` names (0: in its colours alone). One whose image is not
- * known is left out: the frame's own buffers are not images. */
+ * known is left out. */
 static void draw(openrac_ui_quad* quad, uint64_t texture) {
+    float width, height;
+
     rac4_ui_install();
 
     if (texture == 0) {
         quad->flags |= OPENRAC_UI_FLAT | rac4_quad_flags(0);
+    } else if (rac4_texture_frame(texture, &width, &height)) {
+        draw_frame(quad, width, height);
+        return;
     } else if (rac4_texture_image(texture, &quad->image)) {
         quad->flags |= rac4_quad_flags(1);
     } else {

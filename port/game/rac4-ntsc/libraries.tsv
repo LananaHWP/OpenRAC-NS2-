@@ -179,6 +179,8 @@ func_004494E8	draw	FadeToBlack	host	the picture faded to black over a number of 
 func_00449BF8	draw	CoverView	host	r, g, b, a over the view by the blend that holds (host/screen.c); rac3 func_0038B200	void (int, int, int, int)
 func_004DCCB8	draw	ResetViewAlpha	host	the view's alpha set to full, its colour kept (host/screen.c); rac3 func_003D13E8	void (void)
 func_004E7E58	draw	LoadPicture	host	a 32-bit picture put in video memory: drawn at once when it goes into the frame, else kept against its handle (host/screen.c); rac3 func_003A9BE8	unsigned long long (unsigned int, int, int, int)
+func_0044DB58	draw	DrawWorldQuad	wrap	the world's quad (heat and lenses show the frame behind them): handed to the window (host/world_quad.c); rac3 func_L01_00407E28	void (unsigned int, unsigned int, unsigned int, int)
+func_0044DE80	draw	SetSettingOnce	host	one setting unless it is known to be set (host/world_quad.c): the decompiled C cuts its word to 32 bits	void (int, int, unsigned long long, int)
 func_00448F98	draw	EffectTex0	wrap	an effect texture's handle by its number: its picture and palette noted (host/textures.c); rac3 func_00389978	unsigned long long (int)
 func_0045EC28	draw	HudTextureTex0	wrap	a HUD texture's handle by its number: its picture and palette noted (host/textures.c); rac3 func_00396E18	unsigned long long (int)
 func_00464778	draw	PictureTex0	wrap	a picture file's handle: its texels and palette noted (host/textures.c); rac3 func_0039B088	unsigned long long (unsigned int)

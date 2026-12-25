@@ -43,3 +43,7 @@ void rac4_draw_everywhere(void);
 
 /* What the console's copy of the drawn frame to the shown one leaves set for the drawing after it. */
 void rac4_after_copy(void);
+
+/* Cuts what follows to `rect` (first column and line, then the ones past the last) within the cut
+ * the game has set; NULL: the game's cut alone again. */
+void rac4_cut_to(const float rect[4]);

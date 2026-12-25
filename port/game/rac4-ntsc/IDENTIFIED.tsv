@@ -74,3 +74,6 @@ code	func_004894D8	0x004894D8	music_channel_tick	one channel's: asks whether it 
 code	func_0048A498	0x0048A498	speech_tick	the three speech lines' tick
 code	func_0048AA30	0x0048AA30	speech_play	starts a line: its volume group, a voice, one mono file (or two)
 code	func_0048ACC0	0x0048ACC0	stream_sectors	a line's sectors by its kind and the language
+code	func_0044DB58	0x0044DB58	world_quad_draw	the world quad of an effect: corners, colours, coordinates, then wrap, texture, filter, blend (rac3 func_L01_00407E28)
+code	func_0044DE80	0x0044DE80	draw_setting_once	one setting, left out when 0x00239540 has it set already
+code	func_004FB4E0	0x004FB4E0	frame_texture	the handle of a buffer of the frame: -5 depth, -6 and -8 drawn in, -7 shown, -1 and -2 a 256 x 256 copy, -3 and -4 a 64 x 64 one
