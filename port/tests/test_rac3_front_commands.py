@@ -14,6 +14,7 @@ import unittest
 PORT = Path(__file__).resolve().parents[1]
 CONTRACT = PORT / "mpui/front/contract.h"
 HOST = PORT / "game/rac3-pal/host"
+SHARED = PORT / "game/common/lib"
 COMMAND = re.compile(r"\bOPENRAC_FRONT_DO_[A-Z_]+\b")
 
 
@@ -22,7 +23,7 @@ class FrontCommands(unittest.TestCase):
         """The made-up data of the menus' demonstration does not count as the game."""
         sent = set(COMMAND.findall(CONTRACT.read_text())) - {"OPENRAC_FRONT_DO_NOTHING"}
         taken = set()
-        for source in HOST.glob("mp_front*.c"):
+        for source in [*HOST.glob("mp_front*.c"), *SHARED.glob("mp_front*.c")]:
             if source.name != "mp_front_demo.c":
                 taken |= set(COMMAND.findall(source.read_text()))
         self.assertTrue(sent)
