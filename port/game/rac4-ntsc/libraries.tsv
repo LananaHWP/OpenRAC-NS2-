@@ -301,3 +301,9 @@ func_L01_004E8DB0	camera	VehicleGunAim	wrap	a vehicle's gun turned by the mouse 
 func_L05_00468760	camera	VehicleTurretAim	wrap	a flying vehicle's gun turned by the mouse first (host/aim_mouse.c)
 # The save page.
 func_004CAA50	draw	SaveSlotRedraw	wrap	a slot's texts, with the mark of a save that has mods in it (host/save_marks.c)
+# The joints and places of mobys: hand-written routines that start VU0's programs (host/moby_anim.c).
+func_0046DC80	anim	MobyAnimDecode	host	hand-written: a sequence's joints between two frames, VU0 0x160 (host/moby_anim.c)	void (float)
+func_0046DEF8	anim	MobyAnimDecodeOver	host	hand-written: the same blended over the joints in place, VU0 0x330 and 0x620 (host/moby_anim.c)	void (float, float)
+func_0046E0E0	anim	MobyAnimChain	host	hand-written: joints to matrices on top of their parents, VU0 0x738 and 0x858 (host/moby_anim.c)	void (unsigned int, int, unsigned int)
+func_0046E2F0	anim	MobyAnimSkinMatrices	host	hand-written: matrices times the inverse bind matrices, VU0 0xA40 and 0xAA8 (host/moby_anim.c)	void (unsigned int, unsigned int, int)
+func_004706F0	anim	MobyPlace	host	hand-written: a moby's rows, sphere and grid cells, VU0 0xB58 (host/moby_anim.c); rac3 func_003C7FF0	void (unsigned int)

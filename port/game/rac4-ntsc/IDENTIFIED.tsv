@@ -146,3 +146,4 @@ code	func_L01_004E8DB0	0x004E8DB0	vehicle_gun_aim	a seat's gun by the sticks: it
 code	func_L05_00468760	0x00468760	vehicle_turret_aim	the same for a flying vehicle's gun
 code	func_004908D0	0x004908D0	button_for_player	the button that does a job with the player's camera setting: with lock-strafe or first person L1 and R1 become L2, Cross also L1, Triangle also R2
 data	-	0x003D17A0	quick_select_rows	the quick select's pages, eight items each: 2 3 4 7 6 5 8 15, then 0 14 0 9 10
+code	func_004706F0	0x004706F0	moby_place	a moby's rows (+0xC0) from its angles (+0xF0), its sphere (+0x00) and the grid cells it covers (+0xA4); rac3 func_003C7FF0
