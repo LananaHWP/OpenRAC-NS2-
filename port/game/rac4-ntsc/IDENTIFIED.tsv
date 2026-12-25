@@ -279,3 +279,27 @@ code	func_00128310	0x00128310	serial_putc	a character to the development serial 
 code	func_01EA9D28	0x01EA9D28	random_seed	the online library's random numbers from the timers, whose registers are plain memory in the port
 code	func_004FD268	0x004FD268	script_read_line	splits a line of a script into words, numbers, signs and texts and lists its commands
 code	func_004FDC78	0x004FDC78	script_read_number	the number at a place in the text (atof) and the place after it; its matching C cuts the double to an int
+code	func_0011A5D0	0x0011A5D0	string_append	newlib's strcat, by eight bytes when both ends are aligned
+code	func_0011AC48	0x0011AC48	string_append_at_most	newlib's strncat
+code	func_001480F8	0x001480F8	clear_memory	(at, not looked at, count): both even
+code	func_004420A0	0x004420A0	sphere_touches	a sphere against the level's cells and the mobys near it: the nearest touch in D_00239740, or every one in D_00221348 (flag 0x40); rac3 func_L01_003FB640
+code	func_00443A38	0x00443A38	objects_in_sphere	the mobys a sphere touches, listed at D_0023EC00; those that take damage get the caller's record in one of 64 at D_002397C0, whose number the moby keeps at +0x2C and whose +0x3C names the moby; rac3 func_003D4D00
+code	func_00444710	0x00444710	sphere_touches_pieces	a sphere against the collision pieces D_00221340 names; rac3 func_L01_003FDCA0
+code	func_00444C98	0x00444C98	segment_crosses_pieces	a segment against the pieces D_00221344 names, from a face's front
+code	func_00444CA8	0x00444CA8	sphere_touches_second_pieces	func_00444710 for D_00221344
+code	func_00444CE8	0x00444CE8	sphere_touches_triangles	a sphere against triangles collected before; rac3 func_L01_003FE1E8
+code	func_004450F0	0x004450F0	sphere_sweeps_triangle	a moving sphere against one collected triangle; rac3 func_L01_003FE540
+code	func_00453718	0x00453718	copy_pairs	a forward copy in pairs of quadwords, words or bytes
+code	func_0046DB50	0x0046DB50	attachment_joints	the joint numbers of a class's attachment (table at +0x1C)
+code	func_004700F0	0x004700F0	moby_blocks_free	rac3 func_003C7310
+code	func_004DDA50	0x004DDA50	shadow_points_to_plane	a shadow volume's points along the light onto a plane, and the sphere around them; nothing calls it that runs
+code	func_004EE3F0	0x004EE3F0	sprite_points_place	a sprite shape's points scaled and moved into the scratchpad
+code	func_004FE2B0	0x004FE2B0	quat_part_way	part of the way from one quaternion to another, the shorter way
+code	func_01EAD840	0x01EAD840	big_shift_left	a shift of the online library's 4096-bit numbers
+code	func_01EA9C98	0x01EA9C98	random_seed_pool	14 words of chance from the cycle counter and the Random register
+code	func_L00_005B4DD8	0x005B4DD8	tube_begin	the matrix and the step of a tube's rings, which func_L00_005B4E08 takes
+code	func_L00_005B4E08	0x005B4E08	tube_ring	a ring of a tube: places, colours and second texture coordinates
+code	func_L00_005E3940	0x005E3940	moby_update_list	the mobys near a camera by class slot; those of flags 0x1000 and 0x100000 in lists of their own at D_L00_0026A7E0 and D_L00_0026AFE0; rac3 func_L39_005ACB68
+code	func_L00_006735D8	0x006735D8	texture_upload_list	the uploads of the frame's objects; nothing calls it that runs; rac3 func_003DCBF0
+code	func_L01_003EA770	0x003EA770	weapon_fire_shot	a shot at a target or along a direction, from in front of a wall that is in the way
+code	func_L01_00493350	0x00493350	link_sparks_update	the two sparks between two players, and the seconds left as a text

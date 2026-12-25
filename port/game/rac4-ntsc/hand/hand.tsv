@@ -112,7 +112,7 @@ func_001633C0	#include "port/game/rac3-pal/hand/boot_13CC10.c" func_0013D3D0=fun
 func_00453718	game_453718.c
 func_004539F0	#include "port/game/rac3-pal/hand/frontbin_38D160.c" func_0038D160=func_004539F0 0x001D7260=0x003D9E80 0x001D7270=0x003D9E90 0x001D7280=0x003D9EC0
 func_00453BA0	#include "port/game/rac3-pal/hand/frontbin_38DAB8.c" func_0038DB48=func_00453BA0
-func_00453DA8	#include "port/game/rac3-pal/hand/levels_591760.c" func_L39_00591760=func_00453DA8 D_L39_0025D980=D_00237500 vu0_v4=vu0_f4
+func_00453DA8	game_453DA8.c
 func_00453EB0	game_453EB0.c
 func_0046DB50	game_46DB50.c
 func_0046E470	game_46E470.c

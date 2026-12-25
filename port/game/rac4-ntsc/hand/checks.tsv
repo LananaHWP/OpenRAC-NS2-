@@ -77,7 +77,7 @@ func_00453BF8	0	ff	two_angles.h
 func_00453C30	0	ff
 func_00453C68	0
 func_00453CB0	62	pf	func_00453CB0.h
-func_00453DA8	0	pppf	func_00453DA8.h
+func_00453DA8	0	ppfp	func_00453DA8.h
 func_00453EB0	16	w	func_00453EB0.h
 func_00453EF0	40	ppp	camera.h
 func_004697C0	0	pii	func_00469840.h
