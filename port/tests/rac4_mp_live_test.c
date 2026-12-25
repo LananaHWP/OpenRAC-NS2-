@@ -225,7 +225,7 @@ int main(int argc, char** argv) {
     int64_t until = begun + 30000, asked = 0, started = 0;
     int number = 0;
     const char* nap = getenv("OPENRAC_LIVE_SLEEP");
-    const int talks = getenv("OPENRAC_LIVE_TALK") != NULL;
+    const int talks = openrac_env_string("OPENRAC_LIVE_TALK") != NULL;
 
     mp_client_init(&client, &events);
     mp_objects_init(
