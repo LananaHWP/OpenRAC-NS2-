@@ -47,7 +47,6 @@
 
 /* How many players this console has in a level (hero_count_ptr). */
 #define HERO_COUNT 0x0021DDA4u
-#define SETTINGS_MAP_AT 0x1A0 /* when the map comes, on the room's clock; -1 before the start */
 
 /* The server address of 0x0015A170: 0x27 words, which the port has no use for. */
 #define ADDRESS_BYTES 0x9C

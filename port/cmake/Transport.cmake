@@ -83,11 +83,8 @@ openrac_add_c_test(rac4_mp_front_live NO_TEST NO_STRICT_ALIASING
           game/common/lib/mp_talk.c game/common/lib/mp_pings.c game/common/lib/mp_front_people.c
           game/common/lib/mp_front_settings.c game/common/lib/mp_filter_rows.c game/common/lib/mp_known.c
           game/common/lib/mp_rules.c game/common/lib/mp_status.c game/common/lib/mp_text.c
-          game/common/lib/mp_ui.cpp game/common/lib/social.c runtime/ps2float.cpp common/ps2_float.cpp
+          game/common/lib/mp_ui.cpp runtime/ps2float.cpp common/ps2_float.cpp
   INCLUDES game/rac4-ntsc/host game/common/include runtime/include game/common "${PROJECT_SOURCE_DIR}"
            "${PROJECT_SOURCE_DIR}/../sdk/include"
   DEFINITIONS MP_ROOM_LIMIT=24
   LIBS openrac_mpui openrac_words openrac_common openrac_transport MbedTLS::mbedtls Threads::Threads)
-# The test has the launcher's profile of its own.
-set_source_files_properties(game/common/lib/social.c TARGET_DIRECTORY rac4_mp_front_live_test
-                            PROPERTIES COMPILE_DEFINITIONS "")

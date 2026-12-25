@@ -586,6 +586,11 @@ void rac4_front_text(char* out, size_t size, int id) {
     snprintf(out, size, "T%04X", id);
 }
 
+/* The launcher's data as the port reads it, with a profile of this test's. */
+#define openrac_social_read social_read
+#include "../game/common/lib/social.c"
+#undef openrac_social_read
+
 /* What the launcher keeps: the signed results, and a profile with a name alone. */
 static openrac_social_profile profile;
 static int receipts;
@@ -601,7 +606,6 @@ int openrac_player_social(const char* command, char* answer, size_t capacity) {
     return 0;
 }
 
-/* social.c is built with its own reader under another name. */
 const openrac_social_profile* openrac_social_read(void) {
     return &profile;
 }

@@ -54,6 +54,7 @@ static struct {
     int count, down; /* `down`: takes no connection */
     int32_t next_session, host, epoch;
     int in_room, members, capacity;
+    int changing; /* joins refused as the room changed just then */
 
     struct {
         int32_t session;
@@ -712,6 +713,11 @@ static void s_frame(int link, int packet, openrac_net_reader r) {
 
                 if (strcmp(text, "ABCD") || server.members >= server.capacity) {
                     s_begin(PACKET_ERROR), s_u8(ERROR_PARTY_NOT_FOUND), s_send(link);
+                    break;
+                }
+
+                if (server.changing && server.changing--) {
+                    s_begin(PACKET_ERROR), s_u8(ERROR_POLICY_CHANGED), s_send(link);
                     break;
                 }
 
@@ -2018,6 +2024,19 @@ static void test_wide(void) {
     a->wide[ROWS * WIDE_CLIENTS_AT + 7] = 1; /* slot 17 */
     a->wide[ROWS * WIDE_TEAMS_AT + 7] = 17;
     memcpy(a->wide + ROWS * WIDE_NAMES_AT + 16 * 7, "Bea", 4);
+
+    /* A room that changes while somebody joins is asked again, not for ever. */
+    server.changing = 9;
+    assert(mp_client_join(&b->client, "ABCD"));
+    run(3000);
+    assert(server.changing == 5 && b->refused == ERROR_POLICY_CHANGED + 1 && !b->client.entering);
+    b->refused = 0;
+    server.changing = 3;
+    assert(mp_client_join(&b->client, "ABCD"));
+    run(2000);
+    assert(!b->refused && b->client.room.in);
+    assert(mp_client_leave(&b->client));
+    run(500);
     assert(mp_client_join(&b->client, "ABCD"));
     run(500);
     mp_objects_send_all(&a->objects, b->client.session);
@@ -2025,6 +2044,16 @@ static void test_wide(void) {
     assert(b->created == 1 && !memcmp(b->wide, a->wide, sizeof a->wide));
     assert(b->client.slot_client[17] == 1 && a->client.slot_client[17] == 1);
     assert(mp_client_sender(&a->client, b->client.session).slots == 1u << 17);
+
+    /* A guest knows from the settings that the match runs. */
+    assert(!b->client.room.started);
+    a->memory[settings][SETTINGS_STATES] = SLOT_STARTED;
+    memset(a->memory[settings] + SETTINGS_MAP_AT, 0xFF, 4);
+    run(300);
+    assert(!b->client.room.started);
+    memset(a->memory[settings] + SETTINGS_MAP_AT, 1, 4);
+    run(300);
+    assert(b->client.room.started && !a->client.room.started);
 
     /* A change in a row past ten alone goes out too. */
     a->wide[ROWS * WIDE_STATES_AT + 7] = SLOT_READY;
