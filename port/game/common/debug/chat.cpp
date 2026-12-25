@@ -492,7 +492,7 @@ struct PingHold {
 };
 
 bool ping_enabled() {
-    return openrac_online.ping.players && !s.menu_open && !s.photo.on && SDL_GetKeyboardFocus();
+    return openrac_online.ping.players && !s.menu_open && !s.photo.on && has_keyboard();
 }
 
 void ping_cancel() {
