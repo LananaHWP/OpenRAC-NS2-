@@ -452,6 +452,17 @@ void move_hud_items(
     std::vector<DirectVertex>& vertices,
     const HudItemsMove& move
 ) {
+    // One element goes one way, whatever its items overlap.
+    if (move.whole) {
+        for (const std::uint32_t item : first) {
+            for (std::uint32_t k = item; k < item + 6 && k < vertices.size(); ++k) {
+                vertices[k].x += move.across;
+            }
+        }
+
+        return;
+    }
+
     std::vector<HudPart> items = placed_items(first, vertices);
 
     join_overlapping(items);

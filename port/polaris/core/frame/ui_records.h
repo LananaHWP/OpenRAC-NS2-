@@ -121,4 +121,7 @@ inline constexpr std::uint32_t kUiItemShape = 256;
 inline constexpr std::uint32_t kUiItemOutside = 512;
 inline constexpr std::uint32_t kUiItemAdd = 1024;
 
+// UiItem::flags: its placement is one element, every item of which goes `side` across (signed).
+inline constexpr std::uint32_t kUiItemWhole = 2048;
+
 }  // namespace openrac::renderer
