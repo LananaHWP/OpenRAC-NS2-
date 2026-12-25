@@ -245,3 +245,17 @@ func_001314C0	libgcc	__fixdfsi	host	rac4-decomp config/libgcc.tsv: rebuilt from 
 func_00131558	libgcc	__fixunsdfsi	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
 func_00131628	libgcc	__truncdfsf2	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
 func_00131918	libgcc	__extendsfdf2	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
+func_00126B30	kernel	ResumeThread	host	syscall wrapper 0x39 (rac4-decomp src/core/00126790.c)
+func_00126B40	kernel	ResumeThread	host	syscall wrapper -0x3A, from an interrupt (rac4-decomp src/core/00126790.c)
+func_00126AF0	kernel	CancelWakeupThread	host	syscall wrapper 0x35 (rac4-decomp src/core/00126790.c)
+func_00126B00	kernel	CancelWakeupThread	host	syscall wrapper -0x36, from an interrupt (rac4-decomp src/core/00126790.c)
+func_00126A70	kernel	ReleaseWaitThread	host	syscall wrapper 0x2D (rac4-decomp src/core/00126790.c)
+func_00126A80	kernel	ReleaseWaitThread	host	syscall wrapper -0x2E, from an interrupt (rac4-decomp src/core/00126790.c)
+func_00126C10	kernel	ReferSemaStatus	host	syscall wrapper 0x47 (rac4-decomp src/core/00126790.c)
+func_00126C20	kernel	ReferSemaStatus	host	syscall wrapper -0x48, from an interrupt (rac4-decomp src/core/00126790.c)
+func_00126EC0	kernel	GsGetIMR	host	syscall wrapper 0x70 (rac4-decomp src/core/00126790.c)
+func_00126ED0	kernel	GsGetIMR	host	syscall wrapper -0x70, from an interrupt (rac4-decomp src/core/00126790.c)
+func_00126940	kernel	EnableIntc	host	syscall wrapper -0x1A, from an interrupt (rac4-decomp src/core/00126790.c)
+func_00126950	kernel	DisableIntc	host	syscall wrapper -0x1B, from an interrupt (rac4-decomp src/core/00126790.c)
+func_00126960	kernel	EnableDmac	host	syscall wrapper -0x1C, from an interrupt (rac4-decomp src/core/00126790.c)
+func_00126970	kernel	DisableDmac	host	syscall wrapper -0x1D, from an interrupt (rac4-decomp src/core/00126790.c)

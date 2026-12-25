@@ -24,6 +24,8 @@ _OWN = re.compile(r"\b(func|D)_FB_(?=[0-9A-F]{8})")
 CATALOGUE = "config/us/functions.tsv"
 PAIRS = "config/us/frontend_pairs.tsv"
 INVENTORY = "config/us/inventory.tsv"
+# Tables of library functions: the path, and the columns of the name and the address.
+LIBRARY_NAMES = (("config/library_callees.tsv", 0, 1), ("config/libgcc.tsv", 1, 2), ("config/libm.tsv", 1, 2))
 EXECUTABLE = "config/us/executable.tsv"  # written by the view: hostgen.json's catalogue
 
 
@@ -90,10 +92,17 @@ def catalogue(source: Path) -> str:
 
 
 def executable(source: Path) -> str:
-    """The main image's functions: name, address, size (without the linker's remnants)."""
-    return "".join(f"func_{int(address, 16):08X}\t0x{int(address, 16):08X}\t{size}\n"
-                   for program, _section, address, size, kind in _rows(source / INVENTORY)
-                   if program == "main" and kind != "remnant")
+    """The main image's functions: name, address, size (without the linker's remnants); then the names the C
+    also calls some by, the compiler's libraries' and those in LIBRARY_NAMES."""
+    own = {int(address, 16): size for program, _section, address, size, kind in _rows(source / INVENTORY)
+           if program == "main" and kind != "remnant"}
+    out = [f"func_{at:08X}\t0x{at:08X}\t{size}\n" for at, size in own.items()]
+    for table, name, address in LIBRARY_NAMES:
+        for row in _rows(source / table) if (source / table).is_file() else ():
+            at = int(row[address], 16)
+            if at in own:
+                out.append(f"{row[name]}\t0x{at:08X}\t{own[at]}\n")
+    return "".join(out)
 
 
 def export(source: Path, folder: Path) -> None:
