@@ -90,7 +90,10 @@ class CopyTables(unittest.TestCase):
                     [f"main\t.text\t{at:08X}\t{size}\tfunction" for at, size in MAIN_CODE.items()]
                     + ["frontbin\t.text\t00700200\t80\tfunction", "frontbin\t.text\t00703000\t64\tfunction"]),
                 # The one C of func_00400200 is the front end's copy.
-                "config/us/map.tsv": "func_FB_00700200\tsrc/frontbin/FB_00700200.c\tmatch\tfunc_FB_00700200\t-\t100.00",
+                "config/us/map.tsv": "func_FB_00700200\tsrc/frontbin/FB_00700200.c\tmatch\tfunc_FB_00700200\t-\t100.00\n"
+                                     "func_L01_00500300\tsrc/overlays/L01_00500300.c\tmatch\tfunc_L01_00500300\t-\t100.00",
+                # A file named after level 1 that says one global of level 2's code, and a record's start.
+                "src/overlays/L01_00500300.c": "extern int D_0021EB00, D_L01_0021E7F0, D_0021F000;",
                 "src/frontbin/FB_00700200.c": "extern int D_FB_0021E600; int func_FB_00700200(void) { return D_FB_0021E600; }",
             }
             for name, text in files.items():
@@ -124,8 +127,10 @@ class CopyTables(unittest.TestCase):
         self.assertEqual([r for r in self.rows["data_copies"] if len(r) == 2], [["func_L01_00500300", "0021E800"]])
 
     def test_the_globals_of_a_function_with_only_the_front_ends_c_are_the_front_ends(self):
+        # And one the C names after another level's code is that level's: func_L01_00500300's.
         self.assertEqual([r for r in self.rows["data_copies"] if len(r) == 4],
-                         [["func_L99_00700200", "0021E600", "99", "0021E600"]])
+                         [["func_L01_00500300", "0021EB00", "2", "0021EB00"],
+                          ["func_L99_00700200", "0021E600", "99", "0021E600"]])
 
     def test_a_jump_inside_the_function_is_no_call(self):
         self.assertEqual(tables.callees(0x1000, (jal(0x2000), j(0x1008), j(0x3000), JR_RA)), [0x2000, 0x3000])
