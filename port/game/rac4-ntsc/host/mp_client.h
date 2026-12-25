@@ -113,8 +113,8 @@ struct mp_events {
      * accepted them. NULL accepts none that a server names. */
     int (*rules)(void* user, const char* key, const char* policy);
     /* A packet this client does not know, once logged in: chat, friends, a list with filters. One of
-     * the room comes with its opcode first, in order with the room's messages. The bytes are the
-     * server's own words, unchecked. Returns whether somebody took it. */
+     * the room comes with its opcode first. The bytes are the server's own words, unchecked. A
+     * sanction can come before the login. Returns whether somebody took it. */
     int (*packet)(void* user, int packet, openrac_net_reader body);
     /* NULL functions: everything goes over TCP. */
     struct mp_datagrams datagrams;
@@ -144,6 +144,9 @@ struct mp_client {
     int32_t extensions;
     int32_t session, account;
     int features, offer; /* the server's FEATURE_ and OFFER_ bits */
+    int admin;           /* HELLO's answer took EXT_ADMIN: longer policies, rosters with roles */
+    int protocol_min, protocol_max; /* the relay protocols the server takes, 0 when it said none */
+    char refusal[64];    /* what came with the last PACKET_ERROR, "" for its number alone */
     int64_t opened, heard, pumped, alive;
 
     struct openrac_net_clock clock;
