@@ -40,8 +40,8 @@ class Reference(unittest.TestCase):
         cov = gen_reference.coverage(SDK)
         self.assertEqual(set(cov), {r["name"] for r in gen_reference.read_members(SDK)})
         # set to another function than api_<member>, and only for rac1 (g_host->game != "rac1")
-        self.assertEqual(cov["savestate_size"], {"rac1": "yes", "rac2": "no", "rac3": "no"})
-        self.assertEqual(cov["log"], {"rac1": "yes", "rac2": "yes", "rac3": "yes"})
+        self.assertEqual(cov["savestate_size"], {"rac1": "yes", "rac2": "no", "rac3": "no", "rac4": "no"})
+        self.assertEqual(cov["log"], {"rac1": "yes", "rac2": "yes", "rac3": "yes", "rac4": "yes"})
 
     def test_a_stub_works_on_no_game(self):
         with tempfile.TemporaryDirectory() as tmp:

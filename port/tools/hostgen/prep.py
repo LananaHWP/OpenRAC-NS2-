@@ -1090,6 +1090,13 @@ def without_if0(text: str) -> str:
 
 
 _ASM_BODY = re.compile(r'"\s*\.globl\s+(\w+)\s*\\n"')
+# rac4-decomp's ASM_FUNC has the instructions themselves (include/asm_func.h), nothing under M2CTX.
+_ASM_FUNC_BODY = re.compile(r'^ASM_FUNC\(\s*(\w+)\s*,\s*(?=")', re.M)
+
+
+def asm_body_names(text: str) -> list[str]:
+    """The functions a file has whole as assembly text."""
+    return _ASM_BODY.findall(text) + _ASM_FUNC_BODY.findall(text)
 
 
 def read_set_aside(text: str) -> str:
@@ -1192,7 +1199,7 @@ def use_candidates(text: str, candidates: dict[str, str], used: set[str],
     # A whole function written as a file-scope asm body (rac3-decomp's FAKEMATCH asm bodies) is
     # not read at all under M2CTX, so it has no stub to blank: its candidate goes at the end too.
     # ASM_BODIES: the names, read before prepare blanked the file-scope asm statements.
-    for name in (_ASM_BODY.findall(text) if asm_bodies is None else asm_bodies):
+    for name in (asm_body_names(text) if asm_bodies is None else asm_bodies):
         if name in candidates and name not in matched:
             put(name)
     return text + "".join(tail)
@@ -1446,7 +1453,7 @@ def _prepare_file(path: Path) -> tuple[set[str], set[str]]:
         text = declare_doubles(text, o["doubles"])
     if o["second_w"] and path.suffix == ".c":
         text = keep_the_seconds_w(text, o["second_w"])
-    asm_bodies = _ASM_BODY.findall(text)   # prepare blanks them (blank_file_scope_asm)
+    asm_bodies = asm_body_names(text)   # prepare blanks them (blank_file_scope_asm)
     text = prepare(text, o["shared_vu0"])
     if candidates and path.suffix == ".c":
         text = use_candidates(text, candidates, used, asm_bodies)

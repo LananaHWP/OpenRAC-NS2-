@@ -137,6 +137,171 @@ static void a_level(void) {
     }
 }
 
+/* ---- What the mods' calls reach ---- */
+
+#define CAMERA 0x00230280u
+#define VOICE 0x001D2540u
+
+static struct {
+    int sound, flags, stopped;
+    gaddr moby, victim;
+    float hurt, push[3], damage;
+    uint32_t mask;
+    int surface, ground;
+} told;
+
+gaddr func_0046B930(int oclass, int pvar_size) {
+    const gaddr m = MOBYS + 0x300u;
+
+    CHECK(pvar_size == 0);
+    GREF(int16_t, m + MOBY_OCLASS) = (int16_t)oclass;
+    GREF(uint8_t, m + 0x20u) = 0;
+    GREF(gaddr, m + 0x24u) = oclass == 0x2075 ? 0x00D00000u : 0; /* the one class there is */
+    return m;
+}
+
+int func_004E1F90(int sound, int flags, gaddr moby) {
+    told.sound = sound, told.flags = flags, told.moby = moby;
+    return 0x1C1;
+}
+
+gaddr func_00453EB0(short handle) {
+    return handle == 0x1C1 ? VOICE : 0;
+}
+
+void func_004E1AE8(int handle) {
+    told.stopped = handle;
+}
+
+void func_005127A8(gaddr hero, float amount) {
+    told.hurt = amount;
+    GREF(float, hero + HERO_HEALTH) -= amount;
+}
+
+void func_00474488(gaddr victim, gaddr record) {
+    told.victim = victim;
+    memcpy(told.push, G(record), 12);
+    told.moby = GREF(gaddr, record + 0x10u);
+    told.mask = GREF(uint32_t, record + 0x14u);
+    told.damage = GREF(float, record + 0x1Cu);
+}
+
+gaddr func_00548D28(int item, int variant) {
+    CHECK(variant == 0);
+    return 0x003DF150u + 0xB0u * (gaddr)item;
+}
+
+/* The ground is flat at 10, and nothing else stands in the way. */
+int func_00441088(gaddr from, gaddr to, int what, gaddr skip, int extra) {
+    CHECK(what == 2 && skip == MOBYS + 0x200u && extra == 0);
+    GREF(float, 0x00239768u) = 10.0f;
+    return told.ground && GREF(float, from + 8u) > 10.0f && GREF(float, to + 8u) < 10.0f;
+}
+
+int func_00445488(void) {
+    return told.surface;
+}
+
+static void test_mod_calls(void) {
+    const openrac_game_play* p = openrac_game_play_host;
+    const gaddr hero_moby = MOBYS + 0x200u, other = MOBYS + 0x100u;
+    const float still[3] = {0}, place[3] = {4, 5, 10.5f};
+    float eye[3], rows[9];
+    openrac_game_held held;
+
+    /* No level: nothing to give, nothing done. */
+    overlay = -1;
+    CHECK(!p->camera_position(eye) && !p->camera_shake(0, 0.5f, 10) && p->weapon_record(5) == 0);
+    CHECK(p->moby_spawn(0x2075) == -1 && p->hero_hurt(5) == -1 && !p->hero_place(place, 0, 0));
+    CHECK(p->hero_sound_play(1, 0) == -1 && p->moby_class_at(other) == -1);
+
+    a_level();
+    GREF(uint8_t, other + 0x20u) = 1;
+    CHECK(p->moby_uid(1) == 41 && p->moby_uid(0) == -1 && p->moby_uid(2) == -1);
+    CHECK(p->moby_class_at(other) == 0x2075 && p->moby_class_at(0) == -1);
+
+    /* Hidden and shown, its other flags kept. */
+    GREF(uint16_t, other + 0x34u) = 0x40;
+    p->moby_hide(other, 1);
+    CHECK(GREF(uint16_t, other + 0x34u) == 0x41);
+    p->moby_hide(other, 0);
+    CHECK(GREF(uint16_t, other + 0x34u) == 0x40);
+
+    /* One made where the hero stands, in range; a class the level has not is given back. */
+    GREF(float, hero_moby + 0x10u) = 33.0f;
+    CHECK(p->moby_spawn(0x2075) == 3);
+    CHECK(GREF(float, MOBYS + 0x310u) == 33.0f && GREF(uint8_t, MOBYS + 0x330u) == 0xFF);
+    killed = 0;
+    CHECK(p->moby_spawn(7) == -1 && killed == MOBYS + 0x300u);
+
+    /* A sound, and its handle stopped only on the moby it plays on. */
+    CHECK(p->moby_sound_play(other, 3, 1) == 0x1C1 && told.sound == 3 && told.flags == 4);
+    GREF(gaddr, VOICE + 0x1Cu) = other;
+    GREF(uint8_t, VOICE + 0x10u) = 2;
+    p->hero_sound_stop(0x1C1);
+    CHECK(told.stopped == 0);
+    p->moby_sound_stop(other, 0x1C1);
+    CHECK(told.stopped == 0x1C1);
+    CHECK(p->hero_sound_play(2, 0) == 0x1C1 && told.moby == hero_moby && told.flags == 0);
+
+    /* A hit pushes away from where it came from. */
+    memset(G(other + 0x10u), 0, 12);
+    GREF(float, other + 0x10u) = 9.0f;
+    p->post_hit(other, hero_moby, 0x20, 7.5f, still, still);
+    CHECK(told.victim == other && told.moby == hero_moby && told.mask == 0x20);
+    CHECK(told.damage == 7.5f && told.push[0] == 1.0f && told.push[1] == 0.0f);
+
+    CHECK(p->hero_hurt(0) == 12 && told.hurt == 0.0f && p->hero_hurt(5) == 7);
+    CHECK(told.hurt == 5.0f);
+
+    /* The weapon in his hand. */
+    GREF(gaddr, HERO + HERO_SLOTS) = other;
+    CHECK(p->hero_held(&held) && held.count == 1);
+    CHECK(held.pieces[0].item == 5 && held.pieces[0].oclass == 0x2075);
+
+    /* A place waits for play, then puts him on the ground there and keeps him from harm. */
+    told.ground = 1, told.surface = 5;
+    GREF(int32_t, GAME_MODE) = MODE_SCENE;
+    CHECK(p->hero_place(place, 2.0f, 3));
+    openrac_game_on_frame(1);
+    CHECK(GREF(float, HERO + HERO_POSITION) != 4.0f);
+    GREF(int32_t, GAME_MODE) = MODE_PLAY;
+    openrac_game_on_frame(2);
+    CHECK(GREF(float, HERO + HERO_POSITION) == 4.0f);
+    CHECK(GREF(float, HERO + HERO_POSITION + 8u) == 10.0f);
+    CHECK(GREF(float, HERO + HERO_ROTATION + 8u) == 2.0f);
+    CHECK(GREF(int16_t, HERO + 0x420u) == 180);
+
+    /* Beside a point over a surface that kills: he stays. */
+    told.surface = 4;
+    GREF(float, HERO + HERO_POSITION) = 0.0f;
+    CHECK(p->hero_place(place, 0.0f, 4));
+    openrac_game_on_frame(3);
+    CHECK(GREF(float, HERO + HERO_POSITION) == 0.0f);
+
+    /* The camera: no view before the first, then its place and rows; its two shakes. */
+    CHECK(!p->camera_view(eye, rows));
+    GREF(float, 0x00229BC0u) = 8.0f;
+    GREF(float, 0x00229BE0u) = 1.0f;
+    GREF(float, 0x00229BF4u) = 1.0f;
+    GREF(float, 0x00229C08u) = 1.0f;
+    CHECK(p->camera_view(eye, rows) && eye[0] == 8.0f);
+    CHECK(rows[0] == 1.0f && rows[4] == 1.0f && rows[8] == 1.0f);
+    CHECK(!p->camera_shake(0, 0.5f, 10)); /* no camera yet */
+    GREF(gaddr, HERO + 0x2EFCu) = CAMERA;
+    GREF(int32_t, CAMERA + 0x3Cu) = 99;
+    CHECK(p->camera_shake(1, 0.5f, 10) && !p->camera_shake(2, 0.5f, 10));
+    CHECK(!p->camera_shake(0, 2.0f, 10) && !p->camera_shake(0, 0.5f, 601));
+    CHECK(GREF(float, CAMERA + 0x30u) == 0.5f && GREF(int32_t, CAMERA + 0x38u) == 10);
+    CHECK(GREF(int32_t, CAMERA + 0x3Cu) == 0);
+
+    CHECK(p->weapon_record(5) == 0x003DF150u + 5 * 0xB0u && p->weapon_record(20) == 0);
+    memset(G(HERO), 0, 0x3200);
+    memset(G(MOBYS), 0, 0x400);
+    overlay = OPENRAC_OVERLAY_EXE;
+    killed = 0;
+}
+
 static void test_play(void) {
     const openrac_game_play* p = openrac_game_play_host;
     int32_t level = 9;
@@ -410,6 +575,7 @@ int main(void) {
     rac4_play_host_install();
     rac4_play_install();
     rac4_tools_install();
+    test_mod_calls();
     test_play();
     test_tools();
     test_loading_world();
