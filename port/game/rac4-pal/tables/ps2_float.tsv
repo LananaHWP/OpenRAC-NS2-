@@ -1,7 +1,4 @@
 # rac4-ntsc's list in PAL's names, and PAL's own C. Written by port/tools/hostgen/release_rac4.py; do not edit.
-<<<<<<< HEAD
-=======
->>>>>>> feat/rac4-port
 __ieee754_expf
 __ieee754_powf
 __ieee754_rem_pio2f
