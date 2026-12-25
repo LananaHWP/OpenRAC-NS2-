@@ -69,6 +69,7 @@ from typing import NamedTuple
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import asmc  # noqa: E402
 import decomp_view  # noqa: E402
+import rac4_view  # noqa: E402
 from frontbin_copies_rac3 import RESULT_UNREAD, formed_now, in_copy, moved_addresses, release_names  # noqa: E402
 from release_hand import Shared  # noqa: E402
 
@@ -76,10 +77,13 @@ REPO = Path(__file__).resolve().parents[3]
 PORT = REPO / "port"
 INTERPRETER = REPO / "tools/interpreter/src"
 RUNTIME = ("runtime/ps2float.cpp", "runtime/ee.cpp", "common/ps2_float.cpp", "common/env.cpp", "common/log.cpp")
-C_TYPES = {"f": "float", "w": "uint32_t", "q": "uint64_t", "d": "double", "v": "void"}
+C_TYPES = {"f": "float", "w": "uint32_t", "q": "uint64_t", "d": "double", "v": "void", "o": "unsigned __int128"}
+QUADS = []  # set for a game that passes vectors by value (Deadlocked): kind 'o', all 128 bits of a register
+# VU0's programs of a game: where its start-up packet has them, their address, their bytes; and the port's C of them.
+VU0_PROGRAMS = {"rac4": (0x0010F1F0, 0xB10, 148 * 8)}
 # What a hand file is translated with: the settings of hostgen.json that say how C is read.
 SETTINGS = ("id", "title", "game", "serial", "frame_rate", "tick_rate", "variadic_thunks", "includes", "defines",
-            "groups", "overlay_hook", "relocate", "headers", "returns_64", "level_short_names", "records_by_address")
+            "groups", "overlay_hook", "relocate", "headers", "returns_64", "level_short_names", "records_by_address", "vu0_state")
 
 
 class Check(NamedTuple):
@@ -431,10 +435,79 @@ def wide_object(disc: Disc, work: Path) -> Path:
     return out
 
 
+class DiscRac4(Disc):
+    """Deadlocked's disc: a main image whose menu code runs in each level's program at the places
+    config/us/functions.tsv has, and one $gp for all of them."""
+
+    def __init__(self, source: Path, baserom: Path, game: Path, work: Path):
+        cfg = json.loads((game / "hostgen.json").read_text(encoding="utf-8"))
+        self.baserom, self.work, self.source, self.core = baserom / "us", work, source, "main"
+        self.sizes = {("main", int(r[2], 16)): int(r[3]) for r in rows(source / rac4_view.INVENTORY) if r[0] == "main"}
+        catalogue = rows(source / rac4_view.CATALOGUE)
+        self.level_sizes = {r[0]: int(r[2]) for r in catalogue}
+        self.level_places = {r[0]: {int(p.split(":")[0]): int(p.split(":")[1], 16) for p in r[6].split(",")}
+                             for r in catalogue}
+        self.level_copies = {(level, at): p for p in self.level_places.values() for level, at in p.items()}
+        self.copy_sizes = {(level, at): self.level_sizes[n] for n, p in self.level_places.items() for level, at in p.items()}
+        self.entries = {at for _, at in self.sizes} | {at for _, at in self.level_copies}
+        self.front_ends, self.no_result, self.patches = {}, set(), []
+        self.gp = int(cfg["asm"]["gp"], 16)
+        self.compiler = {int(r[0][-8:], 16) for r in rows(game / cfg["libraries"]) if r[1:2] == ["libgcc"]}
+        self.wide = self.wide_table = self.wide_source = None
+
+    def pointer(self, place: Place) -> int:
+        """The programs' $gp."""
+        return self.gp
+
+    def image(self, place: Place) -> Path:
+        """A file of the memory the function's program runs in: the main image, a level's program over it."""
+        from elftools.elf.elffile import ELFFile
+
+        out = self.work / f"image_{place.program}_{place.level}.bin"
+        if out.is_file():
+            return out
+        programs = [self.baserom / "main.elf"]
+        if place.program == "levels":
+            programs.append(self.baserom / "frontbin.elf" if place.level == rac4_view.FRONT_END
+                            else next((self.baserom / "levels").glob(f"{place.level:02}_*.elf")))
+        data = b""
+        for path in programs:
+            with path.open("rb") as f:
+                for s in ELFFile(f).iter_segments():
+                    if s["p_type"] == "PT_LOAD" and s["p_filesz"]:
+                        data += struct.pack("<II", s["p_vaddr"], s["p_filesz"]) + self.decrypted(s["p_vaddr"], s.data())
+        out.write_bytes(data)
+        return out
+
+    def decrypted(self, base: int, data: bytes) -> bytes:
+        """A segment with its DNAS blocks as they run (Disc.decrypted)."""
+        if (tools := str(self.source / "tools")) not in sys.path:
+            sys.path.append(tools)
+        import dnas
+        import dnas_blocks
+
+        words = list(struct.unpack_from(f"<{len(data) // 4}I", data))
+        program = dnas_blocks.Program(base, tuple(words))
+        for block in program.blocks:
+            skip, why = dnas_blocks.skipped(program, block)
+            if why:
+                continue
+            words[block.start:block.end] = dnas.decrypt(program.words[block.start:block.end], block.k2, skip)
+            words[block.stub + 8] = 1
+            driver, after = dnas_blocks.driver_of(program, block), block.end + dnas.AFTER
+            for i in range(after, min(after + 12, len(words))):
+                if words[i] >> 26 == 3 and (words[i] & 0x3FFFFFF) << 2 == (driver or 0) & 0xFFFFFFC:
+                    words[i] = 0
+                    break
+        return struct.pack(f"<{len(words)}I", *words) + data[4 * len(words):]
+
+
 def kind(t: str) -> str:
     """A C type's kind: f float, d double, q 64-bit, v void, else w (a word)."""
     if "*" in t:
         return "w"
+    if "__int128" in t and QUADS:
+        return "o"
     if re.search(r"\b(float|f32|openrac_f32)\b", t):
         return "f"
     if "double" in t:
@@ -472,7 +545,8 @@ def translate(game: Path, source: Path, hand: Path, names: list[str], work: Path
     small = {k: cfg[k] for k in SETTINGS if k in cfg}
     small.update(source="src", sources=["src"], entry=names[0], roots=names, symbols=[], hand="hand.tsv",
                  libraries="libraries.tsv", ps2_float=names,
-                 asm={"enabled": False, "spr_copies": cfg["asm"].get("spr_copies", False)})
+                 asm={"enabled": False, "spr_copies": cfg["asm"].get("spr_copies", False),
+                      "vu0_programs": cfg["asm"].get("vu0_programs", {})})
     small["groups"] = [dict(g, path="src") for g in cfg.get("groups", [])] if frontbin else []
     (work / "game").mkdir()
     (work / "game/hostgen.json").write_text(json.dumps(small))
@@ -497,6 +571,16 @@ def translate(game: Path, source: Path, hand: Path, names: list[str], work: Path
         raise SystemExit(f"discdiff: hostgen does not read {hand}\n{errors[-3000:] or (r.stdout + r.stderr)[-3000:]}")
 
     return work / "gen"
+
+
+def other_games(row: str, out: Path) -> Path:
+    """A row of a hand table that takes another game's file under this one's names (hostgen.py read_table_of_c):
+    `#include "port/FILE" OLD=NEW ...`, as a file of its own."""
+    _, file, *names = row.split()
+    out.parent.mkdir(exist_ok=True)
+    out.write_text("".join(f"#define {n.replace('=', ' ')}\n" for n in names)
+                   + f'#include "{REPO / file.strip(chr(34))}"\n', encoding="utf-8")
+    return out
 
 
 def seeds(game: Path, hand: Path | None, work: Path, name: str = "") -> Path:
@@ -527,7 +611,7 @@ def seeds(game: Path, hand: Path | None, work: Path, name: str = "") -> Path:
     return out
 
 
-def libraries(work: Path) -> list[Path]:
+def libraries(work: Path, game: Path) -> list[Path]:
     """Compile the interpreter and the port's EE runtime once; returns their objects."""
     rename = work / "rename.h"
     rename.write_text('extern "C" void openrac_ee_dma_register_runtime(const char*, unsigned, unsigned);\n')
@@ -539,6 +623,10 @@ def libraries(work: Path) -> list[Path]:
             "-Dopenrac_ee_dma_register=openrac_ee_dma_register_runtime"]
     jobs = [([*flags, "-I", INTERPRETER, "-I", INTERPRETER / "ps2"], p) for p in sorted((INTERPRETER / "ps2").glob("*.cpp"))]
     jobs += [([*flags, *port], p) for p in (*(PORT / r for r in RUNTIME), crash)]
+
+    if (programs := game / "host/vu0_programs.c").is_file():  # the port's C of VU0's programs
+        jobs += [(["clang", "-std=gnu11", *flags[2:], "-I", PORT / "runtime/include", "-I", PORT, "-I", REPO / "sdk/include",
+                   "-I", PORT / "game/common/include"], p) for p in (programs, PORT / "game/common/lib/vu0_sine.c")]
 
     def build(numbered) -> Path:
         i, (command, path) = numbered
@@ -555,8 +643,11 @@ def stub(symbol: str, prototype: tuple[str, str], address: int) -> tuple[str, st
     result, kinds = kind(prototype[0]), "".join(kind(p) for p in parameters(prototype[1]))
     params = ", ".join(f"{C_TYPES[k]} a{i}" for i, k in enumerate(kinds)) or "void"
     # (Of a double, the word that says most: the upper.)
-    copies = "".join(f" memcpy(&x[{i}], (char*)&a{i}{' + 4' if k == 'd' else ''}, 4);" for i, k in enumerate(kinds))
+    copies = "".join(f" x[{i}] = (uint32_t)(a{i} ^ a{i} >> 32 ^ a{i} >> 64 ^ a{i} >> 96);" if k == "o" else
+                     f" memcpy(&x[{i}], (char*)&a{i}{' + 4' if k == 'd' else ''}, 4);" for i, k in enumerate(kinds))
     back = {"v": "(void)v;", "f": "float f; uint32_t t = (uint32_t)v; memcpy(&f, &t, 4); return f;",
+            "o": "uint32_t t = (uint32_t)v, q[4] = {t, t ^ 0x00400000u, t ^ 0x80000000u, t}; unsigned __int128 r; "
+                 "memcpy(&r, q, 16); return r;",
             "d": "float f; uint32_t t = v & 0x7F800000 ? (uint32_t)v : (uint32_t)v & 0x80000000u; memcpy(&f, &t, 4); return f;"}.get(
         result, f"return ({C_TYPES[result]})(int64_t)(int32_t)v;")
     body = (f"{C_TYPES[result]} {symbol}({params}) {{ uint32_t x[{len(kinds) + 1}];{copies} "
@@ -681,7 +772,8 @@ def compile_case(check: Check, disc: Disc, gen: Path, unit: Path, seed: Path | N
             for n, p in zip(dict.fromkeys([name, *own, *filter(None, check.run.split(","))]), runs)]
     compilers = [p for p in disc.compilers(runs) if p.address not in called]  # (C can call one by its name)
     loads = "".join(f"uint64_t v{i} = static_cast<uint64_t>(static_cast<int64_t>(static_cast<int32_t>(a[{i}]))); "
-                    if k == "q" else f"double v{i} = a_double(a[{i}]); " if k == "d" else f"{C_TYPES[k]} v{i}{{}}; memcpy(&v{i}, &a[{i}], 4); " for i, k in enumerate(kinds))
+                    if k == "q" else f"unsigned __int128 v{i}; memcpy(&v{i}, mem(a[{i}] & ~15u), 16); " if k == "o"
+                    else f"double v{i} = a_double(a[{i}]); " if k == "d" else f"{C_TYPES[k]} v{i}{{}}; memcpy(&v{i}, &a[{i}], 4); " for i, k in enumerate(kinds))
     call = f"{name}({', '.join(f'v{i}' for i in range(len(kinds)))})"
     names = numbers_of(disc, name, place) if decompiled else ([], [])
     sites = wide_sites(disc, place, runs)
@@ -689,6 +781,7 @@ def compile_case(check: Check, disc: Disc, gen: Path, unit: Path, seed: Path | N
     tried = ", ".join("{" + ", ".join(f"{{{k}, {v!r}}}" for k, v in g) + "}" for g in groups)
     patched = ", ".join(hex(int(r[2], 16)) for r in disc.patches if r[:2] == [place.program, bare(name)])
     back = {"v": f"{call}; return 0;", "f": f"return fbits({call});",
+            "o": f"const unsigned __int128 q = {call}; memcpy(mem(kQuadResult), &q, 16); return 0;",
             "d": f"const double d = {call}; uint64_t v = 0; memcpy(&v, &d, 8); return v;"}.get(result, f"return static_cast<uint64_t>({call});")
     (work / "discdiff_case.inc").write_text(
         f"const std::vector<Callee> CALLEES = {{{', '.join(callees)}}};\n"
@@ -710,12 +803,15 @@ def compile_case(check: Check, disc: Disc, gen: Path, unit: Path, seed: Path | N
         + "namespace {\nstruct At { uint32_t at; void (*function)(); };\n"
         f"const std::vector<At> POINTERS = {{{', '.join(f'{{0x{at:X}u, discdiff_at_{at:08X}}}' for at in pointers)}}};\n}}\n"
         f"extern \"C\" {C_TYPES[result]} {name}({', '.join(C_TYPES[k] for k in kinds)});\n"
-        "namespace {\nuint32_t fbits(float f);\n"
+        "namespace {\nuint32_t fbits(float f);\n[[maybe_unused]] uint8_t* mem(uint32_t a);\n"
         "/** The double a trial's word stands for: the single of those bits, never a denormal. */\n"
         "[[maybe_unused]] double a_double(uint32_t bits) {\n"
         "    float f; bits &= bits & 0x7F800000 ? ~0u : 0x80000000u; memcpy(&f, &bits, 4); return f;\n}\n"
         f"[[maybe_unused]] uint64_t call_c([[maybe_unused]] const uint32_t* a) {{ {loads}{back} }}\n")
     given = [f'-DSEED_FILE="{seed.resolve()}"'] if seed else []
+    if isinstance(disc, DiscRac4):
+        at, address, size = VU0_PROGRAMS["rac4"]
+        given += ["-DDISCDIFF_HIGH_STACK", f"-DVU0_PACKET={at:#x}", f"-DVU0_ADDRESS={address:#x}", f"-DVU0_BYTES={size}"]
     shell(["clang++", "-std=c++20", "-O2", "-w", "-fno-pic", *given, "-I", work, "-I", INTERPRETER, "-I",
            INTERPRETER / "ps2", "-c", Path(__file__).parent / "tests/discdiff.cpp", "-o", work / "main.o"])
     shell(["clang++", "-no-pie", "-o", work / "case", work / "main.o", work / "c.o", work / "stubs.o", *library, "-lm", "-pthread", "-lrt"])
@@ -756,7 +852,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--baserom", type=Path, required=True, help="the disc's programs (the decompilation's baserom/)")
     ap.add_argument("--game", type=Path, default=PORT / "game/rac3-pal", help="the game's directory")
-    ap.add_argument("--source", type=Path, default=REPO / "games/rac3/decomp", help="the decompilation")
+    ap.add_argument("--source", type=Path, help="the decompilation (default: the game's submodule)")
     ap.add_argument("--file", type=lambda file: Path(file).resolve(),
                     help="the hand C, for functions hand.tsv does not have")
     ap.add_argument("--gen", type=Path, help="hostgen's output of the whole game, to check the C it has")
@@ -772,6 +868,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("names", nargs="*")
     args = ap.parse_args(argv)
     cfg = json.loads((args.game / "hostgen.json").read_text(encoding="utf-8"))
+    QUADS[:] = [True] if cfg.get("game") == "rac4" else []
+    args.source = args.source or REPO / "games" / cfg.get("game", "rac3") / "decomp"
     prefix = cfg.get("prefix", "")
     by_hand_rows, c_rows = ([r for r in rows(path)] if (path := args.game / "hand" / file).is_file() else []
                             for file in ("checks.tsv", "c_checks.tsv"))
@@ -782,6 +880,7 @@ def main(argv: list[str] | None = None) -> int:
     names = args.names or list(SEARCH) or list(table)
     # The files by name: hand.tsv has a frontbin function without its suffix, its file says which program.
     files: dict[str, Path] = {}
+    others: dict[str, str] = {}
     shared = Shared(args.game, cfg)
 
     for tsv in ("hand.tsv", "overrides.tsv", "units.tsv"):
@@ -790,6 +889,11 @@ def main(argv: list[str] | None = None) -> int:
         for name, file, *_ in rows(path) if path.is_file() else []:
             if "{" in file:
                 continue  # the function itself, in the table (hostgen.py read_table_of_c)
+            if file.startswith('#include "port/'):
+                others[name] = file  # another game's file under this one's names
+                continue
+            if name in others or file.startswith("#include"):
+                continue
             files[name + "__frontbin" if file.startswith("frontbin_") and "__" not in name else name] = shared.path(path, file)
 
     checks = []
@@ -799,12 +903,14 @@ def main(argv: list[str] | None = None) -> int:
         checks.append(c._replace(args=args.args or c.args, run=args.run or c.run))
 
     with (tempfile.TemporaryDirectory(prefix="discdiff-") as folder,
-          decomp_view.address_view(args.source.resolve(), "rac3") as source):
+          decomp_view.address_view(args.source.resolve(), cfg.get("game", "rac3")) as source):
         work = Path(folder)
-        disc = Disc(source, args.baserom, args.game, work)
+        disc = (DiscRac4 if cfg.get("game") == "rac4" else Disc)(source, args.baserom.resolve(), args.game, work)
+        for name, row in others.items():
+            files[name] = other_games(row, work / "others" / f"{name}.c")
         # Hand C is held to what checks.tsv is, in a level's copy of its routine too.
         by_hand = {bare(r[0]) for r in by_hand_rows if r[0] not in {c[0] for c in c_rows}}
-        library = libraries(work) + ([wide_object(disc, work)] if disc.wide else [])
+        library = libraries(work, args.game) + ([wide_object(disc, work)] if disc.wide else [])
         known = symbols(library, "--defined-only")
         by_file: dict[Path, list[Check]] = {}
 
