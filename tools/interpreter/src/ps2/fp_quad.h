@@ -278,6 +278,11 @@ inline bool quad_mul(const u32* a, const u32* b, u32 dest, u32* out) {
  */
 inline bool quad_add(const u32* a, const u32* b, u32 dest, u32* out, bool subtract = false) {
     using namespace quad_detail;
+
+    if (host_adder) {
+        return false;  // fp.h has the sum that is asked for
+    }
+
     uint32x4_t va = vld1q_u32(a), vb = vld1q_u32(b);
 
     // A difference is the sum with the second operand's sign bit flipped.
