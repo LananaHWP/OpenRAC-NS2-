@@ -788,6 +788,7 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     INCLUDES tests/rac3_host game/rac3-pal/host game/common/include runtime/include . ../sdk/include
     LIBS openrac_words)
   target_sources(rac3_mp_netcore_test PRIVATE game/common/lib/social.c
+    game/common/net/frame.c game/common/net/pulse.c
     game/rac3-pal/host/mp_front_records.c tests/rac3_mp_records_test.c
     game/rac3-pal/host/mp_front_settings.c tests/rac3_mp_settings_test.c
     game/rac3-pal/host/mp_known.c game/rac3-pal/host/mp_rules.c game/rac3-pal/host/mp_status.c)
