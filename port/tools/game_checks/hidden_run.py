@@ -175,6 +175,8 @@ def run(exe: Path, data: Path, levels: Path | None, out: Path, *, press: str = "
     environment.update(desktop_env())
     environment.update({"SDL_AUDIO_DRIVER": "dummy", "SDL_AUDIODRIVER": "dummy", "OPENRAC_HIDDEN": "1",
                         "OPENRAC_UNCAPPED": "1", "OPENRAC_AUDIO_TICKED": "1",
+                        # Online play finds no server unless a run names one: never the public ones.
+                        "OPENRAC_SERVER": "127.0.0.1:1",
                         "OPENRAC_TRACE": str(out / "trace.jsonl"),
                         "OPENRAC_SHOT": f"{every}:{out / 'shots' / 'f'}", "OPENRAC_SHOT_FROM": str(start)})
     if press:
