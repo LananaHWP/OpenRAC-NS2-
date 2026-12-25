@@ -327,7 +327,9 @@ std::string game_version(const std::filesystem::path& directory) {
 
     // Only exports the baker supports are baked.
     if (!bake_identity_supported(manifest["game"].string(), version)) {
-        throw std::runtime_error("expected an export of a game and disc version the baker supports");
+        throw std::runtime_error(
+            "expected an export of a game and disc version the baker supports"
+        );
     }
 
     return manifest["game"].string() + "-" + version;
