@@ -374,3 +374,13 @@ func_004A9568	hud	Hud_QuickSelect_Update	hook	quick_select_wheel_update: the qui
 func_L00_0058E6A8	camera	FollowCamera_ReadStick	hook	camera_read_look_stick: the follow camera's read of the look stick each tick. A hook point for mods; the game's C with none.
 func_0045E038	text	Text_ById	hook	text_get: finds the game's text of an id. A hook point for mods; the game's C with none.
 func_00468A78	save	Save_Serialize	hook	save_pack_game_data: writes the game's progress into the save at output. A hook point for mods; the game's C with none.
+# The console's own hardware (host/clock.c, texels.c, kept_picture.c): what these did, done by the port.
+func_00138350	graph	sceGsResetGraph	host	resets the console's drawing chip and sets its video mode; the shared answer keeps the mode
+func_001392B0	graph	sceGsExecStoreImage	host	reads video memory back; the shared answer has the frame. Left with level 0's 0x005C5428 (a picture of the screen)
+func_0012E370	kernel	TimerTicks	host	timer 0 in ticks of 147456 a millisecond: the host's clock (host/clock.c); rac3 0x0012DCB0	long long (void)
+func_0012EAA8	kernel	iSetTimerAlarm	host	an alarm from an interrupt: its handler runs at once (host/clock.c); rac3 0x0012E3E8	int (unsigned long long, int, int)
+func_0012E978	kernel	SetTimerAlarm	host	the same from a thread (host/clock.c)	int (unsigned long long, unsigned int, unsigned int)
+func_0012EB98	kernel	ReleaseTimerAlarm	host	takes an alarm back; none is ever pending (host/clock.c)	int (int)
+func_00461440	graph	StoreTexels	host	8-bit texels in rows to the order video memory keeps, in place; retail sends them through it (host/texels.c)	int (unsigned int, int, int, int)
+func_004E7D90	graph	SaveFrame	host	the frame under the pause menu kept as a port picture (host/kept_picture.c); rac3 func_L01_004C5F70	void (int, int, int)
+func_L00_006796D0	graph	RestoreFrame	host	that picture drawn over the window, each frame of the menu (host/kept_picture.c); rac3 func_L01_004C6030	void (int, int, int)

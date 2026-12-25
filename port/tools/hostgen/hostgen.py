@@ -238,6 +238,9 @@ def load_config(path: Path) -> dict:
     cfg["frontbin_copy_units"] = frontbin_copy_rows(path.parent, cfg)
     # And those own_units writes (hostgen.json "own_units"): the port's C for functions with no file there.
     cfg["own_unit_texts"] = own_unit_texts(path.parent, cfg)
+    if isinstance(cfg.get("ps2_float"), str):  # a table beside it, a name a line (float_functions.py)
+        lines = (path.parent / cfg["ps2_float"]).read_text(encoding="utf-8").splitlines()
+        cfg["ps2_float"] = [line.split("\t")[0] for line in lines if line and not line.startswith("#")]
     # asm.wide: the widened arrays' sites (asmc.parse_wide), a JSON file beside the configuration.
     asmc.load_wide(cfg.get("asm") or {}, path.parent)
     # "prefix": every C name the program defines starts with it (program.cname), a second executable
@@ -252,7 +255,8 @@ def read_table_of_c(table: Path, within: str = "", shared: Shared | None = None)
     then stands for all of them (the same text object). A row's third column names the source
     directory its function is in, where two programs have a function of one name (rac3's boot
     program and front end): only WITHIN that directory's rows are read, else those with none. A row
-    may have the function itself for its file ("name<TAB>void name(s32 a) { ... }"), for one of a line.
+    may have the function itself for its file ("name<TAB>void name(s32 a) { ... }"), for one of a line, or a file
+    of the decompilation read under other names (OTHERS_C): `#include "FILE" OLD=NEW ...`.
     SHARED: the primary release's files, read in this release's names (hostgen.json "hand_shared")."""
     shared = shared or Shared(table.parent, {})
     out: dict[str, str] = {}
@@ -265,6 +269,10 @@ def read_table_of_c(table: Path, within: str = "", shared: Shared | None = None)
             continue
         if "{" in rel:
             out[name.strip()] = rel.strip() + "\n"
+            continue
+        if rel.startswith('#include "'):
+            _, file, *names = rel.split()
+            out[name.strip()] = "".join(f"#define {n.replace('=', ' ')}\n" for n in names) + f"#include {file}\n"
             continue
         path = shared.path(table, rel.strip())
         if path.is_file():
@@ -762,15 +770,17 @@ def write_program_files(program: Program, out: Path, game: str) -> dict:
     # (guest.h, openrac_guest_call_regs; where OPENRAC_REGS_THUNKS is on: Windows).
     thunks = []
     for sym in sorted({s for entries in code_tables.values() for _a, s in entries}):
-        text = thunk_text(sym, program.functions[sym], program.typedefs, len(thunks))
+        text = thunk_text(sym, program.functions[sym], program.typedefs, len(thunks), program.quad_registers)
         if text is not None:
             thunks.append((sym, text))
     # hostgen.json "variadic_thunks": the variadic functions' thunks on every platform. The cast in
     # openrac_guest_call_regs hands the registers on as fixed arguments, which a variadic function
     # does not read where its variadic ones travel apart (Apple's arm64: on the stack): Up Your
     # Arsenal's sprintf (0x0011B2E8) formatted the vendor's cost and bolts from the stack's leftovers.
+    # "quad_registers": so do the thunks of functions that take or give a quadword, which the cast splits otherwise.
     always = [(k, sym, t) for k, (sym, t) in enumerate(thunks)
-              if program.variadic_thunks and program.functions[sym].sig.variadic]
+              if (program.variadic_thunks and program.functions[sym].sig.variadic)
+              or (program.quad_registers and has_quad(program.functions[sym], program.typedefs))]
     if always:
         fn += ["static double thunk_d_(uint64_t b) { double d; memcpy(&d, &b, sizeof d); return d; }",
                "static uint64_t thunk_bits_(double d) { uint64_t b; memcpy(&b, &d, sizeof b); return b; }"]
@@ -818,10 +828,19 @@ def _stack_arg(ni: int) -> str:
     return f"GREF(uint64_t, openrac_guest_sp + {8 * (ni - 8)}u)"
 
 
-def thunk_text(sym: str, f: Function, typedefs: dict, k: int) -> str | None:
+QUADS = ("__int128", "unsigned __int128")
+
+
+def has_quad(f: Function, typedefs: dict) -> bool:
+    """Whether a function takes or gives a quadword (a vector by value)."""
+    return any(canon(t, typedefs) in QUADS for t in (f.sig.ret, *(f.sig.params if f.sig.prototyped else ())))
+
+
+def thunk_text(sym: str, f: Function, typedefs: dict, k: int, quads: bool = False) -> str | None:
     """thunk_<k>: f called with the EE's argument registers, integers from i[] in order and floats
     from f[], by its definition's parameters; its result as the EE has it (a float in *r). None
-    where a parameter or the result has no form there (a record by value)."""
+    where a parameter or the result has no form there (a record by value). QUADS: a quadword's upper half is
+    in openrac_guest_hi_args, where the caller has set it, and a quadword result's goes to openrac_guest_hi_result."""
     sig = f.sig
     ret = canon(sig.ret, typedefs)
     if ret is None or ret in ("long double", "va_list"):
@@ -841,6 +860,9 @@ def thunk_text(sym: str, f: Function, typedefs: dict, k: int) -> str | None:
             elif c == "double":
                 args.append(f"thunk_d_(i[{ni}])" if ni < 8 else f"thunk_d_({_stack_arg(ni)})")
                 ni += 1
+            elif quads and c in QUADS and ni < 4:
+                args.append(f"q{ni}")
+                ni += 1
             else:
                 args.append(f"({c})i[{ni}]" if ni < 8 else f"({c}){_stack_arg(ni)}")
                 ni += 1
@@ -853,8 +875,16 @@ def thunk_text(sym: str, f: Function, typedefs: dict, k: int) -> str | None:
         body = f"*r = {call}; return 0;"
     elif ret == "double":
         body = f"return thunk_bits_({call});"
+    elif quads and ret in QUADS:
+        body = (f"unsigned __int128 q = (unsigned __int128){call}; openrac_guest_hi_result = (uint64_t)(q >> 64); "
+                "return (uint64_t)q;")
     else:
         body = f"return (uint64_t)({call});"
+    if taken := [a for a in args if re.fullmatch(r"q\d", a)]:
+        # The halves are read, and the flag cleared, before the function can make a call of its own.
+        body = (" ".join(f"__int128 {q} = (__int128)(((unsigned __int128)(openrac_guest_hi_pending ? "
+                         f"openrac_guest_hi_args[{q[1]}] : 0) << 64) | i[{q[1]}]);" for q in taken)
+                + f" openrac_guest_hi_pending = 0; {body}")
     return (f"static uint64_t thunk_{k}(const uint64_t* i, const float* f, float* r) {{ "
             f"(void)i; (void)f; (void)r; {body} }}")
 
@@ -2471,6 +2501,7 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
     program.level_hooks = set(cfg.get("level_hooks", []))
     program.level_hooks_by_registers = cfg.get("level_hooks_by_registers", False)
     program.variadic_thunks = cfg.get("variadic_thunks", False)
+    program.quad_registers = cfg.get("quad_registers", False)
     # Functions whose float arithmetic is the EE's, computed in software (hostgen.json "ps2_float";
     # openrac/ps2float.h): lower.py.
     program.ps2_float = set(cfg.get("ps2_float", [])) | program.literals_apart

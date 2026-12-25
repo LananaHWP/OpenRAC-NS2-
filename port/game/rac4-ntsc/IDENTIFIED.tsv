@@ -241,3 +241,19 @@ data	-	0x003DFF68	mission_sets	rows of 0x38, a level's missions: +0 the level, +
 data	-	0x003E0240	missions	120 rows of 0x60: +8 the name, +0x18 not offered, +0x1C Dread Points, +0x20 bolts, +0x38 what it asks for (func_0054A998, func_0054ADC8)
 data	-	0x003E2F48	skill_points	189 rows of 0x30: +0 the key (30 a level), +0xC the name, +0x24 the bolts (func_0054A9B0)
 data	-	0x00229BC0	camera_position	the world's camera; its forward, left and up rows at +0x20
+code	func_0015DB88	0x0015DB88	operator_delete	frees through 0x0015DB48; the decompilation's libm list has it as dremf
+code	func_0012E370	0x0012E370	timer_ticks	timer 0 as 147456 ticks a millisecond, its overflows counted by an interrupt; the port's is host/clock.c
+code	func_00159C30	0x00159C30	keyboard_ms	timer_ticks in milliseconds, for the USB keyboard's repeat (its library takes it at 0x00460288)
+code	func_0012EB98	0x0012EB98	release_timer_alarm	takes back an alarm of 0x0012EAA8 or 0x0012E978
+code	func_00127A08	0x00127A08	delay_thread	sleeps some microseconds on a semaphore a timer alarm signals; the port's alarms are at once, so it returns
+code	func_00161AE8	0x00161AE8	stream_timer_stop	waits until the vertical blank's alarm (0x001618B0) has counted down; endless without alarms
+code	func_001617B0	0x001617B0	stream_timer_vblank	vertical blank handler of the online play: counts time and sets the alarm 0x001618B0
+code	func_00461440	0x00461440	texels_store	turns 8-bit texels in rows into the order of video memory; only for the classes 0x004640A0 loads
+code	func_004E7D90	0x004E7D90	frame_save	the pause menu's frame read back in 64 by 64 tiles; the restore is 0x006796D0 of level 0
+code	func_004E8068	0x004E8068	vif1_handler_add	the end of a frame's list by interrupt; the port hands the frame over itself, and 0x004E80F8 takes it off
+code	func_00490968	0x00490968	particle_alloc	a free one of 0x800 particles; while the count at 0x0021F398 is not negative only every fourth call gets one
+code	func_L01_005BE8A0	0x005BE8A0	particle_alloc_always	jumps past that count; level 0 has another wrapper of the same shape in its place
+code	func_004EEEB0	0x004EEEB0	movie_play	the native player answers it, so 0x004EF430, 0x004EF608 and the MPEG library at 0x0013CFE0 to 0x00146AD8 do not run
+code	func_00127030	0x00127030	vblank_wait	polls for the vertical blank; no caller, nor of 0x001270C0
+code	func_00128310	0x00128310	serial_putc	a character to the development serial port; only 0x001283F8 calls it
+code	func_01EA9D28	0x01EA9D28	random_seed	the online library's random numbers from the timers, whose registers are plain memory in the port
