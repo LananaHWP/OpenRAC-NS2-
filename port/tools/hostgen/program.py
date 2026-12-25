@@ -188,6 +188,8 @@ class Program:
     # hostgen.json "place_levels": the levels whose programs this executable loads, or None for every
     # level the catalogue has (keep_place_levels).
     place_levels: frozenset | None = None
+    # hostgen.json "level_file_data": a D_XXXXXXXX of a level's file is that level's address.
+    level_file_data: bool = False
     placed: dict = field(default_factory=dict)  # (overlay, address) -> the catalogue's function (index_places)
     by_place: dict = field(default_factory=dict)  # (overlay, address) -> the symbol defined there
     level_names: dict = field(default_factory=dict)  # a level's build's name -> (overlay, address)

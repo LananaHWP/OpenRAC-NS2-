@@ -15,7 +15,7 @@ when:
 
 matrix:
   PART: [common, rac1-jp, rac1-ntsc, rac1-pal, rac1-pal1, rac2-ntsc, rac2-ntsc2, rac2-pal, rac3-ntsc,
-         rac3-pal, rac4-ntsc]
+         rac3-pal, rac4-ntsc, rac4-pal]
 
 # CMake caches and hostgen output hold absolute paths, so the workspace path never changes.
 workspace:

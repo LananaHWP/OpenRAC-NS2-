@@ -357,6 +357,17 @@ int func_00158400(int bank_arg) {
     return (int)openrac_sound_load_bank(G(bank), 0x02000000u - (bank & 0x01FFFFFFu));
 }
 
+/* 0x001582A8, snd_BankLoadByLoc_CB: (sector, offset, callback, argument), the bank at that place of the
+ * disc, loaded at once; the callback is told its handle. The level loader's step 9 (0x004636C8) waits
+ * for the level's bank this way, its request (0x00163A28) polling the word the callback fills. */
+void func_001582A8(int sector, int offset, int callback, long long argument) {
+    const unsigned int handle = openrac_lib_snd_BankLoadByLoc(sector, offset);
+
+    if (callback != 0) {
+        GFN(void (*)(int, long long), (gaddr)callback)((int)handle, argument);
+    }
+}
+
 /* The synchronous command returns the reply's value (receive buffer +4).
  * Its retail implementation waits for the IOP even after a failed request.
  * Keep the caller's EE-side initialization and answer at the native API. */

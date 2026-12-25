@@ -367,6 +367,14 @@ void Painter::icon(Icon icon, const Area& area, float size, Colour colour) {
     m_canvas.icon(icon, box, shade(colour));
 }
 
+void Painter::strip(const Picture& picture, const Area& area, float high, Colour colour) {
+    Picture part = picture;
+    part.v0 = 0.5f - high * 0.5f;
+    part.v1 = 0.5f + high * 0.5f;
+    const Point at = place({area.x, area.y});
+    m_canvas.picture(part, {at.x, at.y, area.w, area.h}, shade(colour));
+}
+
 void Painter::picture(const Picture& picture, const Area& area, Colour colour) {
     Area box = area;
     box.x += m_layer.dx;
