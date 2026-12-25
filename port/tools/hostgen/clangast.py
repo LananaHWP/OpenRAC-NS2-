@@ -808,6 +808,13 @@ def annotate(ast: dict) -> None:
             text = typ.get(key)
             if text and "__" in text:
                 typ[key] = _CLANG_ALIASES.sub(lambda m: _TARGET_TYPES[m.group(0)], text)
+        # A function declared by a typedef of its type (`UiObjectFlagCallback func_00508C90;`) has
+        # that name as its type, at its definition too: the type itself, as the readers expect it.
+        ref = node.get("referencedDecl") or {}
+        if "FunctionDecl" in (node.get("kind"), ref.get("kind")):
+            for t in (typ, ref.get("type") or {}):
+                if "desugaredQualType" in t and "(" not in t.get("qualType", "(") and "(" in t["desugaredQualType"]:
+                    t["qualType"] = t["desugaredQualType"]
         # Newer Clang puts ownership on the RecordType/EnumType itself instead
         # of an enclosing ElaboratedType. Keep the representation the readers
         # use for typedefs of anonymous records and enums.

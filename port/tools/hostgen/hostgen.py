@@ -34,6 +34,7 @@ import shutil
 import subprocess
 import sys
 import time
+import traceback
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path, PurePosixPath
@@ -156,7 +157,15 @@ def _lower_one(rel: str):
                     " * Its functions are stubs (stubs.c) until it reads. */\n")
         return report
     report.fixes = unit.fixes
-    text = protos_include(Unit(s["program"], rel, unit.ast, report).emit(), generated_name(rel))
+    try:
+        text = protos_include(Unit(s["program"], rel, unit.ast, report).emit(), generated_name(rel))
+    except SystemExit as e:
+        # Handed back, so that one run names every unit that cannot be translated.
+        report.refused = str(e)
+        return report
+    except Exception:
+        report.refused = f"{rel}: {traceback.format_exc(limit=-3)}"
+        return report
     report.problems += other_level_references(s["program"], text)
     out.parent.mkdir(parents=True, exist_ok=True)
     if not out.exists() or out.read_text() != text:
@@ -3351,6 +3360,10 @@ def translate(args: argparse.Namespace, cfg: dict, source: Path, address_view: b
     state["program"] = program
     with ProcessPoolExecutor(args.jobs, initializer=_init, initargs=(state,)) as ex:
         reports = list(ex.map(_lower_one, units))
+    refusals = [r.refused for r in reports if getattr(r, "refused", "")]
+    if refusals:
+        print("\n".join(refusals), file=sys.stderr)
+        return 1
     if args.patched_c_out:
         if asm_stage is None or asm_stage.patched is None:
             print("hostgen: error: --patched-c-out needs the disc", file=sys.stderr)
