@@ -2534,6 +2534,7 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
     # openrac/ps2float.h): lower.py.
     program.ps2_float = set(cfg.get("ps2_float", [])) | program.literals_apart
     program.ps2_float_helpers = bool(cfg.get("ps2_float_helpers"))
+    program.ps2_double = bool(cfg.get("ps2_double"))
     program.records_by_address = bool(cfg.get("records_by_address"))
     program.records_in_registers = bool(cfg.get("records_in_registers"))
     program.map_wrappers = split_named_copies(program, cfg, port_host_text(args, cfg))

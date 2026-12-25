@@ -213,6 +213,8 @@ class Program:
     literals_apart: set = field(default_factory=set)
     # hostgen.json "ps2_float_helpers": the static helpers a "ps2_float" function reaches compute as the EE too.
     ps2_float_helpers: bool = False
+    # hostgen.json "ps2_double": doubles are worked out as the console's software did (openrac/ps2double.h).
+    ps2_double: bool = False
     # hostgen.json "records_by_address": a record of more than eight bytes is passed as the address of a copy.
     records_by_address: bool = False
     # hostgen.json "records_in_registers": a smaller one, or one that is a quadword, in the argument register.

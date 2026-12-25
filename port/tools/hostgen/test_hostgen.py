@@ -868,6 +868,41 @@ class Translate(unittest.TestCase):
         self.assertRegex(self.last_generated, r"int func_00100100\(gaddr a, int n, gaddr b\)")
         self.assertRegex(self.last_generated, r"int func_00100200\(Two t\)")
 
+    def test_doubles_are_the_consoles(self):
+        # hostgen.json "ps2_double": libgcc's doubles round to the nearest (Deadlocked's rint, func_001353B8, adds 2^52
+        # and takes it away again), also in the game thread, whose own round toward zero. Without the key the host's.
+        files = {"b.c": """
+            extern double D_00200000[2];
+            double nearest(double x) { double w = D_00200000[0] + x; return w - D_00200000[0]; }
+        """, "a.c": """
+            extern double D_00200000[2];
+            extern float D_00200010[2];
+            extern double nearest(double);
+            double called(double x) { return x; }
+            int bits(float f) { D_00200010[1] = f; return *(int *)&D_00200010[1]; }
+            int test_main(void) {
+                float f = 0.7f, half = 16777215.0f;
+                D_00200000[0] = 4503599627370496.0;
+                test_print((int)nearest(2.75));
+                test_print(bits((float)(f * 0.1)));
+                D_00200010[0] = f;
+                D_00200010[0] *= 0.1;
+                test_print(bits(D_00200010[0]));
+                test_print(bits((float)-0.1));
+                test_print((int)called(half));
+                return 0;
+            }
+        """}
+        exact = str(int.from_bytes(struct.pack("<f", struct.unpack("<f", struct.pack("<f", 0.7))[0] * 0.1), "little"))
+        tenth = str(int.from_bytes(struct.pack("<f", -0.1), "little", signed=True))
+        mode = """
+            #include <fenv.h>
+            __attribute__((constructor)) static void game_mode(void) { fesetround(FE_TOWARDZERO); }
+        """
+        out = self.run_program(files, config={"ps2_double": True}, host_c=mode)
+        self.assertEqual(out, ["3", exact, exact, tenth, "16777215"])
+        self.assertEqual(self.run_program(files, host_c=mode)[0], "2")
+
     def test_records_in_the_argument_registers_and_results_by_value(self):
         # hostgen.json "records_in_registers": Deadlocked's network library passes its addresses, eight bytes, by
         # value (func_01EA8BA0), and gives them back so (func_01EA48D8) or, bigger ones, in the caller's place
