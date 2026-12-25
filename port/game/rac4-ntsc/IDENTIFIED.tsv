@@ -279,3 +279,19 @@ code	func_00128310	0x00128310	serial_putc	a character to the development serial 
 code	func_01EA9D28	0x01EA9D28	random_seed	the online library's random numbers from the timers, whose registers are plain memory in the port
 code	func_004FD268	0x004FD268	script_read_line	splits a line of a script into words, numbers, signs and texts and lists its commands
 code	func_004FDC78	0x004FDC78	script_read_number	the number at a place in the text (atof) and the place after it; its matching C cuts the double to an int
+code	func_01EAD714	0x01EAD714	bignum_shift_right	online log-in: number >>= bits; numbers are 128 words, lowest first (func_01EAD5D8 gives the bits in use)
+code	func_01EADA00	0x01EADA00	bignum_subtract	online log-in: a -= b
+code	func_01EADE5C	0x01EADE5C	bignum_multiply	online log-in: product = a * b, schoolbook
+code	func_01EADFBC	0x01EADFBC	bignum_montgomery_multiply	online log-in: a * b / 2^(32 words) mod m, with -1/m mod 2^32 as the last argument
+code	func_01EAE360	0x01EAE360	cipher_set_key	online log-in: sets up a cipher of RC4's kind with a word and a 64-byte key
+code	func_01EAED20	0x01EAED20	sha1_transform	online log-in: SHA-1 (FIPS 180-1) of the block at +0x00 into the hash at +0x40; the block is used up
+code	func_01EB0CA0	0x01EB0CA0	copy_words_swapped	copies words with their bytes in reverse, for SHA-1's big-endian block
+code	func_01EB2C50	0x01EB2C50	copy_doubles	copies eight bytes at a time
+code	func_00442EC0	0x00442EC0	coll_line_touches	every moby a line touches, up to a list (records of 0x30 bytes: hit, normal, moby, how far along)
+code	func_00444ED0	0x00444ED0	coll_line_triangles	a line through the triangles collected near a sphere (D_00221348); keeps the face's kind, rac3's func_L01_003FE378 its address
+code	func_L00_005A5730	0x005A5730	coll_sphere_push	an upright capsule pushed out of the world and the mobys (rac3 func_L01_003FC480); flags in hand/overlay_5A5730.c
+code	func_L00_005A7B18	0x005A7B18	coll_line_mesh_groups	a line through the mesh groups of the list at D_L00_00222320
+code	func_0046E8A0	0x0046E8A0	moby_anim_no_pose	a trap: a moby that keeps a whole pose of its own (flag 4) does not occur
+code	func_L00_00619EA8	0x00619EA8	part_update_swirl	a particle that goes round its way, with radius, colour and size from first to last over its life
+code	func_L02_004CA368	0x004CA368	flyer_lean_pose	the nine joints of a flyer from how it leans and steers; the second joint of a bend turns by the sine of the first's half angle (the disc's code does not load the angle again)
+code	func_L00_00671744	0x00671744	tie_wait_scratchpad	waits for a scratchpad transfer
