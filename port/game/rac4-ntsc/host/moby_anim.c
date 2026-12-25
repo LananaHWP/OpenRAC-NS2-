@@ -11,6 +11,7 @@
  * with the same results in the same places; the C around them runs as it is. */
 #include <string.h>
 
+#include "game/common/lib/ee_number.h"
 #include "game/common/lib/vu0_sine.h"
 #include "openrac/ee.h"
 #include "openrac/guest.h"
@@ -33,8 +34,20 @@ enum { ROTATION = 0x00, SCALE = 0x10, TRANSLATION = 0x20, REST = 0x30, PARENT = 
 void func_00470410(gaddr moby, int cells); /* moves a moby between the grid's cells */
 void func_0046EDD8(gaddr moby);            /* moby_anim_eval: its joints' matrices */
 
+/* Four numbers of the game's: a word that is a NaN to the host is large on the console. */
 static void load(float to[4], gaddr from) {
     memcpy(to, G(from), 16);
+
+    for (int i = 0; i < 4; ++i) {
+        to[i] = openrac_ee_number(to[i]);
+    }
+}
+
+/* `count` rows of four. */
+static void load_rows(float (*to)[4], gaddr from, int count) {
+    for (int i = 0; i < count; ++i) {
+        load(to[i], from + 16u * (gaddr)i);
+    }
 }
 
 static void store(gaddr to, const float from[4]) {
@@ -63,7 +76,7 @@ static void begin(Channels* c, float t) {
     c->kinds = c->orders + 8u * head[4];
     c->whole = FRAME;
     c->steps = FRAME + 16u * head[5];
-    c->t = t;
+    c->t = openrac_ee_number(t);
 }
 
 /* The next row of the stream: eight values, the two frames' blended. */
@@ -224,6 +237,7 @@ void func_0046DEF8(float t, float weight) {
     const int first = head[6], count = head[7], rotations = head[8];
     Channels c;
 
+    weight = openrac_ee_number(weight);
     begin(&c, t);
     read_row(&c);
     read_row(&c);
@@ -278,7 +292,9 @@ void func_0046E0E0(gaddr out, int count, gaddr joints) {
         const float xx = q[0] * q[0], yy = q[1] * q[1], zz = q[2] * q[2], ww = q[3] * q[3];
         const float yz = q[1] * q[2], zx = q[2] * q[0], xy = q[0] * q[1];
         const float xw = q[0] * q[3], yw = q[1] * q[3], zw = q[2] * q[3];
-        const float by = openrac_ps2_div(1.0f, 0.5f * xx + 0.5f * yy + 0.5f * zz + 0.5f * ww);
+        /* (A rotation of zeros: 1 over 0 is the largest number, and times the zeros it is 0.) */
+        const float by =
+            openrac_ee_number(openrac_ps2_div(1.0f, 0.5f * xx + 0.5f * yy + 0.5f * zz + 0.5f * ww));
 
         turned(rows[0], parent, 0.5f * xx - 0.5f * yy - 0.5f * zz + 0.5f * ww, xy - zw, zx + yw);
         turned(rows[1], parent, xy + zw, 0.5f * yy - 0.5f * xx - 0.5f * zz + 0.5f * ww, yz - xw);
@@ -323,8 +339,8 @@ void func_0046E2F0(gaddr matrices, gaddr inverses, int count) {
     for (int n = 0; n < count; ++n) {
         float m[4][4], inverse[3][4], out[4][4];
 
-        memcpy(m, G(matrices + (gaddr)n * JOINT_SIZE), sizeof m);
-        memcpy(inverse, G(inverses + (gaddr)n * 0x30u), sizeof inverse);
+        load_rows(m, matrices + (gaddr)n * JOINT_SIZE, 4);
+        load_rows(inverse, inverses + (gaddr)n * 0x30u, 3);
 
         for (int r = 0; r < 4; ++r) {
             turned(out[r], m, inverse[0][r], inverse[1][r], inverse[2][r]);
@@ -399,7 +415,7 @@ void func_004706F0(gaddr moby) {
     float rows[3][4], sphere[4], position[4];
 
     if ((mode & 0x100u) != 0) {
-        memcpy(rows, G(moby + 0xC0u), sizeof rows);
+        load_rows(rows, moby + 0xC0u, 3);
     } else {
         float angles[4];
 
@@ -424,7 +440,7 @@ void func_004706F0(gaddr moby) {
 
     /* The layers over it, by their weights. */
     for (gaddr layer = GREF(gaddr, moby + 0x50u); layer != 0; layer = GREF(gaddr, layer + 0x10u)) {
-        const float weight = GREF(float, layer + 0x18u);
+        const float weight = openrac_ee_number(GREF(float, layer + 0x18u));
         float other[4];
 
         load(other, GREF(gaddr, layer));
@@ -434,7 +450,7 @@ void func_004706F0(gaddr moby) {
         }
     }
 
-    const float scale = GREF(float, moby + 0x70u);
+    const float scale = openrac_ee_number(GREF(float, moby + 0x70u));
 
     load(position, moby + 0x10u);
 

@@ -15,11 +15,13 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "../../common/lib/ee_number.h"
 #include "../../common/lib/picture_sides.h"
 #include "draw_state.h"
 #include "menu_font.h"
 #include "openrac/frame.h"
 #include "openrac/game_host.h"
+#include "openrac/ps2float.h"
 #include "openrac/ui.h"
 #include "textures.h"
 #include "views.h"
@@ -263,10 +265,10 @@ void func_0044A238(
     memset(&quad, 0, sizeof quad);
     place(
         &quad,
-        (int)(x * 16.0f) + rac4_offset_x() - 8,
-        (int)(y * 16.0f) + rac4_offset_y() - 8,
-        (int)((x + w) * 16.0f) + rac4_offset_x() - 8,
-        (int)((y + h) * 16.0f) + rac4_offset_y() - 8
+        openrac_ps2_ftoi(x * 16.0f) + rac4_offset_x() - 8,
+        openrac_ps2_ftoi(y * 16.0f) + rac4_offset_y() - 8,
+        openrac_ps2_ftoi((x + w) * 16.0f) + rac4_offset_x() - 8,
+        openrac_ps2_ftoi((y + h) * 16.0f) + rac4_offset_y() - 8
     );
     sample(&quad, (float)u, (float)v, (float)tw, (float)th);
     colour(&quad, (uint32_t)rgba);
@@ -276,10 +278,10 @@ void func_0044A238(
 /* A glyph's corners as its builders work them out, left, top, right, bottom; with `snap` on whole
  * pixels. 0 when it is off the console's window, where the game draws none. */
 static int glyph_corners(float x, float y, float w, float h, int snap, int out[4]) {
-    out[0] = (int)(x * 16.0f) + rac4_offset_x() - 8;
-    out[1] = (int)(y * 16.0f) + rac4_offset_y() - 8;
-    out[2] = (int)((x + w) * 16.0f) + rac4_offset_x() - 8;
-    out[3] = (int)((y + h) * 16.0f) + rac4_offset_y() - 8;
+    out[0] = openrac_ps2_ftoi(x * 16.0f) + rac4_offset_x() - 8;
+    out[1] = openrac_ps2_ftoi(y * 16.0f) + rac4_offset_y() - 8;
+    out[2] = openrac_ps2_ftoi((x + w) * 16.0f) + rac4_offset_x() - 8;
+    out[3] = openrac_ps2_ftoi((y + h) * 16.0f) + rac4_offset_y() - 8;
 
     if (out[0] > WINDOW_HIGH || out[2] < WINDOW_LOW || out[1] > WINDOW_HIGH
         || out[3] < WINDOW_LOW) {
@@ -388,7 +390,7 @@ int func_0044A7D0(
 
     /* The shadow moves by whole sixteenths, then both go to whole pixels. */
     for (int i = 0; i < 4; ++i) {
-        below[i] = corners[i] + (int)(((i & 1) != 0 ? dy : dx) * 16.0f);
+        below[i] = corners[i] + openrac_ps2_ftoi(((i & 1) != 0 ? dy : dx) * 16.0f);
 
         if (snap) {
             corners[i] = (corners[i] & 0xFFF0) + 8;
@@ -468,8 +470,8 @@ void func_0044B278(gaddr points, gaddr colours, unsigned long long texture) {
 
     for (gaddr i = 0; i < 4; ++i) {
         rac4_from_chip(
-            chip_x((int)GREF(float, points + 8u * i)),
-            chip_y((int)GREF(float, points + 8u * i + 4u)),
+            chip_x(openrac_ps2_ftoi(GREF(float, points + 8u * i))),
+            chip_y(openrac_ps2_ftoi(GREF(float, points + 8u * i + 4u))),
             &quad.x[i],
             &quad.y[i]
         );
@@ -524,8 +526,8 @@ void func_0044B800(gaddr points, gaddr colours, unsigned long long texture) {
     }
 
     for (gaddr i = 0; i < 3; ++i) {
-        p[i][0] = GREF(float, points + 8u * i);
-        p[i][1] = GREF(float, points + 8u * i + 4u);
+        p[i][0] = openrac_ee_number(GREF(float, points + 8u * i));
+        p[i][1] = openrac_ee_number(GREF(float, points + 8u * i + 4u));
     }
 
     const float ax = p[1][0] - p[0][0], ay = p[1][1] - p[0][1];
@@ -571,8 +573,8 @@ void func_0045EE90(
         const float along = (i & 2) != 0 ? -1.0f : 1.0f, across = (i & 1) != 0 ? 1.0f : -1.0f;
 
         rac4_from_chip(
-            (int)(x + along * along_x + across * across_x) + rac4_offset_x() - 8,
-            (int)(y + along * along_y + across * across_y) + rac4_offset_y() - 8,
+            openrac_ps2_ftoi(x + along * along_x + across * across_x) + rac4_offset_x() - 8,
+            openrac_ps2_ftoi(y + along * along_y + across * across_y) + rac4_offset_y() - 8,
             &quad.x[i],
             &quad.y[i]
         );
