@@ -36,6 +36,21 @@
 int rac4_mp_open(const char* address, const char* name, int locals);
 /* Leaves the room and closes the link. */
 void rac4_mp_close(void);
+
+/* A part of the port that has packets of its own: the menus, the chat. */
+struct rac4_mp_part {
+    int32_t extensions; /* EXT_ bits it speaks */
+    /* As in struct mp_events. Asked in the order the parts came, until one takes the packet. */
+    int (*packet)(void* user, int packet, openrac_net_reader body);
+    void* user;
+};
+
+#define RAC4_MP_PARTS 8
+
+/* Adds a part, for every link opened from then on. Returns 0 when there is no place left. */
+int rac4_mp_part(const struct rac4_mp_part* part);
+/* Who is asked about a server's rules (struct mp_events). NULL: no server with rules is entered. */
+void rac4_mp_rules(int (*rules)(void* user, const char* key, const char* policy), void* user);
 /* The client, NULL while online play is closed. */
 struct mp_client* rac4_mp_client(void);
 /* Why the last link ended: enum openrac_net_error, -1 for a lost link, 0 for none. */

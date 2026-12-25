@@ -44,6 +44,14 @@ void rac4_mp_match_rules(int mode, uint8_t rules[0x58]);
 /* Makes or joins a room. Returns 0 when the client's state has no place for it. */
 int rac4_mp_match_create(const struct mp_advert* game, const struct mp_match_player* player);
 int rac4_mp_match_join(const char* code, const struct mp_match_player* player);
+/* The same with filters and a password (mp_client_create2, mp_client_join2). */
+int rac4_mp_match_create2(
+    const struct mp_advert* game,
+    const struct mp_match_player* player,
+    const uint8_t* rest,
+    size_t size
+);
+int rac4_mp_match_join2(const struct mp_match_player* player, const uint8_t* rest, size_t size);
 void rac4_mp_match_leave(void);
 
 /* In the staging room: this console's own slots, and the host's start. */

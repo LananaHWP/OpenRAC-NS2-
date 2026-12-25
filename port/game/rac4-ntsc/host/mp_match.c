@@ -363,43 +363,59 @@ void rac4_mp_match_rules(int mode, uint8_t rules[RULES_BYTES]) {
     memcpy(rules, G(NEXT_RULES), RULES_BYTES);
 }
 
-int rac4_mp_match_create(const struct mp_advert* game, const struct mp_match_player* player) {
-    if (!free_to_enter() || !mp_client_create(rac4_mp_client(), game)) {
-        return 0;
-    }
-
-    match.game = *game;
+/* A guest's map, mode and rules come with the host's settings. */
+static int entering(const struct mp_match_player* player, int hosting) {
     match.player = *player;
-    match.hosting = 1;
+    match.hosting = hosting;
     match.trouble = match.reason = match.played = 0;
     enter(MATCH_ENTERING);
 
     return 1;
 }
 
+int rac4_mp_match_create(const struct mp_advert* game, const struct mp_match_player* player) {
+    if (!free_to_enter() || !mp_client_create(rac4_mp_client(), game)) {
+        return 0;
+    }
+
+    match.game = *game;
+
+    return entering(player, 1);
+}
+
+int rac4_mp_match_create2(
+    const struct mp_advert* game,
+    const struct mp_match_player* player,
+    const uint8_t* rest,
+    size_t size
+) {
+    if (!free_to_enter() || !mp_client_create2(rac4_mp_client(), game, rest, size)) {
+        return 0;
+    }
+
+    match.game = *game;
+
+    return entering(player, 1);
+}
+
 int rac4_mp_match_join(const char* code, const struct mp_match_player* player) {
-    const struct mp_client* c = rac4_mp_client();
-
-    if (!free_to_enter()) {
+    if (!free_to_enter() || !mp_client_join(rac4_mp_client(), code)) {
         return 0;
     }
 
-    for (int i = 0; i < c->game_count; i++) {
-        if (strcmp(c->games[i].code, code) == 0) {
-            match.game = c->games[i].advert;
-        }
-    }
+    match.game = (struct mp_advert){0};
 
-    if (!mp_client_join(rac4_mp_client(), code)) {
+    return entering(player, 0);
+}
+
+int rac4_mp_match_join2(const struct mp_match_player* player, const uint8_t* rest, size_t size) {
+    if (!free_to_enter() || !mp_client_join2(rac4_mp_client(), rest, size)) {
         return 0;
     }
 
-    match.player = *player;
-    match.hosting = 0;
-    match.trouble = match.reason = match.played = 0;
-    enter(MATCH_ENTERING);
+    match.game = (struct mp_advert){0};
 
-    return 1;
+    return entering(player, 0);
 }
 
 void rac4_mp_match_leave(void) {
