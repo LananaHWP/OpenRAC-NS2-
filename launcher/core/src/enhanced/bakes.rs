@@ -379,6 +379,7 @@ fn same_global_probe(left: &Value, right: &Value) -> bool {
 fn shared_lighting_version(version: &str) -> &str {
     match version {
         "rac2-pal" | "rac2-ntsc2" => "rac2-ntsc",
+        "rac4-pal" => "rac4-ntsc",
         other => other,
     }
 }

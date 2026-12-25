@@ -177,17 +177,51 @@ std::vector<interiors::Transition> read_transitions(
     return transitions;
 }
 
+// The placed lights of a level's missions, or none without them.
+std::vector<assets::PlacedMobyLight> read_mission_lights(const std::filesystem::path& level) {
+    std::vector<assets::PlacedMobyLight> lights;
+    const auto path = level / kMissionMobys;
+
+    if (!std::filesystem::is_regular_file(path)) {
+        return lights;
+    }
+
+    json::Value missions;
+    std::string error;
+
+    if (!json::parse_file(path.string(), missions, error)) {
+        throw std::runtime_error("missions' placements: " + error);
+    }
+
+    for (const auto& moby : missions["mobys"].items()) {
+        auto& light = lights.emplace_back();
+
+        for (std::size_t axis = 0; axis < light.position.size(); ++axis) {
+            light.position[axis] = static_cast<float>(moby["matrix"][12 + axis].number(NAN));
+            light.colour[axis] = static_cast<int>(moby["colour"][axis].number());
+        }
+
+        light.light = static_cast<int>(moby["light"].number(-1));
+    }
+
+    return lights;
+}
+
 // Up Your Arsenal gives most levels no lighting transition and Deadlocked has none: each placed moby carries the light of
 // its room instead.
 std::vector<interiors::LightingSource> read_placed_sources(
-    std::span<const std::uint8_t> bytes, assets::Game game
+    std::span<const std::uint8_t> bytes, assets::Game game, const std::filesystem::path& level
 ) {
     constexpr int kMaximumChannel = 255;
     // Above the floor the moby stands on, where the inference looks for a room.
     const float raise = interiors::Settings{}.height * .5f;
     std::vector<interiors::LightingSource> sources;
 
-    for (const auto& placed : assets::read_placed_moby_lights(game, bytes)) {
+    auto lights = assets::read_placed_moby_lights(game, bytes);
+
+    std::ranges::copy(read_mission_lights(level), std::back_inserter(lights));
+
+    for (const auto& placed : lights) {
         const auto& colour = placed.colour;
         const bool lit = std::ranges::any_of(colour, [](int channel) { return channel != 0; });
         const bool valid =
@@ -362,6 +396,11 @@ Result<std::string> interior_source_identity(
 
         bake_json::hash_file(hash, gameplay);
         bake_json::hash_file(hash, bake_input(level / "collision.glb", overrides));
+
+        if (const auto missions = level / kMissionMobys; std::filesystem::is_regular_file(missions)) {
+            bake_json::hash_file(hash, missions);
+        }
+
         return assets::disc::to_hex(hash.finish());
     } catch (const std::exception& error) {
         return unexpected(Error{error.what()});
@@ -424,7 +463,7 @@ Result<InteriorInput> load_interior_input(
         input.transitions = read_transitions(bytes, gameplay_game(game));
 
         if (uses_placed_lighting(game)) {
-            input.placed_sources = read_placed_sources(bytes, gameplay_game(game));
+            input.placed_sources = read_placed_sources(bytes, gameplay_game(game), level);
         }
 
         return input;

@@ -8,9 +8,11 @@ stay in the local extracted level.
 """
 
 
+import hashlib
 import json
 
 import games
+from mobys import moby_instances
 
 from . import liquids, profiles
 
@@ -23,6 +25,34 @@ from . import liquids, profiles
 GAMEPLAY_TAGS = {("rac1", "pal"): "rac1-v1", ("rac1", "ntsc"): "rac1-v1", ("rac2", "ntsc"): "rac2-v1",
                  ("rac2", "pal"): "rac2-v1", ("rac2", "ntsc2"): "rac2-v1", ("rac3", "pal"): "rac3-v1",
                  ("rac3", "ntsc"): "rac3-v1", ("rac4", "ntsc"): "rac4-v1", ("rac4", "pal"): "rac4-v1"}
+
+
+# A placement of two missions counts once when it is the same class within this distance.
+PLACEMENT_GRID = 1.0
+
+
+def write_mission_mobys(level, directory) -> dict:
+    """bake-inputs/mission-mobys.json: what Deadlocked's missions lay over the level, each placement
+    once: class (its number in the class table), matrix, colour and light set. Its rooms are lit and
+    its crates placed by them, and a bake serves every mission. Nothing for a level without missions."""
+    if not getattr(level, "missions", None):
+        return {}
+    seen, mobys = set(), []
+    first = len(moby_instances(level.gameplay, games.of(level)))
+    for mission in level.missions:
+        for moby in mission.mobys:
+            colour, light = moby["fields"]["colour"], moby["light"] & 0xFF
+            number = mission.classes.get(moby["class_id"], moby["class_id"])
+            place = tuple(round(v / PLACEMENT_GRID) for v in moby["matrix"][12:15])
+            if (key := (number, place, tuple(colour), light)) in seen:
+                continue
+            seen.add(key)
+            mobys.append({"index": first + len(mobys), "class": number, "matrix": moby["matrix"],
+                          "colour": colour, "light": light, "fields": {"pvar_index": -1}})
+    text = json.dumps({"version": 1, "mobys": mobys}, allow_nan=False) + "\n"
+    (directory / "mission-mobys.json").write_text(text, encoding="utf-8", newline="\n")
+    # The bakes' stamps name the manifest's bytes, so they follow this file's too.
+    return {"mission_mobys": hashlib.sha256(text.encode()).hexdigest()}
 
 
 def reviewed_colours(level) -> set[str]:
@@ -69,6 +99,8 @@ def write_bake_inputs(level, directory):
         # Up Your Arsenal's and Deadlocked's liquid surfaces (enhanced/liquids.py), lit by the reviewed ones.
         surfaces = liquids.rac4_surfaces if level.game == "rac4" else liquids.rac3_surfaces
         found = liquids.write_rac3_liquids(level, games.of(level), directory, reviewed_colours(level), surfaces)
+        if level.game == "rac4":
+            metadata.update(write_mission_mobys(level, directory))
         return {**metadata, **found} if found else metadata
     if level.game != "rac1" or level.id != 9:
         return metadata

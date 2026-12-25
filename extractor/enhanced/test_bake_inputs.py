@@ -100,6 +100,23 @@ class BakeInputs(unittest.TestCase):
                 self.assertEqual((root/"bake-inputs/gameplay.bin").read_bytes(), b"dl gameplay", version)
                 self.assertIs(write.call_args.args[-1], liquids.rac4_surfaces)
 
+    def test_deadlockeds_missions_are_placed_once(self):
+        def moby(class_id, x, light):
+            return {"index": 0, "class_id": class_id, "light": light, "fields": {"colour": [70, 71, 72]},
+                    "matrix": [1.0] * 12 + [x, 2.0, 3.0, 1.0]}
+        missions = [SimpleNamespace(classes={21: 21}, mobys=[moby(501, 5.0, 0x0202), moby(21, 9.0, 1)]),
+                    SimpleNamespace(classes={21: 3000021}, mobys=[moby(501, 5.1, 0x0202), moby(21, 9.0, 1)])]
+        level = SimpleNamespace(game="rac4", version="ntsc", id=1, stored={}, gameplay=b"", missions=missions)
+        with tempfile.TemporaryDirectory() as temporary, \
+                patch("enhanced.bake_inputs.liquids.write_rac3_liquids", return_value=None), \
+                patch("enhanced.bake_inputs.moby_instances", return_value=[None] * 40):
+            root = Path(temporary)
+            metadata = write_bake_inputs(level, root)
+            found = json.loads((root/"bake-inputs/mission-mobys.json").read_text())["mobys"]
+        self.assertEqual([(m["index"], m["class"], m["light"]) for m in found],
+                         [(40, 501, 2), (41, 21, 1), (42, 3000021, 1)])
+        self.assertEqual(len(metadata["mission_mobys"]), 64)
+
     def test_other_levels_and_versions_are_unchanged(self):
         for game, version, level_id in [("rac2", "jp", 9), ("rac3", "jp", 3), ("rac1", "unknown", 3)]:
             level = SimpleNamespace(game=game, version=version, id=level_id)
