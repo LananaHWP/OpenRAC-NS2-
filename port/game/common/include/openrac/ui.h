@@ -89,6 +89,11 @@ void openrac_ui_scissor(const float* rect);
  * inside a placement belongs to it. */
 void openrac_ui_place_begin(int side);
 void openrac_ui_place_end(void);
+/* As openrac_ui_place_begin, for one element whose side the caller knows: everything drawn up to
+ * openrac_ui_place_end goes the same way, `toward` (-1 the left edge, 0 the middle, 1 the right one,
+ * and between) times `side`, or times the view's own in a split-screen view. A box, the words of its
+ * text and its icons then keep their distances, though they do not overlap. */
+void openrac_ui_place_whole(int side, float toward);
 /* While `held` is nonzero, what a placement draws stays where the game put it, whatever it overlaps:
  * a part of the HUD that belongs in the picture's middle. */
 void openrac_ui_place_hold(int held);

@@ -1487,6 +1487,12 @@ HudItemsMove UiPainter::item_move(const UiItem& item) {
     HudItemsMove move;
 
     move.across = item.side * sx;
+    move.whole = (item.flags & kUiItemWhole) != 0;
+
+    // One element goes `side` wherever it lies, so the view's middle does not matter.
+    if (move.whole) {
+        return move;
+    }
 
     // In a split-screen view everything is measured from the view's middle, and the middle third is
     // that of the part the game laid its 2D out in: the view without the way out on each side.

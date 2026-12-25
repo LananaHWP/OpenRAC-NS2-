@@ -150,6 +150,42 @@ void test_nested_placement() {
     openrac_ui_place_end();
 }
 
+// A placement that is one element says so on every item, with its own side; the next one does not.
+void test_whole_placement() {
+    const openrac_ui_quad quad = flat_quad();
+
+    openrac_ui_place_whole(24, -1.0f);
+    openrac_ui_draw_quad(&quad);
+    const openrac_game_ui_item left = g_recorder.items.back();
+
+    CHECK((left.flags & OPENRAC_UI_WHOLE) != 0 && left.side == -24.0f && left.place != 0);
+    // A placement inside it belongs to it, whole or not.
+    openrac_ui_place_begin(48);
+    openrac_ui_draw_quad(&quad);
+    CHECK(g_recorder.items.back().side == -24.0f && g_recorder.items.back().place == left.place);
+    openrac_ui_place_end();
+    openrac_ui_place_end();
+    // One on its way to the middle goes a part of the side, one there is in no placement.
+    openrac_ui_place_whole(24, 0.5f);
+    openrac_ui_draw_quad(&quad);
+    CHECK(g_recorder.items.back().side == 12.0f && g_recorder.items.back().place != left.place);
+    openrac_ui_place_end();
+    openrac_ui_place_whole(24, 0.0f);
+    openrac_ui_draw_quad(&quad);
+    CHECK(
+        g_recorder.items.back().place == 0
+        && (g_recorder.items.back().flags & OPENRAC_UI_WHOLE) == 0
+    );
+    openrac_ui_place_end();
+    openrac_ui_place_begin(24);
+    openrac_ui_draw_quad(&quad);
+    CHECK(
+        g_recorder.items.back().side == 24.0f
+        && (g_recorder.items.back().flags & OPENRAC_UI_WHOLE) == 0
+    );
+    openrac_ui_place_end();
+}
+
 // A held part of a placement stays where it is, and the placement goes on after it.
 void test_held_placement() {
     const openrac_ui_quad quad = flat_quad();
@@ -297,6 +333,7 @@ int main() {
     test_quad_flags_and_screen();
     test_rect_without_image_is_flat();
     test_nested_placement();
+    test_whole_placement();
     test_held_placement();
     test_recorder_failure_is_returned();
     test_full_scissor();

@@ -43,6 +43,8 @@ struct HudItemsMove {
     float middle[2] = {0.0f, 0.0f};
     // How far from the middle, across and down, an element's own middle may lie and still stay.
     float band[2] = {56.0f / 256.0f, 56.0f / 256.0f};
+    // The placement is one element (kUiItemWhole): every item goes `across`, signed, and none down.
+    bool whole = false;
 };
 
 // Moves out as `move` says the items of one placement, each two triangles from its vertex in
