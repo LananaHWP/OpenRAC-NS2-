@@ -400,6 +400,8 @@ int func_0044A7D0(
     return 1;
 }
 
+void rac4_menu_log_text(float x, float y, gaddr text, int length); /* walk.c */
+
 /* A print of `text` starts, and ends: what is drawn in between is text, kept for the mouse too. */
 static void print_begin(gaddr text, int length) {
     ++s_prints;
@@ -416,6 +418,7 @@ void func_00454A70(
     float x, float y, float scale_x, float scale_y, unsigned long long colour, gaddr text, int length,
     int align, int shadow, unsigned long long shadow_colour, float shadow_x, float shadow_y
 ) {
+    rac4_menu_log_text(x, y, text, length);
     print_begin(text, length);
     func_00454A70__game(
         x, y, scale_x, scale_y, colour, text, length, align, shadow, shadow_colour, shadow_x, shadow_y
@@ -428,6 +431,7 @@ void func_004553D8(
     gaddr colours, gaddr text, int length, int align, int shadow, unsigned long long shadow_colour,
     float x, float y, float scale_x, float scale_y, float shadow_x, float shadow_y
 ) {
+    rac4_menu_log_text(x, y, text, length);
     print_begin(text, length);
     func_004553D8__game(
         colours, text, length, align, shadow, shadow_colour, x, y, scale_x, scale_y, shadow_x, shadow_y
