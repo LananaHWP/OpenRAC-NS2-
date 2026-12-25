@@ -4695,7 +4695,7 @@
           "disc",
           "python"
         ],
-        "artifact": "assets/port/rac4/ntsc/levels-4.json",
+        "artifact": "assets/port/rac4/ntsc/levels-5.json",
         "docs": "extractor/README.md",
         "todo": "Run it from the desktop app. From a shell on macOS (2026-10-20) the same command read every level of this disc (extractor/README.md, \"The later games\")."
       },
@@ -4732,7 +4732,7 @@
         ],
         "needs": [
           {
-            "path": "assets/port/rac4/ntsc/levels-4.json",
+            "path": "assets/port/rac4/ntsc/levels-5.json",
             "from": "the levels (Read the levels for packs)"
           }
         ],
@@ -4763,7 +4763,7 @@
         ],
         "needs": [
           {
-            "path": "assets/port/rac4/ntsc/levels-4.json",
+            "path": "assets/port/rac4/ntsc/levels-5.json",
             "from": "the levels (Read the levels for packs)"
           }
         ],
@@ -4816,7 +4816,7 @@
         ],
         "needs": [
           {
-            "path": "assets/port/rac4/ntsc/levels-4.json",
+            "path": "assets/port/rac4/ntsc/levels-5.json",
             "from": "the levels (Read the levels for packs)"
           }
         ],
@@ -4862,7 +4862,7 @@
           "disc",
           "python"
         ],
-        "artifact": "assets/port/rac4/pal/levels-4.json",
+        "artifact": "assets/port/rac4/pal/levels-5.json",
         "docs": "extractor/README.md",
         "todo": "Run it from the desktop app. From a shell on macOS (2026-10-20) the same command read every level of this disc (extractor/README.md, \"The later games\")."
       },
@@ -4899,7 +4899,7 @@
         ],
         "needs": [
           {
-            "path": "assets/port/rac4/pal/levels-4.json",
+            "path": "assets/port/rac4/pal/levels-5.json",
             "from": "the levels (Read the levels for packs)"
           }
         ],
@@ -4930,7 +4930,7 @@
         ],
         "needs": [
           {
-            "path": "assets/port/rac4/pal/levels-4.json",
+            "path": "assets/port/rac4/pal/levels-5.json",
             "from": "the levels (Read the levels for packs)"
           }
         ],
@@ -4983,7 +4983,7 @@
         ],
         "needs": [
           {
-            "path": "assets/port/rac4/pal/levels-4.json",
+            "path": "assets/port/rac4/pal/levels-5.json",
             "from": "the levels (Read the levels for packs)"
           }
         ],

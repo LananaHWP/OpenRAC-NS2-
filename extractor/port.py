@@ -119,7 +119,9 @@ FORMAT = 4
 # Rac1 and Going Commando, 25: the authored terrain, tie, shrub and moby LODs.
 # Going Commando 26: that second pass's normals, for the reflection it is; read as STs before, it
 # drew stripes over Feltzin's stations.
-GAME_FORMATS = {"rac1": 25, "rac2": 26, "rac3": 23}
+# Deadlocked, 5: the moby classes' animations (moby_anim.packed_keys), and their bind matrices the
+# right way round (they were transposed, so a joint turned in the bind pose bent its mesh).
+GAME_FORMATS = {"rac1": 25, "rac2": 26, "rac3": 23, "rac4": 5}
 
 
 def levels_format(game: str) -> int:
