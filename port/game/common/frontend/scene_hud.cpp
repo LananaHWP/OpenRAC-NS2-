@@ -209,6 +209,16 @@ void draw_screen_mobys(
 
     menu.camera.view = camera->view();
     menu.camera.projection = camera->projection(aspect / target.picture_scale_x, 0.05f, 2000.0f);
+
+    // A model's window moves its centre, by shares of the game's picture in the middle of the target.
+    if (camera->picture_shift) {
+        renderer::Mat4 offset = renderer::identity();
+
+        offset[12] = (*camera->picture_shift)[0] * target.picture_scale_x;
+        offset[13] = -(*camera->picture_shift)[1];
+        menu.camera.projection = renderer::multiply(offset, menu.camera.projection);
+    }
+
     menu.camera.position = camera->camera_position;
     renderer::RenderState state{owner.renderer->textures(), target, {}};
 
@@ -402,8 +412,10 @@ void set_target_mobys(SceneFrame& frame) {
         );
     };
 
-    // Over a world drawn under a menu, the menu's mobys go on the screen at their places.
-    if (scene.world_under_menu || (scene.backdrop && !scene.target_mobys.empty())) {
+    // Over a world drawn under a menu, the menu's mobys go on the screen at their places, and so do
+    // models drawn over the 2D (GameProfile::model_window).
+    if (scene.world_under_menu || (scene.backdrop && !scene.target_mobys.empty())
+        || std::ranges::any_of(scene.target_mobys, &Kept::TargetMoby::on_screen)) {
         frame.input.screen_mobys =
             [&owner,
              &scene](std::uint64_t mobys, const renderer::RenderTarget& target, bool clear_depth) {
