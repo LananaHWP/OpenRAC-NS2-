@@ -249,17 +249,24 @@ class Game:
         the fixed ones, are kinds whose value is not compared."""
         result, params = self.protos.get(name, ("int", ""))
         kinds = "".join(map(kind, parameters(params.replace("...", ""))))
-        first = self.unread.get(name, len(kinds))
-        return kinds[:first] + "".join(UNREAD.get(k, "x") for k in kinds[first:]), kind(result)
+        unread = self.unread.get(name, frozenset())
+        return "".join(UNREAD.get(k, "x") if i in unread else k for i, k in enumerate(kinds)), kind(result)
 
-    def unread_arguments(self) -> dict[str, int]:
-        """The functions with parameters that only pass a register on (hostgen names them pass_N): the first."""
+    def unread_arguments(self) -> dict[str, frozenset[int]]:
+        """The parameters a function's C has but does not read, or only passes a register on in (hostgen names those
+        pass_N): what a caller leaves in their registers makes no difference."""
         out = {}
         for path in self.gen.rglob("*.c"):
-            if path.name == "functions.c":
+            if path.name == "functions.c" or "prep" in path.relative_to(self.gen).parts:
                 continue
-            for m in re.finditer(r"^\w[\w *]*?\b(\w+)\(([^;{}()]*\bpass_\d+[^;{}()]*)\)\s*\{", path.read_text(errors="replace"), re.M):
-                out[m[1].removesuffix("__game")] = next(i for i, p in enumerate(m[2].split(",")) if "pass_" in p)
+            text = path.read_text(errors="replace")
+            for m in re.finditer(r"^[A-Za-z_][\w *]*?\b(\w+)\(([^;{}()]*)\)\s*\{", text, re.M):
+                body = text[m.end():text.find("\n}", m.end())]
+                names = [re.findall(r"\w+", p)[-1:] for p in m[2].split(",")]
+                unread = {i for i, n in enumerate(names) if n and n != ["void"]
+                          and (n[0].startswith("pass_") or not re.search(rf"\b{n[0]}\b", body))}
+                if unread:
+                    out[m[1].removesuffix("__game")] = frozenset(unread)
         return out
 
     def units(self) -> dict[str, Path]:
