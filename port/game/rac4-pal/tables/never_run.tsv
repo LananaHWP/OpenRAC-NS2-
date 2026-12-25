@@ -11,6 +11,7 @@ _fpadd_parts	nothing calls it, and no data holds its address
 drem	nothing calls it, and no data holds its address
 fmod	nothing calls it, and no data holds its address
 func_0012CBE0	what calls it never runs	func_01EC3028
+func_0012D098	by hand: only func_0012D058 calls it, which the host answers (libraries.tsv)	func_0012D058
 func_0012EE30	nothing calls it, and no data holds its address
 func_0012F5F0	nothing calls it, and no data holds its address
 func_0012F748	nothing calls it, and no data holds its address
@@ -23,6 +24,11 @@ func_00135C18	nothing calls it, and no data holds its address
 func_0013C410	nothing calls it, and no data holds its address
 func_0013F1C8	what calls it never runs	func_0013D6B8
 func_001482D0	nothing calls it, and no data holds its address
+func_0044C3B8	by hand: only the disc's code of func_0044BFA8 calls it, whose C (hand/hand.tsv) does its work itself	func_0044C650
+func_0044C530	by hand: only the disc's code of func_0044BFA8 calls it, whose C (hand/hand.tsv) does its work itself	func_0044C650
+func_0044CC10	by hand: only the disc's code of func_0044BFA8 calls it, whose C (hand/hand.tsv) does its work itself	func_0044C650
+func_0044CC90	by hand: only the disc's code of func_0044BFA8 calls it, whose C (hand/hand.tsv) does its work itself	func_0044C650
+func_0044CCD0	by hand: only the disc's code of func_0044BFA8 calls it, whose C (hand/hand.tsv) does its work itself	func_0044C650
 func_0046AB28	nothing calls it, and no data holds its address
 func_0046E958	nothing calls it, and no data holds its address
 func_00471158	what calls it never runs	func_0046D3C8
