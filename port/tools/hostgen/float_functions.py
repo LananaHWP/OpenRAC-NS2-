@@ -74,7 +74,9 @@ def main() -> int:
                   (line.split("\t") for line in (args.source / "config/us/inventory.tsv").read_text().splitlines()
                    if not line.startswith("#")) if p == "main"})
     libraries = json.loads(args.game.read_text())["libraries"]
-    host = {line.split("\t")[0] for line in (folder / libraries).read_text(encoding="utf-8").splitlines()}
+    # (A hook or a wrap has the game's own C behind it, which computes as before.)
+    host = {r[0] for line in (folder / libraries).read_text(encoding="utf-8").splitlines()
+            if len(r := line.split("\t")) > 3 and r[3] not in ("hook", "wrap")}
     stubs = set(re.findall(r"^\S.*?\b(\w+)\([^;]*\) \{$", (args.gen / "stubs.c").read_text(encoding="utf-8"), re.M))
     names = []
     for name, (level, at) in sorted(placed(args.gen).items()):

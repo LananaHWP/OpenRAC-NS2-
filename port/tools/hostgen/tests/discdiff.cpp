@@ -1044,15 +1044,27 @@ uint64_t openrac_guest_cache_generation(void) {
 
 void openrac_ee_dma_register(const char*, uint32_t, uint32_t) {}
 
-/** A text of the C: where the function's own code keeps it (rac3-decomp's DNAS_STRING). */
+/** A text of the C: where the function's own code keeps it (rac3-decomp's DNAS_STRING), or the program's data. */
 uint32_t openrac_guest_string(const char* text, size_t size) {
+    static std::map<const char*, uint32_t> found;
+
+    if (const auto known = found.find(text); known != found.end()) {
+        return known->second;
+    }
+
     for (uint32_t at = ENTRY; at + size <= ENTRY + SIZE; at += 4) {
         if (memcmp(mem(at), text, size) == 0) {
-            return at;
+            return found[text] = at;
         }
     }
 
-    printf("%s: the disc keeps the text \"%s\" outside the function\n", NAME, text);
+    for (uint32_t at = 0x00100000u; at + size <= kStackLow; at += 8) {
+        if (memcmp(mem(at), text, size) == 0) {
+            return found[text] = at;
+        }
+    }
+
+    printf("%s: the disc has no text \"%s\"\n", NAME, text);
     exit(1);
 }
 
@@ -1119,6 +1131,10 @@ uint32_t openrac_call_in_copy(int, uint32_t, uint32_t, uint32_t, uint32_t target
 }
 
 uint32_t openrac_data_in_copy(int, uint32_t, uint32_t, uint32_t, uint32_t target) {
+    return target;
+}
+
+uint32_t openrac_code_formed(int, uint32_t, uint32_t, uint32_t, uint32_t target, uint32_t) {
     return target;
 }
 

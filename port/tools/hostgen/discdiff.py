@@ -457,6 +457,12 @@ class DiscRac4(Disc):
         self.compiler = {int(r[0][-8:], 16) for r in rows(game / cfg["libraries"]) if r[1:2] == ["libgcc"]}
         self.wide = self.wide_table = self.wide_source = None
 
+    def address_in(self, name: str, level: int | None) -> int | None:
+        """A main function runs at a place of its own in each level (its menu code), which the level's calls go to."""
+        if level is not None and re.fullmatch(r"func_[0-9A-F]{8}", name):
+            return self.level_places.get(name, {}).get(level, int(name[5:], 16))
+        return super().address_in(name, level)
+
     def pointer(self, place: Place) -> int:
         """The programs' $gp."""
         return self.gp
