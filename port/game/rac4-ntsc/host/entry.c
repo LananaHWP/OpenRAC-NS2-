@@ -13,6 +13,8 @@
 
 #include "openrac/guest.h"
 
+void rac4_load_boot_program(void); /* boot_program.c */
+
 /* The game's own startup steps and main loop, which this file calls (the decompilation's names). */
 int func_0012D690(void);
 void func_00126E20(int cache);
@@ -59,6 +61,7 @@ int func_001275F0(void) {
 int func_001574E8(void) {
     uint32_t argc;
 
+    rac4_load_boot_program();
     trace_boot("func_0012D690");
     func_0012D690();
     trace_boot("func_00126E20");
