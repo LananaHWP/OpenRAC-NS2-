@@ -536,6 +536,16 @@ openrac_add_c_test(rac4_host NO_FP_CONTRACT MATH
           game/common/lib/vu0_sine.c
   INCLUDES . runtime/include game/common/include
   LIBS openrac_ps2float)
+# Deadlocked's kernel clock and alarms, stored texel order and the frame under its pause menu.
+openrac_add_c_test(rac4_library
+  SOURCES tests/rac4_library_test.c game/rac4-ntsc/host/clock.c game/rac4-ntsc/host/kept_picture.c
+          game/rac4-ntsc/host/texels.c
+  INCLUDES . runtime/include game/common/include)
+# Deadlocked's joints and the places of its mobys.
+openrac_add_c_test(rac4_moby_anim NO_FP_CONTRACT MATH
+  SOURCES tests/rac4_moby_anim_test.c game/rac4-ntsc/host/moby_anim.c game/common/lib/vu0_sine.c
+  INCLUDES . runtime/include game/common/include
+  LIBS openrac_ps2float)
 # Deadlocked's printing into its memory.
 openrac_add_c_test(rac4_print
   SOURCES tests/rac4_print_test.c game/rac4-ntsc/host/print.c game/common/lib/guest_format.c
