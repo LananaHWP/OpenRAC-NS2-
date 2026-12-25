@@ -283,6 +283,7 @@
   "fallen_results": true,
   "unpassed_registers": true,
   "records_by_address": true,
+  "records_in_registers": true,
   "ps2_float": "tables/ps2_float.tsv",
   "ps2_float_helpers": true,
   "quad_registers": true,
@@ -337,6 +338,7 @@
   ],
   "overrides": "hand/overrides.tsv",
   "own_units": "hand/units.tsv",
+  "hand": "hand/hand.tsv",
   "split_places": "tables/split_places.tsv",
   "tick_rate": 60,
   "short_names_without_c": true

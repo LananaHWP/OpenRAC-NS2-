@@ -7,7 +7,12 @@ The console's floats have no infinity and no NaN and cut every result toward zer
 wherever a value has exponent 255, two results are compared or cut to an integer, or one goes
 through a function every tick. Up Your Arsenal's port found the functions where it shows one by one, until
 its list held most of the game's. Deadlocked names every function whose code on the disc has a float or VU0
-instruction that computes, so that none is left to find.
+instruction that computes, so that none is left to find. A function that only converts is left out: the game's
+thread cuts an int to a float as the console does, and openrac_f2i takes any pattern (HARDWARE_SEMANTICS.md 1, 5).
+
+The cost: 2.2 ns an operation (a 4x4 matrix multiply 0.24 us, an M-series core). The code's own density of float
+operations, 0.12 an instruction with each vector lane counted, puts a console frame at 0.4 million at most: under
+1 ms a tick, and none in the pictures drawn between ticks, which the port works out itself.
 
     python3 port/tools/hostgen/float_functions.py --source games/rac4/decomp \\
         --game port/game/rac4-ntsc/hostgen.json --gen <hostgen's output>
@@ -26,16 +31,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from copy_tables_rac4 import MAIN, Programs  # noqa: E402
 from copycalls import words  # noqa: E402
 
-COP1, COP2, SINGLE, WORD = 0x11, 0x12, 16, 20
+COP1, COP2, SINGLE = 0x11, 0x12, 16
 # add, sub, mul, div, sqrt, rsqrt, adda, suba, mula, madd, msub, madda, msuba, max, min, and the comparisons but c.f
-COMPUTES = {0, 1, 2, 3, 4, 22, 24, 25, 26, 28, 29, 30, 31, 36, 40, 41, 50, 52, 54}
+COMPUTES = {0, 1, 2, 3, 4, 22, 24, 25, 26, 28, 29, 30, 31, 40, 41, 50, 52, 54}
 
 
 def computes(code: tuple[int, ...]) -> bool:
     """Whether code has an instruction whose result the EE's float rules decide."""
     for w in code:
         op, fmt = w >> 26, (w >> 21) & 31
-        if op == COP1 and (fmt == SINGLE and w & 63 in COMPUTES or fmt == WORD):
+        if op == COP1 and fmt == SINGLE and w & 63 in COMPUTES:
             return True
         if op == COP2 and w >> 25 & 1 and w & 0x3F not in (0x38, 0x39):  # not vcallms, vcallmsr
             return True

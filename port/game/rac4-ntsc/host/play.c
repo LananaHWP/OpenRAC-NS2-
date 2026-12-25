@@ -15,9 +15,11 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "mod_calls.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
 #include "rac4_game.h"
+#include "rac4_version.h"
 #include "save_format.h"
 
 void func_0046BDD0(gaddr moby); /* moby_delete */
@@ -103,7 +105,7 @@ gaddr rac4_hero(void) {
 }
 
 /* Returns the hero's moby, 0 when there is none. */
-static gaddr hero_moby(void) {
+gaddr rac4_hero_moby(void) {
     const gaddr hero = rac4_hero();
 
     return hero != 0 ? GREF(gaddr, hero + HERO_MOBY) : 0;
@@ -138,7 +140,7 @@ static int phase(int32_t* level) {
     /* Play once the hero's moby exists; a movie or a scene; between levels; the rest are menus. */
     switch (GREF(int32_t, GAME_MODE)) {
         case MODE_PLAY:
-            return hero_moby() != 0 ? OPENRAC_GAME_PHASE_PLAYING : OPENRAC_GAME_PHASE_LOADING;
+            return rac4_hero_moby() != 0 ? OPENRAC_GAME_PHASE_PLAYING : OPENRAC_GAME_PHASE_LOADING;
         case MODE_MOVIE:
         case MODE_SCENE:
             return OPENRAC_GAME_PHASE_SCENE;
@@ -202,7 +204,7 @@ static gaddr moby_at(int32_t slot) {
 }
 
 /* Returns the slot of `moby` in the table, -1 when it is not a moby there. */
-static int32_t slot_of(gaddr moby) {
+int32_t rac4_slot_of(gaddr moby) {
     gaddr base, dynamic, end;
 
     /* Only an address at the start of a moby record within the table has a slot. */
@@ -283,10 +285,23 @@ static int32_t moby_slot(int32_t key) {
     return -1;
 }
 
+/* The number a placed moby in `slot` has in the level's file, -1 for one the game made. */
+static int32_t moby_uid(int32_t slot) {
+    const gaddr m = moby_at(slot);
+    gaddr base, dynamic, end;
+
+    /* Only the mobys before the first the game made have numbers. */
+    if (m == 0 || !moby_table(&base, &dynamic, &end) || m >= dynamic) {
+        return -1;
+    }
+
+    return GREF(int16_t, m + MOBY_UID);
+}
+
 /* A moby put in a pose: its place, rotation and scale. */
 static void moby_pose(gaddr moby, const openrac_game_pose* pose) {
     /* Only a moby in the table is posed. */
-    if (slot_of(moby) < 0) {
+    if (rac4_slot_of(moby) < 0) {
         return;
     }
 
@@ -305,14 +320,15 @@ static void moby_pose(gaddr moby, const openrac_game_pose* pose) {
 /* Deletes `moby` with the game's moby_delete, unless it is the hero's or not a live moby. */
 static void moby_kill(gaddr moby) {
     /* Only a live moby in the table is deleted, and never the hero's. */
-    if (slot_of(moby) >= 0 && GREF(uint8_t, moby + MOBY_STATE) < 0x80 && moby != hero_moby()) {
+    if (rac4_slot_of(moby) >= 0 && GREF(uint8_t, moby + MOBY_STATE) < 0x80
+        && moby != rac4_hero_moby()) {
         func_0046BDD0(moby);
     }
 }
 
 /* Returns the hero's moby's slot, -1 when he has none. */
 static int32_t hero_slot(void) {
-    return slot_of(hero_moby());
+    return rac4_slot_of(rac4_hero_moby());
 }
 
 /* His velocity: his move between the last two frames (play_frame), in units a second. */
@@ -326,7 +342,7 @@ static struct {
 /* Works out the hero's velocity from his place now and last frame's; play_frame calls it each
  * frame. */
 static void follow_motion(void) {
-    const gaddr moby = hero_moby();
+    const gaddr moby = rac4_hero_moby();
 
     /* With no hero there is no motion, and the next one starts afresh. */
     if (moby == 0) {
@@ -356,7 +372,7 @@ static void follow_motion(void) {
 /* Writes the hero's pose, state, health and held item to `out`. 0 when he has no moby. */
 static int hero_pose(openrac_game_pose* out) {
     const gaddr hero = rac4_hero();
-    const gaddr moby = hero_moby();
+    const gaddr moby = rac4_hero_moby();
 
     /* With no hero's moby there is no pose. */
     if (moby == 0) {
@@ -452,7 +468,7 @@ static const openrac_game_play play = {
     .level_names = rac4_level_names,
     .phase = phase,
     .loads = rac4_program_loads,
-    .save_folder = "BASCUS-97465RATCHET",
+    .save_folder = RAC4_SAVE_FOLDER,
     .save_file = "save%d.bin",
     .save_slots = RAC4_SAVE_SLOTS,
     .save_info = save_info,
@@ -464,21 +480,39 @@ static const openrac_game_play play = {
     .mobys = mobys,
     .moby_slot = moby_slot,
     .moby_at = moby_at,
-    .slot_of = slot_of,
+    .slot_of = rac4_slot_of,
     .moby_pose = moby_pose,
     .moby_kill = moby_kill,
     .hero_slot = hero_slot,
     .bolts = bolts,
-    .hero_moby = hero_moby,
+    .hero_moby = rac4_hero_moby,
+    .moby_uid = moby_uid,
+    .moby_hide = rac4_mod_moby_hide,
+    .moby_class_at = rac4_mod_moby_class_at,
+    .moby_spawn = rac4_mod_moby_spawn,
+    .moby_sound_play = rac4_mod_moby_sound_play,
+    .moby_sound_stop = rac4_mod_moby_sound_stop,
+    .post_hit = rac4_mod_post_hit,
+    .hero_held = rac4_mod_hero_held,
+    .hero_sound_play = rac4_mod_hero_sound_play,
+    .hero_sound_stop = rac4_mod_hero_sound_stop,
+    .hero_hurt = rac4_mod_hero_hurt,
+    .hero_place = rac4_mod_hero_place,
+    .camera_position = rac4_mod_camera_position,
+    .camera_view = rac4_mod_camera_view,
+    .camera_shake = rac4_mod_camera_shake,
+    .weapon_record = rac4_mod_weapon_record,
     .mod_blocks = 1,
 };
 
 /* The frame hook installed before play_frame, which play_frame runs after its own work. */
 static void (*s_previous_frame)(unsigned frame);
 
-/* Runs each frame: follows the hero's motion, then runs the hook that was there before. */
+/* Runs each frame: follows the hero's motion, puts him where a mod asked, then runs the hook that
+ * was there before. */
 static void play_frame(unsigned frame) {
     follow_motion();
+    rac4_mod_hero_place_tick();
 
     /* The hook that was there before keeps running. */
     if (s_previous_frame != NULL) {

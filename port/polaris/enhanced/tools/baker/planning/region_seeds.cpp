@@ -647,7 +647,8 @@ void seed_regions(
         std::vector<json::Value> lists{document(placements)};
 
         // Deadlocked's crates mostly come with its missions.
-        if (const auto missions = level / kMissionMobys; std::filesystem::is_regular_file(missions)) {
+        if (const auto missions = level / kMissionMobys;
+            std::filesystem::is_regular_file(missions)) {
             lists.push_back(document(missions));
         }
 

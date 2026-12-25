@@ -352,6 +352,12 @@ PAL disc. Most are level functions: one catalogue row
 (`config/levels/functions.tsv`) is one function in every level that has it, so
 one hook point. A rac3 hook point that does a rac2 one's job keeps its
 `<area>.<name>` (`rac2.item.give`, `rac3.item.give`).
+Ratchet: Deadlocked's are `rac4.<area>.<name>`, in
+[sdk/bindings/rac4.json](../../sdk/bindings/rac4.json) (`rac4.ids.lock`), with
+`hook` rows in `port/game/rac4-ntsc/libraries.tsv`, the C header
+`openrac/games/rac4.h` and the script binding `port/game/rac4/script_binding.c`;
+they are anchored on the NTSC-U disc. `sdk/tools/catalogue_rac4.py` writes the
+numbers they take (`sdk/catalogue/rac4/`) from that disc's own tables.
 `gen_binding.py` with no game named writes every table's files.
 
 A hook point is declared in a disc's `libraries.tsv`, in the `port` column:
@@ -731,11 +737,12 @@ never sees the mark: `sceMcGetDir` leaves it out of a listing.
 (`openrac_game_save_modded`); the list of mods comes from
 [mods.cpp](../../port/game/common/mods.cpp). The launcher's Saves block shows a
 **Mods** badge with the names on hover (`core/src/saves.rs`). Ratchet & Clank
-(every disc), Going Commando and Up Your Arsenal show the same badge on the
+(every disc), Going Commando, Up Your Arsenal and Deadlocked show the same badge on the
 game's own memory card page ([rac1/host/save_marks.c](../../port/game/rac1/host/save_marks.c),
 [rac2/host/save_marks.c](../../port/game/rac2/host/save_marks.c),
-[rac3-pal/host/save_marks.c](../../port/game/rac3-pal/host/save_marks.c)).
-Up Your Arsenal puts it in the top right corner of the slot's planet picture.
+[rac3-pal/host/save_marks.c](../../port/game/rac3-pal/host/save_marks.c),
+[rac4-ntsc/host/save_marks.c](../../port/game/rac4-ntsc/host/save_marks.c)).
+Up Your Arsenal puts it in the top right corner of the slot's planet picture, Deadlocked after the slot's bolts.
 
 ### A mod's page
 
