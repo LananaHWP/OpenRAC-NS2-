@@ -129,6 +129,10 @@ void openrac_guest_register_thunks(const openrac_thunk_entry* entries, size_t co
     }
 }
 
+uint64_t openrac_guest_hi_args[4];
+int openrac_guest_hi_pending;
+uint64_t openrac_guest_hi_result;
+
 uint64_t openrac_guest_call_regs(gaddr address, const uint64_t* ints, const float* floats, float* result,
                                  int float_result) {
     openrac_host_fn fn = openrac_guest_function(address);

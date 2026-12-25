@@ -110,6 +110,16 @@ gifts and upgrades, the vendor's price and list, ammo, bolt drops and pickups,
 enemies' deaths, hits and the level's load. Where one does a rac2 hook point's
 job it has the same `<area>.<name>` (`rac3.item.give`).
 
+Ratchet: Deadlocked's are `rac4.<area>.<name>` on its NTSC-U disc (`ntsc`), in
+`openrac/games/rac4.h` (`OPENRAC_RAC4_HOOK_<name>`) and
+[its reference](reference/hooks-rac4.md): the hero's health, weapons with their
+levels, XP, max ammo and mods, the vendor, bolts, missions and what they pay,
+skill points, the combat bots, vehicles, the weapon wheel and the saves. Its
+routines take the hero they are for, or his inventory, first: there are two
+heroes in co-op. The numbers of its levels, weapons, mods, missions, skill
+points and moby classes are in `catalogue/rac4/`, and
+`examples/mission-rules` is a script mod that uses some of them.
+
 ## Moby updates (experimental)
 
 The behaviour catalogue lists the game's moby classes (crates, enemies, ...),
