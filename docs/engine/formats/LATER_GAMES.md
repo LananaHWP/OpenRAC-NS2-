@@ -456,6 +456,68 @@ such vertices.
 and 0x4000), one pair on the whole disc: a nearly even colour with the highlights in alpha. The stash goes to the GS as 8-bit
 pictures (`func_00462A78`), so its pixels are in row order, not swizzled; the nine weapon classes in it were scrambled before.
 
+### 2.13 RAC4's pictures
+
+`python3 extractor/extract.py pictures DISC.iso OUT` writes the 637 pictures
+that no level holds, with a list (`pictures.json`), from either disc
+(`extractor/pictures.py`).
+
+**PIF.** "2FIP", s32 size, width, height and GS format, 12 bytes, the palette
+at +0x20 and the pixels (`func_00464778`). Format 0x13 is 8 bits with 256
+colours, 0x14 is 4 bits with 16; with 0x80 the pixels are swizzled. An 8-bit
+picture is swizzled as the level textures are (section 2.4); a 4-bit one goes
+to the GS as a 16-bit picture of half its width and height
+(`func_00449120`), which `unswizzle4` undoes.
+
+**The menus' pictures** are the global header at +0xB444 of the table of
+contents: a base sector and (sector, sectors) pairs up to +0xC3C8. All but one
+(+0xB860, sound) are PIFs, some in a WAD. Its tables, by who reads them:
+
+| From | Read by | Pictures |
+|---|---|---|
+| +0xB448 | `func_L00_007310A0` | the multiplayer menu's |
+| +0xB8C8, +0xC330 | `func_004AD448` | the maps, 20 offline and 15 online, by level number modulo 20 (4 bits) |
+| +0xB968 | `func_004C2490` | weapons and their mods |
+| +0xB9E8, +0xBC90, +0xC3A8 | `func_004BFC30`, `func_004C04F8` | planets and destinations |
+| +0xBA68 | `func_L00_00593EC8` | the split screen's |
+| +0xBA60, +0xBA78 to +0xBB08 | the `init` functions of the menus | backgrounds: options, star map, vendor, help, results |
+| +0xBB10 | `func_004C8C70` | the vendor's |
+| +0xBD08, +0xBDB0 | `func_004CDF08`, `func_004CBFB0` | tips, items |
+| +0xBE98 | `func_004D1C00` | the picture list's |
+| +0xBF10 | `func_004CAA50` | save slots, by planet |
+| +0xC080, +0xC098 | `func_004B4348`, `func_004B26F0` | results, unlocks |
+| +0xC170, +0xC1A8 | `func_004D9A48`, `func_004D8A18` | the galleries |
+| +0xC2B8, +0xC2E8 | `func_004D9408`, `func_004DC5F8` | info, the model viewer |
+
+**Loading screens.** Online: eleven 512 x 512 pictures at +0xC3D8 (base
++0xC3CC), s32 width and height, 8 bytes and RGBA rows, for levels 41, 42, 44
+to 48, 50, 51, 53 and 54 (`func_0054B378`). Offline the game shows a scene
+instead: ten WADs with models and textures of their own at +0x948 (base
++0x944, `func_004F2728`), which are not exported.
+
+**HUD.** The level data's HUD header and banks are the same bytes in all 47
+levels of both discs: 141 icons. The header has its counts, then at +0x04
+where the ids, the pairs, the palettes and the pictures are, and per bank the
+end of its palettes (+0x14) and pictures (+0x34). An id is (number, pair), a
+pair u16 (palette, picture), a palette (offset, 0), a picture (offset, u16, u8
+log2 width and height); the pixels are 8 bits in row order
+(`func_0045E860`, `func_0045E9C8`).
+
+**Fonts.** Three, in the boot program, which is a WAD in the executable
+(`func_00454298`; the addresses are in `pictures.py`). A glyph is two words:
+
+| Word | Bits | |
+|---|---|---|
+| 0 | 0–3, 4–15 | page; kerning list, in records |
+| 0 | 16–24, 25–31 | x; left bearing, quarters of a pixel |
+| 1 | 0–8, 9–16 | y; signed top, quarters |
+| 1 | 17–22, 23–28, 29–31 | height; width; right bearing, quarters |
+
+The bearings are rounded to whole pixels when drawn (`func_004553D8`). A
+kerning record is s16 the next character, s8 quarters, u8 last. A font is 16
+pages, each a picture and a palette of it: page 0 the letters (4 bits), 1 to 15
+the buttons' symbols (8 bits).
+
 ## 3. What the editor reads, per game
 
 Counts are from reading every level of each disc (`extractor/extract.py port`,
