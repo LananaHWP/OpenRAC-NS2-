@@ -1,0 +1,128 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (c) 2026 the OpenRAC contributors
+ *
+ * Deadlocked: which program is loaded (libraries.tsv, port = wrap; Going Commando's is
+ * rac2/host/level.c, Up Your Arsenal's rac3-pal/host/program.c).
+ *
+ * main (0x00157C58) runs a program's entry; when it returns, 0x001579A0 copies the next program
+ * over the one that ran (its records, read into the buffer *0x0021DA24 names) and returns that
+ * program's entry, and the loop goes round. The first program is the boot program's own menus.
+ *
+ * Every program but the boot one is known by its entry (config/us/levels.tsv): the disc has 47
+ * level programs, 14 of them different. The split-screen numbers (21 to 35) hold the same program
+ * as the story level 20 below, and the multiplayer maps (41 to 74) all hold level 41's. The code
+ * and the C are the first level's of each group, so that is the overlay. frontbin, the front end's
+ * own program, is overlay 99 (tools/hostgen/rac4_view.py). */
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "openrac/game_host.h"
+#include "openrac/guest.h"
+
+#define FRONTBIN_OVERLAY 99
+
+/* The level whose program is loaded, or is being loaded (seen in game code: func_001579A0). */
+#define CURRENT_LEVEL 0x0021DE10u
+
+/* What a level's program replaces: hostgen.json's "relocate". */
+#define PROGRAMS_LOW 0x0021E180u
+#define PROGRAMS_HIGH 0x00780000u
+/* $gp, the same in every program (0x001574E8 sets it once). */
+#define PROGRAM_GP 0x0022597Fu
+/* The boot program's own code that a level carries a copy of: its .text, up to its end. */
+#define MENU_TEXT 0x003F1000u
+#define MENU_TEXT_SIZE 0x0015C6D8u
+
+/* Each program's entry and the overlay its functions are registered under. */
+static const struct {
+    gaddr entry;
+    int overlay;
+} kPrograms[] = {
+    {0x00437C30u, FRONTBIN_OVERLAY},
+    {0x00594458u, 0},
+    {0x00528098u, 1},
+    {0x004DF558u, 2},
+    {0x004E1418u, 4},
+    {0x005052D8u, 5},
+    {0x004D90D8u, 6},
+    {0x004CA598u, 7},
+    {0x004E2018u, 8},
+    {0x004ECFD8u, 10},
+    {0x004D9BD8u, 11},
+    {0x004F3718u, 13},
+    {0x004EBF58u, 14},
+    {0x004FC458u, 15},
+    {0x004A7D98u, 41},
+};
+
+/* The game's own 0x001579A0, translated: copies the next program in and returns its entry. */
+int func_001579A0__game(void);
+
+static int loaded_overlay = OPENRAC_OVERLAY_EXE;
+
+/* Returns the overlay of the program whose entry is `entry`; OPENRAC_OVERLAY_EXE when none is. */
+static int overlay_of(gaddr entry) {
+    for (size_t i = 0; i < sizeof kPrograms / sizeof kPrograms[0]; ++i) {
+        /* Every program starts at its own address. */
+        if (kPrograms[i].entry == entry) {
+            return kPrograms[i].overlay;
+        }
+    }
+
+    return OPENRAC_OVERLAY_EXE;
+}
+
+/* Copies the next program in. From then on a code address in the programs' range means that
+ * program's function (the overlay the runtime looks in). */
+int func_001579A0(void) {
+    static int relocation_set;
+
+    /* Before the first program is copied in: the boot program's code is what its copies in the
+     * levels are paired with. */
+    if (!relocation_set) {
+        relocation_set = 1;
+        openrac_guest_set_relocation(
+            PROGRAMS_LOW,
+            PROGRAMS_HIGH,
+            PROGRAM_GP,
+            (const uint8_t*)G(MENU_TEXT),
+            MENU_TEXT,
+            MENU_TEXT_SIZE
+        );
+        openrac_guest_set_level_range(PROGRAMS_LOW, PROGRAMS_HIGH);
+    }
+
+    const int entry = func_001579A0__game();
+    int32_t level;
+
+    memcpy(&level, G(CURRENT_LEVEL), sizeof level);
+    loaded_overlay = overlay_of((gaddr)entry);
+    fprintf(
+        stderr,
+        "[info] rac4: next program: level %d, overlay %d, entry 0x%08x\n",
+        (int)level,
+        loaded_overlay,
+        (unsigned)entry
+    );
+
+    return entry;
+}
+
+/* hostgen.json: "overlay_hook": true. */
+int openrac_game_loaded_overlay(void) {
+    return loaded_overlay;
+}
+
+/* A warm save-state restores the program and the runtime's overlay together. */
+void openrac_game_restore_overlay(int overlay) {
+    loaded_overlay = OPENRAC_OVERLAY_EXE;
+
+    for (size_t i = 0; i < sizeof kPrograms / sizeof kPrograms[0]; ++i) {
+        /* A number no program has means the boot program was in memory. */
+        if (kPrograms[i].overlay == overlay) {
+            loaded_overlay = overlay;
+        }
+    }
+}

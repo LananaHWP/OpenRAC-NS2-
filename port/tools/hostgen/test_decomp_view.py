@@ -14,6 +14,7 @@ import asmext
 import ctype
 import decomp_view
 import hostgen
+import rac4_view
 import release
 from program import Function, Program, Signature
 
@@ -147,6 +148,42 @@ for path, text in {
                 before = hostgen.inputs_digest(self.source, self.game, cfg, [])
                 self.write(rel, "changed")
                 self.assertNotEqual(hostgen.inputs_digest(self.source, self.game, cfg, []), before)
+
+
+class DeadlockedView(unittest.TestCase):
+    """rac4-decomp's frontbin is level 99 of the view, beside its level programs."""
+
+    def test_frontbin_is_level_99(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp)
+            files = {
+                "src/overlays/l01_dreadzone_station/L01_004C9000.c": "void func_004C9000(void) {}\n",
+                "src/overlays/shared/L00_00500000.c": "void func_L00_00500000(void) {}\n",
+                "src/frontbin/FB_00437C30.c": "void func_FB_00437C30(void) {}\n",
+                "config/us/functions.tsv": "# name\nfunc_00401000\tmain\t0x10\tab\t0\t2\t00:00501000,01:00511000\n"
+                                           "func_L00_00500000\tshared\t0x20\tcd\t0\t1\t00:00500000\n",
+                "config/us/frontend_pairs.tsv": "func_FB_00400D80\tfunc_00401000\nfunc_FB_00402000\tfunc_00402280\n",
+                "config/us/inventory.tsv": "main\t.text\t0x401000\t0x10\t-\nmain\t.text\t0x402280\t0x18\t-\n"
+                                           "frontbin\t.text\t0x400D80\t0x10\t-\n"
+                                           "frontbin\t.text\t0x402000\t0x18\t-\n"
+                                           "frontbin\t.text\t0x437C30\t0x30\t-\n",
+            }
+            for rel, text in files.items():
+                path = source / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+            self.assertTrue(rac4_view.is_rac4(source))
+            self.assertEqual(rac4_view.paths(source), {
+                "src/overlays/l01_dreadzone_station/L01_004C9000.c": "src/levels/01_dreadzone_station/L01_004C9000.c",
+                "src/overlays/shared/L00_00500000.c": "src/levels/shared/L00_00500000.c",
+                "src/frontbin/FB_00437C30.c": "src/levels/99_front_end/L99_00437C30.c"})
+            rows = {line.split("\t")[0]: line.split("\t")[-1]
+                    for line in rac4_view.catalogue(source).splitlines() if not line.startswith("#")}
+            self.assertEqual(rows, {"func_00401000": "99:00400D80,00:00501000,01:00511000",
+                                    "func_L00_00500000": "00:00500000",
+                                    "func_00402280": "99:00402000",
+                                    "func_L99_00437C30": "99:00437C30"})
+            self.assertEqual(rac4_view.executable(source).splitlines()[0], "func_00401000\t0x00401000\t0x10")
 
 
 class InterfaceNames(unittest.TestCase):

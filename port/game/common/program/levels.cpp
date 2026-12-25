@@ -105,13 +105,19 @@ bool rac2_level_program(int level, std::vector<std::uint8_t>* bytes) {
 // +0x10 the level data's sector in the file, which opens with the (offset, size) of the program,
 // WAD-compressed. The functions every level carries are written with Veldin's (level 1's)
 // addresses, so any level other than Veldin needs Veldin's program to pair them.
+//
+// Deadlocked's disc has the same table with a larger level header (0xC68 bytes, the level data's
+// sector at +0x18), and its level data opens with one more range in front of the program's.
 // NOLINTNEXTLINE(readability-function-size): per-game branches owned by P3-02; module passes do layout and comments only
 bool rac3_level_program(int level, std::vector<std::uint8_t>* bytes) {
+    const bool deadlocked = std::string(openrac_game.game) == "rac4";
+    const std::uint32_t level_header = deadlocked ? 0xC68 : 0x60;
+    const std::size_t data_sector = deadlocked ? 0x18 : 0x10;  // in the level header
+    const std::size_t program_range = deadlocked ? 8 : 0;      // in the level data
     constexpr std::uint32_t kTocSector = 1001;
     constexpr std::uint64_t kSector = 2048;
     constexpr std::size_t kTocLimit = 0x200000;
     constexpr std::size_t kPair = 24;
-    constexpr std::uint32_t kLevelHeader = 0x60;
     static std::optional<assets::disc::IsoImage> iso;
     static std::vector<std::uint8_t> toc;
     static bool tried = false;
@@ -220,7 +226,7 @@ bool rac3_level_program(int level, std::vector<std::uint8_t>* bytes) {
                 const std::int32_t lba = word(toc, at + pair * 8);
 
                 // Only a level header has the level's number and data.
-                if (header_size(lba) != kLevelHeader) {
+                if (header_size(lba) != level_header) {
                     continue;
                 }
 
@@ -231,11 +237,11 @@ bool rac3_level_program(int level, std::vector<std::uint8_t>* bytes) {
                     continue;
                 }
 
-                // The level data's sector is the file's first sector plus the one at +0x10.
+                // The level data's sector is the file's first sector plus the one in its header.
                 const std::uint64_t data = (static_cast<std::uint64_t>(word(toc, header + 4))
-                                            + static_cast<std::uint64_t>(word(toc, header + 0x10)))
+                                            + static_cast<std::uint64_t>(word(toc, header + data_sector)))
                                            * kSector;
-                const std::vector<std::uint8_t> slot = iso->read_bytes(data, 8);
+                const std::vector<std::uint8_t> slot = iso->read_bytes(data + program_range, 8);
                 const std::int32_t offset = word(slot, 0);
                 const std::int32_t size = word(slot, 4);
 
@@ -269,8 +275,8 @@ bool level_program_from_disc(int level, std::vector<std::uint8_t>* bytes) {
         return rac2_level_program(level, bytes);
     }
 
-    // Up Your Arsenal reads its own disc layout.
-    if (std::string(openrac_game.game) == "rac3") {
+    // Up Your Arsenal's disc layout, which Deadlocked's follows.
+    if (std::string(openrac_game.game) == "rac3" || std::string(openrac_game.game) == "rac4") {
         return rac3_level_program(level, bytes);
     }
 

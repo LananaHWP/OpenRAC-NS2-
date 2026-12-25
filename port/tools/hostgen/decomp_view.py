@@ -25,8 +25,10 @@ from pathlib import Path
 sys.path.insert(1, str(next(p for p in Path(__file__).resolve().parents if (p / "tools/openrac_common").is_dir()) / "tools"))
 from openrac_common import files  # noqa: E402
 
+import rac4_view  # noqa: E402
+
 # The games whose decompilation names its files.
-GAMES = ("rac2", "rac3")
+GAMES = ("rac2", "rac3", "rac4")
 # The generated folders, which hold no C of the decompilation: the copy points at them.
 LINKED = ("asm", "baserom", "build")
 # A file the levels share says which level its addresses are of by its key only.
@@ -39,6 +41,8 @@ def address_paths(source: Path) -> dict[str, str]:
     """Each source file named for what it holds -> the path its address gives it. A checkout from
     before the files had names has none."""
     table = source / "config/file_names.tsv"
+    if rac4_view.is_rac4(source):
+        return rac4_view.paths(source)
     if not table.is_file():
         return {}
     out = {}
@@ -82,6 +86,9 @@ def _exporter(source: Path) -> Path:
 def _export_names(source: Path, folder: Path) -> None:
     """Write the files whose names the decompilation can put back to addresses under FOLDER."""
     folder.mkdir()
+    if rac4_view.is_rac4(source):
+        rac4_view.export(source, folder)
+        return
     exporter = _exporter(source)
     if exporter.is_file():
         # The decompilation's own exporter: only it knows which spellings are a program's and which
@@ -102,7 +109,8 @@ def address_view(source: Path, game: str) -> Iterator[Path]:
     """A read-only copy of GAME's checkout with every file and name spelled by its address, for as
     long as the context lasts. The checkout itself for a game that has no names, and for a commit
     from before it had them."""
-    named = _exporter(source).is_file() or (source / "config/file_names.tsv").is_file()
+    named = (_exporter(source).is_file() or (source / "config/file_names.tsv").is_file()
+             or rac4_view.is_rac4(source))
     if game not in GAMES or not named:
         yield source
         return
@@ -124,6 +132,12 @@ def address_view(source: Path, game: str) -> Iterator[Path]:
                     changed, copy = exported / rel, view / moved.get(rel, rel)
                     copy.parent.mkdir(parents=True, exist_ok=True)
                     files.link_or_copy(changed if changed.is_file() else path, copy)
+        # What the exporter adds beside the decompilation's own files (rac4_view.EXECUTABLE).
+        for path in exported.rglob("*"):
+            rel = path.relative_to(exported)
+            if path.is_file() and not (source / rel).exists():
+                (view / rel).parent.mkdir(parents=True, exist_ok=True)
+                files.link_or_copy(path, view / rel)
         yield view
 
 

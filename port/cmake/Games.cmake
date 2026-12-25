@@ -244,13 +244,21 @@ function(openrac_add_game config)
       "${game_source}/tools/srcfiles.py" "${game_source}/tools/targets.py" "${game_source}/tools/gp.py")
     list(APPEND inputs ${address_inputs})
   endif()
+  # What the view of rac4-decomp is written from (rac4_view.py).
+  if(id MATCHES "^rac4-")
+    file(GLOB address_inputs CONFIGURE_DEPENDS "${game_source}/config/us/*.tsv")
+    list(APPEND inputs ${address_inputs})
+  endif()
   # The decompilation's own tables that hostgen.json names.
   string(JSON catalogue_count ERROR_VARIABLE no_catalogues LENGTH "${json}" catalogues)
   if(NOT no_catalogues AND catalogue_count GREATER 0)
     math(EXPR last "${catalogue_count} - 1")
     foreach(i RANGE ${last})
       string(JSON catalogue GET "${json}" catalogues ${i})
-      list(APPEND inputs "${game_source}/${catalogue}")
+      # A table of hostgen's view of rac4-decomp (rac4_view.py) is not in the decompilation.
+      if(EXISTS "${game_source}/${catalogue}")
+        list(APPEND inputs "${game_source}/${catalogue}")
+      endif()
     endforeach()
   endif()
   # Alias tables ("aliases"): headers, or a build's table of derived values outside include/.

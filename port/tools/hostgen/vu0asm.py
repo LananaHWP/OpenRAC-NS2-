@@ -2,6 +2,14 @@
 # Copyright (c) 2026 the OpenRAC contributors
 """VU0 macro-mode inline assembly in matched C, written as C on locals.
 
+hostgen.json "vu0_state": "program" (Deadlocked) changes two things below. The named registers are the
+program's one state (OPENRAC_VU0, which the translated assembly uses too) and not a function's own,
+because rac4-decomp's helpers are one instruction each and hand ACC, Q and $vf15 on to the next
+helper, naming them to GCC by stand-in variables that no instruction names. And a statement may
+also hold the general registers' instructions beside or without VU0's (GPR_OPS: `pextlw`, `li`,
+`mfc1`), numbered labels with the branches to them, and a `vcallms` whose program the port has as
+a function (hostgen.json asm "vu0_programs").
+
 The decompilations' matched C keeps the vector unit's instructions as GCC inline assembly:
 one instruction a statement on C variables of GCC's `j` register class (`__asm__("vadd.xyz %0,
 %1, %2" : "=j"(x) : "j"(x), "j"(y))`), or a block on named registers that loads and stores
@@ -49,6 +57,22 @@ _ARITH = ("add", "sub", "mul", "max", "mini", "madd", "msub")
 _ARITH_ACC = ("add", "sub", "mul", "madd", "msub")
 _MOVES = ("vmove", "vmr32", "vabs", "vitof0", "vitof4", "vitof12", "vitof15",
           "vftoi0", "vftoi4", "vftoi12", "vftoi15")
+# The general registers' instructions a "program" state's statement may hold: how many registers
+# each names, and whether an immediate follows them.
+GPR_OPS = {
+    "move": (2, False), "li": (1, True), "li.s": (1, True), "lui": (1, True), "ori": (2, True), "andi": (2, True),
+    "addi": (2, True), "addiu": (2, True), "daddiu": (2, True), "sll": (2, True), "srl": (2, True), "sra": (2, True),
+    "and": (3, False), "or": (3, False), "xor": (3, False), "nor": (3, False), "addu": (3, False), "daddu": (3, False),
+    "subu": (3, False), "pextlw": (3, False), "pextuw": (3, False), "pextlh": (3, False), "pextlb": (3, False),
+    "pcpyld": (3, False), "pcpyud": (3, False), "por": (3, False), "pand": (3, False), "pnor": (3, False),
+    "prot3w": (2, False), "pexew": (2, False), "plzcw": (2, False), "psraw": (2, True), "psrlw": (2, True),
+    "psllw": (2, True), "sub": (3, False),
+}
+# The FPU's: its registers alone, destination first (mula.s and adda.s write its accumulator).
+FPU_OPS = {"abs.s": 2, "sqrt.s": 2, "neg.s": 2, "mov.s": 2, "cvt.w.s": 2, "cvt.s.w": 2, "add.s": 3, "sub.s": 3,
+           "mul.s": 3, "div.s": 3, "max.s": 3, "min.s": 3, "mula.s": 2, "adda.s": 2, "madd.s": 3, "msub.s": 3}
+_WORDS = ("lw", "sw", "lwc1", "swc1")
+_BRANCHES = {"beql": 2, "bnel": 2, "blezl": 1, "bgezl": 1, "bltzl": 1, "bgtzl": 1, "b": 0, "beq": 2, "bne": 2, "beqz": 1, "bnez": 1, "bgez": 1, "bltz": 1, "blez": 1, "bgtz": 1}
 _NOTHING = ("nop", "sync", "sync.l", "sync.p", "vnop", "vwaitq", "ssnop")
 # Instructions of the vector unit (or moving to and from it): a statement with one is a VU0 block.
 _VU_OPS = re.compile(r"^(lqc2|sqc2|qmtc2|qmfc2|cfc2|ctc2|v[a-z0-9]+)$")
@@ -86,6 +110,11 @@ class FunctionState:
     vi: set = field(default_factory=lambda: {0})
     used: bool = False         # the function needs its openrac_vu0_state
 
+    @classmethod
+    def whole(cls) -> "FunctionState":
+        """The program's one state: every register holds what the code before left there."""
+        return cls({n: 15 for n in range(32)}, 15, True, set(range(16)))
+
 
 @dataclass
 class _Ins:
@@ -102,6 +131,19 @@ class _Ins:
     sa: int = 0
     mem: tuple | None = None   # ("op", k, 0), ("base", register, offset), ("symbol", name, offset)
     float_register: int | None = None  # a named FPR input, proved by the leading function argument
+    regs: tuple = ()           # a general register instruction's (GPR_OPS), a branch's: destination first
+    fregs: tuple = ()          # an FPU instruction's registers (FPU_OPS)
+    imm: str | None = None     # its immediate: a number, or %N
+    label: str = ""            # a label's name, or a branch's target ("1f", ".Lnear")
+
+
+def is_plain(text: str) -> bool:
+    """Whether a "program" state's statement without VU0 instructions is one this module writes: every
+    instruction a general register's (GPR_OPS), a move between those and the FPU's, or a branch."""
+    ops = [op for op, _ in _lines(text) if not op.startswith(".set")]
+    return any(op not in _NOTHING for op in ops) and all(
+        op in GPR_OPS or op in FPU_OPS or op in _WORDS or op in _BRANCHES or op in _NOTHING or op in ("mfc1", "mtc1", "dsll32", "dsrl32", "dsra32",
+                                                                    "dsll", "dsrl", "dsra", "lq", "sq") for op in ops)
 
 
 def is_vu0(text: str) -> bool:
@@ -128,10 +170,16 @@ def operand_in_register(text: str) -> bool:
     return False
 
 
-def _lines(text: str) -> list[tuple[str, str]]:
+def _lines(text: str, labels: bool = False) -> list[tuple[str, str]]:
+    """The statement's (instruction, operands), and with LABELS its labels as (":", name)."""
     out = []
     for raw in re.split(r"[\n;]", text):
         raw = raw.split("#", 1)[0].strip()
+        m = re.match(r"(\d+|\.L\w+):\s*", raw)
+        if m:
+            if labels:
+                out.append((":", m.group(1)))
+            raw = raw[m.end():]
         if not raw or raw.endswith(":"):
             continue
         parts = raw.split(None, 1)
@@ -164,7 +212,20 @@ def _gpr(tok: str, n_ops: int) -> int:
     raise Vu0Unsupported(f"integer register operand {tok!r}")
 
 
+def _fpr(tok: str, n_ops: int) -> int:
+    """An FPU register operand: its number (32 + N for operand %N)."""
+    m = re.fullmatch(r"\$f(\d+)|%(\d+)", tok)
+    if m and m.group(1) and int(m.group(1)) < 32:
+        return int(m.group(1))
+    if m and m.group(2) and int(m.group(2)) < n_ops:
+        return 32 + int(m.group(2))
+    raise Vu0Unsupported(f"float register operand {tok!r}")
+
+
 def _mem(tok: str, n_ops: int) -> tuple:
+    m = re.fullmatch(r"(\d+)\+%(\d+)", tok)
+    if m and int(m.group(2)) < n_ops:
+        return ("op", int(m.group(2)), int(m.group(1)))
     m = re.fullmatch(r"%(\d+)", tok)
     if m and int(m.group(1)) < n_ops:
         return ("op", int(m.group(1)), 0)
@@ -191,17 +252,54 @@ def _dest(suffix: str) -> int:
     return sum(8 >> _LANES.index(c) for c in suffix)
 
 
-def parse(text: str, n_ops: int) -> list[_Ins]:
+def parse(text: str, n_ops: int, shared: bool = False) -> list[_Ins]:
     """The statement's instructions, with operands as register numbers (operand %N of a vector or
-    integer register as 32 + N)."""
+    integer register as 32 + N). SHARED: the general registers' instructions, labels, branches
+    (each before the instruction in its delay slot, a nop included) and vcallms too."""
     out = []
-    for op, rest in _lines(text):
+    reorder = True
+    for op, rest in _lines(text, labels=shared):
         args = [a.strip() for a in rest.split(",")] if rest else []
+        if op == ":":
+            out.append(_Ins("label", op, label=rest))
+            continue
         if op == ".set":
+            reorder = {"noreorder": False, "reorder": True}.get(rest.strip(), reorder)
             continue  # .set noat, .set noreorder ...
         if op.startswith("."):
             raise Vu0Unsupported(f"{op} {rest}")  # .word: an instruction as its encoding
         if op in _NOTHING:
+            if out and out[-1].op == "branch":
+                out.append(_Ins("nop", op))  # its delay slot
+            continue
+        if shared and op in _BRANCHES:
+            if len(args) != _BRANCHES[op] + 1:
+                raise Vu0Unsupported(f"{op} {rest}")
+            out.append(_Ins("branch", op, regs=tuple(_gpr(a, n_ops) for a in args[:-1]), label=args[-1]))
+            if reorder:
+                out.append(_Ins("nop", op))  # the assembler fills the slot itself
+            continue
+        if shared and op in GPR_OPS:
+            count, immediate = GPR_OPS[op]
+            if len(args) != count + immediate:
+                raise Vu0Unsupported(f"{op} {rest}")
+            out.append(_Ins("gpr", op, regs=tuple(_gpr(a, n_ops) for a in args[:count]),
+                            imm=args[-1] if immediate else None))
+            continue
+        if shared and op in FPU_OPS:
+            if len(args) != FPU_OPS[op]:
+                raise Vu0Unsupported(f"{op} {rest}")
+            out.append(_Ins("fpu", op, fregs=tuple(_fpr(a, n_ops) for a in args)))
+            continue
+        if shared and op in _WORDS:
+            if len(args) != 2:
+                raise Vu0Unsupported(f"{op} {rest}")
+            of_fpu = op.endswith("c1")
+            out.append(_Ins(op, op, fregs=(_fpr(args[0], n_ops),) if of_fpu else (),
+                            regs=() if of_fpu else (_gpr(args[0], n_ops),), mem=_mem(args[1], n_ops)))
+            continue
+        if shared and op == "vcallms":
+            out.append(_Ins("vcallms", op, imm=args[0] if args else ""))
             continue
         base, _, suffix = op.partition(".")
         if base in ("qmtc2", "qmfc2", "cfc2", "ctc2"):
@@ -328,7 +426,21 @@ def _effects(i: _Ins) -> tuple[set, set, set]:
     def w(r):
         (wfull if full else wpart).add(r)
 
-    if op in ("lqc2",):
+    if op in ("label", "nop", "vcallms", "fpu"):
+        pass
+    elif op in _WORDS:
+        if op == "lw":
+            wfull.add(("r", i.regs[0]))
+        elif op == "sw":
+            reads.add(("r", i.regs[0]))
+        if i.mem[0] == "base":
+            reads.add(("r", i.mem[1]))
+    elif op == "branch":
+        reads |= {("r", r) for r in i.regs}
+    elif op == "gpr":
+        reads |= {("r", r) for r in i.regs[1:]}
+        wfull.add(("r", i.regs[0]))
+    elif op in ("lqc2",):
         wfull.add(i.ft)
         if i.mem[0] == "base":
             reads.add(("r", i.mem[1]))
@@ -494,18 +606,21 @@ class _Emitter:
 
 def lower_statement(text: str, operands: list[Operand], state: FunctionState, *, vu_flush: bool,
                     arg_register=None, vu: str = "openrac_vu_", float_arg_register=None,
-                    symbol_address=None, ps2: bool = False) -> str:
+                    symbol_address=None, ps2: bool = False, shared: bool = False, programs: dict | None = None,
+                    serial: int = 0) -> str:
     """The C of one asm statement whose instructions are VU0's (is_vu0), on the operands lower.py
     read (each with its lvalue or value as host C). STATE is the function's: what earlier statements
     left in the named registers, updated here. ARG_REGISTER(n) gives the function's argument in
     integer register n as host C, or None where the statement cannot take it from there.
     FLOAT_ARG_REGISTER does the same for a leading FPR input; SYMBOL_ADDRESS resolves a data
     label through the caller's normal global-address rules. Neither invents an unknown value.
-    PS2: the function computes as the EE's floats (hostgen.json "ps2_float"), and so does this."""
+    PS2: the function computes as the EE's floats (hostgen.json "ps2_float"), and so does this.
+    SHARED: VU is the program's state (hostgen.json "vu0_state"); PROGRAMS has the port's function for
+    each microprogram's address, and SERIAL tells the statement's labels from another's."""
     n_ops = len(operands)
-    if not is_vu0(text):
+    if not is_vu0(text) and not (shared and is_plain(text)):
         raise NotVu0()
-    insns = parse(text, n_ops)
+    insns = parse(text, n_ops, shared)
     ops = {o.k: o for o in operands}
     outputs = [o for o in operands if o.output]
 
@@ -528,10 +643,12 @@ def lower_statement(text: str, operands: list[Operand], state: FunctionState, *,
                 if i.op in ("mfc1", "mtc1") and f == "fs":
                     continue
                 setattr(i, f, canon(v))
+        i.regs = tuple(canon(r) for r in i.regs)
+        i.fregs = tuple(canon(r) for r in i.fregs)
         if i.mem and i.mem[0] == "base" and i.mem[1] >= 32:
             i.mem = ("base", canon(i.mem[1]), i.mem[2])
         if i.mem and i.mem[0] == "op":
-            i.mem = ("op", alias.get(i.mem[1], i.mem[1]), i.mem[2])
+            i.mem = ("op", alias.get(i.mem[1], i.mem[1]), i.mem[2])  # (N bytes into it)
 
     # What each operand is to the instructions: a vector register, an integer register, a float
     # register (mfc1 / mtc1), or a place in memory.
@@ -554,6 +671,7 @@ def lower_statement(text: str, operands: list[Operand], state: FunctionState, *,
             fpr.add(alias.get(i.fs, i.fs))
         if i.op == "mtc1":
             float_written = True
+        fpr |= {r - 32 for r in i.fregs if r >= 32}
         if i.mem and i.mem[0] == "op":
             mem.add(i.mem[1])
     kinds = [vec, gpr, fpr, mem]
@@ -611,16 +729,25 @@ def lower_statement(text: str, operands: list[Operand], state: FunctionState, *,
     for register, value in sorted(named_floats.items()):
         pre.append(f"openrac_f32 openrac_argf{register}_ = {value};")
 
+    kept: set[int] = set()  # inputs that are values, kept in a local of the block
+
     def ptr_of(o: Operand) -> str:
         if o.lv_addr is not None:
             return f"G(openrac_quadword_address((gaddr)({o.lv_addr})))"
         if o.lv_text is not None:
             return f"(void *)&({o.lv_text})"
+        if shared and o.value is not None and not o.output:
+            if o.k not in kept:
+                kept.add(o.k)
+                pre.append(f"const __typeof__({o.value}) openrac_k{o.k}_ = ({o.value});")
+            return f"(void *)&openrac_k{o.k}_"
         raise Vu0Unsupported(f"operand {o.k} has no place in memory")
 
     def size_of(o: Operand) -> str:
         if o.lv_addr is not None:
             return "16"
+        if o.lv_text is None:
+            return f"(sizeof openrac_k{o.k}_ < 16 ? sizeof openrac_k{o.k}_ : 16)"
         return f"(sizeof({o.lv_text}) < 16 ? sizeof({o.lv_text}) : 16)"
 
     # Vector operands: four floats, from the C variable, back to it.
@@ -635,17 +762,20 @@ def lower_statement(text: str, operands: list[Operand], state: FunctionState, *,
         o = ops[k]
         pre.append(f"openrac_f32 openrac_v{k}_[4] = {{0.0f, 0.0f, 0.0f, 0.0f}};")
         if not o.output:
-            pre.append(f"memcpy(openrac_v{k}_, {ptr_of(o)}, {size_of(o)});")
+            at = ptr_of(o)  # (it can add the local it names)
+            pre.append(f"memcpy(openrac_v{k}_, {at}, {size_of(o)});")
             continue
         pre.append(f"void *const openrac_p{k}_ = {ptr_of(o)};")
         tied = [t for t, to in alias.items() if to == k]
         if tied:
-            pre.append(f"memcpy(openrac_v{k}_, {ptr_of(ops[tied[0]])}, {size_of(ops[tied[0]])});")
+            at = ptr_of(ops[tied[0]])
+            pre.append(f"memcpy(openrac_v{k}_, {at}, {size_of(ops[tied[0]])});")
         else:
             pre.append(f"memcpy(openrac_v{k}_, openrac_p{k}_, {size_of(o)});")
             i = first_write.get(k)
             # The same variable given as an input too has one register for both: it keeps its own fields.
-            also_read = any(t != k and not ops[t].output and ptr_of(ops[t]) == ptr_of(o) for t in vec)
+            also_read = any(t != k and not ops[t].output and
+                            (ops[t].lv_text or ops[t].lv_addr or ops[t].value) in (o.lv_text, o.lv_addr) for t in vec)
             if (not o.constraint.lstrip().startswith("+") and i is not None and i.dest != 15
                     and i.op not in ("lqc2", "qmtc2") and i.fs != 32 + k and not also_read):
                 # An output GCC gave a register of its own, written in part: the fields left are
@@ -693,10 +823,16 @@ def lower_statement(text: str, operands: list[Operand], state: FunctionState, *,
         pre.append(f"openrac_f32 openrac_f{k}_ = {o.value if not o.output else o.lv_text};")
         if o.output:
             post.append(f"({o.lv_text}) = openrac_f{k}_;")
+    for n in sorted({r for i in insns for r in i.fregs if r < 32}):
+        pre.append(f"openrac_f32 openrac_fr{n}_ = 0.0f;")
+    if any(i.op == "fpu" and i.text in ("mula.s", "adda.s", "madd.s", "msub.s") for i in insns):
+        pre.append("openrac_f32 openrac_facc_ = 0.0f;")
     # Memory operands: the address, once.
+    words = {i.mem[1] for i in insns if i.op in _WORDS and i.mem[0] == "op"}
     for k in sorted(mem):
         o = ops[k]
-        pre.append(f"void *const openrac_m{k}_ = {ptr_of(o)};")
+        at = f"G((gaddr)({o.lv_addr}))" if k in words and o.lv_addr is not None else ptr_of(o)
+        pre.append(f"void *const openrac_m{k}_ = {at};")
     # The integer registers the block names.
     regs = sorted({r[1] for i in insns for part in _effects(i) for r in part
                    if isinstance(r, tuple) and r[0] == "r" and 0 < r[1] < 32})
@@ -707,7 +843,7 @@ def lower_statement(text: str, operands: list[Operand], state: FunctionState, *,
 
     def address(m: tuple) -> str:
         if m[0] == "op":
-            return f"(uint8_t *)openrac_m{m[1]}_"
+            return f"((uint8_t *)openrac_m{m[1]}_ + {m[2]})" if m[2] else f"(uint8_t *)openrac_m{m[1]}_"
         if m[0] == "symbol":
             value = symbol_address(m[1]) if symbol_address is not None else None
             if value is None:
@@ -716,7 +852,86 @@ def lower_statement(text: str, operands: list[Operand], state: FunctionState, *,
         reg = em.R(m[1])
         return f"(uint8_t *)G(openrac_quadword_address((gaddr)({reg}) + (gaddr)({m[2]})))"
 
-    for i in insns:
+    def address_of_word(m: tuple) -> str:
+        if m[0] == "base":
+            return f"G((gaddr)({em.R(m[1])}) + (gaddr)({m[2]}))"
+        if m[0] == "symbol":
+            raise Vu0Unsupported(f"memory symbol {m[1]!r}")
+        return address(m)
+
+    def immediate(i: _Ins) -> str:
+        m = re.fullmatch(r"%(\d+)", i.imm or "")
+        if m:
+            o = ops.get(int(m.group(1)))
+            if o is None or o.value is None:
+                raise Vu0Unsupported(f"{i.text}: immediate {i.imm}")
+            return f"({o.value})"
+        try:
+            return str(int(i.imm or "", 0))
+        except ValueError:
+            raise Vu0Unsupported(f"{i.text}: immediate {i.imm}") from None
+
+    def label(i: _Ins, at: int) -> str:
+        """The C label of the numbered label I (a branch or the label itself, instruction AT) names."""
+        name = i.label
+        m = re.fullmatch(r"(\d+)([fb])", name)
+        where = [k for k, x in enumerate(insns) if x.op == "label" and x.label == (m.group(1) if m else name)]
+        if m:
+            where = [k for k in where if k > at][:1] if m.group(2) == "f" else [k for k in where if k < at][-1:]
+        elif i.op == "label":
+            where = [at]
+        if len(where) != 1:
+            raise Vu0Unsupported(f"{i.text}: label {name}")
+        return f"openrac_L{serial}_{where[0]}_"
+
+    pending: tuple[str, str] | None = None  # a branch whose delay slot comes next: its flag and label
+    for at_, i in enumerate(insns):
+        after = None
+        if i.op == "label":
+            if pending is not None:
+                raise Vu0Unsupported("a label in a delay slot")
+            body.append(f"{label(i, at_)}: __attribute__((unused));")
+            continue
+        if i.op == "branch":
+            if pending is not None:
+                raise Vu0Unsupported("a branch in a delay slot")
+            x = [f"(openrac_s64){em.R(r)}" for r in i.regs]
+            likely = i.text.endswith("l")  # its delay slot runs only when it is taken
+            test = {"b": "1", "beq": "{0} == {1}", "bne": "{0} != {1}", "beqz": "{0} == 0", "bnez": "{0} != 0",
+                    "bgez": "{0} >= 0", "bltz": "{0} < 0", "blez": "{0} <= 0", "bgtz": "{0} > 0"}[i.text.rstrip("l") if likely else i.text].format(*x)
+            body.append(f"openrac_b_ = {test};")
+            pending = ("openrac_b_", label(i, at_))
+            if likely:
+                body.append("if (openrac_b_) {")
+            continue
+        if pending is not None:
+            closes = " }" if insns[at_ - 1].text.endswith("l") else ""
+            after, pending = f"if ({pending[0]}) goto {pending[1]};{closes}", None
+        if i.op in ("gpr", "vcallms", "nop", "fpu", *_WORDS):
+            if i.op == "fpu":
+                body += _float(i)
+            elif i.op in _WORDS:
+                value = _fr(i.fregs[0]) if i.fregs else em.R(i.regs[0])
+                word = "openrac_f32" if i.fregs else "openrac_s32"
+                if i.op.startswith("l"):
+                    into = f"{value} = w_;" if i.fregs else f"{value} = (openrac_u64)(openrac_s64)w_;"
+                    if i.fregs or i.regs[0] != 0:
+                        body.append(f"{{ {word} w_; memcpy(&w_, {address_of_word(i.mem)}, 4); {into} }}")
+                else:
+                    body.append(f"{{ const {word} w_ = ({word}){value}; memcpy({address_of_word(i.mem)}, &w_, 4); }}")
+            elif i.op == "gpr":
+                body += _general(em, i, immediate(i) if i.imm is not None else "")
+            elif i.op == "vcallms":
+                try:
+                    program = (programs or {}).get(int(i.imm or "", 0))
+                except ValueError:
+                    program = None
+                if program is None:
+                    raise Vu0Unsupported(f"a VU0 microprogram (vcallms {i.imm})")
+                body.append(f"{{ extern void {program}(void); {program}(); }}")
+            if after:
+                body.append(after)
+            continue
         for k, reg in list(fill_from.items()):
             if _writes(i, 32 + k):
                 body += [f"openrac_v{k}_[{c}] = {em.vf(reg, c)};" for c in range(4)]
@@ -762,14 +977,124 @@ def lower_statement(text: str, operands: list[Operand], state: FunctionState, *,
                 body += em.vu0(i)
             except Exception as e:  # asmc.AsmUnsupported, or a field this module did not set
                 raise Vu0Unsupported(f"{i.text}: {e}") from e
+        if after:
+            body.append(after)
+    if pending is not None:
+        raise Vu0Unsupported("a branch at the end")
 
     state.vf, state.acc, state.q, state.vi = written_vf, acc, q, vi
     if any(f"{vu}->" in b for b in body):
         state.used = True
+    branches = "int openrac_b_ = 0; (void)openrac_b_;" if any(i.op == "branch" for i in insns) else ""
     inner = ["openrac_f32 v_[4]; openrac_u32 m_ = 0; gaddr t_ = 0; openrac_f32 openrac_t_[4]; "
-             "openrac_uti openrac_q_ = 0;", *body,
+             "openrac_uti openrac_q_ = 0;", *([branches] if branches else []), *body,
              "(void)v_; (void)m_; (void)t_; (void)openrac_t_; (void)openrac_q_;"]
     return "GBARRIER(); { " + " ".join(pre) + " { " + " ".join(inner) + " } " + " ".join(post) + " } GBARRIER();"
+
+
+def _fr(n: int) -> str:
+    """An FPU register's local: a named one's, or operand %N's."""
+    return f"openrac_fr{n}_" if n < 32 else f"openrac_f{n - 32}_"
+
+
+def _float(i: _Ins) -> list[str]:
+    """An FPU instruction (FPU_OPS) as asmc.py's Translator writes it."""
+    r = [_fr(n) for n in i.fregs]
+    op = i.text
+    if op in ("mula.s", "adda.s"):
+        return [f"openrac_facc_ = {r[0]} {'*' if op == 'mula.s' else '+'} {r[1]};"]
+    d, a = r[0], r[1]
+    if op in ("madd.s", "msub.s"):
+        return [f"{d} = openrac_facc_ {'+' if op == 'madd.s' else '-'} {a} * {r[2]};"]
+    value = {
+        "abs.s": f"openrac_ee_fabs({a})", "sqrt.s": f"openrac_ee_sqrt({a})", "neg.s": f"openrac_ee_fneg({a})", "mov.s": a,
+        "cvt.w.s": f"openrac_ee_f(openrac_ee_cvtws({a}))", "cvt.s.w": f"(openrac_f32)(openrac_s32)openrac_ee_bits({a})",
+        **({"add.s": f"{a} + {r[2]}", "sub.s": f"{a} - {r[2]}", "mul.s": f"{a} * {r[2]}",
+            "div.s": f"openrac_ee_fdiv({a}, {r[2]})", "max.s": f"openrac_ee_max({a}, {r[2]})",
+            "min.s": f"openrac_ee_min({a}, {r[2]})"} if len(r) == 3 else {}),
+    }[op]
+    return [f"{d} = {value};"]
+
+
+def _general(em: _Emitter, i: _Ins, imm: str) -> list[str]:
+    """A general register instruction (GPR_OPS) on the 64-bit halves R and H of its registers. The 32-bit
+    ones extend their result's sign, as the EE does; the parallel ones write all 128 bits."""
+    d, args = i.regs[0], i.regs[1:]
+    if d == 0:
+        return []
+    r, h = [em.R(a) for a in args], [em.H(a) for a in args]
+    word = lambda text: [f"{em.R(d)} = (openrac_u64)(openrac_s64)(openrac_s32)({text});"]  # noqa: E731
+    both = lambda low, high: [f"{{ const openrac_u64 lo_ = {low}, hi_ = {high}; {em.R(d)} = lo_; {em.H(d)} = hi_; }}"]  # noqa: E731
+    op = i.text
+    lower_word = lambda x: f"((openrac_u64)({x}) & 0xFFFFFFFFull)"  # noqa: E731
+    if op == "move":
+        return [f"{em.R(d)} = {r[0]};"]
+    if op == "li":
+        return word(imm)
+    if op == "li.s":
+        return word(f"openrac_ee_bits((openrac_f32)({imm}))")
+    if op == "lui":
+        return word(f"(openrac_u32)({imm}) << 16")
+    if op in ("addi", "addiu"):
+        return word(f"(openrac_u32){r[0]} + (openrac_u32)({imm})")
+    if op == "daddiu":
+        return [f"{em.R(d)} = (openrac_u64){r[0]} + (openrac_u64)(openrac_s64)({imm});"]
+    if op in ("ori", "andi"):
+        return [f"{em.R(d)} = (openrac_u64){r[0]} {'|' if op == 'ori' else '&'} (openrac_u64)((openrac_u32)({imm}) & 0xFFFFu);"]
+    if op in ("sll", "srl"):
+        return word(f"(openrac_u32){r[0]} {'<<' if op == 'sll' else '>>'} ({imm})")
+    if op == "sra":
+        return word(f"(openrac_s32){r[0]} >> ({imm})")
+    if op in ("addu", "subu", "sub"):
+        return word(f"(openrac_u32){r[0]} {'+' if op == 'addu' else '-'} (openrac_u32){r[1]}")
+    if op == "pexew":
+        return both(f"{lower_word(h[0])} | ((openrac_u64)({r[0]}) & ~0xFFFFFFFFull)",
+                    f"{lower_word(r[0])} | ((openrac_u64)({h[0]}) & ~0xFFFFFFFFull)")
+    if op == "plzcw":
+        def count(x: str) -> str:
+            """The leading bits like the sign bit, less one."""
+            return (f"({{ openrac_u32 w_ = (openrac_u32)({x}); w_ ^= (openrac_u32)((openrac_s32)w_ >> 31); "
+                    f"(openrac_u64)(w_ ? (openrac_u32)__builtin_clz(w_) - 1u : 31u); }})")
+        return [f"{em.R(d)} = {count(r[0])} | {count(f'(openrac_u64)({r[0]}) >> 32')} << 32;"]
+    if op in ("psraw", "psrlw", "psllw"):
+        kind, sign = ("openrac_s32" if op == "psraw" else "openrac_u32"), "<<" if op == "psllw" else ">>"
+        one = lambda x: f"(openrac_u64)(openrac_u32)(({kind})({x}) {sign} ({imm}))"  # noqa: E731
+        two = lambda x: f"{one(x)} | {one(f'(openrac_u64)({x}) >> 32')} << 32"  # noqa: E731
+        return both(two(r[0]), two(h[0]))
+    if op in ("and", "or", "xor", "daddu"):
+        sign = {"and": "&", "or": "|", "xor": "^", "daddu": "+"}[op]
+        return [f"{em.R(d)} = (openrac_u64){r[0]} {sign} (openrac_u64){r[1]};"]
+    if op == "nor":
+        return [f"{em.R(d)} = ~((openrac_u64){r[0]} | (openrac_u64){r[1]});"]
+    if op in ("por", "pand"):
+        sign = "|" if op == "por" else "&"
+        return both(f"(openrac_u64){r[0]} {sign} (openrac_u64){r[1]}", f"(openrac_u64){h[0]} {sign} (openrac_u64){h[1]}")
+    if op == "pnor":
+        return both(f"~((openrac_u64){r[0]} | (openrac_u64){r[1]})", f"~((openrac_u64){h[0]} | (openrac_u64){h[1]})")
+    if op == "pcpyld":
+        return both(f"(openrac_u64){r[1]}", f"(openrac_u64){r[0]}")
+    if op == "pcpyud":
+        return both(f"(openrac_u64){h[0]}", f"(openrac_u64){h[1]}")
+    if op in ("pextlw", "pextuw"):
+        s, t = (r[0], r[1]) if op == "pextlw" else (h[0], h[1])
+        return both(f"{lower_word(t)} | ((openrac_u64)({s}) << 32)", f"((openrac_u64)({t}) >> 32) | ((openrac_u64)({s}) & ~0xFFFFFFFFull)")
+    if op == "prot3w":
+        return both(f"((openrac_u64)({r[0]}) >> 32) | ((openrac_u64)({h[0]}) << 32)",
+                    f"{lower_word(r[0])} | ((openrac_u64)({h[0]}) & ~0xFFFFFFFFull)")
+    if op in ("pextlh", "pextlb"):
+        bits = 16 if op == "pextlh" else 8
+        mask = hex((1 << bits) - 1)
+
+        def lanes(first: int) -> str:
+            parts = []
+            for k in range(32 // bits):
+                at = (first + k) * bits
+                parts.append(f"(((openrac_u64)({r[1]}) >> {at} & {mask}ull) << {2 * k * bits})")
+                parts.append(f"(((openrac_u64)({r[0]}) >> {at} & {mask}ull) << {(2 * k + 1) * bits})")
+            return " | ".join(parts)
+
+        return both(lanes(0), lanes(32 // bits))
+    raise Vu0Unsupported(op)
 
 
 def _writes(i: _Ins, reg: int) -> bool:

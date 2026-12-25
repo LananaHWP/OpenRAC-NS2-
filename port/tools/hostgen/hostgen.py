@@ -1720,7 +1720,7 @@ def prepare_sources(args: argparse.Namespace, cfg: dict, source: Path, root: Pat
                            overrides={**replacements["overrides"], **own},
                            overridden=overridden, release=RELEASE,
                            jobs=args.jobs, set_aside=cfg.get("set_aside_c"), doubles=cfg.get("doubles_as_integers"),
-                           second_w=cfg.get("second_w"))
+                           second_w=cfg.get("second_w"), shared_vu0=cfg.get("vu0_state") == "program")
     return used, overridden
 
 
@@ -2055,7 +2055,7 @@ def own_units(cfg: dict, root: Path) -> list[str]:
             return re.sub(rf"\b(?:{'|'.join(names)})\b", lambda n: names[n[0]],
                           (folder / m[2]).read_text(encoding="utf-8", errors="surrogateescape"))
 
-        path.write_text(OTHERS_C.sub(others, prep.prepare(text)), encoding="utf-8", errors="surrogateescape", newline="\n")
+        path.write_text(OTHERS_C.sub(others, prep.prepare(text, cfg.get("vu0_state") == "program")), encoding="utf-8", errors="surrogateescape", newline="\n")
     return list(cfg.get("own_unit_texts", {}))
 
 
@@ -2428,6 +2428,8 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
         read_level_twins(args.game.parent / cfg["level_twins"], program)
     short_names = cfg.get("level_short_names")
     program.level_short_names = re.compile(short_names) if short_names else None
+    # hostgen.json "vu0_state": "program": the C's VU0 assembly works on the program's one vector unit (vu0asm.py).
+    program.vu0_shared = cfg.get("vu0_state") == "program"
     program.vu0_programs = {int(k, 0): v for k, v in cfg.get("asm", {}).get("vu0_programs", {}).items()}
     # Locals that receive a "returns_64" call's result but which the original keeps in a stack slot across calls,
     # where its 32-bit store and load leave the low half sign-extended (hostgen.json "spilled_locals": function ->
@@ -3263,6 +3265,8 @@ def translate(args: argparse.Namespace, cfg: dict, source: Path, address_view: b
     # hostgen.json "headers": the port's own copies of headers of the decompilation, found first.
     headers = [(args.game.parent / cfg["headers"]).resolve()] if cfg.get("headers") else []
     flags = clangast.base_flags(headers + [Path(i) for i in cfg["includes"]] + [HERE / "include"], cfg["defines"])
+    if cfg.get("vu0_state") == "program":
+        flags.append(clangast.SHARED_VU0)
     state = {"clang": clangast.clang_binary(), "root": root, "flags": flags, "out": out,
              "names": cfg["names"], "groups": cfg["groups"], "prefix": cfg.get("prefix", ""),
              "records_by_address": bool(cfg.get("records_by_address"))}

@@ -4,7 +4,7 @@
  * Pins Deadlocked's host C (game/rac4-ntsc/host) for its conventions refactor: the VIF0 and VIF1
  * sends of dma.c, the program break of heap.c, the startup of entry.c and the VU0 sine of trig.c.
  * The guest memory is a small array, the game's own functions are stand-ins that record their
- * calls, and no disc is read. The expected values are the addresses and words the files write,
+ * calls, and no disc is read. The resident VU0 programs (vu0_programs.c) are checked with it. The expected values are the addresses and words the files write,
  * and for trig.c the C library's sine within the series' error.
  */
 #include <math.h>
@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "openrac/ee.h"
 #include "openrac/game_lib.h"
 #include "openrac/guest.h"
 
@@ -28,6 +29,14 @@ int func_001275F0(void);
 int func_001574E8(void);
 float func_00453928(float angle);
 float func_00453940(float angle);
+void rac4_vu0_sine_cosine(void);
+void rac4_vu0_cosine(void);
+void rac4_vu0_sine(void);
+void rac4_vu0_quaternion_rows(void);
+void rac4_vu0_arc_sine(void);
+
+/* The vector unit's registers, which the runtime holds in a game's program. */
+openrac_vu0_state openrac_vu0;
 
 /* Guest memory up to just past the DMA wait words at 0x002206E8 and 0x002206EC. */
 static uint8_t memory[0x00220800];
@@ -39,7 +48,7 @@ uint8_t* openrac_guest_base = memory;
 #define BREAK 0x0016468Cu
 #define REENT 0x00163E74u
 #define ERRNO_AT 0x00100000u
-#define ARGUMENTS 0x001CD300u
+#define ARGUMENTS 0x001BD300u
 
 /* The heap's end: SetupHeap(0x01F38000, 0xC6500) in heap.c's file comment. */
 #define HEAP_END (0x01F38000u + 0x000C6500u)
@@ -178,7 +187,7 @@ static void test_startup(void) {
     CHECK(func_001574E8() == 0x5A);
     CHECK(strcmp(steps, "abcd") == 0);
     CHECK(cache_argument == 0 && callback_argument == 0x00131960);
-    CHECK(main_count == 3 && main_entries == 0x001CD304);
+    CHECK(main_count == 3 && main_entries == 0x001BD304);
 
     CHECK(func_0012D580() == 0 && func_0012DD90() == 0);
     CHECK(func_0012DC30(5) == 0 && func_001275F0() == 0);
@@ -208,12 +217,53 @@ static void test_sine(void) {
     CHECK(func_00453928(7.0f) < -1.0f);
 }
 
+/* The resident programs against the C library: the sines, the arc sine, and a quaternion's rows,
+ * which turn a quarter about z as the rotation does. */
+static void test_vu0_programs(void) {
+    static const float angles[] = {-3.0f, -1.2f, 0.0f, 0.4f, 1.5f, 3.0f};
+    float* v = openrac_vu0.vf[15];
+
+    /* Each entry that gives sines, at each angle. */
+    for (size_t i = 0; i < sizeof angles / sizeof angles[0]; ++i) {
+        const float angle = angles[i];
+
+        v[0] = angle;
+        rac4_vu0_sine_cosine();
+        CHECK(fabsf(v[0] - sinf(angle)) < 1e-5f && fabsf(v[1] - cosf(angle)) < 1e-5f);
+
+        v[0] = angle;
+        rac4_vu0_cosine();
+        CHECK(fabsf(v[0] - cosf(angle)) < 1e-5f && fabsf(v[1] - sinf(angle)) < 1e-5f);
+
+        v[0] = v[1] = v[2] = v[3] = angle;
+        rac4_vu0_sine();
+        CHECK(fabsf(v[2] - sinf(angle)) < 1e-5f);
+        /* The lane w folds about 1 +- pi, so it is a sine from (1 - pi) / 2 to pi / 2. */
+        CHECK(angle < -1.07f || angle > 1.5707963f || fabsf(v[3] - sinf(angle)) < 1e-5f);
+
+        v[0] = sinf(angle);
+        rac4_vu0_arc_sine();
+        /* The cubic's own error is below 1e-4 (measured). */
+        CHECK(fabsf(v[0] - asinf(sinf(angle))) < 1e-3f);
+    }
+
+    v[0] = v[1] = 0.0f;
+    v[2] = v[3] = sqrtf(0.5f);
+    rac4_vu0_quaternion_rows();
+    const float(*rows)[4] = (const float(*)[4])openrac_vu0.vf[27];
+
+    CHECK(fabsf(rows[0][0]) < 1e-5f && fabsf(rows[0][1] + 1.0f) < 1e-5f);
+    CHECK(fabsf(rows[1][0] - 1.0f) < 1e-5f && fabsf(rows[1][1]) < 1e-5f);
+    CHECK(fabsf(rows[2][2] - 1.0f) < 1e-5f && fabsf(rows[2][0]) < 1e-5f);
+}
+
 int main(void) {
     test_vif0_send();
     test_vif1_send();
     test_program_break();
     test_startup();
     test_sine();
+    test_vu0_programs();
 
     return 0;
 }

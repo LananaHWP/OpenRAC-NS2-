@@ -67,8 +67,8 @@ int func_001574E8(void) {
     /* 0x00131960 is the game function the retail startup registers here (assumed). */
     func_0011EAD0(0x00131960);
 
-    /* crt0's argument block: argc at 0x001CD300, argv right after it (assumed). */
-    memcpy(&argc, G(0x001CD300u), sizeof argc);
+    /* crt0's argument block (seen in game code: func_001574E8): argc at 0x001BD300, argv after it. */
+    memcpy(&argc, G(0x001BD300u), sizeof argc);
 
-    return func_00157C58((int)argc, 0x001CD304);
+    return func_00157C58((int)argc, 0x001BD304);
 }
