@@ -4528,6 +4528,36 @@ class Places(unittest.TestCase):
                                        "--out", str(out), "--jobs", "1", "--quiet"]), 0)
         return out
 
+    def test_a_call_whose_target_differs_by_level_is_looked_up_by_the_level(self):
+        # Deadlocked: 425 calls in code several levels share go to another function in some level than
+        # in the one the C was read from. The nearest place gave levels 1 and up their neighbour's
+        # function; folded_calls.tsv says which calls these are, and the loaded level's own copy of the
+        # caller says what it calls.
+        source = ("void func_L00_00320000(int a) {}\n"
+                  "void func_L00_00300000(int a) { func_L00_00320000(a); func_L00_00320000(a + 1); }\n")
+        places = ("func_L00_00300000\tshared\t104\tfp\t2\t00:00300000,01:00310000\n"
+                  "func_L00_00320000\tshared\t40\tfp2\t3\t00:00320000,01:00330000,01:00330040\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            table = Path(tmp) / "folded_calls.tsv"
+            table.write_text("func_L00_00300000\tfunc_L00_00320000\t1\t0\t00300000\t104\t00320000\t00320000\n")
+            text = (self.generate(Path(tmp), source, places, {"relocate": [0x1A7C80, 0x500000],
+                                                              "folded_calls": table.name}) / "a.c").read_text()
+        # The first call has no row and stays the nearest place; the second is looked up.
+        self.assertEqual(text.count("openrac_call_in_copy("), 1)
+        self.assertRegex(text, r"openrac_folded_call\((?s:.*)openrac_call_in_copy\(0, 0x00300000u, 104u, openrac_self_, ")
+
+    def test_such_a_call_that_no_lookup_can_make_is_refused(self):
+        source = ("void func_L00_00320000(int a, ...) {}\n"
+                  "void func_L00_00300000(void) { func_L00_00320000(1, 2, 3, 4, 5, 6, 7, 8, 9); }\n")
+        places = ("func_L00_00300000\tshared\t104\tfp\t2\t00:00300000,01:00310000\n"
+                  "func_L00_00320000\tshared\t40\tfp2\t3\t00:00320000,01:00330000,01:00330040\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            table = Path(tmp) / "folded_calls.tsv"
+            table.write_text("func_L00_00300000\tfunc_L00_00320000\t0\t0\t00300000\t104\t00320000\t00320000\n")
+            out = self.generate(Path(tmp), source, places, {"relocate": [0x1A7C80, 0x500000], "folded_calls": table.name})
+            report = json.loads((out / "report.json").read_text())
+        self.assertIn("do not fit the registers (folded_calls)", report["stubbed"]["func_L00_00300000"])
+
     def test_the_address_of_one_place_of_a_folded_wrapper_is_that_place(self):
         # rac1's Suck Cannon passes func_L00_00238128, the second of the five level 0 wrappers the
         # catalogue folds into func_L00_00237B70, as a HUD callback: each wrapper calls another

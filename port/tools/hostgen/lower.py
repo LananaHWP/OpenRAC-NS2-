@@ -3878,8 +3878,10 @@ class Unit:
                         # Some copy of this function calls another function at that place (folded_calls.tsv).
                         self.fn.uses_self = True
                         by_kind = self._call_by_kind(call_copy_expr(row), args, wide_ret or result_t, forwarded=True)
-                        if by_kind is not None:
-                            return by_kind
+                        if by_kind is None:
+                            raise Unsupported(f"a call to {sym}, which another level's copy makes to another function, "
+                                              "with arguments that do not fit the registers (folded_calls)")
+                        return by_kind
                     own_size = getattr(self.program, "sizes", {}).get(self.fn.code) or 0
                     copies = self._copies_in_one_program()
                     own = self._own_address()
