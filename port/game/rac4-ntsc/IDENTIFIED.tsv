@@ -146,3 +146,11 @@ code	func_0047BDC0	0x0047BDC0	camera_test_sphere	what an effect asks before it s
 code	func_0044CE08	0x0044CE08	strip_draw_shape	strips of four-float positions, plain when the last argument's bit 0 is clear
 code	func_004DF098	0x004DF098	sky_draw_shell	one shell of the sky; the stars are 0x004DF468's
 code	func_L02_003C6480	0x003C6480	water_surface_draw	the open water's draw callback, rac3's func_L02_00310838 (host/water_plane.c)
+code	func_0049BFC0	0x0049BFC0	menu_frame_move	sends a selection frame to a new middle and size, in parts of the view
+code	func_0049BAB0	0x0049BAB0	menu_frame_draw	places the elements of a selection frame
+data	-	0x003070D8	menu_frames	the players' selection frames: 0x200 bytes a player, 4 of 0x34 (host/menu_font.c)
+data	-	0x00306F28	menu_frames_shared	whether the frames over all views are up; they follow it
+code	func_L00_005940A0	0x005940A0	split_frame_draw	the lines between a split screen's views, the panels beside them and the page over all
+code	func_00448A20	0x00448A20	view_layout	a view layout's place in parts of the screen: left, right, top, bottom
+code	func_00448A68	0x00448A68	view_layout_of_player	the layout of a player's view for the split (0x0021EDC8)
+code	func_0054C8C0	0x0054C8C0	loading_screen_draw	the loading picture (512 x 512), then the scene and the texts over it
