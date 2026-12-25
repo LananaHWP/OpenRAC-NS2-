@@ -9,7 +9,8 @@
  *   room COUNT CLIENT | started | from CLIENT MOVES LAST SHOTS LATE_MS | end HOST DROPPED REPEATS COMPACT
  *
  * OPENRAC_LIVE_LEAVE is the second in which this console goes early, OPENRAC_LIVE_SLEEP the one in
- * which it stops for SLEEP_S, longer than the server waits for a silent link. */
+ * which it stops for SLEEP_S, longer than the server waits for a silent link. OPENRAC_LIVE_TALK: this
+ * console also chats and marks places (rac4_mp_live_talk.c). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,10 +19,12 @@
 #include "mp_client.h"
 #include "mp_objects.h"
 #include "openrac/host_env.h"
+#include "rac4_mp_live_talk.h"
 
 #define FRAME_MS 16
 #define SHOT_EVERY 10
 #define SLEEP_S 35
+#define RULE_TEAMS 0x22
 
 /* rac4_mp_live_udp.cpp: the runtime's secure datagrams, without its sound. */
 void live_udp_open(openrac_transport* link, int32_t session, const uint8_t* offer, size_t size);
@@ -222,11 +225,18 @@ int main(int argc, char** argv) {
     int64_t until = begun + 30000, asked = 0, started = 0;
     int number = 0;
     const char* nap = getenv("OPENRAC_LIVE_SLEEP");
+    const int talks = openrac_env_string("OPENRAC_LIVE_TALK") != NULL;
 
     mp_client_init(&client, &events);
     mp_objects_init(
         &objects, &client, &(struct mp_object_host){NULL, memory_of, on_row, on_field, on_row}
     );
+
+    if (talks) {
+        /* A Deathmatch of teams: their lines and marks are for them alone. */
+        game.rules[RULE_TEAMS] = 1;
+        live_talk_open(&client);
+    }
 
     if (!mp_client_open(&client, argv[2], argv[3], 1)) {
         return 1;
@@ -236,6 +246,10 @@ int main(int argc, char** argv) {
         const int64_t now = wall_ms();
 
         turn();
+
+        if (talks) {
+            live_talk_turn(started ? now - started : -1);
+        }
 
         if (!seen.ready) {
             continue;
@@ -288,6 +302,10 @@ int main(int argc, char** argv) {
             mp_client_leave(&client);
             break;
         }
+    }
+
+    if (talks) {
+        live_talk_report();
     }
 
     for (int i = 0; i < MP_ROOM_MAX; i++) {

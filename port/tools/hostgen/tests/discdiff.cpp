@@ -761,6 +761,16 @@ bool Disc::call(uint32_t at) {
         }
     }
 
+    // An address that is no function's: every argument register, of which the C's call says what counts.
+    const bool open = callees.find(at) == callees.end() && !TAKES_NOTHING(at);
+    std::vector<uint32_t> registers;
+
+    for (int i = 0; open && i < 24; ++i) {
+        registers.push_back(i < 8    ? static_cast<uint32_t>(ee.gpr[4 + i].lo)
+                            : i < 16 ? static_cast<uint32_t>(ee.gpr[i - 4].lo >> 32)
+                                     : ee.fpr[i - 4]);
+    }
+
     if (calls[0].size() > 100'000) {
         lost = true;
         ee.stop();
@@ -773,7 +783,7 @@ bool Disc::call(uint32_t at) {
     const uint32_t v = result_of(at, calls[0].size(), kind);
     WRITES(at, calls[0].size(), args, memory.ram(0));
     const std::vector<uint32_t> given = args;
-    note(calls[0], at, std::move(args), memory.ram(0));
+    note(calls[0], at, std::move(open ? registers : args), memory.ram(0), open ? "?" : "");
     fill_locals(at, calls[0].size(), given, memory.ram(0));
 
     if (DECOMPILED) {
@@ -794,10 +804,11 @@ bool Disc::call(uint32_t at) {
         return true;
     }
 
+#endif
+
     if (callees.find(at) == callees.end()) {
         ee.fpr[0] = v;  // the case does not know what it returns: the same in both registers
     }
-#endif
 
     if (kind == 'f') {
         ee.fpr[0] = v;
@@ -1211,13 +1222,19 @@ int compare(Disc& disc, uint64_t result) {
             if (i < calls[s].size()) {
                 say(" %08x(", calls[s][i].at);
 
-                for (const uint32_t v : calls[s][i].args) {
-                    say(" %x", v);
+                // (To no function: the registers the C's call sets.)
+                const std::string& open = i < calls[1].size() ? calls[1][i].open : calls[s][i].open;
+
+                for (size_t k = 0; k < calls[s][i].args.size(); ++k) {
+                    if (calls[s][i].open.empty() || (k < 8 && k < open.size() && open[k] != ' ')
+                        || (k >= 16 && k - 8 < open.size() && open[k - 8] != ' ')) {
+                        say(" %x", calls[s][i].args[k]);
+                    }
                 }
 
                 say(" )");
 
-                for (const uint32_t v : calls[s][i].locals) {
+                for (const uint32_t v : calls[s][i].open.empty() ? calls[s][i].locals : std::vector<uint32_t>()) {
                     say(" [%x]", v);
                 }
             }
@@ -1641,6 +1658,48 @@ uint64_t discdiff_call(uint32_t at, char kind, int n, const uint32_t* args) {
     fill_locals(at, calls[side].size(), given, openrac_guest_base);
     return v;
 }
+}
+
+namespace {
+/** discdiff_call to an address that is no function's: `kinds` is Call::open, `registers` as the disc's. */
+uint32_t open_call(uint32_t at, const std::string& kinds, std::vector<uint32_t> registers) {
+    if (TAKES_NOTHING(at)) {
+        return static_cast<uint32_t>(discdiff_call(at, 'w', 0, nullptr));
+    }
+
+    if (calls[side].size() > 200'000) {
+        siglongjmp(escape, SIGALRM);
+    }
+
+    const uint32_t v = result_of(at, calls[side].size(), 'w');
+    WRITES(at, calls[side].size(), std::vector<uint32_t>(), openrac_guest_base);
+    note(calls[side], at, std::move(registers), openrac_guest_base, kinds);
+    fill_locals(at, calls[side].size(), std::vector<uint32_t>(), openrac_guest_base);
+    return v;
+}
+
+/** open_call from the arguments of openrac_guest_call_regs. */
+uint32_t open_call(uint32_t at, const char* text, const uint64_t* general, const float* single) {
+    std::vector<uint32_t> registers(kOpen);
+
+    for (int i = 0; i < 8; ++i) {
+        registers[i] = static_cast<uint32_t>(general[i]);
+        registers[8 + i] = static_cast<uint32_t>(general[i] >> 32);
+        registers[16 + i] = fbits(single[i]);
+    }
+
+    return open_call(at, registers_of(text), std::move(registers));
+}
+
+// A pointer's arguments can be calls through others: each gets an entry of its own, and they take turns.
+constexpr uint32_t kPointers = 256;
+uint32_t pointers_called[kPointers], pointers_made;
+const char* pointer_types[kPointers];  // the types the C calls them with
+
+void* through_pointer(const char* type, uint32_t a);
+}  // namespace
+
+extern "C" {
 
 #ifdef DISCDIFF_LINKED
 /** The stubs of discgate.py's cases, their arguments by words. */
@@ -1699,36 +1758,37 @@ uint32_t openrac_guest_string(const char* text, size_t size) {
 
 #ifndef DISCDIFF_LINKED
 /** A call through a pointer to a function the case does not know: only where it goes is compared. */
-namespace {
-uint32_t pointer_called;
-
-uint64_t through_pointer() {
-    return discdiff_call(pointer_called, 'w', 0, nullptr);
+const Callee* callee_at(uint32_t) {
+    return nullptr;  // discdiff_function gives a function the case knows its stub
 }
-}  // namespace
 
-void* openrac_guest_function(uint32_t a) {
+void* discdiff_function(const char* type, uint32_t a) {
     for (const At& p : POINTERS) {
         if (p.at == a) {
             return reinterpret_cast<void*>(p.function);
         }
     }
 
-    pointer_called = a;
-    return reinterpret_cast<void*>(through_pointer);
+    return through_pointer(type, a);
 }
 
-uint64_t openrac_guest_call_regs(
-    uint32_t a, const uint64_t* general, const float* single, float* r, int
+void* openrac_guest_function(uint32_t a) {
+    return discdiff_function("", a);
+}
+
+uint64_t discdiff_call_regs(
+    const char* text, uint32_t a, const uint64_t* general, const float* single, float* r, int
 ) {
     std::vector<uint32_t> args;
     char kind = 'w';
+    bool known = false;
 
     for (const Callee& c : CALLEES) {
         if (c.at != a) {
             continue;
         }
 
+        known = true;
         kind = c.result;
         int integers = 0, floats = 0;
 
@@ -1750,7 +1810,8 @@ uint64_t openrac_guest_call_regs(
     }
 
     openrac_guest_hi_pending = 0;
-    const uint64_t v = discdiff_call(a, kind, static_cast<int>(args.size()), args.data());
+    const uint64_t v = known ? discdiff_call(a, kind, static_cast<int>(args.size()), args.data())
+                             : open_call(a, text, general, single);
 
     if (kind == 'o') {  // as Disc::call gives one
         const uint32_t t = static_cast<uint32_t>(v);
@@ -1759,21 +1820,20 @@ uint64_t openrac_guest_call_regs(
     }
 
     if (r != nullptr) {
-        const uint32_t bits = kind == 'f' ? static_cast<uint32_t>(v) : 0;
+        const uint32_t bits = kind == 'f' || !known ? static_cast<uint32_t>(v) : 0;
         memcpy(r, &bits, 4);
     }
 
     return static_cast<uint64_t>(static_cast<int64_t>(static_cast<int32_t>(v)));
 }
-#else
-/** A call through a pointer: its arguments are what the callee's declaration has, taken from the
- *  registers the C left them in, as the disc's are. Of a function nobody knows only where it goes is
- *  compared, and both kinds of result register have the same. */
-namespace {
-// A pointer's arguments can be calls through others: each gets an entry of its own, and they take turns.
-constexpr uint32_t kPointers = 256;
-uint32_t pointers_called[kPointers], pointers_made;
 
+uint64_t openrac_guest_call_regs(
+    uint32_t a, const uint64_t* general, const float* single, float* r, int float_result
+) {
+    return discdiff_call_regs("", a, general, single, r, float_result);
+}
+#else
+namespace {
 const Callee* callee_at(uint32_t a) {
     // A case's own come last.
     for (size_t i = CALLEES.size(); i-- != 0;) {
@@ -1785,6 +1845,11 @@ const Callee* callee_at(uint32_t a) {
     return nullptr;
 }
 }  // namespace
+#endif
+
+/** A call through a pointer: its arguments are what the callee's declaration has, taken from the
+ *  registers the C left them in, as the disc's are; for a function nobody knows, what the type it is
+ *  called with has. Both kinds of result register then have the same. */
 
 /** What discdiff_through_pointer keeps: the six integer registers, eight float ones, the results, the entry. */
 struct Registers {
@@ -1797,6 +1862,7 @@ struct Registers {
 
 void discdiff_from_registers(Registers* at, const uint64_t* stack) {
     const uint32_t called = pointers_called[at->entry % kPointers];
+    const char* const type = pointer_types[at->entry % kPointers];
     const Callee* const c = callee_at(called);
     std::vector<uint32_t> args;
     int integers = 0, floats = 0;
@@ -1806,7 +1872,12 @@ void discdiff_from_registers(Registers* at, const uint64_t* stack) {
         return v;
     };
 
-    for (const char* k = c != nullptr ? c->kinds : ""; *k != '\0'; ++k) {
+    const std::string own = c == nullptr ? kinds_of(type) : c->kinds;
+    std::string open(16, ' ');
+    std::vector<uint32_t> registers(kOpen);
+    size_t general = 0, single = 8;  // the disc's
+
+    for (const char* k = own.c_str(); *k != '\0'; ++k) {
         uint64_t v[2] = {};
 
         if (*k == 'x' || *k == 'z') {
@@ -1838,17 +1909,42 @@ void discdiff_from_registers(Registers* at, const uint64_t* stack) {
         uint32_t words[4];
         memcpy(words, v, 16);
 
+        if (c == nullptr) {
+            size_t& at_register = *k == 'f' ? single : general;
+
+            if (at_register < (*k == 'f' ? 16 : 8)) {
+                open[at_register] = *k;
+                registers[*k == 'f' ? at_register + 8 : at_register] = words[0];
+
+                if (*k != 'f') {
+                    registers[at_register + 8] = words[1];
+                }
+            }
+
+            ++at_register;
+            continue;
+        }
+
+#ifdef DISCDIFF_LINKED
         if (strchr("BbHh", *k) != nullptr) {
             discdiff_words(*k, words[0], words);
         }
 
         args.insert(args.end(), words, words + (*k == 'o' ? 4 : *k == 'q' || *k == 'd' ? 2 : 1));
+#endif
     }
 
     uint32_t back[4] = {};
-    discdiff_call_words(
-        called, c != nullptr ? c->result : 'w', static_cast<int>(args.size()), args.data(), back
-    );
+
+    if (c == nullptr) {
+        back[0] = open_call(called, open, std::move(registers));
+    }
+#ifdef DISCDIFF_LINKED
+    else {
+        discdiff_call_words(called, c->result, static_cast<int>(args.size()), args.data(), back);
+    }
+#endif
+
     const bool whole = c != nullptr && strchr("qdo", c->result) != nullptr;
     at->low = whole ? back[0] | uint64_t{back[1]} << 32
                     : static_cast<uint64_t>(int64_t{static_cast<int32_t>(back[0])});
@@ -1879,17 +1975,30 @@ __asm__(
     ".endr\n"
 );
 #else
-#error "discgate.py runs on x86-64: a call through a pointer reads its arguments from the registers"
+#error "discdiff.py and discgate.py run on x86-64: a call through a pointer reads its arguments from the registers"
 #endif
 
-openrac_host_fn openrac_guest_function(gaddr a) {
+namespace {
+/** What the C calls through a pointer to a function the case has no stub of. */
+void* through_pointer(const char* type, uint32_t a) {
     const uint32_t entry = pointers_made++ % kPointers;
     pointers_called[entry] = a;
-    return reinterpret_cast<openrac_host_fn>(reinterpret_cast<char*>(discdiff_pointers) + 16 * entry);
+    pointer_types[entry] = type;
+    return reinterpret_cast<char*>(discdiff_pointers) + 16 * entry;
+}
+}  // namespace
+
+#ifdef DISCDIFF_LINKED
+openrac_host_fn discdiff_function(const char* type, gaddr a) {
+    return reinterpret_cast<openrac_host_fn>(through_pointer(type, a));
 }
 
-uint64_t openrac_guest_call_regs(
-    gaddr a, const uint64_t* general, const float* single, float* r, int
+openrac_host_fn openrac_guest_function(gaddr a) {
+    return discdiff_function("", a);
+}
+
+uint64_t discdiff_call_regs(
+    const char* text, gaddr a, const uint64_t* general, const float* single, float* r, int
 ) {
     std::vector<uint32_t> args;
     const Callee* const c = callee_at(a);
@@ -1928,7 +2037,12 @@ uint64_t openrac_guest_call_regs(
 
     openrac_guest_hi_pending = 0;
     uint32_t back[4] = {};
-    discdiff_call_words(a, kind, static_cast<int>(args.size()), args.data(), back);
+
+    if (c == nullptr) {
+        back[0] = open_call(a, text, general, single);
+    } else {
+        discdiff_call_words(a, kind, static_cast<int>(args.size()), args.data(), back);
+    }
 
     if (r != nullptr) {
         memcpy(r, kind == 'f' || c == nullptr ? &back[0] : &back[1], 4);
@@ -1937,6 +2051,12 @@ uint64_t openrac_guest_call_regs(
     return kind == 'q' || kind == 'd' || kind == 'o'
                ? back[0] | uint64_t{back[1]} << 32
                : static_cast<uint64_t>(static_cast<int64_t>(static_cast<int32_t>(back[0])));
+}
+
+uint64_t openrac_guest_call_regs(
+    gaddr a, const uint64_t* general, const float* single, float* r, int float_result
+) {
+    return discdiff_call_regs("", a, general, single, r, float_result);
 }
 #endif
 

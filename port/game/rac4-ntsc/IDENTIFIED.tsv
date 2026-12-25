@@ -366,3 +366,13 @@ code	func_004F4558	0x004F4558	level_change_loop	the loading flight's loop: each 
 code	func_L00_005D3C40	0x005D3C40	areas_fix_pointers	turns the offsets of the level's area table (0x00222358) into addresses at load
 data	-	0x0021DA20	load_step	the step of the level's load, 10 when it is over (0x004636C8)
 data	-	0x00222358	level_areas	the level's table of areas, offsets on the disc, addresses after 0x005D3C40
+code	func_L00_0059F8E8	0x0059F8E8	reticles_draw	a view's queued reticles (0x0022DC80), then an empty queue; the port's match HUD follows it (host/mp_hud.c)
+code	func_00541060	0x00541060	kill_lines_draw	up to three lines "killer weapon victim" at x 13 from y 360 down, two players from 156
+code	func_005419D0	0x005419D0	departure_lines_draw	the lines about players who left (0x00222060 of them), above the kills
+code	func_L00_006B1190	0x006B1190	player_names_draw	the names and clans over the heads of the players a local one sees
+code	func_00513018	0x00513018	hero_camera_record	writes what a player's camera reads of his hero into his camera's record (hero +0x2EFC)
+code	func_0043D780	0x0043D780	camera_reset	starts a player's camera again behind his hero
+data	-	0x00354630	match_record	what each slot did in the match: kills +0x418, deaths +0x42C, suicides +0x440, captures +0x4B8, hill seconds +0x4CC, Conquest's points +0x56C; +0x64 the time it ended
+code	func_0045CC28	0x0045CC28	controls_take_back	the end of a match: each local player's look options, camera mode and vibration back into his profile
+data	-	0x001DFAB0	profiles_in_use	eight players' options: words up/down, left/right, turn speed by camera mode, then the mode, the vibration and the profile of each local player
+data	-	0x00171D50	look_options	the same by local player; 0x00171DE0 the camera mode by slot, 0x001711D0 the mode chosen

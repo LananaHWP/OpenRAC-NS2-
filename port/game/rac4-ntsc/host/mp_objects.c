@@ -97,6 +97,16 @@ static void read_slots(struct mp_objects* s, int row) {
     }
 
     mp_client_slots(s->client, clients, MP_ROOM_MAX);
+
+    /* The server tells the host alone whether his match runs. A host who left a room before it did
+     * has marked his slot as started, with no time for it (0x0015C2D8). */
+    if (mp_client_index(s->client) != mp_client_host(s->client)) {
+        const uint8_t* data = s->host.data(s->host.user, row, OBJECT_GAME_SETTINGS);
+        int32_t map_at;
+
+        memcpy(&map_at, data + SETTINGS_MAP_AT, 4);
+        s->client->room.started = data[SETTINGS_STATES] >= SLOT_STARTED && map_at != -1;
+    }
 }
 
 static void destroy(struct mp_objects* s, int row) {

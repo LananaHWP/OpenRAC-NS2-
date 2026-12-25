@@ -572,6 +572,8 @@ int mp_text_quick_slot(int mode, int slot) {
         [MP_QUICK_SIEGE] = {1, 2, 4, 5, 3, 13, 15, 0},
         [MP_QUICK_CTF] = {1, 11, 4, 5, 12, 3, 6, 0},
         [MP_QUICK_DEATHMATCH] = {14, 15, 4, 5, 1, 10, 7, 0},
+        [MP_QUICK_CONQUEST] = {1, 13, 4, 5, 3, 6, 15, 0},
+        [MP_QUICK_HILL] = {1, 6, 4, 5, 7, 10, 14, 0},
     };
     return (unsigned)mode < MP_QUICK_MODES && (unsigned)slot < 8 ? sets[mode][slot] : slot & 7;
 }

@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "mp_chat.h"
 #include "mp_layout.h"
 #include "mp_match.h"
 #include "mp_net.h"
@@ -443,6 +444,7 @@ int rac4_mp_open(const char* address, const char* name, int locals) {
         }
     }
 
+    rac4_talk_open();
     mp_client_init(net.client, &events);
 
     for (int i = 0; i < net.parts; i++) {
@@ -469,6 +471,7 @@ void rac4_mp_close(void) {
         GREF(uint8_t, NET_LINK_LOST) = 1;
     }
 
+    rac4_talk_close();
     mp_client_close(net.client);
     net.open = 0;
 
@@ -507,6 +510,7 @@ int func_0015ADA8(void) {
     const int result = func_0015ADA8__game();
 
     rac4_mp_match_update();
+    rac4_talk_tick();
     rac4_mp_report_tick();
 
     return result;

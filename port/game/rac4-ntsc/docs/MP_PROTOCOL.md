@@ -104,7 +104,9 @@ Nothing here has run in the game or against a server.
 | No headset codec | `host/voice.c` | compiles |
 | A game from its room to its map and back, the results | `host/mp_match.c`, `mp_results.c` | tested on memory written in the test |
 | Hub, ladders, friends, clans | the menus' lane | in work |
-| Chat, voice, pings, scoreboard | none | to do |
+| Chat, voices, marks | `host/mp_chat.c`, `mp_ping.c` over `common/lib` | chat and marks tested with ten consoles over a real server, without the game |
+| Scoreboard, names, who left, spectating | `host/mp_hud.c`, `mp_spectate.c` | tested on memory written in the test, and in pictures |
+| Look and camera options | `host/mp_controls.c` | tested on memory written in the test |
 | Online screens (`openrac/mp_front.h`), the game's message box | none | to do |
 
 The server drops a client that said it resumes after 5 s of silence. So the keep-alive worker starts

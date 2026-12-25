@@ -141,6 +141,7 @@ extern const struct rac4_mp_field rac4_mp_player_fields[PLAYER_FIELDS];
 #define SETTINGS_RANKS_AFTER 0x14C /* float[10] */
 #define SETTINGS_ACCOUNTS 0x174    /* s32[10] */
 #define SETTINGS_START 0x19C       /* s32, -1 before the start */
+#define SETTINGS_MAP_AT 0x1A0   /* s32, when the map comes on the room's clock; -1 before the start */
 #define SETTINGS_LEVEL 0x1A4       /* s16 */
 #define SETTINGS_PLAYERS 0x1A6     /* u8 */
 #define SETTINGS_MODE 0x1A9        /* u8 */

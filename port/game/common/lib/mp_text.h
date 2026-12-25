@@ -63,6 +63,8 @@ enum mp_quick_mode {
     MP_QUICK_SIEGE,
     MP_QUICK_CTF,
     MP_QUICK_DEATHMATCH,
+    MP_QUICK_CONQUEST,
+    MP_QUICK_HILL,
     MP_QUICK_MODES /* how many sets there are */
 };
 

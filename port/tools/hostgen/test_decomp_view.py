@@ -206,6 +206,20 @@ class DeadlockedView(unittest.TestCase):
             self.assertFalse((folder / "src/game/00457000.c").exists())
 
 
+    def test_a_function_past_a_remnant_has_its_own_name(self):
+        # Level 0's func_L00_00608F70 is what the linker left of a dropped function; the callback is behind it.
+        code = {(0, 0x608F78), (0, 0x6091A8), (-1, 0x4C1FA8), (0, 0x672068)}
+        given = ("extern void func_L00_00608F70();\nextern void func_L00_006091A8();\n"
+                 "p[0] = (void *)((char *)func_L00_00608F70 + 8);\np[1] = (void *)func_L00_006091A8;\n")
+        made = rac4_view.past_remnants(given, code)
+        self.assertIn("extern void func_L00_00608F78();\n", made)
+        self.assertIn("p[0] = (void *)((char *)func_L00_00608F78 + 0);\np[1] = (void *)func_L00_006091A8;", made)
+        self.assertIn("(u32)&func_004C1FA8 + 0)", rac4_view.past_remnants("((u32)&func_004C1FA0 + 8)", code))
+        # Inside a function, and past one with no function there.
+        for same in ("(u8 *)func_L00_00672068 + 0x148", "(u8 *)func_L00_00608F70 + 4", "func_L01_00608F70 + 8"):
+            self.assertEqual(rac4_view.past_remnants(same, code), same)
+
+
 class InterfaceNames(unittest.TestCase):
     def interface(self, text):
         sig = Signature.of(ctype.parse(text))

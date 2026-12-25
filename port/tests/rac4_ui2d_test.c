@@ -340,6 +340,13 @@ void func_00448B40(int view, gaddr left, gaddr top, gaddr right, gaddr bottom) {
      | (0x200ull << 37))
 
 /* A print of one glyph. */
+/* A full page of the online match's HUD (mp_hud.c). */
+static int covered_player = -1;
+
+int rac4_match_hud_covered(int local) {
+    return local == covered_player;
+}
+
 void func_00454A70__game(
     float x,
     float y,
@@ -923,6 +930,18 @@ static void test_hud(void) {
     );
     CHECK(slots_held == 1u << 8);
     CHECK(part_side == 85);
+
+    /* Under a full page of the online match's, the HUD's slots are not drawn; the messages are. */
+    GREF(gaddr, 0x0022203Cu) = 0x002F0100u;
+    GREF(int32_t, 0x002F0114u) = 1;
+    covered_player = 1;
+    slots_placed = 0;
+    func_005002A8(0x002F0000u);
+    CHECK(slots_placed == 0);
+    covered_player = 0;
+    func_005002A8(0x002F0000u);
+    CHECK(slots_placed != 0);
+    GREF(gaddr, 0x0022203Cu) = 0;
 
     /* Outside a page nothing is placed. */
     slots_placed = 0;
