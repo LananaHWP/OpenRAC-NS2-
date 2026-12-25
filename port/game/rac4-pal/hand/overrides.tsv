@@ -3,14 +3,16 @@
 # record its callers take by a pointer
 # (hostgen.json "overrides").
 # name	file (relative to this table)
+# Functions whose matching C is void but whose callers read what their last call, or their code, leaves in $v0
+# or $f0. Found by reading every call's code on the disc: a result used, or handed up to a caller that uses it.
+# The decompilation declares the string it copies (0x004C1D30, the lobby's server entry) as a function, which has no code there.
 func_00127AD0	core_127AD0.c
+func_00131850	core_131850.c
 func_L00_005E3980	overlay_5E0FE0.c
 get_place	overlay_52DF68_get_place.c
 func_L01_00503CE8	overlay_501C98.c
 copy_settings	core_15F4A0_copy_settings.c
 func_L01_004C01D8	overlay_4BE540.c
-# Functions whose matching C is void but whose callers read what their last call, or their code, leaves in $v0
-# or $f0. Found by reading every call's code on the disc: a result used, or handed up to a caller that uses it.
 func_00142380	s32 func_00142380(Type2 *p, s32 b, s32 c) { return p->x40->x184 != 3 ? ((s32 (*)(Type2 *, s32, s32))func_00141EC8)(p, b, c) : ((s32 (*)(Type2 *, s32, s32))func_00141D58)(p, b, c); }
 func_0015DD88	s32 func_0015DD78(void) { s32 r = func_0015DDF0(); return r != 0 ? r : func_0015E848(); }
 func_00408528	s32 func_00408528(s32 a0, s32 a1, s32 a2) { S *p; s32 r = func_003FE8B0(a0, &p, 8); if (r != 0) return r; p->a = a1; p->b = a2; return ((s32 (*)(s32, s32, S *))func_003FE6F0)(a0, (s32)D_003CCEE0, p); }
@@ -31,3 +33,12 @@ func_L01_00417C48	overlay_417050.c
 func_L01_006540C0	f32 func_L01_0064EF90(s32 most, f32 scale) { s32 was = D_0021DF64; f32 r; if (most < was) D_0021DF64 = most; r = ((f32 (*)(f32))func_L01_0064EEA8)(scale); D_0021DF64 = was; return r; }
 func_L01_006547B0	overlay_64F680.c
 func_L01_00598CF0	f32 func_L01_00594A10(f32 from, f32 to, f32 part) { return ((f32 (*)(f32, f32))func_L00_005BCFE8)(from, func_L00_005BD030(to, from) * part); }
+# The number a text starts with, for the script reader: its matching C has atof's double in an s32.
+func_L00_00781F88	void func_L00_0077CBA8(void *r) { extern char D_L00_004C1D30[]; ((void (*)(void *, char *))func_0011A8A0)(r, D_L00_004C1D30); }
+func_004FECE8	u8 *func_004FDC78(u8 *text, f32 *number) { s32 c; *number = ((f32 (*)(f64))func_00131628)(((f64 (*)(u8 *))func_0011EB70)(text)); while (c = *text, (u32)(c - '0') < 10 || (u8)c == '.' || (u8)c == '-') text++; return text; }
+func_L00_00594AC8	overlay_5940A0.c
+func_004788A8	quad func_00477F80(quad a, quad b, long c, float d) { return ((quad (*)(void *, quad, quad, float, float, int, int))func_004FE4E8)(D_00222010, a, b, d, 0.0f, c, 0); }
+func_L01_005A3798	s128 func_L01_0059F420(void *arg0, s32 toward) { return ((s128 (*)(s128, s32))func_0047ACC0)(*(s128 *)((u8 *)arg0 + 0x10), toward); }
+func_L01_005A3878	s128 func_L01_0059F500(void *arg0, s128 point, f32 distance) { return ((s128 (*)(s128, s128, f32))func_0047ADF0)(*(s128 *)((u8 *)arg0 + 0x10), point, distance); }
+# The decompilation declares the string it copies (0x004C1D30, the lobby's server entry) as a function, which has no code there.
+func_0047A110	game_4797D8.c
