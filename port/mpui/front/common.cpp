@@ -184,7 +184,7 @@ Icon person_mark(const openrac_front_person& person, Colour& colour) {
 }
 
 void draw_team(Front& front, Point centre, int team, float size) {
-    if (team < 0 || team > 7) {
+    if (team < 0 || team >= static_cast<int>(std::size(theme::kTeams))) {
         return;
     }
 
@@ -229,11 +229,11 @@ void draw_team(Front& front, Point centre, int team, float size) {
 }
 
 std::string_view team_name(const openrac_front_state& state, int team) {
-    static constexpr std::array<const char*, 8> kNames{
-        "Blue", "Red", "Green", "Orange", "Yellow", "Purple", "Aqua", "Pink"
+    static constexpr std::array<const char*, OPENRAC_FRONT_TEAMS> kNames{
+        "Blue", "Red", "Green", "Orange", "Yellow", "Purple", "Aqua", "Pink", "Olive", "Maroon"
     };
 
-    if (team < 0 || team > 7) {
+    if (team < 0 || team >= static_cast<int>(std::size(theme::kTeams))) {
         return "";
     }
 
@@ -409,7 +409,7 @@ void draw_chat_lines(Front& front, const Area& box, std::string_view name) {
             const bool own =
                 (each.line->flags & (OPENRAC_FRONT_SELF | OPENRAC_FRONT_IS_FRIEND)) != 0;
             const int team = each.line->team;
-            const Colour sender = team >= 0 && team < 8 ? theme::kTeams[team]
+            const Colour sender = team >= 0 && team < static_cast<int>(std::size(theme::kTeams)) ? theme::kTeams[team]
                                   : own                 ? theme::kFriend
                                                         : theme::kBright;
             const float wide = paint.text(line, each.sender, kSmallText, sender);

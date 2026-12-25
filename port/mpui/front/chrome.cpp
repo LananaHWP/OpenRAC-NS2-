@@ -177,7 +177,7 @@ void uya_mark(Painter& paint, const Area& row, float strength) {
 
 }  // namespace
 
-constinit const Look kUpYourArsenal{
+constexpr Look kUpYourArsenal{
     .colours = {
         .gold = {255, 204, 102, 1.0f},
         .bright = {250, 238, 214, 1.0f},
@@ -205,6 +205,8 @@ constinit const Look kUpYourArsenal{
             {176, 112, 246, 1.0f},
             {86, 220, 224, 1.0f},
             {248, 140, 200, 1.0f},
+            {162, 170, 72, 1.0f},
+            {186, 78, 104, 1.0f},
         },
     },
     .widest = kPictureHeight * 16.0f / 9.0f,
@@ -213,6 +215,9 @@ constinit const Look kUpYourArsenal{
     .popup = uya_popup,
     .mark = uya_mark,
 };
+
+// The first game's until a game chooses.
+constinit Colours g_colours = kUpYourArsenal.colours;
 
 Area draw_box(Ui& ui, const Area& area) {
     ui.paint().outline(area, theme::kLine);
