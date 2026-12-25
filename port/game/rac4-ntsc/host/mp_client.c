@@ -1148,12 +1148,12 @@ static void on_relay(struct mp_client* c, int32_t session, reader r) {
     TELL(c, message, m->client, channel, r.p, r.n);
 }
 
-/* Whether the queued message has to wait. What a loading map cannot take holds back only the match's
- * messages: objects, slots and the roster go on, or nobody would be there when it is loaded. */
+/* Whether the queued message has to wait. What a loading map cannot take holds back only the game's
+ * messages: objects and the roster go on, or nobody would be there when it is loaded. */
 static enum mp_takes takes(const struct mp_client* c, const struct mp_queued* q, unsigned waiting) {
     const struct mp_member* m = q->packet == PACKET_RELAY ? mp_client_member(c, q->from) : NULL;
 
-    if (!m || m->client < 0 || q->channel < 0 || q->channel >= CHANNEL_ROOM_JOIN_REQUEST) {
+    if (!m || m->client < 0 || q->channel < 0) {
         return MP_TAKES_NOW;
     }
 

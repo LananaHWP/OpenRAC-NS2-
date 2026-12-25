@@ -103,7 +103,7 @@ struct mp_events {
     void (*host)(void* user, int before, int now);
     /* A checked message of the game's from the member `client`. */
     void (*message)(void* user, int client, int channel, const uint8_t* body, size_t size);
-    /* Asked before a match's message (channels 0 to 18) is handed over. NULL: always now. */
+    /* Asked before a message of the game's is handed over. NULL: always now. */
     enum mp_takes (*takes)(void* user, int client, int channel);
     /* The loaded map, asked for each message, as a message changes it. NULL or NULL's: none. */
     const struct mp_world* (*world)(void* user);

@@ -8,7 +8,7 @@
 #include <stdlib.h>
 
 #include "../game/common/net/playback.c"
-#include "../game/rac4-ntsc/mp/mp_layout.h"
+#include "../game/rac4-ntsc/host/mp_layout.h"
 
 #define PLAYER_SLOT g_layout->slot
 #define PLAYER_NET g_layout->net

@@ -14,9 +14,9 @@
 #include "openrac/net_frame.h"
 static int64_t now_ms = 1000;
 #define openrac_net_ms() now_ms
-#include "../game/rac4-ntsc/mp/mp_client.c"
-#include "../game/rac4-ntsc/mp/mp_ids.h"
-#include "../game/rac4-ntsc/mp/mp_objects.c"
+#include "../game/rac4-ntsc/host/mp_client.c"
+#include "../game/rac4-ntsc/host/mp_ids.h"
+#include "../game/rac4-ntsc/host/mp_objects.c"
 #undef openrac_net_ms
 #include "openrac/game_host.h"
 #include "openrac/net_timeline.h"
@@ -745,8 +745,9 @@ static const struct mp_world* world_of(void* u) {
 }
 
 static enum mp_takes on_takes(void* u, int client, int channel) {
-    (void)client, (void)channel;
-    return ((struct console*)u)->loading ? MP_TAKES_LATER : MP_TAKES_NOW;
+    (void)client;
+    return channel < CHANNEL_ROOM_JOIN_REQUEST && ((struct console*)u)->loading ? MP_TAKES_LATER
+                                                                                : MP_TAKES_NOW;
 }
 
 static void console_init(struct console* c) {
