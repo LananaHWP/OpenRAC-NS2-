@@ -41,6 +41,7 @@ openrac_vu0_state openrac_vu0;
 /* Guest memory up to just past the wait word at 0x002206E8. */
 static uint8_t memory[0x00220800];
 uint8_t* openrac_guest_base = memory;
+gaddr openrac_guest_sp = 0x00220000u;
 
 /* The guest words the files read and write, as dma.c, heap.c and entry.c name them. */
 #define WAIT_MASK 0x002206E8u
@@ -122,6 +123,8 @@ void rac4_play_install(void) {}
 void rac4_tools_install(void) {}
 void rac4_camera_latch_install(void) {}
 void rac4_walk_install(void) {}
+/* A second start (exec.c) has its own test, load_exec_test.c. */
+void rac4_exec_reload(void) {}
 void rac4_options_install(void) {
     options_installed = 1;
 }

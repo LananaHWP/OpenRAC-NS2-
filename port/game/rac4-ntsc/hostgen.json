@@ -242,9 +242,6 @@
       "sqrtf": "float (float)",
       "_fpadd_parts": "unsigned int (unsigned int, unsigned int, unsigned int)",
       "func_L00_005BCE30": "float (float)",
-      "func_004F6498": "int (unsigned int, int)",
-      "func_L01_00677E70": "int (unsigned int)",
-      "func_00133250": "float (float)",
       "func_00134708": "float (float, float)",
       "func_00134860": "int (unsigned int, unsigned int, int, int, int, unsigned int)",
       "func_001351B0": "float (float, float, int)",
@@ -269,9 +266,7 @@
       "func_0044BFA8": "a hand-written clipper whose helpers (0x0044C568, 0x0044C5E8, 0x0044C628) work on its registers; every caller passes its three arguments",
       "func_0046E078": "hand-written, reached only by a branch inside the joint decoder, whose registers it works on",
       "func_00470B38": "hand-written: it keeps its two arguments in $f0 and $f1 across the calls, which leave them alone",
-      "func_01EADA78": "hand-written big-number routine of the online library: its loops shift in $t0 to $t3, which each pass sets before it reads them again; the C declares its real arguments",
-      "func_01EADE5C": "hand-written big-number routine of the online library: its loops shift in $t0 to $t3, which each pass sets before it reads them again; the C declares its real arguments",
-      "func_01EADFBC": "hand-written big-number routine of the online library: its loops shift in $t0 to $t3, which each pass sets before it reads them again; the C declares its real arguments"
+      "func_01EADA78": "hand-written big-number routine of the online library: its loops shift in $t0 to $t3, which each pass sets before it reads them again; the C declares its real arguments"
     }
   },
   "returns_64": [
