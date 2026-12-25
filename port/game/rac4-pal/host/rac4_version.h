@@ -10,6 +10,7 @@
 
 /* The shared host C is built for PAL's program here. */
 #define RAC4_PAL 1
+#define RAC4_DISC 1
 
 /* By the other games' PAL discs (Going Commando's BESCES-51607RATCHET): not seen on a card. */
 #define RAC4_SAVE_FOLDER "BESCES-53285RATCHET"

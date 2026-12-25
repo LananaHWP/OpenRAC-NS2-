@@ -1,0 +1,320 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (c) 2026 the OpenRAC contributors
+ *
+ * What Deadlocked tells a server of its matches: the digests of the rules and weapons, whether a
+ * player is there, the host's report with ten and more players, and the launcher's line. The memory
+ * is written here; no disc and no server. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "mp_front.h"
+#include "mp_front_live.h"
+#include "mp_match.h"
+#include "mp_net.h"
+#include "mp_wide.h"
+#include "openrac/net_blake2b.h"
+#include "openrac/net_wire.h"
+#include "openrac/ps2float.h"
+#include "rac4_game.h"
+
+#define CHECK(x)                                                                                   \
+    do {                                                                                           \
+        if (!(x)) {                                                                                \
+            printf("%s:%d: %s\n", __FILE__, __LINE__, #x);                                         \
+            exit(1);                                                                               \
+        }                                                                                          \
+    } while (0)
+
+#define ITEMS 0x003DF150u
+#define RULES 0x001737E8u
+#define SETTINGS 0x00400000u
+#define HERO 0x00500000u
+#define PAD 0x00510000u
+
+uint8_t* openrac_guest_base;
+uint32_t openrac_guest_ram_size = 0x02000000u;
+gaddr openrac_relocate_low, openrac_relocate_high;
+
+static gaddr statics = 0x01000000u;
+static struct mp_client client;
+static int in_level = 1, front_open, teams, full, played;
+static enum mp_match_phase phase;
+
+static struct {
+    int packet, count;
+    uint8_t body[1024];
+    size_t size;
+} out;
+
+gaddr openrac_relocate_code(gaddr address) {
+    return address;
+}
+
+gaddr openrac_relocate_data(gaddr address) {
+    return address;
+}
+
+gaddr openrac_guest_static(uint32_t size) {
+    const gaddr at = statics;
+
+    statics += (size + 15) & ~15u;
+
+    return at;
+}
+
+uint32_t rac4_program_loads(void) {
+    return 1;
+}
+
+int rac4_in_level(void) {
+    return in_level;
+}
+
+struct mp_client* rac4_mp_client(void) {
+    return client.phase == MP_CLOSED ? NULL : &client;
+}
+
+gaddr mp_hero(int slot) {
+    return slot == 17 ? HERO : 0;
+}
+
+int mp_client_packet(struct mp_client* c, int packet, const uint8_t* body, size_t size) {
+    CHECK(c == &client && size <= sizeof out.body);
+
+    if (full) {
+        return 0;
+    }
+
+    out.packet = packet;
+    out.count++;
+    out.size = size;
+    memcpy(out.body, body, size);
+
+    return 1;
+}
+
+int rac4_front_teams(int mode, const uint8_t rules[RULE_BYTES]) {
+    (void)mode, (void)rules;
+    return teams;
+}
+
+int rac4_front_map_of(int level) {
+    return level == 44 ? 2 : -1;
+}
+
+int rac4_front_is_open(void) {
+    return front_open;
+}
+
+enum mp_match_phase rac4_mp_match_phase(void) {
+    return phase;
+}
+
+int rac4_mp_match_played(int seen) {
+    (void)seen;
+    return played;
+}
+
+static void set_up(int capacity) {
+    client.phase = MP_READY;
+    client.session = 100;
+    client.room =
+        (struct mp_room){.in = 1, .count = 18, .capacity = capacity, .started = 1, .host = 100};
+    client.room.epoch = 5;
+    mp_wide_open(capacity);
+    GREF(gaddr, NET_SETTINGS) = SETTINGS;
+    GREF(int32_t, CURRENT_LEVEL) = 44;
+    GREF(int16_t, SETTINGS + SETTINGS_LEVEL) = 44;
+    GREF(uint8_t, SETTINGS + SETTINGS_MODE) = MODE_DEATHMATCH;
+
+    for (int slot = 0; slot < mp_wide_slots(); slot++) {
+        GREF(uint8_t, mp_wide_at(WIDE_GS_CLIENTS, slot)) = (uint8_t)(slot < 18 ? slot : 0xFF);
+        GREF(uint8_t, mp_wide_at(WIDE_GS_TEAMS, slot)) = (uint8_t)(slot % 2);
+    }
+}
+
+static void receive(const uint8_t* body, size_t size) {
+    rac4_mp_integrity_receive((openrac_net_reader){body, size});
+}
+
+static void test_digests(void) {
+    uint8_t check[43], again[43], first[41];
+
+    for (int i = 0; i < 43; i++) {
+        check[i] = (uint8_t)(i * 7);
+    }
+
+    check[0] = 0;
+    check[1] = 1;
+    check[2] = 4;
+    set_up(24);
+
+    /* Nothing asked, nothing said; broken questions are none. */
+    rac4_mp_integrity_tick();
+    receive(check, 0);
+
+    for (size_t size = 1; size < sizeof check; size++) {
+        receive(check, size);
+    }
+
+    memcpy(again, check, sizeof again);
+    again[1] = 2;
+    receive(again, sizeof again);
+    again[1] = 1;
+    again[2] = 5;
+    receive(again, sizeof again);
+    rac4_mp_integrity_tick();
+    CHECK(out.count == 0);
+
+    /* It waits for the map, and for room on the link. */
+    receive(check, sizeof check);
+    in_level = 0;
+    rac4_mp_integrity_tick();
+    in_level = 1;
+    full = 1;
+    rac4_mp_integrity_tick();
+    full = 0;
+    CHECK(out.count == 0);
+    rac4_mp_integrity_tick();
+    rac4_mp_integrity_tick();
+    CHECK(out.count == 1 && out.packet == PACKET_INTEGRITY && out.size == 41 && out.body[0] == 2);
+    CHECK(!memcmp(out.body + 1, check + 3, 8));
+    memcpy(first, out.body, sizeof first);
+
+    /* The disc's own address changes the second digest alone; a weapon's rounds the first alone. */
+    GREF(uint32_t, ITEMS + 5 * 0xB0 + 0xA0) = 0x415228;
+    receive(check, sizeof check);
+    rac4_mp_integrity_tick();
+    CHECK(!memcmp(first + 9, out.body + 9, 16) && memcmp(first + 25, out.body + 25, 16));
+    memcpy(first, out.body, sizeof first);
+    GREF(int16_t, ITEMS + 5 * 0xB0 + 0x42) = 99;
+    receive(check, sizeof check);
+    rac4_mp_integrity_tick();
+    CHECK(memcmp(first + 9, out.body + 9, 16) && !memcmp(first + 25, out.body + 25, 16));
+    memcpy(first, out.body, sizeof first);
+    GREF(uint8_t, RULES + 0x57) = 1;
+    receive(check, sizeof check);
+    rac4_mp_integrity_tick();
+    CHECK(memcmp(first + 9, out.body + 9, 16));
+
+    /* Done before it was answered. */
+    out.count = 0;
+    receive(check, sizeof check);
+    memcpy(again, check, sizeof again);
+    again[0] = 3;
+    memcpy(again + 1, check + 3, 8);
+    receive(again, 9);
+    rac4_mp_integrity_tick();
+    CHECK(out.count == 0);
+}
+
+static void test_activity(void) {
+    const uint8_t quiet[5] = {4, 0, 0, 0, 7}, asked[6] = {4, 0, 0, 0, 7, 1};
+
+    out.count = 0;
+    GREF(gaddr, HERO + HERO_PAD) = PAD;
+    GREF(float, HERO + HERO_HEALTH) = 50;
+    receive(quiet, sizeof quiet);
+    rac4_mp_integrity_tick();
+    receive(asked, sizeof asked);
+    rac4_mp_integrity_tick();
+    CHECK(out.count == 0); /* not a player of this console */
+    GREF(uint8_t, HERO + HERO_LOCAL) = 1;
+    rac4_mp_integrity_tick();
+    CHECK(out.count == 1 && out.size == 7);
+    CHECK(!memcmp(out.body, (uint8_t[]){6, 0, 0, 0, 7, 17, 0}, 7));
+    GREF(float, PAD + 0x104) = -0.5f;
+    rac4_mp_integrity_tick();
+    CHECK(out.count == 1); /* one in five seconds */
+    receive(asked, sizeof asked);
+    rac4_mp_integrity_tick();
+    CHECK(out.count == 2 && out.body[6] == 1);
+    receive((uint8_t[]){4, 0, 0, 0, 0, 1}, 6); /* the match is over */
+    rac4_mp_integrity_tick();
+    receive(asked, sizeof asked);
+    rac4_mp_integrity_reset();
+    rac4_mp_integrity_tick();
+    CHECK(out.count == 2);
+}
+
+/* A row of the report: kills, deaths, suicides, captures, saves, the mode's own. */
+static const uint8_t* row(int slot) {
+    return out.body + 1 + 16 + 8 + 26 + 10 * slot;
+}
+
+static void test_report(void) {
+    uint8_t start[29] = {0}, end[MATCH_STATE_BYTES] = {0};
+
+    start[19] = 5;   /* the room's epoch */
+    start[23] = 100; /* the host's session */
+    start[24] = 24;
+    out.count = 0;
+    rac4_mp_report_start((openrac_net_reader){start, sizeof start - 1});
+    end[0x0C] = 0x82;
+    rac4_mp_report_sent(MP_RELIABLE, -1, CHANNEL_MATCH_STATE, end, sizeof end);
+    CHECK(out.count == 0);
+    rac4_mp_report_start((openrac_net_reader){start, sizeof start});
+
+    const int16_t kills = 300, more = 12;
+
+    memcpy(end + 0x3A8 + 2 * 3, &kills, 2);
+    GREF(int16_t, mp_wide_at(WIDE_SCORE_KILLS, 17)) = more;
+    GREF(int16_t, mp_wide_at(WIDE_SCORE_KILLS, 18)) = 77; /* nobody is there */
+    GREF(uint8_t, mp_wide_at(WIDE_SCORE_BYTE_5, 17)) = 9;
+    teams = 1;
+    rac4_mp_report_sent(MP_RELIABLE, -1, CHANNEL_MATCH_STATE, end, sizeof end);
+    CHECK(out.count == 1 && out.packet == PACKET_RESULTS && out.size == 1 + 16 + 8 + 26 + 240);
+    CHECK(row(3)[0] == 1 && row(3)[1] == 44 && row(17)[1] == 12 && row(17)[7] == 9);
+    CHECK(row(18)[1] == 0);
+    /* The scores of the teams, after the width, the reason and the winner: both of team 1. */
+    CHECK(out.body[33] == 1 && out.body[34] == 44 + 12);
+    rac4_mp_report_sent(MP_RELIABLE, -1, CHANNEL_MATCH_STATE, end, sizeof end);
+    CHECK(out.count == 1); /* a match has one end */
+}
+
+static void test_presence(void) {
+    char line[128];
+
+    phase = MATCH_PLAYING;
+    CHECK(rac4_mp_presence(line, sizeof line) == 1);
+    CHECK(!strcmp(line, "multiplayer stage=match map=44 mode=team-deathmatch players=18 max=24"));
+    phase = MATCH_STAGING;
+    teams = 0;
+    CHECK(rac4_mp_presence(line, sizeof line) == 1);
+    CHECK(!strcmp(line, "multiplayer stage=staging map=44 mode=deathmatch players=18 max=24"));
+    played = 1;
+    rac4_mp_presence(line, sizeof line);
+    CHECK(!strncmp(line, "multiplayer stage=results", 25));
+
+    /* Never past the end, wherever that is. */
+    for (int size = 1; size < 80; size++) {
+        memset(line, 'x', sizeof line);
+        rac4_mp_presence(line, size);
+        CHECK(memchr(line, 0, (size_t)size) != NULL && line[size] == 'x');
+    }
+
+    client.room.in = 0;
+    phase = MATCH_NONE;
+    rac4_mp_presence(line, sizeof line);
+    CHECK(!strcmp(line, "multiplayer stage=lobby"));
+    client.phase = MP_CLOSED;
+    rac4_mp_presence(line, sizeof line);
+    CHECK(!line[0]);
+    front_open = 1;
+    rac4_mp_presence(line, sizeof line);
+    CHECK(!strcmp(line, "multiplayer stage=menus"));
+}
+
+int main(void) {
+    openrac_guest_base = calloc(1, openrac_guest_ram_size);
+    CHECK(openrac_guest_base != NULL);
+    test_digests();
+    test_activity();
+    test_report();
+    test_presence();
+    free(openrac_guest_base);
+    printf("rac4_mp_trust: ok\n");
+
+    return 0;
+}
