@@ -131,6 +131,11 @@ class Function:
     vu0_via: tuple = ()
     # the parameters that are records its callers pass by address (records_by_address): sig has them as pointers
     by_address: frozenset = frozenset()
+    # and those its callers pass in the register itself (records_in_registers): sig has them as its integer type
+    in_registers: frozenset = frozenset()
+    # how it gives back a record (records_in_registers): "register", as sig's integer result, or "place", in the
+    # memory its first parameter in sig, which the C does not have, points to
+    record_result: str = ""
 
 
 # The primary's C under the release's name for a place (release.py: FUN_<place>, F<hash>_FUN_<place>).
@@ -194,6 +199,9 @@ class Program:
     # hostgen.json "variadic_thunks": a variadic function called through its code address goes by
     # its thunk on every platform, not only where OPENRAC_REGS_THUNKS is on (functions.c)
     variadic_thunks: bool = False
+    # hostgen.json "quad_registers": a call with the EE's registers keeps all 128 bits of a vector
+    # passed or given back by value (lower.py _call_with_registers, hostgen.py thunk_text)
+    quad_registers: bool = False
     bare_names_in_level_0: bool = False  # hostgen.json: a C name with no level may be level 0's code
     # hostgen.json "formed_as": a name to the address its code really forms, for an address no
     # instruction forms itself (the program's end, formed only rounded up). Relocated by that one.
@@ -207,6 +215,8 @@ class Program:
     ps2_float_helpers: bool = False
     # hostgen.json "records_by_address": a record of more than eight bytes is passed as the address of a copy.
     records_by_address: bool = False
+    # hostgen.json "records_in_registers": a smaller one, or one that is a quadword, in the argument register.
+    records_in_registers: bool = False
     # hostgen.json "sda": {"story_gp": ..., "gp": ...}: a $gp slot named after its address under
     # another program's $gp (rac3-decomp's D_001E1B48_sda, $gp + 0x5298) is at this program's $gp
     # plus the same offset (data_address). None: the name's number is the address.
@@ -919,6 +929,8 @@ def widen_forwarded(program: Program) -> list[str]:
         for f in program.functions.values():
             if not f.forwards or f.symbol in program.host or f.symbol in program.wrap or not f.sig.prototyped:
                 continue
+            if f.record_result == "place":
+                continue  # its parameters are one further on than its C's
             for i, targets in f.forwards.items():
                 if i in f.widened or i >= len(f.sig.params):
                     continue
@@ -926,6 +938,7 @@ def widen_forwarded(program: Program) -> list[str]:
                 for sym, k in targets:
                     g = program.functions.get(sym)
                     ip = int_params(g.sig, program.typedefs) if g is not None and g.sig.prototyped else []
+                    k += g is not None and g.record_result == "place"
                     if k >= len(ip) or ip[k][1] not in WIDE:
                         types = []
                         break
@@ -1452,6 +1465,117 @@ def record_sizes(ast: dict):
     return least
 
 
+def register_records(ast: dict):
+    """A function from a type of this unit to the integer type whose register the EE's compiler passes a record of
+    that type in ("unsigned long long", or "unsigned __int128" for a record that is one quadword), or None where the
+    type is no such record or its size is not known, for records_in_registers."""
+    records: dict[str, dict] = {}
+    types: dict[str, str] = {}
+    for d in ast.get("inner", ()):
+        if d.get("kind") == "RecordDecl" and d.get("completeDefinition"):
+            records[d.get("id")] = d
+            if d.get("name"):
+                records[f"{d.get('tagUsed')} {d['name']}"] = d
+        elif d.get("kind") == "TypedefDecl":
+            types[d["name"]] = d["type"].get("desugaredQualType", d["type"]["qualType"])
+            for c in d.get("inner", ()):
+                owned = c.get("ownedTagDecl")
+                if owned and owned.get("id") in records:
+                    records[d["name"]] = records[owned["id"]]
+
+    def fields(d: dict) -> list[ctype.Type] | None:
+        out = []
+        for f in d.get("inner", ()):
+            if f.get("kind") == "FieldDecl":
+                try:
+                    out.append(ctype.parse(f["type"].get("desugaredQualType", f["type"]["qualType"])))
+                except ctype.TypeError_:
+                    return None
+        return out
+
+    def record(t: ctype.Type, depth: int = 0) -> dict | None:
+        """The record a type names, through its typedefs."""
+        if not isinstance(t, ctype.Base) or depth > 16:
+            return None
+        if t.name in records:
+            return records[t.name]
+        text = types.get(t.name)
+        try:
+            return record(ctype.parse(text), depth + 1) if text is not None and text != t.name else None
+        except ctype.TypeError_:
+            return None
+
+    def size(t: ctype.Type, depth: int = 0) -> tuple[int, int] | None:
+        """A type's size and alignment; None where it is not known."""
+        if depth > 16:
+            return None
+        if isinstance(t, ctype.Ptr):
+            return 4, 4
+        if isinstance(t, ctype.Arr):
+            of = size(t.of, depth + 1)
+            return (int(t.size) * of[0], of[1]) if of and str(t.size or "").isdigit() else None
+        if not isinstance(t, ctype.Base):
+            return None
+        if t.name in ("__int128", "unsigned __int128"):
+            return 16, 16
+        if t.name in _SIZES or t.name.startswith("enum "):
+            return (_SIZES.get(t.name, 4),) * 2
+        d = record(t)
+        if d is None:
+            try:
+                return size(ctype.parse(types[t.name]), depth + 1) if types.get(t.name, t.name) != t.name else None
+            except ctype.TypeError_:
+                return None
+        inner = fields(d)
+        parts = [size(f, depth + 1) for f in inner] if inner is not None else [None]
+        if None in parts:
+            return None
+        align, at = max((a for _s, a in parts), default=1), 0
+        for n, a in parts:
+            at = max(at, n) if d.get("tagUsed") == "union" else (at + a - 1) // a * a + n
+        return (at + align - 1) // align * align, align
+
+    def register(t: ctype.Type) -> str | None:
+        d = record(t)
+        whole = size(t) if d is not None else None
+        if whole is None or not whole[0]:
+            return None
+        if whole[0] <= 8:
+            return "unsigned long long"
+        only = fields(d)
+        return "unsigned __int128" if whole == (16, 16) and only is not None and len(only) == 1 else None
+
+    register.record = record
+    return register
+
+
+def record_result(program: Program, sig: Signature, register) -> tuple[Signature, str]:
+    """hostgen.json "records_in_registers": SIG of a function that gives back a record, as the EE's compiler has it,
+    and which way that is (Function.record_result): in $v0 where a parameter of the type would be in a register,
+    otherwise in the place the caller hands over before the arguments, whose address is the result."""
+    if not program.records_in_registers or not sig.prototyped or not isinstance(sig.ret, ctype.Base) \
+            or canon(sig.ret, program.typedefs) is not None or register.record(sig.ret) is None:
+        return sig, ""
+    if t := register(sig.ret):
+        return replace(sig, ret=ctype.Base(t)), "register"
+    place = ctype.Ptr(ctype.Base("void"))
+    return replace(sig, ret=place, params=(place, *sig.params)), "place"
+
+
+def in_registers(program: Program, sig: Signature, register) -> tuple[Signature, frozenset]:
+    """hostgen.json "records_in_registers": SIG with each parameter that is a record the EE passes in its argument
+    register (EABI: eight bytes or less, or one quadword) as the integer that register holds, and which those are.
+    REGISTER: register_records."""
+    if not program.records_in_registers or not sig.prototyped:
+        return sig, frozenset()
+    types = {i: t for i, p in enumerate(sig.params)
+             if isinstance(p, ctype.Base) and canon(p, program.typedefs) is None and (t := register(p))}
+    if not types:
+        return sig, frozenset()
+    return replace(sig, params=tuple(ctype.Base(types[i]) if i in types else p
+                                     for i, p in enumerate(sig.params))), frozenset(types)
+
+
 def by_address(program: Program, sig: Signature, least) -> tuple[Signature, frozenset]:
     """hostgen.json "records_by_address": SIG with each parameter that is a record of more than eight bytes as the
     pointer the EE's callers pass (its ABI, EABI: a record that does not fit a register goes by its address, and
@@ -1484,6 +1608,7 @@ def index_unit(program: Program, unit: str, ast: dict) -> list[str]:
             return t
 
     least = record_sizes(ast) if getattr(program, "records_by_address", False) else None
+    register = register_records(ast) if program.records_in_registers else None
     # The unit's static definitions by name: a definition's derived names include theirs (derived_uses).
     statics = {d.get("name", ""): d for d in by_id.values() if d.get("storageClass") == "static" and has_body(d)}
     for decl in ast.get("inner", ()):
@@ -1530,8 +1655,12 @@ def index_unit(program: Program, unit: str, ast: dict) -> list[str]:
         sig = replace(sig, ret=own_type(sig.ret), params=tuple(own_type(p) for p in sig.params))
         static = decl.get("storageClass") == "static"
         addressed: frozenset = frozenset()
+        registered: frozenset = frozenset()
+        gives = ""
         if not static:
+            sig, registered = in_registers(program, sig, register)
             sig, addressed = by_address(program, sig, least)
+            sig, gives = record_result(program, sig, register)
         if has_body(decl) and not static:
             sym = program.grouped(unit, sym)
         if has_body(decl):
@@ -1556,7 +1685,8 @@ def index_unit(program: Program, unit: str, ast: dict) -> list[str]:
                                               calls=direct_calls(decl, by_id),
                                               derived=derived_uses(decl, statics),
                                               vu0_asm=vu0_assembly(decl, statics),
-                                              vu0_via=vu0_helpers(decl, statics), by_address=addressed)
+                                              vu0_via=vu0_helpers(decl, statics), by_address=addressed,
+                                              in_registers=registered, record_result=gives)
         else:
             f = program.functions.get(sym)
             if f is None:
@@ -1918,7 +2048,8 @@ def merge(into: Program, part: Program) -> list[str]:
             into.functions[sym] = Function(sym, f.sig, f.unit, asm=have.asm, declared=declared, tail=f.tail,
                                            forwards=f.forwards, returns=f.returns, arg_area=f.arg_area,
                                            calls=f.calls, derived=f.derived, vu0_asm=f.vu0_asm,
-                                           vu0_via=f.vu0_via, by_address=f.by_address)
+                                           vu0_via=f.vu0_via, by_address=f.by_address,
+                                           in_registers=f.in_registers, record_result=f.record_result)
         else:
             have.declared.extend(f.declared)
             if have.unit is None and have.declared:

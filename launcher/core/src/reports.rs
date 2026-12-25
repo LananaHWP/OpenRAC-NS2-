@@ -218,11 +218,15 @@ fn game_of(program: &str) -> Option<&str> {
     program.strip_prefix("openrac-").map(|rest| rest.split('-').next().unwrap_or(rest))
 }
 
-/// A level's planet, for the games whose planets the launcher knows (rac1 and rac2).
+/// A level's planet, for the games whose planets the launcher knows.
 pub fn planet(program: Option<&str>, level: u32) -> Option<String> {
     match program.and_then(game_of) {
         Some("rac1") => crate::saves::RAC1_PLANETS.get(level as usize).map(|p| p.to_string()),
         Some("rac2") => crate::saves::rac2_planet(level).map(str::to_string),
+        Some("rac3") => {
+            crate::saves::RAC3_PLANETS.iter().find(|(id, _)| *id == level).map(|(_, name)| name.to_string())
+        }
+        Some("rac4") => crate::saves::rac4_planet(level).map(str::to_string),
         _ => None,
     }
 }

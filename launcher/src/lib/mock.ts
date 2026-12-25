@@ -140,6 +140,8 @@ interface RawGame {
   year?: number;
   short?: string;
   titles?: Record<string, string>;
+  /** Why its port is not offered yet (core/src/catalog.rs, unready). */
+  unready?: string;
   versions: Record<string, RawVersion>;
 }
 
@@ -209,6 +211,32 @@ const actions = actionsFile as {
   repository: RawAction[];
   versions: Record<string, RawAction[] | undefined>;
 };
+
+/** The port's steps, which a game that is not ready has none of (core/src/actions.rs, PORT_STEPS). */
+const PORT_STEPS = new Set([
+  "disc-files",
+  "port-build",
+  "port-rebuild",
+  "port-part",
+  "probe-bake",
+  "interface-export",
+  "interface-run",
+  "play-edited",
+]);
+
+// As core/src/actions.rs (hold_back) does when it reads the file.
+for (const { id, unready } of Object.values(manifests)) {
+  if (!unready) continue;
+
+  for (const [key, list] of Object.entries(actions.versions)) {
+    if (!key.startsWith(`${id}/`) || !list) continue;
+    actions.versions[key] = list
+      .filter((a) => !PORT_STEPS.has(a.id))
+      .map((a) =>
+        a.kind === "play" ? { ...a, state: "planned", todo: unready, warning: undefined } : a,
+      );
+  }
+}
 
 /** OpenRAC Editor in the preview: downloaded unless ?noeditor (core/src/editor_install.rs). */
 let editorChosen = false;

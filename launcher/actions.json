@@ -4670,8 +4670,8 @@
       },
       {
         "id": "port-levels",
-        "label": "Read the levels for packs",
-        "description": "Reads its 47 levels (the campaign, the multiplayer maps and their split-screen copies) from your disc into the layout texture and model packs are made from, in assets/port/rac4/ntsc. A few minutes and a few GB, once. The game is not playable yet: this is for making packs.",
+        "label": "Get the levels ready",
+        "description": "Reads its 47 levels (the campaign, the multiplayer maps and their split-screen copies) from your disc into the form the game draws them in, and texture and model packs are made from, in assets/port/rac4/ntsc. A few minutes and a few GB, once.",
         "kind": "build",
         "area": "port",
         "state": "unverified",
@@ -4733,7 +4733,7 @@
         "needs": [
           {
             "path": "assets/port/rac4/ntsc/levels-6.json",
-            "from": "the levels (Read the levels for packs)"
+            "from": "the levels (Get the levels ready)"
           }
         ],
         "docs": "extractor/MODDING.md",
@@ -4764,16 +4764,122 @@
         "needs": [
           {
             "path": "assets/port/rac4/ntsc/levels-6.json",
-            "from": "the levels (Read the levels for packs)"
+            "from": "the levels (Get the levels ready)"
           }
         ],
         "docs": "extractor/MODDING.md",
         "todo": "Run it from the desktop app. The same command as Ratchet & Clank's, on this game's levels."
       },
       {
+        "id": "interface-export",
+        "label": "Export interface textures",
+        "description": "Rebuilds the textures of the HUD, the menus, the font and the effects from your disc, as the game makes them, into a folder named the way texture packs name them (Font, HUD and menus, Effects). Reads the run you made with Make a run. A few seconds.",
+        "kind": "edit",
+        "area": "editor",
+        "state": "unverified",
+        "program": "{artifact}",
+        "args": [
+          "--data",
+          "{data}",
+          "--interface-export",
+          "{data}/exports/interface-{option}",
+          "--interface-runs",
+          "{data}/interface_runs/rac4-ntsc.json",
+          "--only",
+          "{option}"
+        ],
+        "output": "{data}/exports",
+        "options": [
+          "font",
+          "interface",
+          "effects",
+          "font,interface",
+          "font,effects",
+          "interface,effects",
+          "font,interface,effects"
+        ],
+        "cwd": ".",
+        "platforms": [
+          "linux",
+          "macos",
+          "windows"
+        ],
+        "requires": [
+          "artifact"
+        ],
+        "artifact": "port/build/release/openrac-rac4-ntsc.exe",
+        "needs": [
+          {
+            "path": "{data}/iso_data/rac4/sectors.tsv",
+            "from": "the disc's files (Unpack the disc's files)"
+          }
+        ],
+        "docs": "docs/port/TEXTURE_PACKS.md#export-without-playing",
+        "todo": "The same command as Up Your Arsenal's; not run yet: it waits for the game to start."
+      },
+      {
+        "id": "interface-run",
+        "label": "Make an interface run",
+        "description": "Plays the game's test routes hidden and notes which textures of the interface it draws, so that the export can make them. A kind at a time or all; a later run adds to the earlier one. The computer can be used meanwhile.",
+        "kind": "edit",
+        "area": "editor",
+        "state": "unverified",
+        "program": "{python}",
+        "args": [
+          "port/tools/interface_runs/run.py",
+          "run",
+          "--game",
+          "rac4-ntsc",
+          "--exe",
+          "{artifact}",
+          "--data",
+          "{data}",
+          "--levels",
+          "{root}/assets/port/rac4/ntsc",
+          "--out",
+          "{data}/interface_runs/rac4-ntsc.json",
+          "--kinds",
+          "{option}"
+        ],
+        "options": [
+          "font",
+          "interface",
+          "effects",
+          "font,interface",
+          "font,effects",
+          "interface,effects",
+          "font,interface,effects",
+          "fresh"
+        ],
+        "output": "{data}/interface_runs",
+        "cwd": ".",
+        "platforms": [
+          "linux",
+          "macos",
+          "windows"
+        ],
+        "requires": [
+          "python",
+          "artifact"
+        ],
+        "artifact": "port/build/release/openrac-rac4-ntsc.exe",
+        "needs": [
+          {
+            "path": "{data}/iso_data/rac4/sectors.tsv",
+            "from": "the disc's files (Unpack the disc's files)"
+          },
+          {
+            "path": "assets/port/rac4/ntsc/levels-6.json",
+            "from": "the levels (Get the levels ready)"
+          }
+        ],
+        "docs": "docs/port/TEXTURE_PACKS.md#export-without-playing",
+        "todo": "The same command as Up Your Arsenal's; not run yet: it waits for the game to start."
+      },
+      {
         "id": "overrides-add",
         "label": "Add an overrides pack",
-        "description": "Copies a pack for Deadlocked (a .zip or a folder with openrac-mod.json) into the game's mods, after checking it. Its textures and models are kept for when the game can be played.",
+        "description": "Copies a pack for Deadlocked (a .zip or a folder with openrac-mod.json) into the game's mods, after checking it. Its textures and models show when the game draws its levels.",
         "kind": "edit",
         "area": "editor",
         "state": "unverified",
@@ -4795,7 +4901,7 @@
       {
         "id": "overrides-stack",
         "label": "Put the mods together",
-        "description": "Puts the overrides packs that are on, in their order, into one folder, as the game will read them once it is playable. A pack for another game is left out and listed.",
+        "description": "Puts the overrides packs that are on, in their order, into one folder, as the game reads them. A pack for another game is left out and listed.",
         "kind": "edit",
         "area": "editor",
         "state": "unverified",
@@ -4817,28 +4923,224 @@
         "needs": [
           {
             "path": "assets/port/rac4/ntsc/levels-6.json",
-            "from": "the levels (Read the levels for packs)"
+            "from": "the levels (Get the levels ready)"
           }
         ],
         "docs": "extractor/MODDING.md",
-        "todo": "Run it from the desktop app. Nothing reads the stack until the game is playable."
+        "todo": "Run it from the desktop app."
+      },
+      {
+        "id": "disc-files",
+        "label": "Unpack the disc's files",
+        "description": "Writes your disc's data out as files, with the map the game reads them by: the game reads these files, never the disc image. A few minutes and about as much space as the disc, once.",
+        "kind": "build",
+        "area": "port",
+        "state": "unverified",
+        "program": "{python}",
+        "args": [
+          "tools/extractor.py",
+          "{disc}",
+          "--game",
+          "rac4",
+          "--extract",
+          "--validate",
+          "--proj-path",
+          "{data}"
+        ],
+        "cwd": ".",
+        "requires": [
+          "disc",
+          "python"
+        ],
+        "makes": "{data}/iso_data/rac4/sectors.tsv",
+        "docs": "port/assets/disc/README.md",
+        "todo": "Run it from the desktop app. Set-up writes the same files; this step is for a set-up that has only the image and the boot executable. The boot executable is a loader round the packed game: it is unpacked into programs/ (tools/openrac_common/disc_files.py).",
+        "platforms": [
+          "linux",
+          "macos",
+          "windows",
+          "android"
+        ]
+      },
+      {
+        "id": "port-build",
+        "label": "Build the game",
+        "description": "Compiles Deadlocked's decompiled C for this computer (openrac-rac4-ntsc), with the code still in assembly translated from your disc. A few minutes the first time; later builds redo only what changed.",
+        "kind": "build",
+        "area": "port",
+        "state": "unverified",
+        "program": "{python}",
+        "args": [
+          "tools/build_port.py",
+          "rac4-ntsc",
+          "--disc",
+          "{disc}",
+          "--probe-baker"
+        ],
+        "cwd": ".",
+        "platforms": [
+          "linux",
+          "macos",
+          "windows"
+        ],
+        "requires": [
+          "disc",
+          "python"
+        ],
+        "docs": "port/game/rac4-ntsc/README.md",
+        "todo": "Run it from the desktop app. --disc {disc}: hostgen translates the functions the decompilation has only as assembly from the disc's own program (hostgen.json \"from_assembly\"); drop it once all of them are C, as Up Your Arsenal's."
+      },
+      {
+        "id": "probe-bake",
+        "label": "Prepare the enhanced lighting",
+        "description": "Prepares interior lighting, bounced light and reflections from your extracted levels, for Enhanced graphics. Native workers share CPU and memory budgets; verified cached levels are reused.",
+        "kind": "build",
+        "area": "port",
+        "state": "unverified",
+        "program": "{artifact}",
+        "args": [
+          "--bake-all",
+          "--levels-dir",
+          "{root}/assets/port/rac4/ntsc",
+          "--output-dir",
+          "{data}/probes/ntsc",
+          "--jobs",
+          "0",
+          "--update"
+        ],
+        "output": "{data}/probes/ntsc",
+        "cwd": ".",
+        "platforms": [
+          "linux",
+          "macos",
+          "windows",
+          "android"
+        ],
+        "requires": [
+          "artifact"
+        ],
+        "artifact": "port/build/release/openrac-enhanced-baker.exe",
+        "needs": [
+          {
+            "path": "assets/port/rac4/ntsc/levels-6.json",
+            "from": "the levels (Get the levels ready)"
+          }
+        ],
+        "docs": "port/polaris/enhanced/lighting/README.md",
+        "todo": "The same baker as Up Your Arsenal's. It needs Deadlocked's own lighting profiles (port/polaris/enhanced/lighting/profiles) before the launcher's Enhanced page offers it (launcher/core/src/enhanced.rs, supported)."
+      },
+      {
+        "id": "port-rebuild",
+        "label": "Rebuild the game from scratch",
+        "description": "Deletes everything built before and compiles Deadlocked again from the start, keeping the decompilation and disc it was built from. The launcher offers this when the game was built from an older checkout. A few minutes.",
+        "kind": "build",
+        "area": "port",
+        "state": "unverified",
+        "program": "{python}",
+        "args": [
+          "tools/build_port.py",
+          "rac4-ntsc",
+          "--disc",
+          "{disc}",
+          "--clean"
+        ],
+        "cwd": ".",
+        "platforms": [
+          "linux",
+          "macos",
+          "windows"
+        ],
+        "requires": [
+          "disc",
+          "python"
+        ],
+        "docs": "port/game/rac4-ntsc/README.md"
       },
       {
         "id": "play",
         "label": "Play",
-        "description": "The game as a native PC program: its decompiled C built for this computer, drawn by OpenRAC's own renderer, with the assets from your disc.",
+        "description": "Deadlocked as a native PC program: its decompiled C built for this computer, drawn by OpenRAC's own renderer, with the data from your disc.",
         "kind": "play",
         "area": "port",
-        "state": "planned",
-        "docs": "port/game/README.md",
-        "todo": "openrac-rac4-ntsc builds from this version's decompilation (port/, cmake --preset release); before it runs it needs the game's main in port/game/rac4-ntsc/hostgen.json and its library table (port/game/README.md). rac1/pal is furthest along."
+        "state": "unverified",
+        "warning": "Deadlocked is an early port: parts can still be missing or drawn wrong. Keep a copy of your memory card folder somewhere else.",
+        "docs": "port/game/rac4-ntsc/README.md",
+        "todo": "Run it from the desktop app, then take \"unready\" out of games/rac4/game.json (launcher/docs/INTEGRATION.md, \"A game that is not ready yet\").",
+        "program": "{artifact}",
+        "args": [
+          "--data",
+          "{data}",
+          "--window",
+          "--levels",
+          "{root}/assets/port/rac4/ntsc"
+        ],
+        "platforms": [
+          "linux",
+          "macos",
+          "windows",
+          "android"
+        ],
+        "requires": [
+          "artifact"
+        ],
+        "artifact": "port/build/release/openrac-rac4-ntsc.exe",
+        "needs": [
+          {
+            "path": "{data}/iso_data/rac4/sectors.tsv",
+            "from": "the disc's files (Unpack the disc's files)"
+          },
+          {
+            "path": "assets/port/rac4/ntsc/levels-6.json",
+            "from": "the levels (Get the levels ready)"
+          }
+        ]
+      },
+      {
+        "id": "play-edited",
+        "label": "Play with your edits",
+        "description": "The game with your mods: the overrides packs you switched on (textures, models) and the levels you packed, read in place of the disc's. Without any mods it plays the disc's.",
+        "kind": "play",
+        "area": "port",
+        "state": "unverified",
+        "docs": "port/game/rac4-ntsc/README.md",
+        "todo": "Built like Play. The Mods page runs overrides-stack first, which writes {data}/mods/ntsc.",
+        "program": "{artifact}",
+        "args": [
+          "--data",
+          "{data}",
+          "--window",
+          "--levels",
+          "{root}/assets/port/rac4/ntsc",
+          "--mods",
+          "{data}/mods/ntsc"
+        ],
+        "platforms": [
+          "linux",
+          "macos",
+          "windows",
+          "android"
+        ],
+        "requires": [
+          "artifact"
+        ],
+        "artifact": "port/build/release/openrac-rac4-ntsc.exe",
+        "needs": [
+          {
+            "path": "{data}/iso_data/rac4/sectors.tsv",
+            "from": "the disc's files (Unpack the disc's files)"
+          },
+          {
+            "path": "assets/port/rac4/ntsc/levels-6.json",
+            "from": "the levels (Get the levels ready)"
+          }
+        ]
       }
     ],
     "rac4/pal": [
       {
         "id": "port-levels",
-        "label": "Read the levels for packs",
-        "description": "Reads its 47 levels (the campaign, the multiplayer maps and their split-screen copies) from your disc into the layout texture and model packs are made from, in assets/port/rac4/pal. A few minutes and a few GB, once. The game is not playable yet: this is for making packs.",
+        "label": "Get the levels ready",
+        "description": "Reads its 47 levels (the campaign, the multiplayer maps and their split-screen copies) from your disc into the form the game draws them in, and texture and model packs are made from, in assets/port/rac4/pal. A few minutes and a few GB, once.",
         "kind": "build",
         "area": "port",
         "state": "unverified",
@@ -4900,7 +5202,7 @@
         "needs": [
           {
             "path": "assets/port/rac4/pal/levels-6.json",
-            "from": "the levels (Read the levels for packs)"
+            "from": "the levels (Get the levels ready)"
           }
         ],
         "docs": "extractor/MODDING.md",
@@ -4931,7 +5233,7 @@
         "needs": [
           {
             "path": "assets/port/rac4/pal/levels-6.json",
-            "from": "the levels (Read the levels for packs)"
+            "from": "the levels (Get the levels ready)"
           }
         ],
         "docs": "extractor/MODDING.md",
@@ -4940,7 +5242,7 @@
       {
         "id": "overrides-add",
         "label": "Add an overrides pack",
-        "description": "Copies a pack for Deadlocked (a .zip or a folder with openrac-mod.json) into the game's mods, after checking it. Its textures and models are kept for when the game can be played.",
+        "description": "Copies a pack for Deadlocked (a .zip or a folder with openrac-mod.json) into the game's mods, after checking it. Its textures and models show when the game draws its levels.",
         "kind": "edit",
         "area": "editor",
         "state": "unverified",
@@ -4962,7 +5264,7 @@
       {
         "id": "overrides-stack",
         "label": "Put the mods together",
-        "description": "Puts the overrides packs that are on, in their order, into one folder, as the game will read them once it is playable. A pack for another game is left out and listed.",
+        "description": "Puts the overrides packs that are on, in their order, into one folder, as the game reads them. A pack for another game is left out and listed.",
         "kind": "edit",
         "area": "editor",
         "state": "unverified",
@@ -4984,21 +5286,217 @@
         "needs": [
           {
             "path": "assets/port/rac4/pal/levels-6.json",
-            "from": "the levels (Read the levels for packs)"
+            "from": "the levels (Get the levels ready)"
           }
         ],
         "docs": "extractor/MODDING.md",
-        "todo": "Run it from the desktop app. Nothing reads the stack until the game is playable."
+        "todo": "Run it from the desktop app."
+      },
+      {
+        "id": "disc-files",
+        "label": "Unpack the disc's files",
+        "description": "Writes your disc's data out as files, with the map the game reads them by: the game reads these files, never the disc image. A few minutes and about as much space as the disc, once.",
+        "kind": "build",
+        "area": "port",
+        "state": "unverified",
+        "program": "{python}",
+        "args": [
+          "tools/extractor.py",
+          "{disc}",
+          "--game",
+          "rac4",
+          "--extract",
+          "--validate",
+          "--proj-path",
+          "{data}"
+        ],
+        "cwd": ".",
+        "requires": [
+          "disc",
+          "python"
+        ],
+        "makes": "{data}/iso_data/rac4/sectors.tsv",
+        "docs": "port/assets/disc/README.md",
+        "todo": "Run it from the desktop app. Set-up writes the same files; this step is for a set-up that has only the image and the boot executable. The boot executable is a loader round the packed game: it is unpacked into programs/ (tools/openrac_common/disc_files.py).",
+        "platforms": [
+          "linux",
+          "macos",
+          "windows",
+          "android"
+        ]
+      },
+      {
+        "id": "port-build",
+        "label": "Build the game",
+        "description": "Compiles Deadlocked's decompiled C for this computer (openrac-rac4-pal), with the code still in assembly translated from your disc. A few minutes the first time; later builds redo only what changed.",
+        "kind": "build",
+        "area": "port",
+        "state": "unverified",
+        "program": "{python}",
+        "args": [
+          "tools/build_port.py",
+          "rac4-pal",
+          "--disc",
+          "{disc}",
+          "--probe-baker"
+        ],
+        "cwd": ".",
+        "platforms": [
+          "linux",
+          "macos",
+          "windows"
+        ],
+        "requires": [
+          "disc",
+          "python"
+        ],
+        "docs": "port/game/rac4-ntsc/README.md",
+        "todo": "Run it from the desktop app. --disc {disc}: hostgen translates the functions the decompilation has only as assembly from the disc's own program (hostgen.json \"from_assembly\"); drop it once all of them are C, as Up Your Arsenal's."
+      },
+      {
+        "id": "probe-bake",
+        "label": "Prepare the enhanced lighting",
+        "description": "Prepares interior lighting, bounced light and reflections from your extracted levels, for Enhanced graphics. Native workers share CPU and memory budgets; verified cached levels are reused.",
+        "kind": "build",
+        "area": "port",
+        "state": "unverified",
+        "program": "{artifact}",
+        "args": [
+          "--bake-all",
+          "--levels-dir",
+          "{root}/assets/port/rac4/pal",
+          "--output-dir",
+          "{data}/probes/pal",
+          "--jobs",
+          "0",
+          "--update"
+        ],
+        "output": "{data}/probes/pal",
+        "cwd": ".",
+        "platforms": [
+          "linux",
+          "macos",
+          "windows",
+          "android"
+        ],
+        "requires": [
+          "artifact"
+        ],
+        "artifact": "port/build/release/openrac-enhanced-baker.exe",
+        "needs": [
+          {
+            "path": "assets/port/rac4/pal/levels-6.json",
+            "from": "the levels (Get the levels ready)"
+          }
+        ],
+        "docs": "port/polaris/enhanced/lighting/README.md",
+        "todo": "The same baker as Up Your Arsenal's. It needs Deadlocked's own lighting profiles (port/polaris/enhanced/lighting/profiles) before the launcher's Enhanced page offers it (launcher/core/src/enhanced.rs, supported)."
+      },
+      {
+        "id": "port-rebuild",
+        "label": "Rebuild the game from scratch",
+        "description": "Deletes everything built before and compiles Deadlocked again from the start, keeping the decompilation and disc it was built from. The launcher offers this when the game was built from an older checkout. A few minutes.",
+        "kind": "build",
+        "area": "port",
+        "state": "unverified",
+        "program": "{python}",
+        "args": [
+          "tools/build_port.py",
+          "rac4-pal",
+          "--disc",
+          "{disc}",
+          "--clean"
+        ],
+        "cwd": ".",
+        "platforms": [
+          "linux",
+          "macos",
+          "windows"
+        ],
+        "requires": [
+          "disc",
+          "python"
+        ],
+        "docs": "port/game/rac4-ntsc/README.md"
       },
       {
         "id": "play",
         "label": "Play",
-        "description": "The game as a native PC program: its decompiled C built for this computer, drawn by OpenRAC's own renderer, with the assets from your disc.",
+        "description": "Deadlocked as a native PC program: its decompiled C built for this computer, drawn by OpenRAC's own renderer, with the data from your disc.",
         "kind": "play",
         "area": "port",
-        "state": "planned",
-        "docs": "port/game/README.md",
-        "todo": "openrac-rac4-pal builds from this version's decompilation (port/, cmake --preset release); before it runs it needs the game's main in port/game/rac4-pal/hostgen.json and its library table (port/game/README.md). rac1/pal is furthest along."
+        "state": "unverified",
+        "warning": "Deadlocked is an early port: parts can still be missing or drawn wrong. Keep a copy of your memory card folder somewhere else.",
+        "docs": "port/game/rac4-ntsc/README.md",
+        "todo": "Run it from the desktop app, then take \"unready\" out of games/rac4/game.json (launcher/docs/INTEGRATION.md, \"A game that is not ready yet\").",
+        "program": "{artifact}",
+        "args": [
+          "--data",
+          "{data}",
+          "--window",
+          "--levels",
+          "{root}/assets/port/rac4/pal"
+        ],
+        "platforms": [
+          "linux",
+          "macos",
+          "windows",
+          "android"
+        ],
+        "requires": [
+          "artifact"
+        ],
+        "artifact": "port/build/release/openrac-rac4-pal.exe",
+        "needs": [
+          {
+            "path": "{data}/iso_data/rac4/sectors.tsv",
+            "from": "the disc's files (Unpack the disc's files)"
+          },
+          {
+            "path": "assets/port/rac4/pal/levels-6.json",
+            "from": "the levels (Get the levels ready)"
+          }
+        ]
+      },
+      {
+        "id": "play-edited",
+        "label": "Play with your edits",
+        "description": "The game with your mods: the overrides packs you switched on (textures, models) and the levels you packed, read in place of the disc's. Without any mods it plays the disc's.",
+        "kind": "play",
+        "area": "port",
+        "state": "unverified",
+        "docs": "port/game/rac4-ntsc/README.md",
+        "todo": "Built like Play. The Mods page runs overrides-stack first, which writes {data}/mods/pal.",
+        "program": "{artifact}",
+        "args": [
+          "--data",
+          "{data}",
+          "--window",
+          "--levels",
+          "{root}/assets/port/rac4/pal",
+          "--mods",
+          "{data}/mods/pal"
+        ],
+        "platforms": [
+          "linux",
+          "macos",
+          "windows",
+          "android"
+        ],
+        "requires": [
+          "artifact"
+        ],
+        "artifact": "port/build/release/openrac-rac4-pal.exe",
+        "needs": [
+          {
+            "path": "{data}/iso_data/rac4/sectors.tsv",
+            "from": "the disc's files (Unpack the disc's files)"
+          },
+          {
+            "path": "assets/port/rac4/pal/levels-6.json",
+            "from": "the levels (Get the levels ready)"
+          }
+        ]
       }
     ],
     "rac5/ntsc": [

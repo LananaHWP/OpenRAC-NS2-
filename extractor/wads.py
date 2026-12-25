@@ -80,9 +80,11 @@ class Version:
     flights: int = 0        # where it keeps the flights' (sector, sector count) pairs, after their base sector
     flight_count: int = 0
     # Up Your Arsenal's loading screens: the (sector, sector count) pairs of their packs, after
-    # their base sector (the word before), and which pack is the ship's scene.
+    # their base sector (the word before), which pack is the last scene's (the ship's) and how many
+    # scenes there are, one pack after another.
     loading_packs: int = 0
     loading_ship_pack: int = 0
+    loading_scenes: int = 0
     normal_table: int = 0   # the executable's (cos, sin) table the terrain is lit by (lighting.py), if known
     # Where a game keeps what Going Commando keeps at the module's constants (0 for those): the hero
     # packs of his wrench's forms (else the WRENCHES after his looks), his ship's hulls and paint
@@ -122,7 +124,7 @@ RAC2_NTSC2 = Version(game="rac2", key="ntsc2", **util.disc_identity("rac2", "nts
 RAC3_NTSC = Version(game="rac3", key="ntsc", **util.disc_identity("rac3", "ntsc"), level_header=0x60,
                     hero_packs=0x1eb4, hero_armours=31, item_banks=0x458c, wrench_packs=(31,),
                     ship_bodies=0x1d60, ship_paints=0x1d78, ship_paint_count=32, flight_base=0x1284,
-                    loading_packs=0x1288, loading_ship_pack=11, clank_skins=0x2238, clank_skin_count=2,
+                    loading_packs=0x1288, loading_ship_pack=11, loading_scenes=6, clank_skins=0x2238, clank_skin_count=2,
                     scene_classes=12)
 # Up Your Arsenal's PAL disc: the same table of contents and level headers as NTSC-U's, read where
 # Veldin's copies of Going Commando's loaders read it (the table of contents at 0x00160C40):
@@ -142,11 +144,17 @@ RAC3_NTSC = Version(game="rac3", key="ntsc", **util.disc_identity("rac3", "ntsc"
 RAC3_PAL = Version(game="rac3", key="pal", **util.disc_identity("rac3", "pal"), level_header=0x60,
                    hero_packs=0x1eb4, hero_armours=31, item_banks=0x458c, wrench_packs=(31,),
                    ship_bodies=0x1d60, ship_paints=0x1d78, ship_paint_count=32, flight_base=0x1284,
-                   loading_packs=0x1288, loading_ship_pack=11, clank_skins=0x2238, clank_skin_count=2,
+                   loading_packs=0x1288, loading_ship_pack=11, loading_scenes=6, clank_skins=0x2238, clank_skin_count=2,
                    scene_classes=12)
-RAC4_NTSC = Version(game="rac4", key="ntsc", **util.disc_identity("rac4", "ntsc"), level_header=0xc68, missions=True)
+# Deadlocked's loading screens: ten packs, of which transition_scene_load (0x004F2728) is asked for three
+# (level_change_begin, 0x004F3DA8: 0x003DB8B0's rows name a kind for each trip, 0x003DB820's the kind's
+# pack): 1 the trips of the story, 2 the one to the last level, 3 those to and from the menus and the
+# matches. The others belong to kinds no trip has.
+RAC4_NTSC = Version(game="rac4", key="ntsc", **util.disc_identity("rac4", "ntsc"), level_header=0xc68, missions=True,
+                    loading_packs=0x948, loading_ship_pack=3, loading_scenes=3)
 # Deadlocked's PAL disc (Ratchet: Gladiator): the same table of contents and level headers as NTSC-U's.
-RAC4_PAL = Version(game="rac4", key="pal", **util.disc_identity("rac4", "pal"), level_header=0xc68, missions=True)
+RAC4_PAL = Version(game="rac4", key="pal", **util.disc_identity("rac4", "pal"), level_header=0xc68, missions=True,
+                   loading_packs=0x948, loading_ship_pack=3, loading_scenes=3)
 VERSIONS = (RAC2_NTSC, RAC2_PAL, RAC2_NTSC2, RAC3_NTSC, RAC3_PAL, RAC4_NTSC, RAC4_PAL)
 
 

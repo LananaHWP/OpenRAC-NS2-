@@ -495,6 +495,11 @@ openrac_add_test(mod_scripts SOURCES tests/mod_scripts_test.cpp tests/script_bin
   DEFINITIONS "OPENRAC_TEST_MOD_A=\"$<TARGET_FILE:mod_loader_test_a>\"" LIBS openrac_mods)
 add_dependencies(mod_scripts_test mod_loader_test_a)
 
+# Deadlocked's binding and the SDK's example for it, through the same loader.
+openrac_add_test(rac4_script SOURCES tests/rac4_script_test.cpp game/rac4/script_binding.c
+  DEFINITIONS "OPENRAC_MISSION_RULES=\"${PROJECT_SOURCE_DIR}/../sdk/examples/mission-rules\""
+  LIBS openrac_mods)
+
 # The script runtime's C entry point stops an exception at the C boundary (common/c_boundary.h): a
 # script mod on a hook point of the test's own whose call throws, reported to the log.
 openrac_add_test(mod_boundary LIBS openrac_mods)
@@ -536,9 +541,23 @@ openrac_add_c_test(rac4_host NO_FP_CONTRACT MATH
           game/common/lib/vu0_sine.c
   INCLUDES . runtime/include game/common/include
   LIBS openrac_ps2float)
+# Deadlocked's kernel clock and alarms, stored texel order and the frame under its pause menu.
+openrac_add_c_test(rac4_library
+  SOURCES tests/rac4_library_test.c game/rac4-ntsc/host/clock.c game/rac4-ntsc/host/kept_picture.c
+          game/rac4-ntsc/host/texels.c
+  INCLUDES . runtime/include game/common/include)
+# Deadlocked's joints and the places of its mobys.
+openrac_add_c_test(rac4_moby_anim NO_FP_CONTRACT MATH
+  SOURCES tests/rac4_moby_anim_test.c game/rac4-ntsc/host/moby_anim.c game/common/lib/vu0_sine.c
+  INCLUDES . runtime/include game/common/include
+  LIBS openrac_ps2float)
 # Deadlocked's printing into its memory.
 openrac_add_c_test(rac4_print
   SOURCES tests/rac4_print_test.c game/rac4-ntsc/host/print.c game/common/lib/guest_format.c
+  INCLUDES . runtime/include game/common/include)
+# Deadlocked's reading of numbers from texts.
+openrac_add_c_test(rac4_numbers MATH
+  SOURCES tests/rac4_numbers_test.c game/rac4-ntsc/host/numbers.c
   INCLUDES . runtime/include game/common/include)
 # Deadlocked's audio and video options with the port's Video page in them.
 openrac_add_c_test(rac4_options
@@ -546,9 +565,10 @@ openrac_add_c_test(rac4_options
   INCLUDES . runtime/include game/common/include
   LIBS openrac_words)
 # Deadlocked's play calls, the window's tools and the saves, on memory laid out here.
-openrac_add_c_test(rac4_play
+openrac_add_c_test(rac4_play MATH
   SOURCES tests/rac4_play_test.c game/rac4-ntsc/host/play.c game/rac4-ntsc/host/save_marks.c
           game/rac4-ntsc/host/loading.c game/rac4-ntsc/host/tools.c
+          game/rac4-ntsc/host/mod_calls.c
   INCLUDES . runtime/include game/common/include)
 # Deadlocked's scripted runs: the log of its interface and the levels asked for.
 openrac_add_c_test(rac4_walk
@@ -575,15 +595,31 @@ openrac_add_c_test(rac4_render NO_FP_CONTRACT MATH
   SOURCES tests/rac4_render_test.c game/rac4-ntsc/host/render.c game/rac4-ntsc/host/wide_view.c
           game/common/lib/strip_state.c game/common/lib/ui_state.c
   INCLUDES . runtime/include game/common/include)
+# Deadlocked's split screen: what each layout tells the recorder, the shared 2D and the view tests.
+openrac_add_c_test(rac4_views NO_FP_CONTRACT MATH
+  SOURCES tests/rac4_views_test.c game/rac4-ntsc/host/views.c
+  INCLUDES . runtime/include game/common/include)
+# Deadlocked's snow, dust and embers, as world quads.
+openrac_add_c_test(rac4_snow NO_FP_CONTRACT MATH
+  SOURCES tests/rac4_snow_test.c game/rac4-ntsc/host/snow.c
+  INCLUDES . runtime/include game/common/include)
 # The open water of Up Your Arsenal and Deadlocked, as strips.
 openrac_add_c_test(water_plane NO_FP_CONTRACT MATH
   SOURCES tests/water_plane_test.c game/common/lib/water_plane.c
+  INCLUDES . runtime/include game/common/include)
+# The bounds of the later games' line query.
+openrac_add_c_test(coll_line NO_FP_CONTRACT MATH
+  SOURCES tests/coll_line_test.c game/common/lib/coll_line.c
   INCLUDES . runtime/include game/common/include)
 openrac_add_c_test(graph_dma INCLUDES runtime/include game/common/include)
 # Deadlocked's boot program, the next program's hand-over and the overlay its entry names.
 openrac_add_c_test(rac4_program
   SOURCES tests/rac4_program_test.c game/rac4-ntsc/host/program.c
           game/rac4-ntsc/host/boot_program.c game/common/lib/program_records.c
+  INCLUDES . runtime/include game/common/include)
+# LoadExecPS2: Deadlocked started again with its arguments.
+openrac_add_c_test(load_exec
+  SOURCES tests/load_exec_test.c game/rac4-ntsc/host/exec.c game/common/lib/load_exec.c
   INCLUDES . runtime/include game/common/include)
 # Program-table selection at the real rac3 loader boundary, using synthetic records.
 openrac_add_test(rac3_program

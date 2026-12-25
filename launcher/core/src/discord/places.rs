@@ -3,7 +3,8 @@
 //! The names are the games' own. Each game keeps a table by level number of two text ids, the place
 //! and the planet, which its planet screen prints, and the tables here are those with the English
 //! texts filled in: Going Commando's at 0x00258D70 (NTSC-U v1.01; PAL has the same texts), Up Your
-//! Arsenal's at 0x0037FA58 (PAL; NTSC-U has the same). Ratchet & Clank's are in [`crate::saves`].
+//! Arsenal's at 0x0037FA58 (PAL; NTSC-U has the same). Deadlocked's are its English texts' two runs
+//! in the levels' order: the planets' list and the maps'. Ratchet & Clank's are in [`crate::saves`].
 
 use crate::saves::{RAC1_LOCATIONS, RAC1_PLANETS};
 
@@ -120,6 +121,20 @@ const RAC3_MAPS: [&str; 10] = [
     "Marcadia Palace",
 ];
 
+/// Deadlocked's places by level number, beside its planets ([`crate::saves::RAC4_PLANETS`]): the
+/// station has none, and the Ghost Station's is its own name.
+const RAC4_LOCATIONS: &[(u32, &str)] = &[
+    (2, "Catacrom Graveyard"),
+    (4, "Sarathos Swamp"),
+    (5, "Dark Cathedral"),
+    (6, "Temple of Shaar"),
+    (7, "Valix Lighthouse"),
+    (8, "Mining Facility"),
+    (10, "Torval Ruins"),
+    (11, "Tempus Station"),
+    (13, "Maraxus Prison"),
+];
+
 /// The place of level `level` of `game` (`rac1`); none for a level or a game whose names are not
 /// known.
 pub fn place(game: &str, level: u32) -> Option<Place> {
@@ -133,6 +148,13 @@ pub fn place(game: &str, level: u32) -> Option<Place> {
         }
         "rac2" => RAC2,
         "rac3" => RAC3,
+        "rac4" => {
+            // Two players on one screen play copies of the levels, numbered 20 more.
+            let planet = crate::saves::rac4_planet(level)?;
+            let story = if level > 20 { level - 20 } else { level };
+            let location = RAC4_LOCATIONS.iter().find(|(id, _)| *id == story).map(|&(_, name)| name);
+            return Some(Place::Planet { planet, location });
+        }
         _ => return None,
     };
 
@@ -168,6 +190,9 @@ mod tests {
         // A place the game gives no second name.
         assert_eq!(doing("rac2", 25).as_deref(), Some("Exploring Wupash Nebula"));
         assert_eq!(doing("rac3", 3).as_deref(), Some("Exploring Starship Phoenix"));
+        assert_eq!(doing("rac4", 5).as_deref(), Some("Exploring Kronos · Dark Cathedral"));
+        assert_eq!(doing("rac4", 25), doing("rac4", 5), "for two players on one screen too");
+        assert_eq!(doing("rac4", 1).as_deref(), Some("Exploring DreadZone Station"));
     }
 
     #[test]
@@ -188,6 +213,9 @@ mod tests {
         for (level, name) in crate::saves::RAC3_PLANETS {
             assert!(place("rac3", *level).is_some(), "rac3 level {level}, {name}");
         }
+        for (level, name) in crate::saves::RAC4_PLANETS {
+            assert!(place("rac4", *level).is_some(), "rac4 level {level}, {name}");
+        }
     }
 
     #[test]
@@ -197,7 +225,10 @@ mod tests {
         // The numbers the game's table has no texts for.
         assert_eq!(place("rac3", 15), None);
         assert_eq!(place("rac3", 25), None);
-        assert_eq!(place("rac4", 1), None);
+        // Cut from the game, the online menu and an online map.
+        for level in [0, 3, 41] {
+            assert_eq!(place("rac4", level), None, "rac4 level {level}");
+        }
     }
 
     #[test]

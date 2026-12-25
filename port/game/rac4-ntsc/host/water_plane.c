@@ -17,6 +17,7 @@
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
 #include "textures.h"
+#include "views.h"
 
 /* Level 2's words, in the loaded level: the view block (the eye, 0x0022CD40, is at +0x140), the view
  * context, the frame count, the mirrored view, the near rows' step, the slope factor (0x003C5F10), the
@@ -92,7 +93,7 @@ void func_L02_003C6480(int argument) {
          .row_unit = f32_at(WATER_ROW_STEP),
          .reach = f32_at(WATER_WAVE_REACH),
          .shade = f32_at(WATER_SHADE),
-         .picture_wider = openrac_game_picture_wider(),
+         .picture_wider = rac4_view_wider(),
          .texture_base = TEXTURES,
          .white_texture = -1,
          .tests_after = TESTS_AFTER,

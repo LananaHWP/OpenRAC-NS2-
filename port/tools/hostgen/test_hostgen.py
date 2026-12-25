@@ -868,6 +868,65 @@ class Translate(unittest.TestCase):
         self.assertRegex(self.last_generated, r"int func_00100100\(gaddr a, int n, gaddr b\)")
         self.assertRegex(self.last_generated, r"int func_00100200\(Two t\)")
 
+    def test_records_in_the_argument_registers_and_results_by_value(self):
+        # hostgen.json "records_in_registers": Deadlocked's network library passes its addresses, eight bytes, by
+        # value (func_01EA8BA0), and gives them back so (func_01EA48D8) or, bigger ones, in the caller's place
+        # (func_01EDB3E0). A table's caller spells the record its own way, or as the 64-bit integer.
+        files = {
+            "callee.c": """
+                typedef int quad __attribute__((mode(TI)));
+                typedef struct { int a; int b; } Two;
+                typedef struct { quad q; } Boxed;
+                typedef struct { int v[6]; } Six;
+                extern int func_00100500(int, Two);
+                int func_00100100(float f, Two t, int n) { Two *p = &t; p->a += n; return t.a * 100 + t.b + (int)f; }
+                Two func_00100200(int a, int b) { Two t; t.a = a; t.b = b; return t; }
+                Six func_00100300(int a) { Six s; int i; for (i = 0; i < 6; i++) s.v[i] = a + i; return s; }
+                int func_00100400(int n, Boxed b) { return ((int *)&b)[3] + n; }
+                int func_00100600(int n, Two t) { return func_00100500(n, t); }
+                static Two swap(Two t) { Two r; r.a = t.b; r.b = t.a; return r; }
+                Two func_00100700(Two t) { return swap(t); }
+            """,
+            "caller.c": """
+                typedef int quad __attribute__((mode(TI)));
+                typedef union { long long whole; unsigned char b[8]; int w[2]; } Id;
+                typedef struct { int w[2]; } Pair;
+                typedef struct { quad q; } Boxed;
+                typedef struct { int a, b, c, d, e, f; } Six;
+                extern int func_00100100(float, Id, int);
+                extern Pair func_00100200(int, int);
+                extern Six func_00100300(int);
+                extern int func_00100400(int, Boxed);
+                extern int func_00100600(int, long long);
+                extern Pair func_00100700(Pair);
+                int func_00100500(int n, Pair p) { return n + p.w[1]; }
+                int test_main(void) {
+                    int (*through)(Pair, float, int) = (int (*)(Pair, float, int))func_00100100;
+                    Six (*six)(int) = func_00100300;
+                    Pair (*turned)(Pair) = func_00100700;
+                    Id id; Pair p; Six s; Boxed b; int i;
+                    id.w[0] = 3; id.w[1] = 4;
+                    p = func_00100200(5, 6);
+                    test_print(func_00100100(2.0f, id, 1)); test_print(id.w[0]);
+                    test_print(through(p, 1.0f, 2));
+                    s = func_00100300(10); test_print(s.f);
+                    s = six(20); test_print(s.a + s.f);
+                    test_print(six(p.w[0]).b);
+                    for (i = 0; i < 4; i++) ((int *)&b)[i] = i + 7;
+                    test_print(func_00100400(1, b));
+                    test_print(func_00100600(1, id.whole));
+                    p = turned(p); test_print(p.w[0]);
+                    return 0;
+                }
+            """,
+        }
+        out = self.run_program(files, config={"records_by_address": True, "records_in_registers": True,
+                                              "quad_registers": True})
+        self.assertEqual(out, ["406", "3", "707", "15", "45", "6", "11", "5", "6"])
+        self.assertRegex(self.last_generated, r"int func_00100100\(float f, unsigned long long t, int n\)")
+        self.assertRegex(self.last_generated, r"gaddr func_00100300\(gaddr result_, int a\)")
+        self.assertRegex(self.last_generated, r"int func_00100400\(int n, unsigned __int128 b\)")
+
     def test_the_ports_own_c_for_functions_no_file_has(self):
         # hostgen.json "own_units": rac3's func_L03_003FFC60 is a name tables/split_places.tsv gives, and
         # func_0012FE98 one its callers only declare.
@@ -876,17 +935,44 @@ class Translate(unittest.TestCase):
                 extern int func_00100200(int);
                 extern int func_00100300(int);
                 extern int func_00100500(int);
+                extern int func_00100800(int);
                 int func_00100100(int a) { return a + 1; }
-                int test_main(void) { test_print(func_00100200(1)); test_print(func_00100300(1)); test_print(func_00100500(1)); return 0; }
+                int test_main(void) { test_print(func_00100200(1)); test_print(func_00100300(1)); test_print(func_00100500(1)); test_print(func_00100800(1)); return 0; }
             """, "boot/b.c": "extern int func_00100700(int);\nint func_00100600(int a) { return func_00100700(a) + 4; }\n"},
             config={"own_units": "hand/units.tsv", "sources": ["src/boot"]},
             extra_files={"hand/units.tsv": "# name\tfile\n"
                          "func_00100200\textern int func_00100100(int); int func_00100200(int a) { return func_00100100(a) * 2; }\n"
-                         "func_00100300\ttwo.c\nfunc_00100400\ttwo.c\nfunc_00100500\tsame.c\n",
+                         "func_00100300\ttwo.c\nfunc_00100400\ttwo.c\nfunc_00100500\tsame.c\n"
+                         'func_00100800\t#include "../b.c" func_00100600=func_00100800 func_00100700=func_00100200\n',
                          "hand/same.c": '#define func_00100600 func_00100500\n#define func_00100700 func_00100100\n#include "../b.c"\n',
                          "hand/two.c": '#include "common.h"\nint func_00100300(int a) { return a - 1; }\n'
                                        "int func_00100400(int a) { return a; }\n"})
-        self.assertEqual(out, ["4", "0", "6"])
+        self.assertEqual(out, ["4", "0", "6", "8"])
+
+    def test_another_games_own_c_under_this_ones_names(self):
+        # A row naming a file from the repository's top (port/game/...): the function wanted alone is defined; the
+        # file's others are only declared, and an address in a macro is renamed as a name is.
+        with tempfile.TemporaryDirectory(dir=HERE) as folder:
+            file = Path(folder) / "twin.c"
+            file.write_text(textwrap.dedent("""\
+                #include "common.h"
+                #define THERE 0x00100000u
+                static int twice(int a) { return a * 2; }
+                /* func_00200100(1) { in a comment */
+                int func_00200100(int a) { return twice(a) + 1; }
+                int func_00200200(int a) { return func_00200100(a) + (THERE == 0x00300000u); }
+            """))
+            row = f'#include "{file.relative_to(hostgen.HERE.parents[2])}" '
+            out = self.run_program(
+                {"boot/a.c": """
+                    extern int func_00100200(int);
+                    int func_00100100(int a) { return a + 10; }
+                    int test_main(void) { test_print(func_00100200(1)); return 0; }
+                """},
+                config={"own_units": "hand/units.tsv", "sources": ["src/boot"]},
+                extra_files={"hand/units.tsv": f"func_00100200\t{row}func_00200200=func_00100200 "
+                             "func_00200100=func_00100100 0x00100000u=0x00300000u\n"})
+        self.assertEqual(out, ["12"])
 
     def test_a_32_bit_argument_to_a_64_bit_parameter_is_sign_extended(self):
         # The call site declares 32 bits, the definition takes 64: the EE's register held the value
@@ -1168,6 +1254,25 @@ class Translate(unittest.TestCase):
         self.assertEqual(out, ["3"])
         self.assertIn("k_variadic_thunks", self.last_functions_c)
         self.assertIn("    openrac_guest_register_thunks(k_variadic_thunks,", self.last_functions_c)
+
+    def test_a_vector_by_value_keeps_its_upper_half_through_the_registers(self):
+        # hostgen.json "quad_registers": Deadlocked's hover drone calls func_L01_0064F680 through a type whose
+        # integers and floats come in another order, with a vector in $a2 and one back in $v0. By
+        # openrac_guest_call_regs both lost z and w.
+        files = {"a.c": """
+            typedef int quad __attribute__((mode(TI)));
+            typedef union { quad q; int w[4]; } Vec;
+            quad func_00100000(int a, quad v, float f) { Vec r; r.q = v; r.w[3] += a + (int)f; return r.q; }
+            int test_main(void) {
+                Vec v;
+                int i;
+                v.w[0] = 1; v.w[1] = 2; v.w[2] = 3; v.w[3] = 4;
+                v.q = ((quad (*)(float, int, quad))0x00100000)(20.0f, 100, v.q);
+                for (i = 0; i < 4; i++) test_print(v.w[i]);
+                return 0;
+            }
+        """}
+        self.assertEqual(self.run_program(files, config={"quad_registers": True}), ["1", "2", "3", "124"])
 
     def test_a_local_of_an_unnamed_enum(self):
         # newlib's _vfprintf_r: enum { OCT, DEC, HEX } base; an int, its constants usable.
@@ -1922,6 +2027,9 @@ class Translate(unittest.TestCase):
                                str(0x3F800001), str(0x7F7FFFFF), str(0x4B800002)])
         self.assertIn("openrac_ps2_sub(", self.last_generated)
         self.assertIn("ps2_float: func_00100000 has no C here to translate", self.last_report["index_problems"])
+        table = {"tables/floats.tsv": "# a name a line\nee\nfunc_00100000\n"}
+        self.assertEqual(self.run_program(files, config={"ps2_float": "tables/floats.tsv"}, extra_files=table,
+                                          cxx=PS2FLOAT_CXX), out)
 
     def test_a_scratchpad_dma_transfer_in_c_is_a_copy(self):
         # asm.spr_copies: C that writes a scratchpad DMA channel's registers by their constant
@@ -5371,8 +5479,19 @@ class Preparation(unittest.TestCase):
         # As a unit is prepared: the asm statement is blanked first, its name read before that.
         used = set()
         out = prep.use_candidates(prep.prepare(text), {"func_00100000": "int func_00100000(int a) { return a + 1; }\n"},
-                                  used, prep._ASM_BODY.findall(text))
+                                  used, prep.asm_body_names(text))
         self.assertEqual(used, {"func_00100000"})
+
+    def test_candidate_takes_the_place_of_an_asm_func_with_its_instructions(self):
+        # rac4-decomp's ASM_FUNC has the instructions in the file (include/asm_func.h).
+        text = ('#include "asm_func.h"\n\n/* A comment. */\nASM_FUNC(func_00100000,\n    "    jr $31\\n"\n    "    nop\\n");\n'
+                'int func_00100100(void) { return 2; }\n')
+        self.assertEqual(prep.asm_body_names(text), ["func_00100000"])
+        used = set()
+        out = prep.use_candidates(prep.prepare(text), {"func_00100000": "int func_00100000(int a) { return a + 1; }\n"},
+                                  used, prep.asm_body_names(text))
+        self.assertEqual(used, {"func_00100000"})
+        self.assertIn("return a + 1;", out)
 
     def test_candidate_takes_the_place_of_a_whole_function_asm_body(self):
         # rac3-decomp's FAKEMATCH asm bodies: the function is a file-scope asm statement that

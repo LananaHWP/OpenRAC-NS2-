@@ -493,7 +493,10 @@ contents: a base sector and (sector, sectors) pairs up to +0xC3C8. All but one
 +0xC3CC), s32 width and height, 8 bytes and RGBA rows, for levels 41, 42, 44
 to 48, 50, 51, 53 and 54 (`func_0054B378`). Offline the game shows a scene
 instead: ten WADs with models and textures of their own at +0x948 (base
-+0x944, `func_004F2728`), which are not exported.
++0x944, `func_004F2728`). The trips name three of them (kinds at 0x003DB820,
+trips at 0x003DB8B0): 1 for the story's, 2 to level 15, 3 to and from the menus
+and the matches. Those are exported as levels 95 to 97; nothing asks for 0 and
+4 to 9.
 
 **HUD.** The level data's HUD header and banks are the same bytes in all 47
 levels of both discs: 141 icons. The header has its counts, then at +0x04

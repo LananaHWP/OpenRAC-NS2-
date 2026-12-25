@@ -365,9 +365,9 @@ void lights_from_each_programs_bank() {
     // clank_texture_load at 0x001D4BA0.
     {
         std::vector<std::uint8_t> ram(0x02000000, 0);
-        const scene::TextureVariants first{0, 0};
-        const scene::TextureVariants changed{7, 1};
-        const scene::TextureVariants none{-1, -1};
+        const scene::TextureVariants first{0, 0, -1};
+        const scene::TextureVariants changed{7, 1, -1};
+        const scene::TextureVariants none{-1, -1, -1};
 
         CHECK(profile.texture_variants(ram) == first);
         ram[0x0016C5B0] = 7;

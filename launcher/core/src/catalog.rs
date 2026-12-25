@@ -244,6 +244,20 @@ pub fn short_name(root: &Path, game: &str) -> String {
         .unwrap_or_else(|| game.to_string())
 }
 
+/// Why game `game`'s port is not offered yet, in words (`unready` in its game.json); none for a
+/// game that is ready, or whose manifest cannot be read.
+pub fn unready(root: &Path, game: &str) -> Option<String> {
+    #[derive(Deserialize)]
+    struct Ready {
+        unready: Option<String>,
+    }
+    std::fs::read_to_string(root.join("games").join(game).join("game.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str::<Ready>(&text).ok())
+        .and_then(|m| m.unready)
+        .filter(|why| !why.trim().is_empty())
+}
+
 /// The rows of a progress file: the ones that can be read. A row that is malformed (a figure
 /// of the wrong kind) is left out, not the whole file: one bad row must not take every game's
 /// figures away.

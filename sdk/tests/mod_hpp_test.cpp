@@ -26,6 +26,8 @@
 #include "openrac/games/rac1.hpp"
 #include "openrac/games/rac3.h"
 #include "openrac/games/rac3.hpp"
+#include "openrac/games/rac4.h"
+#include "openrac/games/rac4.hpp"
 #include "openrac/mod.hpp"
 
 namespace {
@@ -1618,6 +1620,16 @@ static_assert(std::string_view(openrac::rac3::Bolt_SpawnPickups::name) ==
               OPENRAC_RAC3_HOOK_Bolt_SpawnPickups);
 static_assert(
     std::is_same_v<openrac::rac3::Item_Give::fn, openrac_rac3_Item_Give>);
+// Deadlocked's (games/rac4.hpp, games/rac4.h) alike.
+static_assert(std::is_same_v<openrac::rac4::hooks::weapon_mod::fit_alpha,
+                             openrac::rac4::WeaponMod_FitAlpha>);
+static_assert(std::string_view(openrac::rac4::hooks::mission::points_reward::id) ==
+              "rac4.mission.points_reward");
+static_assert(std::string_view(openrac::rac4::Weapon_TakeAmmo::signature) ==
+              OPENRAC_RAC4_SIG_Weapon_TakeAmmo);
+static_assert(
+    std::is_same_v<openrac::rac4::Item_Give::fn, openrac_rac4_Item_Give>);
+static_assert(OPENRAC_RAC4_INVENTORY_ITEM(OPENRAC_RAC4_ITEM_THE_ARBITER) == 0xB40u);
 
 namespace {
 
