@@ -31,6 +31,7 @@ INVENTORY = "config/{}/inventory.tsv"
 # Tables of library functions: the path, and the columns of the name and the address.
 LIBRARY_NAMES = {"us": (("config/library_callees.tsv", 0, 1), ("config/libgcc.tsv", 1, 2), ("config/libm.tsv", 1, 2)),
                  "pal": (("config/pal/library_callees.tsv", 0, 1),)}
+MAP = "config/{}/map.tsv"  # each function of src/ by NTSC-U's name, and the disc's function it is
 EXECUTABLE = "config/{}/executable.tsv"  # written by the view: hostgen.json's catalogue
 
 
@@ -109,6 +110,18 @@ def executable(source: Path, version: str = "us") -> str:
             at = int(row[address], 16)
             if at in own:
                 out.append(f"{row[name]}\t0x{at:08X}\t{own[at]}\n")
+    if version != "us":
+        # NTSC-U's tables name the rest: the C calls __ieee754_expf by it for either disc.
+        named = {line.split("\t")[0] for line in out}
+        path = source / MAP.format(version)
+        twins = {row[0]: int(row[3][5:], 16) for row in (_rows(path) if path.is_file() else ())
+                 if row[2] == "match" and re.fullmatch("func_[0-9A-F]{8}", row[3])}
+        for table, name, address in LIBRARY_NAMES["us"]:
+            for row in _rows(source / table) if (source / table).is_file() else ():
+                at = twins.get(f"func_{int(row[address], 16):08X}")
+                if at in own and row[name] not in named:
+                    out.append(f"{row[name]}\t0x{at:08X}\t{own[at]}\n")
+                    named.add(row[name])
     return "".join(out)
 
 
