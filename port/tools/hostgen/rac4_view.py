@@ -26,6 +26,9 @@ from pathlib import Path
 
 FRONT_END = 99
 _OWN = re.compile(r"\b(func|D)_FB_(?=[0-9A-F]{8})")
+# A function of the resident program (below 0x00200000) called by a level's name for it: there is one, which no level
+# replaces (L00_007182D0.c's func_L00_0015DB80 is 0x0015DB80, the placement new).
+_RESIDENT = re.compile(r"\bfunc_L\d\d_(?=00[01][0-9A-F]{5}\b)")
 VERSIONS = ("us", "pal")
 CATALOGUE = "config/{}/functions.tsv"
 PAIRS = "config/{}/frontend_pairs.tsv"
@@ -137,6 +140,7 @@ def export(source: Path, folder: Path) -> None:
         for path in (source / top).rglob("*.[ch]"):
             given = path.read_bytes().decode("utf-8", "surrogateescape")
             text = own_name(given) if "_FB_" in given else given
+            text = _RESIDENT.sub("func_", text)
             text = called_by_address(path.relative_to(source).as_posix(), text, functions)
             if text != given:
                 out = folder / path.relative_to(source)
