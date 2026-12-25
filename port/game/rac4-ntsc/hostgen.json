@@ -250,6 +250,7 @@
   ],
   "vu0_assembly_from_retail": true,
   "variadic_thunks": true,
+  "helpers_data_copies": true,
   "stack_arguments": {
     "func_L01_004A70D8": 7,
     "func_L15_004D6800": 11

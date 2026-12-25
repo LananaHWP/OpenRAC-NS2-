@@ -4274,6 +4274,8 @@ class Unit:
                     defs[sym] = decl
         calls: dict[str, set[str]] = {}
         needed: set[str] = set()
+        apart = ({a for _, a in getattr(self.program, "data_copies", ())}
+                 if getattr(self.program, "helpers_data_copies", False) else set())
         for sym, decl in defs.items():
             out: set[str] = set()
             called: set[int] = set()
@@ -4295,6 +4297,12 @@ class Unit:
                     # Up Your Arsenal's ship vendor showed its button's text through a helper that called
                     # Veldin's address on every planet.
                     needed.add(sym)
+                elif (apart and n.get("kind") == "DeclRefExpr" and n["referencedDecl"].get("kind") == "VarDecl"
+                      and self._address_of(n["referencedDecl"].get("name", "")) in apart):
+                    # hostgen.json "helpers_data_copies": a global that does not pair between levels
+                    # (data_copies.tsv), which only the caller's code says where it is: Deadlocked's
+                    # func_L00_006F2CB0 took its vehicles through a helper, from another table in every map.
+                    needed.add(sym)
                 stack.extend(_inner(n))
             calls[sym] = out
         needed |= {sym for sym, out in calls.items() if any(c not in defs and self._folded_places(c) for c in out)}
@@ -4305,6 +4313,11 @@ class Unit:
             grew = bool(more)
         self._helpers = {sym: defs[sym] for sym in needed}
         return self._helpers
+
+    def _address_of(self, name: str) -> int | None:
+        """The address in a global's name (D_L00_00358FA0), or the one the tables give the name."""
+        named = re.fullmatch(r"D_(?:L\d\d_)?([0-9A-F]{8})(?:_\w+)?", name)
+        return int(named.group(1), 16) if named else self.program.symbols.get(name)
 
     def _in_levels(self, sym: str) -> bool:
         """Whether sym is a level function that more than one level's program carries."""

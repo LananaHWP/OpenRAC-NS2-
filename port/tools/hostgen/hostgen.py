@@ -2508,6 +2508,7 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
         jump_path = args.game.parent / jump_tables
         jump_tables = json.loads(jump_path.read_text()) if jump_path.is_file() else {}
     program.jump_tables = {k: v for k, v in jump_tables.items() if not k.startswith("#")}
+    program.helpers_data_copies = bool(cfg.get("helpers_data_copies"))
     program.stack_arguments = {k: int(v) for k, v in cfg.get("stack_arguments", {}).items()}
     program.keep_spent_arguments = bool(cfg.get("keep_spent_arguments"))
     program.unpassed_registers = bool(cfg.get("unpassed_registers"))

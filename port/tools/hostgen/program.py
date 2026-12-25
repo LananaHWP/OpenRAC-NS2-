@@ -202,6 +202,9 @@ class Program:
     # hostgen.json "variadic_thunks": a variadic function called through its code address goes by
     # its thunk on every platform, not only where OPENRAC_REGS_THUNKS is on (functions.c)
     variadic_thunks: bool = False
+    # hostgen.json "helpers_data_copies": a static helper that names a global of "data_copies" is read as part of
+    # each caller, whose copy says where the global is (lower.py _inline_helpers)
+    helpers_data_copies: bool = False
     # hostgen.json "stack_arguments": variadic function -> the arguments past the registers its callers pass on
     # the stack, which its walk of the save area runs into (lower.py _area_args)
     stack_arguments: dict = field(default_factory=dict)
