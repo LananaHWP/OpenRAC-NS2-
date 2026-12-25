@@ -42,6 +42,8 @@ SHIP_BODIES = 0x48d8
 SHIP_PAINTS = 0x48f0        # Going Commando
 SHIP_PAINT_COUNT = 18       # the pairs there: the Ship Shack's paint jobs (0x152C30 holds the loaded one)
 FLIGHT_BASE = 0x3e24        # Going Commando: the sector the flights' ranges start from
+MISSIONS = 128              # Deadlocked: the missions a level header has room for ...
+MISSION_DATA = 0x460        # ... and where it lists their data, a (sector, sector count) each
 LEVEL_PAIR = 24              # three (sector, sector count) pairs
 
 # A header's kind by its size (Wrench's WAD_FILE_TYPES, for these games' NTSC-U discs).
@@ -89,6 +91,7 @@ class Version:
     # Up Your Arsenal: each scene of a level's scene file loads the moby classes it plays with
     # (Version.scene_classes, the word of a scene's entry in the scene header that holds them).
     scene_classes: int = 0
+    missions: bool = False  # the level header lists missions, with classes of their own (Deadlocked)
 
 
 RAC2_NTSC = Version(game="rac2", key="ntsc", **util.disc_identity("rac2", "ntsc"), level_header=0x60,
@@ -133,9 +136,9 @@ RAC3_PAL = Version(game="rac3", key="pal", **util.disc_identity("rac3", "pal"), 
                    ship_bodies=0x1d60, ship_paints=0x1d78, ship_paint_count=32, flight_base=0x1284,
                    loading_packs=0x1288, loading_ship_pack=11, clank_skins=0x2238, clank_skin_count=2,
                    scene_classes=12)
-RAC4_NTSC = Version(game="rac4", key="ntsc", **util.disc_identity("rac4", "ntsc"), level_header=0xc68)
+RAC4_NTSC = Version(game="rac4", key="ntsc", **util.disc_identity("rac4", "ntsc"), level_header=0xc68, missions=True)
 # Deadlocked's PAL disc (Ratchet: Gladiator): the same table of contents and level headers as NTSC-U's.
-RAC4_PAL = Version(game="rac4", key="pal", **util.disc_identity("rac4", "pal"), level_header=0xc68)
+RAC4_PAL = Version(game="rac4", key="pal", **util.disc_identity("rac4", "pal"), level_header=0xc68, missions=True)
 VERSIONS = (RAC2_NTSC, RAC2_PAL, RAC2_NTSC2, RAC3_NTSC, RAC3_PAL, RAC4_NTSC, RAC4_PAL)
 
 
@@ -334,6 +337,22 @@ class WadDisc:
                 continue
             end = starts[starts.index(sector) + 1]
             lumps.append(self.disc.sectors(scene["lba"] + sector, end - sector))
+        return lumps
+
+    def mission_class_lumps(self, entry: dict) -> list[tuple[int, bytes]]:
+        """(mission, its moby classes as stored) for each of a Deadlocked level's missions that has
+        some (LATER_GAMES.md, section 2.11). The game reads the mission's range of the level file
+        (func_004FE9A0): two (offset, size) pairs, from the file's start: instances and classes."""
+        part = entry[LEVEL]
+        lumps = []
+        for mission in range(MISSIONS):
+            sector, count = unpack("<2i", part["header"], MISSION_DATA + mission * 8)
+            if sector <= 0 or count <= 0:
+                continue
+            data = self.disc.sectors(part["lba"] + sector, count)
+            _, _, start, size = unpack("<4i", data)
+            if start and size:
+                lumps.append((mission, span(data, start - sector * SECTOR, size)))
         return lumps
 
     def ship_body(self, number: int = 0) -> bytes:

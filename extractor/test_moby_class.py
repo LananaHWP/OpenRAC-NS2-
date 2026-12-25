@@ -9,7 +9,7 @@ from formats import FormatError, Texture
 import games
 from gltf import Gltf
 from mesh import Mesh
-from level import CLANK_TEXTURE, ITEM_TEXTURES, SCENE_TEXTURES, SHIP_TEXTURE, scene_classes
+from level import CLANK_TEXTURE, ITEM_TEXTURES, SCENE_TEXTURES, SHIP_TEXTURE, mission_classes, scene_classes
 from moby_class import (BANGLE_CLASSES, HEADER_SIZE, UNTEXTURED, bangle_classes, bangles, class_palettes,
                         moby_class, moby_classes)
 from glb_check import attribute, read_glb
@@ -297,6 +297,34 @@ class SceneClassTests(unittest.TestCase):
         classes = moby_classes(level)
         self.assertEqual(set(classes[10].mesh.faces), {("moby", CLANK_TEXTURE)})
         self.assertEqual(set(classes[7322].mesh.faces), {("moby", SCENE_TEXTURES)})
+
+
+class MissionClassTests(unittest.TestCase):
+    """The classes Deadlocked's missions load (level.mission_classes): a count in 16 bytes, then
+    (class, blob, pictures, ready-made pictures) each."""
+
+    def lump(self, *classes):
+        blob = bytes(fixture(texture=0, compact=True))
+        pif = b"2FIP" + bytes(4) + struct.pack("<3i", 4, 4, 0x13) + bytes(0x0c) + bytes(1024) + bytes(range(16))
+        entries, body, head = b"", b"", 16 + 16 * len(classes)
+        for class_id, pictures, extra in classes:
+            at = head + len(body)
+            body += blob + extra
+            entries += struct.pack("<4i", class_id, at, head + len(body) if pictures else 0, 0 if pictures else 1)
+            body += struct.pack("<2i", 1, 8) + pif if pictures else b""
+        return struct.pack("<4i", len(classes), 0, 0, 0) + entries + body
+
+    def test_mission_classes_join_the_level(self):
+        level = BoundTextureTests.Level("rac4", [BoundTextureTests.entry(500, 0)])
+        mission_classes(level, [(0, self.lump((8199, True, b""), (500, True, b""), (9399, False, b""))),
+                                (3, self.lump((8199, True, b""), (9399, False, bytes(16)), (8200, True, b""))),
+                                (4, self.lump((9399, False, bytes(16))))])
+        self.assertEqual(sorted(level.scene_classes), [8199, 8200, 9399])  # 500 is the level's own
+        self.assertEqual(level.scene_classes[8199][1][:2], [SCENE_TEXTURES, 255])
+        self.assertEqual(level.scene_classes[8200][1][0], SCENE_TEXTURES + 1)
+        self.assertEqual(level.scene_classes[9399][1], [255] * 16)
+        self.assertEqual(level.textures[("moby", SCENE_TEXTURES)].pixels, bytes(range(16)))
+        self.assertEqual(level.problems, ["mission class 9399: mission 0's was taken, another one in mission 3, 4"])
 
 
 class MobySceneTests(unittest.TestCase):

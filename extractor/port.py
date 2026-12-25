@@ -120,7 +120,8 @@ FORMAT = 4
 # Going Commando 26: that second pass's normals, for the reflection it is; read as STs before, it
 # drew stripes over Feltzin's stations.
 # Deadlocked, 5: the moby classes' animations (moby_anim.packed_keys), and their bind matrices the
-# right way round (they were transposed, so a joint turned in the bind pose bent its mesh).
+# right way round (they were transposed, so a joint turned in the bind pose bent its mesh); and the
+# moby classes its missions load (level.mission_classes).
 GAME_FORMATS = {"rac1": 25, "rac2": 26, "rac3": 23, "rac4": 5}
 
 

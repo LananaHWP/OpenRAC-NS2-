@@ -25,3 +25,20 @@ code	func_0046FBA0	0x0046FBA0	moby_anim_keep_pose	keeps a pose for a blend (bloc
 code	func_0046EDD8	0x0046EDD8	moby_anim_eval	local pose and chain into the moby's matrices (+0x58)
 code	func_0046F4F0	0x0046F4F0	moby_joint_matrix	the matrix of a joint list's joint
 code	func_0046F4A8	0x0046F4A8	moby_joint_position	its translation row
+code	func_L00_00696490	0x00696490	mission_load_request	asks for mission a0 (0 to 127) of the level; a1 0 waits for it. State D_001711A8
+code	func_004FE9A0	0x004FE9A0	mission_load_step	reads and unpacks the mission's data a step at a time; LATER_GAMES.md 2.11
+code	func_L00_00696588	0x00696588	mission_load_commit	marks the loaded mission to be swapped in
+code	func_L00_006965E0	0x006965E0	mission_swap_in	removes the last mission's classes and mobys and builds the new one's
+code	func_L00_005D5CE0	0x005D5CE0	mission_register_classes	registers the classes of a mission's class lump
+code	func_004640A0	0x004640A0	moby_class_register_extra	one class over the level's own, with its pictures; skipped when the number is taken
+code	func_L00_005D5E70	0x005D5E70	mission_unregister_classes	drops the D_0021EA00 classes the last mission added
+code	func_L00_005D2BE8	0x005D2BE8	moby_spawn_instances	mobys from 0x70-byte instance records; a2 1 puts them behind the level's own
+code	func_L00_005D33D8	0x005D33D8	moby_groups_build	the instance groups
+code	func_L00_005D3228	0x005D3228	moby_pvars_place	copies the pvars to their place and points the mobys there
+code	func_L00_005D3318	0x005D3318	moby_pvar_links	instance numbers in pvars to moby numbers
+code	func_L00_005D3380	0x005D3380	moby_pvar_pointers	relative words in pvars to addresses
+code	func_L00_005D3540	0x005D3540	moby_shared_data_place	the shared data and the pvar words that point to it
+code	func_L01_00653498	0x00653498	mission_current	the mission in place (D_001711A8)
+code	func_L01_003CB160	0x003CB160	mission_controller_update	the moby that picks, loads, starts and ends missions
+data	D_001711A8	0x001711A8	mission_loader	+0 mission in place, +4 loading, +0xC asked for, +0x12 busy, +0x1C/+0x20 the two class buffers, +0x24 step
+data	D_001CEBF0	0x001CEBF0	level_header	the level's 0xC68-byte header as on the disc (D_001C2040 + 0xCBB0)

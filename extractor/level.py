@@ -367,6 +367,8 @@ def load_wad_level(source, entry: dict) -> Level:
         hero_files(level, source)
     if version.scene_classes:
         scene_classes(level, source.scene_class_lumps(entry))
+    if version.missions:
+        mission_classes(level, source.mission_class_lumps(entry))
     scene = entry.get(wads.SCENE)
     if level.game == "rac2" and scene is not None:
         level.cutscene_cameras = rac2_scene_cameras(
@@ -420,22 +422,72 @@ def scene_classes(level: Level, lumps: list[bytes]) -> None:
                     continue
                 level.scene_classes[class_id] = (blob, [CLANK_TEXTURE] * 16)
                 continue
-            count, = unpack("<i", lump, pictures)
-            keys = []
-            for offset in unpack(f"<{count}i", lump, pictures + 4) if 0 < count <= 16 else ():
-                pif = pictures + offset
-                width, height, fmt = unpack("<3i", lump, pif + PIF_SIZE)
-                if lump[pif:pif + 4] != b"2FIP" or fmt != 0x13:
-                    break
-                level.textures[("moby", place)] = Texture(width, height,
-                                                          span(lump, pif + PIF_PIXELS, width * height),
-                                                          span(lump, pif + PIF_CLUT, 1024))
-                keys.append(place)
-                place += 1
+            keys = class_pictures(level, lump, pictures, place)
+            place += len(keys)
             if not keys:
                 level.problems.append(f"scene class {class_id}: pictures not read")
                 continue
             level.scene_classes[class_id] = (blob, keys + [keys[-1]] * (16 - len(keys)))
+
+
+def class_pictures(level: Level, lump: bytes, pictures: int, place: int) -> list[int]:
+    """The pictures a class loaded at run time brings (a count and each one's offset from there,
+    PIF), put among the level's moby textures from PLACE on: their texture numbers, up to the
+    first that is not one."""
+    count, = unpack("<i", lump, pictures)
+    keys = []
+    for offset in unpack(f"<{count}i", lump, pictures + 4) if 0 < count <= 16 else ():
+        pif = pictures + offset
+        width, height, fmt = unpack("<3i", lump, pif + PIF_SIZE)
+        if lump[pif:pif + 4] != b"2FIP" or fmt != 0x13:
+            break
+        level.textures[("moby", place + len(keys))] = Texture(width, height,
+                                                              span(lump, pif + PIF_PIXELS, width * height),
+                                                              span(lump, pif + PIF_CLUT, 1024))
+        keys.append(place + len(keys))
+    return keys
+
+
+def mission_classes(level: Level, lumps: list[tuple[int, bytes]]) -> None:
+    """Deadlocked's missions bring moby classes of their own, which the game registers over the
+    level's when it loads one (func_L00_005D5CE0, func_004640A0). Each lump (wads.WadDisc.
+    mission_class_lumps) is a count in 16 bytes, then per class its number, the offset of its blob,
+    the offset of its pictures (0 for none) and, without pictures, which ready-made ones it wears
+    (1 to 3, loaded elsewhere: left untextured). The pictures' pixels are in row order, unlike the
+    level's. As in the game a class the level has itself stays the level's. A class is taken from
+    the first mission that has it; where another mission's is not the same, that goes into
+    level.problems."""
+    own = {unpack("<i", entry, 4)[0] for entry in level.table(0x18, 32)}
+    place, first, others = SCENE_TEXTURES, {}, {}
+    for mission, raw in lumps:
+        try:
+            lump = decoded(raw)
+            count, = unpack("<i", lump)
+            entries = [unpack("<4i", lump, 16 + 16 * i) for i in range(count)]
+        except FormatError as exc:
+            level.problems.append(f"mission {mission}: classes not unpacked ({exc})")
+            continue
+        bounds = sorted({len(lump)} | {at for entry in entries for at in entry[1:3] if at})
+        for class_id, start, pictures, _ready_made in entries:
+            if class_id in own or not start:
+                continue
+            if not 0 < start < len(lump) or not 0 <= pictures < len(lump):
+                level.problems.append(f"mission {mission}: class {class_id} out of the lump")
+                continue
+            blob = lump[start:bounds[bounds.index(start) + 1]]
+            if class_id in first:
+                if first[class_id][1] != blob:
+                    others.setdefault(class_id, []).append(mission)
+                continue
+            first[class_id] = (mission, blob)
+            keys = class_pictures(level, lump, pictures, place) if pictures else []
+            place += len(keys)
+            if pictures and not keys:
+                level.problems.append(f"mission class {class_id}: pictures not read")
+            level.scene_classes[class_id] = (blob, keys + [255] * (16 - len(keys)))
+    for class_id, missions in others.items():
+        level.problems.append(f"mission class {class_id}: mission {first[class_id][0]}'s was taken, another one in "
+                              f"mission {', '.join(map(str, missions))}")
 
 
 # The title world: the space flight behind the title and the main menu (the boot program's

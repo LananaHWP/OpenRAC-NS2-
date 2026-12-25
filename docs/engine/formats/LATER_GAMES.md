@@ -79,7 +79,7 @@ level 30).
 | +0x08 | level number | level number |
 | +0x0C | reverb | reverb |
 | | +0x10 level data, +0x18 sound bank, +0x20 gameplay, +0x28 occlusion | +0x10 the largest mission sizes, +0x18 level data, +0x20 sound bank |
-| | +0x30 chunks (six ranges: three chunks, three sound banks) | +0x28 chunks; +0x58 gameplay; +0x60 128 mission ranges each for instances, data and sound banks; +0xC60 art instances |
+| | +0x30 chunks (six ranges: three chunks, three sound banks) | +0x28 chunks; +0x58 gameplay; +0x60 128 mission ranges each for instances, data and sound banks (section 2.11); +0xC60 art instances |
 
 Ranges are (sector, sector count). No RAC2 header on the retail disc has
 the 0x68-byte form Wrench also knows (with separate NTSC and PAL gameplay
@@ -281,6 +281,71 @@ A shell starts with its cluster count and flags: two s32 in RAC1 and RAC2,
 two s16 in RAC3 and RAC4, followed there by the shell's rotation and
 angular velocity (three s16 each; not read).
 
+### 2.11 Missions (RAC4)
+
+A campaign level's own gameplay file holds what is always there; each mission
+lays its mobys and moby classes over it (**retail**, NTSC-U's code). The level
+header has room for 128 of them, a (sector, sector count) each, relative to
+the level file:
+
+| Header | Range |
+|---|---|
+| +0x10, +0x14 | the largest instances and classes, unpacked: the sizes of the two buffers |
+| +0x60 | the instances unpacked; the game only tests that the range is there, and reads the packed copy below |
+| +0x460 | the mission's data |
+| +0x860 | its sound bank |
+
+The data starts with two (offset, size) pairs in bytes, **from the start of the
+level file**: the instances and the classes, each a WAD stream (size 0: none).
+
+**Classes**: a count in 16 bytes, then 16 bytes each: the class, its blob's
+offset, its pictures' offset, and a number. Offsets are from the lump's start.
+Pictures are a count and each one's offset from there, PIFs as in RAC3's
+scenes (palette +0x20, pixels +0x420) with the pixels in row order, not
+swizzled. A class without pictures uses the ready-made ones the number names
+(1 to 3; 0 for none). A class that is registered already is left as it is, so
+the level's own wins; at most 40 can be added. Some entries have no blob.
+
+**Instances**: eight offsets.
+
+| Offset | Block |
+|---|---|
+| +0x00 | not read by the code below (a list of classes, by its look) |
+| +0x04 | moby instances: the count in 16 bytes, then the level's 0x70-byte records |
+| +0x08 | groups: count, data size, 8 bytes, an offset per group (-1: none), the data: s16 instance numbers, bit 15 on the last |
+| +0x0C | shared data: size, count, 8 bytes, the data, then (u16 pvar, s16 offset in it; offset in the data) pairs to point there |
+| +0x10 | (pvar, offset) pairs up to a negative one: words in pvars that hold an instance number, turned into the moby's |
+| +0x14 | pvar table: (offset, size) each |
+| +0x18 | pvar data |
+| +0x1C | (pvar, offset) pairs up to a negative one: words in pvars made absolute |
+
+**Loading.** `func_L00_00696490` asks for a mission; `func_004FE9A0` then runs a
+step per frame: 1 reads the data to the end of the buffer, 2 the sound bank,
+4 unpacks the instances, 5 the classes (over the packed data they come from),
+6 and 7 wait and finish. `func_L00_006965E0` swaps it in: the last mission's
+classes go, the new ones are registered (`func_L00_005D5CE0`,
+`func_004640A0`), the mobys that do not persist (state bit 0x80) are removed,
+and the new ones built behind the level's own (`func_L00_005D2BE8`), with
+their pvars, links and groups. There are two class buffers, swapped at each
+load, so the next mission can be read while one runs. The loader's state is at
+0x001711A8 (+0 the mission in place, or -1; +4 the one being loaded; +0x24 the
+step). The mission controller is `func_L01_003CB160`; its missions'
+descriptions (the data to load, where they start and end, their music) come
+from a function of the level's (`func_L01_00584068`), so the number the player
+sees and the number here can differ.
+
+Measured: 327 missions with data on NTSC-U and 326 on PAL over all levels
+(split-screen copies included), 4,608 classes (553 without a blob). In the 14
+one-player and multiplayer levels looked at closer the range at +0x60 is the
+unpacked instances byte for byte. All 11,881 sequences of the missions'
+classes decode.
+
+The export adds each level's mission classes to its own models
+(`level.mission_classes`). In levels 1, 6, 21 and 26 some class numbers stand
+for different blobs in different missions (DreadZone Station's 10, 8484 and 8486
+even with other joint counts): the first is taken and the rest are listed in
+`stats.problems`. The missions' instances are not exported.
+
 ## 3. What the editor reads, per game
 
 Counts are from reading every level of each disc (`extractor/extract.py port`,
@@ -291,7 +356,8 @@ classes, 1,864 tie and 358 shrub classes, 17,422 mobys, 42,671 ties and
 57,061 shrubs; RAC4 47 levels, 13,693 textures, 5,685 moby models of 8,376
 classes, 3,184 tie and 919 shrub classes, 9,740 mobys, 59,606 ties, 66,668
 shrubs (each level counted on its own: a class or texture in several
-levels counts once per level).
+levels counts once per level). With the missions' classes (2026-12-25) RAC4
+has 16,196 textures and 6,925 moby models of 9,616 classes.
 
 | | RAC2 | RAC3 | RAC4 |
 |---|---|---|---|
@@ -300,13 +366,13 @@ levels counts once per level).
 | Ties, shrubs, their placements | yes | yes | yes |
 | Moby class meshes and placements | yes | yes | yes |
 | Moby skeletons | yes; one class left out | yes | yes |
-| Moby animations | yes (7,289) | yes (13,910), but 8 class copies with flagged frames | yes (10,684, of the classes with a mesh and joints that move) |
+| Moby animations | yes (7,289) | yes (13,910), but 8 class copies with flagged frames | yes (13,751, 3,067 of them of mission classes; classes with a mesh and joints that move) |
 | Textures | yes; the chrome map is missing | yes; the same | yes (swizzled); the same |
 | Sky | yes | yes | yes |
 | Collision (core and chunks) | yes | yes | yes |
 | Lighting at load, tie ambient colours | no | no | no |
 | Moby class names | no | no | no |
-| Missions (RAC4's per-mission instances and classes) | | | no |
+| Missions (RAC4's per-mission instances and classes) | | | the classes |
 | Packing back | no | no | no |
 
 What a level could not read is listed in its `level.json` (OpenRAC Editor) or
@@ -321,7 +387,7 @@ What a level could not read is listed in its `level.json` (OpenRAC Editor) or
   RAC1 only.
 - Where the later games' chrome map is, and the pictures of the moby classes whose
   texture slots are empty.
-- RAC4's missions: mission instances and classes, loaded on top of the
-  level by game mode.
+- RAC4's missions: their instances in the export, and the classes that differ
+  between missions of a level.
 - The level packer for the later games: their gameplay records, the level
   header's ranges and RAC4's two instance files.
