@@ -561,7 +561,7 @@ openrac_add_c_test(rac4_options
   INCLUDES . runtime/include game/common/include
   LIBS openrac_words)
 # Deadlocked's play calls, the window's tools and the saves, on memory laid out here.
-openrac_add_c_test(rac4_play
+openrac_add_c_test(rac4_play MATH
   SOURCES tests/rac4_play_test.c game/rac4-ntsc/host/play.c game/rac4-ntsc/host/save_marks.c
           game/rac4-ntsc/host/loading.c game/rac4-ntsc/host/tools.c
           game/rac4-ntsc/host/mod_calls.c
