@@ -321,6 +321,8 @@ class Release:
         # has elsewhere: level -> names. And the folders whose files are the release's own C.
         self.names_in: dict[str, dict[str, str]] = table.get("names_in", {})
         self.own_trees: tuple[str, ...] = tuple(table.get("own", ()))
+        # Numbers of a file's C this release's program takes otherwise: file -> [[text, its replacement, how many]].
+        self.edits: dict[str, list] = table.get("edits", {})
         # The release's own tag (PAL, US2): its own data names are at its addresses already.
         self.own_tag: str | None = None
 
@@ -368,6 +370,11 @@ class Release:
         its definition, found by the function's name or a readable name the names header gives it;
         one for a function only the release has (func_<tag>_...) goes at the end."""
         import prep
+        for old, new, count in self.edits.get(unit, ()):
+            if text.count(old) != count:
+                raise ValueError(f"{unit}: the release changes {old!r} there {count} times, and it is there "
+                                 f"{text.count(old)} times")
+            text = text.replace(old, new)
         spans, tail = [], []
         own_readable = self._readable_of()
         for name in self.gone:

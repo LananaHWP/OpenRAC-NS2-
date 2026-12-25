@@ -232,18 +232,37 @@ def in_assembly(view: Path) -> set[str]:
     return found
 
 
-def definitions(us: Disc, pal: Disc, assembly: set[str]) -> tuple[dict[str, list[str]], list[str], dict[tuple[str, str], str]]:
+def at_60(us: Disc, pal: Disc, names: Names, assembly: set[str], own_c: set[str]) -> dict[tuple[str, str], str]:
+    """The C of NTSC-U's that PAL's program runs in place of its own: (file, name) -> PAL's catalogue name.
+
+    PAL's functions that are not NTSC-U's code are nearly all the same with the numbers of 50 frames a second, and
+    the port runs 60 on every disc, from level data the discs share (PAL's C converts it as it reads it). So each
+    of those is NTSC-U's, but for release.json's "own_c"."""
+    shared = {name for key, (name, _) in pal.c.items() if not own_tree(key[0])}
+    out, taken = {}, set()
+    for key, (name, _) in sorted(us.c.items()):
+        if own_tree(key[0]) or key in pal.c or key[1] in assembly:
+            continue
+        twin = names.function(name)
+        if twin and twin not in shared and twin not in own_c and twin not in taken:
+            taken.add(twin)
+            out[key] = twin
+    return out
+
+
+def definitions(us: Disc, pal: Disc, assembly: set[str], ours: dict[tuple[str, str], str]
+                ) -> tuple[dict[str, list[str]], list[str], dict[tuple[str, str], str]]:
     """The definitions left out, name -> files; the files with none left; and what stays: (file, name) -> PAL's
-    catalogue name. src/'s C is taken where it is PAL's code, src/pal's for the rest."""
+    catalogue name. src/'s C is taken where it is PAL's code and where OURS (at_60) says so, src/pal's for the rest."""
     gone, kept = defaultdict(list), {}
     shared = {key: name for key, (name, _) in pal.c.items() if not own_tree(key[0])}
-    of_shared = set(shared.values())
+    of_shared = set(shared.values()) | set(ours.values())
     every = {key for key in us.c if not own_tree(key[0])} | set(pal.c)
     files = defaultdict(list)
     taken: dict[str, tuple[str, str]] = {}
     for key in sorted(every):
         file, name = key
-        here = pal.c.get(key)
+        here = pal.c.get(key) or ((ours[key], None) if key in ours else None)
         stays = here is not None
         if stays and own_tree(file):
             stays = here[0] not in of_shared and here[0] not in taken
@@ -255,6 +274,21 @@ def definitions(us: Disc, pal: Disc, assembly: set[str]) -> tuple[dict[str, list
             gone[name].append(file)
     empty = [file for file, found in sorted(files.items()) if not any(found)]
     return dict(gone), empty, kept
+
+
+def own_functions(facts: dict) -> dict[str, str]:
+    """PAL's functions that run their own C -> why (release.json "own_c")."""
+    return {name: row["why"] for row in facts.get("own_c", []) for name in row["functions"]}
+
+
+def unit_edits(facts: dict, kept: dict[tuple[str, str], str]) -> dict[str, list]:
+    """release.json's "edits" (PAL's function -> [[text, replacement, times]]) by the file each is in."""
+    where = {name: file for (file, _), name in sorted(kept.items())}
+    out: dict[str, list] = defaultdict(list)
+    for name, row in facts.get("edits", {}).items():
+        if isinstance(row, dict):
+            out[where[name]] += row["edits"]
+    return dict(sorted(out.items()))
 
 
 def names_table(view: Path, names: Names, gone: dict, empty: list[str], measured: list[list[str]], cfg: dict) -> dict:
@@ -429,8 +463,17 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
         twins = {k: v["is"] for k, v in facts.get("twins", {}).items() if isinstance(v, dict)}
         by_order = {(program_number(r[0]), int(r[1], 16)): int(r[2], 16) for r in rows(RELEASE / "release/twins.tsv")}
         names = Names(us, pal, addresses, twins, by_order, entries(view))
-        gone, empty, kept = definitions(us, pal, in_assembly(view))
+        own_c = own_functions(facts)
+        assembly = in_assembly(view)
+        ours = at_60(us, pal, names, assembly, set(own_c))
+        gone, empty, kept = definitions(us, pal, assembly, ours)
+        report["own_c_unused"] = sorted(set(own_c) - set(kept.values()))
+        # PAL's own C of which nothing was decided: no NTSC-U function is its twin.
+        report["pal_c"] = {"no twin": sorted({n for k, n in kept.items() if own_tree(k[0])} - set(own_c))}
+        edits = unit_edits(facts, kept)
         table = names_table(view, names, gone, empty, rows(RELEASE / "release/measured_names.tsv"), own)
+    table["edits"] = edits
+    report["at_60"] = len(ours)
     report["marked"] = table.pop("marked")
     without = sorted({n for n in pal.places} - set(kept.values()) - set(own.get("from_assembly", [])))
     report["without_c"] = [n for n in without if n.startswith("func_")]

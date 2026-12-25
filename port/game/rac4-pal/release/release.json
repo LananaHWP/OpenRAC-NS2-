@@ -52,6 +52,22 @@
   "level_02:00220A48": {
    "is": "00220AF8",
    "why": "The same words lie around both, and the run at 0x00220C80 has the same shift."
+  },
+  "level_04:0021EA64": {
+   "is": "0021EAE4",
+   "why": "func_L04_004797E8, PAL's twin of func_L04_004781E8, reads it in the same place."
+  },
+  "level_04:00288AE0": {
+   "is": "00288BE0",
+   "why": "func_L04_004797E8, PAL's twin of func_L04_004781E8, walks it in the same loop."
+  },
+  "level_01:003B0358": {
+   "is": "003B0398",
+   "why": "func_L01_00461818, PAL's twin of func_L01_00460530, takes the attack's row there."
+  },
+  "level_00:002204C4": {
+   "is": "00220574",
+   "why": "func_L00_006BE570, PAL's twin of func_L00_006BAC80, reads its bytes 2 and 7 in the same places."
   }
  },
  "host_levels": {},
@@ -72,6 +88,252 @@
   "0x01FFFFFF": {
    "is": "0x01FFFFFF",
    "why": "A mask of the machine's memory, no address."
+  }
+ },
+ "own_c": [
+  {
+   "why": "The text numbers from 0x195 are one higher on PAL, and the online credits' and errors' differ.",
+   "functions": [
+    "func_0045E708",
+    "func_004A2880",
+    "func_0045A408",
+    "func_004CB038",
+    "func_004D4E08",
+    "func_00438C68",
+    "func_00445C70",
+    "func_004A3180"
+   ]
+  },
+  {
+   "why": "Five languages: their choice, their sound, and what is laid out for longer words.",
+   "functions": [
+    "func_00460230",
+    "func_00438470",
+    "func_L99_004381F0",
+    "func_004A3388",
+    "func_004A3408",
+    "func_004A48D8",
+    "func_0045A210",
+    "func_00498618",
+    "func_004EE0D0",
+    "func_00503AF8",
+    "func_00542488",
+    "func_L00_005949D0",
+    "func_L00_00596148",
+    "func_L00_005D6880",
+    "func_L01_003FE118"
+   ]
+  },
+  {
+   "why": "The menus' pages: PAL's has other rows, sizes for longer words, or hides one of them.",
+   "functions": [
+    "func_004AAE28",
+    "func_004ABCE8",
+    "func_004ABDF8",
+    "func_004ABEA0",
+    "func_004B31D8",
+    "func_004B5210",
+    "func_004BB770",
+    "func_004BF1A0",
+    "func_004CAA48",
+    "func_004D1D48",
+    "func_004DC0F8",
+    "func_004DCDC0"
+   ]
+  },
+  {
+   "why": "The online menus: PAL's texts, sizes and record layouts. The times in these are PAL's still.",
+   "functions": [
+    "func_L00_0070E450",
+    "func_L00_0070E668",
+    "func_L00_0070ECB0",
+    "func_L00_00717858",
+    "func_L00_0071C758",
+    "func_L00_0071D280",
+    "func_L00_00720710",
+    "func_L00_00721148",
+    "func_L00_00721C50",
+    "func_L00_00724EC8",
+    "func_L00_00725FF8",
+    "func_L00_00726608",
+    "func_L00_00726B70",
+    "func_L00_00727EB8",
+    "func_L00_0072A398",
+    "func_L00_0072BF68",
+    "func_L00_0072C330",
+    "func_L00_0072E3F8",
+    "func_L00_00730048",
+    "func_L00_007308B0",
+    "func_L00_00731738",
+    "func_L00_00735618",
+    "func_L00_007359F0",
+    "func_L00_007369E0",
+    "func_L00_00736E50",
+    "func_L00_00737300",
+    "func_L00_00738F38",
+    "func_L00_00741530",
+    "func_L00_00742590",
+    "func_L00_00743098",
+    "func_L00_00745008",
+    "func_L00_00746150",
+    "func_L00_00747DD0",
+    "func_L00_00748860",
+    "func_L00_0074A5B0",
+    "func_L00_0074BC28",
+    "func_L00_0074D088",
+    "func_L00_0074D4C0",
+    "func_L00_00751D98",
+    "func_L00_00754C90",
+    "func_L00_00756998",
+    "func_L00_007572A0",
+    "func_L00_00757748",
+    "func_L00_00757CB0",
+    "func_L00_00758010",
+    "func_L00_007581D8",
+    "func_L00_00758EB8",
+    "func_L00_00759290",
+    "func_L00_00759C78",
+    "func_L00_0075A450",
+    "func_L00_0075ACB0",
+    "func_L00_0075AE20",
+    "func_L00_0075B8E8",
+    "func_L00_0075DB30",
+    "func_L00_00762BD8",
+    "func_L00_00777D90",
+    "func_L00_0077E658",
+    "func_L00_0070C5A8",
+    "func_L00_0070C718"
+   ]
+  },
+  {
+   "why": "Corrected on PAL, with no time in it.",
+   "functions": [
+    "func_004AE260",
+    "func_004A94E8",
+    "func_004DADC8",
+    "func_004DC628",
+    "func_L05_003E4678",
+    "func_L01_003C9288",
+    "func_L00_00596608"
+   ]
+  }
+ ],
+ "edits": {
+  "about": "PAL's own C with NTSC-U's times, from its twin: [text, replacement, how many].",
+  "func_00438C68": {
+   "why": "The start-up notices' times: NTSC-U's.",
+   "edits": [
+    [
+     "D_0021E274 < 0x7D",
+     "D_0021E274 < 0x96",
+     1
+    ],
+    [
+     "(D_0021E274 - 12) * 0xE0 / 50",
+     "(D_0021E274 - 15) * 0xE0 / 60",
+     1
+    ],
+    [
+     "(0xEE - D_0021E274) * 0xE0 / 50",
+     "(0x11D - D_0021E274) * 0xE0 / 60",
+     1
+    ],
+    [
+     "D_0021E274 >= 0x4C",
+     "D_0021E274 >= 0x5B",
+     1
+    ],
+    [
+     "D_0021E274 >= 0xFB",
+     "D_0021E274 >= 0x12D",
+     2
+    ]
+   ]
+  },
+  "func_00438470": {
+   "why": "Two minutes to the demonstration.",
+   "edits": [
+    [
+     "> 6000",
+     "> 7200",
+     1
+    ]
+   ]
+  },
+  "func_L99_004381F0": {
+   "why": "Two minutes to the demonstration.",
+   "edits": [
+    [
+     "> 6000",
+     "> 7200",
+     1
+    ]
+   ]
+  },
+  "func_0045A408": {
+   "why": "The saving message's fade and countdown.",
+   "edits": [
+    [
+     "/ 25.0f",
+     "/ 30.0f",
+     1
+    ],
+    [
+     "D_00239760.f5C / 50",
+     "D_00239760.f5C / 60",
+     1
+    ]
+   ]
+  },
+  "func_00445C70": {
+   "why": "The credits' speed: NTSC-U's.",
+   "edits": [
+    [
+     "D_001D3FC0[0] * 1.2f",
+     "D_001D3FC0[0]",
+     1
+    ],
+    [
+     "0.1305483f",
+     "0.10869565f",
+     1
+    ],
+    [
+     "base = 383",
+     "base = 460",
+     1
+    ],
+    [
+     "stride = 8",
+     "stride = 10",
+     1
+    ],
+    [
+     "0.080000006f",
+     "0.06666667f",
+     1
+    ]
+   ]
+  },
+  "func_L01_003FE118": {
+   "why": "A turn a frame.",
+   "edits": [
+    [
+     "0.06283186f",
+     "0.0523598827f",
+     2
+    ]
+   ]
+  },
+  "func_L00_00596148": {
+   "why": "The save picture's last half second.",
+   "edits": [
+    [
+     "D_0022218C = 25;",
+     "D_0022218C = 30;",
+     1
+    ]
+   ]
   }
  }
 }
