@@ -568,6 +568,10 @@ openrac_add_c_test(rac4_render NO_FP_CONTRACT MATH
 openrac_add_c_test(water_plane NO_FP_CONTRACT MATH
   SOURCES tests/water_plane_test.c game/common/lib/water_plane.c
   INCLUDES . runtime/include game/common/include)
+# The bounds of the later games' line query.
+openrac_add_c_test(coll_line NO_FP_CONTRACT MATH
+  SOURCES tests/coll_line_test.c game/common/lib/coll_line.c
+  INCLUDES . runtime/include game/common/include)
 openrac_add_c_test(graph_dma INCLUDES runtime/include game/common/include)
 # Program-table selection at the real rac3 loader boundary, using synthetic records.
 openrac_add_test(rac3_program
