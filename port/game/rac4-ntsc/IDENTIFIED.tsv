@@ -32,7 +32,7 @@ code	func_L00_006965E0	0x006965E0	mission_swap_in	removes the last mission's cla
 code	func_L00_005D5CE0	0x005D5CE0	mission_register_classes	registers the classes of a mission's class lump
 code	func_004640A0	0x004640A0	moby_class_register_extra	one class over the level's own, with its pictures; skipped when the number is taken
 code	func_L00_005D5E70	0x005D5E70	mission_unregister_classes	drops the D_0021EA00 classes the last mission added
-code	func_L00_005D2BE8	0x005D2BE8	moby_spawn_instances	mobys from 0x70-byte instance records; a2 1 puts them behind the level's own
+code	func_L00_005D2BE8	0x005D2BE8	moby_spawn_instances	mobys from 0x70-byte instance records (+0xB0 the mission, +0xB2 the number in the level's file, +0xBC the class); a2 1 puts them behind the level's own
 code	func_L00_005D33D8	0x005D33D8	moby_groups_build	the instance groups
 code	func_L00_005D3228	0x005D3228	moby_pvars_place	copies the pvars to their place and points the mobys there
 code	func_L00_005D3318	0x005D3318	moby_pvar_links	instance numbers in pvars to moby numbers
@@ -117,7 +117,6 @@ data	-	0x0021DDB4	game_mode	what a program's loop runs: 0 play, 1 a movie, 2 a s
 data	-	0x0021EDBC	level_change_pending	1 once a level is asked for; the word at 0x002212E0 says which (func_0045CA60)
 data	-	0x00171B40	progress	+0 the bolts (a pickup adds to it, func_L01_0046AE78), +0xC the score a mission of 400,000 points counts (func_004FCE78)
 data	-	0x003D80F0	save_global_table	28 rows {address, size, id, state}, 37,132 bytes packed; the table at 0x003D82D0 is a level's (796 bytes, 15 times)
-code	func_L00_005D2BE8	0x005D2BE8	moby_instances_create	the level's placed mobys: +0xB0 the mission, +0xB2 the number in the level's file, +0xBC the class
 code	func_0051FDC0	0x0051FDC0	hero_teleport	place, rotation, state, then whether the camera and the pad start again
 code	func_L00_0058E6A8	0x0058E6A8	follow_camera_read_stick	the sticks for the follow camera of the player at camera +0x94 (rac3 func_L01_003E92F8); func_L00_0058E940 turns the arm at data +0x180 by them
 code	func_L00_005C2100	0x005C2100	free_look_update	first person and lock-strafe (rac3 func_L01_00413138): yaw +0x40, pitch +0x60, its limits +0xB4 and +0xB8, the player +0x138
@@ -125,3 +124,25 @@ code	func_L01_004E8DB0	0x004E8DB0	vehicle_gun_aim	a seat's gun by the sticks: it
 code	func_L05_00468760	0x00468760	vehicle_turret_aim	the same for a flying vehicle's gun
 code	func_004908D0	0x004908D0	button_for_player	the button that does a job with the player's camera setting: with lock-strafe or first person L1 and R1 become L2, Cross also L1, Triangle also R2
 data	-	0x003D17A0	quick_select_rows	the quick select's pages, eight items each: 2 3 4 7 6 5 8 15, then 0 14 0 9 10
+data	D_00229BE0	0x00229BE0	camera_rows	the view block's three axes; the eye 0x20 before it; the block itself (its view matrix) 0x160 before: rac3's view block, by the code that fills it (0x00446E90)
+data	D_00237240	0x00237240	view_context	rac3's view context: near +0xA0, half-angle tangents +0xB0/+0xB4, focal +0xC0/+0xD4, fog +0x228 to +0x250, background +0x25C, sphere test +0x280 to +0x2E0
+data	D_00221434	0x00221434	moby_draw_cap	MobyProc's cap on a moby's own draw distance
+data	D_002213F4	0x002213F4	moby_table_start	the moby table: its start, the first spawned (0x0022140C) and its end (0x00221410)
+data	D_00242C00	0x00242C00	moby_class_data	240 class records by slot; their numbers are halfwords at 0x00243470
+data	D_0023A880	0x0023A880	occlusion_mask	128 bytes: which groups the camera's cell sees; a moby's bits and byte are at +0x2E and +0x2F
+data	D_00242780	0x00242780	shadow_directions	the directions of the mobys' shadows, by the byte at +0x77
+data	D_0023F480	0x0023F480	light_bank	rac3's light sets
+data	D_001DFC60	0x001DFC60	hero_skins	two records of 0x20: the skin worn and its class record; class 9207 is drawn as 6000 + the skin
+data	D_00221CF0	0x00221CF0	sky_header	shells at +6, stars at +8, textures at +0x10, star records at +0x1C
+data	D_00323280	0x00323280	sky_matrix	the matrix of the shell drawn next (0x004DEBA0)
+data	D_002214E0	0x002214E0	particle_pool	2048 records of 0x40; the highest in use 0x002214E8; their textures 0x002702C0
+data	D_L00_00222DE0	0x00222DE0	tie_matrices	level 0's program: tie matrices; shrubs 0x00222D54, tie records 0x00222DD8, shrub records 0x00222D4C, terrain 0x00222D90
+data	D_L02_0038CED0	0x0038CED0	water_waves	level 2's program: the open water's eight waves of 0x1C bytes (0x003C58D8)
+code	func_00470BF0	0x00470BF0	MobyProc	hand-written; rac3 func_003CB798: marks (+0x31) and draws the mobys of a list
+code	func_00490C50	0x00490C50	PartProc	hand-written; rac3 func_003CD3D8: the live particles
+code	func_00449448	0x00449448	draw_callbacks_run	runs a list of draw callbacks; nodes: function, argument, next, last
+code	func_00453CB0	0x00453CB0	sphere_test	1 in view, 0 across its edge, -1 outside; rac3's bounding sphere test
+code	func_0047BDC0	0x0047BDC0	camera_test_sphere	what an effect asks before it shows, for each view
+code	func_0044CE08	0x0044CE08	strip_draw_shape	strips of four-float positions, plain when the last argument's bit 0 is clear
+code	func_004DF098	0x004DF098	sky_draw_shell	one shell of the sky; the stars are 0x004DF468's
+code	func_L02_003C6480	0x003C6480	water_surface_draw	the open water's draw callback, rac3's func_L02_00310838 (host/water_plane.c)

@@ -28,6 +28,28 @@
       "original": "The black bars of a scene, and the fades, cover a 4:3 picture.",
       "port": "They cover the whole of a wider picture.",
       "refs": ["port/game/rac4-ntsc/host/letterbox.c", "port/game/rac4-ntsc/host/screen.c"]
+    },
+    {
+      "id": "wide-moby-effects",
+      "kind": "fix",
+      "group": "widescreen",
+      "name": "Effects of objects at the picture's sides",
+      "discs": ["ntsc"],
+      "original": "An object's own effects run only while it is inside the game's 4:3 view.",
+      "port": "The test runs against the wider picture. Off, effects near its sides are missing.",
+      "setting": {"key": "fix_wide_moby_effects", "default": true},
+      "refs": ["port/game/rac4-ntsc/host/render.c", "port/game/rac4-ntsc/host/wide_view.c"]
+    },
+    {
+      "id": "wide-liquids",
+      "kind": "fix",
+      "group": "widescreen",
+      "name": "Water at the picture's sides",
+      "discs": ["ntsc"],
+      "original": "Open water is cut to the game's 4:3 view.",
+      "port": "It is cut to the wider picture. Off, it ends at the sides of the 4:3 view.",
+      "setting": {"key": "fix_wide_liquids", "default": true},
+      "refs": ["port/game/rac4-ntsc/host/wide_view.c", "port/game/rac4-ntsc/host/water_plane.c"]
     }
   ]
 }

@@ -910,6 +910,16 @@ openrac_add_test(rac3_profile LIBS openrac_game_rac3_pal_profile)
 openrac_add_test(rac3_profile_state LIBS openrac_game_rac3_pal_profile)
 add_library(openrac_game_rac3_profile ALIAS openrac_game_rac3_pal_profile)
 
+# Deadlocked's profile (game/rac4-ntsc/profile.cpp), which openrac-rac4-ntsc compiles itself, as a
+# library for its test.
+add_library(openrac_game_rac4_ntsc_profile STATIC game/rac4-ntsc/profile.cpp)
+target_include_directories(openrac_game_rac4_ntsc_profile PRIVATE runtime/include
+  "${CMAKE_CURRENT_BINARY_DIR}/generated")
+target_link_libraries(openrac_game_rac4_ntsc_profile PUBLIC openrac_scene_renderer openrac_game_moby_proc)
+openrac_warnings(openrac_game_rac4_ntsc_profile)
+openrac_add_test(rac4_profile INCLUDES runtime/include LIBS openrac_game_rac4_ntsc_profile)
+openrac_add_test(moby_built_joints LIBS openrac_scene)
+
 # Tests are registered through openrac_add_test (cmake/Tests.cmake), which makes the program
 # <subject>_test and the ctest test <subject>; a program that runs under more names gets them with
 # openrac_add_test_run. The enhanced renderer's programs below are built with NO_TEST: their tests

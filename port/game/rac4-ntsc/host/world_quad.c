@@ -10,6 +10,7 @@
 #include "../../common/lib/world_quad.h"
 
 #include "draw_state.h"
+#include "render.h"
 #include "textures.h"
 
 /* What the game knows to be set already, so as not to set it twice; its first byte: in use. */
@@ -19,13 +20,37 @@ void func_0044DB58__game(gaddr list, gaddr record, gaddr matrix, int flags);
 int func_0044DF08(int list, unsigned int name, long long word);
 void func_004E7990(int name, unsigned long long word, int unused);
 
+/* Gives a draw callback's quad its owner, the callback's argument, and an id that is the same from
+ * one tick to the next while the callback draws the same quads, so that a frame between ticks moves
+ * it from the last tick's corners (rac3-pal/host/render.c, rac3_world_quad). */
+static void name_quad(openrac_game_quad* quad) {
+    /* Outside the callbacks nothing says whose it is. */
+    if (rac4_draw_owner == 0) {
+        return;
+    }
+
+    const uint32_t words[3] = {rac4_draw_callback, rac4_draw_owner, rac4_draw_ordinal++};
+    uint32_t h = 2166136261u;
+
+    /* The callback, its argument and the quad's place in what it draws. */
+    for (int i = 0; i < 3; ++i) {
+        h = (h ^ words[i]) * 16777619u;
+    }
+
+    quad->id = 0x40000000u | (h & 0x3FFFFFFFu);
+    quad->owner = quad->parent = rac4_draw_owner;
+}
+
 /* 0x0044DB58: the world's quad: its record, and a matrix for its corners or 0. */
 void func_0044DB58(gaddr list, gaddr record, gaddr matrix, int flags) {
     openrac_world_quad quad;
     float width, height;
 
+    rac4_in_world_quad++;
     func_0044DB58__game(list, record, matrix, flags);
+    rac4_in_world_quad--;
     openrac_world_quad_read(&quad, record, matrix);
+    name_quad(&quad.quad);
 
     /* The routine takes one of its prepared blends for the record's (0x003D7770), with its own
      * weight: what is set after it is what the quad is drawn with. */

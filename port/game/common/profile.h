@@ -26,6 +26,7 @@
 
 #include "polaris/core/math.h"
 #include "polaris/core/settings/cloud_shadow_settings.h"
+#include "polaris/features/scene/moby_shadow.h"
 #include "polaris/features/scene/point_light_rules.h"
 #include "polaris/features/scene/shrub_draw.h"
 #include "polaris/features/scene/texture_swaps.h"
@@ -46,6 +47,7 @@ struct LiveMoby {
     std::uint32_t address = 0;  // The moby in game memory (its animation fields, its class).
     int class_id = 0;           // Its class, as the game numbers them.
     int model_class = -1;       // The class drawn for it, when not its own and the level has it.
+    int fallback_class = -1;    // The class drawn for it when the level lacks model_class.
     bool model_only = false;    // Drawn as model_class or not at all, never as its own class.
     // The palette of its class it is drawn with (Up Your Arsenal's +0x7E): 0 the class's own
     // textures; another, the level's copy of the model with that palette's (LevelData::palette_models).
@@ -307,6 +309,14 @@ public:
     // Returns whether a moby's pose layers keep records (scene::set_moby_layer_records).
     [[nodiscard]] virtual bool moby_layer_records() const { return false; }
 
+    // Returns whether the game leaves each posed moby's joints as matrices of its own making
+    // (scene::set_moby_built_joints), so no key is read: neither for its pose nor to keep a moby
+    // asleep moving.
+    [[nodiscard]] virtual bool moby_built_joints() const { return false; }
+
+    // Returns where a moby keeps its shine distance, the byte MobyProc draws its metal by.
+    [[nodiscard]] virtual std::uint32_t moby_shine() const { return 0x73; }
+
     // Whether the frame shown is the display list the game sends each tick, rather than one of
     // two list buffers it alternates (shown_chain()).
     [[nodiscard]] virtual bool sends_display_list() const { return false; }
@@ -415,6 +425,10 @@ public:
     // records (scenery_matrices()[2]): Going Commando's gp + 0x320C, 0x48 past it.
     [[nodiscard]] virtual std::uint32_t tie_cap_after_records() const { return 0x48; }
 
+    // Where the word that points at the terrain's records is, before the ties' (the same word):
+    // Going Commando's gp + 0x3180, 0x44 before it.
+    [[nodiscard]] virtual std::uint32_t terrain_before_tie_records() const { return 0x44; }
+
     // The terrain the port hides from afar though the game's occlusion mask shows it: pieces of
     // rooms that hang in the sky of another place. None for a game without such pieces.
     [[nodiscard]] virtual std::span<const NearTerrain> near_terrain() const { return {}; }
@@ -427,6 +441,11 @@ public:
     // offset, +0x74 the half thickness; scene::moby_shadow_state_on_axis) instead of at two world
     // heights (Ratchet & Clank: +0x84, +0x88; scene::moby_shadow_state).
     [[nodiscard]] virtual bool shadow_slab_on_up_axis() const { return false; }
+
+    // Where such a slab is in the moby (scene::MobyShadowSlab).
+    [[nodiscard]] virtual scene::MobyShadowSlab moby_shadow_slab() const {
+        return scene::kRac2ShadowSlab;
+    }
 
     // Every moby MobyProc queues casts its shadow. Whether the hero's is one of those sets too
     // (Going Commando: Clank, platforms, crates), or goes on its own with his props and
