@@ -2344,6 +2344,15 @@ class Translator:
             if op.endswith("i"):
                 lines += step("+")
             return lines
+        if op in ("vrinit", "vrxor"):
+            # R holds 23 bits as a float from 1 to 2.
+            old = f"openrac_ee_bits({V}r) ^ " if op == "vrxor" else ""
+            return [f"{V}r = openrac_ee_f((({old}openrac_ee_bits({vf(fs, ins.bc & 3)})) & 0x7FFFFFu) | 0x3F800000u);"]
+        if op in ("vrnext", "vrget"):
+            # vrnext shifts them left by one, bit 4 xor bit 22 coming in; the fields named take R.
+            step = [f"{{ const openrac_u32 w_ = openrac_ee_bits({V}r); {V}r = openrac_ee_f((((w_ << 1) | "
+                    "((w_ >> 4 ^ w_ >> 22) & 1u)) & 0x7FFFFFu) | 0x3F800000u); }"] if op == "vrnext" else []
+            return step + ([f"{vf(ft, c)} = {V}r;" for c in comps] if ft != 0 else [])
         if op == "vclipw":
             return [f"openrac_vu0_clip({V[:-2]}, {vf(fs, 0)}, {vf(fs, 1)}, {vf(fs, 2)}, {vf(ft, 3)});"]
 
