@@ -191,5 +191,28 @@ class Variants(unittest.TestCase):
             rac4.called(self.ROW, "func_L01_00500010", ["func_00400210", "func_00400310"])
 
 
+class Headers(unittest.TestCase):
+    """The primary's headers as each level's files read them (release.py read_headers)."""
+
+    def test_a_headers_names_are_the_levels_that_includes_it(self):
+        table = release.Release({"names": {"D_00200000": "D_00200100"}, "names_in": {"3": {"D_00200000": "D_00200300"}},
+                                 "own": ["src/pal/", "include/pal/"]})
+        with tempfile.TemporaryDirectory() as folder:
+            include = Path(folder)
+            (include / "pal").mkdir()
+            (include / "pal/a.h").write_text("extern int D_00200000;\n")
+            (include / "b.h").write_text('#include "pal/a.h"\n')
+            (include / "c.h").write_text("extern int D_00200000;\n")
+            (include / "d.h").write_text("typedef int d;\n")
+            table.read_headers(include)
+        self.assertEqual(table.headers, {None: {"pal/a.h", "b.h"}, 3: {"pal/a.h", "b.h", "c.h"}})
+        unit = '#include "pal/a.h"\n#include "c.h"\n#include "d.h"\n'
+        self.assertEqual(table.text(unit, "src/game/x.c"), unit.replace("pal/a.h", "port_first/main/pal/a.h"))
+        self.assertEqual(table.text(unit, "src/levels/03_x/L03_00400000.c"),
+                         unit.replace("pal/a.h", "port_first/L03_/pal/a.h").replace("c.h", "port_first/L03_/c.h"))
+        self.assertEqual(table.text(unit, "src/pal/game/x.c"), unit)
+        self.assertEqual(table.text("extern int D_00200000;", release.Release.header(3, "pal/a.h")), "extern int D_00200300;")
+
+
 if __name__ == "__main__":
     unittest.main()

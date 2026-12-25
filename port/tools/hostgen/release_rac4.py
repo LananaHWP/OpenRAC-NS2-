@@ -436,17 +436,19 @@ def host_names(files: list[Path], names: Names, report: dict) -> dict[str, str]:
     return dict(sorted(out.items()))
 
 
-def hand_names(files: list[Path], names: Names, report: dict, by_hand: dict) -> list[tuple[str, str, str]]:
+def hand_names(files: list[Path], names: Names, report: dict, by_hand: dict, levels: dict[str, int]) -> list[tuple[str, str, str]]:
+    """hand/names.tsv. LEVELS: the file of a level's function -> that level, whose data its bare names are."""
     out = []
     for path in files:
+        home = levels.get(path.name, MAIN)
         for word in sorted(release_hand.words(path.read_text(encoding="utf-8"))):
             if word.startswith("0x"):
                 kept = by_hand.get(word)
-                at = int(kept["is"], 16) if kept else names.addresses.at(MAIN, int(word, 16))
+                at = int(kept["is"], 16) if kept else names.addresses.at(home, int(word, 16))
                 new = None if at is None else f"0x{at:08X}"
             else:
                 m = NAME.match(word)
-                new = m and names.word(m[0], MAIN) + word[m.end():]
+                new = m and names.word(m[0], home if m[1] == "D" else MAIN) + word[m.end():]
             if new is None or f"_{release.DEAD}_" in new:
                 report["hand_unresolved"].setdefault(path.name, []).append(word)
             elif new != word:
@@ -493,8 +495,8 @@ def called(rest: str, name: str, calls: list[str] | None) -> str:
 def own_c_rows(table: str, names: Names, report: dict, file: str, parted: dict[str, str], own: list) -> list[str]:
     """The rows of a table of the port's own C (name<TAB>file, the function itself, or another file's with OLD=NEW
     names) in PAL's names, and OWN, the rows only PAL has. OLD of Up Your Arsenal's C is that game's and stays."""
-    def word(m: re.Match) -> str:
-        return parted.get(m[0]) or names.word(m[0], MAIN)
+    def word(m: re.Match, program: int = MAIN) -> str:
+        return parted.get(m[0]) or names.word(m[0], program)
 
     def short(m: re.Match) -> str:
         new = names.word(f"{m[1]}_00{m[2]}", MAIN)
@@ -522,7 +524,9 @@ def own_c_rows(table: str, names: Names, report: dict, file: str, parted: dict[s
                 continue  # the copy is the function itself on PAL, whose files the catalogue has as one
             rest = " ".join([m[1], *("=".join(pair) for pair in pairs)])
         elif not rest.endswith(".c"):
-            rest = NAME.sub(word, rest)
+            # A bare datum is of the program of the function (D_004A1A2C in func_L00_00528568).
+            home = int(symbol[6:8]) if symbol.startswith("func_L") else MAIN
+            rest = NAME.sub(lambda n: word(n, home if n[1] == "D" else MAIN), rest)
         rest = called(rest, new, calls.get(new))
         if f"_{release.DEAD}_" in rest:
             report["hand_unresolved"].setdefault(file, []).append(f"{symbol}: {rest}")
@@ -597,6 +601,9 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
                                  *own_c_rows((PRIMARY / file).read_text(encoding="utf-8"), names, report, file, parted,
                                              facts.get(key, []))])
 
+    levels = {row[1]: int(row[0][6:8]) for key in ("overrides", "hand", "own_units") if cfg.get(key)
+              for row in rows(PRIMARY / cfg[key]) if row[0].startswith("func_L")}
+
     def said(name: str) -> str:
         return names.word(name, MAIN) if NAME.fullmatch(name) else name
 
@@ -624,7 +631,7 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
                                       *("\t".join(r) for r in unit_data if f"_{release.DEAD}_" not in r[2])]),
         "libraries.tsv": text([f"# Written by {ME} from port/game/rac4-ntsc/libraries.tsv; do not edit.", *library]),
         "hand/names.tsv": text([f"# rac4-ntsc's hand C in PAL's names. Written by {ME}; do not edit.", "# file\tNTSC-U's\tPAL's",
-                                *("\t".join(r) for r in hand_names(hand, names, report, facts.get("host_addresses", {})))]),
+                                *("\t".join(r) for r in hand_names(hand, names, report, facts.get("host_addresses", {}), levels))]),
         "host/rac4_names.tsv": text([f"# The shared host C's functions and addresses, NTSC-U's and PAL's. Written by {ME}; do not edit.",
                                      *(f"{a}\t{b}" for a, b in (functions | values).items())]),
     }

@@ -15,7 +15,7 @@ func_00431A18	s32 func_00431A18(void *arg0, u128 arg1, s32 arg2) { u8 *to = *(u8
 func_01F00D68	net_1F00D68.c
 func_L00_00557428	overlay_556F28.c
 func_L00_00590698	f32 func_L00_00590698(f32 a, f32 b) { f32 r = a / b; r = r < 1.0f ? r : 1.0f; r = r > -1.0f ? r : -1.0f; return ((f32 (*)(f32))func_00454170)(r); }
-func_L00_00528A68	s32 func_L00_00528A68(void) { if (D_004A2764[0] < 0) D_004A2764[0] = func_L00_004F85B8(0, D_004AF658, 0, 0, 0); return D_004A2764[0]; }
+func_L00_00528A68	s32 func_L00_00528A68(void) { if (D_004A1A2C[0] < 0) D_004A1A2C[0] = func_L00_004F85B8(0, D_004AE7C8, 0, 0, 0); return D_004A1A2C[0]; }
 func_L00_00528AD8	s32 func_L00_00528AD8(Type1 *arg0) { return arg0->f8->f50(); }
 func_L00_0051F240	s32 func_L00_0051F240(Type1 *arg0, s32 arg1) { return ((s32 (*)(Type1 *, s32, s32, s32))arg0->f0->f8)(arg0, 5, 0, arg1); }
 func_L00_0051F300	s32 func_L00_0051F300(Type1 *arg0, s32 arg1, s32 arg2) { return ((s32 (*)(Type1 *, s32, s32, s32))arg0->f0->f18)(arg0, 0x101, arg2, arg1); }
