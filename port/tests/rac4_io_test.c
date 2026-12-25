@@ -170,7 +170,7 @@ uint32_t openrac_sound_load_bank(const void* data, size_t size) {
 static uint32_t disc_sector, disc_offset, unloaded;
 static int stream_right, stream_left;
 
-/* The bank file at sector 9: a class with no sounds, and one with a bank 0x1014 bytes in. */
+/* The bank file at sector 9: a class whose row has no size, and one with a bank 0x1014 bytes in. */
 int openrac_disc_read(uint64_t offset, void* dst, uint64_t size) {
     static const uint32_t rows[6] = {0x248u, 0u, 0x1094u, 0x1000u + 0x14u, 0x800u, 0x1087u};
 
@@ -343,7 +343,7 @@ int main(void) {
         CHECK(GREF(uint32_t, 512u + 12u) == 0x1014u && GREF(uint32_t, 512u + 20u) == 0x1087u);
 
         const uint32_t requests[][4] = {
-            {8u, 256u, 0u, 0x51u}, {0xCu, 0x1087u, 0u, 0x52u}, {0xCu, 0x1094u, 0u, 0u}, {0xCu, 7u, 0u, 0u}
+            {8u, 256u, 0u, 0x51u}, {0xCu, 0x1087u, 0u, 0x52u}, {0xCu, 0x1094u, 0u, 0x52u}, {0xCu, 7u, 0u, 0u}
         };
 
         for (unsigned int i = 0; i < sizeof requests / sizeof requests[0]; ++i) {
