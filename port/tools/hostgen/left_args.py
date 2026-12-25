@@ -78,9 +78,35 @@ def argument_count(text: str, start: int) -> int | None:
     return None
 
 
-def scan(texts: dict[str, str]) -> dict[str, dict]:
+def level_names(decomp: Path, version: str):
+    """NAMED(path, name): the function a bare name in a level's file means (hostgen.json "level_short_names"):
+    func_0072A150 in level 0's files is func_L00_0072A150, where the executable has no function at that address."""
+    places: dict[tuple[int, int], str] = {}
+    main = set()
+    catalogue = decomp / "config" / version / "functions.tsv"
+    for line in catalogue.read_text(encoding="utf-8").splitlines() if catalogue.is_file() else ():
+        row = line.split("\t")
+        if line.startswith("#") or len(row) < 7:
+            continue
+        if row[1] == "main" and re.fullmatch(r"func_[0-9A-F]{8}", row[0]):
+            main.add(row[0])
+        for place in row[6].split(","):
+            level, _, address = place.partition(":")
+            if address:
+                places.setdefault((int(level), int(address, 16)), row[0])
+
+    def named(path: str, name: str) -> str:
+        bare, level = re.fullmatch(r"func_([0-9A-F]{8})", name), re.search(r"(?:^|/)L(\d\d)_[0-9A-F]{8}\.c$", path)
+        if bare is None or level is None or name in main:
+            return name
+        return places.get((int(level[1]), int(bare[1], 16)), name)
+
+    return named
+
+
+def scan(texts: dict[str, str], named=lambda path, name: name) -> dict[str, dict]:
     """name -> the definition's {unit, takes} and what its callers pass ("passes", "callers"), over the C
-    TEXTS (path -> source): each function some caller gives more arguments than it names."""
+    TEXTS (path -> source): each function some caller gives more arguments than it names. NAMED: level_names."""
     defined: dict[str, tuple[str, tuple[int, int] | None]] = {}
     passed: dict[str, list[tuple[int, int, str]]] = defaultdict(list)
     called: dict[str, list[tuple[int, str]]] = defaultdict(list)
@@ -92,10 +118,10 @@ def scan(texts: dict[str, str]) -> dict[str, dict]:
             if m[3] == "{":
                 defined[m[1]] = (path, counts(m[2]) if m[2].strip() else (0, 0))
             elif (n := counts(m[2])) is not None:
-                passed[m[1]].append((*n, path))
+                passed[named(path, m[1])].append((*n, path))
         for m in CALL.finditer(text):
             if m.start(1) not in heads and (n := argument_count(text, m.end())):
-                called[m[1]].append((n, path))
+                called[named(path, m[1])].append((n, path))
     out = {}
     for name, (path, takes) in defined.items():
         if takes is None:
@@ -258,9 +284,10 @@ def main(argv: list[str] | None = None) -> int:
     # another function in each, so each is read with its own callers.
     pal = {k: v for k, v in texts.items() if k.startswith("pal/")}
     code = Programs(args.decomp, args.version).code
-    found, missing = findings(scan({k: v for k, v in texts.items() if k not in pal}), code)
+    named = level_names(args.decomp, "us")
+    found, missing = findings(scan({k: v for k, v in texts.items() if k not in pal}, named), code)
     if args.version == "pal":
-        more, less = findings(scan(pal), code)
+        more, less = findings(scan(pal, level_names(args.decomp, "pal")), code)
         found, missing = found + [d for d in more if d["function"] not in {f["function"] for f in found}], missing + less
     lines = ["# function\tunit\ttakes (int float)\tleft (int float)\tcallers"]
     lines += [f"{d['function']}\t{d['unit']}\t{d['takes'][0]} {d['takes'][1]}\t{d['extra_int']} {d['extra_float']}\t"
