@@ -146,7 +146,9 @@ class Addresses:
 class Names:
     """NTSC-U's names in PAL's."""
 
-    def __init__(self, us: Disc, pal: Disc, addresses: Addresses, twins: dict[str, str], by_order: dict | None = None):
+    def __init__(self, us: Disc, pal: Disc, addresses: Addresses, twins: dict[str, str], by_order: dict | None = None,
+                 starts: dict[int, int] | None = None):
+        self.entries = starts or {}  # where a program starts on NTSC-U -> on PAL
         self.by_order: dict[tuple[int, int], int] = by_order or {}  # release/twins.tsv
         self.us, self.pal, self.addresses, self.twins = us, pal, addresses, twins
         self.evidence: Counter = Counter()
@@ -360,8 +362,8 @@ def host_addresses(files: list[Path], names: Names, facts: dict, report: dict) -
                 level = facts.get("host_levels", {}).get(f"{path.name}:{key}") if level is None else level
                 program = MAIN if level is None else level
                 found = names.addresses.at(program, address)
-                if found is None and program == MAIN and (entry := entry_of(names, address)):
-                    found = entry
+                if found is None and program == MAIN:
+                    found = names.entries.get(address)
                 if found is None:
                     report["host_unresolved"].setdefault(key, []).append(path.name)
                     continue
@@ -370,11 +372,6 @@ def host_addresses(files: list[Path], names: Names, facts: dict, report: dict) -
                 report["host_unresolved"].setdefault(key, []).append(f"{path.name}: two values, {out[key]} and 0x{new:08X}")
     report["host_unused"] = sorted(set(by_hand) - used)
     return out
-
-
-def entry_of(names: Names, address: int) -> int | None:
-    """PAL's entry of the program whose entry is ADDRESS on NTSC-U (config/<disc>/levels.tsv)."""
-    return names.entries.get(address)
 
 
 def entries(view: Path) -> dict[int, int]:
@@ -431,8 +428,7 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
         addresses = Addresses(rows(RELEASE / "release/addresses.tsv"), facts.get("addresses", {}))
         twins = {k: v["is"] for k, v in facts.get("twins", {}).items() if isinstance(v, dict)}
         by_order = {(program_number(r[0]), int(r[1], 16)): int(r[2], 16) for r in rows(RELEASE / "release/twins.tsv")}
-        names = Names(us, pal, addresses, twins, by_order)
-        names.entries = entries(view)
+        names = Names(us, pal, addresses, twins, by_order, entries(view))
         gone, empty, kept = definitions(us, pal, in_assembly(view))
         table = names_table(view, names, gone, empty, rows(RELEASE / "release/measured_names.tsv"), own)
     report["marked"] = table.pop("marked")
@@ -460,7 +456,9 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
         else:
             library.append(new + tab + rest)
 
-    hosts = [*sorted((PRIMARY / "host").glob("*.[ch]")), PRIMARY / "profile.cpp"]
+    # (A file rac4-pal has a copy of its own of is not shared: rac4_version.h.)
+    hosts = [f for f in sorted((PRIMARY / "host").glob("*.[ch]")) if not (RELEASE / "host" / f.name).is_file()]
+    hosts.append(PRIMARY / "profile.cpp")
     functions = host_names(hosts, names, report)
     values = {k: v for k, v in sorted(host_addresses(hosts, names, facts, report).items()) if k != v}
     hand = sorted((PRIMARY / "hand").glob("*.c"))

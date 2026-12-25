@@ -2426,15 +2426,17 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
         # release's catalogue names what it shares by v1.01's names (func_0027C878 at 0x0027CD60),
         # so there only the rows of its own names (func_PAL_..., func_US2_...) state its addresses;
         # its build's values (below) cover the shared names its C uses.
-        own = re.compile(r"(?:func|FUN)_([0-9A-Fa-f]{8})" if RELEASE is None
+        # A catalogue in the release's own names (places_in_release) states its own addresses too.
+        renamed = RELEASE if not program.release_places else None
+        own = re.compile(r"(?:func|FUN)_([0-9A-Fa-f]{8})" if renamed is None
                          else r"(?:func|FUN)_(?!L\d\d_)[A-Z][A-Z0-9]*_([0-9A-Fa-f]{8})")
         shared = re.compile(r"(?:func|FUN)_([0-9A-Fa-f]{8})")
         for row in rows:
             m = own.fullmatch(row[0])
-            if m is None and RELEASE is not None:
+            if m is None and renamed is not None:
                 # A shared row, in the release's name: a release's func_002C00F0 (its func_002C1010, named after
                 # the fill word in front) is entered at 0x002C1018, which its callers' func_002C1018 spells.
-                m = shared.fullmatch(RELEASE.name(row[0]))
+                m = shared.fullmatch(renamed.name(row[0]))
             if m is not None and int(m.group(1), 16) != int(row[1], 16):
                 program.executable_entry_at[int(m.group(1), 16)] = int(row[1], 16)
         # A function "more_places" gives level copies whose own name has no row in the level
@@ -2443,7 +2445,7 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
         # calls to the level hooks need one (openrac_hook_in_copy), so it is the executable's.
         more = cfg.get("more_places", {})
         for row in rows:
-            name = RELEASE.name(row[0]) if RELEASE is not None else row[0]
+            name = renamed.name(row[0]) if renamed is not None else row[0]
             if name in more and name not in program.sizes and len(row) >= 3 and row[2].isdigit():
                 program.sizes[name] = int(row[2])
     table = derived.resolve(source, args.game.parent, cfg)

@@ -5,7 +5,7 @@
 
 rac4-decomp's catalogue (config/us/functions.tsv) folds copies by a fingerprint that leaves address
 fields out, as Up Your Arsenal's does, so this writes the same tables from the programs its
-setup splits off the disc (baserom/us):
+setup splits off the disc (baserom/us, or baserom/pal for a game of that "release"):
 
 - variant_callees.tsv, the wrappers whose copies call different functions (variant_callees.py says
   what its columns are): what the split leaves, none;
@@ -39,20 +39,20 @@ from variant_callees import HEADER as VARIANT_HEADER, MAX_WRAPPER, level_program
 
 NAME = "port/tools/hostgen/copy_tables_rac4.py"
 MAIN = -1
-LOW, NET = 0x21E180, 0x1E9A000  # the core below and the network code above are the same in every program
+LOW, NET = {"us": 0x21E180, "pal": 0x21E200}, 0x1E9A000  # the core below and the network code above are the same in every program
 
 
 class Programs:
     """The catalogue of rac4-decomp at SOURCE and the programs' code."""
 
-    def __init__(self, source: Path):
-        baserom = source / "baserom/us"
+    def __init__(self, source: Path, version: str = "us"):
+        baserom, self.low = source / "baserom" / version, LOW[version]
         self.code = {**level_programs(baserom / "levels"), rac4_view.FRONT_END: elf_sections(baserom / "frontbin.elf"),
                      MAIN: elf_sections(baserom / "main.elf")}
         self.main = {int(address, 16) for _, address, _ in
-                     (line.split("\t") for line in rac4_view.executable(source).splitlines())}
+                     (line.split("\t") for line in rac4_view.executable(source, version).splitlines())}
         self.table, self.names = [], {}
-        for line in rac4_view.catalogue(source).splitlines():
+        for line in rac4_view.catalogue(source, version).splitlines():
             if line.startswith("#"):
                 continue
             name, _kind, size, *_, where = line.split("\t")
@@ -64,7 +64,7 @@ class Programs:
         """The function at ADDRESS of PROGRAM; the core's and the network code's is the main image's in every one."""
         if (program, address) in self.names:
             return self.names[(program, address)]
-        if address in self.main and (program == MAIN or not LOW <= address < NET):
+        if address in self.main and (program == MAIN or not self.low <= address < NET):
             return f"func_{address:08X}"
         return f"?{address:08X}"
 
@@ -192,7 +192,7 @@ def main() -> int:
     ap.add_argument("--game", type=Path, required=True, help="the game's hostgen.json: its relocated range and $gp")
     args = ap.parse_args()
     config = json.loads(args.game.read_text())
-    programs = Programs(args.source)
+    programs = Programs(args.source, config.get("release", {}).get("version", "us"))
     folder = args.game.parent / "tables"
     folder.mkdir(exist_ok=True)
     split = programs.split()

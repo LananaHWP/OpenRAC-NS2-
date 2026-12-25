@@ -48,10 +48,30 @@
   "about": "NTSC-U functions no field pairs, PAL's name, the evidence."
  },
  "addresses": {
-  "about": "PROGRAM:NTSC-U's address, PAL's, the evidence: what no field of a function both discs have proves."
+  "about": "PROGRAM:NTSC-U's address, PAL's, the evidence: what no field of a function both discs have proves.",
+  "level_02:00220A48": {
+   "is": "00220AF8",
+   "why": "The same words lie around both, and the run at 0x00220C80 has the same shift."
+  }
  },
  "host_levels": {},
  "host_addresses": {
-  "about": "Numbers of the shared host C: PAL's value, why."
+  "about": "Numbers of the shared host C: PAL's value, why.",
+  "0x0021E180": {
+   "is": "0x0021E200",
+   "why": "Where a level's program starts (config/<disc>/levels.tsv)."
+  },
+  "0x00780000": {
+   "is": "0x00780000",
+   "why": "The end of the memory the levels' programs are in, on both discs."
+  },
+  "0x01000000": {
+   "is": "0x01000000",
+   "why": "A bit, no address."
+  },
+  "0x01FFFFFF": {
+   "is": "0x01FFFFFF",
+   "why": "A mask of the machine's memory, no address."
+  }
  }
 }

@@ -273,8 +273,14 @@ func_0044D2D0	render	StripDraw	host	hand-written: a strip of arrays recorded (ho
 func_0044D4B0	render	StripDrawVectors	host	hand-written: the same with positions of four floats and shapes with no texture (host/render.c)	void (int, unsigned int, unsigned int, unsigned int, int, int)
 func_00449A88	render	RunDrawCallbacks	host	DrawFrame's lists of draw callbacks, the view opened as wide as the picture, each callback the owner of its quads (host/wide_view.c); rac3 func_L01_00404858 and its four twins	void (unsigned int)
 func_004544C8	render	SphereTest	wrap	a sphere against the view, opened while a list or an effect's test runs (host/wide_view.c); rac3 func_L01_0040F5F0	int (unsigned int, float)
+func_004545C0	render	SphereTestCamera	wrap	a sphere against one player's camera, opened as wide as the split screen's views (host/wide_view.c)	int (unsigned int, unsigned int, float, unsigned int)
+func_L00_005AFA40	render	ViewLayoutApply	wrap	a split screen's layout: starts and ends each player's view in the recorder, two players' in the port's rows (host/views.c); rac3 view_layout_apply
+func_L00_005E47C0	render	SnowDraw	wrap	the weather's flakes (snow, dust, embers) as world quads, after the game's own update (host/snow.c)
 func_0047C6F8	render	CameraTestSphere	wrap	what effects ask before they show: the view opened as wide as the picture (host/wide_view.c)
 func_L02_003C67F8	render	WaterPlaneDraw	host	the open water, 31 levels: its grid and two layers drawn as world strips (host/water_plane.c, common/lib/water_plane.c); rac3 func_L02_00310838	void (int)
+func_004416B0	collision	rac4CollLine	wrap	the line query (hand-written, every program's copy) on a line the scratchpad holds, mobys with no finite sphere left out (host/coll_line.c); rac3 func_L01_003FA5F0	int (int, int, int, int, int)
+func_L00_005C60F8	draw	PanelOpen	wrap	draws into an off-screen panel, cleared: the panel opens in the recorder (host/render_panel.c); rac3 func_L01_00415480	void (int, int, int, int, int)
+func_L00_005C6538	draw	PanelClearDepth	wrap	strips that clear the depth and change no colour: recorded as a depth clear (host/render_panel.c); rac3 func_L01_004158A8	void (int, int)
 func_0012EEE0	libgcc	__main	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
 func_0012EF00	libgcc	__divdi3	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
 func_0012F650	libgcc	__fixunsdfdi	host	rac4-decomp config/libgcc.tsv: rebuilt from GCC's source; the host compiler's
@@ -313,3 +319,9 @@ func_0046E7D8	anim	MobyAnimDecodeOver	host	hand-written: the same blended over t
 func_0046E9C0	anim	MobyAnimChain	host	hand-written: joints to matrices on top of their parents, VU0 0x738 and 0x858 (host/moby_anim.c)	void (unsigned int, int, unsigned int)
 func_0046EBD0	anim	MobyAnimSkinMatrices	host	hand-written: matrices times the inverse bind matrices, VU0 0xA40 and 0xAA8 (host/moby_anim.c)	void (unsigned int, unsigned int, int)
 func_00470FD0	anim	MobyPlace	host	hand-written: a moby's rows, sphere and grid cells, VU0 0xB58 (host/moby_anim.c); rac3 func_003C7FF0	void (unsigned int)
+# The headset's voice (host/voice.c): the port's own voice stands in for it, and no VU0 program runs.
+func_001518C8	voice	HeadsetInit	host	no headset, as rac3's func_0018E628 (host/voice.c)	int (unsigned int, unsigned int)
+func_00161E70	voice	VoiceChatUpdate	host	speech between the headset and DME's stream: the port has its own (host/voice.c)	void (void)
+func_00147300	voice	VoiceTransform	host	VU0's 256 point transform, no caller left without a headset (host/voice.c)	void (unsigned int, unsigned int, int)
+func_001473E8	voice	VoiceRealTransform	host	the same for real input (host/voice.c)	void (unsigned int, unsigned int, int)
+func_0014EEB8	voice	VoiceEnvelope	host	the codec's envelope, VU0 0x7B0 (host/voice.c)	void (unsigned int, unsigned int, int, int, float, float)
