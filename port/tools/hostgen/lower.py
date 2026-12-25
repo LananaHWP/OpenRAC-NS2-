@@ -1866,12 +1866,13 @@ class Unit:
 
     def _asm_tied(self, cons: dict, outs: list, ins: list, skip: int = -1) -> list[str]:
         """Each register output of an asm statement (but SKIP) takes the input tied to it; one tied to
-        none keeps whatever it held, and is reported."""
+        none keeps whatever it held, and is reported. Of alternatives ("0,F") the first is the one the matching C
+        means: func_00534D70 of Deadlocked hides a 0.0f from the compiler that way."""
         stmts = []
         for k, (c, o) in enumerate(zip(cons["out"], outs)):
             if k == skip or c.startswith("+"):
                 continue
-            tied = [i for i, ic in enumerate(cons["in"]) if ic.strip() == str(k)]
+            tied = [i for i, ic in enumerate(cons["in"]) if ic.split(",")[0].strip() == str(k)]
             if not tied or tied[0] >= len(ins):
                 self._asm_skipped([f"(output {k} without an input)"])
                 continue
@@ -2894,7 +2895,18 @@ class Unit:
         helper = self._int_divide(op, self.ty(n), b)
         if helper:
             return f"{helper}({self.rv(a)}, {self.rv(b)})"
+        if op in ("<<", ">>"):
+            return f"({self.rv(a)} {op} {self._shift_count(b, self.ty(n))})"
         return f"({self.rv(a)} {op} {self.rv(b)})"
+
+    def _shift_count(self, count: dict, t: ctype.Type) -> str:
+        """The count of a shift of a T as the EE takes it: sllv, srlv and srav read its low five bits (dsllv and the
+        like six). C leaves a count of the width or more open, and Clang makes use of it: it dropped the masks of
+        RC6's data-dependent turns, and the cipher of the online library came out wrong ("mask_shifts")."""
+        text = self.rv(count)
+        if not getattr(self.program, "mask_shifts", False) or _constant(_strip_casts(count)) is not None:
+            return text
+        return f"({text} & {63 if self._wide(t) else 31})"
 
     def _int_divide(self, op: str, t: ctype.Type, divisor: dict) -> str | None:
         """The EE's divide for a 32-bit int's / or % by a divisor that is not a constant (guest.h, openrac_sdiv):
@@ -2934,6 +2946,8 @@ class Unit:
         helper = self._int_divide(op[:-1], ta, b) if self.cls(self.ty(b)) != "float" else None
         if helper and lv.addr is None:
             return f"({lv.text} = {helper}({lv.text}, {self.rv(b)}))"
+        if op in ("<<=", ">>="):
+            return f"({lv.text} {op} {self._shift_count(b, ta)})"
         return f"({lv.text} {op} {self.rv(b)})"
 
     def rv_ConditionalOperator(self, n: dict) -> str:
@@ -3207,10 +3221,12 @@ class Unit:
             # the level functions beside it; OPENRAC_DATA would take it for the executable's.
             addr = f"OPENRAC_LDATA({named_level}, {addr})"
         elif (self._relocated(address) and unit_level and not code
-              and (SDA_VIEW.fullmatch(symbol or "") or getattr(self.program, "place_levels", None) is not None)):
+              and (SDA_VIEW.fullmatch(symbol or "") or getattr(self.program, "place_levels", None) is not None
+                   or getattr(self.program, "level_file_data", False))):
             # A $gp slot by its address (rac3's D_001DA8B8_sda) in a static helper of a level's file:
             # that level's own, as in the level functions beside it, not the executable's datum there.
-            # So too every datum where the levels are another executable's (rac3's multiplayer lobby).
+            # So too every datum where the levels are another executable's (rac3's multiplayer lobby), or
+            # where a level's file never names the executable's (hostgen.json "level_file_data").
             addr = f"OPENRAC_LDATA({int(unit_level.group(1))}, {addr})"
         elif self._relocated(address) and (small := self._small_folded()) is not None and small[0] < 0:
             # A small executable function the catalogue folded with level functions of the same
@@ -4063,6 +4079,8 @@ class Unit:
             # On the console the caller read a register the callee did not set.
             self._zeroed_result(sym)
             return f"({text}, ({self.host(ctype.strip_quals(result_t))})0)"
+        if {ret_cls, result_cls} in ({"double", "int"}, {"double", "ptr"}):
+            text = self._double_bits(text, result_cls == "double")
         if result_cls == "ptr":
             return f"(gaddr)({text})"
         return f"(({self.host(ctype.strip_quals(result_t))})({text}))"
@@ -4435,6 +4453,8 @@ class Unit:
             # On the console the caller read a register the callee did not set.
             self._zeroed_result(sym)
             return f"({text}, ({self.host(ctype.strip_quals(result_t))})0)"
+        if {ret_cls, result_cls} in ({"double", "int"}, {"double", "ptr"}):
+            text = self._double_bits(text, result_cls == "double")
         if result_cls == "ptr":
             return f"(gaddr)({text})"
         if result_cls == "rec":
@@ -4442,6 +4462,14 @@ class Unit:
         if sym in getattr(self.program, "returns_64", ()) and result_cls == "int":
             return f"((long long)({text}))"  # all 64 bits, as the register holds them
         return f"(({self.host(ctype.strip_quals(result_t))})({text}))"
+
+    @staticmethod
+    def _double_bits(v: str, to_double: bool) -> str:
+        """A double where the other side of a call has an integer (the EE keeps a double in a general register, and
+        newlib's ratio() is matched with __divdf3 as `u64 (u64, u64)`): its bits, not its number."""
+        value = f"(unsigned long long)({v})" if to_double else v
+        return (f"({{ union {{ double d; unsigned long long b; }} bits_ = {{ .{'b' if to_double else 'd'} = {value} }}; "
+                f"bits_.{'d' if to_double else 'b'}; }})")
 
     def _note_mismatch(self, sym: str, sig, args: list, result_cls: str, ret_cls: str) -> None:
         """Record a direct call whose site disagrees with the callee's definition in what the EE's
@@ -4684,6 +4712,8 @@ class Unit:
             if ref.get("id") in self.fn.wide_params and ref.get("id") in self.fn.host:
                 return self._cast_to(self.fn.host[ref["id"]], p)
         v = self.rv(a)
+        if {c, self.cls(self.ty(a))} in ({"double", "int"}, {"double", "ptr"}):
+            return self._cast_to(self._double_bits(v, c == "double"), p)
         if (self._wide(p) and self.cls(self.ty(a)) in ("int", "ptr") and not self._wide(self.ty(a))
                 and not self._names_a_variable(a) and not self._wide_call(a)):
             # A 32-bit value (an int, an unsigned, a pointer: the call site's own type) that the

@@ -36,6 +36,10 @@ func_0012C240	sif	sceSifAllocIopHeap	host	libkernl.a strict relocation-field com
 func_0012CBC0	sif	sceSifLoadModuleBuffer	host	libkernl.a/eeloadfile.o strict relocation-field comparison, 28 bytes; native service module boundary
 func_0012CE00	sif	sceSifRebootIop	host	libkernl.a strict relocation-field comparison
 func_0012CDB0	sif	sceSifSyncIop	host	checks IOP reboot-complete flag 0x40000; the native port has no IOP	int (void)
+func_00155AE0	sif	sceSifMInitRpc	host	the network library's own RPC: no IOP to answer (host/net_rpc.c); rac3 func_00192460	void (int)
+func_00155E10	sif	sceSifMBindRpc	host	bound at once (host/net_rpc.c); rac3 func_00192790	int (unsigned int, int, int, int, int, int)
+func_00155FE0	sif	sceSifMUnBindRpc	host	unbound at once (host/net_rpc.c)	int (unsigned int, int)
+func_00156120	sif	sceSifMCallRpc	host	fails: online play does not go through it (host/net_rpc.c)	int (unsigned int, int, int, unsigned int, int, unsigned int, int, unsigned int, unsigned int)
 func_001555C0	scf	sceScfGetLanguage	host	libscf.a strict relocation-field comparison
 func_00155A98	scf	sceScfGetLocalTimefromRTC	host	libscf.a strict relocation-field comparison
 func_001376B0	cdvd	sceCdInit	host	debugger found bind loop for CDVD RPC server 0x80000592; one mode argument; native disc service
@@ -184,7 +188,7 @@ func_0044DB58	draw	DrawWorldQuad	wrap	the world's quad (heat and lenses show the
 func_00497AE0	draw	FillBar	wrap	a bar filled over its track; the menus' sliders are kept for the mouse (host/menu_font.c)	void (unsigned int, unsigned int, unsigned int, float, float)
 func_004F3800	draw	ChangePass	wrap	a pass of the change of levels: the campaign's flight is held as long as the console reads, and Start skips it (host/loading.c); rac3 func_003BCE00	int (int)
 func_005002A8	draw	DrawInterfacePage	wrap	the interface's page, the HUD's slots of which go to a wide picture's edges (host/hud.c); rac3 func_L01_00478B10	void (unsigned int)
-func_0050C2B0	draw	DrawInterfaceElement	wrap	an element of the page: a HUD part is placed (host/hud.c); rac3 func_003E60C8	void (unsigned int, float)
+func_0050C2B0	draw	DrawInterfaceElement	wrap	an element of the page: a HUD part is placed (host/hud.c); rac3 func_003E60C8	void (unsigned int, float, int, int)
 func_004BA958	menu	BuildVideoOptions	wrap	the audio and video options' page: the port's Video page takes the wide picture's row (host/options.c); rac3 func_L01_00490A50	void (void)
 func_004B9DF8	menu	CloseVideoOptions	wrap	the page goes: the port's Video page with it (host/options.c)	void (void)
 func_004BA888	menu	VideoOptionsButtons	wrap	the page's buttons, the port's rows' while they show (host/options.c); rac3 func_L01_00490970	void (void)
@@ -220,6 +224,7 @@ func_004EE5C0	draw	DrawShapePart	host	a sprite file's shape: filled quads or lin
 func_00454A70	draw	FontPrint	wrap	a string: what its glyphs draw is text (host/ui2d.c); rac3 func_0038EBC8	void (float, float, float, float, unsigned long long, unsigned int, int, int, int, unsigned long long, float, float)
 func_004553D8	draw	FontPrintShaded	wrap	a string with a colour a corner (host/ui2d.c); rac3 func_0038F458	void (unsigned int, unsigned int, int, int, int, unsigned long long, float, float, float, float, float, float)
 # The sound library's own calls (the instructions of rac3's): answered at its interface, not as commands.
+func_001582A8	989snd	rac4SndBankLoadByLoc	host	the instructions of rac3-pal func_0013BAB8: a bank by sector and offset, its handle told to the callback at once (host/sound.c)	void (int, int, int, long long)
 func_00158568	989snd	snd_ResolveBankXREFS	host	the instructions of rac3-pal func_0013BED0
 func_00158598	989snd	snd_UnloadBank	host	the instructions of rac3-pal func_0013BF00
 func_001585F8	989snd	snd_SetMasterVolume	host	the instructions of rac3-pal func_0013BF30

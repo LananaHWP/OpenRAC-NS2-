@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import bisect
+import functools
 import gc
 import hashlib
 import json
@@ -223,11 +224,26 @@ def generated_name(rel: str) -> str:
     return rel[4:] if rel.startswith("src/") else rel
 
 
+@functools.lru_cache(maxsize=4)
+def _skip_set(skip: tuple[str, ...]) -> frozenset[str]:
+    return frozenset(s.rstrip("/") for s in skip)
+
+
+def left_out_by(cfg: dict, rel: str) -> bool:
+    """Whether "skip" names the file REL or a folder it is in."""
+    skipped = _skip_set(tuple(cfg["skip"]))
+    parts = rel.split("/")
+    return any("/".join(parts[:n]) in skipped for n in range(1, len(parts) + 1))
+
+
 def load_config(path: Path) -> dict:
     """A game's hostgen.json, with the defaults of the keys it leaves out."""
     cfg = json.loads(path.read_text())
     cfg.setdefault("sources", ["src"])
     cfg.setdefault("skip", [])
+    if cfg.get("skip_table"):
+        # More of them, in a file beside hostgen.json (rac4-pal's, written by release_rac4.py).
+        cfg["skip"] = [*cfg["skip"], *(row[0] for row in tables.read_tsv(path.parent / cfg["skip_table"]))]
     cfg.setdefault("includes", ["include", "src"])
     cfg.setdefault("defines", [])
     cfg.setdefault("host_functions", [])
@@ -337,7 +353,7 @@ def read_long_long_128(source: Path, cfg: dict) -> dict[str, tuple[str, ...]]:
     for src in cfg["sources"]:
         for p in (source / src).rglob("*.c"):
             rel = p.relative_to(source).as_posix()
-            if any(rel == s or rel.startswith(s.rstrip("/") + "/") for s in cfg["skip"]) or other_levels_unit(rel, cfg):
+            if left_out_by(cfg, rel) or other_levels_unit(rel, cfg):
                 continue
             if any(rel == f"{s.rstrip('/')}/{o}" for s in cfg["sources"] for o in others):
                 continue
@@ -692,7 +708,7 @@ def units_of(root: Path, cfg: dict) -> list[str]:
         found = (p.relative_to(root).as_posix() for p in (root / src).rglob("*.c"))
         # In the same order on Windows, whose own paths sort without regard to case.
         for rel in sorted((moved.get(rel, rel) for rel in found), key=PurePosixPath):
-            if any(rel == s or rel.startswith(s.rstrip("/") + "/") for s in cfg["skip"]) or other_levels_unit(rel, cfg):
+            if left_out_by(cfg, rel) or other_levels_unit(rel, cfg):
                 continue
             units.append(rel)
     # The levels' copies that run the front end's C (frontbin_copy_units): the prepared copy has
@@ -2420,6 +2436,7 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
     # hostgen.json "level_extents": a name the C only declares at a place strictly inside a level
     # function the catalogue sizes starts nothing there (retail.starts_of).
     program.level_extents = cfg.get("level_extents", False)
+    program.level_file_data = cfg.get("level_file_data", False)
     program.small_copies_own_data = cfg.get("small_copies_own_data", 0)
     # hostgen.json "unit_aliases": a name in one file that is another function there (a twin written
     # from another level's copy, with that level's names): unit -> {name: the function}.
@@ -2468,15 +2485,17 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
         # release's catalogue names what it shares by v1.01's names (func_0027C878 at 0x0027CD60),
         # so there only the rows of its own names (func_PAL_..., func_US2_...) state its addresses;
         # its build's values (below) cover the shared names its C uses.
-        own = re.compile(r"(?:func|FUN)_([0-9A-Fa-f]{8})" if RELEASE is None
+        # A catalogue in the release's own names (places_in_release) states its own addresses too.
+        renamed = RELEASE if not program.release_places else None
+        own = re.compile(r"(?:func|FUN)_([0-9A-Fa-f]{8})" if renamed is None
                          else r"(?:func|FUN)_(?!L\d\d_)[A-Z][A-Z0-9]*_([0-9A-Fa-f]{8})")
         shared = re.compile(r"(?:func|FUN)_([0-9A-Fa-f]{8})")
         for row in rows:
             m = own.fullmatch(row[0])
-            if m is None and RELEASE is not None:
+            if m is None and renamed is not None:
                 # A shared row, in the release's name: a release's func_002C00F0 (its func_002C1010, named after
                 # the fill word in front) is entered at 0x002C1018, which its callers' func_002C1018 spells.
-                m = shared.fullmatch(RELEASE.name(row[0]))
+                m = shared.fullmatch(renamed.name(row[0]))
             if m is not None and int(m.group(1), 16) != int(row[1], 16):
                 program.executable_entry_at[int(m.group(1), 16)] = int(row[1], 16)
         # A function "more_places" gives level copies whose own name has no row in the level
@@ -2485,7 +2504,7 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
         # calls to the level hooks need one (openrac_hook_in_copy), so it is the executable's.
         more = cfg.get("more_places", {})
         for row in rows:
-            name = RELEASE.name(row[0]) if RELEASE is not None else row[0]
+            name = renamed.name(row[0]) if renamed is not None else row[0]
             if name in more and name not in program.sizes and len(row) >= 3 and row[2].isdigit():
                 program.sizes[name] = int(row[2])
     table = derived.resolve(source, args.game.parent, cfg)
@@ -2500,6 +2519,8 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
     program.level_short_names = re.compile(short_names) if short_names else None
     # hostgen.json "vu0_state": "program": the C's VU0 assembly works on the program's one vector unit (vu0asm.py).
     program.vu0_shared = cfg.get("vu0_state") == "program"
+    # hostgen.json "mask_shifts": a shift's count that is no constant is cut to five or six bits, as the EE's (lower.py).
+    program.mask_shifts = bool(cfg.get("mask_shifts"))
     program.vu0_programs = {int(k, 0): v for k, v in cfg.get("asm", {}).get("vu0_programs", {}).items()}
     # Locals that receive a "returns_64" call's result but which the original keeps in a stack slot across calls,
     # where its 32-bit store and load leave the low half sign-extended (hostgen.json "spilled_locals": function ->

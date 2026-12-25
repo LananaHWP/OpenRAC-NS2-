@@ -338,6 +338,37 @@ class Translate(unittest.TestCase):
                                               "params_from_declarations": ["func_00100040"]})
         self.assertEqual(out, ["42"])
 
+    def test_a_wrapped_function_hands_its_callers_arguments_to_a_pointer(self):
+        # Deadlocked draws a widget with `element->draw(element, opacity)`, its callers' rectangle still in $a1
+        # (func_0050C2B0): the bytes match, and every frame of the menus was drawn with a rectangle of zeros. The
+        # port wraps the function; named in extra_params, it takes the rectangle after its own parameters and
+        # hands it on.
+        files = {"a.c": """
+            typedef struct W { void (*draw)(struct W *, float); } W;
+            void func_00100000(W *w, int rect, int arg, float opacity) { test_print(rect + arg + (int)opacity); }
+            void func_00100100(W *w, float opacity) { w->draw(w, opacity * 2.0f); }
+        """, "b.c": """
+            extern void func_00100000(void *w, int rect, int arg, float opacity);
+            extern void func_00100100(void *w, int rect, int arg, float opacity);
+            int test_main(void) {
+                *(int *)0x00200000 = (int)func_00100000;
+                func_00100100((void *)0x00200000, 40, 300, 1.0f);
+                return 0;
+            }
+        """}
+        out = self.run_program(
+            files, config={"unpassed_registers": True, "libraries": "libraries.tsv",
+                           "params_from_declarations": ["func_00100100"],
+                           "extra_params": {"func_00100100": ["int", "int"]}},
+            extra_files={"libraries.tsv": "func_00100100\tgame\tDraw\twrap\n"},
+            host_c="""
+            void func_00100100__game(gaddr w, float opacity, int rect, int arg);
+            void func_00100100(gaddr w, float opacity, int rect, int arg) {
+                func_00100100__game(w, opacity, rect + 1000, arg);
+            }
+            """)
+        self.assertEqual(out, ["1342"])
+
     def test_a_user_of_a_derived_name_with_no_address_is_left_to_its_assembly(self):
         # rac2-decomp matched func_L00_003ABEC0 after the port's derived_names.json was written: its
         # call of ref_L00_003ABEC0_00 reached a stub that does nothing, and the Todano robot never
@@ -1622,6 +1653,31 @@ class Translate(unittest.TestCase):
         reports = [Report(functions=[Report(name=n, asm_skipped=ops) for n, ops in skipped.items()])]
         self.assertEqual(hostgen.lost_values(reports), {"clear": "sq", "root": "sqrt.s"})
 
+    def test_a_float_in_a_general_register_is_its_bits(self):
+        # Deadlocked's vu0.h: vu0_float_x's move from a float, vu0_quad_xy's pextlw of two, and a tied input
+        # of two alternatives. The float's whole number stood there instead of its word.
+        out = self.run_program({"a.c": """
+            typedef int quad __attribute__((mode(TI)));
+            static quad float_x(float value) { quad x; __asm__("move %0, %1" : "=r"(x) : "r"(value)); return x; }
+            static quad pair_of(float x, float y) {
+                quad pair; int a, b;
+                __asm__("pextlw %2, %4, %3" : "=r"(a), "=r"(b), "=r"(pair) : "r"(x), "r"(y));
+                return pair;
+            }
+            static int word_of(float value) { int w; __asm__("" : "=r"(w) : "0"(value)); return w; }
+            static float hidden(void) { float zero; __asm__("" : "=f,f"(zero) : "0,F"(0.5f)); return zero; }
+            static void put(int *at, float value) { __asm__("sw %1, 0x0(%0)" : : "r"(at), "r"(value)); }
+            int test_main(void) {
+                quad x = float_x(2.5f), xy = pair_of(0.75f, -3.0f);
+                int stored = 0;
+                put(&stored, 1.5f);
+                test_print(((int *)&x)[0]); test_print(((int *)&xy)[0]); test_print(((int *)&xy)[1]);
+                test_print(word_of(1.0f)); test_print((int)(hidden() * 100.0f)); test_print(stored);
+                return 0;
+            }
+        """}, config={"vu0_state": "program"})
+        self.assertEqual(out, [str(w) for w in (0x40200000, 0x3F400000, 0xC0400000 - (1 << 32), 0x3F800000, 50, 0x3FC00000)])
+
     def test_vu0_asm_on_register_operands_is_c_on_the_variables(self):
         # GCC's "j" class (a VU0 register) reaches Clang as "m" (prep.py), and each statement is C
         # on the C variables (vu0asm.py): rac3-decomp's src/frontbin/003C1440.c. vadd.xyz into an
@@ -1646,6 +1702,29 @@ class Translate(unittest.TestCase):
         self.assertEqual(out, ["150", "100", "325", "900"])
         self.assertEqual(self.last_report["inline_assembly_skipped"], {})
         self.assertNotIn("OPENRAC_VU0", self.last_generated)
+
+    def test_asm_text_from_a_macros_arguments_is_read(self):
+        # rac4-decomp's WRAP (L00_005E1E20.c: the lane is an argument) and vu0_quat_row_by (vu0.h: the register's
+        # number, made text). Left unread, each was a barrier and what it computes was missing.
+        out = self.run_program({"a.c": self.VU0_TYPES + """
+            #define NUDGE(axis, v, by)                                       \\
+                {                                                            \\
+                    V4 x_ = {by, 0.0f, 0.0f, 0.0f};                          \\
+                    __asm__("vaddx." axis " %0, %0, %1x" : "+j"(v) : "j"(x_)); \\
+                }
+            #define TWICE(row, v) __asm__("vaddw.xyzw $vf" #row ", %0, $vf0w\\n\\tvadd.xyzw %0, $vf" #row ", $vf" #row : "+j"(v))
+            void step(V4 *pos) {
+                V4 a;
+                __asm__("lqc2 %0, %1" : "=j"(a) : "m"(*pos));
+                NUDGE("y", a, (3.0f))
+                NUDGE("xz", a, 0.5f)
+                TWICE(9, a);
+                __asm__("sqc2 %1, %0" : "=m"(*pos) : "j"(a));
+            }
+            int test_main(void) { V4 p = {1.0f, 2.0f, 3.0f, 4.0f}; step(&p); show(&p); return 0; }
+        """})
+        self.assertEqual(out, ["500", "1200", "900", "1000"])
+        self.assertEqual(self.last_report["inline_assembly_skipped"], {})
 
     def test_vu0_asm_on_named_registers_is_c_on_the_functions_own_unit(self):
         # Named registers are the function's own vector unit, a local: vf1 and ACC carry from one
@@ -1811,6 +1890,27 @@ class Translate(unittest.TestCase):
         """})
         self.assertEqual(out, ["52", "150", "225", "375"])
         self.assertEqual(self.last_report["inline_assembly_skipped"], {})
+
+    def test_a_global_under_a_files_own_name_is_placed_by_the_table(self):
+        # hostgen.json "unit_data": two files' `D_gp_a` are two $gp slots, and a library's table keeps its own name.
+        own = "int D_gp_a = 0;\nstatic const int table[2] = {5, 6};\n"
+        out = self.run_program(
+            {"a.c": own + "void func_00100100(int n) { D_gp_a = n + table[1]; }\n",
+             "b.c": "int D_gp_a = 0;\nint func_00100200(void) { return ++D_gp_a; }\n",
+             "c.c": """
+                extern void func_00100100(int); extern int func_00100200(void);
+                extern int D_00200000, D_00200010, D_00200020[];
+                int test_main(void) {
+                    D_00200020[1] = 6;
+                    func_00100100(30);
+                    test_print(func_00100200()); test_print(D_00200000); test_print(D_00200010);
+                    return 0;
+                }
+             """},
+            config={"unit_data": "tables/unit_data.tsv"},
+            extra_files={"tables/unit_data.tsv": "# unit\tname\tsymbol\nsrc/a.c\tD_gp_a\tD_00200000\n"
+                                                 "src/b.c\tD_gp_a\tD_00200010\nsrc/a.c\ttable\tD_00200020\n"})
+        self.assertEqual(out, ["1", "36", "1"])
 
     def test_a_float_moved_to_an_integer_register_keeps_its_bits(self):
         # Deadlocked's vu0_float_x: the float comes in $f12 and GCC moves it over with mfc1; its value, converted,
@@ -3992,6 +4092,31 @@ class Places(unittest.TestCase):
                                            "--jobs", "1", "--quiet"]), 0)
             text = (out / "levels" / "39_multiplayer_menu" / "L39_006ACEA8.c").read_text()
             self.assertIn("OPENRAC_LDATA(39, 0x00248B90u)", text)
+            self.assertNotIn("OPENRAC_DATA(", text)
+
+    @unittest.skipUnless(have_compiler(), "needs Clang on a POSIX host")
+    def test_level_file_data_makes_a_static_helpers_datum_the_levels(self):
+        # Deadlocked's func_L00_005D3C40: its helper reads the table's pointer the function stored.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "game"
+            (src / "src" / "levels" / "shared").mkdir(parents=True)
+            (src / "src" / "levels" / "shared" / "L00_005D3C40.c").write_text(
+                "extern char *D_00222358;\n"
+                "static char *entry(int i) { return D_00222358 + i * 0x30; }\n"
+                "int func_L00_005D3C40(char *p) { D_00222358 = p; return entry(1)[0x30]; }\n")
+            (src / "functions.tsv").write_text(
+                "func_L00_005D3C40\tshared\t8\tfingerprint\t2\t00:005D3C40,01:0057C7E0\n")
+            (root / "hostgen.json").write_text(json.dumps({
+                "sources": ["src"], "includes": [], "places": "functions.tsv",
+                "relocate": [0x21E180, 0x780000], "level_file_data": True,
+            }))
+            out = root / "gen"
+            self.assertEqual(hostgen.main(["--game", str(root / "hostgen.json"),
+                                           "--source", str(src), "--out", str(out),
+                                           "--jobs", "1", "--quiet"]), 0)
+            text = (out / "levels" / "shared" / "L00_005D3C40.c").read_text()
+            self.assertEqual(text.count("OPENRAC_LDATA(0, 0x00222358u)"), 2)
             self.assertNotIn("OPENRAC_DATA(", text)
 
     @unittest.skipUnless(have_compiler(), "needs Clang on a POSIX host")

@@ -92,16 +92,6 @@ struct openrac_net_clock {
 /* Takes a PACKET_TIME reply. Returns 0 for a late echo or one that answers no probe. */
 int openrac_net_clock_reply(struct openrac_net_clock* clock, openrac_net_reader r, int64_t now);
 
-/* One sender's movement, over both paths and both its players. */
-struct openrac_net_window {
-    uint64_t seen;
-    uint32_t high, latest[2];
-    unsigned locals;
-};
-
-/* Returns whether the sample is new and moves its player's forward. */
-int openrac_net_window_take(struct openrac_net_window* window, uint32_t sequence, int local);
-
 /* The worker that sends PACKET_TIME while the game's thread is in a load. The server gives up on a
  * client that asked to resume after 5 s of silence, so the worker must run before any load of a
  * room. It shares the stream under a lock, and writes only between whole foreground batches. */
