@@ -1954,6 +1954,40 @@ static void test_parts(void) {
     }
 }
 
+/* A line that fills up: less for 10 seconds, longer when it comes again soon, and less long again
+ * once the line held. */
+static void test_crowded(void) {
+    static struct openrac_net_repeat t;
+    uint8_t sample[48] = {0};
+    int64_t now = 1000;
+    uint32_t sequence = 0;
+    const int64_t clear[] = {0, 0, 0, 0, 0, 0, 1000000}, spared[] = {10, 20, 40, 80, 160, 160, 10};
+
+    openrac_net_repeat_reset(&t);
+
+    for (size_t k = 0; k < sizeof spared / sizeof spared[0]; k++) {
+        now += clear[k];
+
+        /* Ten good answers, then late ones. */
+        for (int i = 0; i < 16; i++, now += 100) {
+            size_t n = 0;
+
+            openrac_net_put_i32(sample, &n, 7);
+            openrac_net_put_i32(sample, &n, (int32_t)++sequence);
+            openrac_net_repeat_add(&t, sample, sizeof sample, now - (i < 10 ? 20 : 200));
+            openrac_net_repeat_confirm(&t, 7, sequence, now);
+
+            if (openrac_net_repeat_crowded(&t, now)) {
+                break;
+            }
+        }
+
+        assert(openrac_net_repeat_crowded(&t, now + spared[k] * 1000 - 1));
+        assert(!openrac_net_repeat_crowded(&t, now + spared[k] * 1000));
+        now += spared[k] * 1000;
+    }
+}
+
 /* A room of 24: the settings of slots 10 to 23 come beside the object, or it is not taken. */
 static void test_wide(void) {
     struct console *a = &console[0], *b = &console[1];
@@ -2079,6 +2113,7 @@ int main(void) {
     test_clock();
     test_parts();
     test_wide();
+    test_crowded();
     puts("rac4_mp: ok");
     return 0;
 }
