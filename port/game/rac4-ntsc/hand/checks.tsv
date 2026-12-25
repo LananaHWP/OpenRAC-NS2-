@@ -84,6 +84,7 @@ func_004697C0	0	pii	func_00469840.h
 func_00469800	12				unreachable: +28..+2C, the wait while the channel is busy (the copy is made)
 func_00469840	0	pii	func_00469840.h
 func_00469880	12				unreachable: +28..+2C, the wait while the channel is busy (the copy is made), and +38..+54, behind the return
+func_004698D8	0
 func_00469968	132		texture_queue.h		+210..+2D4 are the ends of other routines after its jr ra
 func_0046DAF8	22		func_0046DAF8.h
 func_0046DB50	0	ip	func_0046DB50.h
@@ -109,6 +110,7 @@ func_004DE778	0	ppi	func_004DE778.h		void: the disc leaves v0 unset for an empty
 func_004E3C40	0		spheres_in_view.h
 func_004E48B8	0	ppi	func_004E48B8.h
 func_004E8168	0		vif1_handler.h
+func_004E8268	0
 func_004EE370	32		shifted_points.h
 func_00470338	20	ii	func_00470338.h		unreachable: +50..+5C, the trap when a block is free already
 func_004E4B48	0	ppi	func_004E4B48.h
