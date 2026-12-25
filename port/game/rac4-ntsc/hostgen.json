@@ -283,6 +283,7 @@
   "fallen_results": true,
   "unpassed_registers": true,
   "records_by_address": true,
+  "records_in_registers": true,
   "ps2_float": "tables/ps2_float.tsv",
   "ps2_float_helpers": true,
   "quad_registers": true,

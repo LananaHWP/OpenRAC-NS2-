@@ -253,6 +253,17 @@ class NativeArithmetic(unittest.TestCase):
         # The sign bit of -1.0f moves to bit 63 after qmfc2 and the left shift.
         self.assertEqual(result, [1.0, 0.0, 0.0, 0.0])
 
+    def test_a_float_in_an_integer_register_keeps_its_bits(self):
+        # Deadlocked's vu0_pair_mixed(x, y): GCC moves each float there with mfc1.
+        pair = vu0asm.Operand(0, "=r", True, "int", "long long", lv_text="pair")
+        high, low = (vu0asm.Operand(k, "r", False, "float", "float", value=v) for k, v in ((1, "2.5f"), (2, "-0.75f")))
+        body = vu0asm.lower_statement("pextlw %0, %1, %2", [pair, high, low], vu0asm.FunctionState.whole(), vu_flush=False,
+                                      shared=True, vu="openrac_vu_")
+        back = vu0asm.lower_statement("addu %0, %1, $0", [vu0asm.Operand(0, "=r", True, "float", "float", lv_text="out[2]"), high],
+                                      vu0asm.FunctionState.whole(), vu_flush=False, shared=True, vu="openrac_vu_")
+        self.assertEqual(self.execute("float out[4] = {0}; long long pair = 0;", body + "memcpy(out, &pair, 8);" + back),
+                         [-0.75, 2.5, 2.5, 0.0])
+
     def test_named_registers_and_accumulator_carry_between_statements(self):
         state = vu0asm.FunctionState()
         body = vu0asm.lower_statement("lqc2 $vf1, %0\nlqc2 $vf2, %1", [
