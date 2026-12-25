@@ -338,6 +338,37 @@ class Translate(unittest.TestCase):
                                               "params_from_declarations": ["func_00100040"]})
         self.assertEqual(out, ["42"])
 
+    def test_a_wrapped_function_hands_its_callers_arguments_to_a_pointer(self):
+        # Deadlocked draws a widget with `element->draw(element, opacity)`, its callers' rectangle still in $a1
+        # (func_0050C2B0): the bytes match, and every frame of the menus was drawn with a rectangle of zeros. The
+        # port wraps the function; named in extra_params, it takes the rectangle after its own parameters and
+        # hands it on.
+        files = {"a.c": """
+            typedef struct W { void (*draw)(struct W *, float); } W;
+            void func_00100000(W *w, int rect, int arg, float opacity) { test_print(rect + arg + (int)opacity); }
+            void func_00100100(W *w, float opacity) { w->draw(w, opacity * 2.0f); }
+        """, "b.c": """
+            extern void func_00100000(void *w, int rect, int arg, float opacity);
+            extern void func_00100100(void *w, int rect, int arg, float opacity);
+            int test_main(void) {
+                *(int *)0x00200000 = (int)func_00100000;
+                func_00100100((void *)0x00200000, 40, 300, 1.0f);
+                return 0;
+            }
+        """}
+        out = self.run_program(
+            files, config={"unpassed_registers": True, "libraries": "libraries.tsv",
+                           "params_from_declarations": ["func_00100100"],
+                           "extra_params": {"func_00100100": ["int", "int"]}},
+            extra_files={"libraries.tsv": "func_00100100\tgame\tDraw\twrap\n"},
+            host_c="""
+            void func_00100100__game(gaddr w, float opacity, int rect, int arg);
+            void func_00100100(gaddr w, float opacity, int rect, int arg) {
+                func_00100100__game(w, opacity, rect + 1000, arg);
+            }
+            """)
+        self.assertEqual(out, ["1342"])
+
     def test_a_user_of_a_derived_name_with_no_address_is_left_to_its_assembly(self):
         # rac2-decomp matched func_L00_003ABEC0 after the port's derived_names.json was written: its
         # call of ref_L00_003ABEC0_00 reached a stub that does nothing, and the Todano robot never

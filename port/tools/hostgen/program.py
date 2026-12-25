@@ -874,7 +874,8 @@ def params_from_declarations(program: Program) -> list[str]:
     arg). The longest such declaration's extra parameters are added to the signature (what callers are matched to)
     and to the definition (lower.py), so the definition's own short calls pass them through (lower.py's
     passthrough). Only where the declaration agrees with the definition on which of the shared parameters are
-    floats, and every extra one is a scalar. Not for the port's own host or wrapped functions. Returns
+    floats, and every extra one is a scalar. Not for the port's own host functions, nor its wrapped ones unless
+    "extra_params" names them: the port's C then takes them after its own and hands them to <name>__game. Returns
     "symbol: n parameter(s)" of each one."""
     changed = []
     # hostgen.json "params_from_declarations" as a list: only those functions (Up Your Arsenal's,
@@ -884,8 +885,8 @@ def params_from_declarations(program: Program) -> list[str]:
         if only is not None and f.symbol not in only:
             continue
         listed = f.symbol in getattr(program, "extra_params", {})
-        if (f.unit is None or f.asm or f.static or f.symbol in program.host or f.symbol in program.wrap
-                or (f.symbol in getattr(program, "host_called", ()) and not listed)
+        if (f.unit is None or f.asm or f.static or f.symbol in program.host
+                or ((f.symbol in program.wrap or f.symbol in getattr(program, "host_called", ())) and not listed)
                 or not (f.sig.prototyped or listed) or f.sig.variadic):
             continue
         n = len(f.sig.params)
