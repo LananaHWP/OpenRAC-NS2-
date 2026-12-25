@@ -23,6 +23,7 @@
 #define SIGN_IN_MS 15000
 #define GAP_MS 1000   /* no frame was drawn for this long: the hub was not silent, a map loaded */
 #define SILENT_MS 90000
+#define LIST_WAIT_MS 3000 /* a hub without a server does not say so */
 #define RETRY_MS 4000
 #define RETRY_MOST_MS 60000
 #define SERVERS 64
@@ -50,10 +51,9 @@ static struct {
     openrac_hub_game game;
     char host[254], port[16], name[17];
 
-    connecting* job;
-    openrac_transport* stream;
-    openrac_ticket* ticket;
-    int64_t opened, pumped, heard, alive, retry;
+    connecting* job;           /* kept with its link, which saves tickets into it */
+    openrac_transport* stream; /* the job's, once connected */
+    int64_t opened, pumped, heard, alive, retry, entered;
     int tries;
 
     uint8_t in[IN_BYTES], out[OUT_BYTES];
@@ -135,11 +135,6 @@ static void hang_up(void) {
         job_free(hub.job);
     }
 
-    if (hub.stream != NULL) {
-        openrac_transport_close(hub.stream);
-    }
-
-    openrac_transport_forget(&hub.ticket);
     hub.job = NULL;
     hub.stream = NULL;
     hub.in_size = hub.out_size = hub.head = 0;
@@ -413,6 +408,7 @@ static int on_logged_in(reader r) {
     hub.tries = 0;
     /* It sends every server again, and says nothing about those that left meanwhile. */
     hub.servers = 0;
+    hub.entered = openrac_net_ms();
     begin(PACKET_SERVERS);
     u8(SERVERS_WATCH);
     text(hub.game.family);
@@ -572,11 +568,8 @@ void openrac_hub_tick(void) {
         connect_now();
     }
 
-    if (hub.job != NULL && atomic_load(&hub.job->state) == DONE) {
+    if (hub.stream == NULL && hub.job != NULL && atomic_load(&hub.job->state) == DONE) {
         hub.stream = hub.job->stream;
-        hub.ticket = hub.job->ticket;
-        free(hub.job);
-        hub.job = NULL;
 
         if (hub.stream == NULL) {
             lost();
@@ -632,6 +625,12 @@ int32_t openrac_hub_account(void) {
 int openrac_hub_reason(const char** words) {
     *words = hub.words;
     return hub.reason;
+}
+
+int openrac_hub_waits(void) {
+    return hub.state == OPENRAC_HUB_CONNECTING || hub.state == OPENRAC_HUB_SIGNING_IN
+           || (hub.state == OPENRAC_HUB_READY && hub.servers == 0
+               && openrac_net_ms() - hub.entered < LIST_WAIT_MS);
 }
 
 const openrac_hub_server* openrac_hub_servers(int* count) {

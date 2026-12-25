@@ -54,6 +54,18 @@ gaddr openrac_relocate_data(gaddr address) {
     return address;
 }
 
+gaddr openrac_guest_static(uint32_t size) {
+    static gaddr next = 0x01000000u;
+    const gaddr at = next;
+
+    next += (size + 15) & ~15u;
+    return at;
+}
+
+uint32_t rac4_program_loads(void) {
+    return 1;
+}
+
 struct mp_client* rac4_mp_client(void) {
     return online ? &client : NULL;
 }
@@ -250,6 +262,10 @@ void openrac_hub_tick(void) {}
 
 enum openrac_hub_state openrac_hub_state(void) {
     return OPENRAC_HUB_READY;
+}
+
+int openrac_hub_waits(void) {
+    return 0;
 }
 
 int32_t openrac_hub_account(void) {

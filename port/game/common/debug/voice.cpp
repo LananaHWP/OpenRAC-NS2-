@@ -135,13 +135,6 @@ void disconnect(int logout) {
     }
 }
 
-// Whether the talk controls are the game's: its window has the keyboard. A scripted run
-// (OPENRAC_KEYS) drives a window that may never get the focus (a hidden test client), so its
-// keys count as the focused window's.
-bool focused() {
-    return SDL_GetKeyboardFocus() != nullptr || !s.script.empty() || !s.script_file.empty();
-}
-
 // City voice is push to talk, regardless of the match setting.
 bool push_only() {
     return (!openrac_online.match && !openrac_online.staging) || option("game_voice_push");
@@ -160,7 +153,7 @@ bool may_press() {
            && push_only() && !server_muted() && !option("game_voice_mute") && !s.menu_open
            && !s.photo.on
            && (!chat_captures(0) || (openrac_online.hud.views == 2 && !chat_captures(1)))
-           && focused();
+           && has_keyboard();
 }
 
 void snapshot(voice::Scene& scene) {

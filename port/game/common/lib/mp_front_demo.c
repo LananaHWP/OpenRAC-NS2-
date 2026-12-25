@@ -243,6 +243,55 @@ static void show_server_rules(uint64_t key, int review) {
     }
 }
 
+/* ---- A room of 24 ---- */
+
+#define FULL 24
+#define FULL_TEAMS 10
+
+static openrac_front_person g_crowd[FULL];
+static openrac_front_result g_crowd_results[FULL];
+static int g_full; /* 1: two teams, 2: no teams, 3: ten teams */
+
+static void fill_crowd(void) {
+    static const char* const NAMES[] = {"Captain Quark", "Mr. Zurkon", "WWWWWWWWWWWWWWWW", "Al",
+                                        "xX_Tyhrranoid_Xx", "Żółć", "Merc 7", "Clank"};
+
+    for (int n = 0; n < FULL; n++) {
+        openrac_front_person* out = &g_crowd[n];
+        openrac_front_result* result = &g_crowd_results[n];
+
+        *out = g->people[n % g->people_count];
+        *result = g->results[n % g->result_count];
+
+        if (n >= g->people_count) {
+            out->key = 500u + (uint64_t)n;
+            out->session = 500 + n;
+            out->flags = n % 3 != 0 ? OPENRAC_FRONT_READY : 0u;
+            snprintf(out->name, sizeof out->name, "%s", NAMES[n % COUNT(NAMES)]);
+        }
+
+        out->slot = n;
+        out->team = g_full == 3 ? n % FULL_TEAMS : n % 2;
+        result->person = *out;
+        result->team = g_full == 2 ? -1 : out->team;
+        result->won = g_full == 2 ? n == 0 : out->team == 0;
+    }
+}
+
+static void show_crowd(openrac_front_state* state) {
+    if (g_full == 0) {
+        return;
+    }
+
+    state->people = g_crowd;
+    state->people_count = state->match.players = state->match.most = FULL;
+    state->results = g_crowd_results;
+    state->result_count = FULL;
+    state->match.team_play = g_full != 2;
+    state->match.teams = g_full == 3 ? FULL_TEAMS : 2;
+    state->match.ready = 12;
+}
+
 /* Starts on the screen the variable names. */
 static void start(const char* wanted) {
     static const struct {
@@ -258,6 +307,15 @@ static void start(const char* wanted) {
         {"staging-map", OPENRAC_FRONT_STAGE_ROOM, OPENRAC_FRONT_CLOSED},
         {"loading", OPENRAC_FRONT_STAGE_LOADING, OPENRAC_FRONT_CLOSED},
         {"results", OPENRAC_FRONT_STAGE_RESULTS, OPENRAC_FRONT_CLOSED},
+        {"staging-full", OPENRAC_FRONT_STAGE_ROOM, OPENRAC_FRONT_CLOSED},
+        {"staging-alone", OPENRAC_FRONT_STAGE_ROOM, OPENRAC_FRONT_CLOSED},
+        {"staging-teams", OPENRAC_FRONT_STAGE_ROOM, OPENRAC_FRONT_CLOSED},
+        {"loading-full", OPENRAC_FRONT_STAGE_LOADING, OPENRAC_FRONT_CLOSED},
+        {"loading-alone", OPENRAC_FRONT_STAGE_LOADING, OPENRAC_FRONT_CLOSED},
+        {"loading-teams", OPENRAC_FRONT_STAGE_LOADING, OPENRAC_FRONT_CLOSED},
+        {"results-full", OPENRAC_FRONT_STAGE_RESULTS, OPENRAC_FRONT_CLOSED},
+        {"results-alone", OPENRAC_FRONT_STAGE_RESULTS, OPENRAC_FRONT_CLOSED},
+        {"results-teams", OPENRAC_FRONT_STAGE_RESULTS, OPENRAC_FRONT_CLOSED},
         {"friends", OPENRAC_FRONT_STAGE_MENU, OPENRAC_FRONT_FRIENDS},
         {"clan", OPENRAC_FRONT_STAGE_MENU, OPENRAC_FRONT_CLAN},
         {"stats", OPENRAC_FRONT_STAGE_MENU, OPENRAC_FRONT_STATS},
@@ -280,6 +338,10 @@ static void start(const char* wanted) {
     }
 
     g_map_wait = strcmp(wanted, "staging-map") == 0;
+    g_full = strstr(wanted, "-full") != NULL    ? 1
+             : strstr(wanted, "-alone") != NULL ? 2
+             : strstr(wanted, "-teams") != NULL ? 3
+                                                : 0;
     start_rules(wanted);
 
     for (int n = 0; n < g->line_count; n++) {
@@ -411,6 +473,11 @@ int openrac_front_demo(
     state->board_count = g->board_count;
     state->results = g->results;
     state->result_count = g->result_count;
+
+    if (g_full != 0) {
+        fill_crowd();
+        show_crowd(state);
+    }
 
     for (int n = 0; n < g->head_count; n++) {
         state->result_heads[n] = g->heads[n];

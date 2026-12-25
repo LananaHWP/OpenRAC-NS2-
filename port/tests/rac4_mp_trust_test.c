@@ -271,6 +271,41 @@ static void test_report(void) {
     CHECK(out.body[33] == 1 && out.body[34] == 44 + 12);
     rac4_mp_report_sent(MP_RELIABLE, -1, CHANNEL_MATCH_STATE, end, sizeof end);
     CHECK(out.count == 1); /* a match has one end */
+
+    /* Nor does it count sent to one alone, or in a way that may be lost. */
+    rac4_mp_report_start((openrac_net_reader){start, sizeof start});
+    rac4_mp_report_sent(0, -1, CHANNEL_MATCH_STATE, end, sizeof end);
+    rac4_mp_report_sent(MP_RELIABLE, 1, CHANNEL_MATCH_STATE, end, sizeof end);
+    CHECK(out.count == 1);
+
+    /* Everybody alone: the winner is a slot, and no team has a score. */
+    end[0x00] = 2;
+    end[0x2C] = 1;
+    end[0x30] = 17;
+    teams = 0;
+    rac4_mp_report_sent(MP_RELIABLE, -1, CHANNEL_MATCH_STATE, end, sizeof end);
+    CHECK(out.count == 2 && out.body[25] == 24 && out.body[26] == 2 && out.body[30] == 17);
+
+    for (int i = 0; i < 20; i++) {
+        CHECK(out.body[31 + i] == 0);
+    }
+
+    /* Captures are a team's points, and the winner is a team. */
+    GREF(uint8_t, SETTINGS + SETTINGS_MODE) = MODE_CAPTURE_THE_FLAG;
+    end[0x448 + 2] = 3;
+    teams = 1;
+    rac4_mp_report_start((openrac_net_reader){start, sizeof start});
+    rac4_mp_report_sent(MP_RELIABLE, -1, CHANNEL_MATCH_STATE, end, sizeof end);
+    CHECK(out.count == 3 && out.body[30] == 1 && out.body[32] == 3 && out.body[34] == 0);
+    CHECK(row(2)[6] == 3 && row(3)[1] == 44);
+    GREF(uint8_t, SETTINGS + SETTINGS_MODE) = MODE_DEATHMATCH;
+
+    /* The running match has the message's columns, ten words more after the first floats. */
+    CHECK(mp_wide_at(WIDE_SCORE_KILLS, 0) == 0x00354A48u);
+    CHECK(mp_wide_at(WIDE_SCORE_BYTE_5, 1) == 0x00354AF3u);
+    CHECK(mp_wide_at(WIDE_SCORE_HILL, 0) == 0x00354AFCu);
+    CHECK(mp_wide_at(WIDE_SCORE_REAL, 0) == 0x00354B4Cu);
+    CHECK(mp_wide_at(WIDE_SCORE_LAST_2, 0) == 0x00354B9Cu);
 }
 
 static void test_presence(void) {

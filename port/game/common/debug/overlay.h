@@ -750,6 +750,10 @@ void run_script(std::uint64_t frame, int held);
 void release_scripted_pointer(const SDL_Event& event);
 // Initial inline actions, or an explicit @file whose append-only actions are polled only in diagnostics.
 void configure_scripted_input(std::string_view text);
+// Whether the match's keys are the game's: its window has the keyboard. A scripted run
+// (OPENRAC_KEYS) drives a window that may never get the focus (a hidden test client), so its
+// keys count as the focused window's.
+bool has_keyboard();
 // Inspect the click selection without borrowing game graphics objects or moving its camera.
 void select_object_viewer(const Shown& shown);
 // Draw the developer-only studio after the picker has updated its selection.
