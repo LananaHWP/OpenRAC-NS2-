@@ -199,12 +199,36 @@
       "0xF40": "rac4_vu0_restore_low"
     },
     "discover_entries": true,
-    "files": 64
+    "files": 64,
+    "results_before_calls": true,
+    "spr_copies": true,
+    "follow_saved_registers": true,
+    "pair_through_moves": true,
+    "gp_addresses": true,
+    "fit_declarations": true,
+    "register_jumps": true,
+    "input_idioms": true,
+    "vu_flush": true,
+    "trap_ends": true,
+    "wide_register_calls": true,
+    "wide_call_results": true,
+    "float_parameters_on_calls": true,
+    "signature_check": true,
+    "params_from_code": true,
+    "stack_arguments": true,
+    "result_flow": true
   },
   "returns_64": [
     "func_00448F98",
     "func_004FB4E0",
     "func_00449350"
   ],
-  "vu0_assembly_from_retail": true
+  "vu0_assembly_from_retail": true,
+  "variadic_thunks": true,
+  "keep_spent_arguments": true,
+  "fallen_results": true,
+  "unpassed_registers": true,
+  "records_by_address": true,
+  "ps2_float_helpers": true,
+  "caller_aliases": true
 }
