@@ -342,21 +342,26 @@ int main(void) {
         CHECK(func_00158A30(0x68, 0x8C, 32) == 1);
         CHECK(GREF(uint32_t, 512u + 12u) == 0x1014u && GREF(uint32_t, 512u + 20u) == 0x1087u);
 
-        const uint32_t requests[][4] = {
-            {8u, 256u, 0u, 0x51u}, {0xCu, 0x1087u, 0u, 0x52u}, {0xCu, 0x1094u, 0u, 0x52u}, {0xCu, 7u, 0u, 0u}
+        /* The request, its argument, the reply, then the disc place it reads the bank from (0: not from
+         * the disc). A row without a size still names its bank's place. */
+        const uint32_t requests[][5] = {
+            {8u, 256u, 0x51u, 0u, 0u},
+            {0xCu, 0x1087u, 0x52u, 11u, 0x14u},
+            {0xCu, 0x1094u, 0x52u, 9u, 0x248u},
+            {0xCu, 7u, 0u, 0u, 0u},
         };
 
         for (unsigned int i = 0; i < sizeof requests / sizeof requests[0]; ++i) {
             const uint32_t words[7] = {0xBFE87362u, requests[i][0], requests[i][1]};
             const int before = callback_calls;
 
+            disc_sector = disc_offset = 0;
             memcpy(memory + 32, words, sizeof words);
             CHECK(func_00158C60(0x4C, 28, 32, 0x200, i) == 1 && callback_calls == before);
             CHECK(func_00157F98() == 0 && callback_calls == before + 1);
-            CHECK(callback_last_reply == (int)requests[i][3] && callback_last_userdata == i);
+            CHECK(callback_last_reply == (int)requests[i][2] && callback_last_userdata == i);
+            CHECK(disc_sector == requests[i][3] && disc_offset == requests[i][4]);
         }
-
-        CHECK(disc_sector == 11u && disc_offset == 0x14u);
 
         /* The file closed: no bank comes from it. */
         astrm[1] = 0xBu;
