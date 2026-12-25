@@ -440,6 +440,7 @@ func_01EC9580	nwobj	nwobjRelease	host	the settings stay the host's (host/mp_neto
 func_01EC95D0	nwobj	nwobjEnd	host	a type's number (host/mp_netobj.c)	int (unsigned int, unsigned int, int)
 func_01EC9640	nwobj	nwobjCallbacks	host	a type's callbacks (host/mp_netobj.c)	int (int, unsigned int, unsigned int, unsigned int)
 func_01EC96C0	nwobj	nwobjSend	host	sends an object whole with the next update (host/mp_netobj.c)	int (int, int)
+func_00460180	netcnf	FindNetworkAdaptor	host	the adaptor's module, which ONLINE PLAY asks for: always there (host/net_rpc.c)	int (void)
 func_01E9A000	netcnf	netConfigInit	host	the network adaptor: nothing to set up (host/mp_medius.c)	int (void)
 func_01E9A0F0	netcnf	netConfigShutdown	host	the same (host/mp_medius.c)	int (void)
 func_01E9A4A0	netcnf	netControlInit	host	the same (host/mp_medius.c)	int (void)
