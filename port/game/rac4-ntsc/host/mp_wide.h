@@ -82,11 +82,49 @@
     X(SCORE_LAST_1, MATCH_STATE + 0x558u, 2)                                                       \
     X(SCORE_LAST_2, MATCH_STATE + 0x56Cu, 2)
 
-#define MATCH_STATE 0x00354630u /* the match's own record, in the map's data */
+/* The match's rows that each console works out for itself. Without teams everybody is a team. */
+#define MP_WIDE_MATCH_MORE(X)                                                                      \
+    X(SCORE_HILL_ALL, MATCH_STATE + 0x4F4u, 4)                                                     \
+    X(SCORE_TEAM_POINTS, MATCH_STATE + 0x580u, 2)                                                  \
+    X(SCORE_TEAM_NODES, MATCH_STATE + 0x5F0u, 1)                                                   \
+    X(SCORE_TEAM_FLAGS, MATCH_STATE + 0x64Cu, 1)
+
+/* What a map leaves for the results screens. */
+#define MP_WIDE_RESULTS(X)                                                                         \
+    X(RESULT_TEAMS, MATCH_RESULTS + 0x028u, 100)                                                   \
+    X(RESULT_NAMES, MATCH_RESULTS + 0x410u, 16)                                                    \
+    X(RESULT_LOCAL, MATCH_RESULTS + 0x4B0u, 4)                                                     \
+    X(RESULT_LEFT, MATCH_RESULTS + 0x4D8u, 4)                                                      \
+    X(RESULT_TEAM_OF, MATCH_RESULTS + 0x500u, 4)                                                   \
+    X(RESULT_WEAPONS_A, MATCH_RESULTS + 0x528u, 18)                                                \
+    X(RESULT_WEAPONS_B, MATCH_RESULTS + 0x5DCu, 18)                                                \
+    X(RESULT_HALF_2, MATCH_RESULTS + 0x690u, 2)                                                    \
+    X(RESULT_KILLS, MATCH_RESULTS + 0x6A4u, 2)                                                     \
+    X(RESULT_DEATHS, MATCH_RESULTS + 0x6B8u, 2)                                                    \
+    X(RESULT_SUICIDES, MATCH_RESULTS + 0x6CCu, 2)                                                  \
+    X(RESULT_HALF_9, MATCH_RESULTS + 0x6E0u, 2)                                                    \
+    X(RESULT_HALF_10, MATCH_RESULTS + 0x6F4u, 2)                                                   \
+    X(RESULT_HALF_11, MATCH_RESULTS + 0x708u, 2)                                                   \
+    X(RESULT_BYTE_0, MATCH_RESULTS + 0x71Cu, 1)                                                    \
+    X(RESULT_BYTE_1, MATCH_RESULTS + 0x726u, 1)                                                    \
+    X(RESULT_BYTE_2, MATCH_RESULTS + 0x730u, 1)                                                    \
+    X(RESULT_BYTE_3, MATCH_RESULTS + 0x73Au, 1)                                                    \
+    X(RESULT_CAPTURES, MATCH_RESULTS + 0x744u, 1)                                                  \
+    X(RESULT_BYTE_5, MATCH_RESULTS + 0x74Eu, 1)                                                    \
+    X(RESULT_HILL, MATCH_RESULTS + 0x758u, 4)                                                      \
+    X(RESULT_REAL, MATCH_RESULTS + 0x780u, 4)                                                      \
+    X(RESULT_SCORES, MATCH_RESULTS + 0x7C0u, 4)                                                    \
+    X(RESULT_ACCOUNTS, MATCH_RESULTS + 0x810u, 4)                                                  \
+    X(RESULT_TEAM_FLAGS, MATCH_RESULTS + 0x838u, 4)                                                \
+    X(RESULT_LAST_0, MATCH_RESULTS + 0x860u, 2)                                                    \
+    X(RESULT_LAST_1, MATCH_RESULTS + 0x874u, 2)
+
+#define MATCH_STATE 0x00354630u   /* the match's own record, in the map's data */
+#define MATCH_RESULTS 0x001E0D78u /* what the results screens show */
 
 enum mp_wide_table {
 #define X(name, at, bytes) WIDE_##name,
-    MP_WIDE_SETTINGS(X) MP_WIDE_NET(X) MP_WIDE_MATCH(X)
+    MP_WIDE_SETTINGS(X) MP_WIDE_NET(X) MP_WIDE_MATCH(X) MP_WIDE_MATCH_MORE(X) MP_WIDE_RESULTS(X)
 #undef X
         WIDE_TABLES,
     /* No tables: a player's number cut to four bits. SEEN has the value it is cut from, the next one
@@ -94,7 +132,8 @@ enum mp_wide_table {
     WIDE_SEEN = WIDE_TABLES,
     WIDE_WHOLE,       /* a byte */
     WIDE_CREATOR,     /* the top of an id */
-    WIDE_EVENT_SENDER /* bits 10 to 14 of an event's head */
+    WIDE_EVENT_SENDER, /* bits 10 to 14 of an event's head */
+    WIDE_MEMBERS       /* a player's place in a team's list, which holds twenty (RESULT_TEAMS) */
 };
 
 /* What a match on the network has for rows: 10, or the room's size past that. It holds until the
@@ -102,6 +141,9 @@ enum mp_wide_table {
 int mp_wide_slots(void);
 /* `capacity` 0: no room. */
 void mp_wide_open(int capacity);
+/* The same for the results of the match played last: they outlive the room. */
+int mp_wide_result_slots(void);
+void mp_wide_played(void);
 
 /* The address of row `row`, the game's or the port's, of any width. */
 gaddr mp_wide_at(enum mp_wide_table table, int row);

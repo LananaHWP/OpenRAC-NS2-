@@ -498,7 +498,9 @@ int func_0015ADA8(void) {
     rac4_mp_pump();
 
     /* A match that goes on alone keeps its rows until its map is left. */
-    if (!mp_dme_joined() && !in_match()) {
+    if (in_match()) {
+        mp_wide_played();
+    } else if (!mp_dme_joined()) {
         mp_wide_open(0);
     }
 

@@ -28,11 +28,12 @@ static const struct {
 } tables[WIDE_TABLES] = {
 
 #define X(name, at, bytes) {at, bytes},
-    MP_WIDE_SETTINGS(X) MP_WIDE_NET(X) MP_WIDE_MATCH(X)
+    MP_WIDE_SETTINGS(X) MP_WIDE_NET(X) MP_WIDE_MATCH(X) MP_WIDE_MATCH_MORE(X) MP_WIDE_RESULTS(X)
 #undef X
 };
 
 static struct {
+    int played; /* the last match's slots */
     int slots;               /* 0: never set, as 10 */
     uint32_t loads;          /* the program `at` is for, and one more */
     gaddr at[WIDE_TABLES];   /* this program's address of each table that is not the settings' */
@@ -101,13 +102,21 @@ void mp_wide_open(int capacity) {
         return;
     }
 
-    /* The rows of the last match are nobody's. */
-    for (int i = 0; i < WIDE_TABLES; i++) {
+    /* The rows of the last match are nobody's, but for its results. */
+    for (int i = 0; i < WIDE_RESULT_TEAMS; i++) {
         memset(G(port_rows(i)), 0, (size_t)tables[i].bytes * MP_WIDE_ROWS);
     }
 
     mp_wide_settings_clear(mp_wide_settings());
     wide.slots = slots;
+}
+
+int mp_wide_result_slots(void) {
+    return wide.played ? wide.played : MP_DISC_SLOTS;
+}
+
+void mp_wide_played(void) {
+    wide.played = mp_wide_slots();
 }
 
 gaddr mp_wide_at(enum mp_wide_table table, int row) {
@@ -130,9 +139,27 @@ static uint32_t whole(uint32_t cut, int what) {
                                   : (seen >> 10 & 15) | (seen >> 14 & 1) << 4;
 }
 
+/* Where a team's list has a player: past its twenty is its count, and the write goes nowhere. */
+static uint32_t member(uint32_t address) {
+    static gaddr nowhere;
+    const uint32_t past = (address - game_rows(WIDE_RESULT_TEAMS)) % tables[WIDE_RESULT_TEAMS].bytes;
+
+    if (past < 20 * 4) {
+        return rac4_mp_wide_address(address, WIDE_RESULT_TEAMS);
+    }
+
+    nowhere = nowhere ? nowhere : openrac_guest_static(4);
+
+    return nowhere;
+}
+
 uint32_t rac4_mp_wide_address(uint32_t address, int table) {
     if (wide.slots <= MP_DISC_SLOTS) {
         return address;
+    }
+
+    if (table == WIDE_MEMBERS) {
+        return member(address);
     }
 
     if (table >= WIDE_TABLES) {
