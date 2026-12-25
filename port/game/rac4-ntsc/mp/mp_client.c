@@ -3,11 +3,11 @@
  *
  * See mp_client.h. A frame that does not hold what its packet says changes nothing: a room's roster
  * is read whole into `pending` before the room takes it. */
-#include "mp_client.h"
-
 #include <stdlib.h>
 #include <string.h>
 
+#include "mp_client.h"
+#include "mp_ids.h"
 #include "openrac/game_host.h"
 #include "openrac/host_env.h"
 #include "openrac/player_login.h"
@@ -25,6 +25,22 @@ typedef openrac_net_reader reader;
 #define RESUME_MS 120000
 #define RESUME_RETRY_MS 2000
 #define CLOCK_FIRST_MS 250
+/* Each movement packet carries input no other one has, so a burst keeps this many of a player
+ * instead of only the newest. More is over half a second old. */
+#define MOVEMENT_BACKLOG 32
+#define SPARE_PLAYERS 8       /* In a larger room a packet for each tick is too many. */
+#define SECURE_OFFER_BYTES 81 /* PACKET_SECURE_UDP: version, extensions, session, keys */
+#define MP_RELAY_WORDS 4      /* The most words before a relay's bytes. */
+#define ACK_MS 1000           /* A source this long silent has nothing left to confirm. */
+/* What HELLO asks for: secure datagrams with movement and its repeats, private rooms and filters.
+ * A resume compares it, so it never changes. */
+#define EXTENSIONS (EXT_SECURE_UDP | EXT_RELAY_STATE | EXT_FILTERS | EXT_ROOMS | EXT_STATE_REPEAT)
+/* The channels whose messages are of no use after a broken link: movement and what goes with a
+ * moment of it. */
+#define MOMENTARY                                                                                  \
+    (1u << CHANNEL_PLAYER_STATE_CHANGE | 1u << CHANNEL_VEHICLE_UPDATE                              \
+     | 1u << CHANNEL_PLAYER_STATE_STREAM | 1u << CHANNEL_HIT_CLAIM | 1u << CHANNEL_WEAPON_FIRE     \
+     | 1u << CHANNEL_KNOCKBACK | 1u << CHANNEL_TALKING_FLAG)
 
 #define TELL(c, event, ...)                                                                        \
     do {                                                                                           \
@@ -72,6 +88,11 @@ static void put_text(struct mp_client* c, const char* s) {
 
 static int end(struct mp_client* c) {
     openrac_net_put_length(c->out, c->frame, c->out_len);
+
+    if (c->out[c->frame + 4] == PACKET_RELAY) {
+        openrac_net_replay_sent(&c->replay, c->out + c->frame + 4, c->out_len - c->frame - 4, 0);
+    }
+
     return 1;
 }
 
@@ -101,6 +122,8 @@ static void flush(struct mp_client* c) {
 /* ---- The link ---- */
 
 static void queue_clear(struct mp_client* c) {
+    c->edits++;
+
     while (c->first) {
         struct mp_queued* next = c->first->next;
 
@@ -110,6 +133,53 @@ static void queue_clear(struct mp_client* c) {
 
     c->last = NULL;
     c->queued = 0;
+}
+
+static void unlink_queued(struct mp_client* c, struct mp_queued* before) {
+    struct mp_queued* q = before ? before->next : c->first;
+
+    *(before ? &before->next : &c->first) = q->next;
+
+    if (c->last == q) {
+        c->last = before;
+    }
+
+    c->queued -= q->size;
+}
+
+static int momentary(const struct mp_queued* q) {
+    return q->channel >= 0 && (MOMENTARY >> q->channel & 1);
+}
+
+/* The link is gone. What only it could follow up goes: moments of a match, and changes of the room,
+ * which the resume brings whole. The rest stays, as the server does not send it again. */
+static void queue_keep_lasting(struct mp_client* c) {
+    struct mp_queued* before = NULL;
+
+    c->edits++;
+
+    for (struct mp_queued *q = c->first, *next; q; q = next) {
+        next = q->next;
+
+        if (q->packet == PACKET_PARTY || momentary(q)) {
+            unlink_queued(c, before);
+            free(q);
+        } else {
+            before = q;
+        }
+    }
+}
+
+/* Samples of another match, or of another link, tell nothing. */
+static void state_clear(struct mp_client* c) {
+    memset(c->state.from, 0, sizeof c->state.from);
+    openrac_net_repeat_reset(&c->state.repeat);
+}
+
+static void state_close(struct mp_client* c) {
+    c->state.granted = c->state.repeats = c->state.one_way = 0;
+    c->state.match = (struct openrac_net_match){0};
+    state_clear(c);
 }
 
 /* Closes the stream alone. The worker ends first. */
@@ -124,6 +194,7 @@ static void hang_up(struct mp_client* c) {
     c->phase = MP_CLOSED;
     c->in_len = c->out_len = 0;
     c->clock.probe = 0;
+    state_close(c);
 }
 
 static void room_clear(struct mp_client* c) {
@@ -132,6 +203,7 @@ static void room_clear(struct mp_client* c) {
     memset(c->slot_client, 0xFF, sizeof c->slot_client);
     c->entering = 0;
     queue_clear(c);
+    openrac_net_replay_forget(&c->replay);
 }
 
 /* Ends the link for good and says why. */
@@ -163,6 +235,7 @@ static void link_lost(struct mp_client* c) {
     }
 
     hang_up(c);
+    queue_keep_lasting(c);
     c->resume.sent = 0;
     c->resume.retry = openrac_net_ms() + RESUME_RETRY_MS;
 }
@@ -201,9 +274,9 @@ static int connect_now(struct mp_client* c) {
     put_u8(c, RELAY_PROTOCOL);
     put_text(c, openrac_build_commit());
     put_u8(c, 2); /* NTSC-U */
-    put_u8(c, MP_ROOM_MAX);
+    put_u8(c, MP_ROOM_LIMIT);
     put_text(c, "none"); /* mp_client_open refused a game with mods */
-    put_i32(c, EXT_FILTERS | EXT_ROOMS);
+    put_i32(c, EXTENSIONS);
     end(c);
 
     return 1;
@@ -213,6 +286,7 @@ void mp_client_init(struct mp_client* c, const struct mp_events* events) {
     memset(c, 0, sizeof *c);
     c->pulse = (openrac_net_pulse)OPENRAC_NET_PULSE_INIT;
     c->events = *events;
+    c->replay.momentary = MOMENTARY;
     memset(c->slot_client, 0xFF, sizeof c->slot_client);
 }
 
@@ -254,7 +328,13 @@ void mp_client_close(struct mp_client* c) {
     hang_up(c);
     openrac_transport_forget(&c->ticket);
     memset(&c->clock, 0, sizeof c->clock);
+    openrac_net_replay_reset(&c->replay);
     c->session = c->account = 0;
+
+    for (int i = 0; i < MP_ROOM_MAX; i++) {
+        free(c->state.notes[i]);
+        c->state.notes[i] = NULL;
+    }
 }
 
 /* ---- The login ---- */
@@ -276,7 +356,8 @@ static int same_peer(const struct mp_client* c) {
 }
 
 /* PACKET_UDP: a token and a port this client has no use for, the features, then what was asked for:
- * the resume token, the digest of the server's rules, and the offer byte. */
+ * the resume token, the digest of the server's rules, on a resume how many of our relays the server
+ * had, and the offer byte. */
 static void on_offer(struct mp_client* c, reader r) {
     char policy[65] = "";
     int offer = 0;
@@ -290,7 +371,16 @@ static void on_offer(struct mp_client* c, reader r) {
     r.n -= 12;
     c->features = openrac_net_read_u8(&r);
 
-    if (r.n == OFFER_RESUME_BYTES + 1 || r.n == OFFER_RESUME_BYTES + OFFER_POLICY_BYTES + 1) {
+    if (c->resume.until && c->resume.repeats
+        && r.n == OFFER_RESUME_BYTES + OFFER_POLICY_BYTES + 4 + 1) {
+        reader count = {r.p + r.n - 5, 4};
+
+        c->resume.delivered = (uint32_t)openrac_net_read_i32(&count);
+        offer = r.p[r.n - 1];
+        r.n -= 5;
+    } else if (
+        r.n == OFFER_RESUME_BYTES + 1 || r.n == OFFER_RESUME_BYTES + OFFER_POLICY_BYTES + 1
+    ) {
         offer = r.p[--r.n];
     }
 
@@ -326,6 +416,11 @@ static void on_offer(struct mp_client* c, reader r) {
             put_text(c, c->room.code);
             put_i32(c, c->resume.session);
             put_bytes(c, c->resume.token, sizeof c->resume.token);
+
+            if (c->resume.repeats) {
+                put_i32(c, (int32_t)c->replay.received);
+            }
+
             end(c);
             return;
         }
@@ -346,6 +441,8 @@ static void on_offer(struct mp_client* c, reader r) {
         memcpy(c->resume.key, key, sizeof c->resume.key);
         c->resume.session = c->session;
         c->resume.armed = 1;
+        c->resume.repeats = 0;
+        openrac_net_replay_reset(&c->replay);
     }
 
     if ((c->features & FEATURE_KEYS) && openrac_transport_secure(c->stream)) {
@@ -462,12 +559,13 @@ struct mp_sender mp_client_sender(const struct mp_client* c, int32_t session) {
     return from;
 }
 
-void mp_client_slots(struct mp_client* c, const uint8_t clients[MP_ROOM_MAX]) {
-    memcpy(c->slot_client, clients, sizeof c->slot_client);
+void mp_client_slots(struct mp_client* c, const uint8_t* clients, int count) {
+    memset(c->slot_client, 0xFF, sizeof c->slot_client);
+    memcpy(c->slot_client, clients, (size_t)(count < MP_ROOM_MAX ? count : MP_ROOM_MAX));
 }
 
 static int add_member(struct mp_room* room, int32_t session, const char* name, int client) {
-    if (session <= 0 || !name[0] || room->count >= MP_ROOM_MAX || find(room, session)) {
+    if (session <= 0 || !name[0] || room->count >= MP_ROOM_LIMIT || find(room, session)) {
         return 0;
     }
 
@@ -479,6 +577,15 @@ static int add_member(struct mp_room* room, int32_t session, const char* name, i
     return 1;
 }
 
+static void send_again(void* user, const uint8_t* frame, size_t size) {
+    struct mp_client* c = user;
+
+    if (begin(c, frame[0], -1)) {
+        put_bytes(c, frame + 1, size - 1);
+        end(c);
+    }
+}
+
 static void announce_kinds(struct mp_client* c, int32_t session) {
     mp_client_relay(c, session, RELAY_KINDS, NULL, 0, NULL, 0);
 }
@@ -486,7 +593,7 @@ static void announce_kinds(struct mp_client* c, int32_t session) {
 /* PARTY_INFO: code, host, count, a session and name each, a description, then on servers that hold
  * seats the host's epoch and who is away. */
 static void on_info(struct mp_client* c, reader r) {
-    struct mp_room info = {.capacity = MP_ROOM_MAX};
+    struct mp_room info = {.capacity = MP_ROOM_LIMIT};
     char name[MP_NAME], description[513];
 
     if (!openrac_net_read_field(&r, info.code, sizeof info.code) || !info.code[0] || r.n < 5) {
@@ -503,7 +610,8 @@ static void on_info(struct mp_client* c, reader r) {
     for (int i = 0; i < count; i++) {
         const int32_t session = openrac_net_read_i32(&r);
 
-        if (!openrac_net_read_field(&r, name, sizeof name) || !add_member(&info, session, name, -1)) {
+        if (!openrac_net_read_field(&r, name, sizeof name)
+            || !add_member(&info, session, name, -1)) {
             return;
         }
     }
@@ -558,7 +666,7 @@ static void on_slots(struct mp_client* c, reader r) {
         struct mp_member* m = find(&next, openrac_net_read_i32(&r));
         const int seat = openrac_net_read_u8(&r);
 
-        if (!m || seat >= MP_ROOM_MAX || (taken >> seat & 1) || m->client >= 0) {
+        if (!m || seat >= MP_ROOM_LIMIT || (taken >> seat & 1) || m->client >= 0) {
             return;
         }
 
@@ -577,7 +685,7 @@ static void on_slots(struct mp_client* c, reader r) {
     if (r.n) {
         const int capacity = openrac_net_read_u8(&r);
 
-        if (capacity < count || capacity > MP_ROOM_MAX) {
+        if (capacity < count || capacity > MP_ROOM_LIMIT) {
             return;
         }
 
@@ -586,6 +694,15 @@ static void on_slots(struct mp_client* c, reader r) {
 
     const int entered = !c->room.in;
     const int before = mp_client_host(c);
+
+    /* Their LEFT is among what a broken link lost. */
+    for (int i = 0; !entered && i < c->room.count; i++) {
+        const struct mp_member gone = c->room.member[i];
+
+        if (!find(&next, gone.session) && gone.session != c->session) {
+            TELL(c, departed, gone.session, gone.client);
+        }
+    }
 
     next.in = 1;
     next.started = c->room.started;
@@ -597,6 +714,10 @@ static void on_slots(struct mp_client* c, reader r) {
     if (c->resume.until) {
         c->resume.until = 0;
         c->resume.sent = 0;
+
+        if (c->resume.repeats) {
+            openrac_net_replay_resend(&c->replay, c->resume.delivered, send_again, c);
+        }
     }
 
     announce_kinds(c, 0);
@@ -719,7 +840,7 @@ static void on_list(struct mp_client* c, reader r) {
 
         /* A room whose host has not described its game yet is not shown. */
         found += mp_advert_read(&g->advert, r.p, size) && g->code[0] && g->players >= 1
-                 && g->capacity <= MP_ROOM_MAX && g->players <= g->capacity;
+                 && g->capacity <= MP_ROOM_LIMIT && g->players <= g->capacity;
         r.p += size;
         r.n -= size;
     }
@@ -777,66 +898,208 @@ static void on_party(struct mp_client* c, reader r) {
 
 /* ---- The room's messages ---- */
 
-/* The movement of a newer sample replaces the waiting one of the same player, never past a reliable
- * message of that sender. */
+/* Keeps the newest movement packets of a player, never past a reliable message of that sender. */
 static void drop_older(struct mp_client* c, int32_t from, int stream) {
-    struct mp_queued *before = NULL, *match = NULL, *match_before = NULL;
+    struct mp_queued *before = NULL, *oldest_before = NULL;
+    const struct mp_queued* oldest = NULL;
+    int waiting = 0;
 
     for (struct mp_queued* q = c->first; q; before = q, q = q->next) {
-        if (q->packet == PACKET_PARTY || (q->from == from && q->stream != stream && !q->stream)) {
-            match = NULL;
+        if (q->packet == PACKET_PARTY || (q->from == from && !q->stream && !q->generation)) {
+            oldest = NULL;
+            waiting = 0;
         } else if (q->from == from && q->stream == stream) {
-            match = q;
-            match_before = before;
+            if (!oldest) {
+                oldest = q;
+                oldest_before = before;
+            }
+
+            waiting++;
         }
     }
 
-    if (match) {
-        *(match_before ? &match_before->next : &c->first) = match->next;
+    if (waiting >= MOVEMENT_BACKLOG) {
+        struct mp_queued* q = oldest_before ? oldest_before->next : c->first;
 
-        if (c->last == match) {
-            c->last = match_before;
-        }
-
-        c->queued -= match->size;
-        free(match);
+        c->edits++;
+        unlink_queued(c, oldest_before);
+        free(q);
     }
 }
 
+/* Whether copies of this channel's messages travel with the movement. The event itself goes over TCP
+ * as ever, so none is lost, but a lost TCP segment no longer holds them up. */
+static int is_copied(int channel) {
+    return channel == CHANNEL_PLAYER_STATE_CHANGE || channel == CHANNEL_DAMAGE_EVENT
+           || channel == CHANNEL_VEHICLE_UPDATE || channel == CHANNEL_WEAPON_FIRE
+           || channel == CHANNEL_KNOCKBACK;
+}
+
+static uint32_t le32(const uint8_t* p) {
+    return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
+/* Whether this event came the other way already, or a newer one of its kind did. `data` begins with
+ * its class and channel. */
+static int event_done(
+    struct mp_client* c, int32_t from, const uint8_t* data, size_t size, uint32_t generation
+) {
+    const struct mp_member* m = mp_client_member(c, from);
+    struct openrac_net_note event = {.generation = generation};
+    const uint8_t* body = data + 2;
+
+    if (!m || m->client < 0) {
+        return 0;
+    }
+
+    struct openrac_net_notes** notes = &c->state.notes[m->client];
+
+    if (!*notes && !(*notes = calloc(1, sizeof **notes))) {
+        return 0;
+    }
+
+    if (data[1] == CHANNEL_PLAYER_STATE_CHANGE && size >= 2 + 4) {
+        /* The player's movement packet it belongs to, and the tick in it. */
+        event.object = 1u + body[0];
+        event.order = (uint32_t)body[2] << 8 | body[3];
+        event.by_packet = 1;
+    } else if (data[1] == CHANNEL_VEHICLE_UPDATE && size >= 2 + 12) {
+        /* The driver's place and the gunner's aim do not replace each other. */
+        event.object = le32(body + 4) ^ (body[0] & 4 ? 1u << 31 : 0);
+        event.order = le32(body + 8);
+    }
+
+    const enum openrac_net_twin twin =
+        openrac_net_notes_take(*notes, &c->state.match, from, event, data, size, openrac_net_ms());
+
+    c->state.twins += twin == OPENRAC_NET_TWIN;
+    c->state.overtaken += twin == OPENRAC_NET_OVERTAKEN;
+
+    return twin != OPENRAC_NET_FIRST;
+}
+
 /* Keeps a frame for mp_client_deliver. A full queue ends the link: a reliable message is never lost
- * without a word. */
-static void enqueue(struct mp_client* c, int packet, reader r) {
-    int32_t from = 0;
-    int stream = 0;
+ * without a word. Returns 0 then. */
+static int enqueue(struct mp_client* c, int packet, int32_t from, uint32_t generation, reader r) {
+    int stream = 0, channel = -1;
+    const size_t head = r.n && r.p[0] == RELAY_TYPED ? 2 : 1;
 
-    if (packet == PACKET_RELAY) {
-        from = openrac_net_read_i32(&r);
+    if (packet == PACKET_RELAY && r.n >= head + 2
+        && (r.p[0] == RELAY_TYPED || r.p[0] == RELAY_ROOM_PACKET) && r.p[head] == MP_CLASS_GAME) {
+        channel = r.p[head + 1] < MP_CHANNELS ? r.p[head + 1] : -1;
 
-        /* kind, flags, class, channel, then the pad's word 0x14 with its player in bit 25 */
-        if (r.n >= 4 + PLAYER_STREAM_HEAD && r.p[0] == RELAY_TYPED && !(r.p[1] & MP_RELIABLE)
-            && r.p[2] == MP_CLASS_GAME && r.p[3] == CHANNEL_PLAYER_STATE_STREAM) {
-            stream = 1 + (r.p[4 + 0x17] >> 1 & 1);
-            drop_older(c, from, stream);
+        /* The pad's word 0x14 has its player in bit 25. */
+        if (channel == CHANNEL_PLAYER_STATE_STREAM && head == 2 && !(r.p[1] & MP_RELIABLE)
+            && r.n >= head + 2 + PLAYER_STREAM_HEAD) {
+            stream = 1 + (r.p[head + 2 + 0x17] >> 1 & 1);
+        }
+
+        if (c->state.repeats && is_copied(channel)
+            && event_done(c, from, r.p + head, r.n - head, generation)) {
+            return 1;
         }
     }
 
-    if (c->queued + r.n > MP_QUEUE_BYTES) {
-        link_lost(c);
-        return;
+    if (stream) {
+        drop_older(c, from, stream);
     }
 
-    struct mp_queued* q = malloc(sizeof *q + r.n);
+    struct mp_queued* q = c->queued + r.n > MP_QUEUE_BYTES ? NULL : malloc(sizeof *q + r.n);
 
     if (!q) {
         link_lost(c);
-        return;
+        return 0;
     }
 
-    *q = (struct mp_queued){.packet = packet, .from = from, .stream = stream, .size = r.n};
+    *q = (struct mp_queued){
+        .packet = packet,
+        .from = from,
+        .stream = stream,
+        .channel = channel,
+        .generation = generation,
+        .size = r.n
+    };
     memcpy(q->bytes, r.p, r.n);
     *(c->last ? &c->last->next : &c->first) = q;
     c->last = q;
     c->queued += r.n;
+
+    return 1;
+}
+
+/* One stamped sample, over either path: generation, sequence, source, then a typed relay. Returns 0
+ * when the link ended with it. */
+static int on_sample(struct mp_client* c, const uint8_t* sample, size_t size) {
+    reader r = {sample, size};
+    const uint32_t generation = (uint32_t)openrac_net_read_i32(&r);
+    const uint32_t sequence = (uint32_t)openrac_net_read_i32(&r);
+    const int32_t from = openrac_net_read_i32(&r);
+    const struct mp_member* m = mp_client_member(c, from);
+    const int64_t now = openrac_net_ms();
+
+    if (!c->state.granted || !m || m->client < 0 || m->away || from == c->session
+        || size > OPENRAC_NET_SAMPLE || r.n < 5 || r.p[0] != RELAY_TYPED
+        || r.p[2] != MP_CLASS_GAME) {
+        c->dropped++;
+        return 1;
+    }
+
+    struct openrac_net_stream* stream = &c->state.from[m->client];
+    const int channel = r.p[3];
+    int local = OPENRAC_NET_EVENT_SEAT;
+
+    if (channel == CHANNEL_PLAYER_STATE_STREAM && !(r.p[1] & MP_RELIABLE)
+        && mp_pad_bytes(r.p + 4, r.n - 4)) {
+        local = r.p[4 + 0x17] >> 1 & 1;
+    } else if (!c->state.repeats || !is_copied(channel)) {
+        c->dropped++;
+        return 1;
+    }
+
+    if (!openrac_net_stream_counts(stream, &c->state.match, from, generation, now)) {
+        c->dropped++;
+        return 1;
+    }
+
+    if (!openrac_net_stream_take(stream, from, generation, sequence, local, now)) {
+        c->state.doubles++;
+        return 1;
+    }
+
+    return enqueue(c, PACKET_RELAY, from, generation, r);
+}
+
+/* What the datagrams brought. Bounded, as a flood must not hold the frame. */
+static void read_samples(struct mp_client* c) {
+    uint8_t body[OPENRAC_NET_STATE_BODY];
+
+    for (int i = 0; i < 256 && c->events.datagrams.receive; i++) {
+        const size_t size = c->events.datagrams.receive(c->events.user, body, sizeof body);
+
+        if (!size || size > sizeof body) {
+            return;
+        }
+
+        if (!openrac_net_bundle(body, size)) {
+            if (!on_sample(c, body, size)) {
+                return;
+            }
+
+            continue;
+        }
+
+        size_t at = openrac_net_bundle_open(&c->state.repeat, body, size, openrac_net_ms());
+        const uint8_t* sample;
+        size_t n;
+
+        c->dropped += !at;
+
+        while (at && (n = openrac_net_bundle_next(body, size, &at, &sample))) {
+            if (!on_sample(c, sample, n)) {
+                return;
+            }
+        }
+    }
 }
 
 static void on_relay(struct mp_client* c, int32_t session, reader r) {
@@ -872,28 +1135,73 @@ static void on_relay(struct mp_client* c, int32_t session, reader r) {
     const int channel = openrac_net_read_u8(&r);
     const struct mp_sender from = mp_client_sender(c, session);
 
+    const struct mp_world* world = c->events.world ? c->events.world(c->events.user) : NULL;
+    const size_t ids = mp_ids_count(channel);
+
     /* DME's own messages are the transport's business, never a player's. */
-    if (class != MP_CLASS_GAME || !mp_message_valid(channel, r.p, r.n, &from)) {
+    if (class != MP_CLASS_GAME || r.n < ids
+        || !mp_message_valid(channel, r.p, r.n - ids, &from, world)
+        || !mp_ids_valid(channel, r.p, r.p + r.n - ids)) {
         c->dropped++;
         return;
     }
 
-    TELL(c, message, m->client, channel, r.p, r.n);
+    TELL(c, message, m->client, channel, r.p, r.n - ids);
+}
+
+/* Whether the queued message has to wait. What a loading map cannot take holds back only the match's
+ * messages: objects, slots and the roster go on, or nobody would be there when it is loaded. */
+static enum mp_takes takes(const struct mp_client* c, const struct mp_queued* q, unsigned waiting) {
+    const struct mp_member* m = q->packet == PACKET_RELAY ? mp_client_member(c, q->from) : NULL;
+
+    if (!m || m->client < 0 || q->channel < 0 || q->channel >= CHANNEL_ROOM_JOIN_REQUEST) {
+        return MP_TAKES_NOW;
+    }
+
+    /* A moment of a match that is over by now. */
+    if (q->generation && momentary(q) && openrac_net_match_over(&c->state.match, q->generation)) {
+        return MP_TAKES_NEVER;
+    }
+
+    if (waiting >> m->client & 1) {
+        return MP_TAKES_LATER;
+    }
+
+    return c->events.takes ? c->events.takes(c->events.user, m->client, q->channel) : MP_TAKES_NOW;
 }
 
 void mp_client_deliver(struct mp_client* c) {
     /* What a callback makes arrive waits for the next call. */
-    struct mp_queued* stop = c->last;
+    const struct mp_queued* stop = c->last;
+    struct mp_queued* before = NULL;
+    unsigned waiting = 0;
 
-    while (c->first) {
-        struct mp_queued* q = c->first;
-        const int done = q == stop;
+    for (int done = !stop; !done;) {
+        struct mp_queued* q = before ? before->next : c->first;
 
-        c->first = q->next;
-        c->last = c->first ? c->last : NULL;
-        c->queued -= q->size;
+        /* A callback may have emptied the queue. */
+        if (!q) {
+            break;
+        }
 
-        if (q->packet == PACKET_PARTY) {
+        const enum mp_takes now = takes(c, q, waiting);
+
+        done = q == stop;
+
+        if (now == MP_TAKES_LATER) {
+            waiting |= 1u << mp_client_member(c, q->from)->client;
+            before = q;
+            continue;
+        }
+
+        unlink_queued(c, before);
+
+        /* The end of a room or a link can free the rest, and `before` with it. */
+        const unsigned edits = c->edits;
+
+        if (now == MP_TAKES_NEVER) {
+            c->dropped++;
+        } else if (q->packet == PACKET_PARTY) {
             on_party(c, (reader){q->bytes, q->size});
         } else {
             on_relay(c, q->from, (reader){q->bytes, q->size});
@@ -901,7 +1209,7 @@ void mp_client_deliver(struct mp_client* c) {
 
         free(q);
 
-        if (done) {
+        if (c->edits != edits) {
             break;
         }
     }
@@ -916,9 +1224,33 @@ int mp_client_relay(
     const void* data,
     size_t size
 ) {
-    /* Nothing of a room is sent while its seat is asked back. */
-    if (c->phase != MP_READY || !c->room.in || c->resume.until || size > MP_PACKET_MAX
-        || !begin(c, PACKET_RELAY, -1)) {
+    if (!c->room.in || size > MP_PACKET_MAX) {
+        return 0;
+    }
+
+    /* While the seat is asked back a message is kept, if it matters later. */
+    if (c->resume.until) {
+        uint8_t frame[6 + 4 * MP_RELAY_WORDS + MP_PACKET_MAX];
+        size_t n = 0;
+
+        if (!c->resume.repeats || words > MP_RELAY_WORDS) {
+            return 0;
+        }
+
+        openrac_net_put_u8(frame, &n, PACKET_RELAY);
+        openrac_net_put_i32(frame, &n, session);
+        openrac_net_put_u8(frame, &n, kind);
+
+        for (int i = 0; i < words; i++) {
+            openrac_net_put_i32(frame, &n, head[i]);
+        }
+
+        openrac_net_put_bytes(frame, &n, data, size);
+        openrac_net_replay_sent(&c->replay, frame, n, 1);
+        return 1;
+    }
+
+    if (c->phase != MP_READY || !begin(c, PACKET_RELAY, -1)) {
         return 0;
     }
 
@@ -936,13 +1268,106 @@ int mp_client_relay(
     return end(c);
 }
 
+/* Queues a sample on TCP, with the bytes it has on UDP. */
+static int send_state_tcp(struct mp_client* c, const uint8_t* sample, size_t size) {
+    if (!begin(c, PACKET_RELAY_STATE, -1)) {
+        return 0;
+    }
+
+    put_bytes(c, sample, size);
+    return end(c);
+}
+
+/* Sends the newest sample with every one the server has not confirmed, and confirms the others'
+ * movement. Without UDP, or without an answer, they all go over TCP once. */
+static int send_repeats(struct mp_client* c, const uint8_t* sample, size_t size) {
+    const int64_t now = openrac_net_ms();
+    struct openrac_net_ack acks[MP_ROOM_MAX];
+    int count = 0;
+
+    for (int i = 0; i < MP_ROOM_MAX; i++) {
+        const struct openrac_net_stream* from = &c->state.from[i];
+
+        if (from->seen && now - from->heard_ms < ACK_MS) {
+            acks[count++] =
+                (struct openrac_net_ack){(uint32_t)from->from, from->generation, from->high};
+        }
+    }
+
+    uint8_t bundle[OPENRAC_NET_STATE_BODY];
+
+    openrac_net_repeat_add(&c->state.repeat, sample, size, now);
+
+    const size_t n =
+        openrac_net_repeat_pack(&c->state.repeat, acks, count, bundle, sizeof bundle, now);
+    const int udp = c->events.datagrams.send && c->events.datagrams.send(c->events.user, bundle, n);
+    const int answered = udp && !openrac_net_repeat_unanswered(&c->state.repeat, now);
+
+    /* Not while both ways carry everything. */
+    c->state.one_way = answered || !udp;
+
+    const uint8_t* waiting;
+    size_t length;
+    int sent = 1;
+
+    while (!answered && (length = openrac_net_repeat_take(&c->state.repeat, &waiting))) {
+        sent &= send_state_tcp(c, waiting, length);
+    }
+
+    return udp || sent;
+}
+
+/* Sends a class 2 message as a stamped sample. */
+static int send_sample(
+    struct mp_client* c, int32_t session, int flags, const uint8_t* data, size_t size
+) {
+    uint8_t sample[OPENRAC_NET_SAMPLE];
+    size_t n = 0;
+
+    if (size > sizeof sample - OPENRAC_NET_STAMP) {
+        return 0;
+    }
+
+    openrac_net_put_i32(sample, &n, (int32_t)c->state.match.generation);
+    openrac_net_put_i32(sample, &n, (int32_t)++c->state.sequence);
+    openrac_net_put_i32(sample, &n, session);
+    openrac_net_put_u8(sample, &n, RELAY_TYPED);
+    openrac_net_put_u8(sample, &n, flags);
+    openrac_net_put_bytes(sample, &n, data, size);
+
+    if (c->state.repeats) {
+        return send_repeats(c, sample, n);
+    }
+
+    return (c->events.datagrams.send && c->events.datagrams.send(c->events.user, sample, n))
+           || send_state_tcp(c, sample, n);
+}
+
+int mp_client_send_part(struct mp_client* c, const uint8_t* packet, size_t size, int spare) {
+    uint8_t message[2 + 128] = {MP_CLASS_GAME, CHANNEL_PLAYER_STATE_STREAM};
+
+    /* While TCP is held up it would only wait there with the whole packet. */
+    if (c->phase != MP_READY || !c->room.in || !c->state.repeats || !c->state.match.generation
+        || c->out_len || size > sizeof message - 2 || !mp_pad_bytes(packet, size)
+        || (spare
+            && (!c->state.one_way || c->room.capacity > SPARE_PLAYERS
+                || openrac_net_repeat_crowded(&c->state.repeat, openrac_net_ms())))) {
+        return 0;
+    }
+
+    memcpy(message + 2, packet, size);
+
+    return send_sample(c, 0, MP_REPLACED, message, 2 + size);
+}
+
 int mp_client_send(
     struct mp_client* c, int flags, int to, int channel, const uint8_t* body, size_t size
 ) {
     const struct mp_member* m = NULL;
     int typed = 1, others = 0;
 
-    if (channel < 0 || channel >= MP_CHANNELS || size < 1 || size > MP_PACKET_MAX - 3) {
+    if (channel < 0 || channel >= MP_CHANNELS || size < 1
+        || size > MP_PACKET_MAX - 3 - MP_IDS_MAX) {
         return 0;
     }
 
@@ -979,9 +1404,24 @@ int mp_client_send(
     packet[n++] = MP_CLASS_GAME;
     packet[n++] = (uint8_t)channel;
     memcpy(packet + n, body, size);
+    mp_ids_write(channel, body, packet + n + size);
+    size += n + mp_ids_count(channel);
+
+    const int32_t session = m ? m->session : 0;
+
+    /* What every member can read as a sample, and the server lets through as one. */
+    if (typed && c->phase == MP_READY && c->state.granted && c->state.match.generation) {
+        if (channel == CHANNEL_PLAYER_STATE_STREAM && !(flags & MP_RELIABLE)) {
+            return send_sample(c, session, flags, packet + 1, size - 1);
+        }
+
+        if (c->state.repeats && is_copied(channel)) {
+            send_sample(c, session, flags, packet + 1, size - 1);
+        }
+    }
 
     return mp_client_relay(
-        c, m ? m->session : 0, typed ? RELAY_TYPED : RELAY_ROOM_PACKET, NULL, 0, packet, n + size
+        c, session, typed ? RELAY_TYPED : RELAY_ROOM_PACKET, NULL, 0, packet, size
     );
 }
 
@@ -1012,9 +1452,9 @@ static void on_frame(struct mp_client* c, int packet, reader r) {
         case PACKET_ACCOUNT: {
             const int op = openrac_net_read_u8(&r);
 
-            if (!(op == ACCOUNT_CHALLENGE     ? on_challenge(c, r)
+            if (!(op == ACCOUNT_CHALLENGE   ? on_challenge(c, r)
                   : op == ACCOUNT_LOGGED_IN ? on_logged_in(c, r)
-                                              : 0)) {
+                                            : 0)) {
                 give_up(c, ERROR_SESSION_INVALID);
             }
 
@@ -1042,18 +1482,69 @@ static void on_frame(struct mp_client* c, int packet, reader r) {
 
             /* The roster changes in order with the messages around it. */
             if (c->first) {
-                enqueue(c, packet, r);
+                enqueue(c, packet, 0, 0, r);
             } else {
                 on_party(c, r);
             }
 
             break;
-        case PACKET_RELAY:
-            if (c->phase == MP_READY && c->room.in && r.n > 4) {
-                enqueue(c, packet, r);
+        case PACKET_RELAY: {
+            const int32_t from = openrac_net_read_i32(&r);
+
+            if (c->phase == MP_READY && c->room.in && r.n && !enqueue(c, packet, from, 0, r)) {
+                break;
+            }
+
+            /* The server counts each it sent, whatever became of it here. */
+            c->replay.received++;
+            break;
+        }
+        case PACKET_RELAY_STATE:
+            if (c->phase == MP_READY && c->room.in) {
+                on_sample(c, r.p, r.n);
             }
 
             break;
+        case PACKET_STATE_GENERATION:
+            if (c->state.granted && r.n == 4) {
+                const uint32_t generation = (uint32_t)openrac_net_read_i32(&r);
+
+                /* The numbers begin again with each generation. */
+                if (generation != c->state.match.generation) {
+                    c->state.sequence = 0;
+                }
+
+                if (openrac_net_match_turn(&c->state.match, generation)) {
+                    state_clear(c);
+                }
+            }
+
+            break;
+        case PACKET_SECURE_UDP: {
+            reader offer = r;
+            const int version = openrac_net_read_u8(&offer);
+            const int extensions = openrac_net_read_i32(&offer);
+            const int32_t session = openrac_net_read_i32(&offer);
+            const int needed = EXT_SECURE_UDP | EXT_RELAY_STATE;
+
+            /* Two keys follow. The transport takes the whole offer. */
+            if (c->phase != MP_READY || r.n != SECURE_OFFER_BYTES || version != 1
+                || session != c->session || (extensions & needed) != needed
+                || !openrac_transport_secure(c->stream)) {
+                break;
+            }
+
+            c->state.granted = 1;
+            c->state.repeats = (extensions & EXT_STATE_REPEAT) != 0;
+            c->resume.repeats |= c->state.repeats;
+            openrac_net_repeat_reset(&c->state.repeat);
+
+            if (c->events.datagrams.setup) {
+                c->events.datagrams.setup(c->events.user, c->stream, r.p, r.n);
+            }
+
+            break;
+        }
         default:
             break;
     }
@@ -1150,6 +1641,10 @@ void mp_client_pump(struct mp_client* c) {
 
     c->pumped = now;
     read_link(c);
+
+    if (c->stream && c->state.granted && c->room.in) {
+        read_samples(c);
+    }
 
     if (c->stream
         && (now - c->heard > SERVER_SILENT_MS
@@ -1303,7 +1798,7 @@ void mp_advert_write(const struct mp_advert* a, uint8_t bytes[MP_ADVERT_BYTES]) 
 
 int mp_advert_read(struct mp_advert* a, const uint8_t* bytes, size_t size) {
     if (size != MP_ADVERT_BYTES || bytes[0] != MP_ADVERT_VERSION || bytes[1] >= MP_MODES
-        || !rac4_mp_level(bytes[2], 1) || bytes[4] < 2 || bytes[4] > MP_ROOM_MAX
+        || !rac4_mp_level(bytes[2], 1) || bytes[4] < 2 || bytes[4] > MP_ROOM_LIMIT
         || bytes[3] > bytes[4] || bytes[5] > 1 || !bytes[6]
         || !memchr(bytes + 6, 0, sizeof a->name)) {
         return 0;

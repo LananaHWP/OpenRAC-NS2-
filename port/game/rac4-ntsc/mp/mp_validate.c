@@ -5,11 +5,10 @@
  * (hero_by_player[data[0]], settings[message]), and copies names without an end. Every message of
  * another player is checked here first: its exact size, the ids it indexes with, whether its sender
  * may speak for them, and the numbers that go into positions. */
-#include "mp_validate.h"
-
 #include <string.h>
 
 #include "mp_protocol.h"
+#include "mp_validate.h"
 
 static const struct rac4_mp_map maps[MP_MAPS] = {
     {41, "Battledome Tower"},
@@ -23,6 +22,26 @@ static const struct rac4_mp_map maps[MP_MAPS] = {
     {51, "Tempus Station"},
     {53, "Maraxus Prison"},
     {54, "Ghost Station"},
+};
+
+const struct rac4_mp_field rac4_mp_player_fields[PLAYER_FIELDS] = {
+    {0x00, 16},
+    {0x10, 12},
+    {0x1C, 4},
+    {0x34, 4},
+    {0x38, 4},
+    {0x3C, 4},
+    {0x40, 4},
+    {0x44, 4},
+    {0x48, 4},
+    {0x4C, 4},
+    {0xB8, 2},
+    {0x50, 4},
+    {0x54, 4},
+    {0x58, 12},
+    {0x64, 12},
+    {0x70, 12},
+    {0xBA, 2},
 };
 
 /* The split-screen programs' distance from the maps' own. */
@@ -67,7 +86,7 @@ static int terminated(const uint8_t* p, size_t size) {
 
 /* Whether the game slot is the sender's. */
 static int owns(const struct mp_sender* from, unsigned slot) {
-    return slot < MP_ROOM_MAX && (from->slots >> slot & 1);
+    return slot < MP_ROOM_LIMIT && (from->slots >> slot & 1);
 }
 
 /* Reads `count` bits, the highest first, as 0x006F7110 does. -1 past the end. */
@@ -96,8 +115,13 @@ size_t mp_pad_bytes(const uint8_t* body, size_t size) {
 
     const uint8_t* bits = body + PLAYER_STREAM_HEAD + 8;
     const size_t room = size - PLAYER_STREAM_HEAD - 8;
-    const unsigned mask = le32(body + 0x14) >> 28;
+    unsigned mask = le32(body + 0x14) >> 28;
     size_t at = 0;
+
+    /* A part has fewer ticks, and the bits after them tell how many (common/net/playback.c). */
+    if ((body[0x17] & 0x0C) == 0x08) {
+        mask &= body[0x17] & 0x80 ? 7 : body[0x17] & 0x40 ? 1 : 3;
+    }
 
     for (int word = 0; word < 4; word++) {
         if (!(mask >> word & 1)) {
@@ -132,18 +156,64 @@ static int stream_valid(const uint8_t* body, size_t size) {
     return pad && size == PLAYER_STREAM_HEAD + pad + tail;
 }
 
+static int hero(const struct mp_world* world, unsigned slot) {
+    return slot < MP_ROOM_LIMIT && (world->heroes >> slot & 1);
+}
+
+/* The word names a guber the map can have, or nothing. The slot indexes its category's pool; heroes
+ * (0) and vehicles (2) are looked up by the whole id. */
+static int guber(const struct mp_world* world, const uint8_t* p) {
+    const uint32_t id = le32(p);
+    const unsigned category = id >> 24 & 0x0F;
+
+    return id == 0xFFFFFFFFu || category == 0 || category == 2
+           || (category < MP_GUBERS && (int)(id & 0xFFF) < world->gubers[category]);
+}
+
+static int damage_valid(const uint8_t* body, const struct mp_world* world) {
+    const unsigned kind = body[MINE_KIND];
+
+    if (kind == KIND_MINE) {
+        return guber(world, body + MINE_GUBER) && (le32(body + MINE_NUMBER) >> 16) < MP_ROOM_LIMIT;
+    }
+
+    /* 0x006F6A68 does nothing with a kind below 6. */
+    return (kind & 0x7F) >= 6 && guber(world, body + 0x0C) && guber(world, body + 0x10);
+}
+
+/* The kill feed draws a weapon's icon, a text and says a line by these. */
+#define KILL_VARIANTS 26
+#define KILL_TEXT_FIRST 0x2C49
+#define KILL_TEXT_LAST 0x2C58
+#define KILL_VOICE_FIRST 0x58E
+#define KILL_VOICE_LAST 0x59F
+
+static int between(int value, int first, int last) {
+    return value == -1 || (value >= first && value <= last);
+}
+
+static int kill_valid(
+    const uint8_t* body, const struct mp_sender* from, const struct mp_world* world
+) {
+    return (body[0] == 0xFF || hero(world, body[0])) && owns(from, body[2]) && hero(world, body[2])
+           && body[4] < KILL_VARIANTS && guber(world, body + 8)
+           && between((int16_t)(body[0x10] | body[0x11] << 8), KILL_TEXT_FIRST, KILL_TEXT_LAST)
+           && between((int16_t)(body[0x12] | body[0x13] << 8), KILL_VOICE_FIRST, KILL_VOICE_LAST)
+           && world->kills_free > 0;
+}
+
 static int join_request_valid(const uint8_t* body, const struct mp_sender* from) {
     const uint32_t players = le32(body);
 
     /* 0x00160068 adds the two counts and writes a kept place for each of the second. */
     return !from->host && players >= 1 && players <= MP_LOCAL_MAX
-           && le32(body + 0x0C) <= MP_ROOM_MAX - players && terminated(body + 0x30, 16)
+           && le32(body + 0x0C) <= MP_ROOM_LIMIT - players && terminated(body + 0x30, 16)
            && terminated(body + 0x40, 16) && terminated(body + 0x50, 5);
 }
 
 static int slot_update_valid(const uint8_t* body, const struct mp_sender* from) {
     /* The host tells another console about its slot; anybody else speaks for a slot of their own. */
-    return le32(body) < MP_ROOM_MAX && (from->host || owns(from, le32(body)))
+    return le32(body) < MP_ROOM_LIMIT && (from->host || owns(from, le32(body)))
            && body[6] <= SLOT_LOADED && terminated(body + 7, 16) && terminated(body + 0x17, 5);
 }
 
@@ -151,11 +221,11 @@ static int join_answer_valid(const uint8_t* body, const struct mp_sender* from) 
     const uint32_t answer = le32(body);
 
     if (!from->host || answer < JOIN_ACCEPTED || answer > JOIN_REFUSED_ACCOUNT
-        || body[4] >= MP_ROOM_MAX) {
+        || body[4] >= MP_ROOM_LIMIT) {
         return 0;
     }
 
-    for (int i = 0; i < MP_ROOM_MAX; i++) {
+    for (int i = 0; i < MP_DISC_SLOTS; i++) {
         if (!terminated(body + 5 + i * 16, 16) || !terminated(body + 0xA5 + i * 8, 8)) {
             return 0;
         }
@@ -164,8 +234,15 @@ static int join_answer_valid(const uint8_t* body, const struct mp_sender* from) 
     return 1;
 }
 
-int mp_message_valid(int channel, const uint8_t* body, size_t size, const struct mp_sender* from) {
-    if (from->client < 0 || from->client >= MP_ROOM_MAX || size == 0) {
+int mp_message_valid(
+    int channel,
+    const uint8_t* body,
+    size_t size,
+    const struct mp_sender* from,
+    const struct mp_world* world
+) {
+    if (from->client < 0 || from->client >= MP_ROOM_LIMIT || size == 0
+        || (!world && channel < CHANNEL_ROOM_JOIN_REQUEST)) {
         return 0;
     }
 
@@ -173,14 +250,14 @@ int mp_message_valid(int channel, const uint8_t* body, size_t size, const struct
         case CHANNEL_PLAYER_STATE_CHANGE:
             return size == 0x1C && owns(from, body[0]);
         case CHANNEL_DAMAGE_EVENT:
-            return size == 0x1C;
+            return size == 0x1C && damage_valid(body, world);
         case CHANNEL_PROXIMITY_TRIGGER:
             return size == 3;
         case CHANNEL_VEHICLE_UPDATE:
             /* Another type of guber than the vehicles' is no vehicle's state. */
-            return size == (body[0] & 4 ? 0x12u : 0x18u) && (body[7] & 0x0F) == 2;
+            return size >= 8 && size == (body[0] & 4 ? 0x12u : 0x18u) && (body[7] & 0x0F) == 2;
         case CHANNEL_PLAYER_KILLED:
-            return size == 0x18;
+            return size == 0x18 && kill_valid(body, from, world);
         case CHANNEL_MATCH_STATE:
             return size == MATCH_STATE_BYTES && from->host;
         case CHANNEL_PLAYER_STATE_STREAM:
@@ -188,19 +265,20 @@ int mp_message_valid(int channel, const uint8_t* body, size_t size, const struct
         case CHANNEL_PLAYER_SPAWN:
             return size == 0x20 && owns(from, body[0]);
         case CHANNEL_OBJECT_LINK:
-            /* The binding also holds it against the map's mobys. */
-            return size == 8 && le32(body) < 0x10000;
+            return size == 8 && world->mobys > 0 && le32(body) < (uint32_t)world->mobys;
         case CHANNEL_GUBER_EVENT:
-            return size >= 12 && size == 12 + (le32(body) >> 4 & 0x3F);
+            /* Without a free node the game writes the event to address zero. */
+            return size >= 12 && size == 12 + (le32(body) >> 4 & 0x3F) && guber(world, body + 8)
+                   && world->events_free > 1;
         case CHANNEL_WEAPON_FIRE:
-            return size == 0x28 && owns(from, body[2] & 0x0F);
+            return size == 0x28 && owns(from, body[2] & 0x0F) && guber(world, body + 8);
         case CHANNEL_KNOCKBACK:
             /* It names who is pushed, who need not be the sender's. */
-            return size == 0x10 && (body[0x0D] & 0x0F) < MP_ROOM_MAX && finite(body, 3);
+            return size == 0x10 && hero(world, body[0x0D] & 0x0F) && finite(body, 3);
         case CHANNEL_JUGGERNAUT:
-            return size == 1 && (body[0] == 0xFF || (body[0] & 0x0F) < MP_ROOM_MAX);
+            return size == 1 && (body[0] == 0xFF || (body[0] & 0x0F) < MP_ROOM_LIMIT);
         case CHANNEL_PLAY_ON_ALONE:
-            return size == 1 && from->host && (body[0] == 0xFF || (body[0] & 0x0F) < MP_ROOM_MAX);
+            return size == 1 && from->host && (body[0] == 0xFF || (body[0] & 0x0F) < MP_ROOM_LIMIT);
         case CHANNEL_ROOM_JOIN_REQUEST:
             return size == 0x58 && join_request_valid(body, from);
         case CHANNEL_SLOT_UPDATE:
@@ -217,20 +295,23 @@ int mp_message_valid(int channel, const uint8_t* body, size_t size, const struct
 }
 
 static int settings_valid(const uint8_t* data) {
-    for (int i = 0; i < MP_ROOM_MAX; i++) {
+    for (int i = 0; i < MP_DISC_SLOTS; i++) {
         const unsigned client = data[SETTINGS_CLIENTS + i];
         const unsigned team = data[SETTINGS_TEAMS + i];
+        const unsigned skin = data[SETTINGS_SKINS + i];
 
         if (!terminated(data + SETTINGS_NAMES + i * 16, 16)
             || !terminated(data + SETTINGS_CLANS + i * 8, 8)
-            || (client != 0xFF && client >= MP_ROOM_MAX) || (team != 0xFF && team >= MP_ROOM_MAX)
+            || (client != 0xFF && client >= MP_ROOM_LIMIT)
+            || (team != 0xFF && team >= MP_ROOM_LIMIT) || (skin != 0xFF && skin >= MP_SKINS)
             || data[SETTINGS_STATES + i] > SLOT_LOADED) {
             return 0;
         }
     }
 
-    return data[SETTINGS_PLAYERS] <= MP_ROOM_MAX && data[SETTINGS_MODE] < MP_MODES
-           && finite(data + SETTINGS_RANKS, 2 * MP_ROOM_MAX);
+    return data[SETTINGS_PLAYERS] <= MP_ROOM_LIMIT
+           && rac4_mp_level(data[SETTINGS_LEVEL] | data[SETTINGS_LEVEL + 1] << 8, 1)
+           && data[SETTINGS_MODE] < MP_MODES && finite(data + SETTINGS_RANKS, 2 * MP_DISC_SLOTS);
 }
 
 int mp_object_valid(int type, const uint8_t* data, size_t size, const struct mp_sender* from) {

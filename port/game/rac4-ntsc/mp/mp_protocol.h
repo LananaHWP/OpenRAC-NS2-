@@ -8,8 +8,19 @@
 #ifndef OPENRAC_RAC4_MP_PROTOCOL_H
 #define OPENRAC_RAC4_MP_PROTOCOL_H
 
-/* The room's most, on the disc: ten slots, ten heroes, ten DME clients (0x0015A170). */
-#define MP_ROOM_MAX 10
+#include <stdint.h>
+
+/* The disc's room: ten slots, ten heroes, ten DME clients (0x0015A170). The game's records have this
+ * many rows. */
+#define MP_DISC_SLOTS 10
+/* The largest room, on the wire and in what the port keeps for each player. A message names a player
+ * in 8 bits (mp_ids.h). */
+#define MP_ROOM_MAX 24
+/* The largest room this build makes or enters. It becomes MP_ROOM_MAX with the game's own tables and
+ * ids, which end at 10 rows and 16 players (docs/MP_PROTOCOL.md, section 9): in a larger room the
+ * game would write past them. */
+#define MP_ROOM_LIMIT MP_DISC_SLOTS
+_Static_assert(MP_ROOM_LIMIT <= MP_ROOM_MAX, "every player has a row");
 /* The players of one console: online_session_state + 0x14, and 0x18 more in split screen. */
 #define MP_LOCAL_MAX 2
 
@@ -37,7 +48,7 @@ enum rac4_mp_channel {
     CHANNEL_PLAYER_SPAWN = 10,       /* 0x20, L00_00703218 */
     CHANNEL_OBJECT_LINK = 11,        /* 8, L00_007032A8 */
     CHANNEL_GUBER_EVENT = 12,        /* 12 and a count in bits 4 to 9, L00_00702D78 */
-    CHANNEL_UNUSED_13 = 13,
+    CHANNEL_HIT_CLAIM = 13,          /* the port's own, 52 (Up Your Arsenal's mp_hits.h) */
     CHANNEL_WEAPON_FIRE = 14,        /* 0x28, L00_00703320 */
     CHANNEL_KNOCKBACK = 15,          /* 0x10, L00_007034B8 */
     CHANNEL_JUGGERNAUT = 16,         /* 1, 0x0054AFB8 */
@@ -52,6 +63,12 @@ enum rac4_mp_channel {
 };
 
 #define MATCH_STATE_BYTES 0x4E8
+/* A CHANNEL_DAMAGE_EVENT of this kind is a mine's: flags at 0xC, its guber, then its player << 16 and
+ * its number (L00_0057E288). */
+#define MINE_KIND 0x18
+#define KIND_MINE 0x0E
+#define MINE_GUBER 0x10
+#define MINE_NUMBER 0x14
 #define PLAYER_STREAM_HEAD 0x18
 #define PLAYER_STREAM_EXTENSION 0x11
 
@@ -86,12 +103,22 @@ enum rac4_mp_object {
 
 #define PLAYER_DATA_BYTES 0xC0
 #define GAME_SETTINGS_BYTES 0x1C4
+#define MP_SKINS 22
 
 /* Fields of OBJECT_PLAYER_DATA. */
 #define PLAYER_SLOT 0x54
 
+/* The fields the game replicates, in the order it registers them. An update names each by its place
+ * here; the other bytes are each console's own. */
+struct rac4_mp_field {
+    uint8_t offset, size;
+};
+
+#define PLAYER_FIELDS 17
+extern const struct rac4_mp_field rac4_mp_player_fields[PLAYER_FIELDS];
+
 /* Fields of OBJECT_GAME_SETTINGS (online_session_create). */
-#define SETTINGS_NAMES 0x000    /* char[10][16] */
+#define SETTINGS_NAMES 0x000    /* char[MP_DISC_SLOTS][16], as the others up to the accounts */
 #define SETTINGS_CLANS 0x0A0    /* char[10][8] */
 #define SETTINGS_SKINS 0x0F0    /* u8[10] */
 #define SETTINGS_TEAMS 0x0FA    /* u8[10], 0xFF for a free slot */
@@ -100,14 +127,14 @@ enum rac4_mp_object {
 #define SETTINGS_RANKS 0x124    /* float[10] */
 #define SETTINGS_ACCOUNTS 0x174 /* s32[10] */
 #define SETTINGS_START 0x19C    /* s32, -1 before the start */
+#define SETTINGS_LEVEL 0x1A4    /* s16 */
 #define SETTINGS_PLAYERS 0x1A6  /* u8 */
 #define SETTINGS_MODE 0x1A9     /* u8 */
 #define SETTINGS_TALKING 0x1AC  /* u16, a bit for each client */
 #define SETTINGS_SEED 0x1BC     /* s32 */
 #define SETTINGS_HANDLE 0x1C0   /* s32, the object's id on each console */
 
-/* The modes, settings + 0x1A9. The code compares it with 0, 1 and 2; the names are inferred and need a
- * look in the game. */
+/* The modes, settings + 0x1A9, in the order of the create screen's names (mp_game_options_apply). */
 enum rac4_mp_mode {
     MODE_CONQUEST = 0,
     MODE_CAPTURE_THE_FLAG = 1,
@@ -131,8 +158,10 @@ enum rac4_mp_relay_kind {
 /* The most a relay carries after its kind. */
 #define MP_PACKET_MAX 0x600
 
-/* DME's send flags: with neither bit the message may be lost or replaced. */
+/* DME's send flags: with neither bit the message may be lost or replaced. The game sends movement
+ * with the second. */
 #define MP_RELIABLE 0x50
+#define MP_REPLACED 0x80
 
 /* One of the eleven online maps. A map's split-screen program is its number and 20. */
 struct rac4_mp_map {
