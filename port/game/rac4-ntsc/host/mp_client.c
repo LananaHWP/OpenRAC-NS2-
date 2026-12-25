@@ -1556,6 +1556,16 @@ static void on_frame(struct mp_client* c, int packet, reader r) {
 
             c->session = session;
             c->phase = MP_OFFER;
+            c->admin = 0;
+            c->protocol_min = c->protocol_max = 0;
+
+            /* A server that took EXT_ADMIN says so with the protocols it knows. */
+            if ((c->extensions & EXT_ADMIN) && r.n == 5 && openrac_net_read_u8(&r) == 1) {
+                c->protocol_min = openrac_net_read_u16(&r);
+                c->protocol_max = openrac_net_read_u16(&r);
+                c->admin = 1;
+            }
+
             break;
         }
         case PACKET_UDP:
@@ -1579,6 +1589,12 @@ static void on_frame(struct mp_client* c, int packet, reader r) {
         case PACKET_ERROR: {
             const int reason = openrac_net_read_u8(&r);
 
+            c->refusal[0] = 0;
+
+            if (r.n >= 2) {
+                openrac_net_read_text(&r, c->refusal, sizeof c->refusal);
+            }
+
             if (c->phase != MP_READY) {
                 give_up(c, reason);
             } else {
@@ -1596,8 +1612,9 @@ static void on_frame(struct mp_client* c, int packet, reader r) {
                 break;
             }
 
-            /* The roster changes in order with the messages around it. */
-            if (c->first) {
+            /* The roster changes in order with the messages around it. The rest is not of the match:
+             * the proof of a line of chat has to be known before the line. */
+            if (c->first && r.n && r.p[0] != PARTY_LIST && r.p[0] < PARTY_CREATE2) {
                 enqueue(c, packet, 0, 0, r);
             } else {
                 on_party(c, r);
@@ -1663,7 +1680,7 @@ static void on_frame(struct mp_client* c, int packet, reader r) {
             break;
         }
         default:
-            if (c->phase == MP_READY) {
+            if (c->phase == MP_READY || packet == PACKET_SANCTION || packet == PACKET_ADMIN) {
                 TELL(c, packet, packet, r);
             }
 
@@ -1859,7 +1876,7 @@ int mp_client_create(struct mp_client* c, const struct mp_advert* advert) {
         put_u8(c, 0);
 
         /* No ping limit, no voice, idle players stay. */
-        if (c->extensions & EXT_ADMIN) {
+        if (c->admin) {
             put_i32(c, 0);
         }
 
