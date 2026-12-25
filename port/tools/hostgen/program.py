@@ -540,8 +540,11 @@ class Program:
         more = [(sym, (-1, addr)) for sym, addrs in sorted(self.boot_places.items()) for addr in addrs]
         more += [(sym, place) for sym in spare for place in self.code_places(sym)]
         if self.other_spelling_answers:
-            more += [(self.canonical(sym), place) for sym in spare if self.functions[sym].unit is None
-                     for place in self.code_places(sym)]
+            # (Every name the catalogue has too: nothing need call a function by it.)
+            for sym in sorted({*spare, *self.places}):
+                f = self.functions.get(sym)
+                if f is None or f.unit is None:
+                    more += [(self.canonical(sym), place) for place in self.code_places(sym)]
         for sym, place in more:
             f = self.functions.get(sym)
             if f is None or f.unit is None or prototype(f, self.typedefs) is None or place in taken:

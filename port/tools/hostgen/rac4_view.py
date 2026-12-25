@@ -29,6 +29,8 @@ _OWN = re.compile(r"\b(func|D)_FB_(?=[0-9A-F]{8})")
 # A function of the resident program (below 0x00200000) called by a level's name for it: there is one, which no level
 # replaces (L00_007182D0.c's func_L00_0015DB80 is 0x0015DB80, the placement new).
 _RESIDENT = re.compile(r"\bfunc_L\d\d_(?=00[01][0-9A-F]{5}\b)")
+_PAST = re.compile(r"\b(?P<name>func_(?P<prefix>L(?P<level>\d\d)_)?(?P<at>[0-9A-F]{8}))(?P<close>\)?)"
+                   r"\s*\+\s*(?P<past>0x[0-9A-Fa-f]+|\d+)\b")
 VERSIONS = ("us", "pal")
 CATALOGUE = "config/{}/functions.tsv"
 PAIRS = "config/{}/frontend_pairs.tsv"
@@ -133,14 +135,50 @@ def called_by_address(path: str, text: str, functions: dict[str, str]) -> str:
     return re.sub(rf"\b(?:{'|'.join(INSTRUCTIONS)})\b", lambda m: functions.get(m[0], m[0]), text)
 
 
+def starts(source: Path, version: str = "us") -> set[tuple[int, int]]:
+    """Where the disc's functions start, without what the linker left of dropped ones: (program, address), -1 the
+    main image."""
+    out = {(-1, int(address, 16)) for program, _section, address, _size, kind in _rows(source / INVENTORY.format(version))
+           if program == "main" and kind != "remnant"}
+    for _name, _kind, _size, _fingerprint, remnant, _levels, where in _rows(source / CATALOGUE.format(version)):
+        if remnant != "1":
+            out |= {(int(level), int(address, 16)) for level, address in (place.split(":") for place in where.split(","))}
+    return out
+
+
+def past_remnants(text: str, functions: set[tuple[int, int]]) -> str:
+    """TEXT with a function's own name where it has `(u8 *)func_X + 8`, func_X being the remnant the linker left in
+    front of it in the program the name is of. The two are not side by side in the other programs, where the sum is
+    another function's address or none's (L00_006088B8.c's table of 49 callbacks, in every level but 0)."""
+    renamed = {}
+
+    def own(m: re.Match) -> str:
+        program, address = int(m["level"] or -1), int(m["at"], 16)
+        target = address + int(m["past"], 0)
+        if (program, address) in functions or (program, target) not in functions:
+            return m[0]
+        name = f"func_{m['prefix'] or ''}{target:08X}"
+        renamed[m["name"]] = name
+        return f"{name}{m['close'] or ''} + 0"
+
+    out = _PAST.sub(own, text)
+    for old, new in renamed.items():
+        declared = re.search(rf"^extern\b[^;{{}}]*\b{old}\b[^;{{}}]*;[^\n]*\n", out, re.M)
+        if declared and not re.search(rf"^extern\b[^;{{}}]*\b{new}\b", out, re.M):
+            out = out[:declared.start()] + declared[0].replace(old, new) + out[declared.start():]
+    return out
+
+
 def export(source: Path, folder: Path) -> None:
     """Writes the files the view changes under FOLDER, by their paths in SOURCE."""
     functions = library_functions(source)
+    code = starts(source)
     for top in ("src", "include"):
         for path in (source / top).rglob("*.[ch]"):
             given = path.read_bytes().decode("utf-8", "surrogateescape")
             text = own_name(given) if "_FB_" in given else given
             text = _RESIDENT.sub("func_", text)
+            text = past_remnants(text, code) if path.relative_to(source).parts[:2] != ("src", "pal") else text
             text = called_by_address(path.relative_to(source).as_posix(), text, functions)
             if text != given:
                 out = folder / path.relative_to(source)
