@@ -124,6 +124,7 @@ func_0012DA50	kernel	SetSyscall	host	retail simple syscall wrapper 0x74; ps2tek/
 func_0012DA60	kernel	Copy	host	retail simple syscall wrapper 0x5a; ps2tek/kernel.c
 func_0012DAA8	kernel	GetEntryAddress	host	retail simple syscall wrapper 0x5b; ps2tek/kernel.c
 func_004E7450	dma	rac4LoadVu0Programs	host	a chain of VU0 programs loaded: they are native functions (host/dma.c)	void (int)
+func_00138290	cdvd	sceCdReadClock	host	S-command 0xF, RPC 1 into 0x001671C0 (+4 the eight BCD bytes); its callers date the saves (func_004692C8); rac3 func_0012BE28
 func_001381B8	cdvd	sceCdMmode	host	one media argument, S-command 0x22; replace media selection instead of shared command initializer
 func_00139EC8	mc	sceMcInit	host	no-argument card initialization; sceMc_sema_regs diagnostic and RPC 0x80000400
 func_0013A8C0	mc	sceMcGetInfo	host	retail RPC command 1; port/slot and three optional type/free/format outputs; native card query
@@ -455,3 +456,15 @@ func_01ED7948	medius	mediusTimeRequest	host	the lobby's time, asked each second 
 func_L00_006EC4C8	hero	NetRemoteInput	wrap	hero_net_remote_input_update: a remote player's pad for this tick (common/net/playback.c)	void (unsigned int)
 func_L00_006ED1F8	hero	NetRemoteUpdate	wrap	a remote player's update, held or repeated as the packets come (common/net/playback.c)	void (unsigned int)
 func_L00_006E8DC8	hero	LocalUpdate	wrap	a local player's update, which sends his movement (common/net/playback.c)	void (unsigned int)
+func_00474488	combat	NetHitQueue	wrap	online the shooter's console decides about a direct hit (host/mp_hits.c); rac3 func_L39_005B5FD0
+func_00474580	combat	NetHitAdd	wrap	the same for a hit in pieces; rac3 func_L39_005B60C8
+func_00517BB0	combat	NetHitAttacker	wrap	a claimed hit keeps its weapon (host/mp_hits.c); rac3 func_L39_00626998
+# The C library's hand-written assembly and the 32 MB console's memory map, as Up Your Arsenal's rows (rac4/h3).
+func_0011A518	libc	memset	host	rac3-pal func_0011A264
+func_0011A700	libc	strchr	host	the vector C library's search for a byte
+func_0011AB04	libc	strlen	host	rac3-pal func_0011B868
+func_0011AFC8	libc	strncpy	host	rac3-pal func_0011BB58
+func_0012D058	kernel	_InitTLB	host	on a 32 MB console the library writes the TLB itself (func_0012D098, the code of rac3-pal's 0x001245A0), else the system call (func_00127010): the port has no TLB
+func_L00_00719430	menu	MenuChangePage	wrap	mp_menu_change_page: the port's online screens in place of the network setup (host/mp_front.c)	void (unsigned int)
+func_L00_00718910	menu	MenuUpdate	wrap	mp_menu_manager_update: stands still while the online screens are up (host/mp_front.c)	void (unsigned int)
+func_L00_00707F28	menu	MenuDrawFrame	wrap	mp_menu_draw_frame: the picture behind the menus, then the online screens (host/mp_front.c)	void (void)

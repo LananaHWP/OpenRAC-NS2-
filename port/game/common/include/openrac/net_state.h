@@ -26,6 +26,9 @@
 #define OPENRAC_NET_PLAYERS 24
 /* The channel of the movement packets, the same in both games. */
 #define OPENRAC_NET_MOVEMENT 9
+/* The relay kind and DME class of every sample. */
+#define OPENRAC_NET_TYPED 10
+#define OPENRAC_NET_CLASS 2
 
 /* ---- What this console sends ---- */
 
@@ -71,6 +74,12 @@ size_t openrac_net_repeat_pack(
     uint8_t* out,
     size_t capacity,
     int64_t now
+);
+
+/* Drops the packets that are too old, and the oldest of those that do not fit into `room` bytes when
+ * each takes `extra` more than its length. Returns the bytes the rest take. */
+size_t openrac_net_repeat_trim(
+    struct openrac_net_repeat* repeat, size_t room, int extra, int64_t now
 );
 
 /* Whether no ack has moved on for a while. The UDP path may be gone then, which its probes notice
@@ -192,6 +201,93 @@ enum openrac_net_twin openrac_net_notes_take(
     struct openrac_net_note event,
     const uint8_t* data,
     size_t length,
+    int64_t now
+);
+
+/* ---- The short form (EXT_STATE_COMPACT) ----
+ *
+ * In a room of 24 the stamps and acks were most of a datagram. Here a player is his seat, a generation
+ * a byte and a sequence two: the reader knows the rest. Both games' docs/MP_PROTOCOL.md refer to the
+ * bytes in Deadlocked's, section 12. */
+
+/* A member as the reader and the writer know him: the row is the seat, of which a room has as many as
+ * it was made for. */
+struct openrac_net_seat {
+    int32_t session;           /* 0 for a free seat */
+    uint32_t generation, high; /* the newest packet of his that is here, as in his stream */
+    int acks;                  /* uploads that carried this ack already */
+};
+
+#define OPENRAC_NET_ACK_TWICE 2
+
+/* Takes what came of a seat's player. Call before each pack and each read. */
+void openrac_net_seat_set(
+    struct openrac_net_seat* seat, int32_t session, const struct openrac_net_stream* stream
+);
+
+/* Writes an upload for the server: which seats' movement is wanted at the full rate, the acks that
+ * are due, and the unconfirmed packets. Packets for a member who left are not sent. */
+size_t openrac_net_compact_pack(
+    struct openrac_net_repeat* repeat,
+    struct openrac_net_seat* seats,
+    int count,
+    uint32_t generation, /* the match's */
+    uint32_t wanted,
+    uint8_t* out,
+    size_t capacity,
+    int64_t now
+);
+
+/* Whether a datagram has the short form of the server. */
+int openrac_net_compact(const uint8_t* body, size_t length);
+
+/* Checks a whole datagram and applies its ack. Returns the offset of its first packet, or 0. */
+size_t openrac_net_compact_open(
+    struct openrac_net_repeat* repeat,
+    uint32_t generation,
+    const uint8_t* body,
+    size_t length,
+    int64_t now
+);
+
+/* Writes the packet at `*offset` with its full stamp and moves on. Returns its bytes, 0 at the end. One
+ * of a free seat has session 0, which nobody is. */
+size_t openrac_net_compact_next(
+    const struct openrac_net_seat* seats,
+    int count,
+    uint32_t generation,
+    const uint8_t* body,
+    size_t length,
+    size_t* offset,
+    uint8_t sample[OPENRAC_NET_SAMPLE]
+);
+
+/* ---- Whose movement is wanted at the full rate ---- */
+
+/* So many players come at the full rate in any room, so a large one costs no more than one of 8. */
+#define OPENRAC_NET_WANTED 8
+
+/* What this console knows of a seat's player now. */
+struct openrac_net_interest {
+    int there;      /* in the match, and of another console */
+    int urgent;     /* carries a flag, shot at or was shot by this console, is watched, just came */
+    int seen;       /* in view */
+    float distance; /* to the nearest player of this console */
+};
+
+struct openrac_net_wanted {
+    uint32_t mask;
+    int64_t urgent_until[OPENRAC_NET_PLAYERS];
+    uint32_t there;
+};
+
+/* Returns the seats that are wanted, a bit each. `players` counts everybody in the match, the second
+ * players of a console too. With OPENRAC_NET_WANTED or fewer it is every seat. */
+uint32_t openrac_net_wanted_update(
+    struct openrac_net_wanted* wanted,
+    const struct openrac_net_interest* seats,
+    int count,
+    int players,
     int64_t now
 );
 

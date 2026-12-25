@@ -110,7 +110,7 @@ void rac3_mp_playback_received(void) {}
 #include "../game/rac3-pal/host/mp_room.c"
 #include "../game/rac3-pal/host/mp_servers.c"
 #include "../game/rac3-pal/host/mp_stats.c"
-#include "../game/rac3-pal/host/mp_text.c"
+#include "../game/common/lib/mp_text.c"
 #include "../game/rac3-pal/host/mp_validate.c"
 #pragma GCC diagnostic pop
 
@@ -510,6 +510,14 @@ void openrac_player_conflict(void) {
 
 int rac3_mp_ui_max_players(int fallback) {
     return fallback;
+}
+
+void openrac_game_note(const char* message) {
+    (void)message;
+}
+
+void openrac_game_warn(const char* message) {
+    (void)message;
 }
 
 void rac3_mp_log(const char* format, ...) {

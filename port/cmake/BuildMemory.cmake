@@ -8,7 +8,8 @@
 #
 # Pools: openrac_hostgen (Games.cmake), openrac_compile and openrac_link (every target). With
 # ThinLTO, OPENRAC_LTO_JOBS backend threads per link (Optimize.cmake). OPENRAC_BUILD_MEMORY_MB in
-# the environment caps the memory; OPENRAC_HOSTGEN_PARALLEL sets the hostgen pool.
+# the environment caps the memory; OPENRAC_HOSTGEN_PARALLEL sets the hostgen pool and
+# OPENRAC_COMPILE_PARALLEL the compiles (generated C alone needs a third of what the plan allows).
 
 find_package(Python3 COMPONENTS Interpreter)
 
@@ -38,6 +39,9 @@ if(Python3_Interpreter_FOUND)
     set(OPENRAC_COMPILE_POOL ${CMAKE_MATCH_2})
     set(link_pool ${CMAKE_MATCH_3})
     set(OPENRAC_LTO_JOBS ${CMAKE_MATCH_4})
+    if("$ENV{OPENRAC_COMPILE_PARALLEL}" MATCHES "^[1-9][0-9]*$")
+      set(OPENRAC_COMPILE_POOL $ENV{OPENRAC_COMPILE_PARALLEL})
+    endif()
     set_property(GLOBAL APPEND PROPERTY JOB_POOLS openrac_compile=${OPENRAC_COMPILE_POOL} openrac_link=${link_pool})
     set(CMAKE_JOB_POOL_COMPILE openrac_compile)
     set(CMAKE_JOB_POOL_LINK openrac_link)

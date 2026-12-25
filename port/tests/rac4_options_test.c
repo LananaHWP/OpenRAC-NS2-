@@ -217,7 +217,7 @@ int main(void) {
 
     /* The game's page: the wide picture's row says Video, the progressive scan's is off. */
     func_004BA958();
-    CHECK(strcmp(shown_text(0x25), "Video") == 0 && strcmp(shown_text(0x17), "") == 0);
+    CHECK(strcmp(shown_text(0x25), "VIDEO") == 0 && strcmp(shown_text(0x17), "") == 0);
     CHECK(GREF(int32_t, TABLE + 6 * 20) == 0);
     CHECK(shown_of[0x18] && !shown_of[0x82]);
 
@@ -226,16 +226,16 @@ int main(void) {
     press(1);
     CHECK(GREF(int32_t, RECORD_ROW) == 0 && !shown_of[0x18] && !shown_of[0x22]);
     press(0);
-    CHECK(strcmp(shown_text(0x2B), "Row 0") == 0 && strcmp(shown_text(0x80), "Value 0") == 0);
-    CHECK(strcmp(shown_text(0x23), "Row 7") == 0);
+    CHECK(strcmp(shown_text(0x2B), "ROW 0") == 0 && strcmp(shown_text(0x80), "VALUE 0") == 0);
+    CHECK(strcmp(shown_text(0x23), "ROW 7") == 0);
     /* An accented letter is this font's: 0x80 and its number. */
-    CHECK(strcmp(shown_text(0x28), "R\x80\x31solution") == 0);
+    CHECK(strcmp(shown_text(0x28), "R\x80\x14SOLUTION") == 0);
 
     /* Down to the ninth row: the bars move. Left and Right step the row under the cursor. */
     for (int i = 0; i < 8; ++i) {
         press(6);
     }
-    CHECK(GREF(int32_t, RECORD_ROW) == 7 && strcmp(shown_text(0x23), "Row 8") == 0);
+    CHECK(GREF(int32_t, RECORD_ROW) == 7 && strcmp(shown_text(0x23), "ROW 8") == 0);
     press(7);
     CHECK(stepped_row == 8 && stepped_by == -1);
     press(8);
@@ -245,7 +245,7 @@ int main(void) {
     press(6);
     press(6);
     press(6);
-    CHECK(GREF(int32_t, RECORD_ROW) == 0 && strcmp(shown_text(0x2B), "Row 0") == 0);
+    CHECK(GREF(int32_t, RECORD_ROW) == 0 && strcmp(shown_text(0x2B), "ROW 0") == 0);
     press(5);
     CHECK(strcmp(shown_text(0x23), "A mod") == 0);
     rac4_options_install();
@@ -257,7 +257,7 @@ int main(void) {
     CHECK(GREF(int32_t, RECORD_ROW) == 7);
     openrac_game_mod_pages->go_back();
     press(0);
-    CHECK(strcmp(shown_text(0x2B), "Row 0") == 0);
+    CHECK(strcmp(shown_text(0x2B), "ROW 0") == 0);
 
     /* Fewer rows than before: the cursor stays on one. */
     press(5);
@@ -267,7 +267,7 @@ int main(void) {
 
     /* Triangle: the game's rows again, the cursor on Video. */
     press(2);
-    CHECK(GREF(int32_t, RECORD_ROW) == 5 && strcmp(shown_text(0x25), "Video") == 0);
+    CHECK(GREF(int32_t, RECORD_ROW) == 5 && strcmp(shown_text(0x25), "VIDEO") == 0);
     CHECK(shown_of[0x18] && shown_of[0x22] && !shown_of[0x80]);
     CHECK(strcmp(shown_text(0x2B), "2347") == 0);
 

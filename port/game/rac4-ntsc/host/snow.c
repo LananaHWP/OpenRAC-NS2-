@@ -17,6 +17,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "../../common/lib/ee_number.h"
 #include "../../common/lib/world_quad.h"
 #include "draw_state.h"
 #include "openrac/game_host.h"
@@ -107,7 +108,7 @@ static int s_turns[3];
 static float s_drift[3];
 
 static float word(gaddr at) {
-    return GREF(float, at);
+    return openrac_ee_number(GREF(float, at));
 }
 
 static vec3 vector(gaddr at) {

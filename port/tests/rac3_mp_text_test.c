@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "mp_text.h"
+#include "game/common/lib/mp_text.h"
 
 /* Proposed names are one to sixteen printable glyphs with no outer spaces. */
 static void test_name_cleaning(void) {

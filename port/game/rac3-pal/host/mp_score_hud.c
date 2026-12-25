@@ -8,7 +8,7 @@
 #include <string.h>
 
 #include "mp_hud_panel.h"
-#include "mp_text.h"
+#include "../../common/lib/mp_text.h"
 #include "mp_wide.h"
 #include "openrac/game_host.h"
 #include "openrac/mp_ui.h"

@@ -425,12 +425,35 @@ uint32_t result_of(uint32_t at, size_t n, char kind) {
     return v;
 }
 
+bool lanes_apart = false;  // whether the disc's second run starts with other vector registers than its first
+
+/**
+ * A call's results in memory, where discgate.py asks for them: the same on both sides, a vector at an address a
+ * vector can have, else a word. Only what is in the caller's own frame: without them the C reads its frame's junk
+ * there, and the disc's code what its frame held before.
+ */
+void fill_locals(uint32_t at, size_t n, const std::vector<uint32_t>& args, uint8_t* ram) {
+    for (size_t i = 0; filling && i < args.size(); ++i) {
+        if (!is_local(args[i]) || (args[i] & 3) != 0) {
+            continue;
+        }
+
+        for (uint32_t w = 0; w < (args[i] % 16 == 0 ? 4u : 1u); ++w) {
+            uint32_t mix = static_cast<uint32_t>(at * 0x9E3779B1u + n * 0x85EBCA6Bu + i * 0xC2B2AE35u + w * 0x27D4EB2Fu);
+            mix ^= mix >> 15;
+            const float value = static_cast<float>(static_cast<int32_t>(mix % 4097u)) / 256.0f - 8.0f;  // exact
+            memcpy(ram + args[i] + 4 * w, &value, 4);
+        }
+    }
+}
+
 #ifdef DISCDIFF_LINKED
 /** How two words differ: what the port's floats cannot hold is told apart from what is wrong. */
 enum Difference {
     kSameWord,
     kHuge,  // the PS2's largest number, the host's largest
     kLastPlace,
+    kLane,  // the fourth word of a vector whose other three agree: an operation on x, y and z leaves it unset
     kNan,  // the C has a NaN or an infinity
     kWrong
 };
@@ -442,11 +465,15 @@ Difference difference(uint32_t disc, uint32_t c) {
         return kSameWord;
     }
 
+    if (a == 0 && b == 0) {
+        return kLastPlace;  // the sign of a zero
+    }
+
     if (disc == GP && c == 0) {
         return kHuge;  // $gp, which the port has none of: its code never reads the copy
     }
 
-    if ((disc ^ c) >> 31 == 0 && a >= 0x7F7FFFFFu && (b == 0x7F7FFFFFu || b == 0x7F800000u || b == 0x7FFFFFFFu)) {
+    if ((disc ^ c) >> 31 == 0 && a >= 0x7F7FFFFFu && (b >= 0x7F7FFFC0u && b <= 0x7F800000u || b == 0x7FFFFFFFu)) {
         return kHuge;
     }
 
@@ -454,7 +481,7 @@ Difference difference(uint32_t disc, uint32_t c) {
         return kNan;  // (0xFFFF.... is a small negative number)
     }
 
-    const bool plain = a >= 0x20000000u && a < 0x7F800000u && b >= 0x20000000u && b < 0x7F800000u;
+    const bool plain = a >= kRam && b >= kRam;  // no address
     return plain && (disc ^ c) >> 31 == 0 && (a > b ? a - b : b - a) <= 64 ? kLastPlace : kWrong;
 }
 
@@ -465,6 +492,21 @@ std::array<bool, kRam / Watched::kBlock> again_written{};
 std::vector<uint8_t> again_scratchpad;
 uint32_t back_disc[4], back_c[4], back_again[4];  // the results
 int back_words;
+
+/** Whether the first three words of a quadword are the same numbers on both sides, and floats. */
+bool three_agree(const uint8_t* disc, const uint8_t* c) {
+    for (int i = 0; i < 3; ++i) {
+        uint32_t x, y;
+        memcpy(&x, disc + 4 * i, 4);
+        memcpy(&y, c + 4 * i, 4);
+
+        if (difference(x, y) > kLastPlace || ((x & 0x7FFFFFFFu) != 0 && (x & 0x7FFFFFFFu) < 0x20000000u)) {
+            return false;
+        }
+    }
+
+    return true;
+}
 
 /** Notes a difference; true when it counts as one. */
 bool differ(uint32_t disc, uint32_t c) {
@@ -542,7 +584,14 @@ int differs(
                                      : base == kScratchpad             ? &again_scratchpad[i]
                                                                        : disc + i;
 
-        if (memcmp(first, disc + i, 4) != 0 || !differ(x, y) || (is_local(x) && is_local(y))) {
+        if (memcmp(first, disc + i, 4) != 0 || (is_local(x) && is_local(y))) {
+            continue;
+        }
+
+        if (at % 16 == 12 && difference(x, y) == kWrong && three_agree(disc + i - 12, c + i - 12)) {
+            worst = std::max(worst, kLane);
+            seen |= 1u << kLane;
+        } else if (!differ(x, y)) {
             continue;
         }
 #endif
@@ -720,7 +769,9 @@ bool Disc::call(uint32_t at) {
 
     const uint32_t v = result_of(at, calls[0].size(), kind);
     WRITES(at, calls[0].size(), args, memory.ram(0));
+    const std::vector<uint32_t> given = args;
     note(calls[0], at, std::move(args), memory.ram(0));
+    fill_locals(at, calls[0].size(), given, memory.ram(0));
 
     if (DECOMPILED) {
         spoil();
@@ -1331,6 +1382,8 @@ bool load(int argc, char** argv) {
             gate.seed = number(3);
             extremes = number(4) != 0;
             ps2::fp::host_adder = number(5) != 0;
+            filling = number(6) != 0;
+            lanes_apart = number(7) != 0;
         } else if (what == "function") {
             functions.push_back({atoi(field.at(1).c_str()), number(2), field.at(3)});
             numbers.emplace(field.at(3), numbers.size() + 1);
@@ -1564,7 +1617,8 @@ uint64_t discdiff_call(uint32_t at, char kind, int n, const uint32_t* args) {
     const uint32_t v = result_of(at, calls[side].size(), kind);
     std::vector<uint32_t> given(args, args + n);
     WRITES(at, calls[side].size(), given, openrac_guest_base);
-    note(calls[side], at, std::move(given), openrac_guest_base);
+    note(calls[side], at, std::vector<uint32_t>(given), openrac_guest_base);
+    fill_locals(at, calls[side].size(), given, openrac_guest_base);
     return v;
 }
 
@@ -1595,15 +1649,27 @@ uint64_t openrac_guest_cache_generation(void) {
 void openrac_ee_dma_register(const char*, uint32_t, uint32_t) {}
 #endif
 
-/** A text of the C: where the function's own code keeps it (rac3-decomp's DNAS_STRING). */
+/** A text of the C: where the function's own code keeps it (rac3-decomp's DNAS_STRING), or the program's data. */
 uint32_t openrac_guest_string(const char* text, size_t size) {
+    static std::map<const char*, uint32_t> found;
+
+    if (const auto known = found.find(text); known != found.end()) {
+        return known->second;
+    }
+
     for (uint32_t at = ENTRY; at + size <= ENTRY + SIZE; at += 4) {
         if (memcmp(mem(at), text, size) == 0) {
-            return at;
+            return found[text] = at;
         }
     }
 
-    printf("%s: the disc keeps the text \"%s\" outside the function\n", NAME, text);
+    for (uint32_t at = 0x00100000u; at + size <= kStackLow; at += 8) {
+        if (memcmp(mem(at), text, size) == 0) {
+            return found[text] = at;
+        }
+    }
+
+    printf("%s: the disc has no text \"%s\"\n", NAME, text);
     exit(1);
 }
 
@@ -1643,6 +1709,14 @@ uint64_t openrac_guest_call_regs(
         int integers = 0, floats = 0;
 
         for (const char* k = c.kinds; *k != '\0' && integers < 8 && floats < 8; ++k) {
+            if (*k == 'o') {  // a vector: its four words as one, as a stub has them (discdiff.py)
+                const uint64_t low = general[integers];
+                const uint64_t high = openrac_guest_hi_pending && integers < 4 ? openrac_guest_hi_args[integers] : 0;
+                args.push_back(static_cast<uint32_t>(low ^ low >> 32 ^ high ^ high >> 32));
+                ++integers;
+                continue;
+            }
+
             args.push_back(
                 *k == 'f' ? fbits(single[floats++]) : static_cast<uint32_t>(general[integers++])
             );
@@ -1651,7 +1725,14 @@ uint64_t openrac_guest_call_regs(
         break;
     }
 
+    openrac_guest_hi_pending = 0;
     const uint64_t v = discdiff_call(a, kind, static_cast<int>(args.size()), args.data());
+
+    if (kind == 'o') {  // as Disc::call gives one
+        const uint32_t t = static_cast<uint32_t>(v);
+        openrac_guest_hi_result = (t ^ 0x80000000u) | static_cast<uint64_t>(t) << 32;
+        return t | static_cast<uint64_t>(t ^ 0x00400000u) << 32;
+    }
 
     if (r != nullptr) {
         const uint32_t bits = kind == 'f' ? static_cast<uint32_t>(v) : 0;
@@ -1834,6 +1915,10 @@ uint32_t openrac_call_in_copy(int, uint32_t, uint32_t, uint32_t, uint32_t target
 }
 
 uint32_t openrac_data_in_copy(int, uint32_t, uint32_t, uint32_t, uint32_t target) {
+    return target;
+}
+
+uint32_t openrac_code_formed(int, uint32_t, uint32_t, uint32_t, uint32_t target, uint32_t) {
     return target;
 }
 
@@ -2068,12 +2153,12 @@ struct Search {
 int main(int argc, char** argv) {
     constexpr int shown = 3;  // the trials that differ to print before giving up
 #ifdef DISCDIFF_LINKED
-    const uint64_t first = 1;
+    const uint64_t random_seed = 1;
 #else
     const int trials = atoi(argv[1]);
-    const uint64_t first = strtoull(argv[2], nullptr, 0);
+    const uint64_t random_seed = strtoull(argv[2], nullptr, 0);
 #endif
-    rng ^= first * 0x2545F4914F6CDD1Dull;
+    rng ^= random_seed * 0x2545F4914F6CDD1Dull;
     void* space = mmap(
         nullptr,
         0x100000000ull,
@@ -2160,7 +2245,7 @@ int main(int argc, char** argv) {
 
     const time_t began = time(nullptr);
     const time_t enough = !GROUPS.empty() || trials > 10000 ? 600 : GUIDED ? 90 : 40;
-    guide.begin(before, first);
+    guide.begin(before, random_seed);
 #ifdef DISCDIFF_LINKED
     int kinds_of[kWrong + 1] = {};
     int left[3] = {};
@@ -2295,7 +2380,17 @@ int main(int argc, char** argv) {
                                ? disc.ee.gpr[2].lo
                                : static_cast<uint32_t>(disc.ee.gpr[2].lo);
             rewind();
+#ifdef DISCDIFF_LINKED
+            // Lanes the code never sets, and locals: other junk than in the first run, so what comes of them differs
+            // between the disc's own runs and is not held against the C.
+            for (size_t r = 1; lanes_apart && r < disc.vu0.vf.size(); ++r) {
+                for (int lane = 0; lane < 4; ++lane) {
+                    disc.vu0.vf[r][lane] = fbits(1.5f + static_cast<float>(4 * r + lane));
+                }
+            }
+#endif
             ran = disc.run(args) && again.size() == calls[0].size();
+
 
             for (size_t i = 0; ran && i < again.size(); ++i) {
                 ran = again[i].at == calls[0][i].at;
@@ -2382,7 +2477,8 @@ int main(int argc, char** argv) {
             for (const char* p = getenv("DISCGATE_PEEK"); p != nullptr && *p != '\0';) {
                 char* end;
                 const uint32_t at = strtoul(p, &end, 16) & (kRam - 4);
-                say("  word %08x: %08x, disc %08x, C %08x\n", at, *reinterpret_cast<uint32_t*>(&before[at]),
+                say("  word %08x: %08x, disc %08x %08x, C %08x\n", at, *reinterpret_cast<uint32_t*>(&before[at]),
+                    again_written[at / Watched::kBlock] ? *reinterpret_cast<uint32_t*>(&again_ram[at]) : 0,
                     *reinterpret_cast<uint32_t*>(disc.memory.ram(at)), R32(at));
                 p = *end == ',' ? end + 1 : end;
             }
@@ -2397,11 +2493,12 @@ int main(int argc, char** argv) {
                 const int which = stopped != 0                   ? kWrong
                                   : (seen & 1u << kNan) != 0     ? kNan
                                   : (seen & 1u << kWrong) != 0   ? kWrong
+                                  : (seen & 1u << kLane) != 0    ? kLane
                                                                  : kLastPlace;
 
                 if (!senseless) {
                     kinds_of[which]++;
-                    printf("  ^ %s\n", which == kNan ? "nan" : which == kWrong ? "wrong" : "last place");
+                    printf("  ^ %s\n", which == kNan ? "nan" : which == kWrong ? "wrong" : which == kLane ? "a fourth lane" : "last place");
                 }
 
                 if (which != kWrong && !senseless && kinds_of[which] < 40) {
@@ -2432,9 +2529,9 @@ int main(int argc, char** argv) {
     {
         const Coverage own = coverage(disc, ENTRY, SIZE);
         printf(
-            "@case\t%s\t%d\t%d\t%d\t%d\t%d\t%u\t%u\t%s\t%d/%d/%d\n", NAME, same, kinds_of[kWrong], kinds_of[kNan],
+            "@case\t%s\t%d\t%d\t%d\t%d\t%d\t%u\t%u\t%s\t%d/%d/%d\t%d\n", NAME, same, kinds_of[kWrong], kinds_of[kNan],
             kinds_of[kLastPlace], skipped, own.ran, SIZE / 4, own.missed.substr(0, 400).c_str(),
-            left[0], left[1], left[2]
+            left[0], left[1], left[2], kinds_of[kLane]
         );
         fflush(nullptr);
         _exit(0);

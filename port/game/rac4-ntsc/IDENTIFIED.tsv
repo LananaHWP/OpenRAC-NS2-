@@ -281,3 +281,79 @@ code	func_00128310	0x00128310	serial_putc	a character to the development serial 
 code	func_01EA9D28	0x01EA9D28	random_seed	the online library's random numbers from the timers, whose registers are plain memory in the port
 code	func_004FD268	0x004FD268	script_read_line	splits a line of a script into words, numbers, signs and texts and lists its commands
 code	func_004FDC78	0x004FDC78	script_read_number	the number at a place in the text (atof) and the place after it; its matching C cuts the double to an int
+code	func_0013C478	0x0013C478	mat_identity	the unit matrix; the decompilation has it inside func_0013C410, whose first 0x68 bytes nothing calls
+code	func_0013C5C0	0x0013C5C0	mat_rotate_x	each row of a matrix through a turn about x (sine and cosine by func_0013C4A0's series)
+code	func_001633D0	0x001633D0	rand31	steps func_00163408's seed, returns 31 bits
+code	func_0044BFA8	0x0044BFA8	quad_draw_clipped	the textured quad with its clipper; does the work of func_0044BD10, 0044BE88, 0044C568, 0044C5E8 and 0044C628
+code	func_004700C8	0x004700C8	moby_get_colour	splits the colour at +0x3C into red, green and blue
+code	func_004723E0	0x004723E0	moby_light_from_volumes	lights a moby from the first lighting volume it is in; says whether there is one
+code	func_004DD548	0x004DD548	shadow_shapes_write	the listed mobys' shadow shapes: a header, the points and the segments of each in the world, then a quadword of 0
+code	func_004EE4A8	0x004EE4A8	shape_blend_frames	a 2D shape's points between two frames, scaled and moved, into the scratchpad
+code	func_004FE080	0x004FE080	vec_limit_length	a vector cut to a length; w stays
+code	func_004FE4A0	0x004FE4A0	save_caller_registers	parks $16-$23 and $vf1-$vf14 in VU0's memory; func_004FE4D8 gets them back; nothing to do in C
+code	func_01EAD5D8	0x01EAD5D8	big_bit_count	bits of a 4096-bit number, the lowest word first (32 for 0)
+code	func_01EAD988	0x01EAD988	big_add	a += b over 128 words
+code	func_01EADA78	0x01EADA78	big_mod	number %= modulus; retail loses the shifted modulus' top when a subtraction takes off several words
+code	func_01EADF8C	0x01EADF8C	big_mul_mod	out = a * b % modulus
+code	func_01EAE460	0x01EAE460	stream_cipher_encrypt	the byte cipher with two indices, the second moved by each byte
+code	func_01EB0C70	0x01EB0C70	words_swap_bytes	turns round the bytes of each word, two words at a time
+code	func_01EB1E90	0x01EB1E90	md5_transform	MD5's block step
+code	func_L00_005A7230	0x005A7230	func_00443A38_l00	the same code with level 0's data
+code	func_0011A5D0	0x0011A5D0	string_append	newlib's strcat, by eight bytes when both ends are aligned
+code	func_0011AC48	0x0011AC48	string_append_at_most	newlib's strncat
+code	func_001480F8	0x001480F8	clear_memory	(at, not looked at, count): both even
+code	func_004420A0	0x004420A0	sphere_touches	a sphere against the level's cells and the mobys near it: the nearest touch in D_00239740, or every one in D_00221348 (flag 0x40); rac3 func_L01_003FB640
+code	func_00443A38	0x00443A38	objects_in_sphere	the mobys a sphere touches, listed at D_0023EC00; those that take damage get the caller's record in one of 64 at D_002397C0, whose number the moby keeps at +0x2C and whose +0x3C names the moby; rac3 func_003D4D00
+code	func_00444710	0x00444710	sphere_touches_pieces	a sphere against the collision pieces D_00221340 names; rac3 func_L01_003FDCA0
+code	func_00444C98	0x00444C98	segment_crosses_pieces	a segment against the pieces D_00221344 names, from a face's front
+code	func_00444CA8	0x00444CA8	sphere_touches_second_pieces	func_00444710 for D_00221344
+code	func_00444CE8	0x00444CE8	sphere_touches_triangles	a sphere against triangles collected before; rac3 func_L01_003FE1E8
+code	func_004450F0	0x004450F0	sphere_sweeps_triangle	a moving sphere against one collected triangle; rac3 func_L01_003FE540
+code	func_00453718	0x00453718	copy_pairs	a forward copy in pairs of quadwords, words or bytes
+code	func_0046DB50	0x0046DB50	attachment_joints	the joint numbers of a class's attachment (table at +0x1C)
+code	func_004700F0	0x004700F0	moby_blocks_free	rac3 func_003C7310
+code	func_004DDA50	0x004DDA50	shadow_points_to_plane	a shadow volume's points along the light onto a plane, and the sphere around them; nothing calls it that runs
+code	func_004EE3F0	0x004EE3F0	sprite_points_place	a sprite shape's points scaled and moved into the scratchpad
+code	func_004FE2B0	0x004FE2B0	quat_part_way	part of the way from one quaternion to another, the shorter way
+code	func_01EAD840	0x01EAD840	big_shift_left	a shift of the online library's 4096-bit numbers
+code	func_01EA9C98	0x01EA9C98	random_seed_pool	14 words of chance from the cycle counter and the Random register
+code	func_L00_005B4DD8	0x005B4DD8	tube_begin	the matrix and the step of a tube's rings, which func_L00_005B4E08 takes
+code	func_L00_005B4E08	0x005B4E08	tube_ring	a ring of a tube: places, colours and second texture coordinates
+code	func_L00_005E3940	0x005E3940	moby_update_list	the mobys near a camera by class slot; those of flags 0x1000 and 0x100000 in lists of their own at D_L00_0026A7E0 and D_L00_0026AFE0; rac3 func_L39_005ACB68
+code	func_L00_006735D8	0x006735D8	texture_upload_list	the uploads of the frame's objects; nothing calls it that runs; rac3 func_003DCBF0
+code	func_L01_003EA770	0x003EA770	weapon_fire_shot	a shot at a target or along a direction, from in front of a wall that is in the way
+code	func_L01_00493350	0x00493350	link_sparks_update	the two sparks between two players, and the seconds left as a text
+code	func_01EAD714	0x01EAD714	bignum_shift_right	online log-in: number >>= bits; numbers are 128 words, lowest first (func_01EAD5D8 gives the bits in use)
+code	func_01EADA00	0x01EADA00	bignum_subtract	online log-in: a -= b
+code	func_01EADE5C	0x01EADE5C	bignum_multiply	online log-in: product = a * b, schoolbook
+code	func_01EADFBC	0x01EADFBC	bignum_montgomery_multiply	online log-in: a * b / 2^(32 words) mod m, with -1/m mod 2^32 as the last argument
+code	func_01EAE360	0x01EAE360	cipher_set_key	online log-in: sets up a cipher of RC4's kind with a word and a 64-byte key
+code	func_01EAED20	0x01EAED20	sha1_transform	online log-in: SHA-1 (FIPS 180-1) of the block at +0x00 into the hash at +0x40; the block is used up
+code	func_01EB0CA0	0x01EB0CA0	copy_words_swapped	copies words with their bytes in reverse, for SHA-1's big-endian block
+code	func_01EB2C50	0x01EB2C50	copy_doubles	copies eight bytes at a time
+code	func_00442EC0	0x00442EC0	coll_line_touches	every moby a line touches, up to a list (records of 0x30 bytes: hit, normal, moby, how far along)
+code	func_00444ED0	0x00444ED0	coll_line_triangles	a line through the triangles collected near a sphere (D_00221348); keeps the face's kind, rac3's func_L01_003FE378 its address
+code	func_L00_005A5730	0x005A5730	coll_sphere_push	an upright capsule pushed out of the world and the mobys (rac3 func_L01_003FC480); flags in hand/overlay_5A5730.c
+code	func_L00_005A7B18	0x005A7B18	coll_line_mesh_groups	a line through the mesh groups of the list at D_L00_00222320
+code	func_0046E8A0	0x0046E8A0	moby_anim_no_pose	a trap: a moby that keeps a whole pose of its own (flag 4) does not occur
+code	func_L00_00619EA8	0x00619EA8	part_update_swirl	a particle that goes round its way, with radius, colour and size from first to last over its life
+code	func_L02_004CA368	0x004CA368	flyer_lean_pose	the nine joints of a flyer from how it leans and steers; the second joint of a bend turns by the sine of the first's half angle (the disc's code does not load the angle again)
+code	func_L00_00671744	0x00671744	tie_wait_scratchpad	waits for a scratchpad transfer
+code	func_L00_00719430	0x00719430	mp_menu_change_page	the main menu asks for one of its pages; page 0xE is ONLINE, which the port answers with its own screens
+code	func_L00_00718910	0x00718910	mp_menu_manager_update	one tick of the main menu's page manager; stands still while the port's online screens are open
+code	func_L00_00707F28	0x00707F28	mp_menu_draw_frame	the main menu's frame and background, then the open page of the manager at 0x00220D14
+data	D_00220D14	0x00220D14	mp_menu_manager	the main menu's page manager; with 0 here mp_menu_draw_frame draws the background alone
+code	func_L00_0072A948	0x0072A948	mp_create_build	builds the rows of the game's own CREATE GAME screen: the options each mode has and their limits
+code	func_L00_0072D1E0	0x0072D1E0	mp_create_apply	writes the chosen options of CREATE GAME into the game's rules
+data	D_L00_004EE678	0x004EE678	mp_weapon_rules	the weapons a match can allow, in the order of the rules' bits
+data	D_L00_004EE6B8	0x004EE6B8	mp_map_vehicles	the vehicles each online map has
+data	D_L00_00764B20	0x00764B20	mp_mode_order	the online modes in the order CREATE GAME lists them
+data	D_003D8D30	0x003D8D30	menu_colours	the menus' colours, eight bits a channel with alpha to 0x80
+data	D_001C2040	0x001C2040	disc_contents	the disc's table of contents: the map photos' rows start at +0xC3CC, the online banner's at +0xBAD8
+code	func_0045EB60	0x0045EB60	hud_icon_index	the number of a HUD picture from its id
+code	func_001582A8	0x001582A8	snd_BankLoadByLoc_CB	starts reading a sound bank at a disc sector and offset; the callback gets the loaded bank (rac3's by the same place in the sound library)
+code	func_L00_00595DB8	0x00595DB8	level_restart	starts the level again from its last checkpoint after the hero's death (the main loop, 0x00594458, when 0x00346950+0x18 is set) or on request
+code	func_004F4558	0x004F4558	level_change_loop	the loading flight's loop: each frame draws the flight and does a step of the load (0x004636C8) until both are over
+code	func_L00_005D3C40	0x005D3C40	areas_fix_pointers	turns the offsets of the level's area table (0x00222358) into addresses at load
+data	-	0x0021DA20	load_step	the step of the level's load, 10 when it is over (0x004636C8)
+data	-	0x00222358	level_areas	the level's table of areas, offsets on the disc, addresses after 0x005D3C40

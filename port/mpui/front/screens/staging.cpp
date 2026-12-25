@@ -415,7 +415,8 @@ void draw_picker_popup(Front& front) {
     Ui& ui = front.ui();
     Painter& paint = front.paint();
     const bool teams = state.match.team_play != 0 && state.match.teams > 1;
-    Area area = begin_popup(front, "picker", 400.0f, teams ? 306.0f : 270.0f, say("TEAM AND SKIN"));
+    const float high = !teams ? 270.0f : state.match.teams > 8 ? 336.0f : 306.0f;
+    Area area = begin_popup(front, "picker", 400.0f, high, say("TEAM AND SKIN"));
 
     // The own row of this seat says what is worn now.
     const openrac_front_person* own = &state.me;
@@ -432,7 +433,7 @@ void draw_picker_popup(Front& front) {
     // The teams stand side by side, each with its mark, at most four in a row.
     if (teams) {
         constexpr int kAcross = 4;
-        const int count = std::min(state.match.teams, 8);
+        const int count = std::min(state.match.teams, OPENRAC_FRONT_TEAMS);
         const float wide = area.w / static_cast<float>(std::min(count, kAcross));
         Area strip;
 

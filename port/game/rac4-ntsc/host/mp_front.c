@@ -1,0 +1,309 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (c) 2026 the OpenRAC contributors
+ *
+ * The online screens on Deadlocked (mp_front.h): the game's fonts and texts they draw with, their
+ * place in the title menu, and its sounds.
+ *
+ * The menu's manager (0x00220D14) turns its pages by number (func_L00_00719430: +0x118 is the page
+ * asked for). ONLINE leads through 0x1A to 0xE, the disc's network setup. The port's screens open in
+ * its place, over the page before it: the manager stands still while they are up, and its pages are
+ * not drawn, so that what stays is the picture behind the menus. Leaving them leads back to that
+ * page. */
+#include "mp_front.h"
+
+#include <string.h>
+
+#include "../../common/lib/mp_known.h"
+#include "mp_front_live.h"
+#include "mp_front_parts.h"
+#include "openrac/frame.h"
+#include "openrac/game_host.h"
+#include "openrac/guest.h"
+#include "openrac/mp_front.h"
+#include "openrac/mp_front_input.h"
+#include "rac4_game.h"
+
+/* The menus' manager, and what it keeps: the page asked for, -1 for none. */
+#define MENU_MANAGER 0x00220D14u
+#define MANAGER_NEXT 0x118u
+#define PAGE_NETWORK_SETUP 0xE
+#define MENU_OVERLAY 0
+
+/* The fonts' headers, glyphs and kerning, by font (func_00454350 takes them from here). */
+#define FONT_HEADERS 0x0021DE98u
+#define FONT_GLYPHS 0x0021DEA8u
+#define FONT_KERNING 0x0021DEB8u
+/* A header: a picture and a palette for each page, then the pictures' formats, the logarithms of
+ * their sides, and where both begin, from the header. */
+#define HEADER_PAGES 0x10u
+#define HEADER_FORMATS 0x40u
+#define HEADER_SIDES 0x50u
+#define HEADER_PALETTES 0x90u
+#define HEADER_PICTURES 0xD0u
+#define FORMAT_16_COLOURS 0x14u
+#define PAGES_MOST 16
+#define KERNING_MOST 64
+
+/* The menus' sounds (func_L00_007647B0). */
+enum {
+    SOUND_MOVE = 3,
+    SOUND_DENIED = 4,
+    SOUND_SELECT = 0x1C,
+    SOUND_BACK = 0x1A
+};
+
+gaddr func_0045E038(int text);
+void func_L00_007647B0(int sound);
+void func_L00_00719430__game(gaddr manager);
+void func_L00_00718910__game(gaddr manager);
+void func_L00_00707F28__game(void);
+
+static int g_open;    /* the online screens stand in the menu's place */
+static int g_drawing; /* they drew the last frame of this program */
+static uint32_t g_program;
+static openrac_front_state g_state;
+
+/* ---- The fonts and the texts ---- */
+
+/* The front end's font 0 has the wide capitals, the disc's third; its font 1 is the disc's first. */
+static gaddr font_word(gaddr table, int font) {
+    const gaddr at = GREF(gaddr, table + (font == 0 ? 8u : 0u));
+
+    return at < GUEST_RAM_SIZE ? at : 0;
+}
+
+/* Returns the place of `code` in the font's glyphs, 0 for none. */
+static gaddr glyph_record(int font, uint32_t code) {
+    const gaddr table = font_word(FONT_GLYPHS, font);
+    const unsigned number = rac4_front_glyph(code);
+
+    return table != 0 && number != 0 && table <= GUEST_RAM_SIZE - 0x1000u ? table + 8u * number : 0;
+}
+
+/* A glyph is two words, as Up Your Arsenal's: its page and kerning, then its cell's place, its size
+ * and its bearings in quarter pixels. */
+static int front_glyph(int font, uint32_t code, openrac_front_glyph* out) {
+    const gaddr record = glyph_record(font, code);
+
+    if (record == 0) {
+        return 0;
+    }
+
+    const uint32_t place = GREF(uint32_t, record);
+    const uint32_t shape = GREF(uint32_t, record + 4u);
+
+    memset(out, 0, sizeof *out);
+    out->page = (int)(place & 0xFu);
+    out->u = (float)(place >> 16 & 0x1FFu);
+    out->v = (float)(shape & 0x1FFu);
+    out->w = (float)(shape >> 23 & 0x3Fu);
+    out->h = (float)(shape >> 17 & 0x3Fu);
+    out->bearing = (float)(((place >> 25) + 2u) & 0xFCu) / 4.0f;
+    out->rise = (float)(int8_t)(shape >> 9 & 0xFFu) / 4.0f;
+    out->advance = (float)(((shape >> 29) + 2u) & 0xFCu) / 4.0f;
+
+    /* An empty record is a character the font leaves out; a space has a width only. */
+    return out->w > 0.0f;
+}
+
+static float front_kerning(int font, uint32_t code, uint32_t next) {
+    const gaddr record = glyph_record(font, code);
+    const gaddr table = font_word(FONT_KERNING, font);
+    const int wanted = (int)rac4_front_glyph(next);
+
+    if (record == 0 || wanted == 0 || table == 0) {
+        return 0.0f;
+    }
+
+    const uint32_t place = GREF(uint32_t, record);
+
+    if ((place & 0xFFF0u) == 0) {
+        return 0.0f;
+    }
+
+    gaddr pair = table + (place >> 2 & 0x3FFCu);
+
+    for (int n = 0; n < KERNING_MOST && pair <= GUEST_RAM_SIZE - 4u; n++, pair += 4u) {
+        if (GREF(int16_t, pair) == wanted) {
+            return (float)GREF(int8_t, pair + 2u) / 4.0f;
+        }
+        if (GREF(uint8_t, pair + 3u) != 0) {
+            break;
+        }
+    }
+
+    return 0.0f;
+}
+
+static int front_page(int font, int page, openrac_game_ui_image* out) {
+    const gaddr header = font_word(FONT_HEADERS, font);
+
+    if (header == 0 || page < 0 || page >= PAGES_MOST || header > GUEST_RAM_SIZE - 0x1000u) {
+        return 0;
+    }
+
+    const gaddr picture = GREF(uint8_t, header + HEADER_PAGES + 2u * (gaddr)page);
+    const gaddr palette = GREF(uint8_t, header + HEADER_PAGES + 2u * (gaddr)page + 1u);
+    const int wide = GREF(int16_t, header + HEADER_SIDES + 4u * picture);
+    const int high = GREF(int16_t, header + HEADER_SIDES + 4u * picture + 2u);
+
+    if (picture >= 16u || palette >= 16u || wide < 3 || wide > 9 || high < 3 || high > 9) {
+        return 0;
+    }
+
+    const int small = GREF(uint8_t, header + HEADER_FORMATS + picture) == FORMAT_16_COLOURS;
+
+    memset(out, 0, sizeof *out);
+    out->pixels = header + GREF(uint32_t, header + HEADER_PICTURES + 4u * picture);
+    out->palette = header + GREF(uint32_t, header + HEADER_PALETTES + 4u * palette);
+    out->width = (uint16_t)(1u << wide);
+    out->height = (uint16_t)(1u << high);
+    out->bits = small ? 4 : 8;
+    out->swizzled = OPENRAC_UI_IMAGE_TILED | (small ? 0u : OPENRAC_UI_IMAGE_PALETTE_ORDER);
+
+    return out->pixels < GUEST_RAM_SIZE && out->palette < GUEST_RAM_SIZE;
+}
+
+void rac4_front_text(char* out, size_t size, int id) {
+    const gaddr text = func_0045E038(id);
+
+    out[0] = 0;
+
+    if (text != 0 && text < GUEST_RAM_SIZE) {
+        rac4_front_utf8(out, size, (const uint8_t*)G(text));
+    }
+}
+
+/* ---- Their place in the menu ---- */
+
+static void spread(int on) {
+    openrac_frame_unclipped(on);
+}
+
+static const openrac_front_host FRONT_HOST = {
+    front_glyph, front_kerning, front_page, rac4_front_picture, NULL, spread, OPENRAC_FRONT_LOOK_DEADLOCKED
+};
+
+/* The first player's buttons, the left stick as directions. */
+static int read_pad(openrac_front_pad* out) {
+    static uint32_t before;
+    uint16_t buttons = 0xFFFF;
+    uint8_t stick[4] = {0x80, 0x80, 0x80, 0x80};
+
+    if (!openrac_game_pad_through_mods(0, &buttons, stick)) {
+        before = 0;
+        return 0;
+    }
+
+    /* The report has a held button's bit clear, and its two bytes the other way round. */
+    const unsigned down = ~(unsigned)buttons & 0xFFFFu;
+    uint32_t held = down >> 8 | (down & 0xFFu) << 8;
+
+    /* Right and left, then down and up: the sticks are right x, right y, left x, left y. */
+    held |= stick[2] > 0xC0 ? 0x2000u : stick[2] < 0x40 ? 0x8000u : 0;
+    held |= stick[3] > 0xC0 ? 0x4000u : stick[3] < 0x40 ? 0x1000u : 0;
+    out->held = held;
+    out->pressed = held & ~before;
+    before = held;
+
+    return 1;
+}
+
+static void play_sounds(uint32_t sounds) {
+    /* One a frame, the one that says most. */
+    if (sounds & OPENRAC_FRONT_SOUND_DENIED) {
+        func_L00_007647B0(SOUND_DENIED);
+    } else if (sounds & OPENRAC_FRONT_SOUND_BACK) {
+        func_L00_007647B0(SOUND_BACK);
+    } else if (sounds & OPENRAC_FRONT_SOUND_SELECT) {
+        func_L00_007647B0(SOUND_SELECT);
+    } else if (sounds & OPENRAC_FRONT_SOUND_MOVE) {
+        func_L00_007647B0(SOUND_MOVE);
+    }
+}
+
+int rac4_front_is_open(void) {
+    return g_open;
+}
+
+static void open_front(void) {
+    g_open = 1;
+    g_drawing = 0;
+    mp_known_use("rac4-servers.txt");
+    rac4_front_go_online();
+}
+
+void rac4_front_close(void) {
+    g_open = 0;
+    g_drawing = 0;
+    openrac_front_reset();
+    openrac_game_text_input(0);
+}
+
+static void draw_front(void) {
+    /* A match in between has read other programs over the fonts and the pictures. */
+    if (!g_drawing || g_program != rac4_program_loads()) {
+        g_drawing = 1;
+        g_program = rac4_program_loads();
+        openrac_front_install(&FRONT_HOST);
+        openrac_front_program_changed();
+        rac4_front_pictures_reset();
+    }
+
+    const int demo = rac4_front_demo(&g_state);
+
+    if (!demo) {
+        rac4_front_live(&g_state);
+    }
+
+    const openrac_front_input input = openrac_front_read_input(MENU_OVERLAY, read_pad);
+
+    play_sounds(openrac_front_frame(&g_state, &input));
+
+    for (openrac_front_command command; openrac_front_take(&command) != 0;) {
+        if (!demo) {
+            rac4_front_command(&command);
+        } else if (command.kind == OPENRAC_FRONT_DO_LEAVE_ONLINE) {
+            rac4_front_close();
+        } else {
+            rac4_front_demo_command(&command);
+        }
+    }
+}
+
+/* 0x00719430, mp_menu_change_page. */
+void func_L00_00719430(gaddr manager) {
+    if (GREF(int32_t, manager + MANAGER_NEXT) == PAGE_NETWORK_SETUP) {
+        GREF(int32_t, manager + MANAGER_NEXT) = -1;
+        open_front();
+        return;
+    }
+
+    func_L00_00719430__game(manager);
+}
+
+/* 0x00718910, mp_menu_manager_update. */
+void func_L00_00718910(gaddr manager) {
+    if (g_open) {
+        rac4_front_tick();
+        return;
+    }
+
+    func_L00_00718910__game(manager);
+}
+
+/* 0x00707F28, mp_menu_draw_frame: the picture behind the menus, then the manager's pages. */
+void func_L00_00707F28(void) {
+    const gaddr place = OPENRAC_DATA(MENU_MANAGER);
+    const gaddr manager = GREF(gaddr, place);
+
+    if (!g_open || manager == 0) {
+        func_L00_00707F28__game();
+        return;
+    }
+
+    GREF(gaddr, place) = 0;
+    func_L00_00707F28__game();
+    GREF(gaddr, place) = manager;
+    draw_front();
+}

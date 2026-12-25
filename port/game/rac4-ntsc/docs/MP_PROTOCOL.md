@@ -74,8 +74,12 @@ Sizes are what each handler returns **C**.
 | 19 to 22 | join request, slot update, join answer, talking flag | 0x58, 0x20, 0xF8, 4 | the answer is 4 bytes there; here it brings every name |
 | 23 | `CHANNEL_MATCH_RULES` | 0x58 | new |
 
-6, 7, 8 and 13 have receivers with no handler. The port uses 13 for its own hit claims, as Up Your
-Arsenal's does.
+6, 7, 8 and 13 have receivers with no handler. The port uses 13 for its own hit claims, 52 bytes, as Up
+Your Arsenal's does (`common/net/hits.c`): the OmniWrench (1), the Dual Vipers (2) and the Magma Cannon
+(3) are decided by the shooter's console, checked by the target's for time, place, rate and damage.
+Byte 0 is the target's slot, 1 the shooter's, 2 the weapon, 3 whether it pushes (1) or hits a vehicle (2);
+then the record's four bytes, a count, the flags, damage, power, four floats of push and three of the
+place the shooter saw. The Fusion Rifle names its target in the disc's own message.
 
 ## 5. Modes and maps
 
@@ -362,7 +366,12 @@ number of players and at most 1,162 bytes.
 - **Joined datagrams.** The server may gather what came for one member for up to 4 ms. The older form's
   reader takes samples of several players in one bundle too, so that needs no grant.
 - **Wanted.** For a player whose bit is clear the server forwards only movement that is whole (bits 0x0C
-  of body byte 0x17 are not 0x08), 15 packets a second, and no partial one. Copies of events always go.
-  The last list counts for 1 s, then everybody is wanted. With eight or fewer in the room the client sets
-  every bit. A player is wanted when he is near or in view, carries a flag, was hit by or hit this
-  console's players, is watched, or has just appeared; he stays wanted 2 s after the last reason.
+  of body byte 0x17 are not 0x08), 15 packets a second, and no partial one but those that end with a full state (bit 0x01 of that byte):
+  no other packet repeats that state. Copies of events always go.
+  The last list counts for 1 s, then everybody is wanted. With eight players or fewer, a console's second
+  one counted, the client sets every bit. In a larger room it sets at least eight: everybody who hit or
+  pushed one of its players or came into the match in the last 2 s, then the nearest, where one in view
+  counts as half as far (`common/net/wanted.c`). Flag carriers and spectated players are to follow.
+- **Partial packets.** A client with the grant sends them in a room of any size, as the server holds them
+  back for whom they are not wanted. Without it a client stops them with more than eight players, not
+  with a room made for more.

@@ -8,6 +8,7 @@
 
 #include "mp_results.h"
 #include "openrac/guest.h"
+#include "openrac/ps2float.h"
 
 #define RESULTS 0x001E0D78u
 #define RESULT_FILLED (RESULTS + 0x00u)
@@ -78,7 +79,7 @@ int rac4_mp_results(struct mp_results* out) {
         p->deaths = GREF(int16_t, RESULT_DEATHS + 2 * i);
         p->suicides = GREF(int16_t, RESULT_SUICIDES + 2 * i);
         p->captures = GREF(uint8_t, RESULT_CAPTURES + i);
-        p->seconds = (int)GREF(float, RESULT_HILL + 4 * i);
+        p->seconds = openrac_ps2_ftoi(GREF(float, RESULT_HILL + 4 * i));
         p->won = out->teams ? p->team == out->winning_team : p->slot == out->winning_slot;
         out->count++;
 
@@ -98,8 +99,8 @@ int rac4_mp_results(struct mp_results* out) {
                 *score = GREF(int32_t, RESULT_TEAM_FLAGS + 4 * (gaddr)p->team);
                 break;
             case MODE_KING_OF_THE_HILL:
-                hill[p->team] += GREF(float, RESULT_HILL + 4 * i);
-                *score = (int)hill[p->team];
+                hill[p->team] = openrac_ps2_add(hill[p->team], GREF(float, RESULT_HILL + 4 * i));
+                *score = openrac_ps2_ftoi(hill[p->team]);
                 break;
             default:
                 *score = (first ? 0 : *score) + p->kills - p->suicides;

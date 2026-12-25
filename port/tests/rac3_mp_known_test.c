@@ -8,7 +8,7 @@
 #include <stdarg.h>
 #include <stdint.h>
 
-#include "../game/rac3-pal/host/mp_known.c"
+#include "../game/common/lib/mp_known.c"
 
 #define KEY "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 #define POLICY "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
@@ -36,8 +36,8 @@ int openrac_data_file_write(const char* name, const char* text) {
     return 1;
 }
 
-void rac3_mp_log(const char* format, ...) {
-    (void)format;
+void openrac_game_warn(const char* message) {
+    (void)message;
 }
 
 /* Starts the game again with `text` on the disk, or with what is there. Returns the servers. */

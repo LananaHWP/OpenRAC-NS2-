@@ -31,6 +31,7 @@ bool does_nothing(uint32_t at) {
     return code[0] == 0x03E00008 && code[1] == 0;  // jr $ra, nop
 }
 
+bool filling = false;  // whether a call leaves something in its caller's locals it is given the addresses of
 #ifdef DISCDIFF_LINKED
 bool differ(uint32_t disc, uint32_t c);
 #else
@@ -43,7 +44,12 @@ bool differ(uint32_t disc, uint32_t c) {
  * not where the decompilation's C has set none yet: the call writes it, and the disc's code keeps something else there
  * before. */
 bool same_call(const Call& a, const Call& b, const std::vector<bool>& undefined = {}) {
+#ifdef DISCDIFF_LINKED
+    // Then what a local holds may be left from before, on either side.
+    const bool all = !filling && std::find(undefined.begin(), undefined.end(), true) == undefined.end();
+#else
     const bool all = std::find(undefined.begin(), undefined.end(), true) == undefined.end();
+#endif
 
     if ((a.at != b.at && !(does_nothing(a.at) && does_nothing(b.at)))
         || a.args.size() != b.args.size() || (all && a.locals.size() != b.locals.size())) {

@@ -41,6 +41,21 @@ class Rac4(unittest.TestCase):
         # Its first value is worked out once, and the second only when that is 0.
         self.assertEqual(out, ["7", "101", "102", "5", "2.500"])
 
+    def test_the_consoles_largest_number_goes_through_inline_assembly(self):
+        # Its bits are a NaN to the host: sqrt.s in assembly gave one back (func_0043E500).
+        out = self.run_program({"main.c": """
+            static __inline__ f32 root(f32 x) { f32 r; __asm__("sqrt.s %0, %1" : "=f"(r) : "f"(x)); return r; }
+            s32 test_main(void) {
+                f32 big = 3.0e38f, less;
+                less = 1.0f - big * big;
+                test_print(root(less) > 1.0e19f && root(less) < 1.0e20f);
+                test_print_float(root(6.25f));
+                return 0;
+            }
+        """}, config={"ps2_float": ["test_main"], "ps2_float_helpers": True, "vu0_state": "program"},
+                               cxx=test_hostgen.PS2FLOAT_CXX)
+        self.assertEqual(out, ["1", "2.500"])
+
     def test_a_shifts_count_is_cut_as_the_console_cuts_it(self):
         # Turns by a data-dependent word, as RC6's (func_003FFC50).
         out = self.run_program({"main.c": """

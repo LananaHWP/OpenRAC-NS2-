@@ -185,11 +185,26 @@ static void show_own(int own) {
     }
 }
 
+/* Puts a word of the port's in capitals, as the game writes all of this page. The codes are
+ * font_letter's: a vowel's small letters are four past its capitals, n's and c's one. */
+static void capitals(char* text) {
+    for (uint8_t* c = (uint8_t*)text; *c != 0; ++c) {
+        if (*c >= 'a' && *c <= 'z') {
+            *c = (uint8_t)(*c - 0x20);
+        } else if (*c >= 0x80 && *c < 0xA8) {
+            *c &= (uint8_t)~4u;
+        } else if (*c == 0xA9 || *c == 0xAB) {
+            --*c;
+        }
+    }
+}
+
 /* The Video row's name, its value none. */
 static void name_video_row(void) {
     char word[TEXT_BYTES];
 
     openrac_game_option_word("Video", word, (int)sizeof word);
+    capitals(word);
     put_text(name_text(ROW_VIDEO), word);
     put_text(value_text(ROW_VIDEO), "");
     func_00505238(row_element(ROW_VIDEO, ROW_NAME), name_text(ROW_VIDEO));
@@ -264,6 +279,8 @@ static void show_rows(int rows) {
         name[0] = value[0] = 0;
         if (row < option_count) {
             openrac_game_option_row_text(row, name, value, (int)TEXT_BYTES);
+            capitals(name);
+            capitals(value);
         } else if (row < rows) {
             openrac_mod_pages_label(0, row - option_count, name, (int)TEXT_BYTES);
         }
