@@ -128,15 +128,23 @@ func_004FE4A0	14		vu0_memory_apart.h
 func_004FE4D8	4
 func_01EAD5D8	0	p	numbers.h
 func_01EAD6AC	0	pp	net_1EAD6AC.h
+func_01EAD714	0	pi	big_numbers.h
 func_01EAD840	82	pi	func_01EAD840.h
 func_01EAD988	0	pp	numbers.h
+func_01EADA00	0	pp	big_numbers.h
 func_01EADA78	244	pp	numbers.h	func_01EAD5D8	the other 5 clear whole words after a shift by one bit, which has none
+func_01EADE5C	0	ppp	big_products.h
 func_01EADF8C	0	pppp	numbers.h
+func_01EADFBC	0	ppppi	big_products.h
 func_01EAE2C0	40
+func_01EAE360	0	ppi	key_bytes.h
 func_01EAE460	0	ppi	func_01EAE460.h
 func_01EAE4F0	0	ppi	cipher.h
+func_01EAED20	0	p	key_bytes.h
 func_01EB0C70	0	pi
+func_01EB0CA0	0	ppi	byte_copy.h
 func_01EB1E90	0	p
+func_01EB2C50	0	ppi	byte_copy.h
 func_L00_005A7230	0	piipf	func_L00_005A7230.h		func_00443A38 at the multiplayer program's addresses
 func_L00_005A7B18	0	pp	segment_groups.h		the w lanes are what earlier VU0 code left; the C keeps its own
 func_L00_005B4DD8	12		tube_begin.h

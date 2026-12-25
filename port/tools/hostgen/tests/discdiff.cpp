@@ -174,6 +174,13 @@ void say(const char* format, Args... args) {
 int side;
 uint64_t rng = 0x9E3779B97F4A7C15ull, trial_seed;
 sigjmp_buf escape;
+volatile sig_atomic_t guarded;  // a side runs: a fault ends its trial, not the test
+
+/** Starts a side's run, which may take so many seconds; 0: it is over. */
+void guard(unsigned seconds) {
+    guarded = seconds != 0;
+    alarm(seconds);
+}
 
 uint64_t next64() {
     rng ^= rng << 13;
@@ -485,6 +492,12 @@ void on_signal(int s, siginfo_t* info, void*) {
     if (s == SIGSEGV
         && (watched[0].first_write(info->si_addr) || watched[1].first_write(info->si_addr))) {
         return;
+    }
+
+    // Between runs `escape` leads back into one that is over, which would fault and print again for ever.
+    if (!guarded) {
+        fflush(stdout);
+        _exit(3);
     }
 
     siglongjmp(escape, s);
@@ -940,13 +953,13 @@ bool Disc::run(const uint32_t* args) {
     bool returned = false;
 
     if (sigsetjmp(escape, 1) == 0) {
-        alarm(20);
+        guard(20);
         const auto c = ee.begin_call(ENTRY);
         returned = ee.run_call(longest);
         ee.end_call(c);
     }
 
-    alarm(0);
+    guard(0);
 
     if (RESULT == 'o' && !kLinked) {
         memcpy(memory.ram(kQuadResult), &ee.gpr[2].lo, 8);
@@ -1940,17 +1953,17 @@ struct Search {
         static uint64_t result;
 
         if (sigsetjmp(escape, 1) != 0) {
-            alarm(0);
+            guard(0);
             return 2'000'000'000;
         }
 
-        alarm(2);
+        guard(2);
         fenv_t mode;
         fegetenv(&mode);
         openrac_ee_float_mode(0, 0);
         result = call_c(args);
         fesetenv(&mode);
-        alarm(0);
+        guard(0);
         size_t i = 0;
 
         while (i < calls[0].size() && i < calls[1].size()) {
@@ -2348,7 +2361,7 @@ int main(int argc, char** argv) {
         const int stopped = sigsetjmp(escape, 1);
 
         if (stopped == 0) {
-            alarm(DECOMPILED ? 2 : 20);
+            guard(DECOMPILED ? 2 : 20);
             // As on the game's thread: toward zero, no denormals. The interpreter has a mode of its own.
             fenv_t mode;
             fegetenv(&mode);
@@ -2361,7 +2374,7 @@ int main(int argc, char** argv) {
             fesetenv(&mode);
         }
 
-        alarm(0);
+        guard(0);
 
         if (stopped != 0) {
             say("  the C stopped with signal %d\n", stopped);
