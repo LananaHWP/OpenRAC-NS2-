@@ -279,3 +279,21 @@ code	func_00128310	0x00128310	serial_putc	a character to the development serial 
 code	func_01EA9D28	0x01EA9D28	random_seed	the online library's random numbers from the timers, whose registers are plain memory in the port
 code	func_004FD268	0x004FD268	script_read_line	splits a line of a script into words, numbers, signs and texts and lists its commands
 code	func_004FDC78	0x004FDC78	script_read_number	the number at a place in the text (atof) and the place after it; its matching C cuts the double to an int
+code	func_0013C478	0x0013C478	mat_identity	the unit matrix; the decompilation has it inside func_0013C410, whose first 0x68 bytes nothing calls
+code	func_0013C5C0	0x0013C5C0	mat_rotate_x	each row of a matrix through a turn about x (sine and cosine by func_0013C4A0's series)
+code	func_001633D0	0x001633D0	rand31	steps func_00163408's seed, returns 31 bits
+code	func_0044BFA8	0x0044BFA8	quad_draw_clipped	the textured quad with its clipper; does the work of func_0044BD10, 0044BE88, 0044C568, 0044C5E8 and 0044C628
+code	func_004700C8	0x004700C8	moby_get_colour	splits the colour at +0x3C into red, green and blue
+code	func_004723E0	0x004723E0	moby_light_from_volumes	lights a moby from the first lighting volume it is in; says whether there is one
+code	func_004DD548	0x004DD548	shadow_shapes_write	the listed mobys' shadow shapes: a header, the points and the segments of each in the world, then a quadword of 0
+code	func_004EE4A8	0x004EE4A8	shape_blend_frames	a 2D shape's points between two frames, scaled and moved, into the scratchpad
+code	func_004FE080	0x004FE080	vec_limit_length	a vector cut to a length; w stays
+code	func_004FE4A0	0x004FE4A0	save_caller_registers	parks $16-$23 and $vf1-$vf14 in VU0's memory; func_004FE4D8 gets them back; nothing to do in C
+code	func_01EAD5D8	0x01EAD5D8	big_bit_count	bits of a 4096-bit number, the lowest word first (32 for 0)
+code	func_01EAD988	0x01EAD988	big_add	a += b over 128 words
+code	func_01EADA78	0x01EADA78	big_mod	number %= modulus; retail loses the shifted modulus' top when a subtraction takes off several words
+code	func_01EADF8C	0x01EADF8C	big_mul_mod	out = a * b % modulus
+code	func_01EAE460	0x01EAE460	stream_cipher_encrypt	the byte cipher with two indices, the second moved by each byte
+code	func_01EB0C70	0x01EB0C70	words_swap_bytes	turns round the bytes of each word, two words at a time
+code	func_01EB1E90	0x01EB1E90	md5_transform	MD5's block step
+code	func_L00_005A7230	0x005A7230	func_00443A38_l00	the same code with level 0's data

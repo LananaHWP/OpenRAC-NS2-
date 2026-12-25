@@ -23,7 +23,7 @@ It writes, in port/game/rac4-pal:
   name PAL has nothing for gets release.DEAD's mark, so what reads it is a stub in hostgen's report;
 - release/skip.txt: the files with nothing left in them;
 - hostgen.json, libraries.tsv, hand/names.tsv, hand/overrides.tsv: rac4-ntsc's, in PAL's names;
-- tables/ps2_float.tsv: which functions compute with floats;
+- tables/ps2_float.tsv: which functions compute with floats; tables/never_run.tsv: which without C nothing reaches;
 - host/rac4_names.tsv: the functions and the addresses of the shared host C and profile (release_host.py);
 - release/release_carry.json: what the above rests on besides the same code, and what was left out.
 
@@ -518,6 +518,12 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
     floats = {names.word(r[0], MAIN) for r in rows(PRIMARY / "tables/ps2_float.tsv")}
     floats |= {name for (file, _), name in kept.items() if own_tree(file)}
 
+    def said(name: str) -> str:
+        return names.word(name, MAIN) if NAME.fullmatch(name) else name
+    # What nothing reaches there (never_run.py): the same program, the same calls. hostgen's guard names a caller PAL has besides.
+    never = [(said(name), why, ",".join(sorted(said(c) for c in more[0].split(",") if c) if more else ()))
+             for name, why, *more in rows(PRIMARY / "tables/never_run.tsv")]
+
     def text(lines) -> str:
         return "".join(f"{line}\n" for line in lines)
     out = {
@@ -526,6 +532,8 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
         "hostgen.json": json.dumps(config, indent=2) + "\n",
         "tables/ps2_float.tsv": text([f"# rac4-ntsc's list in PAL's names, and PAL's own C. Written by {ME}; do not edit.",
                                       *sorted(n for n in floats if f"_{release.DEAD}_" not in n)]),
+        "tables/never_run.tsv": text([f"# rac4-ntsc's list in PAL's names. Written by {ME}; do not edit.", "# name\twhy\tcallers",
+                                      *("\t".join(r).rstrip() for r in never if release.DEAD not in r[0])]),
         "libraries.tsv": text([f"# Written by {ME} from port/game/rac4-ntsc/libraries.tsv; do not edit.", *library]),
         "hand/names.tsv": text([f"# rac4-ntsc's hand C in PAL's names. Written by {ME}; do not edit.", "# file\tNTSC-U's\tPAL's",
                                 *("\t".join(r) for r in hand_names(hand, names, report, facts.get("host_addresses", {})))]),

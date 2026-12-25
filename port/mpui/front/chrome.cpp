@@ -177,7 +177,7 @@ void uya_mark(Painter& paint, const Area& row, float strength) {
 
 }  // namespace
 
-constinit const Look kUpYourArsenal{
+constexpr Look kUpYourArsenal{
     .colours = {
         .gold = {255, 204, 102, 1.0f},
         .bright = {250, 238, 214, 1.0f},
@@ -213,6 +213,9 @@ constinit const Look kUpYourArsenal{
     .popup = uya_popup,
     .mark = uya_mark,
 };
+
+// The colours in use (look.cpp changes them), here because their start must be a constant.
+constinit Colours g_colours = kUpYourArsenal.colours;
 
 Area draw_box(Ui& ui, const Area& area) {
     ui.paint().outline(area, theme::kLine);

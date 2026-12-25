@@ -12,8 +12,6 @@ constinit const Look* g_look = &kUpYourArsenal;
 
 }  // namespace
 
-constinit Colours g_colours = kUpYourArsenal.colours;
-
 const Look& look() {
     return *g_look;
 }

@@ -6,7 +6,7 @@
 #define WRITES(at, n, args, ram)                                                                   \
     do {                                                                                           \
         if ((at) == 0x126AA0) {                                                                    \
-            const uint32_t record[4] = {trial_seed % 8 == 0 ? 4u : 0x10u, 0, kArena + 0x20000, 0x1000}; \
+            const uint32_t record[4] = {(trial_seed >> 16) % 8 == 0 ? 4u : 0x10u, 0, kArena + 0x20000, 0x1000}; \
             memcpy((ram) + (args)[1], record, 16);                                                 \
         }                                                                                          \
     } while (0)

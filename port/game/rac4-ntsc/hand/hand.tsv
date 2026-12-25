@@ -85,8 +85,7 @@ func_004700C8	game_4700C8.c
 func_004EE4A8	game_4EE4A8.c
 func_004FE080	game_4FE080.c
 func_004FE4A0	game_4FE4A0.c
-func_0013C478	core_13C478.c
-func_0013C5C0	core_13C478.c
+func_0013C5C0	core_13C5C0.c
 func_001484E8	#include "port/game/rac3-pal/mp/hand/mp_core_185320.c" func_00185320=func_001484E8 D_002409A0=D_0016F860
 func_001633D0	core_1633D0.c
 func_00453958	#include "port/game/rac3-pal/hand/frontbin_38D098.c" func_0038D0C8=func_00453958 D_001D7240=D_0021FD40
@@ -163,3 +162,11 @@ func_00470260	#include "port/game/rac3-pal/hand/boot_3C7368_blocks.c" func_003C7
 func_L00_005E3688	#include "port/game/rac3-pal/hand/levels_43BA48.c" func_L01_0043BA48=func_L00_005E3688 D_L01_001F1740=D_L00_00245080 vu0_v4=vu0_f4
 func_L00_005A7B18	overlay_5A7B18.c
 func_L00_006753F8	#include "port/game/rac3-pal/hand/boot_3DA1E0.c" func_003DEC38=func_L00_006753F8 D_001DA704=D_L00_00222DD8 D_001DA708=D_L00_00222DDC
+func_01EAD714	net_1EAD714.c
+func_01EADA00	net_1EAD714.c
+func_01EADE5C	net_1EAD714.c
+func_01EADFBC	net_1EAD714.c
+func_01EAE360	net_1EAE360.c
+func_01EAED20	net_1EAE360.c
+func_01EB0CA0	net_1EB0CA0.c
+func_01EB2C50	net_1EB0CA0.c

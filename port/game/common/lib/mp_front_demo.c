@@ -347,7 +347,7 @@ int openrac_front_demo(
     copy(match->mode_name, sizeof match->mode_name, g->mode_name(0, 1));
     copy(match->rules, sizeof match->rules, g->games[0].rules);
     copy(match->voice, sizeof match->voice, openrac_say("Team only"));
-    snprintf(match->host_name, sizeof match->host_name, g->people[0].name);
+    snprintf(match->host_name, sizeof match->host_name, "%s", g->people[0].name);
     copy(match->team_names[0], sizeof match->team_names[0], openrac_say("Blue"));
     copy(match->team_names[1], sizeof match->team_names[1], openrac_say("Red"));
 

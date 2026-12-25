@@ -3221,10 +3221,12 @@ class Unit:
             # the level functions beside it; OPENRAC_DATA would take it for the executable's.
             addr = f"OPENRAC_LDATA({named_level}, {addr})"
         elif (self._relocated(address) and unit_level and not code
-              and (SDA_VIEW.fullmatch(symbol or "") or getattr(self.program, "place_levels", None) is not None)):
+              and (SDA_VIEW.fullmatch(symbol or "") or getattr(self.program, "place_levels", None) is not None
+                   or getattr(self.program, "level_file_data", False))):
             # A $gp slot by its address (rac3's D_001DA8B8_sda) in a static helper of a level's file:
             # that level's own, as in the level functions beside it, not the executable's datum there.
-            # So too every datum where the levels are another executable's (rac3's multiplayer lobby).
+            # So too every datum where the levels are another executable's (rac3's multiplayer lobby), or
+            # where a level's file never names the executable's (hostgen.json "level_file_data").
             addr = f"OPENRAC_LDATA({int(unit_level.group(1))}, {addr})"
         elif self._relocated(address) and (small := self._small_folded()) is not None and small[0] < 0:
             # A small executable function the catalogue folded with level functions of the same
