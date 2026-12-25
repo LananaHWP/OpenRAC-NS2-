@@ -624,6 +624,49 @@ def _asm_constraints(raw: str, at: int) -> dict | None:
     return {"out": lists[0], "in": lists[1]}
 
 
+def _macro_filled(raw: str, at: int, use: str, use_at: int) -> str | None:
+    """The asm statement at `at` in raw, inside a macro's definition, with the arguments of the macro's use at
+    `use_at` in `use` in the place of its parameters where they spell instructions: `"vaddx." axis " %0, %0, %1x"`,
+    `"$vf" #row "x"` (rac4-decomp's WRAP and vu0_quat_row_by). None: the use is not that macro's own (a macro
+    in a macro), or an argument that is wanted spells no text."""
+    joined = re.sub(r"\\(?=\r?\n)", " ", raw)
+    start = raw.rfind("#define", 0, at)
+    m = re.compile(r"#define\s+(\w+)\(([^)]*)\)").match(raw, start) if start >= 0 else None
+    if m is None or "\n" in re.sub(r"\\\r?\n", "", raw[start:at]):
+        return None
+    call = re.compile(rf"{m[1]}\s*\(").match(use, use_at)
+    if call is None:
+        return None
+    args, depth, part, k = [], 1, "", call.end()
+    while k < len(use) and depth:
+        s = re.compile(r'"(?:[^"\\]|\\.)*"').match(use, k)
+        if s is not None:
+            part, k = part + s[0], s.end()
+            continue
+        depth += {"(": 1, ")": -1}.get(use[k], 0)
+        if use[k] == "," and depth == 1:
+            args.append(part.strip())
+            part = ""
+        elif depth:
+            part += use[k]
+        k += 1
+    args.append(part.strip())
+    given = dict(zip((name.strip() for name in m[2].split(",")), args))
+    text = re.compile(r'(?P<head>\b(?:__asm__|__asm|asm)\b(?:\s*(?:__volatile__|volatile|goto))*\s*\()'
+                      r'(?P<words>(?:\s*"(?:[^"\\]|\\.)*"|\s*#\s*\w+|\s*[A-Za-z_]\w*)+)(?=\s*[:)])').match(joined, at)
+    if text is None:
+        return None
+    words = []
+    for w in re.findall(r'"(?:[^"\\]|\\.)*"|#\s*\w+|\w+', text["words"]):
+        if w[0] != '"':
+            arg = given.get(w.lstrip("# "))
+            if arg is None or not (w[0] == "#" or re.fullmatch(r'\s*"(?:[^"\\]|\\.)*"\s*', arg)):
+                return None
+            w = f'"{arg}"' if w[0] == "#" else arg
+        words.append(w)
+    return text["head"] + " ".join(words) + joined[text.end():]
+
+
 def asm_strings(text: str, ast: dict, rel: str, root: Path | None = None, continued: bool = False) -> None:
     """Gives each asm statement of the unit its instructions ("asmString"), which Clang's JSON
     leaves out: lower.py tells an ordering barrier (sync) from code it cannot run (rac1-decomp's
@@ -632,8 +675,9 @@ def asm_strings(text: str, ast: dict, rel: str, root: Path | None = None, contin
     that only hands a value to an output (kputchar's `__asm__("" : "=r"(p) : "0"(0x1000F180))` in
     src/core/00119D88.c, which hides the address from the optimizer). A statement spelled in a
     header or through a macro is read where it is spelled (the NTSC decomp's MOBY_CALL_UPDATE,
-    include/moby_update.h), given ROOT, the directory Clang ran in; one whose instructions are not
-    plain string literals (a macro's argument) keeps none, and lower.py reports it. CONTINUED: a
+    include/moby_update.h), given ROOT, the directory Clang ran in, with the arguments of its use that spell
+    instructions (_macro_filled); one whose instructions are still not plain string literals keeps none, and
+    lower.py reports it. CONTINUED: a
     macro's literals and operands also go on over its backslashed line ends (hostgen.json "vu0_state")."""
     files = {rel: text.encode("utf-8", errors="surrogateescape").decode("latin-1")}  # offsets count bytes
 
@@ -662,6 +706,11 @@ def asm_strings(text: str, ast: dict, rel: str, root: Path | None = None, contin
                     joined[name] = re.sub(r"\\(?=\r?\n)", " ", raw)
                 raw = joined[name]
             found = _asm_literal(raw, at) if raw is not None else None
+            if found is None and raw is not None and "spellingLoc" in begin and "expansionLoc" in begin:
+                use = source(node["_file"])
+                filled = _macro_filled(source(name), at, use, begin["expansionLoc"].get("offset", 0)) if use else None
+                if filled is not None and (found := _asm_literal(filled, 0)) is not None:
+                    raw, at = filled, 0
             if found is not None:
                 node["asmString"] = found
                 cons = _asm_constraints(raw, at)

@@ -47,6 +47,7 @@
     7864320
   ],
   "vu0_state": "program",
+  "mask_shifts": true,
   "host_functions": [
     "func_0012D580",
     "func_0012DC30",
@@ -299,10 +300,6 @@
     "func_00433F30",
     "func_004797D8",
     "func_0048C5C0",
-    "func_00534D70",
-    "func_L00_0059FC78",
-    "func_L00_005DF428",
-    "func_L00_005E1E20",
     "func_L00_00619EA8",
     "func_L00_006EC4C8",
     "func_L01_00493350",
