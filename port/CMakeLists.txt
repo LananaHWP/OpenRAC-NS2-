@@ -571,7 +571,8 @@ openrac_add_c_test(rac4_play MATH
   SOURCES tests/rac4_play_test.c game/rac4-ntsc/host/play.c game/rac4-ntsc/host/save_marks.c
           game/rac4-ntsc/host/loading.c game/rac4-ntsc/host/tools.c
           game/rac4-ntsc/host/mod_calls.c
-  INCLUDES . runtime/include game/common/include)
+  INCLUDES . runtime/include game/common/include
+  LIBS openrac_ps2float)
 # Deadlocked's scripted runs: the log of its interface and the levels asked for.
 openrac_add_c_test(rac4_walk
   SOURCES tests/rac4_walk_test.c game/rac4-ntsc/host/walk.c
@@ -591,7 +592,8 @@ openrac_add_c_test(rac4_ui2d NO_FP_CONTRACT MATH
           game/common/lib/picture_sides.c
           game/rac4-ntsc/host/world_quad.c game/common/lib/ui_state.c
           game/common/lib/strip_state.c game/common/lib/world_quad.c
-  INCLUDES . runtime/include game/common/include)
+  INCLUDES . runtime/include game/common/include
+  LIBS openrac_ps2float)
 # Deadlocked's world: what its passes, mobys, particles, strips and draw callbacks hand the recorder.
 openrac_add_c_test(rac4_render NO_FP_CONTRACT MATH
   SOURCES tests/rac4_render_test.c game/rac4-ntsc/host/render.c game/rac4-ntsc/host/wide_view.c
@@ -883,7 +885,7 @@ openrac_add_c_test(rac4_mp_net NO_STRICT_ALIASING
           game/rac4-ntsc/host/mp_ids.c game/common/net/frame.c game/common/net/pulse.c
           game/common/net/repeat.c game/common/net/stream.c game/common/net/replay.c
           game/common/net/timeline.c game/common/net/playback.c
-  INCLUDES game/common/include runtime/include game/rac4-ntsc/host MATH LIBS Threads::Threads)
+  INCLUDES game/common/include runtime/include game/rac4-ntsc/host MATH LIBS openrac_ps2float Threads::Threads)
 # Remote players' movement over bad lines, on the packet queues of Up Your Arsenal and Deadlocked.
 openrac_add_c_test(net_playback NO_STRICT_ALIASING MATH
   SOURCES tests/net_playback_test.c game/common/net/timeline.c
