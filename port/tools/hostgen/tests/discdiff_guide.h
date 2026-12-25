@@ -43,6 +43,7 @@ struct Guide {
     std::vector<uint8_t> pristine;  // main memory before any trial
     std::array<bool, kRam / Watched::kBlock> dirty{};
     std::vector<Trial> kept;
+    std::vector<uint32_t> tiny;  // where the trial loaded a number too small to be squared
     Trial now;
     static constexpr int kMends = 80;
     int cleared = 0;      // how often `now` was run again without its denormals
@@ -118,6 +119,7 @@ struct Guide {
         if (repeat) {
             repeat = false;
             now.loads.clear();
+            tiny.clear();
             rng = now.from;
             return;
         }
@@ -256,6 +258,23 @@ struct Guide {
             return;
         }
 
+#ifdef DISCDIFF_LINKED
+        // lwc1, lqc2 and lq: numbers whose square is under the smallest there is. What a vector of those comes to is
+        // the console's rounding alone, and random memory has many (addresses, counts).
+        if ((code == 0x31 || code == 0x36 || code == 0x1E) && tiny.size() < 400 && !is_constant(at)) {
+            const uint32_t first = code == 0x31 ? at & ~3u : at & ~15u;
+
+            for (uint32_t w = first; w < first + (code == 0x31 ? 4 : 16) && w < kStackLow; w += 4) {
+                uint32_t word;
+                memcpy(&word, disc.ram(w), 4);
+
+                if ((word & 0x7FFFFFFFu) != 0 && (word & 0x7FFFFFFFu) < 0x20000000u) {
+                    tiny.push_back(w);
+                }
+            }
+        }
+#endif
+
         const uint32_t bytes = code == 0x20 || code == 0x24                   ? 1
                                : code == 0x21 || code == 0x25                 ? 2
                                : code == 0x23 || code == 0x27 || code == 0x31 ? 4
@@ -326,6 +345,7 @@ struct Guide {
         }
 
         now.loads.clear();
+        tiny.clear();
         given.clear();
         logging = true;
     }
@@ -339,6 +359,13 @@ struct Guide {
         for (const Load& load : now.loads) {
             if (load.denormal && cleared < 4) {
                 now.changes.push_back({Change::kMemory, load.at, 0, 4});
+                repeat = true;
+            }
+        }
+
+        for (const uint32_t at : tiny) {
+            if (cleared < 4) {
+                now.changes.push_back({Change::kMemory, at, 0, 4});
                 repeat = true;
             }
         }
