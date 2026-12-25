@@ -1539,6 +1539,9 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     ap.add_argument("--reserve-mb", type=int, default=0,
                     help="memory the jobs beside this run may take, for the default --jobs")
     ap.add_argument("--only", action="append", default=[], help="translate only these units (for checks)")
+    ap.add_argument("--changed-since", type=Path, metavar="FILE",
+                    help="read only the units whose prepared text differs from FILE's (the prepared.json an earlier run "
+                         "wrote in its --out), say which Clang cannot read, and stop: a minute, for a check before a run")
     ap.add_argument("--quiet", action="store_true")
     ap.add_argument("--allow-unreadable", action="store_true",
                     help="build without the source files Clang cannot read, instead of stopping")
@@ -2624,6 +2627,42 @@ def index_units(program: Program, state: dict, units: list[str], jobs: int) -> l
     return merge_units(program, read_units(state, units, jobs))
 
 
+def prepared_texts(root: Path) -> dict[str, str]:
+    """Each file of the prepared copy before any unit is read (reading one edits it): a unit by its digest, a header
+    by its text, for changed_units."""
+    out = {}
+    for path in sorted(root.rglob("*.[ch]")):
+        data = path.read_bytes()
+        out[path.relative_to(root).as_posix()] = (data.decode("utf-8", "surrogateescape") if path.suffix == ".h"
+                                                  else hashlib.sha1(data).hexdigest())
+    return out
+
+
+def changed_units(root: Path, units: list[str], old: dict[str, str], new: dict[str, str]) -> list[str]:
+    """The UNITS whose prepared text is another than OLD's, or that use a name only the changed lines of a header
+    have: the ones a change can have made unreadable."""
+    names: set[str] = set()
+    for rel in {*old, *new}:
+        a, b = old.get(rel, ""), new.get(rel, "")
+        if rel.endswith(".h") and a != b:
+            before, after = set(a.splitlines()), set(b.splitlines())
+            words = [set(re.findall(r"[A-Za-z_]\w+", "\n".join(lines))) for lines in (before ^ after, before & after)]
+            names |= words[0] - words[1]
+    changed = [u for u in units if old.get(u) != new.get(u)]
+    rest = [u for u in units if old.get(u) == new.get(u)] if names else []
+    return sorted({*changed, *(u for u in rest if not names.isdisjoint(re.findall(
+        r"[A-Za-z_]\w+", (root / u).read_text(encoding="utf-8", errors="surrogateescape"))))})
+
+
+def read_changed(state: dict, root: Path, units: list[str], since: Path, jobs: int) -> int:
+    """--changed-since: the exit status."""
+    units = changed_units(root, units, json.loads(since.read_text()), prepared_texts(root))
+    reports = [UnitReport(rel, problems=[*problems]) for rel, _part, problems, _fixes
+               in map(pickle.loads, read_units(state, units, jobs))]
+    print(f"hostgen: read the {len(units)} units whose text changed")
+    return 1 if stop_for_unreadable_units(reports, False) else 0
+
+
 def prep_state(root: Path) -> dict[str, tuple[int, int]]:
     """Each file of the prepared copy, by its size and time: whether the copy is still as the units
     were read from it (main's FIRST)."""
@@ -3344,7 +3383,7 @@ def main(argv: list[str] | None = None, vu0_refused: frozenset[str] | None = Non
     else:
         digest = inputs_digest(source, args.game.resolve(), cfg, args.only + ["--allow-unreadable"] * args.allow_unreadable,
                                cache=out / "inputs.cache")
-        if not args.asm_interface_out and is_up_to_date(out, digest, source, cfg) and not (
+        if not args.asm_interface_out and not args.changed_since and is_up_to_date(out, digest, source, cfg) and not (
                 args.program_out and not args.program_out.is_file()):
             if not args.quiet:
                 print(f"hostgen: {out} is up to date")
@@ -3393,6 +3432,9 @@ def translate(args: argparse.Namespace, cfg: dict, source: Path, address_view: b
              "records_by_address": bool(cfg.get("records_by_address")),
              "records_in_registers": bool(cfg.get("records_in_registers"))}
 
+    if args.changed_since:
+        return read_changed(state, root, units, args.changed_since, args.jobs)
+    prepared = prepared_texts(root) if first is None and not args.only else None
     if (cfg.get("asm") or {}).get("resident_predicates"):
         program.resident_excluded = set(used) | set(overridden)
     # The first translation writes every VU0 statement it can as C (vu0asm.py); those it cannot move
@@ -3411,6 +3453,13 @@ def translate(args: argparse.Namespace, cfg: dict, source: Path, address_view: b
         indexed = first["indexed"]
     else:
         indexed = read_units(state, units, args.jobs)
+        # Said now, not after the translation, which such a unit fails anyway.
+        reports = [UnitReport(rel, problems=[*found]) for rel, part, found, _fixes in map(pickle.loads, indexed)
+                   if part is None]
+        if stop_for_unreadable_units(reports, args.allow_unreadable):
+            return 1
+        if prepared is not None:
+            (out / "prepared.json").write_text(json.dumps(prepared))
     keep["indexed"] = indexed
     if cfg.get("vu0_assembly_from_retail") and vu0_refused is None:
         # The prepared copy as the units were read: a second translation takes their definitions
