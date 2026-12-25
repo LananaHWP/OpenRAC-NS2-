@@ -24,8 +24,8 @@
 #define FLAGS_PART 0x08
 #define CROWDED_MS 60          /* Answers this much later than the best one */
 #define CROWDED_LATE_MS 150    /* for so long: the line fills up. */
-#define CROWDED_FIRST_MS 60000 /* So long it gets less then, */
-#define CROWDED_MOST_MS 600000 /* and four times as long each time, up to this. */
+#define CROWDED_FIRST_MS 10000 /* So long it gets less then, */
+#define CROWDED_MOST_MS 160000 /* and twice as long when it fills up again soon, up to this. */
 #define CROWDED_REPEAT_MS 160  /* Older packets are not repeated then. */
 
 /* The newest packet always fits beside every ack. */
@@ -182,11 +182,16 @@ static void note_answer(struct openrac_net_repeat* t, int64_t took, int64_t now)
 
     /* A single late answer is only a spike. */
     if (now - t->late_ms >= CROWDED_LATE_MS) {
-        t->crowded_for = t->crowded_for ? 4 * t->crowded_for : CROWDED_FIRST_MS;
+        int64_t clear = now - t->crowded_until;
 
-        if (t->crowded_for > CROWDED_MOST_MS) {
-            t->crowded_for = CROWDED_MOST_MS;
+        /* A line that held out as long as it was spared is trusted a step more. */
+        for (; t->crowded_for && clear >= t->crowded_for; clear -= t->crowded_for) {
+            t->crowded_for = t->crowded_for > CROWDED_FIRST_MS ? t->crowded_for / 2 : 0;
         }
+
+        t->crowded_for = !t->crowded_for                    ? CROWDED_FIRST_MS
+                         : t->crowded_for < CROWDED_MOST_MS ? 2 * t->crowded_for
+                                                            : CROWDED_MOST_MS;
 
         t->crowded_until = now + t->crowded_for;
         t->best_ms = t->late_ms = 0; /* The line may have become longer for good. */

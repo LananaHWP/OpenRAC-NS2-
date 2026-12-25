@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "mp_results.h"
+#include "mp_wide.h"
 #include "openrac/guest.h"
 #include "openrac/ps2float.h"
 
@@ -17,20 +18,9 @@
 #define RESULT_TEAMS (RESULTS + 0x18u)
 #define RESULT_TEAM_WON (RESULTS + 0x1Cu)
 #define RESULT_PLAYER_WON (RESULTS + 0x20u)
-/* Ten of 0x64 bytes: the slots in the team, how many (+0x50), its own score (+0x60). */
-#define RESULT_TEAM_LISTS (RESULTS + 0x28u)
-#define TEAM_BYTES 0x64u
-#define RESULT_NAMES (RESULTS + 0x410u)
-#define RESULT_LOCAL (RESULTS + 0x4B0u)
-#define RESULT_TEAM_OF (RESULTS + 0x500u)
-#define RESULT_KILLS (RESULTS + 0x6A4u)
-#define RESULT_DEATHS (RESULTS + 0x6B8u)
-#define RESULT_SUICIDES (RESULTS + 0x6CCu)
-#define RESULT_CAPTURES (RESULTS + 0x744u)
-#define RESULT_HILL (RESULTS + 0x758u) /* seconds, a float */
-#define RESULT_SCORES (RESULTS + 0x7C0u)
-#define RESULT_ACCOUNTS (RESULTS + 0x810u)
-#define RESULT_TEAM_FLAGS (RESULTS + 0x838u)
+#define TEAM_SCORE 0x60u /* in a row of RESULT_TEAMS */
+
+#define AT(T, table, row) GREF(T, mp_wide_at(WIDE_RESULT_##table, row))
 
 static int better(const void* a, const void* b) {
     const struct mp_result_player *x = a, *y = b;
@@ -43,7 +33,7 @@ static int better(const void* a, const void* b) {
 }
 
 int rac4_mp_results(struct mp_results* out) {
-    float hill[MP_DISC_SLOTS] = {0};
+    float hill[MP_ROOM_MAX] = {0};
 
     memset(out, 0, sizeof *out);
 
@@ -58,32 +48,32 @@ int rac4_mp_results(struct mp_results* out) {
     out->winning_team = GREF(int32_t, RESULT_TEAM_WON);
     out->winning_slot = GREF(int32_t, RESULT_PLAYER_WON);
 
-    for (int t = 0; t < MP_DISC_SLOTS; t++) {
+    for (int t = 0; t < MP_ROOM_MAX; t++) {
         out->team_score[t] = -1;
     }
 
-    for (gaddr i = 0; i < MP_DISC_SLOTS; i++) {
+    for (int i = 0; i < mp_wide_result_slots(); i++) {
         struct mp_result_player* p = &out->player[out->count];
 
-        if (!GREF(uint8_t, RESULT_NAMES + 16 * i)) {
+        if (!AT(uint8_t, NAMES, i)) {
             continue;
         }
 
-        memcpy(p->name, G(RESULT_NAMES + 16 * i), sizeof p->name - 1);
-        p->slot = (int)i;
-        p->team = GREF(int32_t, RESULT_TEAM_OF + 4 * i);
-        p->local = GREF(int32_t, RESULT_LOCAL + 4 * i) != 0;
-        p->account = GREF(int32_t, RESULT_ACCOUNTS + 4 * i);
-        p->score = GREF(int32_t, RESULT_SCORES + 4 * i);
-        p->kills = GREF(int16_t, RESULT_KILLS + 2 * i);
-        p->deaths = GREF(int16_t, RESULT_DEATHS + 2 * i);
-        p->suicides = GREF(int16_t, RESULT_SUICIDES + 2 * i);
-        p->captures = GREF(uint8_t, RESULT_CAPTURES + i);
-        p->seconds = openrac_ps2_ftoi(GREF(float, RESULT_HILL + 4 * i));
+        memcpy(p->name, G(mp_wide_at(WIDE_RESULT_NAMES, i)), sizeof p->name - 1);
+        p->slot = i;
+        p->team = AT(int32_t, TEAM_OF, i);
+        p->local = AT(int32_t, LOCAL, i) != 0;
+        p->account = AT(int32_t, ACCOUNTS, i);
+        p->score = AT(int32_t, SCORES, i);
+        p->kills = AT(int16_t, KILLS, i);
+        p->deaths = AT(int16_t, DEATHS, i);
+        p->suicides = AT(int16_t, SUICIDES, i);
+        p->captures = AT(uint8_t, CAPTURES, i);
+        p->seconds = openrac_ps2_ftoi(AT(float, HILL, i));
         p->won = out->teams ? p->team == out->winning_team : p->slot == out->winning_slot;
         out->count++;
 
-        if (!out->teams || p->team < 0 || p->team >= MP_DISC_SLOTS) {
+        if (!out->teams || p->team < 0 || p->team >= MP_ROOM_MAX) {
             continue;
         }
 
@@ -93,13 +83,13 @@ int rac4_mp_results(struct mp_results* out) {
         /* As the disc's own screen adds them up. */
         switch (out->mode) {
             case MODE_CONQUEST:
-                *score = GREF(int32_t, RESULT_TEAM_LISTS + TEAM_BYTES * (gaddr)p->team + 0x60u);
+                *score = GREF(int32_t, mp_wide_at(WIDE_RESULT_TEAMS, p->team) + TEAM_SCORE);
                 break;
             case MODE_CAPTURE_THE_FLAG:
-                *score = GREF(int32_t, RESULT_TEAM_FLAGS + 4 * (gaddr)p->team);
+                *score = AT(int32_t, TEAM_FLAGS, p->team);
                 break;
             case MODE_KING_OF_THE_HILL:
-                hill[p->team] = openrac_ps2_add(hill[p->team], GREF(float, RESULT_HILL + 4 * i));
+                hill[p->team] = openrac_ps2_add(hill[p->team], AT(float, HILL, i));
                 *score = openrac_ps2_ftoi(hill[p->team]);
                 break;
             default:

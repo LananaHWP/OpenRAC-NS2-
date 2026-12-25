@@ -18,6 +18,7 @@
 /* The mode the program's loop runs (func_0047EFA8 enters the one asked for; the levels' loop is
  * func_L00_00594458): the values the port tells apart. */
 #define GAME_MODE 0x0021DDB4u
+
 enum {
     MODE_PLAY = 0,
     MODE_MOVIE = 1,
@@ -41,6 +42,7 @@ enum {
 
 /* The ten heroes' pointers; the first is this console's first player. */
 #define HERO_POINTERS 0x003367B8u
+#define HERO_SLOT 0x2F10u /* his place in that list */
 /* A hero's record, 0x31xx bytes. */
 #define HERO_POSITION 0xA0u /* a quadword */
 #define HERO_ROTATION 0xB0u /* a quadword */

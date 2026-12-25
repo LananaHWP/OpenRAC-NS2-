@@ -138,15 +138,22 @@ def make_sheet(shots: dict[int, Path], out: Path, columns: int = 4, width: int =
     return out
 
 
-def run(exe: Path, data: Path, levels: Path | None, out: Path, *, press: str = "", frames: int = 1500,
-        shots: list[int] | None = None, every: int = 100, start: int = 0, seconds: float = 55.0,
-        settings: dict[str, str] | None = None, card: Path | None = None, env: dict[str, str | None] | None = None,
-        args: list[str] | None = None, movies: bool = False) -> Result:
-    """Plays one hidden run into OUT. shots: the frames to keep; without it every `every`th from
-    `start` on. press: OPENRAC_PRESS's text. movies: play them, as they are skipped otherwise."""
+def nobody_plays() -> None:
+    """Ends the script when a game someone plays is open."""
     player = someone_plays()
     if player is not None:
         raise SystemExit(f"a game is open (process {player}): no hidden run while someone plays")
+
+
+def run(exe: Path, data: Path, levels: Path | None, out: Path, *, press: str = "", frames: int = 1500,
+        shots: list[int] | None = None, every: int = 100, start: int = 0, seconds: float = 55.0,
+        settings: dict[str, str] | None = None, card: Path | None = None, env: dict[str, str | None] | None = None,
+        args: list[str] | None = None, movies: bool = False, alone: bool = True) -> Result:
+    """Plays one hidden run into OUT. shots: the frames to keep; without it every `every`th from
+    `start` on. press: OPENRAC_PRESS's text. movies: play them, as they are skipped otherwise.
+    alone: False for one of several runs at once, whose caller has called nobody_plays() itself."""
+    if alone:
+        nobody_plays()
     out = out.resolve()
     for name in ("shots", "card", "controls"):
         if (out / name).exists():

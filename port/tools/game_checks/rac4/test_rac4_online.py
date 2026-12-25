@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 the OpenRAC contributors
+"""Tests online.py's numbers: no game, no disc, no server."""
+
+import importlib.util
+import math
+import unittest
+from pathlib import Path
+
+# By its path: Up Your Arsenal's check has the same name.
+SPEC = importlib.util.spec_from_file_location("rac4_online", Path(__file__).resolve().parent / "online.py")
+online = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(online)
+
+
+def circle(t: float) -> tuple[float, float, float]:
+    return 10 * math.cos(t / 700), 10 * math.sin(t / 700), 1.0
+
+
+def log(me: int, late: dict[int, int], members: int = 2, phase: int = 6, stuck: int = -1) -> str:
+    """A console's lines: every client's hero on a circle, LATE ms behind."""
+    lines = [f"mp-probe link=4 ended=0 match={phase} trouble=0 reason=0 members={members} me={me} host=0"]
+    for t in range(5000, 15000, 50):
+        for client, ms in late.items():
+            x, y, z = circle(0 if client == stuck else t - ms)
+            lines.append(f"mp-probe see t={t} slot={client} client={client} state=0 {x:.2f} {y:.2f} {z:.2f}")
+    return "\n".join(lines)
+
+
+class Numbers(unittest.TestCase):
+    def test_finds_the_delay(self):
+        views = [online.View(log(0, {0: 0, 1: 120})), online.View(log(1, {0: 200, 1: 0}))]
+        pairs, wrong = online.judge(views, False)
+        self.assertEqual(wrong, [])
+        self.assertEqual([(p["viewer"], p["hero"], p["late"]) for p in pairs], [(1, 2, 120), (2, 1, 200)])
+        self.assertLess(max(p["off"] for p in pairs), 0.05)
+        self.assertEqual(pairs[0]["still"], 0)
+
+    def test_a_hero_that_stands_still_fails(self):
+        views = [online.View(log(0, {0: 0, 1: 0}, stuck=1)), online.View(log(1, {0: 0, 1: 0}))]
+        self.assertEqual(online.judge(views, False)[1], ["console 1 never saw the hero of console 2 run"])
+
+    def test_missing_players_and_no_match(self):
+        self.assertIn("1 of 2 players", online.judge([online.View(log(0, {}, members=1))] * 2, False)[1][0])
+        staging = [online.View(log(i, {}, phase=4)) for i in range(2)]
+        self.assertIn("never in the match", online.judge(staging, False)[1][0])
+        self.assertEqual(online.judge(staging, True), ([], []))
+
+    def test_an_empty_log(self):
+        self.assertEqual(len(online.judge([online.View("")] * 2, False)[1]), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

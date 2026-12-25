@@ -8,9 +8,11 @@
 #include <string.h>
 
 #include "../game/rac4-ntsc/host/mp_client.c"
+#include "../game/rac4-ntsc/host/mp_ids.h"
 #include "../game/rac4-ntsc/host/mp_match.h"
 #include "../game/rac4-ntsc/host/mp_net.h"
 #include "../game/rac4-ntsc/host/mp_results.h"
+#include "../game/rac4-ntsc/host/mp_wide.h"
 #include "../game/rac4-ntsc/host/rac4_game.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
@@ -78,6 +80,17 @@ gaddr openrac_guest_static(uint32_t size) {
 
     return at;
 }
+
+uint32_t rac4_program_loads(void) {
+    return 1;
+}
+
+/* mp_report.c has a test of its own. */
+void rac4_mp_report_sent(int flags, int to, int channel, const uint8_t* body, size_t size) {
+    (void)flags, (void)to, (void)channel, (void)body, (void)size;
+}
+
+void rac4_mp_report_tick(void) {}
 
 /* The chat's part of the link's life (mp_chat.c, rac4_mp_match_test.c). */
 void rac4_talk_open(void) {
@@ -712,6 +725,326 @@ static void test_results(void) {
     CHECK(out.team_score[2] == -1);
 }
 
+/* ---- The game's functions with a player's number in four bits ---- */
+
+int func_0015C6E8(int type);
+int func_00511318(int category, int creator, int index);
+gaddr func_0053C920(gaddr id, int kind, int due, int now);
+int func_L00_00703320(int connection, int channel, int client, gaddr data);
+int func_L00_007034B8(int connection, int channel, int client, gaddr data);
+void func_L00_006EA9C8(gaddr hero, gaddr place, int a, signed char kick, int b);
+#define HERO_17 0x00320000u
+#define LINK_17 0x00330000u
+
+static struct {
+    int fired, pushed, original;
+} narrow;
+
+int func_0015C6E8__game(int type) {
+    return (int)(GREF(uint32_t, NET_CONSOLE) << 28 | (unsigned)type << 24 | 5);
+}
+
+int func_00511318__game(int category, int creator, int index) {
+    return (int)((unsigned)category << 24 | (unsigned)creator << 28 | (unsigned)index | 0xFFF000u);
+}
+
+gaddr func_0053C920__game(gaddr id, int kind, int due, int now) {
+    (void)id, (void)due, (void)now;
+    GREF(uint32_t, BUFFER) =
+        0xFFFFC000u | (unsigned)(GREF(int32_t, NET_CONSOLE) & 15) << 10 | (unsigned)kind;
+    return BUFFER;
+}
+
+int func_L00_00703320__game(int connection, int channel, int client, gaddr data) {
+    (void)connection, (void)channel, (void)client, (void)data;
+    return ++narrow.original;
+}
+
+int func_L00_007034B8__game(int connection, int channel, int client, gaddr data) {
+    (void)connection, (void)channel, (void)client, (void)data;
+    return ++narrow.original;
+}
+
+void func_L00_006EA9C8__game(gaddr hero, gaddr place, int a, signed char kick, int b) {
+    uint8_t body[16] = {0};
+
+    (void)place, (void)a, (void)b;
+    body[13] = (uint8_t)(GREF(uint8_t, hero + HERO_SLOT) | (kick + 1) << 4);
+    mp_push_whole(body);
+    memcpy(G(BUFFER), body, sizeof body);
+}
+
+void func_005198B8__game(gaddr hero, gaddr place, int a) {
+    (void)hero, (void)place, (void)a;
+}
+
+void func_00522928(gaddr hero, uint8_t weapon, int target, int16_t aim, uint8_t local, gaddr shot) {
+    CHECK(hero == HERO_17 && weapon == 3 && target == 7 && aim == -2 && !local && shot == BUFFER);
+    narrow.fired++;
+}
+
+void func_L00_006BD738(gaddr hero, gaddr shove) {
+    CHECK(hero == HERO_17 && shove == BUFFER);
+    narrow.pushed++;
+}
+
+static void test_numbers(void) {
+    GREF(int32_t, NET_CONSOLE) = 17;
+    GREF(uint8_t, HERO_17 + HERO_SLOT) = 17;
+    GREF(gaddr, HERO_17 + 0x2F28) = LINK_17;
+    GREF(int32_t, LINK_17 + 4) = 1;
+
+    /* Sixteen and fewer have the game's own. */
+    mp_wide_open(16);
+    CHECK(func_0015C6E8(2) == 0x12000005);
+    CHECK(rac4_mp_wide_address(0x1D, WIDE_WHOLE) == 0x1D);
+    func_0053C920(0, 2, 0, 0);
+    CHECK(GREF(uint32_t, BUFFER) == (0xFFFFC000u | 1u << 10 | 2));
+
+    mp_wide_open(24);
+    GREF(gaddr, mp_wide_at(WIDE_HERO_LIST, 17)) = HERO_17;
+    CHECK(func_0015C6E8(2) == 0x12800005);
+    CHECK((uint32_t)func_00511318(7, 17, 3) == 0x17FFF003u);
+    CHECK((uint32_t)func_00511318(7, 1, 3) == 0x177FF003u);
+    CHECK(mp_uid_creator((uint32_t)func_00511318(7, -1, 3), 24) == MP_NOBODY);
+
+    for (int who = 1; who < 24; who += 16) {
+        GREF(int32_t, NET_CONSOLE) = who;
+
+        const uint32_t head = GREF(uint32_t, func_0053C920(0, 2, 0, 0));
+
+        CHECK((head & 0xFFFF8000u) == 0xFFFF8000u && (head & 15) == 2);
+        CHECK(rac4_mp_wide_address(head, WIDE_SEEN) == head);
+        CHECK(rac4_mp_wide_address(head >> 10 & 15, WIDE_EVENT_SENDER) == (unsigned)who);
+    }
+
+    rac4_mp_wide_address(0x12800005, WIDE_SEEN);
+    CHECK(rac4_mp_wide_address(1, WIDE_CREATOR) == 17);
+    rac4_mp_wide_address(23, WIDE_SEEN);
+    CHECK(rac4_mp_wide_address(7, WIDE_WHOLE) == 23);
+
+    /* A shot and a push of slot 17. */
+    memset(G(BUFFER), 0, 0x28);
+    GREF(int16_t, BUFFER) = -2;
+    GREF(uint8_t, BUFFER + 2) = 17;
+    GREF(uint8_t, BUFFER + 3) = 3;
+    GREF(int32_t, BUFFER + 8) = 7;
+    CHECK(func_L00_00703320(0, 0, 0, BUFFER) == 0x28 && narrow.fired == 1);
+    GREF(int32_t, LINK_17 + 4) = 0;
+    CHECK(func_L00_00703320(0, 0, 0, BUFFER) == 0x28 && narrow.fired == 1);
+    GREF(int32_t, LINK_17 + 4) = 1;
+    func_L00_006EA9C8(HERO_17, 0, 0, 2, 0);
+    CHECK(mp_push_slot(G(BUFFER), 24) == 17 && GREF(uint8_t, BUFFER + 13) >> 4 == 3);
+    CHECK(func_L00_007034B8(0, 0, 0, BUFFER) == 0x10 && narrow.pushed == 1 && !narrow.original);
+    GREF(uint8_t, BUFFER + 13) = GREF(uint8_t, BUFFER + 15) = 4;
+    CHECK(func_L00_007034B8(0, 0, 0, BUFFER) == 1 && narrow.pushed == 1);
+    mp_wide_open(0);
+}
+
+/* ---- Joining and leaving a room of 24 ---- */
+
+int func_00160068(int connection, int channel, int client, gaddr request);
+void func_0015C2D8(gaddr event);
+#define RULES 0x00340000u
+#define REQUEST 0x00341000u
+static int changes, original_calls, banned;
+
+int func_00160068__game(int connection, int channel, int client, gaddr request) {
+    (void)connection, (void)channel, (void)client, (void)request;
+    original_calls++;
+    return 0x58;
+}
+
+void func_0015C2D8__game(gaddr event) {
+    (void)event;
+    original_calls++;
+}
+
+unsigned long long func_0012E370(void) {
+    return 5;
+}
+
+unsigned long long func_0012FEB0(unsigned long long cycles, unsigned long long by) {
+    CHECK(cycles == 5 && by == 0x24000);
+    return 1000;
+}
+
+void func_0015B960(void) {
+    changes++;
+}
+
+int func_0015F2F8(int mode, int teams, int wanted, int slot) {
+    CHECK(mode == MODE_DEATHMATCH);
+    return teams ? wanted : slot;
+}
+
+int func_0015F368(int account) {
+    return account == banned;
+}
+
+static int joins(int client, int players, int party, int keep) {
+    memset(G(REQUEST), 0, 0x58);
+    GREF(int32_t, REQUEST) = players;
+    GREF(int32_t, REQUEST + 4) = 1000 + client;
+    GREF(int32_t, REQUEST + 8) = party;
+    GREF(int32_t, REQUEST + 0x0C) = keep;
+    GREF(int32_t, REQUEST + 0x18) = 50;
+    GREF(uint8_t, REQUEST + 0x2C) = 4;
+    strcpy(G(REQUEST + 0x30), "Joiner");
+    memset(G(REQUEST + 0x40), 'x', 16); /* no end */
+    strcpy(G(REQUEST + 0x50), "CLAN");
+    CHECK(func_00160068(0, CHANNEL_ROOM_JOIN_REQUEST, client, REQUEST) == 0x58);
+
+    for (int i = 0; i < 24; i++) {
+        if (GREF(uint8_t, mp_wide_at(WIDE_GS_CLIENTS, i)) == client) {
+            return i;
+        }
+    }
+
+    return -1;
+}
+
+static void leaves(int client) {
+    GREF(int32_t, REQUEST) = 1;
+    GREF(int32_t, REQUEST + 8) = client;
+    func_0015C2D8(REQUEST);
+}
+
+static void test_room(void) {
+    GREF(gaddr, NET_SETTINGS) = SETUP;
+    settings_fill(G(SETUP));
+    GREF(uint8_t, SETUP + SETTINGS_MODE) = MODE_DEATHMATCH;
+    GREF(gaddr, 0x0021DFF0u) = RULES;
+    GREF(int32_t, 0x0021DBC0u) = MODE_DEATHMATCH;
+    GREF(uint8_t, NET_STATE + 0x250) = 1;
+    GREF(int32_t, NET_STATE + 0x24) = 24;
+    mp_wide_open(10);
+    joins(1, 1, -1, 0);
+    leaves(1);
+    CHECK(original_calls == 2);
+
+    mp_wide_open(24);
+
+    for (int i = 0; i < 24; i++) {
+        GREF(int32_t, mp_wide_at(WIDE_NET_CONSOLES, i)) = i;
+        GREF(uint8_t, NET_STATE + 0x6C9 + i) = (uint8_t)i;
+    }
+
+    GREF(int32_t, NET_STATE + 0x1C) = 24;
+    CHECK(joins(1, 1, -1, 0) == 1); /* there already */
+
+    for (int i = 2; i < 22; i++) {
+        CHECK(joins(i, 1, -1, 0) == i);
+    }
+
+    CHECK(GREF(uint8_t, mp_wide_at(WIDE_GS_TEAMS, 17)) == 17);
+    CHECK(!strcmp(G(mp_wide_at(WIDE_GS_NAMES, 17)), "Joiner"));
+    CHECK(!strcmp(G(mp_wide_at(WIDE_GS_CLANS, 17)), "CLAN"));
+    CHECK(GREF(int32_t, mp_wide_at(WIDE_GS_ACCOUNTS, 17)) == 1017);
+    CHECK(GREF(float, mp_wide_at(WIDE_GS_RANKS, 17)) == 50);
+    CHECK(GREF(uint8_t, SETUP + SETTINGS_PLAYERS) == 22);
+
+    /* A place kept for a party is no stranger's, and its own player's. */
+    banned = 1022;
+    CHECK(joins(22, 1, 77, 1) == -1);
+    banned = 0;
+    CHECK(joins(22, 1, 77, 1) == 22 && GREF(int32_t, NET_STATE + 0x3C) == 1);
+    CHECK(joins(23, 1, -1, 0) == -1 && joins(23, 1, 77, 0) == 23);
+    CHECK(GREF(int32_t, NET_STATE + 0x3C) == 0);
+
+    /* Two at one console: the second's name had no end. */
+    leaves(23), leaves(12);
+    CHECK(GREF(int32_t, NET_STATE + 0x1C) == 22);
+    GREF(int32_t, mp_wide_at(WIDE_NET_CONSOLES, 22)) = 23;
+    GREF(int32_t, NET_STATE + 0x1C) = 23;
+    CHECK(joins(23, 2, -1, 0) == 12 && GREF(uint8_t, mp_wide_at(WIDE_GS_CLIENTS, 23)) == 23);
+    CHECK(strlen(G(mp_wide_at(WIDE_GS_NAMES, 23))) == 15);
+    CHECK(GREF(float, mp_wide_at(WIDE_GS_RANKS, 23)) == 0);
+
+    /* In a match a leaver's name stays for the results. */
+    GREF(uint8_t, mp_wide_at(WIDE_GS_STATES, 0)) = SLOT_STARTED;
+    leaves(17);
+    CHECK(GREF(uint8_t, mp_wide_at(WIDE_NET_SAVED, 17)) == 1);
+    CHECK(!strcmp(G(mp_wide_at(WIDE_NET_SAVED_NAMES, 17)), "Joiner"));
+    CHECK(GREF(uint8_t, mp_wide_at(WIDE_GS_CLIENTS, 17)) == 0xFF);
+    CHECK(joins(17, 1, -1, 0) == -1); /* started */
+    CHECK(changes > 0);
+    GREF(gaddr, NET_SETTINGS) = 0;
+    mp_wide_open(0);
+}
+
+/* The rows past ten: the game's addresses go to the port's rows, and the scores over the network. */
+static void test_wide(void) {
+    static uint8_t rows[1 + MP_MATCH_WIDE_ROW * MP_WIDE_ROWS], state[2 + MATCH_STATE_BYTES];
+    struct mp_client* c;
+
+    GREF(gaddr, NET_SETTINGS) = SETUP;
+    mp_wide_open(8);
+    CHECK(mp_wide_slots() == 10 && rac4_mp_wide_bound(10) == 10 && rac4_mp_wide_bound(9) == 9);
+    CHECK(rac4_mp_wide_address(SETUP + SETTINGS_TEAMS + 12, WIDE_GS_TEAMS) == SETUP + 0x106);
+    mp_wide_open(24);
+    CHECK(mp_wide_slots() == 24 && rac4_mp_wide_bound(10) == 24 && rac4_mp_wide_bound(9) == 23);
+
+    for (int t = 0; t < WIDE_TABLES; t++) {
+        const gaddr first = mp_wide_at(t, 0), size = mp_wide_at(t, 1) - first;
+
+        for (int i = 0; i < MP_ROOM_MAX; i++) {
+            const gaddr at = mp_wide_at(t, i) + size - 1;
+
+            CHECK(rac4_mp_wide_address(first + (gaddr)i * size + size - 1, t) == at);
+            CHECK(rac4_mp_wide_address(at, t) == at);
+            CHECK(i < 10 ? at < 0x01000000u || at > 0x01F00000u : at >= 0x01000000u);
+        }
+
+        CHECK(rac4_mp_wide_address(first + 24 * size, t) == first + 24 * size);
+        CHECK(rac4_mp_wide_address(first - 1, t) == first - 1);
+    }
+
+    /* The columns are as the network has them. */
+    CHECK(G(mp_wide_at(WIDE_GS_CLIENTS, 10)) == mp_wide_settings() + 14 * WIDE_CLIENTS_AT);
+    CHECK(G(mp_wide_at(WIDE_GS_ACCOUNTS, 23)) == mp_wide_settings() + MP_SETTINGS_WIDE - 4);
+    CHECK(GREF(uint8_t, mp_wide_at(WIDE_GS_CLIENTS, 23)) == 0xFF);
+
+    /* A result: the scores of slot 23 are the last two bytes of each column of halves. */
+    CHECK(rac4_mp_open("server.example", "Player", 1));
+    c = rac4_mp_client();
+    enter(c, 0);
+    c->room.capacity = 24;
+    game.joined = 0;
+    connect_and_join();
+    CHECK(func_01E9E798() == 0 && mp_dme_joined() && mp_wide_slots() == 24);
+    rows[0] = 24;
+    rows[sizeof rows - 2] = 9;
+    state[0] = MP_CLASS_GAME;
+    state[1] = CHANNEL_MATCH_STATE;
+    state[2 + MATCH_STATE_KIND] = MATCH_FINAL;
+    in_level = 1;
+    GREF(int32_t, CURRENT_LEVEL) = 41;
+    c->slot_client[0] = 0;
+    game.got = 0;
+    arrive(c, 100, RELAY_ROOM_PACKET, state, sizeof state);
+    func_01E9E798();
+    CHECK(game.got == 0); /* nothing without its rows */
+    arrive(c, 100, RELAY_WIDE_MATCH, rows, sizeof rows - 1);
+    arrive(c, 100, RELAY_ROOM_PACKET, state, sizeof state);
+    func_01E9E798();
+    CHECK(game.got == 0);
+    arrive(c, 100, RELAY_WIDE_MATCH, rows, sizeof rows);
+    arrive(c, 100, RELAY_ROOM_PACKET, state, sizeof state);
+    func_01E9E798();
+    CHECK(game.got == 1 && GREF(int16_t, mp_wide_at(WIDE_SCORE_LAST_2, 23)) == 9);
+    memset(rows, 0, sizeof rows);
+    CHECK(
+        mp_wide_match_write(rows, sizeof rows, 24) == sizeof rows - 1 && rows[sizeof rows - 3] == 9
+    );
+
+    /* A room of ten has no such rows, and the last ones are forgotten. */
+    in_level = 0;
+    rac4_mp_close();
+    mp_wide_open(0);
+    CHECK(mp_wide_slots() == 10 && !GREF(int16_t, mp_wide_at(WIDE_SCORE_LAST_2, 23)));
+}
+
 int main(void) {
     openrac_guest_base = calloc(1, openrac_guest_ram_size);
     CHECK(openrac_guest_base != NULL);
@@ -724,6 +1057,9 @@ int main(void) {
     test_guest();
     test_match();
     test_results();
+    test_wide();
+    test_numbers();
+    test_room();
     free(openrac_guest_base);
     printf("rac4_mp_net: ok\n");
 

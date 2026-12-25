@@ -30,6 +30,8 @@ struct mp_object_host {
     void* user;
     /* The game's memory of the object in row `row`. */
     uint8_t* (*data)(void* user, int row, int type);
+    /* The rows of slots 10 to 23 beside the settings, MP_SETTINGS_WIDE bytes. */
+    uint8_t* (*wide)(void* user);
     void (*created)(void* user, int row, const struct mp_object* o);
     void (*updated)(void* user, int row, const struct mp_object* o, int field);
     void (*destroyed)(void* user, int row, const struct mp_object* o);
@@ -39,6 +41,14 @@ struct mp_objects {
     struct mp_client* client;
     struct mp_object_host host;
     struct mp_object row[MP_OBJECTS];
+    uint8_t sent_wide[MP_SETTINGS_WIDE];
+
+    /* The rows that came last, for the settings object right after them. */
+    struct {
+        int32_t id, session;
+        uint8_t rows[MP_SETTINGS_WIDE];
+    } came;
+
     int32_t next;
 };
 

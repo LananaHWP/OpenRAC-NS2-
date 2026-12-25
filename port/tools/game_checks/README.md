@@ -13,6 +13,7 @@ draws. Each game has its own folder. They need the player's disc, so CI does not
 | `rac3/badlink.py` | No check of its own: a bad connection to play through, by hand or in `netlab.py`. |
 | `rac3/widgets.py` | Up Your Arsenal: no check of its own; lists the widgets of a match's HUD from a memory dump. |
 | `rac3/flashes.py` | Up Your Arsenal (NTSC-U): fires the Nitro Launcher and fails on a flat picture or a flash that does not brighten the frame. |
+| `rac4/online.py` | Deadlocked: plays an online match with two or more hidden consoles and a server on this computer, prints how late and how far off each console sees the others, and fails unless everybody is in the match and moves. `--link` puts them on a bad connection. |
 | `rac4/menus.py` | Deadlocked: walks the title, a new game, saving and loading, the pause menu and every page of its options at 4:3, 16:9 and 21:9, and checks each page prints, responds and is the same at every aspect. |
 
 ## The network lab
