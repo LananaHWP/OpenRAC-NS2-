@@ -1,8 +1,23 @@
 # rac4-ntsc's hand C in PAL's names. Written by port/tools/hostgen/release_rac4.py; do not edit.
 # file	NTSC-U's	PAL's
+net_1F00D68.c	D_0019DC20	D_0019DCA0
+overlay_417050.c	func_L01_00417050	func_L01_00417C48
 overlay_501C98.c	func_004539F0	func_00454208
 overlay_501C98.c	func_0047BBD8	func_0047C510
 overlay_501C98.c	func_L01_00501B38	func_L01_00503B88
 overlay_501C98.c	func_L01_00501C98	func_L01_00503CE8
 overlay_52DF68_get_place.c	func_L00_005E0FE0	func_L00_005E3980
+overlay_556F28.c	D_004A3B30	D_004A4890
+overlay_556F28.c	D_004A3B34	D_004A4894
+overlay_556F28.c	D_004A3B38	D_004A4898
+overlay_556F28.c	D_004B0B28	D_004B19B8
+overlay_556F28.c	D_004B0B30	D_004B19C0
+overlay_556F28.c	D_004B0B38	D_004B19C8
+overlay_556F28.c	func_L00_00556F28	func_L00_00557428
+overlay_556F28.c	func_L00_00556FD8	func_003F38F8
+overlay_556F28.c	func_L00_00560B50	func_L00_00561050
+overlay_556F28.c	func_L00_00561548	func_L00_00561A48
 overlay_5E0FE0.c	func_L00_005E0FE0	func_L00_005E3980
+overlay_64F680.c	D_0021DF64	D_0021DFEC
+overlay_64F680.c	func_L01_0064F278	func_L01_006543A8
+overlay_64F680.c	func_L01_0064F680	func_L01_006547B0

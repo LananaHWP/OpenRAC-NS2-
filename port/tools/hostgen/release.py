@@ -65,6 +65,8 @@ UNIT_LEVEL = re.compile(r"(?:^|/)(?:L|levels/)(\d\d)_")
 SHORT = re.compile(r"(?<![\w])func_(80)?([0-9A-F]{6})(?![0-9A-Za-z_])")
 # Either, for a file with short names of its own.
 ANY = re.compile(r"(?<![\w])func_(?:80)?[0-9A-F]{6}(?![0-9A-Za-z_])|" + NAME.pattern)
+# rac4's: a datum too, with a name of the file's own after it (D_237000, D_30B358_text).
+SHORT_NAME = re.compile(r"(?<!\w)(func|D|jtbl)_([0-9A-F]{6})(?![0-9A-Za-z])")
 DEFINED = re.compile(r"^[A-Za-z_][\w \t\*]*?\b(func_(?:[A-Z][A-Z0-9]{0,3}_)?(?:L\d\d_)?[0-9A-F]{8})\s*\([^;{}]*\)\s*\{", re.M)
 # A definition under any name: an address name, or a readable one the names header gives it.
 DEFINED_ANY = re.compile(r"^[A-Za-z_][\w \t\*]*?\b([A-Za-z_]\w*)\s*\([^;{}]*\)\s*\{", re.M)
@@ -484,6 +486,19 @@ class Release:
     def text(self, text: str, unit: str | None = None) -> str:
         """A file's text in the release's names: every address name, in code, strings (assembler
         names) and comments alike, and the unit's own short names."""
+        out = self._text(text, unit)
+        if not self.own_trees or unit is None or unit.startswith(self.own_trees):
+            return out
+        home = UNIT_LEVEL.search(unit)
+        own = self.names_in.get(str(int(home.group(1))), {}) if home else {}
+
+        # Six digits stay six, so that a file's two declarations of one address stay two names.
+        def short(m: re.Match) -> str:
+            full = f"{m.group(1)}_00{m.group(2)}"
+            return (own.get(full) or self.names.get(full, full)).replace("_00", "_", 1)
+        return SHORT_NAME.sub(short, out)
+
+    def _text(self, text: str, unit: str | None = None) -> str:
         own = self.units.get(unit or "", {})
         if self.own_trees and unit is not None and unit.startswith(self.own_trees):
             return OWN_NAME.sub(lambda m: own.get(m.group(0)) or m.group(1), text)

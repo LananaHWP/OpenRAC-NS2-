@@ -221,6 +221,7 @@
     "result_flow": true,
     "variant_callees": "tables/variant_callees.tsv",
     "signatures": {
+      "func_00454170": "float (float)",
       "func_004F7518": "int (unsigned int, int)",
       "func_L01_0067D0D8": "int (unsigned int)",
       "func_00133250": "float (float)",
@@ -239,7 +240,7 @@
       "func_00136638": "float (float)",
       "func_00136788": "float (float, float)",
       "func_00136C90": "float (float)",
-      "func_0015DB98": "float (float, float)",
+      "func_0015DB98": "int (unsigned int)",
       "func_00130B90": "unsigned int (unsigned int, unsigned int, unsigned int)"
     },
     "signature_allow": {
@@ -263,11 +264,14 @@
   "fallen_results": true,
   "unpassed_registers": true,
   "records_by_address": true,
+  "ps2_float": "tables/ps2_float.tsv",
   "ps2_float_helpers": true,
+  "quad_registers": true,
   "caller_aliases": true,
   "folded_wrappers": "tables/variant_callees.tsv",
   "call_copies": "tables/call_copies.tsv",
   "call_copies_same_shape": true,
+  "misnamed_calls": "tables/misnamed_calls.tsv",
   "data_copies": "tables/data_copies.tsv",
   "from_assembly": [
     "func_0011AC48",
@@ -313,6 +317,8 @@
     "func_L41_00446748"
   ],
   "overrides": "hand/overrides.tsv",
+  "own_units": "hand/units.tsv",
+  "hand": "hand/hand.tsv",
   "split_places": "tables/split_places.tsv",
   "tick_rate": 60,
   "short_names_without_c": true,

@@ -14,6 +14,8 @@
 /* By the other games' PAL discs (Going Commando's BESCES-51607RATCHET): not seen on a card. */
 #define RAC4_SAVE_FOLDER "BESCES-53285RATCHET"
 #define RAC4_BOOT_RECORDS "programs/SCES_532.85.records"
+/* The size of a save's global section, the sum of its table's chunks (save_format.h). Its chunk 16 is 25,056 bytes, 12 more than NTSC-U's. */
+#define RAC4_SAVE_GLOBAL_SIZE 37144u
 
 /* PAL's page (its 0x004BB770) has no progressive scan, so the last row is the seventh. */
 #define RAC4_OPTION_ROWS 7

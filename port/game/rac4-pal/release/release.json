@@ -348,6 +348,36 @@
      1
     ]
    ]
+  },
+  "func_01EED598": {
+   "why": "An address written as a number.",
+   "edits": [
+    [
+     "0x21D9B0",
+     "0x21DA30",
+     1
+    ]
+   ]
+  },
+  "func_01EF587C": {
+   "why": "An address written as a number.",
+   "edits": [
+    [
+     "0x16E4C8",
+     "0x16E548",
+     1
+    ]
+   ]
+  },
+  "func_L01_0055B6A8": {
+   "why": "An address written as a number.",
+   "edits": [
+    [
+     "0x21DDB8",
+     "0x21DE40",
+     2
+    ]
+   ]
   }
  },
  "libraries": [

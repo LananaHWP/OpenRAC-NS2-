@@ -306,6 +306,7 @@ def names_table(view: Path, names: Names, gone: dict, empty: list[str], measured
                 text = table.splice(text, rel)
             program = unit_program(rel)
             code = release_hand.strip_comments(text)
+            code = release.SHORT_NAME.sub(r"\1_00\2", code)
             used = set(NAME.findall(DECLARED.sub("", code)))
             for m in NAME.finditer(code):
                 word, level = m[0], m[2]
