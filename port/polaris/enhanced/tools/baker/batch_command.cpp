@@ -327,7 +327,7 @@ std::string game_version(const std::filesystem::path& directory) {
 
     // Only exports the baker supports are baked.
     if (!bake_identity_supported(manifest["game"].string(), version)) {
-        throw std::runtime_error("expected a RAC1 PAL or NTSC, RAC2 or RAC3 PAL export");
+        throw std::runtime_error("expected an export of a game and disc version the baker supports");
     }
 
     return manifest["game"].string() + "-" + version;

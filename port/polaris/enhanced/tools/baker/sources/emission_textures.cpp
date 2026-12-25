@@ -453,7 +453,10 @@ std::string emission_texture_fingerprint(
     }
 
     const auto material_version =
-        game == "rac2" && (version == "pal" || version == "ntsc2") ? "ntsc" : version;
+        (game == "rac2" && (version == "pal" || version == "ntsc2"))
+                || (game == "rac4" && version == "pal")
+            ? "ntsc"
+            : version;
     const auto version_root = profiles / (game + '-' + material_version);
 
     const std::pair<std::string_view, std::filesystem::path> layers[] = {

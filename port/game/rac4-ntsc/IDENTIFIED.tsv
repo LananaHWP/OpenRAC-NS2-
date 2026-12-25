@@ -161,3 +161,8 @@ code	func_004F5C80	0x004F5C80	flight_draw	the flight's draw, with 0x004F60B8
 code	func_00497AE0	0x00497AE0	bar_fill	fills a menu's bar over its track to a value; way 0 is from the left, the sliders'
 data	D_003DB820	0x003DB820	level_changes	the changes of level by kind; the campaign's levels all use the flight
 data	D_003367B8	0x003367B8	hero_state_ptr	the hero's state; +0x2FE counts updates off the ground (func_0051C940, Up Your Arsenal's +0x36E)
+data	D_00172160	0x00172160	online_session_state	the net state block: +0 state (10 in the session), +8 connection, +0x10 own client, +0x218 room clock in ms, +0x250 host, +0x258 offline, +0x7F8 send flags; docs/MP_PROTOCOL.md
+code	func_0015E848	0x0015E848	net_objects_define	defines the player's data (0xC0) and the game settings (0x1C4) as net objects and registers channels 19 to 23; rac3 has the same two
+code	func_0015DDF0	0x0015DDF0	net_channels_register	registers the game's channels 0 to 18
+code	func_L00_00702CA8	0x00702CA8	net_handlers_install	a map's receivers for the game's channels; 0x00702E10 installs those that only skip a message
+code	func_L00_006F75F0	0x006F75F0	net_pad_unpack	unpacks four pad samples of channel 9 and returns the bytes they took; rac3 L39_0066F260
