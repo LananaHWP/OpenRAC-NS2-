@@ -183,7 +183,7 @@ bool player_row(const openrac_chat_member& player, bool selected) {
     RowExtra extra;
     if (mpui_team_ink(team)) {
         extra.icon = [team](ImDrawList*, ImVec2 at, float side) {
-            menu_badge(MPUI_TEAM + team, mpui_team_ink(team) | 0xFF000000u, at, side);
+            menu_badge(mpui_team_badge(team), mpui_team_ink(team) | 0xFF000000u, at, side);
         };
     }
     const float side = ImGui::GetFontSize() * 1.25f;
