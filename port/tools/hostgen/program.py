@@ -202,6 +202,9 @@ class Program:
     # hostgen.json "variadic_thunks": a variadic function called through its code address goes by
     # its thunk on every platform, not only where OPENRAC_REGS_THUNKS is on (functions.c)
     variadic_thunks: bool = False
+    # hostgen.json "folded_calls": (caller, function, k) -> call_copy_expr's row, for a call to a function at several
+    # places of one program that some copy of the caller makes to another one (copy_tables_rac4.py folded)
+    folded_rows: dict = field(default_factory=dict)
     # hostgen.json "helpers_data_copies": a static helper that names a global of "data_copies" is read as part of
     # each caller, whose copy says where the global is (lower.py _inline_helpers)
     helpers_data_copies: bool = False
