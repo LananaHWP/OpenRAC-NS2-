@@ -212,6 +212,26 @@ void binds_the_paint_job() {
     put(ram, 0x001DFCA0, 12);
     CHECK((profile().texture_variants(ram) == scene::TextureVariants{-1, -1, -1}));
 }
+
+// The skin in EDIT PROFILE stands in a window right of and below the screen's centre; any other moby,
+// and every moby while the menu shows no model, has no window.
+void places_a_menus_model() {
+    constexpr std::uint32_t kModels = 0x00266A88;
+    Ram ram = memory();
+
+    put(ram, 0x001D3F40, std::array{512, 416});
+    put(ram, kModels + 4, kTable + 0x100);
+    put(ram, kModels + 0x24, std::array{0x7C0, 0x160});
+    CHECK(!profile().model_window(ram, kTable + 0x100));
+    put(ram, kModels + 0x20, 1);
+    CHECK(!profile().model_window(ram, kTable));
+    CHECK(!profile().model_window(ram, 0));
+    const auto window = profile().model_window(ram, kTable + 0x100);
+
+    CHECK(window && *window == (std::array{124.0f / 256.0f, 22.0f / 208.0f}));
+    put(ram, 0x001D3F40, 0);
+    CHECK(!profile().model_window(ram, kTable + 0x100));
+}
 }  // namespace
 
 // Runs the checks; the exit status is how many failed.
@@ -222,6 +242,7 @@ int main() {
     names_the_models_drawn();
     shows_the_loading_screens_world();
     binds_the_paint_job();
+    places_a_menus_model();
 
     return openrac::test::result();
 }

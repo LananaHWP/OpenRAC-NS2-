@@ -253,6 +253,11 @@ void MobyReader::sort_own_cameras() {
                       camera.tan_half_fov_x, zoom, m_frame_focal[0] > 0.0f, m_pass.under_menu
                   );
 
+        // A model over the menu's finished 2D is drawn at its place there.
+        if (camera.picture_shift) {
+            layer = OwnCameraLayer::Screen;
+        }
+
         // A moby first drawn this tick, which the list (a tick behind) does not show yet: not
         // in the world this frame. Its layer is known from the next list. Placed in the world,
         // Fizzwidget showed for a frame as a head over the ship's canopy where level 0's closing
