@@ -213,6 +213,13 @@ class DeadlockedView(unittest.TestCase):
         self.assertEqual(rac4_view.us_data("src/game/a.c", given), "u16 D_0021F35C = 0;\nchar *p = D_00222090;\n")
         self.assertEqual(rac4_view.us_data("src/pal/game/a.c", given), given)
 
+    def test_the_timers_ticks_are_whole(self):
+        given = ("extern s32 func_0012E370(void);\nextern long func_0012FEB0(s32, long);\nvoid f(s32 a) {\n    s32 t;\n"
+                 "    t = func_0012E370();\n    g = (s32)func_0012FEB0(t, 0x24000);\n}\n")
+        self.assertEqual(rac4_view.whole_ticks(given), given.replace("s32 func_0012E370", "s64 func_0012E370")
+                         .replace("(s32, long)", "(s64, long)").replace("s32 t;", "s64 t;"))
+        self.assertEqual(rac4_view.whole_ticks("long func_0012FEB0(s32, long);"), "long func_0012FEB0(s32, long);")
+
     def test_a_function_past_a_remnant_has_its_own_name(self):
         # Level 0's func_L00_00608F70 is what the linker left of a dropped function; the callback is behind it.
         code = {(0, 0x608F78), (0, 0x6091A8), (-1, 0x4C1FA8), (0, 0x672068)}
