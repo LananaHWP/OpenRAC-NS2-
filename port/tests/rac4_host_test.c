@@ -106,6 +106,13 @@ int func_0012D690(void) {
 /* The card library's switch (common/lib/mc.c), which the entry turns on. */
 int openrac_lib_card_announced;
 
+/* Another program is never asked for here (exec.c): the entry arms its return and starts. */
+jmp_buf* openrac_load_exec_jump(void) {
+    static jmp_buf entry;
+
+    return &entry;
+}
+
 void rac4_exec_reload(void) {
     CHECK(0);
 }
