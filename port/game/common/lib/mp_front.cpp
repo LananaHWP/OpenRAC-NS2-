@@ -22,6 +22,7 @@
 #include "mpui/description.h"
 #include "mpui/front/front.h"
 #include "mpui/front/keys.h"
+#include "mpui/front/look.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
 #include "openrac/ui.h"
@@ -244,13 +245,18 @@ std::uint32_t pack(Colour colour) {
            | static_cast<std::uint32_t>(colour.g) << 8 | colour.r;
 }
 
+// Returns the menus' width in units: the window's shape, as far as the game's look has layouts.
+float picture_width() {
+    return std::clamp(kNarrowWidth * openrac_game_picture_wider(), kNarrowWidth, look().widest);
+}
+
 // The picture on the game's 2D layer. The game draws in a 4:3 screen of its own pixels; the front
 // end's units are square, and a wide picture reaches out past both sides of that screen.
 class NativeCanvas final : public Canvas {
 public:
     NativeCanvas() {
         openrac_ui_screen(&m_screen_w, &m_screen_h);
-        m_width = std::clamp(kNarrowWidth * openrac_game_picture_wider(), kNarrowWidth, kWideWidth);
+        m_width = picture_width();
         m_x = m_screen_w / kNarrowWidth;
         m_y = m_screen_h / kPictureHeight;
         m_left = m_screen_w * 0.5f - m_width * 0.5f * m_x;
@@ -576,8 +582,7 @@ Front& front() {
 
 // The pointer's shares of the 4:3 picture as a point of the front end's.
 Point pointer_place(const openrac_front_input& input) {
-    const float width =
-        std::clamp(kNarrowWidth * openrac_game_picture_wider(), kNarrowWidth, kWideWidth);
+    const float width = picture_width();
 
     return {input.x * kNarrowWidth + (width - kNarrowWidth) * 0.5f, input.y * kPictureHeight};
 }
@@ -610,6 +615,8 @@ extern "C" {
 
 void openrac_front_install(const openrac_front_host* host) {
     g_host = host;
+    use_look(host != nullptr && host->look == OPENRAC_FRONT_LOOK_DEADLOCKED ? kDeadlocked
+                                                                           : kUpYourArsenal);
 }
 
 void openrac_front_program_changed(void) {

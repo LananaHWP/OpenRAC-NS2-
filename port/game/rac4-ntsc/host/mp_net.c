@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "mp_layout.h"
+#include "mp_match.h"
 #include "mp_net.h"
 #include "openrac/game_host.h"
 #include "openrac/net_playback.h"
@@ -27,6 +28,10 @@ static struct {
     struct mp_objects objects;
     struct mp_world world;
     int open, ended;
+    struct rac4_mp_part part[RAC4_MP_PARTS];
+    int parts;
+    int (*rules)(void* user, const char* key, const char* policy);
+    void* rules_user;
 } net;
 
 struct mp_client* mp_net_client(void) {
@@ -160,7 +165,8 @@ static enum mp_takes takes(void* user, int client, int channel) {
 /* ---- The client's events ---- */
 
 static void left(void* user, int kicked) {
-    (void)user, (void)kicked;
+    (void)user;
+    rac4_mp_match_out(kicked);
 
     /* The game notices by itself in a map, and ends the match with its own message. Its room is
      * torn down when it leaves (mp_dme.c), as it still reads the settings until then. */
@@ -172,6 +178,11 @@ static void left(void* user, int kicked) {
 static void closed(void* user, int reason) {
     (void)user;
     net.ended = reason ? reason : -1;
+}
+
+static void refused(void* user, int reason) {
+    (void)user;
+    rac4_mp_match_refused(reason);
 }
 
 static void departed(void* user, int32_t session, int client) {
@@ -244,8 +255,41 @@ static size_t udp_receive(void* user, uint8_t* body, size_t capacity) {
                                         : 0;
 }
 
+static int packet(void* user, int kind, openrac_net_reader body) {
+    (void)user;
+
+    for (int i = 0; i < net.parts; i++) {
+        if (net.part[i].packet && net.part[i].packet(net.part[i].user, kind, body)) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+static int rules(void* user, const char* key, const char* policy) {
+    (void)user;
+    return net.rules && net.rules(net.rules_user, key, policy);
+}
+
+int rac4_mp_part(const struct rac4_mp_part* part) {
+    if (net.parts == RAC4_MP_PARTS) {
+        return 0;
+    }
+
+    net.part[net.parts++] = *part;
+
+    return 1;
+}
+
+void rac4_mp_rules(int (*ask)(void* user, const char* key, const char* policy), void* user) {
+    net.rules = ask;
+    net.rules_user = user;
+}
+
 static const struct mp_events events = {
     .closed = closed,
+    .refused = refused,
     .changed = changed,
     .left = left,
     .departed = departed,
@@ -254,6 +298,8 @@ static const struct mp_events events = {
     .takes = takes,
     .world = world_now,
     .object = object,
+    .rules = rules,
+    .packet = packet,
     .datagrams = {udp_setup, udp_send, udp_receive},
 };
 
@@ -316,6 +362,11 @@ int rac4_mp_open(const char* address, const char* name, int locals) {
     }
 
     mp_client_init(net.client, &events);
+
+    for (int i = 0; i < net.parts; i++) {
+        net.client->extensions |= net.part[i].extensions;
+    }
+
     mp_objects_init(&net.objects, net.client, &mp_netobj_host);
     openrac_net_playback_layout(&layout);
     mp_dme_reset();
@@ -359,5 +410,9 @@ void rac4_mp_pump(void) {
 int func_0015ADA8(void) {
     rac4_mp_pump();
 
-    return func_0015ADA8__game();
+    const int result = func_0015ADA8__game();
+
+    rac4_mp_match_update();
+
+    return result;
 }

@@ -1866,12 +1866,13 @@ class Unit:
 
     def _asm_tied(self, cons: dict, outs: list, ins: list, skip: int = -1) -> list[str]:
         """Each register output of an asm statement (but SKIP) takes the input tied to it; one tied to
-        none keeps whatever it held, and is reported."""
+        none keeps whatever it held, and is reported. Of alternatives ("0,F") the first is the one the matching C
+        means: func_00534D70 of Deadlocked hides a 0.0f from the compiler that way."""
         stmts = []
         for k, (c, o) in enumerate(zip(cons["out"], outs)):
             if k == skip or c.startswith("+"):
                 continue
-            tied = [i for i, ic in enumerate(cons["in"]) if ic.strip() == str(k)]
+            tied = [i for i, ic in enumerate(cons["in"]) if ic.split(",")[0].strip() == str(k)]
             if not tied or tied[0] >= len(ins):
                 self._asm_skipped([f"(output {k} without an input)"])
                 continue
@@ -3220,10 +3221,12 @@ class Unit:
             # the level functions beside it; OPENRAC_DATA would take it for the executable's.
             addr = f"OPENRAC_LDATA({named_level}, {addr})"
         elif (self._relocated(address) and unit_level and not code
-              and (SDA_VIEW.fullmatch(symbol or "") or getattr(self.program, "place_levels", None) is not None)):
+              and (SDA_VIEW.fullmatch(symbol or "") or getattr(self.program, "place_levels", None) is not None
+                   or getattr(self.program, "level_file_data", False))):
             # A $gp slot by its address (rac3's D_001DA8B8_sda) in a static helper of a level's file:
             # that level's own, as in the level functions beside it, not the executable's datum there.
-            # So too every datum where the levels are another executable's (rac3's multiplayer lobby).
+            # So too every datum where the levels are another executable's (rac3's multiplayer lobby), or
+            # where a level's file never names the executable's (hostgen.json "level_file_data").
             addr = f"OPENRAC_LDATA({int(unit_level.group(1))}, {addr})"
         elif self._relocated(address) and (small := self._small_folded()) is not None and small[0] < 0:
             # A small executable function the catalogue folded with level functions of the same
