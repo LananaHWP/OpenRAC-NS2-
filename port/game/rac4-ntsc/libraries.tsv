@@ -228,3 +228,26 @@ func_0013AA40	mc	sceMcGetDir	host	request 13; the shared card service
 func_0013AB98	mc	sceMcFormat	host	request 16; the shared card service
 func_0013AC68	mc	sceMcDelete	host	request 15; the shared card service
 func_0013AD98	mc	sceMcUnformat	host	request 17; the shared card service
+# The world (p3): each pass of DrawFrame (level 0's 0x005AECE8) handed to the native renderers.
+func_004E2ED0	render	TfragDraw	host	the terrain, and the world's place in the frame (host/render.c); rac3 func_L01_004B1728	void (void)
+func_L00_006703A0	render	TieDraw	host	the ties drawn natively (host/render.c); rac3 func_L01_004B3238	void (void)
+func_L00_00666EF8	render	ShrubDraw	host	the shrubs drawn natively (host/render.c); rac3 func_L01_004A59F8	void (void)
+func_004E4000	render	TfragLight	host	the terrain's lights, which the export carries: nothing (host/render.c); rac3 func_L01_004B27B8	void (unsigned int)
+func_004E2E30	render	TfragGifs	host	texture packets of the replaced pass: nothing (host/render.c); rac3 func_L01_004B1688	void (void)
+func_L00_00674160	render	TieLight	host	the ties' lights, which the export carries: nothing (host/render.c); rac3 func_L01_004B6ED0	void (void)
+func_L00_006702E0	render	TieGifs	host	texture packets of the replaced pass: nothing (host/render.c); rac3 func_L01_004B3178	void (void)
+func_L00_00668B80	render	ShrubLight	host	the shrubs' lights, which the export carries: nothing (host/render.c); rac3 func_L01_004A75E0	void (unsigned int)
+func_L00_00666DF0	render	ShrubGifs	host	texture packets of the replaced pass: nothing (host/render.c); rac3 func_L01_004A58F0	void (void)
+func_0046CBD8	render	MobyGifs	host	texture packets of the replaced pass: nothing (host/render.c); rac3 func_L01_0043AAC0	void (void)
+func_004DF098	render	SkyDrawShell	host	a sky shell with the matrix 0x004DEBA0 made (host/render.c); rac3 func_L01_004A8158	void (int)
+func_004DF468	render	SkySpriteProc	host	the stars between the shells (host/render.c); rac1's SkySpriteProc, func_0022CEB8	void (void)
+func_00470BF0	render	MobyProc	host	hand-written: the drawn flags as the console sets them, the mobys drawn natively (host/render.c); rac3 func_003CB798	int (int, int, int, int)
+func_0046D340	render	MobyDrawFinish	host	the mobys' textures, shadow volumes and palettes sent: nothing, all native (host/render.c)	void (void)
+func_00490C50	render	PartProc	host	hand-written: each live particle to the window (host/render.c); rac3 func_003CD3D8	void (void)
+func_0044AD28	render	StripSetup	wrap	the strip program's setup: the view it fogs and cuts with is taken (host/render.c); rac2 func_00280328	void (void)
+func_0044CC28	render	StripDraw	host	hand-written: a strip of arrays recorded (host/render.c); rac3 func_003D3A24	void (int, unsigned int, unsigned int, unsigned int, int)
+func_0044CE08	render	StripDrawVectors	host	hand-written: the same with positions of four floats and shapes with no texture (host/render.c)	void (int, unsigned int, unsigned int, unsigned int, int, int)
+func_00449448	render	RunDrawCallbacks	host	DrawFrame's lists of draw callbacks, the view opened as wide as the picture, each callback the owner of its quads (host/wide_view.c); rac3 func_L01_00404858 and its four twins	void (unsigned int)
+func_00453CB0	render	SphereTest	wrap	a sphere against the view, opened while a list or an effect's test runs (host/wide_view.c); rac3 func_L01_0040F5F0	int (unsigned int, float)
+func_0047BDC0	render	CameraTestSphere	wrap	what effects ask before they show: the view opened as wide as the picture (host/wide_view.c)
+func_L02_003C6480	render	WaterPlaneDraw	host	the open water, 31 levels: its grid and two layers drawn as world strips (host/water_plane.c, common/lib/water_plane.c); rac3 func_L02_00310838	void (int)
