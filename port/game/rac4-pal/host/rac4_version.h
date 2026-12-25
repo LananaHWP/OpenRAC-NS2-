@@ -8,6 +8,8 @@
 #ifndef OPENRAC_RAC4_VERSION_H
 #define OPENRAC_RAC4_VERSION_H
 
+#include "openrac/guest.h"
+
 /* The shared host C is built for PAL's program here. */
 #define RAC4_PAL 1
 
@@ -24,5 +26,9 @@
 
 /* A program was copied into game memory: its data is set to 60 Hz (pal60.c). */
 void rac4_program_loaded(int program);
+
+/* A file of `size` bytes was unpacked to `file`: a level's or a mission's instances are set to
+ * 60 Hz (pal60.c). */
+void rac4_file_unpacked(gaddr file, uint32_t size);
 
 #endif /* OPENRAC_RAC4_VERSION_H */
