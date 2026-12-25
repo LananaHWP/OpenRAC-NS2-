@@ -344,6 +344,34 @@ static const openrac_front_end front_end = {
     .hero_mobys = hero_mobys,
 };
 
+/* The pack of the loading screen the game chose for the trip (level_change_begin, 0x004F3DA8), -1 for
+ * none: 1 the story's trips, a sky, a ship and a planet; 2 the one to the last level; 3 the pictures to
+ * and from the menus and the matches, with one moby in a window of the screen. */
+#define LOADING_PACK 0x001DFC4Eu
+enum { LOADING_FIRST = 1, LOADING_PICTURES = 3 };
+
+int rac4_loading_scene(void);
+
+int rac4_loading_scene(void) {
+    return GREF(int16_t, LOADING_PACK);
+}
+
+/* openrac_game_flight: whether a loading screen plays, whose world is a pack of its own
+ * (GameProfile::loading_world) and not the level whose program still runs it. */
+static int loading_flight(void) {
+    const int pack = rac4_loading_scene();
+
+    return GREF(int32_t, GAME_MODE) == MODE_LOADING && pack >= LOADING_FIRST
+                   && pack <= LOADING_PICTURES
+               ? 0
+               : -1;
+}
+
+/* openrac_game_loading_draws_world: all but the pictures. */
+static int loading_draws_world(void) {
+    return rac4_loading_scene() != LOADING_PICTURES;
+}
+
 /* From the startup (entry.c), not a constructor: the game is a static library, and nothing else
  * names this file, so a constructor here is dropped with it at the link. */
 void rac4_tools_install(void);
@@ -357,5 +385,7 @@ void rac4_tools_install(void) {
     openrac_game_hero = hero_place;
     openrac_game_bolts = bolts;
     openrac_game_front_end = &front_end;
+    openrac_game_flight = loading_flight;
+    openrac_game_loading_draws_world = loading_draws_world;
     openrac_game_tools_host = &tools;
 }

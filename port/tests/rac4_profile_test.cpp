@@ -25,6 +25,12 @@ gaddr openrac_relocate_data(gaddr address) {
 gaddr openrac_relocate_level_data(int /*from*/, gaddr address) {
     return address + 0x100;
 }
+
+// The loading screen a test plays (host/tools.c).
+static int loading_scene = 1;
+int rac4_loading_scene(void) {
+    return loading_scene;
+}
 }
 
 namespace {
@@ -186,6 +192,15 @@ void names_the_models_drawn() {
     profile().add_moby(ram, kTable, parts);
     CHECK(parts.size() == 1 && parts[0].model_class == 9000042 && parts[0].fallback_class == 42);
 }
+
+// The three packs a trip shows are the exported levels 95 to 97; any other number stays in them.
+void shows_the_loading_screens_world() {
+    CHECK(profile().loading_world() == 95);
+    loading_scene = 3;
+    CHECK(profile().loading_world() == 97);
+    loading_scene = -1;
+    CHECK(profile().loading_world() == 95);
+}
 }  // namespace
 
 // Runs the checks; the exit status is how many failed.
@@ -194,6 +209,7 @@ int main() {
     reads_the_mobys();
     draws_each_player_in_his_skin();
     names_the_models_drawn();
+    shows_the_loading_screens_world();
 
     return openrac::test::result();
 }

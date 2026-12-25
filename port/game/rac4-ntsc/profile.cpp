@@ -31,6 +31,9 @@
 #include "openrac/guest.h"
 #include "polaris/core/math.h"
 
+// The pack of the loading screen that plays (host/tools.c).
+extern "C" int rac4_loading_scene(void);
+
 namespace openrac::game::rac4 {
 namespace {
 
@@ -535,8 +538,14 @@ public:
 
     [[nodiscard]] std::optional<std::uint32_t> freeze_mode() const override { return 4; }
 
-    // The story and the matches both split the screen (host/views.c).
-    [[nodiscard]] bool lays_out_two_views() const override { return true; }
+    // The world of the loading screen that plays, a pack of its own on the disc (level_change_begin,
+    // 0x004F3DA8, picks it by the trip): exported as levels 95 to 97 (extractor/level.py,
+    // load_wad_loading).
+    [[nodiscard]] int loading_world() const override {
+        constexpr int kBeforeFirst = 94;
+
+        return kBeforeFirst + std::clamp(rac4_loading_scene(), 1, 3);
+    }
 
     [[nodiscard]] bool interpolates_effect_quads() const override { return true; }
 

@@ -146,7 +146,8 @@ class LoadingScreenTests(unittest.TestCase):
         lump[gs_at + 0x400:base] = bytes(range(256)) * 0x40
 
         class Source:
-            version = wads.Version("rac3", "pal", "", "", "", 0, "", 0x60, loading_ship_pack=11)
+            version = wads.Version("rac3", "pal", "", "", "", 0, "", 0x60, loading_ship_pack=11,
+                                   loading_scenes=6)
             loading_pack = staticmethod(lambda number: bytes(lump))
 
         maps = {("metal", -2): "a level's chrome", ("metal", -3): "a level's glass"}
@@ -166,7 +167,8 @@ class LoadingScreenTests(unittest.TestCase):
         asked = []
 
         class Source:
-            version = wads.Version("rac3", "pal", "", "", "", 0, "", 0x60, loading_ship_pack=11)
+            version = wads.Version("rac3", "pal", "", "", "", 0, "", 0x60, loading_ship_pack=11,
+                                   loading_scenes=6)
 
             @staticmethod
             def loading_pack(number):
@@ -178,6 +180,26 @@ class LoadingScreenTests(unittest.TestCase):
         self.assertEqual((asked, water.id, ship.id), ([6, 11], 92, 97))
         self.assertFalse(water.no_terrain)
         self.assertEqual(struct.unpack_from("<I", water.index, 0x08), (0x20,))
+
+    def test_deadlockeds_three_scenes_are_levels_95_to_97(self):
+        lump = bytearray(0x540)
+        struct.pack_into("<3i", lump, 0, 1, 0x100, 0x500)
+        struct.pack_into("<i", lump, 9 * 4, 0x10)          # its sky
+        asked = []
+
+        class Source:
+            version = wads.RAC4_NTSC
+
+            @staticmethod
+            def loading_pack(number):
+                asked.append(number)
+                return bytes(lump)
+
+        with mock.patch.object(level, "first_level_maps", return_value={}):
+            scenes = [level.load_wad_loading(Source, scene) for scene in range(3)]
+        self.assertEqual((asked, [scene.id for scene in scenes]), ([1, 2, 3], [95, 96, 97]))
+        self.assertTrue(all(scene.no_terrain and scene.sky_at == 0x10 for scene in scenes))
+        self.assertEqual((wads.RAC4_PAL.loading_packs, wads.RAC4_PAL.loading_scenes), (0x948, 3))
 
     def test_the_first_levels_maps_come_from_its_stash(self):
         index = bytearray(0xc0)

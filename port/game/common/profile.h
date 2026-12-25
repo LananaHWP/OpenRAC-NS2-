@@ -529,10 +529,6 @@ public:
     // of View keeps the world under it as it was frozen. None for a game without one known.
     [[nodiscard]] virtual std::optional<std::uint32_t> freeze_mode() const { return std::nullopt; }
 
-    // Whether two players can share the screen and the port lays their views out, so the option
-    // game_split_screen means something. A game with the online front end always can.
-    [[nodiscard]] virtual bool lays_out_two_views() const { return false; }
-
     // Returns the executable's address of the particle updates, one per particle type byte
     // (relocated when read); 0 for a game without them.
     [[nodiscard]] virtual std::uint32_t particle_updates() const { return 0; }

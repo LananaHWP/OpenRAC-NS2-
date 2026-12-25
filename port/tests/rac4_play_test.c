@@ -28,6 +28,8 @@ int (*openrac_game_skip_buttons)(void);
 int (*openrac_game_hero_position)(float xyz[3]);
 int (*openrac_game_hero)(float position[3], float rotation[3], int32_t* state);
 int (*openrac_game_bolts)(void);
+int (*openrac_game_flight)(void);
+int (*openrac_game_loading_draws_world)(void);
 void (*openrac_game_on_frame)(unsigned frame);
 int (*openrac_game_touch)(const char** context, const char* hints[OPENRAC_TOUCH_HINTS_MAX]);
 
@@ -212,6 +214,21 @@ static void test_tools(void) {
     CHECK(found[0] == MOBYS + 0x200u && found[1] == MOBYS + 0x100u);
 }
 
+/* A loading screen draws its pack's world, but for the pictures; play draws the level. */
+static void test_loading(void) {
+    const gaddr pack = 0x001DFC4Eu;
+
+    GREF(int16_t, pack) = 1;
+    CHECK(openrac_game_flight() < 0);
+    GREF(int32_t, GAME_MODE) = 6;
+    CHECK(openrac_game_flight() == 0 && openrac_game_loading_draws_world());
+    GREF(int16_t, pack) = 3;
+    CHECK(openrac_game_flight() == 0 && !openrac_game_loading_draws_world());
+    GREF(int16_t, pack) = -1;
+    CHECK(openrac_game_flight() < 0);
+    GREF(int32_t, GAME_MODE) = MODE_PLAY;
+}
+
 /* ---- The save ---- */
 
 static uint8_t save[RAC4_SAVE_SIZE + 4];
@@ -330,6 +347,7 @@ int main(void) {
     rac4_tools_install();
     test_play();
     test_tools();
+    test_loading();
     test_save();
     test_marks();
     free(openrac_guest_base);
