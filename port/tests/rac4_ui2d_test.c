@@ -43,6 +43,8 @@ void func_004E7708(void);
 void func_004594C8(int black);
 void func_00459430(void);
 void func_0044DB58(gaddr list, gaddr record, gaddr matrix, int flags);
+void func_005002A8(gaddr page);
+void func_0050C2B0(gaddr element, float opacity);
 void func_0044DE80(int list, int name, unsigned long long word, int always);
 void func_004597B8(int alternate);
 unsigned long long func_004E7E58(gaddr data, int at, int width, int height);
@@ -305,6 +307,55 @@ int func_00138D70(int mode) {
     return mode;
 }
 
+/* How the shared 2D layer places what is drawn now. */
+static int side_now, across_held;
+
+int openrac_game_hud_side(void) {
+    return 85;
+}
+void openrac_ui_place_begin(int side) {
+    side_now = side;
+}
+void openrac_ui_place_end(void) {
+    side_now = 0;
+}
+void openrac_ui_place_hold_across(int held) {
+    across_held = held;
+}
+
+/* A page with one element in each slot, the elements numbered as the slots, whose sixth is a group
+ * of one part. */
+#define PAGE_AT 0x00300000u
+#define ELEMENT(slot) (0x00310000u + 0x100u * (slot))
+#define PART 0x00320000u
+
+static uint64_t slots_placed, slots_held;
+static int part_side;
+
+void func_0050C2B0__game(gaddr element, float opacity) {
+    CHECK(opacity == 1.0f);
+
+    if (element == PART) {
+        part_side = side_now;
+        return;
+    }
+
+    const unsigned slot = (element - ELEMENT(0)) / 0x100u;
+
+    slots_placed |= (uint64_t)(side_now == 85) << slot;
+    slots_held |= (uint64_t)across_held << slot;
+
+    if (slot == 6) {
+        func_0050C2B0(PART, opacity);
+    }
+}
+
+void func_005002A8__game(gaddr page) {
+    for (unsigned i = 0; i < 0x23; ++i) {
+        func_0050C2B0(GREF(gaddr, GREF(gaddr, page) + 0x58 + 4 * i), 1.0f);
+    }
+}
+
 /* The usual settings of the front end: mixed by alpha, nothing masked. */
 static void usual(void) {
     func_004E7990(0x42, 0x8000000044ull, 0);
@@ -565,6 +616,29 @@ static void test_environment(void) {
     usual();
 }
 
+/* The HUD's slots go to a wide picture's edges, the weapon's panel up and down alone; menus, the
+ * results and the message boxes stay. */
+static void test_hud(void) {
+    GREF(gaddr, 0x002F0000u) = PAGE_AT;
+
+    for (unsigned i = 0; i < 0x23; ++i) {
+        GREF(gaddr, PAGE_AT + 0x58 + 4 * i) = ELEMENT(i);
+    }
+
+    func_005002A8(0x002F0000u);
+    CHECK(
+        slots_placed
+        == (1u << 5 | 1u << 6 | 1u << 7 | 1u << 8 | 1u << 0xA | 1u << 0xB | 1u << 0x16 | 1u << 0x17)
+    );
+    CHECK(slots_held == 1u << 8);
+    CHECK(part_side == 85);
+
+    /* Outside a page nothing is placed. */
+    slots_placed = 0;
+    func_0050C2B0(ELEMENT(5), 1.0f);
+    CHECK(slots_placed == 0);
+}
+
 int main(void) {
     /* The console's memory and its scratchpad, at their own addresses from one base. */
     memory = calloc(1, 0x70004000u);
@@ -581,6 +655,7 @@ int main(void) {
     test_environment();
     test_frame_quads();
     test_world_quads();
+    test_hud();
     free(memory);
     return 0;
 }

@@ -103,3 +103,6 @@ data	D_0021DA24	0x0021DA24	program_buffer	where the next program was read: its w
 data	D_0010F1E0	0x0010F1E0	vu0_resident_packet	MPG packet; entries 0xC60 sine and cosine, 0xC78 cosine and sine, 0xC88 sine of four lanes, 0xD28 quaternion to rows, 0xDA0 arc sine, 0xE10/0xE50/0xE90 keep registers, 0xF00/0xF40 give them back, 0xB60 Euler angles (not ported)
 data	D_001170DC	0x001170DC	vu0_animation_packet_a	MPG packet of the hand-written animation routines (entry 0x858); not ported
 data	D_00117A6C	0x00117A6C	vu0_animation_packet_b	MPG packet of the hand-written animation routines: 4x3 matrix products at 0xA40 and 0xAA8; not ported
+code	func_005002A8	0x005002A8	gui_page_draw	draws the current page: callbacks, the 0x23 slots at +0x58, callbacks (rac3 func_003B3158)
+code	func_0050C2B0	0x0050C2B0	gui_element_draw	draws an element of the page through its class with the opacity of its parents (rac3 func_003E60C8)
+data	D_00270CC0	0x00270CC0	gui_layouts	the 59 layouts of the interface's groups, "HBN_BEG.04.05.02", read from the disc's file at the table of contents' 0x938; func_00501638 builds a group from one
