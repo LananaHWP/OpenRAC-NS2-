@@ -37,6 +37,7 @@ from openrac_common import background, files as file_ops  # noqa: E402
 from disc import LEVEL_COUNT, Disc
 from formats import FormatError
 import errors
+import pictures
 import progress_line
 from spaceships import add_spaceships
 from level import LOADING_SCENES, load_flight, load_level, load_title, load_wad_flight, load_wad_loading
@@ -370,6 +371,13 @@ def later_main(args, parser, disc: Disc, version: wads.Version) -> None:
         json.dump(survey, sys.stdout, indent=2)
         print()
         return
+    if args.command == "pictures":
+        if version.game != "rac4":
+            parser.error("pictures are read from Deadlocked's discs only")
+        found = {}
+        dest = publish(args.out, lambda out: found.update(pictures.export(source, out)), args.anywhere)
+        print(f"{sum(found.values())} pictures: {dest}")
+        return
     wanted = sorted(set(args.level or numbers))
     unknown = [n for n in wanted if n not in numbers]
     if unknown:
@@ -419,6 +427,10 @@ def main() -> None:
                              "one is complete")
     native.add_argument("--anywhere", action="store_true",
                         help="OUT may be outside this repository (the installed launcher's data folder)")
+    images = commands.add_parser("pictures", help="Deadlocked's menu pictures, maps, loading screens, HUD and fonts")
+    images.add_argument("iso", type=Path)
+    images.add_argument("out", type=Path)
+    images.add_argument("--anywhere", action="store_true", help="OUT may be outside this repository")
     dump = commands.add_parser("raw")
     dump.add_argument("iso", type=Path)
     dump.add_argument("out", type=Path)
@@ -433,6 +445,8 @@ def main() -> None:
             if later is not None:
                 later_main(args, parser, disc, later)
                 return
+            if args.command == "pictures":
+                parser.error("pictures are read from Deadlocked's discs only")
             # Ratchet & Clank: its 19 levels, numbered 0 to 18.
             if getattr(args, "level", None) and any(n not in range(LEVEL_COUNT) for n in args.level):
                 raise FormatError(f"Ratchet & Clank's levels are 0 to {LEVEL_COUNT - 1}", code="no-such-level")

@@ -57,7 +57,6 @@ def instances_file(mobys, groups, shared, shared_links, links, pvars, own_links)
 class MissionTests(unittest.TestCase):
     def level(self):
         level = BoundTextureTests.Level("rac4", [BoundTextureTests.entry(500, 0)])
-        level.missions = []
         # The level's own moby table, with three mobys.
         level.gameplay = bytes(0x30) + struct.pack("<4i", 0x40, 0, 0, 0) + struct.pack("<i", 3)
         return level

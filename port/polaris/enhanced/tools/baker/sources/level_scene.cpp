@@ -252,9 +252,9 @@ bool rac2_liquids(const scene::LevelData& level) {
 
     const auto& game = manifest["game"].string();
 
-    // Only Going Commando's surfaces and Up Your Arsenal's strips are supported.
+    // Only Going Commando's surfaces and the strips of Up Your Arsenal and Deadlocked are supported.
     if (!(game == "rac2" && source == kRac2SurfacesSource)
-        && !(game == "rac3" && source == kRac3StripsSource)) {
+        && !((game == "rac3" || game == "rac4") && source == kRac3StripsSource)) {
         throw std::runtime_error("Unsupported liquid surfaces bake input");
     }
 
@@ -279,8 +279,8 @@ void export_rac2_liquids(const scene::LevelData& level, BakeSceneExport& out) {
         throw std::runtime_error(error);
     }
 
-    const auto triangles = manifest["game"].string() == "rac3" ? rac3_liquid_triangles(surfaces)
-                                                               : rac2_liquid_triangles(surfaces);
+    const auto triangles = manifest["game"].string() == "rac2" ? rac2_liquid_triangles(surfaces)
+                                                               : rac3_liquid_triangles(surfaces);
     out.automatic_liquid_triangles += triangles.size();
     out.surface_instances += triangles.empty() ? 0 : 1;
 

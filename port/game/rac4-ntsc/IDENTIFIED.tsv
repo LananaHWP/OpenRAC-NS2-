@@ -77,3 +77,17 @@ code	func_0048ACC0	0x0048ACC0	stream_sectors	a line's sectors by its kind and th
 code	func_0044DB58	0x0044DB58	world_quad_draw	the world quad of an effect: corners, colours, coordinates, then wrap, texture, filter, blend (rac3 func_L01_00407E28)
 code	func_0044DE80	0x0044DE80	draw_setting_once	one setting, left out when 0x00239540 has it set already
 code	func_004FB4E0	0x004FB4E0	frame_texture	the handle of a buffer of the frame: -5 depth, -6 and -8 drawn in, -7 shown, -1 and -2 a 256 x 256 copy, -3 and -4 a 64 x 64 one
+code	func_004E4000	0x004E4000	terrain_light_at_load	lights the terrain's vertices by the level's sets, as rac3's func_003D0180 (extractor/lighting.py)
+code	func_L00_00668B80	0x00668B80	shrub_light_at_load	lights a shrub instance's 24 colours, as rac3's twin
+code	func_L00_00674160	0x00674160	tie_light_vertices	the ties' vertex colours: slots, sets, point lights, brightness, remap (extractor/gc_tie_colours.py; rac3's func_003DD768)
+code	func_L00_005D4570	0x005D4570	art_instances_load	places the art file: light sets, ties, shrubs, their colours
+code	func_00464778	0x00464778	pif_upload	checks a PIF picture and queues its upload; format bit 0x80 is swizzled (extractor/pictures.py)
+code	func_00449120	0x00449120	texture_upload_queue	queues a texture's upload into the next free video memory
+code	func_0054B378	0x0054B378	online_loading_screen_load	picks the map's 512x512 loading screen (0x001CE418)
+code	func_00454298	0x00454298	font_init	registers the three fonts
+data	D_00173C00	0x00173C00	font_0_glyphs	count, two words a glyph, kerning lists (D_0017C740 and D_003F0640 are fonts 1 and 2)
+data	D_001743C0	0x001743C0	font_0	pages, palettes and pictures (D_0017CF80 and D_003E5940 are fonts 1 and 2)
+code	func_0048C5C0	0x0048C5C0	nav_graph_load	loads global_nav_data and checks each node against its shape (extractor/navigation.py)
+code	func_0048DCC8	0x0048DCC8	nav_path_update	the next node on the way from one point to another
+data	D_002214D8	0x002214D8	nav_graph	the graph in place, or 0
+data	D_00297680	0x00297680	paths	the level's paths, by number (gameplay +0x5C)

@@ -104,12 +104,12 @@ range (+0x58).
   index +0x84 more entries; the moby classes listed at +0xAC (s16, ending
   at a negative one) keep their texture pixels in the GS RAM lump from the
   first such entry's address, not in the core data.
-- **Swizzle (RAC4).** An 8-bit texture's pixels are stored in the GS's
+- **Swizzle (RAC4).** An 8-bit texture's pixels (not the stash's, section 2.12) are stored in the GS's
   PSMT8 block order. Wrench's `map_pixel_index_rac4` turns them back
   (written out in [level.py](../../../extractor/level.py) `unswizzle`) for both
   level textures and sky textures (`inverse=False`, verified on all 12 campaign
   skies of `SCUS_974.65`).
-- **Chrome map.** None of the three games' levels has a chrome map in the
+- **Chrome map.** RAC4's is in the stash (section 2.12). None of the three games' levels has a chrome map in the
   core (+0x90 is 0), though their metal packets use one: those faces are
   drawn grey. The glass map (+0x98) is there.
 
@@ -141,7 +141,33 @@ strip's winding; Wrench's `rc34_winding_order`), where RAC1 and RAC2 store
 0 or 1. The per-vertex light slots RAC1 keeps at packet bytes 0xA and 0xB
 mean something else after it (`rgba_count`, `multipass_ofs`) and are not
 read. RAC2–4 keep each tie instance's ambient colours in a block of their
-own (gameplay +0x94, RAC4 art instances +0x20), variable-sized; not read.
+own (gameplay +0x94, RAC4 art instances +0x20), one entry an instance, ended
+by instance -1: `{s16 instance, u16 n, n u16}`. How an entry becomes the
+colours of the instance's vertices is in `extractor/gc_tie_colours.py`, and
+is the same in the three games (RAC2 0x002F3E78, RAC3's 0x004B6ED0, RAC4's
+func_L00_00674160). What differs is the block of light slots at +0x34, whose
+number is the u16 at +0x38:
+
+| | RAC2, RAC3 | RAC4 |
+|---|---|---|
+| before the records | nothing | f32 scale of the positions, u32 flags, 8 bytes unused |
+| a record (8 bytes) | s16 x, y, z; u16 normal | s8 x, y, z; 2 bytes 0; u8 brightness; u16 normal |
+| a position's scale | class scale / 1024 | the block's (always 257.21 / 1024 of the class scale) |
+
+With flag 1 the lit colour is multiplied by brightness / 128 (375 of the 423
+classes of every sixth level have it; no brightness is above 128). RAC4's
+point-light pass reads the first three slots of a class at 256 times their
+place and the others right: a fault of the game's, which the export leaves
+out. Its point lights are the port's at run time, as in RAC3.
+
+The directional light sets (gameplay +0x04, RAC4 art instances +0x00: s32
+count, 12 bytes, 64 bytes a set) go into a bank of 16. RAC4 copies twelve sets
+even when the level has fewer (func_L00_005D4570), and set 15 stays black.
+Every tie of its 47 levels names a set the level has, or 15. The terrain and
+the shrubs are lit as RAC3's (func_004E4000, func_L00_00668B80), with the
+(cos, sin) table in the level's own program. A few ties have no entry
+(class 8791 in levels 1 and 21, class 9291 in level 67) and go out without
+colours.
 
 ### 2.7 Moby packets
 
@@ -154,6 +180,21 @@ byte is the team textures. RAC1's byte 0xA (the first glow packet) is not
 read for the later games. Some classes leave texture slots empty that their
 faces use (their pictures come from elsewhere at run time, not traced):
 those faces are drawn untextured.
+
+**Levels of detail and bangles in RAC4** (**retail**; `func_00470BF0`, the
+hand-written routine that builds the draw packets). A class has up to three
+packet lists: the high one, the low one (from the distance at the moby's +0x64,
+the class's +0x0E), and a third one, header byte +0x0A packets behind the metal
+ones, from twice that distance (+0x65, `func_0046BA60`). The bangles come after
+those, in RAC2's table (header byte 0x2C in quadwords): a word, then the first packet and count in
+the high and in the low list for 15 of them. The moby's word that picks
+them is an s16 at **+0x74** (RAC2 and RAC3: +0x7C): bit 15 clear, the class's mesh and
+the bangles of the bits set; bit 15 set, those bangles alone, bangle 0 if none
+is. A new moby's word is 0, its update function sets it. Class 8373, the
+walking tank, has its waist, arms and armour in its 15 bangles. All bangles
+decode: 11,390 on NTSC-U and 11,388 on PAL over all levels, mission classes included. A bangle goes out as
+the class 100000 + 16 × class + bangle, as RAC2's and RAC3's do; with a mission's
+number in front for a mission's own model (section 2.11).
 
 ### 2.8 Skeletons and animation
 
@@ -275,6 +316,14 @@ The usual values the editor leaves out of a moby's metadata were measured
 on every level: 17,422 RAC2 instances, 23,221 RAC3, 9,740 RAC4. Some RAC2
 instances store an infinite rooted distance.
 
+**Liquid surfaces.** RAC3's and RAC4's pools and rivers are mobys of class
+6576, each a triangle strip through the points of one path of the gameplay
+file. RAC4's pvar has the path's number at +0x00 and the first layer's colour
+at +0x08 (func_L01_00482648), where RAC3's has +0x3C and +0x00, and RAC4's do
+not rise and fall. The export lists a level's own in
+`bake-inputs/liquids.json` (`extractor/enhanced/liquids.py`); levels 1, 5, 8 and
+their copies have more in their missions, which stay in the missions' files.
+
 ### 2.10 Sky
 
 A shell starts with its cluster count and flags: two s32 in RAC1 and RAC2,
@@ -357,7 +406,7 @@ and the mission's together.
 A class number can be another model in another mission: 21 in level 1 (missions
 37 to 43 against the rest; 10, 8484 and 8486 even with other joint counts) and
 6 in level 6 (mission 8). The first mission's model keeps the number; any other is
-the class 1000000 × (mission + 1) + number, by the first mission that has it.
+the class 1000000 × (mission + 1) + number (its bangles likewise), by the first mission that has it.
 A mission's placement names the model in `class` and, where that is not the
 number the game uses, the game's in `game_class`.
 
@@ -370,6 +419,149 @@ the mission's, 4,510 of classes with no model there. Four files (level 4's 44, 1
 level 41's 0 on NTSC-U only) are whole gameplay files with a header of 0x90 bytes, which the game's
 loader would misread; they are left out and listed in `stats.problems`.
 
+### 2.12 What RAC4 loads beside a level
+
+A class table entry's word +8 (a mission class's last word) says where a class without
+textures of its own gets them: 1 to 3, a set of ready-made pictures (**retail**,
+`func_L00_005CFDA0`, `func_004640A0`). They and the hero's classes are in the global header at +0x9A8 of the
+table of contents: its base sector at +0x9AC, then (sector, sector count) pairs.
+A pictures file is a count, an offset each, and PIFs in row order
+([deadlocked.py](../../../extractor/deadlocked.py)):
+
+| Table | What | Which one |
+|---|---|---|
+| +0x9B0 | 17 × (class, pictures): the hero, whole classes (`func_00461990`) | the skin in the save (+0x12 of 0x00171B40; the second player's +0x34) |
+| +0xAF0 | set 1: 12 × 2 pictures (class 9867) | the byte at 0x00171BA4 |
+| +0xB50 | set 2: 5 × 2 (classes 10038, 10039) | by level (`func_004F24A8`): 6, 8 → 1; 7, 10 → 2; 11, 13 → 3; 14, 15 → 4; else 0; the split-screen copies likewise |
+| +0xB90 | set 3: 5 × 3 (class 8284) | the same (`func_004F2430`) |
+
+The level's own class 9207, the hero, has animations and no mesh; the game puts the skin's class in its
+place and hands it the animations (`func_00461CD8`). The export's 9207 is skin 0 with them, 6000 + n is
+skin n without. `paints` in the manifest lists every choice of set 1.
+
+**Online skins** (`func_L00_00707778`, `func_L00_00707A98`): the first file of the global header at +0xC3C8 has 44
+records of 20 bytes at +0x250: the class, then (offset, size) of its blob and of its pictures, both WADs.
+Two per skin: 9501 up as its own player sees it, 9601 up as the others do. Skin 0 is the
+levels' own class 9500, whose animations all of them play. The export adds them to level 0 and
+the levels from 41 on.
+
+**Palettes** (`func_0046CEA0`): as RAC3's (class header byte 0xB), 11 for each online skin, the team colours.
+The moby's s16 at +0x36 picks one: bit 15 set, the palette in bits 11 to 14.
+
+**Glow** (`func_00470BF0`): a moby with mode bit 0x10 (+0x34) has its glow colour at +0x60; the last vertices of
+a packet, counted by the vertex table's last u16, wear it. Only classes with a glow colour in the header have
+such vertices.
+
+**Chrome, glass and the stash.** As in RAC2 the maps are the first two pictures of the stash (offsets 0
+and 0x4000), one pair on the whole disc: a nearly even colour with the highlights in alpha. The stash goes to the GS as 8-bit
+pictures (`func_00462A78`), so its pixels are in row order, not swizzled; the nine weapon classes in it were scrambled before.
+
+### 2.13 RAC4's pictures
+
+`python3 extractor/extract.py pictures DISC.iso OUT` writes the 637 pictures
+that no level holds, with a list (`pictures.json`), from either disc
+(`extractor/pictures.py`).
+
+**PIF.** "2FIP", s32 size, width, height and GS format, 12 bytes, the palette
+at +0x20 and the pixels (`func_00464778`). Format 0x13 is 8 bits with 256
+colours, 0x14 is 4 bits with 16; with 0x80 the pixels are swizzled. An 8-bit
+picture is swizzled as the level textures are (section 2.4); a 4-bit one goes
+to the GS as a 16-bit picture of half its width and height
+(`func_00449120`), which `unswizzle4` undoes.
+
+**The menus' pictures** are the global header at +0xB444 of the table of
+contents: a base sector and (sector, sectors) pairs up to +0xC3C8. All but one
+(+0xB860, sound) are PIFs, some in a WAD. Its tables, by who reads them:
+
+| From | Read by | Pictures |
+|---|---|---|
+| +0xB448 | `func_L00_007310A0` | the multiplayer menu's |
+| +0xB8C8, +0xC330 | `func_004AD448` | the maps, 20 offline and 15 online, by level number modulo 20 (4 bits) |
+| +0xB968 | `func_004C2490` | weapons and their mods |
+| +0xB9E8, +0xBC90, +0xC3A8 | `func_004BFC30`, `func_004C04F8` | planets and destinations |
+| +0xBA68 | `func_L00_00593EC8` | the split screen's |
+| +0xBA60, +0xBA78 to +0xBB08 | the `init` functions of the menus | backgrounds: options, star map, vendor, help, results |
+| +0xBB10 | `func_004C8C70` | the vendor's |
+| +0xBD08, +0xBDB0 | `func_004CDF08`, `func_004CBFB0` | tips, items |
+| +0xBE98 | `func_004D1C00` | the picture list's |
+| +0xBF10 | `func_004CAA50` | save slots, by planet |
+| +0xC080, +0xC098 | `func_004B4348`, `func_004B26F0` | results, unlocks |
+| +0xC170, +0xC1A8 | `func_004D9A48`, `func_004D8A18` | the galleries |
+| +0xC2B8, +0xC2E8 | `func_004D9408`, `func_004DC5F8` | info, the model viewer |
+
+**Loading screens.** Online: eleven 512 x 512 pictures at +0xC3D8 (base
++0xC3CC), s32 width and height, 8 bytes and RGBA rows, for levels 41, 42, 44
+to 48, 50, 51, 53 and 54 (`func_0054B378`). Offline the game shows a scene
+instead: ten WADs with models and textures of their own at +0x948 (base
++0x944, `func_004F2728`), which are not exported.
+
+**HUD.** The level data's HUD header and banks are the same bytes in all 47
+levels of both discs: 141 icons. The header has its counts, then at +0x04
+where the ids, the pairs, the palettes and the pictures are, and per bank the
+end of its palettes (+0x14) and pictures (+0x34). An id is (number, pair), a
+pair u16 (palette, picture), a palette (offset, 0), a picture (offset, u16, u8
+log2 width and height); the pixels are 8 bits in row order
+(`func_0045E860`, `func_0045E9C8`).
+
+**Fonts.** Three, in the boot program, which is a WAD in the executable
+(`func_00454298`; the addresses are in `pictures.py`). A glyph is two words:
+
+| Word | Bits | |
+|---|---|---|
+| 0 | 0–3, 4–15 | page; kerning list, in records |
+| 0 | 16–24, 25–31 | x; left bearing, quarters of a pixel |
+| 1 | 0–8, 9–16 | y; signed top, quarters |
+| 1 | 17–22, 23–28, 29–31 | height; width; right bearing, quarters |
+
+The bearings are rounded to whole pixels when drawn (`func_004553D8`). A
+kerning record is s16 the next character, s8 quarters, u8 last. A font is 16
+pages, each a picture and a palette of it: page 0 the letters (4 bits), 1 to 15
+the buttons' symbols (8 bits).
+
+### 2.14 Navigation (RAC4)
+
+The last section of the level data, `global_nav_data`, is the graph by which
+walking and flying mobys find their way (`func_0047F8A0` and `func_00486E68`,
+through `func_0048DCC8`). The 24 levels played offline have one, all of version
+2; the online levels have none. A vehicle that flies a route follows a path
+of the gameplay file and has no data here. The export writes it as
+`navigation.json` (`extractor/navigation.py`), with the shape of every node.
+
+The header is 19 words: the version, three zeros, then the offsets of the
+sections below, each an s32 count and its records (`func_0048C5C0`).
+
+| Word | Section | Record |
+|---|---|---|
+| 4 | groups | u16 first node, count, first entry in the node pairs, 0, area, 0 (version 1: 8 bytes, no area) |
+| 5 | nodes | u16 kind, flags (1: enabled), first link; s16 links; u16 group, mask; s32 place in its kind's list; f32 x, y, z, 1 |
+| 6 | links | u16 node, gate, cost, mask |
+| 7 | gates | u16 kind; u8 flags (1: open), u8 0; u16 path, 0. Gate 0 is no gate |
+| 8 | group routes | u16 from node, to node, next node, next gate, cost, mask |
+| 9 | node routes | u16 next node, next gate, cost, mask |
+| 10 | group pairs | u16 first group route, s16 count; [from group x groups + to group] |
+| 11 | node pairs | u16 first node route, s16 count; a group's [from x nodes + to] at its first entry |
+| 12–15 | cuboids, spheres, cylinders, paths | s32 number in the gameplay file |
+| 16 | empty, not loaded | |
+| 17 | area exits | u16 node, node of the other area (version 2) |
+| 18 | areas | u16 first group, count, first exit, count, 0, 0 (version 2) |
+
+A node's kind is 1 cuboid, 2 sphere, 3 cylinder, 4 path or 5 a path whose
+points are walked one after the other; it stands at its shape's middle. A route
+search asks for a mask, and a route counts when all its bits are in it
+(`func_0048D228`): 0x8000 is a plain link, and the links with 0x100, 0x200
+and 0x400 go with gates. A gate of kind 0x100 names the path to take. The
+costs run to 0xFFFF at most.
+
+Between two nodes of a group the first step is in the node routes; between
+groups of an area, in the group routes with a leg at each end
+(`func_0048D330`); between areas, by a search through the exits
+(`func_0048D758`). In all 24 levels on both discs every node is on its shape,
+and every node route's step is one of its node's links.
+
+The gameplay file's shapes: cuboids at the header word +0x4C, spheres +0x50,
+cylinders +0x54 (s32 count, 12 bytes, 128 bytes each, a 4 x 4 matrix first),
+paths +0x5C (count, offset and size of the data, 4 bytes, an offset a path).
+
 ## 3. What the editor reads, per game
 
 Counts are from reading every level of each disc (`extractor/extract.py port`,
@@ -381,7 +573,8 @@ classes, 1,864 tie and 358 shrub classes, 17,422 mobys, 42,671 ties and
 classes, 3,184 tie and 919 shrub classes, 9,740 mobys, 59,606 ties, 66,668
 shrubs (each level counted on its own: a class or texture in several
 levels counts once per level). With the missions' classes (2026-12-25) RAC4
-has 16,198 textures (16,196 on PAL) and 6,925 moby models of 9,616 classes.
+has 45,572 textures (45,566 on PAL), counted by level, and 25,968 moby models
+of 28,815 classes (25,966 of 28,813), its missions', skins and bangles among them.
 
 | | RAC2 | RAC3 | RAC4 |
 |---|---|---|---|
@@ -389,14 +582,16 @@ has 16,198 textures (16,196 on PAL) and 6,925 moby models of 9,616 classes.
 | Terrain (core and chunks) | yes | yes; one fragment of level 23 left out | yes |
 | Ties, shrubs, their placements | yes | yes | yes |
 | Moby class meshes and placements | yes | yes | yes |
+| Moby bangles | yes | yes | yes |
 | Moby skeletons | yes; one class left out | yes | yes |
 | Moby animations | yes (7,289) | yes (13,910), but 8 class copies with flagged frames | yes (13,751, 3,067 of them of mission classes; classes with a mesh and joints that move) |
 | Textures | yes; the chrome map is missing | yes; the same | yes (swizzled); the same |
 | Sky | yes | yes | yes |
 | Collision (core and chunks) | yes | yes | yes |
-| Lighting at load, tie ambient colours | no | no | no |
+| Lighting at load, tie ambient colours | yes | yes | yes |
 | Moby class names | no | no | no |
 | Missions (RAC4's per-mission instances and classes) | | | yes |
+| Navigation graph | | | yes, in the 24 offline levels |
 | Packing back | no | no | no |
 
 What a level could not read is listed in its `level.json` (OpenRAC Editor) or
@@ -405,10 +600,6 @@ What a level could not read is listed in its `level.json` (OpenRAC Editor) or
 ## Open
 
 - RAC2's and RAC3's flagged moby frames; the block at +0x18 of RAC4's sequences.
-- The tie ambient colour blocks and the directional lights (gameplay +0x04
-  in RAC2 and RAC3, art instances +0x00 in RAC4), for lighting as the games
-  do: that also needs each executable's normal table, which is known for
-  RAC1 only.
 - Where the later games' chrome map is, and the pictures of the moby classes whose
   texture slots are empty.
 - The level packer for the later games: their gameplay records, the level

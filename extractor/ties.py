@@ -90,7 +90,7 @@ def tie_mesh(data: bytes, remap: bytes, name: str, fmt: games.Format = games.RAC
         mesh.normals = []
         if layout.vertex_colours:
             try:
-                normal_table = vertex_normals(data, lod)
+                normal_table = vertex_normals(data, lod, layout.slot_header)
             except (struct.error, IndexError):
                 # A missing or damaged lighting remap can still have drawable geometry.
                 normal_table = []

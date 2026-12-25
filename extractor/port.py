@@ -35,15 +35,16 @@ from pathlib import Path
 
 from enhanced.bake_inputs import write_bake_inputs
 from enhanced.profiles import write_bake_profile
-from formats import png, unpack
+from formats import FormatError, png, unpack
 import games
 import gc_tie_colours
+import navigation
 from gltf import Gltf
 from levelwrite import PANORAMA, STORED_W, LevelWriter, chunk_terrain, problem_summary
 from level import CLANK_TEXTURE, SHIP_TEXTURE, Level
 from lighting import light_bank, light_shrub_instance, light_tie_instance
 from mesh import Mesh
-from moby_class import BANGLE_CLASSES, MobyClass, moby_classes
+from moby_class import MobyClass, bangle_class, moby_classes
 from mobys import moby_class_names, moby_instances
 from shrubs import billboard_mesh, shrub_billboard_fades, shrub_class_normals, shrub_classes, shrub_instances
 from sky import Sky, level_sky, panorama
@@ -123,7 +124,10 @@ FORMAT = 4
 # Deadlocked, 5: the moby classes' animations (moby_anim.packed_keys), and their bind matrices the
 # right way round (they were transposed, so a joint turned in the bind pose bent its mesh); and the
 # moby classes its missions load (missions.py). 6: the missions' instances ("missions"), and every
-# model of a class number that differs from mission to mission (missions.model_class).
+# model of a class number that differs from mission to mission (missions.model_class); the classes'
+# bangles as classes of their own; the pictures of the classes with empty slots, the hero's other
+# classes and the online skins (deadlocked.py), the chrome and glass maps, and the stashed moby textures
+# in the right order.
 GAME_FORMATS = {"rac1": 25, "rac2": 26, "rac3": 23, "rac4": 6}
 
 
@@ -224,9 +228,9 @@ class PortLevelWriter(LevelWriter):
         # Commando's terrain and shrubs are lit so (world_lighting); its ties have a reader of
         # their own, and the games with no table go out unlit, their vertex colours left to the
         # renderer's defaults.
-        lights = (light_bank(level.gameplay), self.normals) if self.normals is not None and fmt.lighting else None
+        lights = (light_bank(level.instances, fmt.lights), self.normals) if self.normals is not None and fmt.lighting else None
         terrain_lights = (lights if lights is not None or not fmt.world_lighting or self.normals is None
-                          else (light_bank(level.gameplay), self.normals))
+                          else (light_bank(level.instances, fmt.lights), self.normals))
         stored = getattr(level, "terrain_as_stored", False)
         if stored:
             terrain_lights = None
@@ -287,10 +291,10 @@ class PortLevelWriter(LevelWriter):
         """Each instance's colour per vertex of its class (Going Commando): the gameplay file's
         colour entry lit by the instance's directional light set, as the game's vertex colour
         cache holds it (gc_tie_colours); a vertex's light slot is its place in that list."""
-        level = self.level
-        entries = gc_tie_colours.colour_entries(level.gameplay)
+        level, fmt, header = self.level, self.fmt, self.fmt.tie_header.slot_header
+        entries = gc_tie_colours.colour_entries(level.instances, fmt.tie_colours)
         bank = [[list(struct.unpack("<4f", struct.pack("<4I", *v))) for v in s]
-                for s in light_bank(level.gameplay)]
+                for s in light_bank(level.instances, fmt.lights)]
         blobs = {}
         for entry in level.table(0x20, 32):
             start, class_id = unpack("<II", entry)
@@ -303,7 +307,8 @@ class PortLevelWriter(LevelWriter):
                 continue
             try:
                 p["colours"] = gc_tie_colours.vertex_colours(
-                    entry, blob, p["matrix"], bank[p["directional_lights"] & 0xF])
+                    entry, blob, p["matrix"], bank[p["directional_lights"] & 0xF],
+                    header=header)
                 # What the game lights again when it moves the instance (format 15): its slots
                 # before lighting, and its class's slot normals and vertex makeup (relight).
                 count, = unpack("<H", blob, 0x38)
@@ -311,11 +316,13 @@ class PortLevelWriter(LevelWriter):
                               for r, g, b, a in gc_tie_colours.decode_slots(entry, count)]
                 if p["class_id"] not in self.tie_relight:
                     flat = gc_tie_colours.flat_colour(blob)
+                    bright = gc_tie_colours.slot_brightness(blob, header)
                     self.tie_relight[p["class_id"]] = {
-                        "scale": gc_tie_colours.class_scale(blob),
-                        "slot_normals": gc_tie_colours.slot_normal_codes(blob),
-                        "slot_positions": gc_tie_colours.slot_positions(blob),
+                        "scale": gc_tie_colours.position_scale(blob, header),
+                        "slot_normals": gc_tie_colours.slot_normal_codes(blob, header),
+                        "slot_positions": gc_tie_colours.slot_positions(blob, header),
                         "vertex_slots": [x for ref in gc_tie_colours.vertex_slot_refs(blob) for x in ref],
+                        **({"slot_brightness": bright} if bright else {}),
                         **({"flat_colour": flat} if flat is not None else {})}
             except (struct.error, IndexError) as exc:
                 if level.problems is not None:
@@ -367,8 +374,7 @@ class PortLevelWriter(LevelWriter):
         # class's own, and the images to swap on the class's model and its bangles' for a moby that
         # picks it (the port copies those models: polaris/features/scene/level.cpp, read_moby_palettes).
         for class_id, moby in models.items():
-            parts = [class_id] + [BANGLE_CLASSES + class_id * 16 + b for b in range(16)
-                                  if BANGLE_CLASSES + class_id * 16 + b in models]
+            parts = [class_id] + [part for part in (bangle_class(class_id, b) for b in range(16)) if part in models]
             for palette, textures in sorted(moby.palettes.items()):
                 swaps = {}
                 for number, texture in sorted(textures.items()):
@@ -438,6 +444,8 @@ class PortLevelWriter(LevelWriter):
                 name = clank if number == 0 else f"clank_skin_{number:02}"
                 self.textures[name] = texture
                 skins.append(f"textures/{name}.png")
+        for paint in self.level.paints:
+            self.textures.update((f"moby_{number:04}", self.level.textures[("moby", number)]) for number in paint)
         (self.dir / "textures").mkdir(parents=True, exist_ok=True)
         for name, texture in sorted(self.textures.items()):
             (self.dir / "textures" / f"{name}.png").write_bytes(texture.png())
@@ -462,8 +470,21 @@ class PortLevelWriter(LevelWriter):
             manifest["clank_skins"] = {"texture": f"textures/{clank}.png", "skins": skins}
         if self.moby_palettes:
             manifest["moby_palettes"] = self.moby_palettes
+        if self.level.paints:
+            # Deadlocked's first set of ready-made pictures (deadlocked.py), the player's choice: the
+            # classes that wear it are exported with choice 0, the others go out beside it.
+            manifest["paints"] = [[f"textures/moby_{number:04}.png" for number in paint] for paint in self.level.paints]
         if self.level.missions:
             manifest["missions"] = self.write_missions()
+            try:
+                graph = navigation.read(self.level)
+            except FormatError as exc:
+                graph = None
+                self.level.problems.append(str(exc))
+            if graph is not None:
+                (self.dir / "navigation.json").write_text(json.dumps(graph, allow_nan=False) + "\n",
+                                                          encoding="utf-8", newline="\n")
+                manifest["navigation"] = "navigation.json"
         bake_inputs = write_bake_inputs(self.level, self.dir)
         write_bake_profile(self.level, self.dir)
         if bake_inputs:
@@ -480,7 +501,7 @@ class PortLevelWriter(LevelWriter):
             # (colour A with its back factor in w, direction A, colour B, direction B): what
             # the game lights its mobys with.
             manifest["lights"] = [[list(struct.unpack("<4f", struct.pack("<4I", *v))) for v in s]
-                                  for s in light_bank(self.level.gameplay)]
+                                  for s in light_bank(self.level.instances, self.fmt.lights)]
         (self.dir / "placements.json").write_text(json.dumps(self.placements, indent=1, allow_nan=False) + "\n", encoding="utf-8", newline="\n")
         (self.dir / "manifest.json").write_text(json.dumps(manifest, indent=2, allow_nan=False) + "\n", encoding="utf-8", newline="\n")
         return self.stats
