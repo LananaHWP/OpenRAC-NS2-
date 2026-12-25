@@ -542,6 +542,7 @@ openrac_add_c_test(rac4_options
 openrac_add_c_test(rac4_play
   SOURCES tests/rac4_play_test.c game/rac4-ntsc/host/play.c game/rac4-ntsc/host/save_marks.c
           game/rac4-ntsc/host/loading.c game/rac4-ntsc/host/tools.c
+          game/rac4-ntsc/host/mod_calls.c
   INCLUDES . runtime/include game/common/include)
 # Deadlocked's on-screen pad contexts, late camera latch and mouse hooks.
 openrac_add_c_test(rac4_controls NO_FP_CONTRACT MATH
