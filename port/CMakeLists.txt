@@ -861,7 +861,7 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     game/rac3-pal/host/mp_front_records.c tests/rac3_mp_records_test.c
     game/common/lib/mp_front_settings.c game/common/lib/mp_filter_rows.c
     tests/rac3_mp_settings_test.c
-    game/rac3-pal/host/mp_known.c game/rac3-pal/host/mp_rules.c game/rac3-pal/host/mp_status.c)
+    game/common/lib/mp_known.c game/common/lib/mp_rules.c game/common/lib/mp_status.c)
   openrac_add_test_run(rac3_mp_records rac3_mp_netcore records)
   openrac_add_test_run(rac3_mp_settings rac3_mp_netcore settings)
   openrac_add_c_test(rac3_mp_hits NO_STRICT_ALIASING MATH
@@ -888,6 +888,17 @@ openrac_add_c_test(rac4_mp SOURCES tests/rac4_mp_test.c game/rac4-ntsc/host/mp_v
   game/common/net/repeat.c game/common/net/compact.c
           game/common/net/wanted.c game/common/net/hits.c game/common/net/stream.c game/common/net/replay.c
   INCLUDES game/common/include runtime/include game/rac4-ntsc/host MATH LIBS Threads::Threads)
+# The online screens' state and commands, on a client and a room written in the test.
+openrac_add_c_test(rac4_mp_front NO_STRICT_ALIASING
+  SOURCES tests/rac4_mp_front_test.c game/rac4-ntsc/host/mp_front_state.c
+  game/rac4-ntsc/host/mp_front_drive.c game/rac4-ntsc/host/mp_front_servers.c
+  game/rac4-ntsc/host/mp_front_words.c game/rac4-ntsc/host/mp_front_create.c
+  game/rac4-ntsc/host/mp_front_filter.c game/rac4-ntsc/host/mp_front_letters.c
+  game/common/lib/mp_front_people.c game/common/lib/mp_front_settings.c
+  game/common/lib/mp_filter_rows.c game/common/lib/mp_known.c game/common/lib/mp_rules.c
+  game/common/lib/mp_text.c game/common/net/frame.c
+  INCLUDES . game/common/include runtime/include ../sdk/include game/rac4-ntsc/host
+  LIBS openrac_words Threads::Threads)
 # The game's calls into DME, its objects and Medius, on a room written in the test.
 openrac_add_c_test(rac4_mp_net NO_STRICT_ALIASING
   SOURCES tests/rac4_mp_net_test.c game/rac4-ntsc/host/mp_net.c game/rac4-ntsc/host/mp_dme.c

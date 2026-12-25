@@ -19,7 +19,7 @@
 #include "mp_menus.h"
 #include "mp_net_internal.h"
 #include "mp_rooms.h"
-#include "mp_rules.h"
+#include "../../common/lib/mp_rules.h"
 #include "mp_servers.h"
 #include "../../common/lib/mp_text.h"
 #include "mpui/words.h"

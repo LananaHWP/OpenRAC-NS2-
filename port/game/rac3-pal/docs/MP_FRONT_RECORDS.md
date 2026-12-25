@@ -7,8 +7,8 @@ Both releases use the same code. The front end borrows the arrays for one frame.
 
 * `rac3_front_fill_records` publishes personal facts, the player's overall standing and the selected ranking.
 * `rac3_front_records_command` handles opening STATS, refreshing STATS and paging a ranking.
-* `rac3_front_fill_settings` publishes five pages of controls from the Multiplayer tab's stores.
-* `rac3_front_settings_command` consumes setting steps and text edits, returning zero for other commands.
+* `openrac_front_fill_settings` (common/lib/mp_front_settings.c) publishes five pages of controls from the Multiplayer tab's stores.
+* `openrac_front_settings_command` consumes setting steps and text edits, returning zero for other commands.
 
 Set the stage and player before filling the record. The caller owns the list of people
 played with. The game browser retains its own searching flag.

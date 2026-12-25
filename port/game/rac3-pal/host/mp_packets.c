@@ -9,11 +9,11 @@
  * `stats`, `dme` and the net objects. */
 
 #include "mp_custom_map.h"
-#include "mp_known.h"
+#include "../../common/lib/mp_known.h"
 #include "mp_net_internal.h"
 #include "mp_repeat.h"
 #include "mp_replay.h"
-#include "mp_rules.h"
+#include "../../common/lib/mp_rules.h"
 #include "mp_score_pings.h"
 #include "../../common/lib/mp_text.h"
 #include "mpui/words.h"
