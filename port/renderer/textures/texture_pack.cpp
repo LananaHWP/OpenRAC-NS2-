@@ -1510,7 +1510,20 @@ void drop_level_pictures() {
 }
 
 void set_block_format(BlockFormat format) {
-    state().block_format.store(format);
+    State& s = state();
+    const std::lock_guard guard(s.lock);
+
+    // Pictures read before the format was known (a pack's read-ahead starts with the program,
+    // before the GPU is asked) were kept in the old one, which replace() never uses: read again.
+    if (s.block_format.exchange(format) != format) {
+        s.kept.clear();
+        s.kept_bytes = 0;
+        ++s.kept_version;
+
+        if (!s.files.empty()) {
+            start_reader(s);
+        }
+    }
 }
 
 void set_shown(bool shown) {
