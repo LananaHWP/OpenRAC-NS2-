@@ -113,3 +113,25 @@ code	func_L00_005B0A10	0x005B0A10	letterbox_draw	the cutscenes' bars (level 0's 
 code	func_004FA8D0	0x004FA8D0	screen_glow_begin	the frame copied at 256 x 256, its alpha above 0x7F as the weight, shrunk and blurred (rac3 func_L01_004DE670)
 code	func_004FAAA8	0x004FAAA8	screen_glow_draw	the glow added over the frame by the word at 0x002209D0 (rac3 func_L01_004DE6F0)
 code	func_004FAFE8	0x004FAFE8	screen_soften_draw	the frame blurred and mixed back by a table of the depth (rac3 func_L01_004DF310); no C sets its switch (0x002209D8, 0x002202D8 in level 0)
+data	D_00229BE0	0x00229BE0	camera_rows	the view block's three axes; the eye 0x20 before it; the block itself (its view matrix) 0x160 before: rac3's view block, by the code that fills it (0x00446E90)
+data	D_00237240	0x00237240	view_context	rac3's view context: near +0xA0, half-angle tangents +0xB0/+0xB4, focal +0xC0/+0xD4, fog +0x228 to +0x250, background +0x25C, sphere test +0x280 to +0x2E0
+data	D_00221434	0x00221434	moby_draw_cap	MobyProc's cap on a moby's own draw distance
+data	D_002213F4	0x002213F4	moby_table_start	the moby table: its start, the first spawned (0x0022140C) and its end (0x00221410)
+data	D_00242C00	0x00242C00	moby_class_data	240 class records by slot; their numbers are halfwords at 0x00243470
+data	D_0023A880	0x0023A880	occlusion_mask	128 bytes: which groups the camera's cell sees; a moby's bits and byte are at +0x2E and +0x2F
+data	D_00242780	0x00242780	shadow_directions	the directions of the mobys' shadows, by the byte at +0x77
+data	D_0023F480	0x0023F480	light_bank	rac3's light sets
+data	D_001DFC60	0x001DFC60	hero_skins	two records of 0x20: the skin worn and its class record; class 9207 is drawn as 6000 + the skin
+data	D_00221CF0	0x00221CF0	sky_header	shells at +6, stars at +8, textures at +0x10, star records at +0x1C
+data	D_00323280	0x00323280	sky_matrix	the matrix of the shell drawn next (0x004DEBA0)
+data	D_002214E0	0x002214E0	particle_pool	2048 records of 0x40; the highest in use 0x002214E8; their textures 0x002702C0
+data	D_L00_00222DE0	0x00222DE0	tie_matrices	level 0's program: tie matrices; shrubs 0x00222D54, tie records 0x00222DD8, shrub records 0x00222D4C, terrain 0x00222D90
+data	D_L02_0038CED0	0x0038CED0	water_waves	level 2's program: the open water's eight waves of 0x1C bytes (0x003C58D8)
+code	func_00470BF0	0x00470BF0	MobyProc	hand-written; rac3 func_003CB798: marks (+0x31) and draws the mobys of a list
+code	func_00490C50	0x00490C50	PartProc	hand-written; rac3 func_003CD3D8: the live particles
+code	func_00449448	0x00449448	draw_callbacks_run	runs a list of draw callbacks; nodes: function, argument, next, last
+code	func_00453CB0	0x00453CB0	sphere_test	1 in view, 0 across its edge, -1 outside; rac3's bounding sphere test
+code	func_0047BDC0	0x0047BDC0	camera_test_sphere	what an effect asks before it shows, for each view
+code	func_0044CE08	0x0044CE08	strip_draw_shape	strips of four-float positions, plain when the last argument's bit 0 is clear
+code	func_004DF098	0x004DF098	sky_draw_shell	one shell of the sky; the stars are 0x004DF468's
+code	func_L02_003C6480	0x003C6480	water_surface_draw	the open water's draw callback, rac3's func_L02_00310838 (host/water_plane.c)

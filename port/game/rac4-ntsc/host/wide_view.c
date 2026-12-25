@@ -1,0 +1,134 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 the OpenRAC contributors */
+
+/*
+ * Deadlocked: the view tests of the draw callbacks in a picture wider than the game's
+ * (rac3-pal/host/wide_view.c; rac1/host/wide_view.c says what they are and why). The camera block
+ * and the view context have Up Your Arsenal's layout, and the sphere test (0x00453CB0) reads the same
+ * fields.
+ *
+ * DrawFrame's draw callbacks are not tables here: each of its lists is a chain of nodes, and one
+ * routine (0x00449448) runs them all. The view is opened while it does (game fix fix_wide_liquids),
+ * and each callback's argument is kept as the owner of the quads it draws.
+ *
+ * Outside the lists, what the game asks the sphere test for an effect's sake is camera_test_sphere
+ * (0x0047BDC0: smoke, explosions, lights that go out when no camera sees them), opened as an update's
+ * (fix_wide_moby_effects).
+ */
+#include <stdint.h>
+
+#include "openrac/game_host.h"
+#include "openrac/guest.h"
+#include "render.h"
+
+#define WIDE_CAMERA OPENRAC_DATA(0x00229A80u)
+#define WIDE_VIEW OPENRAC_DATA(0x00237240u)
+#include "../../common/lib/wide_view_lists.h"
+
+gaddr rac4_draw_owner;
+gaddr rac4_draw_callback;
+unsigned rac4_draw_ordinal;
+
+/* The game's word that says callbacks run, unless the list is the one 0x00221220 names. */
+#define RUNNING 0x0021EB74u
+#define QUIET_LIST 0x00221220u
+
+/* A callback's node: its function, its argument, the next node, and, in the first, the last. */
+enum {
+    NODE_FUNCTION = 0,
+    NODE_ARGUMENT = 4,
+    NODE_NEXT = 8,
+    NODE_LAST = 12,
+    OWNER_STATE = 0x20,
+    OWNER_GONE = 0xFD /* and 0xFE: a moby freed since */
+};
+
+static const unsigned char* g_fix_liquids;
+static const unsigned char* g_fix_effects;
+static int g_effects;
+static float g_effect_wider = 1.0f, g_effect_taller = 1.0f;
+
+/* The first node of the list being run. */
+static gaddr g_first;
+
+int func_00453CB0__game(gaddr sphere, float far);
+int func_0047BDC0__game(__int128 centre, float radius, gaddr out);
+
+/* Whether the callback's argument is a moby the game has freed. */
+static int gone(gaddr argument) {
+    const int state = argument != 0 ? GREF(uint8_t, argument + OWNER_STATE) : 0;
+
+    return state == OWNER_GONE || state == OWNER_GONE + 1;
+}
+
+/* The list's nodes in turn, as the game's routine: a callback may add nodes at the end. */
+static void run_nodes(void) {
+    const gaddr outer = rac4_draw_owner, outer_callback = rac4_draw_callback;
+    const unsigned outer_ordinal = rac4_draw_ordinal;
+
+    /* Each node, its successor read after it ran. */
+    for (gaddr node = g_first; node != 0; node = GREF(gaddr, node + NODE_NEXT)) {
+        const gaddr function = GREF(gaddr, node + NODE_FUNCTION);
+        const gaddr argument = GREF(gaddr, node + NODE_ARGUMENT);
+
+        /* What it would draw is gone. */
+        if (gone(argument)) {
+            continue;
+        }
+
+        rac4_draw_owner = argument;
+        rac4_draw_callback = function;
+        rac4_draw_ordinal = 0;
+        GFN(void (*)(int), function)((int)argument);
+    }
+
+    rac4_draw_owner = outer;
+    rac4_draw_callback = outer_callback;
+    rac4_draw_ordinal = outer_ordinal;
+}
+
+/* 0x00449448: the callbacks of the list at `list`, its view opened as wide as the picture. */
+void func_00449448(gaddr list) {
+    const gaddr outer = g_first;
+    const gaddr first = GREF(gaddr, list);
+    float taller;
+    const float wider = wide_wider_for(&g_fix_liquids, "fix_wide_liquids", &taller);
+
+    /* The list the game runs without saying so. */
+    if (first != GREF(gaddr, OPENRAC_DATA(QUIET_LIST))) {
+        GREF(uint8_t, OPENRAC_DATA(RUNNING)) = 1;
+    }
+
+    /* The chain ends at its last node, whatever that pointed to. */
+    GREF(gaddr, GREF(gaddr, first + NODE_LAST) + NODE_NEXT) = 0;
+    g_first = first;
+    wide_run_list(run_nodes, wider, taller);
+    g_first = outer;
+    GREF(uint8_t, OPENRAC_DATA(RUNNING)) = 0;
+}
+
+/* The game's sphere test. */
+static int game_sphere(gaddr sphere, float far) {
+    return func_00453CB0__game(sphere, far);
+}
+
+/* 0x00453CB0: 1 in view, 0 across its edge, -1 outside; opened while a list or an effect's test
+ * runs. */
+int func_00453CB0(gaddr sphere, float far) {
+    return wide_sphere(game_sphere, sphere, far, g_effects, g_effect_wider, g_effect_taller);
+}
+
+/* camera_test_sphere (0x0047BDC0): the sphere at `centre` against the camera's view, or, with several
+ * players, each one's; the distance's square goes to `out`. */
+int func_0047BDC0(__int128 centre, float radius, gaddr out) {
+    /* The first of nested tests sets the opening. */
+    if (g_effects++ == 0) {
+        g_effect_wider = wide_wider_for(&g_fix_effects, "fix_wide_moby_effects", &g_effect_taller);
+    }
+
+    const int result = func_0047BDC0__game(centre, radius, out);
+
+    g_effects--;
+
+    return result;
+}

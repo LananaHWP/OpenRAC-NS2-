@@ -546,6 +546,15 @@ openrac_add_c_test(rac4_ui2d NO_FP_CONTRACT MATH
           game/rac4-ntsc/host/world_quad.c game/common/lib/ui_state.c
           game/common/lib/strip_state.c game/common/lib/world_quad.c
   INCLUDES . runtime/include game/common/include)
+# Deadlocked's world: what its passes, mobys, particles, strips and draw callbacks hand the recorder.
+openrac_add_c_test(rac4_render NO_FP_CONTRACT MATH
+  SOURCES tests/rac4_render_test.c game/rac4-ntsc/host/render.c game/rac4-ntsc/host/wide_view.c
+          game/common/lib/strip_state.c game/common/lib/ui_state.c
+  INCLUDES . runtime/include game/common/include)
+# The open water of Up Your Arsenal and Deadlocked, as strips.
+openrac_add_c_test(water_plane NO_FP_CONTRACT MATH
+  SOURCES tests/water_plane_test.c game/common/lib/water_plane.c
+  INCLUDES . runtime/include game/common/include)
 openrac_add_c_test(graph_dma INCLUDES runtime/include game/common/include)
 # Program-table selection at the real rac3 loader boundary, using synthetic records.
 openrac_add_test(rac3_program

@@ -267,6 +267,20 @@ int openrac_strip_paletted_image(
     return OPENRAC_STRIP_IMAGE;
 }
 
+/* The three floats of each of `count` positions of four at `positions`, in a buffer that holds until
+ * the next call. The game's thread only. */
+static const float* packed_positions(gaddr positions, int count) {
+    static float packed[OPENRAC_STRIP_MOST_VERTICES * 3u];
+    const float* from = (const float*)G(positions);
+
+    /* Each vertex's, without its last. */
+    for (int i = 0; i < count; ++i) {
+        memcpy(packed + i * 3, from + i * 4, 3 * sizeof *packed);
+    }
+
+    return packed;
+}
+
 int openrac_strip_draw(const openrac_strip* strip) {
     const openrac_strip_settings* from = &s.layers[strip->layer];
     openrac_frame_strip_desc out;
@@ -280,7 +294,7 @@ int openrac_strip_draw(const openrac_strip* strip) {
     }
 
     /* What it samples: an image, or the picture drawn so far. */
-    switch (strip->image(from->texture, &out.image)) {
+    switch (strip->plain ? OPENRAC_STRIP_IMAGE : strip->image(from->texture, &out.image)) {
         case OPENRAC_STRIP_IMAGE:
             break;
         case OPENRAC_STRIP_PICTURE:
@@ -290,16 +304,20 @@ int openrac_strip_draw(const openrac_strip* strip) {
             return 0;
     }
 
+    out.material.flags |= strip->plain ? OPENRAC_MATERIAL_UNTEXTURED : 0u;
+
     out.count = (uint32_t)strip->count;
-    out.position = (const float*)G(strip->positions);
+    out.position = strip->vectors ? packed_positions(strip->positions, strip->count)
+                                  : (const float*)G(strip->positions);
     out.st = (const float*)G(strip->coordinates);
     out.rgba = (const uint32_t*)G(strip->colours);
     out.flags |= strip->flags;
     out.flags |= strip->layer != 0 ? OPENRAC_STRIP_SECOND_LAYER : 0u;
     out.flags |= liquid(&out.material) ? OPENRAC_STRIP_LIQUID : 0u;
 
-    /* The strip program fogs every strip, once it has a fog line. */
-    if (s.fogged) {
+    /* The strip program fogs every strip, once it has a fog line; the window only those of an
+     * image. */
+    if (s.fogged && !strip->plain) {
         out.flags |= OPENRAC_STRIP_FOG;
         memcpy(out.fog, s.fog, sizeof out.fog);
         out.fog_colour = s.fog_colour;

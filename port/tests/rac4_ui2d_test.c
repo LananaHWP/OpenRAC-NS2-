@@ -11,25 +11,52 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../game/common/lib/strip_state.h"
 #include "openrac/frame.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
 #include "openrac/ui.h"
-#include "../game/common/lib/strip_state.h"
 
 /* The routines under test, by the game's names. */
 void func_00449E98(int y0, int y1, int x0, int x1, unsigned long long rgba);
 void func_0044A080(
-    int x, int y, int w, int h, int u, int v, int tw, int th, unsigned long long rgba,
+    int x,
+    int y,
+    int w,
+    int h,
+    int u,
+    int v,
+    int tw,
+    int th,
+    unsigned long long rgba,
     unsigned long long texture
 );
 int func_0044A410(
-    int u, int v, int tw, int th, unsigned long long rgba, unsigned long long texture, int snap,
-    float x, float y, float w, float h
+    int u,
+    int v,
+    int tw,
+    int th,
+    unsigned long long rgba,
+    unsigned long long texture,
+    int snap,
+    float x,
+    float y,
+    float w,
+    float h
 );
 void func_00454A70(
-    float x, float y, float scale_x, float scale_y, unsigned long long colour, gaddr text, int length,
-    int align, int shadow, unsigned long long shadow_colour, float shadow_x, float shadow_y
+    float x,
+    float y,
+    float scale_x,
+    float scale_y,
+    unsigned long long colour,
+    gaddr text,
+    int length,
+    int align,
+    int shadow,
+    unsigned long long shadow_colour,
+    float shadow_x,
+    float shadow_y
 );
 void func_0044B278(gaddr points, gaddr colours, unsigned long long texture);
 void func_0044B800(gaddr points, gaddr colours, unsigned long long texture);
@@ -53,6 +80,12 @@ void func_004597B8(int alternate);
 unsigned long long func_004E7E58(gaddr data, int at, int width, int height);
 unsigned long long func_00448F98(int number);
 unsigned long long func_0045EC28(int number);
+
+/* No draw callback runs here (host/wide_view.c, host/render.c). */
+gaddr rac4_draw_owner;
+gaddr rac4_draw_callback;
+unsigned rac4_draw_ordinal;
+int rac4_in_world_quad;
 
 static uint8_t* memory;
 uint8_t* openrac_guest_base;
@@ -180,10 +213,16 @@ void openrac_frame_fill(const float* rect, uint32_t rgba, int blend) {
 }
 
 int openrac_frame_fill_depth(
-    const float* rect, uint32_t rgba, int blend, uint32_t depth, int depth_bits, int depth_test,
+    const float* rect,
+    uint32_t rgba,
+    int blend,
+    uint32_t depth,
+    int depth_bits,
+    int depth_test,
     unsigned writes
 ) {
-    (void)rect, (void)rgba, (void)blend, (void)depth, (void)depth_bits, (void)depth_test, (void)writes;
+    (void)rect, (void)rgba, (void)blend, (void)depth, (void)depth_bits, (void)depth_test,
+        (void)writes;
     return 1;
 }
 
@@ -247,8 +286,18 @@ void func_00448B40(int view, gaddr left, gaddr top, gaddr right, gaddr bottom) {
 
 /* A print of one glyph. */
 void func_00454A70__game(
-    float x, float y, float scale_x, float scale_y, unsigned long long colour, gaddr text, int length,
-    int align, int shadow, unsigned long long shadow_colour, float shadow_x, float shadow_y
+    float x,
+    float y,
+    float scale_x,
+    float scale_y,
+    unsigned long long colour,
+    gaddr text,
+    int length,
+    int align,
+    int shadow,
+    unsigned long long shadow_colour,
+    float shadow_x,
+    float shadow_y
 ) {
     (void)scale_x, (void)scale_y, (void)text, (void)length, (void)align, (void)shadow;
     (void)shadow_colour, (void)shadow_x, (void)shadow_y;
@@ -256,8 +305,18 @@ void func_00454A70__game(
 }
 
 void func_004553D8__game(
-    gaddr colours, gaddr text, int length, int align, int shadow, unsigned long long shadow_colour,
-    float x, float y, float scale_x, float scale_y, float shadow_x, float shadow_y
+    gaddr colours,
+    gaddr text,
+    int length,
+    int align,
+    int shadow,
+    unsigned long long shadow_colour,
+    float x,
+    float y,
+    float scale_x,
+    float scale_y,
+    float shadow_x,
+    float shadow_y
 ) {
     (void)colours, (void)text, (void)length, (void)align, (void)shadow, (void)shadow_colour;
     (void)x, (void)y, (void)scale_x, (void)scale_y, (void)shadow_x, (void)shadow_y;
@@ -288,26 +347,35 @@ int func_00449298__game(int data, int kind) {
 }
 
 void func_00448788__game(void) {}
+
 void func_0044D1B8__game(gaddr a) {
     (void)a;
 }
+
 void func_0044D238__game(gaddr a) {
     (void)a;
 }
+
 void func_0044D2B8__game(gaddr a, int blend, int wrap, int b) {
     (void)a, (void)blend, (void)wrap, (void)b;
 }
+
 void func_0044D6D0__game(gaddr a, int wrap) {
     (void)a, (void)wrap;
 }
+
 void func_004E7638__game(void) {}
+
 void func_004E7688__game(void) {}
+
 void func_004E7830(int mask) {
     (void)mask;
 }
+
 int func_004E0858(void) {
     return 0;
 }
+
 int func_00138D70(int mode) {
     return mode;
 }
@@ -529,7 +597,9 @@ static void test_frame(void) {
     CHECK(handle == (0x800ull | (8ull << 14) | (9ull << 26) | (9ull << 30) | (1ull << 34)));
 
     /* Put elsewhere it is an image of its own rows. */
-    func_0044A080(0, 0, 512, 416, 0, 0, 512, 416, 0x80808080u, func_004E7E58(0x00900010u, 0x300000, 512, 416));
+    func_0044A080(
+        0, 0, 512, 416, 0, 0, 512, 416, 0x80808080u, func_004E7E58(0x00900010u, 0x300000, 512, 416)
+    );
     CHECK(pictures == 1 && quad.image.height == 416 && quad.image.pixels == 0x00900010u);
 
     GREF(int32_t, 0x002206E8u) = 0x7F;

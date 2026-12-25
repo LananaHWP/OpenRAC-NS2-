@@ -223,8 +223,8 @@ void MobyReader::blend(DrawnMoby& d) const {
 
     // Its shine distance (+0x73, 0x18 for a class with metal packets, 32 for the Gadgetron
     // logo) for the metal pass, in the tie-only `lights` slot as -1 - distance (mesh.vert).
-    if (b[0x73] != 0) {
-        d.instance.lights = -1 - static_cast<int>(b[0x73]);
+    if (const std::uint8_t shine = b[g->render.profile->moby_shine()]; shine != 0) {
+        d.instance.lights = -1 - static_cast<int>(shine);
     }
 
     // Mode bit 0x200 adds it.
@@ -302,10 +302,12 @@ void MobyReader::add_material(DrawnMoby& d) const {
     // A mod's material on it (interface 1.23), wherever it is drawn: the world or a target.
     if (const auto material = m_materials.find(d.moby.address); material != m_materials.end()) {
         apply_mod_material(d.instance, material->second);
-    } else if (const auto by_class = m_class_materials.find(
-                   {d.moby.class_id, d.own_camera ? OPENRAC_MODEL_MENU : OPENRAC_MODEL_WORLD}
-               );
-               by_class != m_class_materials.end()) {
+    } else if (
+        const auto by_class = m_class_materials.find(
+            {d.moby.class_id, d.own_camera ? OPENRAC_MODEL_MENU : OPENRAC_MODEL_WORLD}
+        );
+        by_class != m_class_materials.end()
+    ) {
         // Its class's (interface 1.34), when it has none of its own.
         apply_mod_material(d.instance, by_class->second);
     }
@@ -343,7 +345,11 @@ void MobyReader::cast_shadow(const DrawnMoby& d) {
         const auto cast =
             g->render.profile->shadow_slab_on_up_axis()
                 ? scene::moby_shadow_state_on_axis(
-                      m_ram, d.moby.address, directions, m_state.view()
+                      m_ram,
+                      d.moby.address,
+                      directions,
+                      m_state.view(),
+                      g->render.profile->moby_shadow_slab()
                   )
                 : scene::moby_shadow_state(m_ram, d.moby.address, directions, m_state.view());
 
