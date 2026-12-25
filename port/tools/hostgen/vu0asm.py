@@ -832,6 +832,8 @@ def lower_statement(text: str, operands: list[Operand], state: FunctionState, *,
             v = src.value if src.value is not None else src.lv_text
             if v is None:
                 raise Vu0Unsupported(f"operand {k} has no value")
+            if src.ctype == "float":  # the register holds the float's bits, as GCC moves it there with mfc1
+                v = f"openrac_ee_bits({v})"
             pre.append(f"{{ const __typeof__({v}) openrac_in_ = ({v}); "
                        f"if (sizeof(openrac_in_) > 8) {{ openrac_uti w_ = 0; memcpy(&w_, &openrac_in_, 16); "
                        f"openrac_o{k}_ = (openrac_u64)w_; openrac_oh{k}_ = (openrac_u64)(w_ >> 64); }} "
@@ -842,6 +844,9 @@ def lower_statement(text: str, operands: list[Operand], state: FunctionState, *,
             if o.lv_text is None:
                 raise Vu0Unsupported(f"output {k} without an lvalue")
             t = o.host_type
+            if o.ctype == "float":
+                post.append(f"({o.lv_text}) = openrac_ee_f((openrac_u32)openrac_o{k}_);")
+                continue
             post.append(f"{{ if (sizeof({t}) > 8) {{ openrac_uti w_ = ((openrac_uti)openrac_oh{k}_ << 64) | openrac_o{k}_; "
                         f"memcpy((void *)&({o.lv_text}), &w_, 16); }} "
                         f"else {{ ({o.lv_text}) = ({t})openrac_o{k}_; }} }}")

@@ -1563,6 +1563,31 @@ class Translate(unittest.TestCase):
         reports = [Report(functions=[Report(name=n, asm_skipped=ops) for n, ops in skipped.items()])]
         self.assertEqual(hostgen.lost_values(reports), {"clear": "sq", "root": "sqrt.s"})
 
+    def test_a_float_in_a_general_register_is_its_bits(self):
+        # Deadlocked's vu0.h: vu0_float_x's move from a float, vu0_quad_xy's pextlw of two, and a tied input
+        # of two alternatives. The float's whole number stood there instead of its word.
+        out = self.run_program({"a.c": """
+            typedef int quad __attribute__((mode(TI)));
+            static quad float_x(float value) { quad x; __asm__("move %0, %1" : "=r"(x) : "r"(value)); return x; }
+            static quad pair_of(float x, float y) {
+                quad pair; int a, b;
+                __asm__("pextlw %2, %4, %3" : "=r"(a), "=r"(b), "=r"(pair) : "r"(x), "r"(y));
+                return pair;
+            }
+            static int word_of(float value) { int w; __asm__("" : "=r"(w) : "0"(value)); return w; }
+            static float hidden(void) { float zero; __asm__("" : "=f,f"(zero) : "0,F"(0.5f)); return zero; }
+            static void put(int *at, float value) { __asm__("sw %1, 0x0(%0)" : : "r"(at), "r"(value)); }
+            int test_main(void) {
+                quad x = float_x(2.5f), xy = pair_of(0.75f, -3.0f);
+                int stored = 0;
+                put(&stored, 1.5f);
+                test_print(((int *)&x)[0]); test_print(((int *)&xy)[0]); test_print(((int *)&xy)[1]);
+                test_print(word_of(1.0f)); test_print((int)(hidden() * 100.0f)); test_print(stored);
+                return 0;
+            }
+        """}, config={"vu0_state": "program"})
+        self.assertEqual(out, [str(w) for w in (0x40200000, 0x3F400000, 0xC0400000 - (1 << 32), 0x3F800000, 50, 0x3FC00000)])
+
     def test_vu0_asm_on_register_operands_is_c_on_the_variables(self):
         # GCC's "j" class (a VU0 register) reaches Clang as "m" (prep.py), and each statement is C
         # on the C variables (vu0asm.py): rac3-decomp's src/frontbin/003C1440.c. vadd.xyz into an

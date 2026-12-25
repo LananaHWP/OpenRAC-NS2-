@@ -1770,7 +1770,11 @@ class Unit:
                 return None
             if k not in values:
                 kind = "float" if float_value else "uint64_t"
-                values[k] = f"const {kind} openrac_asm_in{k}_ = ({kind})({self.rv(kids[k])});"
+                value = self.rv(kids[k])
+                if not float_value and self.cls(self.ty(kids[k])) == "float":  # its bits, in a general register
+                    self.uses_ee = True
+                    value = f"(int64_t)(int32_t)openrac_ee_bits({value})"
+                values[k] = f"const {kind} openrac_asm_in{k}_ = ({kind})({value});"
             return f"openrac_asm_in{k}_"
 
         def gpr(token: str) -> str | None:
@@ -1821,7 +1825,7 @@ class Unit:
                     return None
                 if not len(outs) <= src < len(kids) or ins[src - len(outs)].strip() not in ("r", "d"):
                     return None
-                body.append(f"({self.lv(kids[dst]).text} = {self.convert(kids[src], self.ty(kids[dst]))});")
+                body.append(self._asm_copy(kids[dst], kids[src]))
             else:
                 return None
         return " ".join(["GBARRIER(); {", *values.values(), *body, "} GBARRIER();"])
@@ -1838,8 +1842,21 @@ class Unit:
             if not tied or tied[0] >= len(ins):
                 self._asm_skipped([f"(output {k} without an input)"])
                 continue
-            stmts.append(f"({self.lv(o).text} = {self.convert(ins[tied[0]], self.ty(o))});")
+            stmts.append(self._asm_copy(o, ins[tied[0]]))
         return stmts
+
+    def _asm_copy(self, out: dict, value: dict) -> str:
+        """An asm's output that is its input's register: a float in a general register, or a word in a float
+        register, keeps its bits. vu0_float_x of Deadlocked (`move %0, %1` from a float to a quadword) had the
+        float's whole number, in 1,287 files."""
+        to, was_float = self.ty(out), self.cls(self.ty(value)) == "float"
+        if (self.cls(to) == "float") == was_float:
+            return f"({self.lv(out).text} = {self.convert(value, to)});"
+        self.uses_ee = True
+        if was_float:
+            word = f"(openrac_u64)(openrac_s64)(openrac_s32)openrac_ee_bits({self.rv(value)})"
+            return f"({self.lv(out).text} = ({self.host(to)}){word});"
+        return f"({self.lv(out).text} = openrac_ee_f((openrac_u32)({self.rv(value)})));"
 
     def _asm_skipped(self, what: list[str]) -> None:
         """Notes instructions (or operands) of an asm statement the host does not run in the report of
