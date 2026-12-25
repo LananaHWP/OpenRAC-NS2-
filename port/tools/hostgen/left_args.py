@@ -297,6 +297,14 @@ def main(argv: list[str] | None = None) -> int:
         args.tsv.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"left_args: {len(found)} functions leave a caller's argument to a call through a pointer; "
           f"{len(missing)} more take fewer than a caller passes and are not on the {args.version} disc")
+    release = args.game and args.game.parent / "release/release_names.json"
+    if release and release.is_file():
+        # A release's file is written from the primary's, in the release's names.
+        if args.apply:
+            ap.error(f"{args.game} is a release's, which its generator writes: --apply names them in the primary's")
+        names = json.loads(release.read_text(encoding="utf-8"))["names"]
+        for d in found:
+            d["function"] = names.get(d["function"], d["function"].removesuffix("__pal"))
     if args.apply:
         added = dropped_args.apply(args.game, found)
         print(f"left_args: {len(added)} functions given their parameters in {args.game}")
