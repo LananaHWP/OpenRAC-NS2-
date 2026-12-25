@@ -165,6 +165,31 @@ class Words(unittest.TestCase):
         self.assertEqual(rac4_pal60.between([1, 60, 2, 3], [1, 50, 2, 3]), [(1, 1)])
         self.assertEqual(rac4_pal60.between([1, 60, 2], [1, 50, 7, 2]), [])
 
+    def test_an_instance_files_numbers(self):
+        def file(*words):
+            return struct.pack(f"<{len(words)}I", *words)
+        pal, us = 0x3EE147AE, 0x3EBBBBBC
+        found = rac4_pal60.file_words({(1, -1): file(1, us, 2), (7, -1): file(pal)}, {(1, -1): file(1, pal, 2), (7, -1): file(pal)})
+        self.assertEqual(found, [(12, 4, pal, us)])  # NTSC-U's level 7 has the number too
+        with self.assertRaises(SystemExit):
+            rac4_pal60.file_words({(1, -1): file(1, us)}, {(1, -1): file(1, 2)})
+
+
+class Variants(unittest.TestCase):
+    """The rows of hand/units.tsv in PAL's names."""
+
+    ROW = '#include "../game/a.c" func_00400010=func_L01_00500010 func_00400110=func_L00_00600000'
+
+    def test_the_callee_is_what_the_discs_code_calls(self):
+        self.assertEqual(rac4.called(self.ROW, "func_L01_00500010", ["func_L00_00600000"]), self.ROW)
+        self.assertEqual(rac4.called(self.ROW, "func_L01_00500010", ["func_L00_00600040"]), self.ROW.replace("600000", "600040"))
+        body = "extern void func_00400110(s32); void func_L01_00500010(s32 a0) { func_00400110(a0); }"
+        self.assertEqual(rac4.called(body, "func_L01_00500010", ["func_00400210"]), body.replace("400110", "400210"))
+
+    def test_two_other_callees_are_refused(self):
+        with self.assertRaises(SystemExit):
+            rac4.called(self.ROW, "func_L01_00500010", ["func_00400210", "func_00400310"])
+
 
 if __name__ == "__main__":
     unittest.main()

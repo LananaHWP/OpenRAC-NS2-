@@ -271,6 +271,21 @@ def misnamed(programs: Programs, source: Path, text: str) -> list[str]:
     return out
 
 
+def variant_calls(programs: Programs, split: list) -> list[tuple[str, list[str]]]:
+    """(variant, the functions its code calls, by their own names) at its first place."""
+    names = dict(programs.names)
+    for _, variant, places in split:
+        names.update(dict.fromkeys(places, variant))
+    sizes = {name: size for name, size, _ in programs.table}
+    out = []
+    for name, variant, places in split:
+        level, at = places[0]
+        targets = [(w & 0x3FFFFFF) << 2 for w in words(programs.code[level], at, sizes[name]) or () if w >> 26 in (2, 3)]
+        found = [names.get((level, to)) or programs.name(level, to) for to in targets if not at <= to < at + sizes[name]]
+        out.append((variant, sorted({f for f in found if not f.startswith("?")})))
+    return sorted(o for o in out if o[1])
+
+
 def main() -> int:
     """Writes the tables beside the game's hostgen.json."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -298,6 +313,9 @@ def main() -> int:
     if config.get("release"):
         primary = (args.game.parent / config["host_shared"][0]).resolve().parent / "tables/misnamed_calls.tsv"
         rows = misnamed(programs, args.source, primary.read_text())
+        (folder.parent / "release/variant_calls.tsv").write_text(
+            f"# What each variant of split_places.tsv calls (release_rac4.py's check of its row) -- {NAME}\n# variant\tfunctions\n"
+            + "".join(f"{name}\t{','.join(functions)}\n" for name, functions in variant_calls(programs, split)))
         (folder / "misnamed_calls.tsv").write_text(
             f"# Calls whose C names another function than the disc's code calls: the primary's, here -- {NAME}\n"
             "# caller\tcallee\thome\tcanon\tsize\town\texe\twords\n" + "".join(row + "\n" for row in rows))

@@ -73,6 +73,10 @@
    "is": "0039D2A0",
    "why": "The pointer level 7 has at 0x00220E34, and PAL's at 0x00220EE4 beside the same words."
   },
+  "main:0021FD40": {"is": "0021FDE0", "why": "func_00454170, PAL's twin of func_00453958, reads the console's constant there."},
+  "level_06:002218B8": {"is": "00221968", "why": "func_L06_00480C30, PAL's twin of func_L06_0047F860, reads it in the same place."},
+  "level_06:002218C0": {"is": "00221970", "why": "func_L06_00480C30, PAL's twin of func_L06_0047F860, reads it in the same place."},
+  "level_08:00347A48": {"is": "003479C8", "why": "func_L08_005D4CD8, PAL's twin of func_L08_005D0618, reads it in the same place."},
   "main:0021DC84": {
    "is": "0021DD04",
    "why": "func_00157C58 of both discs sets it in the same place."
@@ -396,5 +400,72 @@
   "func_00464648\tscene\tscene_block_load\twrap\tunpacks a scene's block and hangs it on the scene: spread over 96 ticks (host/scene60.c)\tvoid (void)",
   "func_0046F6B8\tmoby\tmoby_pose\twrap\tmakes a moby's matrices from its pose: a scene's moby at the pose of this tick (host/scene60.c)\tvoid (unsigned int)"
  ],
- "libraries_why": "Rows of libraries.tsv that only PAL's port has: its scenes are 50 frames a second."
+ "libraries_why": "Rows of libraries.tsv that only PAL's port has: its scenes are 50 frames a second.",
+ "variants": {
+  "func_L01_005E2EB0": "func_L01_005E7A28",
+  "func_L02_005C54B8": "func_L02_005C9BC8",
+  "func_L05_005B8B20": "func_L05_005BD0D8",
+  "func_L05_005B9420": "func_L05_005BD9D8",
+  "func_L07_005B0958": "func_L07_005B4928",
+  "func_L08_005C7C60": "func_L08_005CC330",
+  "func_L15_005B15B0": "func_L15_005B5C28"
+ },
+ "own_units": [
+  [
+   "func_L00_00531840",
+   "#include \"../game/003FDB60.c\" func_003FDB60=func_L00_00531840 func_00403330=func_L00_00533820"
+  ],
+  [
+   "func_L00_00531930",
+   "#include \"../game/003FDC50.c\" func_003FDC50=func_L00_00531930 func_00403330=func_L00_00533820"
+  ],
+  [
+   "func_L00_00533700",
+   "#include \"../game/00403210.c\" func_00403210=func_L00_00533700 func_00403308=func_L00_005337F8"
+  ],
+  [
+   "func_L00_005CE430",
+   "#include \"../game/00461080.c\" func_004618C0=func_L00_005CE430 func_00460858=func_L00_005CD5E8"
+  ],
+  [
+   "func_L01_005787B0",
+   "#include \"../game/00461080.c\" func_004618C0=func_L01_005787B0 func_00460858=func_L00_007149A8"
+  ],
+  [
+   "func_L02_0052A8B0",
+   "#include \"../game/00461080.c\" func_004618C0=func_L02_0052A8B0 func_00460858=func_L00_006AED88"
+  ],
+  [
+   "func_L04_0052AAF8",
+   "#include \"../game/00461080.c\" func_004618C0=func_L04_0052AAF8 func_00460858=func_L00_006AE3B8"
+  ],
+  [
+   "func_L05_0054F1F0",
+   "#include \"../game/00461080.c\" func_004618C0=func_L05_0054F1F0 func_00460858=func_L00_006F9380"
+  ],
+  [
+   "func_L07_00513C98",
+   "#include \"../game/00461080.c\" func_004618C0=func_L07_00513C98 func_00460858=func_L00_0068B000"
+  ],
+  [
+   "func_L08_0052BB10",
+   "#include \"../game/00461080.c\" func_004618C0=func_L08_0052BB10 func_00460858=func_L00_006AEDA8"
+  ],
+  [
+   "func_L10_00536888",
+   "#include \"../game/00461080.c\" func_004618C0=func_L10_00536888 func_00460858=func_L00_006EE570"
+  ],
+  [
+   "func_L11_005235B8",
+   "#include \"../game/00461080.c\" func_004618C0=func_L11_005235B8 func_00460858=func_L00_006AE6E0"
+  ],
+  [
+   "func_L14_00535C90",
+   "#include \"../game/00461080.c\" func_004618C0=func_L14_00535C90 func_00460858=func_L00_006AEDB0"
+  ],
+  [
+   "func_L41_004E91A8",
+   "#include \"../game/00461080.c\" func_004618C0=func_L41_004E91A8 func_00460858=func_L00_006AE398"
+  ]
+ ]
 }

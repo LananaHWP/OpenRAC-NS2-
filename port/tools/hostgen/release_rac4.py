@@ -453,6 +453,85 @@ def hand_names(files: list[Path], names: Names, report: dict, by_hand: dict) -> 
     return out
 
 
+def text(lines) -> str:
+    return "".join(f"{line}\n" for line in lines)
+
+
+LEVEL_OF = re.compile(r"(?<=\bD)_L\d\d(?=_)")
+
+
+def variants(names: Names, by_hand: dict[str, str]) -> dict[str, str]:
+    """NTSC-U's variants of a function (tables/split_places.tsv) -> PAL's (copy_tables_rac4.py), by a place both have
+    or BY_HAND (release.json "variants")."""
+    def places(folder: Path) -> list[tuple[str, list[tuple[int, int]]]]:
+        return [(name, [(int(p[:2]), int(p[3:], 16)) for p in at.split(",")])
+                for _, name, at, *_ in rows(folder / "tables/split_places.tsv")]
+
+    pal = {place: name for name, at in places(RELEASE) for place in at}
+    found = {}
+    for name, at in places(PRIMARY):
+        theirs = {pal.get((program, names.addresses.at(program, address))) for program, address in at} - {None}
+        if theirs:
+            found[name] = min(theirs)
+    return found | by_hand
+
+
+def called(rest: str, name: str, calls: list[str] | None) -> str:
+    """A variant's row with the function its own code on PAL's disc calls (copy_tables_rac4.py), where the catalogues
+    fold its callee with others on one disc only."""
+    to = re.findall(r"=(func_\w+)", rest) if rest.startswith("#") else re.findall(r"func_\w+", rest)
+    wrong = {n for n in to if n != name and calls and n not in calls}
+    other = set(calls or ()) - set(to)
+    if len(wrong) == 1 and len(other) == 1:
+        return re.sub(rf"\b{wrong.pop()}\b", other.pop(), rest)
+    if wrong:
+        raise SystemExit(f"{ME}: {name} calls {calls} on PAL, and its row has {sorted(wrong)}: {rest}")
+    return rest
+
+
+def own_c_rows(table: str, names: Names, report: dict, file: str, parted: dict[str, str], own: list) -> list[str]:
+    """The rows of a table of the port's own C (name<TAB>file, the function itself, or another file's with OLD=NEW
+    names) in PAL's names, and OWN, the rows only PAL has. OLD of Up Your Arsenal's C is that game's and stays."""
+    def word(m: re.Match) -> str:
+        return parted.get(m[0]) or names.word(m[0], MAIN)
+
+    def short(m: re.Match) -> str:
+        new = names.word(f"{m[1]}_00{m[2]}", MAIN)
+        return new.replace(f"{m[1]}_00", f"{m[1]}_", 1)
+
+    calls = {name: at.split(",") for name, at in rows(RELEASE / "release/variant_calls.tsv")}
+    out = {}
+    for line in table.splitlines():
+        symbol, tab, rest = line.partition("\t")
+        if line.startswith("#") or not tab:
+            continue
+        new = NAME.sub(word, symbol)
+        if f"_{release.DEAD}_" in new:
+            report["left_out"].setdefault(file, []).append(symbol)
+            continue
+        m = re.match(r'(#include "([^"]+)")(.*)', rest)
+        if m:
+            pairs = [pair.partition("=") for pair in m[3].split()]
+            theirs = m[2].startswith("port/game/rac3")
+            # (A level's file says one of its own functions by the address alone.)
+            home = unit_program(m[2])
+            pairs = [(old if theirs else release.SHORT_NAME.sub(short, NAME.sub(lambda n: names.word(n[0], home), old)),
+                      release.SHORT_NAME.sub(short, NAME.sub(word, to))) for old, _, to in pairs]
+            if (new, new) in pairs:
+                continue  # the copy is the function itself on PAL, whose files the catalogue has as one
+            rest = " ".join([m[1], *("=".join(pair) for pair in pairs)])
+        elif not rest.endswith(".c"):
+            rest = NAME.sub(word, rest)
+        rest = called(rest, new, calls.get(new))
+        if f"_{release.DEAD}_" in rest:
+            report["hand_unresolved"].setdefault(file, []).append(f"{symbol}: {rest}")
+        # (Two of NTSC-U's levels can be one place of PAL's, whose data is the first one's.)
+        if LEVEL_OF.sub("", out.setdefault(new, rest)) != LEVEL_OF.sub("", rest):
+            raise SystemExit(f"{ME}: {file}: two rows for {new}: {out[new]} and {rest}")
+    out |= dict(own)
+    return [f"{symbol}\t{rest}" for symbol, rest in out.items()]
+
+
 def generate(source: Path) -> tuple[dict[str, str], dict]:
     """Every file of rac4-pal this writes, by its path there, and the report."""
     facts = json.loads((RELEASE / "release/release.json").read_text(encoding="utf-8"))
@@ -509,18 +588,24 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
     functions = host_names(hosts, names, report)
     values = {k: v for k, v in sorted(host_addresses(hosts, names, facts, report).items()) if k != v}
     hand = sorted((PRIMARY / "hand").glob("*.c"))
-    overrides = []
-    for line in (PRIMARY / "hand/overrides.tsv").read_text(encoding="utf-8").splitlines():
-        symbol, tab, rest = line.partition("\t")
-        overrides.append((names.word(symbol, MAIN) if NAME.fullmatch(symbol) else symbol) + tab + rest)
+    tables, parted = {}, variants(names, facts.get("variants", {}))
+    for key in ("overrides", "hand", "own_units"):
+        file = cfg.get(key)
+        if file:
+            tables[file] = text([f"# Written by {ME} from port/game/rac4-ntsc/{file}; do not edit.",
+                                 *own_c_rows((PRIMARY / file).read_text(encoding="utf-8"), names, report, file, parted,
+                                             facts.get(key, []))])
+    if cfg.get("unit_data"):
+        lines = [(unit, name, names.word(symbol, MAIN)) for unit, name, symbol, *_ in rows(PRIMARY / cfg["unit_data"])]
+        tables[cfg["unit_data"]] = text([f"# rac4-ntsc's table in PAL's names. Written by {ME}; do not edit.", "# unit\tname\tsymbol",
+                                         *("\t".join(r) for r in lines + [tuple(r) for r in facts.get("unit_data", [])])])
 
     # Which functions compute with floats: the primary's, and PAL's own C (float_functions.py says why the list).
     floats = {names.word(r[0], MAIN) for r in rows(PRIMARY / "tables/ps2_float.tsv")}
     floats |= {name for (file, _), name in kept.items() if own_tree(file)}
 
-    def text(lines) -> str:
-        return "".join(f"{line}\n" for line in lines)
     out = {
+        **tables,
         "release/release_names.json": json.dumps(table, indent=0) + "\n",
         "release/skip.txt": text([f"# Files with no function of PAL's left in them. Written by {ME}; do not edit.", *empty]),
         "hostgen.json": json.dumps(config, indent=2) + "\n",
@@ -529,7 +614,6 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
         "libraries.tsv": text([f"# Written by {ME} from port/game/rac4-ntsc/libraries.tsv; do not edit.", *library]),
         "hand/names.tsv": text([f"# rac4-ntsc's hand C in PAL's names. Written by {ME}; do not edit.", "# file\tNTSC-U's\tPAL's",
                                 *("\t".join(r) for r in hand_names(hand, names, report, facts.get("host_addresses", {})))]),
-        "hand/overrides.tsv": text([f"# Written by {ME} from port/game/rac4-ntsc/hand/overrides.tsv; do not edit.", *overrides]),
         "host/rac4_names.tsv": text([f"# The shared host C's functions and addresses, NTSC-U's and PAL's. Written by {ME}; do not edit.",
                                      *(f"{a}\t{b}" for a, b in (functions | values).items())]),
     }

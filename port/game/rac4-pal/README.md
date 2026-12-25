@@ -35,7 +35,8 @@ It stops at an address or a function of the shared host C that PAL has no known 
 |---|---|---|
 | `hostgen.json`, `libraries.tsv`, `hand/*.tsv`, `host/rac4_names.tsv`, `release/release_names.json`, `skip.txt`, `release_carry.json` | `release_rac4.py` | the decompilation's tables |
 | `release/addresses.tsv`, `twins.tsv`, `measured_names.tsv` | `version_relocs_rac4.py` | a built decompilation and both discs' programs |
-| `tables/*.tsv` | `copy_tables_rac4.py` | PAL's programs |
+| `hand/*.tsv`, `tables/unit_data.tsv`, `ps2_float.tsv` | `release_rac4.py` | NTSC-U's tables, `release/variant_calls.tsv` |
+| the other `tables/*.tsv`, `release/variant_calls.tsv` | `copy_tables_rac4.py` | PAL's programs |
 | `host/pal60_words.h` | `rac4_pal60.py` | both discs' programs and level files |
 | `release/release.json`, `host/rac4_version.h`, `pal60.c`, `scene60.c` | by hand | |
 
