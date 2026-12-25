@@ -1,5 +1,7 @@
-# The hand C against the disc (port/tools/hostgen/discdiff.py), as rac3-pal's table:
-# name	instructions that must have run (0: all)	args	seed file (checks/)	run for real	note
+# The hand C against the disc's own instructions (port/tools/hostgen/discdiff.py says what the columns mean), a row a
+# function, sorted by name. A pass: no trial differs and every instruction ran that can; a number in the second column
+# goes with a note that names the ones nothing can reach. The seed files are in checks/.
+# name	instructions that must have run (0: all)	args	seed file	run for real	note
 func_0011A41C	0	ppi	memory_ranges.h
 func_00129CE0	43	pi			the data cache: nothing to do; unreachable: +AC, behind the return
 func_0013C478	0	p
