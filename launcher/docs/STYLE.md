@@ -290,7 +290,7 @@ shows through it soft, as through frosted glass.
   (`src/lib/gameMenu.svelte.ts`), and the Mods switch under them, the same pill as on the desktop's game page (X turns it).
   The buttons and the pad's glyphs are filled (`--control-card`), never see-through.
   With game colours on, the disc picked brings its game's colours. Sizes scale with the window height (`clamp()`).
-  Up Your Arsenal has **Play online** beside Play (user decision), and Game page and "..." on a
+  Up Your Arsenal, and Deadlocked once it can be played, has **Play online** beside Play (user decision), and Game page and "..." on a
   row under the switches.
 - Top right: What's new chips, hidden when empty; over the wheel on a low screen. Foot: the running job and
   the pad hints.
