@@ -103,6 +103,12 @@ class Level:
     # Up Your Arsenal: the moby classes its scenes load (scene_classes): class number to (class
     # blob, the texture numbers of its slots).
     scene_classes: dict[int, tuple[bytes, list[int]]] = field(default_factory=dict)
+    # Deadlocked: the classes the game loads for the hero, the texture slots of each set of ready-made
+    # pictures (1 to 3) and every choice of the first, and the online skins (deadlocked.read).
+    hero_packs: list[bytes] = field(default_factory=list)
+    ready_made: dict[int, list[int]] = field(default_factory=dict)
+    paints: list[list[int]] = field(default_factory=list)
+    skins: dict[int, tuple[bytes, list[int]]] = field(default_factory=dict)
     # Deadlocked: its missions (missions.Mission), whose moby classes are in scene_classes.
     missions: list = field(default_factory=list)
     cutscene_cameras: list[tuple[float, float, float]] = field(default_factory=list)
@@ -213,11 +219,12 @@ def textures(level: Level, gs: bytes) -> dict[tuple[str, int], Texture]:
             if palette * 256 not in clut32:
                 raise FormatError(f"{group} texture {i} uses an unknown palette")
             if group == "moby" and i in stashed:
+                # In row order in Deadlocked too: they go to the GS as 8-bit pictures (func_00462A78).
                 data = span(gs, stash + pixels, width * height)
             else:
                 data = span(level.core, base + pixels, width * height)
-            if fmt.swizzled_textures:
-                data = unswizzle(data, width)
+                if fmt.swizzled_textures:
+                    data = unswizzle(data, width)
             result[(group, i)] = Texture(width, height, data, span(gs, palette * 256, 1024))
     # Ratchet & Clank and Going Commando shrub billboards: a shrub class entry's last 16 bytes are its billboard's
     # width, height, mip count and the GS RAM blocks (256 bytes each) of its CLUT and pixels, keyed
@@ -370,8 +377,10 @@ def load_wad_level(source, entry: dict) -> Level:
     if version.scene_classes:
         scene_classes(level, source.scene_class_lumps(entry))
     if version.missions:
-        import missions  # here: missions imports this module
+        import deadlocked  # here: they import this module
+        import missions
 
+        deadlocked.read(level, source)
         missions.read(level, source.mission_files(entry))
     scene = entry.get(wads.SCENE)
     if level.game == "rac2" and scene is not None:

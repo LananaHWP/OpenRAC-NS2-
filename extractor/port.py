@@ -124,7 +124,9 @@ FORMAT = 4
 # right way round (they were transposed, so a joint turned in the bind pose bent its mesh); and the
 # moby classes its missions load (missions.py). 6: the missions' instances ("missions"), and every
 # model of a class number that differs from mission to mission (missions.model_class); the classes'
-# bangles as classes of their own.
+# bangles as classes of their own; the pictures of the classes with empty slots, the hero's other
+# classes and the online skins (deadlocked.py), the chrome and glass maps, and the stashed moby textures
+# in the right order.
 GAME_FORMATS = {"rac1": 25, "rac2": 26, "rac3": 23, "rac4": 6}
 
 
@@ -438,6 +440,8 @@ class PortLevelWriter(LevelWriter):
                 name = clank if number == 0 else f"clank_skin_{number:02}"
                 self.textures[name] = texture
                 skins.append(f"textures/{name}.png")
+        for paint in self.level.paints:
+            self.textures.update((f"moby_{number:04}", self.level.textures[("moby", number)]) for number in paint)
         (self.dir / "textures").mkdir(parents=True, exist_ok=True)
         for name, texture in sorted(self.textures.items()):
             (self.dir / "textures" / f"{name}.png").write_bytes(texture.png())
@@ -462,6 +466,10 @@ class PortLevelWriter(LevelWriter):
             manifest["clank_skins"] = {"texture": f"textures/{clank}.png", "skins": skins}
         if self.moby_palettes:
             manifest["moby_palettes"] = self.moby_palettes
+        if self.level.paints:
+            # Deadlocked's first set of ready-made pictures (deadlocked.py), the player's choice: the
+            # classes that wear it are exported with choice 0, the others go out beside it.
+            manifest["paints"] = [[f"textures/moby_{number:04}.png" for number in paint] for paint in self.level.paints]
         if self.level.missions:
             manifest["missions"] = self.write_missions()
         bake_inputs = write_bake_inputs(self.level, self.dir)

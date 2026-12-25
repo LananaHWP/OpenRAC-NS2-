@@ -44,6 +44,14 @@ SHIP_PAINT_COUNT = 18       # the pairs there: the Ship Shack's paint jobs (0x15
 FLIGHT_BASE = 0x3e24        # Going Commando: the sector the flights' ranges start from
 MISSIONS = 128              # Deadlocked: the missions a level header has room for ...
 MISSION_DATA = 0x460        # ... and where it lists their data, a (sector, sector count) each
+# Deadlocked: the global header of the hero's classes: its file's sector, then a (sector, sector count)
+# pair each for a class and its pictures, up to an empty one, and the three sets of ready-made pictures
+# (func_00461990, func_00462080, func_00462160, func_00462240): where each starts and its count.
+HERO_CLASSES, HERO_CLASS_ROOM = 0x9ac, 20
+READY_MADE = ((0xaf0, 12), (0xb50, 5), (0xb90, 5))
+# Deadlocked: the global header of the online menu's files: the first has the skins (func_L00_00707778),
+# ONLINE_SKINS of them, each twice.
+ONLINE_FILES, SKIN_TABLE, SKIN_RECORD, ONLINE_SKINS = 0xc3cc, 0x250, 20, 22
 LEVEL_PAIR = 24              # three (sector, sector count) pairs
 
 # A header's kind by its size (Wrench's WAD_FILE_TYPES, for these games' NTSC-U discs).
@@ -355,6 +363,33 @@ class WadDisc:
                      for start, size in (unpack("<2i", data, at) for at in (0, 8))]
             if any(files):
                 result.append((mission, *files))
+        return result
+
+    def global_file(self, base: int, at: int) -> bytes:
+        """The file of the (sector, sector count) pair at AT of the table of contents, from the sector at BASE."""
+        first, = unpack("<i", self.toc, base)
+        sector, count = unpack("<2i", self.toc, at)
+        return self.disc.sectors(first + sector, count)
+
+    def hero_classes(self) -> list[tuple[bytes, bytes]]:
+        """Deadlocked: (class blob, its pictures) of every class the hero can be."""
+        rows = [HERO_CLASSES + 4 + 16 * i for i in range(HERO_CLASS_ROOM)]
+        return [(self.global_file(HERO_CLASSES, at), self.global_file(HERO_CLASSES, at + 8))
+                for at in rows if unpack("<i", self.toc, at + 4)[0] > 0]
+
+    def ready_made_pictures(self) -> list[list[bytes]]:
+        """Deadlocked: the three sets of ready-made pictures, a file per choice."""
+        return [[self.global_file(HERO_CLASSES, at + 8 * i) for i in range(count)] for at, count in READY_MADE]
+
+    def online_skins(self) -> list[tuple[int, bytes, bytes]]:
+        """Deadlocked: (class, blob, pictures) of every online skin, as stored: the one its own player
+        sees, then the one the others do. The first record has another number in the class's place: it is 9500,
+        which every online level has itself, and is left out."""
+        data = self.global_file(ONLINE_FILES, ONLINE_FILES + 4)
+        result = []
+        for i in range(1, 2 * ONLINE_SKINS):
+            class_id, blob, blob_size, pictures, pictures_size = unpack("<5i", data, SKIN_TABLE + i * SKIN_RECORD)
+            result.append((class_id, span(data, blob, blob_size), span(data, pictures, pictures_size)))
         return result
 
     def ship_body(self, number: int = 0) -> bytes:

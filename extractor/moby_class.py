@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 import math
 import struct
 
+import deadlocked
 from formats import wad, FormatError, Texture, span, unpack
 import games
 from level import (BOUND_CLANK, BOUND_SHIP, CLANK_TEXTURE, HERO_TEXTURES, ITEM_TEXTURES, SHIP_TEXTURE,
@@ -469,7 +470,8 @@ def class_palettes(level, data: bytes, remap: bytes | list[int]) -> dict[int, di
     with byte +0x7e bit 7 set is drawn with palette (+0x7e >> 4) & 7, which MobyProc uploads over
     the textures' CLUTs (map 40's 0x0047F670 and 0x004784E8): the multiplayer troopers (class
     4255 and its part 4254) pick their team's, 0 blue, 1 red, 2 grey. Only the palettes that
-    differ from the texture's own go out."""
+    differ from the texture's own go out. In Deadlocked the moby's s16 at +0x36 says it, bit 15 set,
+    the palette in bits 11 to 14 (func_00470BF0, func_0046CEA0): 11 a texture for the online skins."""
     count = data[0xb] if len(data) > 0xb else 0
     textures, palettes = count >> 4, count & 0xf
     if not textures or palettes < 2 or len(data) < 0x24:
@@ -542,6 +544,11 @@ def moby_classes(level) -> dict[int, MobyClass | None]:
                  else [SHIP_TEXTURE] * 16 if bound == BOUND_SHIP and painted
                  else [CLANK_TEXTURE] * 16 if bound == BOUND_CLANK and ("moby", CLANK_TEXTURE) in level.textures
                  else entry[16:32])
+        if fmt.game == "rac4":
+            if class_id == deadlocked.HERO_CLASS and level.hero_packs:
+                hero_classes(level, level.block(start), result, fmt)
+                continue
+            remap = deadlocked.ready_made(level, entry) or remap
         mesh_file = level.hero_mesh if hero else level.wrench_meshes[0] if wrench else None
         try:
             result[class_id] = moby_class(level.block(start), remap, f"moby_{class_id}",
@@ -577,6 +584,12 @@ def moby_classes(level) -> dict[int, MobyClass | None]:
         # shock_blaster_update, Veldin's func_L01_0036B670), which the port draws by that word.
         if fmt.moby_bangles:
             result.update(bangle_classes(blob, remap, class_id, fmt, level.problems))
+    # Deadlocked's online skins, posed as the first (func_L00_005E64B0 gives them its sequences).
+    for class_id, (blob, remap) in level.skins.items():
+        result[class_id] = lenient(level, blob, remap, class_id, fmt, sequences=[])
+        result.update(bangle_classes(blob, remap, class_id, fmt, level.problems))
+        if result[class_id] is not None:
+            result[class_id].palettes = class_palettes(level, blob, remap)
     # The classes Up Your Arsenal's scenes load while they play (level.scene_classes): Clank in a
     # scene is class 10, the gun the Ranger hands over on Veldin 7322; not in the level's table.
     for class_id, (blob, remap) in level.scene_classes.items():
@@ -593,11 +606,22 @@ def moby_classes(level) -> dict[int, MobyClass | None]:
     return result
 
 
+def hero_classes(level, own: bytes, result: dict, fmt: games.Format) -> None:
+    """Deadlocked's hero: the class the game loads over the level's, whose blob OWN has his sequences
+    (func_00461CD8 hands them over), then every other one as a class of its own, like the other games'
+    looks: the port poses those from the game's memory."""
+    for number, blob in enumerate(level.hero_packs):
+        class_id = HERO_LOOK_CLASSES + number if number else deadlocked.HERO_CLASS
+        remap = deadlocked.hero_remap(number)
+        result[class_id] = lenient(level, blob, remap, class_id, fmt, sequences=[] if number else class_sequences(own))
+        result.update(bangle_classes(blob, remap, class_id, fmt, level.problems))
+
+
 def lenient(level, data: bytes, remap: list[int], class_id: int, fmt: games.Format,
-            mesh_file: bytes | None = None) -> MobyClass | None:
+            mesh_file: bytes | None = None, sequences: list | None = None) -> MobyClass | None:
     """A class that only a later game loads at run time: as much of it as decodes."""
     try:
-        return moby_class(data, remap, f"moby_{class_id}", fmt=fmt, mesh_file=mesh_file)
+        return moby_class(data, remap, f"moby_{class_id}", sequences, fmt=fmt, mesh_file=mesh_file)
     except FormatError as exc:
         return fallback(level, data, remap, class_id, fmt, exc, mesh_file)
 

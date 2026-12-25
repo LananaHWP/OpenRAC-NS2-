@@ -136,7 +136,7 @@ class Format:
     ratchet_sequences: bool = True      # +0x78 points at Ratchet's 256 sequence offsets (not Deadlocked's)
     moby_sound_remap: bool = False      # +0xb4 starts a core block (Going Commando, Up Your Arsenal)
     stash: bool = False                 # +0x84 counts GS RAM entries of permanently stashed moby textures
-    maps_in_textures: bool = False      # the chrome and glass maps' pixels are in the GS RAM lump's stash (Going Commando)
+    maps_in_textures: bool = False      # the chrome and glass maps' pixels are in the GS RAM lump's stash (Going Commando on)
     ship_paint_slots: bool = False      # a face on an empty texture slot wears the ship's picture (Going Commando)
     # A class table entry's word +8 names the picture the game binds over all of the class's faces at
     # load (level.BOUND_SHIP, BOUND_CLANK): Up Your Arsenal's class loader (Veldin's func_L01_0042B4F8).
@@ -237,7 +237,8 @@ RAC3 = Format("rac3", "Ratchet & Clank: Up Your Arsenal", ties=0x34, shrubs=0x40
               moby_palettes=True, bound_textures=True, level_names=LEVEL_NAMES["rac3"], **LATER)
 RAC4 = Format("rac4", "Ratchet: Deadlocked", ties=0x08, shrubs=0x14, mobys=0x30, moby=DL_MOBY,
               tie_header=UYA_DL_TIE, ratchet_sequences=False, swizzled_textures=True, skeleton_3x4=True,
-              sky_short_shells=True, moby_bangles=True, level_names=LEVEL_NAMES["rac4"], **LATER)
+              sky_short_shells=True, moby_bangles=True, maps_in_textures=True,
+              moby_palettes=True, moby_glow_tail=True, level_names=LEVEL_NAMES["rac4"], **LATER)
 FORMATS = {f.game: f for f in (RAC1, RAC2, RAC3, RAC4)}
 
 # The discs each game's levels are read from, as games/<game>/game.json lists its versions:

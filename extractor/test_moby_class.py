@@ -228,6 +228,7 @@ class BoundTextureTests(unittest.TestCase):
             self.textures = {("moby", SHIP_TEXTURE): None, ("moby", CLANK_TEXTURE): None}
             self.hero_mesh, self.wrench_meshes, self.hero_looks, self.items = None, [], [], {}
             self.ship_bodies, self.problems, self.scene_classes, self.missions = [], [], {}, []
+            self.skins, self.ready_made, self.hero_packs = {}, {}, []
 
         def table(self, at, size):
             return self.entries if at == 0x18 else []

@@ -136,7 +136,7 @@ class Classes:
     The game registers a mission's over the level's (func_L00_005D5CE0, func_004640A0). A classes
     file is a count in 16 bytes, then per class its number, the offset of its blob (0 for none),
     the offset of its pictures (0 for none) and, without pictures, which ready-made ones it wears (1
-    to 3, loaded elsewhere: left untextured). The pictures' pixels are in row order, unlike the
+    to 3, deadlocked.py). The pictures' pixels are in row order, unlike the
     level's. As in the game a class the level has itself stays the level's."""
 
     def __init__(self, level: Level):
@@ -163,15 +163,14 @@ class Classes:
             what = blob, stored, ready_made
             if what not in models:
                 models[what] = model_class(class_id, mission) if models else class_id
-                keys = self.textures(class_id, data, pictures, stored)
+                keys = (self.textures(class_id, data, pictures, stored) if pictures else
+                        self.level.ready_made.get(ready_made, []))
                 self.level.scene_classes[models[what]] = (blob, keys + [255] * (16 - len(keys)))
             result[class_id] = models[what]
         return result
 
     def textures(self, class_id: int, data: bytes, pictures: int, stored: bytes) -> list[int]:
         """The texture numbers of the pictures at PICTURES, whose bytes are STORED."""
-        if not pictures:
-            return []
         if stored not in self.pictures:
             keys = self.pictures[stored] = class_pictures(self.level, data, pictures, self.place)
             self.place += len(keys)

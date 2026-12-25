@@ -104,12 +104,12 @@ range (+0x58).
   index +0x84 more entries; the moby classes listed at +0xAC (s16, ending
   at a negative one) keep their texture pixels in the GS RAM lump from the
   first such entry's address, not in the core data.
-- **Swizzle (RAC4).** An 8-bit texture's pixels are stored in the GS's
+- **Swizzle (RAC4).** An 8-bit texture's pixels (not the stash's, section 2.12) are stored in the GS's
   PSMT8 block order. Wrench's `map_pixel_index_rac4` turns them back
   (written out in [level.py](../../../extractor/level.py) `unswizzle`) for both
   level textures and sky textures (`inverse=False`, verified on all 12 campaign
   skies of `SCUS_974.65`).
-- **Chrome map.** None of the three games' levels has a chrome map in the
+- **Chrome map.** RAC4's is in the stash (section 2.12). None of the three games' levels has a chrome map in the
   core (+0x90 is 0), though their metal packets use one: those faces are
   drawn grey. The glass map (+0x98) is there.
 
@@ -384,6 +384,43 @@ used by any. 24 numbers in groups name the level's own mobys and 39 none at all
 the mission's, 4,510 of classes with no model there. Four files (level 4's 44, 13's 24 and 44, and
 level 41's 0 on NTSC-U only) are whole gameplay files with a header of 0x90 bytes, which the game's
 loader would misread; they are left out and listed in `stats.problems`.
+
+### 2.12 What RAC4 loads beside a level
+
+A class table entry's word +8 (a mission class's last word) says where a class without
+textures of its own gets them: 1 to 3, a set of ready-made pictures (**retail**,
+`func_L00_005CFDA0`, `func_004640A0`). They and the hero's classes are in the global header at +0x9A8 of the
+table of contents: its base sector at +0x9AC, then (sector, sector count) pairs.
+A pictures file is a count, an offset each, and PIFs in row order
+([deadlocked.py](../../../extractor/deadlocked.py)):
+
+| Table | What | Which one |
+|---|---|---|
+| +0x9B0 | 17 × (class, pictures): the hero, whole classes (`func_00461990`) | the skin in the save (+0x12 of 0x00171B40; the second player's +0x34) |
+| +0xAF0 | set 1: 12 × 2 pictures (class 9867) | the byte at 0x00171BA4 |
+| +0xB50 | set 2: 5 × 2 (classes 10038, 10039) | by level (`func_004F24A8`): 6, 8 → 1; 7, 10 → 2; 11, 13 → 3; 14, 15 → 4; else 0; the split-screen copies likewise |
+| +0xB90 | set 3: 5 × 3 (class 8284) | the same (`func_004F2430`) |
+
+The level's own class 9207, the hero, has animations and no mesh; the game puts the skin's class in its
+place and hands it the animations (`func_00461CD8`). The export's 9207 is skin 0 with them, 6000 + n is
+skin n without. `paints` in the manifest lists every choice of set 1.
+
+**Online skins** (`func_L00_00707778`, `func_L00_00707A98`): the first file of the global header at +0xC3C8 has 44
+records of 20 bytes at +0x250: the class, then (offset, size) of its blob and of its pictures, both WADs.
+Two per skin: 9501 up as its own player sees it, 9601 up as the others do. Skin 0 is the
+levels' own class 9500, whose animations all of them play. The export adds them to level 0 and
+the levels from 41 on.
+
+**Palettes** (`func_0046CEA0`): as RAC3's (class header byte 0xB), 11 for each online skin, the team colours.
+The moby's s16 at +0x36 picks one: bit 15 set, the palette in bits 11 to 14.
+
+**Glow** (`func_00470BF0`): a moby with mode bit 0x10 (+0x34) has its glow colour at +0x60; the last vertices of
+a packet, counted by the vertex table's last u16, wear it. Only classes with a glow colour in the header have
+such vertices.
+
+**Chrome, glass and the stash.** As in RAC2 the maps are the first two pictures of the stash (offsets 0
+and 0x4000), one pair on the whole disc: a nearly even colour with the highlights in alpha. The stash goes to the GS as 8-bit
+pictures (`func_00462A78`), so its pixels are in row order, not swizzled; the nine weapon classes in it were scrambled before.
 
 ## 3. What the editor reads, per game
 
