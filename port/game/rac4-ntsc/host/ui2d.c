@@ -478,6 +478,7 @@ void func_0044B278(gaddr points, gaddr colours, unsigned long long texture) {
         (float)(1u << ((texture >> 30) & 0xFu))
     );
     quad.flags = OPENRAC_UI_SHADED;
+    openrac_menu_box_drawn(quad.x, quad.y);
 
     /* Colour alone over the whole screen, a page's shade: the whole window's. */
     if (texture == 0

@@ -26,6 +26,18 @@ void openrac_rac4_menu_screen(float* width, float* height);
  * is going while it moves. 0 when no menu shows one. */
 int openrac_rac4_menu_bar(float bar[4]);
 
+/* A slider the menus filled last: its track in those pixels, and how full it is, 0 to 1. */
+typedef struct openrac_rac4_menu_slider {
+    float x0, y0, x1, y1;
+    float value;
+} openrac_rac4_menu_slider;
+
+#define OPENRAC_RAC4_SLIDERS_MAX 8
+
+/* The sliders filled so far, the newest last; those of pages gone are among them. Returns how many.
+ * One is on the screen when a box of its place was drawn. */
+int openrac_rac4_menu_sliders(openrac_rac4_menu_slider out[OPENRAC_RAC4_SLIDERS_MAX]);
+
 /* The keys drawn in place of the button icons in texts, by glyph code from RAC4_FIRST_ICON: one or
  * two lines of capitals ("W", "NUM\n4"); an empty one, or null `labels`, leaves the game's icon. */
 void openrac_rac4_key_icons(const char* const labels[RAC4_ICONS]);
