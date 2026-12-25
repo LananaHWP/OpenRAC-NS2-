@@ -238,7 +238,6 @@
       "log10f": "float (float)",
       "powf": "float (float, float)",
       "sqrtf": "float (float)",
-      "dremf": "float (float, float)",
       "_fpadd_parts": "unsigned int (unsigned int, unsigned int, unsigned int)",
       "func_L00_005BCE30": "float (float)",
       "func_004F6498": "int (unsigned int, int)",
@@ -259,7 +258,7 @@
       "func_00136638": "float (float)",
       "func_00136788": "float (float, float)",
       "func_00136C90": "float (float)",
-      "func_0015DB88": "float (float, float)",
+      "func_0015DB88": "int (unsigned int)",
       "func_00130B90": "unsigned int (unsigned int, unsigned int, unsigned int)"
     },
     "signature_allow": {
@@ -291,6 +290,7 @@
   "folded_wrappers": "tables/variant_callees.tsv",
   "call_copies": "tables/call_copies.tsv",
   "call_copies_same_shape": true,
+  "misnamed_calls": "tables/misnamed_calls.tsv",
   "data_copies": "tables/data_copies.tsv",
   "from_assembly": [
     "func_0011AC48",
