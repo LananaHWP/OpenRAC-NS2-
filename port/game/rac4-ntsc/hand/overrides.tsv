@@ -30,3 +30,5 @@ func_L01_00417050	overlay_417050.c
 func_L01_0064EF90	f32 func_L01_0064EF90(s32 most, f32 scale) { s32 was = D_0021DF64; f32 r; if (most < was) D_0021DF64 = most; r = ((f32 (*)(f32))func_L01_0064EEA8)(scale); D_0021DF64 = was; return r; }
 func_L01_0064F680	overlay_64F680.c
 func_L01_00594A10	f32 func_L01_00594A10(f32 from, f32 to, f32 part) { return ((f32 (*)(f32, f32))func_L00_005BCFE8)(from, func_L00_005BD030(to, from) * part); }
+# The decompilation declares the string it copies (0x004C1D30, the lobby's server entry) as a function, which has no code there.
+func_L00_0077CBA8	void func_L00_0077CBA8(void *r) { extern char D_L00_004C1D30[]; ((void (*)(void *, char *))func_0011A8A0)(r, D_L00_004C1D30); }
