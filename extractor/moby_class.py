@@ -356,7 +356,7 @@ def moby_class(data: bytes, remap: bytes | list[int], name: str, sequences: list
     """Decode a class blob's header, high-LOD packets (low LOD and metal are
     not read), skeleton and sequences: the class's own unless sequences
     lists others, as moby_anim.skeleton takes them. FMT: the game's format (games.py): the
-    packets' vertex table header, Deadlocked's 3x4 skeleton, and whether its animations are
+    packets' vertex table header, Deadlocked's 3x4 skeleton and packed sequences, and whether animations are
     read (games.Format.moby_animations; without them the class keeps its skeleton only).
     JOINTS: False leaves the skeleton out (the mesh in its bind pose, unskinned). MESH_FILE: the
     file the class's packets are in, when they are not in its blob: it starts with the four packet
@@ -537,7 +537,8 @@ def moby_classes(level) -> dict[int, MobyClass | None]:
         mesh_file = level.hero_mesh if hero else level.wrench_meshes[0] if wrench else None
         try:
             result[class_id] = moby_class(level.block(start), remap, f"moby_{class_id}",
-                                          ratchet_sequences(level) if class_id == 0 and fmt.moby_animations else None,
+                                          ratchet_sequences(level) if class_id == 0 and fmt.moby_animations
+                                          and fmt.ratchet_sequences else None,
                                           fmt, mesh_file=mesh_file)
         except FormatError as exc:
             if not fmt.lenient:

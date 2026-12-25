@@ -144,7 +144,7 @@ class Format:
     compact_vertex_table: bool = False  # moby packets' vertex table header: 8 u16 (else 8 u32)
     swizzled_textures: bool = False     # 8-bit textures stored in the GS's PSMT8 order (Deadlocked)
     skeleton_3x4: bool = False          # moby bind matrices are 3x4 (Deadlocked), not 4x4
-    moby_animations: bool = True        # the moby sequences are read (moby_anim.py's frame format)
+    moby_animations: bool = True        # the moby sequences are read (moby_anim.py; Deadlocked's with its skeletons)
     moby_glow: bool = True              # a class header's byte 0xa is its first glow packet
     moby_glow_tail: bool = False        # a packet's vertex table counts its last vertices as glow ones (Going Commando)
     moby_bangles: bool = False          # a class's bangles (header byte 0x2c) go out as classes of their own (Going Commando)
@@ -237,7 +237,7 @@ RAC3 = Format("rac3", "Ratchet & Clank: Up Your Arsenal", ties=0x34, shrubs=0x40
               moby_palettes=True, bound_textures=True, level_names=LEVEL_NAMES["rac3"], **LATER)
 RAC4 = Format("rac4", "Ratchet: Deadlocked", ties=0x08, shrubs=0x14, mobys=0x30, moby=DL_MOBY,
               tie_header=UYA_DL_TIE, ratchet_sequences=False, swizzled_textures=True, skeleton_3x4=True,
-              moby_animations=False, sky_short_shells=True, level_names=LEVEL_NAMES["rac4"], **LATER)
+              sky_short_shells=True, level_names=LEVEL_NAMES["rac4"], **LATER)
 FORMATS = {f.game: f for f in (RAC1, RAC2, RAC3, RAC4)}
 
 # The discs each game's levels are read from, as games/<game>/game.json lists its versions:

@@ -79,7 +79,7 @@ level 30).
 | +0x08 | level number | level number |
 | +0x0C | reverb | reverb |
 | | +0x10 level data, +0x18 sound bank, +0x20 gameplay, +0x28 occlusion | +0x10 the largest mission sizes, +0x18 level data, +0x20 sound bank |
-| | +0x30 chunks (six ranges: three chunks, three sound banks) | +0x28 chunks; +0x58 gameplay; +0x60 128 mission ranges each for instances, data and sound banks; +0xC60 art instances |
+| | +0x30 chunks (six ranges: three chunks, three sound banks) | +0x28 chunks; +0x58 gameplay; +0x60 128 mission ranges each for instances, data and sound banks (section 2.11); +0xC60 art instances |
 
 Ranges are (sector, sector count). No RAC2 header on the retail disc has
 the 0x68-byte form Wrench also knows (with separate NTSC and PAL gameplay
@@ -159,14 +159,93 @@ those faces are drawn untextured.
 
 - RAC1–3: 4×4 bind matrices, the parent named by its matrix's scratchpad
   address (0x70000000 + 0x40 × parent).
-- RAC4: 3×4 matrices (three rows of four floats, the translation in the
-  fourth column) and the parent named by its number (bit 7 sometimes set;
-  0x7F for none), as Wrench's `recover_moby_joints` reads them.
+- RAC4: 3×4 matrices, the transpose of the others' (three rows of four floats:
+  the x, y and z of the three axes' images, the translation in the fourth
+  column), and the parent named by its number in the word after the rest
+  translation: 0x7F for none, bit 7 set when the joint's scale reaches its
+  children.
 - Animations: RAC2's and RAC3's sequences are read with RAC1's frame
   reader; frames flagged in their top nibble (Wrench's "special data") are
   not, and their class keeps its skeleton without animations. RAC4's
-  sequences have a format of their own (Wrench's `read_dl_moby_sequence`)
-  and are not read.
+  sequences have a format of their own, below.
+
+**RAC4's sequences** (**retail**; read from `SCUS_974.65`'s own evaluator:
+`func_0046E9E8` finds the two frames, `func_0046DC80` with the VU0 program
+at 0x160 decodes and blends them, `func_0046E470` moves the time on;
+[moby_anim.py](../../../extractor/moby_anim.py) `packed_keys`). A class lists
+them at +0x48 as the others do. Offsets are from the sequence:
+
+| Offset | Type | Field |
+|---|---|---|
+| 0x00 | 4 × f32 | bounding sphere, packed units |
+| 0x10 | u8 | frames |
+| 0x11 | u8 | 0xFF on most; copied to the moby's +0x6D (the loop sound in RAC1's place) |
+| 0x12 | u8 | triggers |
+| 0x14 | u32 | offset of the triggers: u16 what, u16 when (frames × 16) |
+| 0x18 | u32 | offset of a block not traced |
+| 0x1C | u32 | offset of the channel data |
+| 0x20 | | per frame: u16 ticks it lasts, u16 its start in 1/8 ticks |
+
+Every frame lasts its own ticks; there is no rate. The last frame leads back
+to the first; whether a sequence loops or is held at its end is the moby's
+(+0x55 bit 0x10), not the data's.
+
+**Channel data** is a head that all frames share, then the same number of
+quadwords for each frame:
+
+| Offset | Field |
+|---|---|
+| 0x0 | 2 on every sequence |
+| 0x1 | head size in quadwords, this header included |
+| 0x2 | quadwords per frame |
+| 0x3 | constant rows in the head |
+| 0x4 | orders: the sum of 0x8, 0x9 and 0xA |
+| 0x5 | whole rows per frame |
+| 0x6, 0x7 | first joint and joint count |
+| 0x8, 0x9, 0xA | orders that make rotations, scales, translations |
+| 0x10 | the constant rows (8 × s16), the orders (8 bytes each), the kinds (a byte per order, and 2 more) |
+
+A frame is its whole rows (8 × s16), then its step rows (8 × s8). The values
+come as a stream of rows of eight, whose kinds are listed at the end of the
+head (each is the offset of the piece of code that reads such a row):
+
+| Kind | Row |
+|---|---|
+| 0x00 | the next constant row, the same in every frame |
+| 0x18 | the frame's next whole row |
+| 0x30 | the next constant row plus 4 × the frame's next step row |
+
+An **order** makes two joints' worth of one channel: two halves of four
+bytes. A byte names a value: bit 7 set, bits 5–6 the row's number (modulo 4)
+among those of its kind, bits 2–4 the column, bits 0–1 the kind (0 constant,
+1 steps, 2 whole). The evaluator keeps the last four rows of each kind, and
+has read row *k* + 2 when it makes order *k*. The rotation orders take the
+joints in turn from the first (an odd count leaves the last half unused). In
+a scale or translation order the fourth byte is the joint. The same joint
+can come twice in one order, first the constant and then the moving one:
+the later one holds.
+
+- Rotations: s16 x, y, z, w, the largest always ±0x5A82 (0.7071), so not
+  of unit length; the game divides by the squared length. The convention is
+  RAC1's (the matrix of the conjugate).
+- Scales: s16 / 4096, translations: s16 in packed units. A joint without
+  one keeps scale 1 and its rest translation. A scale reaches the children
+  when the parent byte's bit 7 is set, else it is applied after the chain.
+- Between frames all of it is lerped, without turning the second
+  quaternion to the first's side.
+
+Measured on both discs, all 47 levels of each (2026-12-25), the same on
+both: 13,338 sequences of 2,395 class copies, all decoded, no order naming a
+row that is not there; quaternion lengths from 0.7070 to 1.4142; the middle
+turn between two frames 0.0 degrees, 1 % over 36; the farthest joint at
+0.86 of the sequence's sphere in the middle, 1 % beyond 1.25, one sequence
+beyond 2 (9210's 16, one frame with a sphere of radius 1). In about 110 of
+1.8 million pairs of frames the quaternions are on opposite sides: there the
+exporter goes the short way where the game passes through nothing for a tick.
+The bind matrices agree with the rest translations (1.2e-7 in the middle).
+
+Class 4232, in 23 levels, was left in RAC3's format throughout (4×4
+matrices, parents as scratchpad addresses, RAC1's frames); it is read so.
 
 ### 2.9 Instances
 
@@ -202,6 +281,95 @@ A shell starts with its cluster count and flags: two s32 in RAC1 and RAC2,
 two s16 in RAC3 and RAC4, followed there by the shell's rotation and
 angular velocity (three s16 each; not read).
 
+### 2.11 Missions (RAC4)
+
+A campaign level's own gameplay file holds what is always there; each mission
+lays its mobys and moby classes over it (**retail**, NTSC-U's code). The level
+header has room for 128 of them, a (sector, sector count) each, relative to
+the level file:
+
+| Header | Range |
+|---|---|
+| +0x10, +0x14 | the largest instances and classes, unpacked: the sizes of the two buffers |
+| +0x60 | the instances unpacked; the game only tests that the range is there, and reads the packed copy below |
+| +0x460 | the mission's data |
+| +0x860 | its sound bank |
+
+The data starts with two (offset, size) pairs in bytes, **from the start of the
+level file**: the instances and the classes, each a WAD stream (size 0: none).
+
+**Classes**: a count in 16 bytes, then 16 bytes each: the class, its blob's
+offset, its pictures' offset, and a number. Offsets are from the lump's start.
+Pictures are a count and each one's offset from there, PIFs as in RAC3's
+scenes (palette +0x20, pixels +0x420) with the pixels in row order, not
+swizzled. A class without pictures uses the ready-made ones the number names
+(1 to 3; 0 for none). A class that is registered already is left as it is, so
+the level's own wins; at most 40 can be added. Some entries have no blob.
+
+**Instances**: eight offsets.
+
+| Offset | Block |
+|---|---|
+| +0x00 | not read by the code below (a list of classes, by its look); 0x20, right after the header |
+| +0x04 | moby instances: the count in 16 bytes, then the level's 0x70-byte records |
+| +0x08 | groups: count, data size, 8 bytes, an offset per group (-1: none), the data: s16 instance numbers, bit 15 on the last |
+| +0x0C | shared data: size, count, 8 bytes, the data, then (u16 pvar, s16 offset in it; offset in the data) pairs to point there |
+| +0x10 | (pvar, offset) pairs up to a negative one: words in pvars that hold an instance number, turned into the moby's |
+| +0x14 | pvar table: (offset, size) each |
+| +0x18 | pvar data |
+| +0x1C | (pvar, offset) pairs up to a negative one: words in pvars made absolute |
+
+**Loading.** `func_L00_00696490` asks for a mission; `func_004FE9A0` then runs a
+step per frame: 1 reads the data to the end of the buffer, 2 the sound bank,
+4 unpacks the instances, 5 the classes (over the packed data they come from),
+6 and 7 wait and finish. `func_L00_006965E0` swaps it in: the last mission's
+classes go, the new ones are registered (`func_L00_005D5CE0`,
+`func_004640A0`), the mobys that do not persist (state bit 0x80) are removed,
+and the new ones built behind the level's own (`func_L00_005D2BE8`), with
+their pvars, links and groups. There are two class buffers, swapped at each
+load, so the next mission can be read while one runs. The loader's state is at
+0x001711A8 (+0 the mission in place, or -1; +4 the one being loaded; +0x24 the
+step). The mission controller is `func_L01_003CB160`; its missions'
+descriptions (the data to load, where they start and end, their music) come
+from a function of the level's (`func_L01_00584068`), so the number the player
+sees and the number here can differ.
+
+Measured: 327 missions with data on NTSC-U and 326 on PAL over all levels
+(split-screen copies included), 4,608 classes (553 without a blob). In the 14
+one-player and multiplayer levels looked at closer the range at +0x60 is the
+unpacked instances byte for byte. All 11,881 sequences of the missions'
+classes decode.
+
+An instance number in a group or a link counts the level's own mobys first:
+below the level's count it is one of those, from there on the mission's
+(`func_L00_005D2BE8` appends the mission's to the list of the level's). A
+group the level has too stays the level's (`func_L00_005D33D8`, `D_004C8F48`).
+
+**The export** ([missions.py](../../../extractor/missions.py)). A level's
+`manifest.json` lists its missions, each with a file
+`missions/mission_NN.json`: `mobys`, records like those of `placements.json`;
+`first_instance`, the level's own moby count; `groups`; `pvars` (hex) with
+`instance_links`, `own_links` and `shared_links`, what the game writes into
+them at load; and `classes`, from the class numbers it brings to their entries
+in the manifest's class table. The level with a mission is the level's placements
+and the mission's together.
+
+A class number can be another model in another mission: 21 in level 1 (missions
+37 to 43 against the rest; 10, 8484 and 8486 even with other joint counts) and
+6 in level 6 (mission 8). The first mission's model keeps the number; any other is
+the class 1000000 × (mission + 1) + number, by the first mission that has it.
+A mission's placement names the model in `class` and, where that is not the
+number the game uses, the game's in `game_class`.
+
+Measured on both discs (2026-12-25), the same on both: 323 missions with
+instances or classes, 43,461 mobys, each with its own mission's number in its record;
+all 104,795 self links inside their pvars; no instance link and no shared data is
+used by any. 24 numbers in groups name the level's own mobys and 39 none at all
+(six groups, in levels 6, 8, 15, 48 and copies). 22,611 mobys are of the level's own classes, 16,340 of
+the mission's, 4,510 of classes with no model there. Four files (level 4's 44, 13's 24 and 44, and
+level 41's 0 on NTSC-U only) are whole gameplay files with a header of 0x90 bytes, which the game's
+loader would misread; they are left out and listed in `stats.problems`.
+
 ## 3. What the editor reads, per game
 
 Counts are from reading every level of each disc (`extractor/extract.py port`,
@@ -212,7 +380,8 @@ classes, 1,864 tie and 358 shrub classes, 17,422 mobys, 42,671 ties and
 57,061 shrubs; RAC4 47 levels, 13,693 textures, 5,685 moby models of 8,376
 classes, 3,184 tie and 919 shrub classes, 9,740 mobys, 59,606 ties, 66,668
 shrubs (each level counted on its own: a class or texture in several
-levels counts once per level).
+levels counts once per level). With the missions' classes (2026-12-25) RAC4
+has 16,198 textures (16,196 on PAL) and 6,925 moby models of 9,616 classes.
 
 | | RAC2 | RAC3 | RAC4 |
 |---|---|---|---|
@@ -220,14 +389,14 @@ levels counts once per level).
 | Terrain (core and chunks) | yes | yes; one fragment of level 23 left out | yes |
 | Ties, shrubs, their placements | yes | yes | yes |
 | Moby class meshes and placements | yes | yes | yes |
-| Moby skeletons | yes; one class left out | yes | yes; 50 class copies over the levels left out |
-| Moby animations | yes (7,289) | yes (13,910), but 8 class copies with flagged frames | no |
+| Moby skeletons | yes; one class left out | yes | yes |
+| Moby animations | yes (7,289) | yes (13,910), but 8 class copies with flagged frames | yes (13,751, 3,067 of them of mission classes; classes with a mesh and joints that move) |
 | Textures | yes; the chrome map is missing | yes; the same | yes (swizzled); the same |
 | Sky | yes | yes | yes |
 | Collision (core and chunks) | yes | yes | yes |
 | Lighting at load, tie ambient colours | no | no | no |
 | Moby class names | no | no | no |
-| Missions (RAC4's per-mission instances and classes) | | | no |
+| Missions (RAC4's per-mission instances and classes) | | | yes |
 | Packing back | no | no | no |
 
 What a level could not read is listed in its `level.json` (OpenRAC Editor) or
@@ -235,14 +404,12 @@ What a level could not read is listed in its `level.json` (OpenRAC Editor) or
 
 ## Open
 
-- RAC4's moby animation format, and RAC2's and RAC3's flagged frames.
+- RAC2's and RAC3's flagged moby frames; the block at +0x18 of RAC4's sequences.
 - The tie ambient colour blocks and the directional lights (gameplay +0x04
   in RAC2 and RAC3, art instances +0x00 in RAC4), for lighting as the games
   do: that also needs each executable's normal table, which is known for
   RAC1 only.
 - Where the later games' chrome map is, and the pictures of the moby classes whose
   texture slots are empty.
-- RAC4's missions: mission instances and classes, loaded on top of the
-  level by game mode.
 - The level packer for the later games: their gameplay records, the level
   header's ranges and RAC4's two instance files.

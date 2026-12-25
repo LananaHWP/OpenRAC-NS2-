@@ -47,6 +47,7 @@ class TableTests(unittest.TestCase):
         self.assertEqual((RAC2.moby.size, RAC3.moby.size, RAC4.moby.size), (0x88, 0x88, 0x70))
         self.assertEqual((RAC4.ties, RAC4.shrubs, RAC4.mobys), (0x08, 0x14, 0x30))
         self.assertTrue(RAC4.swizzled_textures and RAC4.skeleton_3x4 and not RAC4.ratchet_sequences)
+        self.assertTrue(all(fmt.moby_animations for fmt in games.FORMATS.values()))
 
     def test_going_commando_lights_its_terrain_and_shrubs(self):
         # Its terrain and shrubs are lit at level load as Ratchet & Clank's (checked byte for byte
@@ -283,10 +284,10 @@ class ReaderTests(unittest.TestCase):
     def test_deadlocked_skeleton_rows(self):
         data = bytearray(test_moby_anim.fixture())
         expected = bind_pose(bytes(data), 2, 0x100, 0x180)
-        # The same matrices as three rows of four floats, translation in the fourth column.
+        # The same matrices as three rows of four floats: the transpose, the translation in the fourth column.
         for j in range(2):
             rows = [struct.unpack_from("<4f", data, 0x100 + j * 64 + r * 16) for r in range(4)]
-            packed = b"".join(struct.pack("<4f", *rows[r][:3], rows[3][r]) for r in range(3))
+            packed = b"".join(struct.pack("<4f", *(rows[c][r] for c in range(4))) for r in range(3))
             data[0x300 + j * 48:0x300 + (j + 1) * 48] = packed
         # Parents by number: 0x7f for none, joint 0 with bit 7 set (Wrench's recover_moby_joints).
         struct.pack_into("<I", data, 0x18c, 0x7f)

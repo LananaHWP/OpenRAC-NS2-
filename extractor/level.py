@@ -103,6 +103,8 @@ class Level:
     # Up Your Arsenal: the moby classes its scenes load (scene_classes): class number to (class
     # blob, the texture numbers of its slots).
     scene_classes: dict[int, tuple[bytes, list[int]]] = field(default_factory=dict)
+    # Deadlocked: its missions (missions.Mission), whose moby classes are in scene_classes.
+    missions: list = field(default_factory=list)
     cutscene_cameras: list[tuple[float, float, float]] = field(default_factory=list)
     # The sky's core block where the index cannot name it: Up Your Arsenal's loading screen keeps
     # its sky at the data base itself (offset 0, which the index's +0x10 reads as no sky).
@@ -367,6 +369,10 @@ def load_wad_level(source, entry: dict) -> Level:
         hero_files(level, source)
     if version.scene_classes:
         scene_classes(level, source.scene_class_lumps(entry))
+    if version.missions:
+        import missions  # here: missions imports this module
+
+        missions.read(level, source.mission_files(entry))
     scene = entry.get(wads.SCENE)
     if level.game == "rac2" and scene is not None:
         level.cutscene_cameras = rac2_scene_cameras(
@@ -420,22 +426,30 @@ def scene_classes(level: Level, lumps: list[bytes]) -> None:
                     continue
                 level.scene_classes[class_id] = (blob, [CLANK_TEXTURE] * 16)
                 continue
-            count, = unpack("<i", lump, pictures)
-            keys = []
-            for offset in unpack(f"<{count}i", lump, pictures + 4) if 0 < count <= 16 else ():
-                pif = pictures + offset
-                width, height, fmt = unpack("<3i", lump, pif + PIF_SIZE)
-                if lump[pif:pif + 4] != b"2FIP" or fmt != 0x13:
-                    break
-                level.textures[("moby", place)] = Texture(width, height,
-                                                          span(lump, pif + PIF_PIXELS, width * height),
-                                                          span(lump, pif + PIF_CLUT, 1024))
-                keys.append(place)
-                place += 1
+            keys = class_pictures(level, lump, pictures, place)
+            place += len(keys)
             if not keys:
                 level.problems.append(f"scene class {class_id}: pictures not read")
                 continue
             level.scene_classes[class_id] = (blob, keys + [keys[-1]] * (16 - len(keys)))
+
+
+def class_pictures(level: Level, lump: bytes, pictures: int, place: int) -> list[int]:
+    """The pictures a class loaded at run time brings (a count and each one's offset from there,
+    PIF), put among the level's moby textures from PLACE on: their texture numbers, up to the
+    first that is not one."""
+    count, = unpack("<i", lump, pictures)
+    keys = []
+    for offset in unpack(f"<{count}i", lump, pictures + 4) if 0 < count <= 16 else ():
+        pif = pictures + offset
+        width, height, fmt = unpack("<3i", lump, pif + PIF_SIZE)
+        if lump[pif:pif + 4] != b"2FIP" or fmt != 0x13:
+            break
+        level.textures[("moby", place + len(keys))] = Texture(width, height,
+                                                              span(lump, pif + PIF_PIXELS, width * height),
+                                                              span(lump, pif + PIF_CLUT, 1024))
+        keys.append(place + len(keys))
+    return keys
 
 
 # The title world: the space flight behind the title and the main menu (the boot program's

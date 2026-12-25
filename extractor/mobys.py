@@ -38,11 +38,14 @@ def moby_instances(gameplay: bytes, fmt: games.Format = games.RAC1) -> list[dict
     Euler angles and scale it came from, and its other fields. The record is the game's
     (fmt.moby: 0x78 bytes in Ratchet & Clank, 0x88 in Going Commando and Up Your Arsenal, 0x70
     in Deadlocked), its table at the gameplay header word fmt.mobys."""
+    start, = unpack("<I", gameplay, fmt.mobys)
+    return moby_records(gameplay, start, fmt) if start else []
+
+
+def moby_records(gameplay: bytes, start: int, fmt: games.Format) -> list[dict]:
+    """The instances of the table at START."""
     layout = fmt.moby
     record_format, size = struct.Struct(layout.layout), layout.size
-    start, = unpack("<I", gameplay, fmt.mobys)
-    if start == 0:
-        return []
     count, = unpack("<i", gameplay, start)
     if count < 0 or start + 0x10 + count * size > len(gameplay):
         raise FormatError(f"moby instance table at {start:#x} does not fit ({count} records)")
