@@ -199,6 +199,7 @@ constexpr MobyLightLayout kRac4MobyLight{0x30, 0x70, 0x28, 0x5C, 0x68};
 // Going Commando stores the count before a 16-byte aligned array of fixed-size records.
 ByteView gc_placements(ByteView gameplay, std::size_t pointer, std::size_t record_size) {
     const auto offset = gameplay.u32_at(pointer);
+
     if (offset == 0) {
         return {};
     }
@@ -206,6 +207,7 @@ ByteView gc_placements(ByteView gameplay, std::size_t pointer, std::size_t recor
     const auto section = gameplay.tail(offset);
     const auto records = section.tail(16);
     const auto count = index_of(section.s32_at(0), "placement count");
+
     if (count > records.size() / record_size) {
         fail("gameplay: {} placement records do not fit at {:#x}", count, offset);
     }
@@ -218,6 +220,7 @@ std::vector<std::vector<u16>> gc_scenery_groups(
     ByteView gameplay, std::size_t pointer, std::size_t placement_count
 ) {
     const auto offset = gameplay.u32_at(pointer);
+
     if (offset == 0) {
         return {};
     }
@@ -225,6 +228,7 @@ std::vector<std::vector<u16>> gc_scenery_groups(
     const auto section = gameplay.tail(offset);
     const auto table = section.tail(16);
     const auto count = index_of(section.s32_at(0), "scenery group count");
+
     if (count > table.size() / sizeof(s32)) {
         fail("gameplay: {} scenery group offsets do not fit at {:#x}", count, offset);
     }
@@ -236,6 +240,7 @@ std::vector<std::vector<u16>> gc_scenery_groups(
 
     for (std::size_t index = 0; index < groups.size(); ++index) {
         const auto start = offsets.s32_at(index * sizeof(s32));
+
         if (start == -1) {
             continue;
         }
@@ -243,11 +248,13 @@ std::vector<std::vector<u16>> gc_scenery_groups(
         for (auto at = index_of(start, "scenery group offset");; at += sizeof(u16)) {
             const auto entry = members.u16_at(at);
             const auto placement = static_cast<u16>(entry & 0x7fff);
+
             if (placement >= placement_count) {
                 fail("scenery group {} references missing placement {}", index, placement);
             }
 
             groups[index].push_back(placement);
+
             if ((entry & 0x8000) != 0) {
                 break;
             }
@@ -283,6 +290,7 @@ std::optional<std::size_t> nearest_gc_tie_group(
     }
 
     constexpr float kMaximumDistanceSquared = 4.0f;
+
     return closest <= kMaximumDistanceSquared ? std::optional{match} : std::nullopt;
 }
 
@@ -295,6 +303,7 @@ DobboBuildingScenery read_dobbo_building_scenery(ByteView gameplay) {
     const auto ties = gc_placements(gameplay, 0x34, kTieSize);
     const auto shrubs = gc_placements(gameplay, 0x40, kShrubSize);
     const auto mobys = gc_placements(gameplay, kGcMobyPointer, kGcMobySize);
+
     DobboBuildingScenery scenery{
         std::vector<bool>(ties.size() / kTieSize), std::vector<bool>(shrubs.size() / kShrubSize)
     };
@@ -310,6 +319,7 @@ DobboBuildingScenery read_dobbo_building_scenery(ByteView gameplay) {
         const auto match = nearest_gc_tie_group(
             ties, tie_groups, kTieSize, mobys.f32_at(at + 0x40), mobys.f32_at(at + 0x44)
         );
+
         if (!match) {
             continue;
         }
@@ -869,28 +879,36 @@ EnvTransitionView closest_env_transition(
 ) {
     EnvTransitionView closest;
     float best = std::numeric_limits<float>::infinity();
+
     for (const auto& volume : transitions) {
         std::array<float, 3> local{};
         float distance_squared = 0;
+
         for (std::size_t axis = 0; axis < local.size(); ++axis) {
             const auto& inv = volume.inverse;
             const float x = inv[0][axis], y = inv[1][axis], z = inv[2][axis];
             const float norm_squared = x * x + y * y + z * z;
+
             local[axis] = position[0] * x + position[1] * y + position[2] * z + inv[3][axis];
+
             if (!(norm_squared > 0) || !std::isfinite(norm_squared)
                 || !std::isfinite(local[axis])) {
                 distance_squared = std::numeric_limits<float>::infinity();
                 break;
             }
+
             // Convert the gap on each orthogonal cuboid axis back to world units.
             const float excess = local[axis] - std::clamp(local[axis], -1.f, 1.f);
+
             distance_squared += excess * excess / norm_squared;
         }
+
         if (distance_squared < best && (volume.lerps_fog() || volume.lerps_hero_light())) {
             best = distance_squared;
             closest = {&volume, std::clamp((local[0] + 1.f) * .5f, 0.f, 1.f)};
         }
     }
+
     return closest;
 }
 

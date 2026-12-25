@@ -83,7 +83,8 @@ QUADS = []  # set for a game that passes vectors by value (Deadlocked): kind 'o'
 VU0_PROGRAMS = {"rac4": (0x0010F1F0, 0xB10, 148 * 8)}
 # What a hand file is translated with: the settings of hostgen.json that say how C is read.
 SETTINGS = ("id", "title", "game", "serial", "frame_rate", "tick_rate", "variadic_thunks", "includes", "defines",
-            "groups", "overlay_hook", "relocate", "headers", "returns_64", "level_short_names", "records_by_address", "vu0_state")
+            "groups", "overlay_hook", "relocate", "headers", "returns_64", "level_short_names", "records_by_address",
+            "records_in_registers", "quad_registers", "vu0_state")
 
 
 class Check(NamedTuple):
@@ -575,13 +576,22 @@ def translate(game: Path, source: Path, hand: Path, names: list[str], work: Path
 
 def other_games(row: str, out: Path) -> Path:
     """A row of a hand table that takes another game's file under this one's names (hostgen.py read_table_of_c):
-    `#include "port/FILE" OLD=NEW ...`, as a file of its own with the names in place. The file's functions the row does
-    not name are the other game's (other_func_...): one that is called shows as a symbol nobody has."""
-    _, file, *names = row.split()
-    renamed = dict(n.split("=", 1) for n in names)
-    text = (REPO / file.strip('"')).read_text(encoding="utf-8")
+    `#include "port/FILE" OLD=NEW ...`, as a file of its own. The first name is the function: the file's other
+    functions are only declared, and a function of the other game that the row does not name (other_func_...) shows
+    as a symbol nobody has when it is called."""
+    from hostgen import top_level_items
+
+    _, file, *renamed = row.split()
+    names = dict(n.split("=") for n in renamed)
+    wanted, items = next(iter(names)), []
+    for item, function in top_level_items((REPO / file.strip('"')).read_text(encoding="utf-8")):
+        code = re.sub(r"/\*.*?\*/", "", item, flags=re.S).strip()
+        own = re.match(r"[\w \t\n*]*?\b(func_\w+)\s*\(", code) if function and not code.startswith("static") else None
+        items.append(item if own is None or own[1] == wanted else code[:code.index("{")].rstrip() + ";")
+    text = re.sub(r"\b[A-Za-z_]\w*\b", lambda m: names.get(m[0], "other_" * m[0].startswith("func_") + m[0]),
+                  "\n".join(items) + "\n")
     out.parent.mkdir(exist_ok=True)
-    out.write_text(re.sub(r"\b\w+\b", lambda m: renamed.get(m[0], "other_" * m[0].startswith("func_") + m[0]), text), encoding="utf-8")
+    out.write_text(text, encoding="utf-8")
     return out
 
 
