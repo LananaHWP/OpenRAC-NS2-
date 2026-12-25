@@ -7,9 +7,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../game/rac4-ntsc/host/rac4_game.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
-#include "../game/rac4-ntsc/host/rac4_game.h"
 
 void rac4_walk_install(void);
 void rac4_menu_log_text(float x, float y, gaddr text, int length);
@@ -41,25 +41,32 @@ static void check(int ok, int line) {
 gaddr openrac_relocate_code(gaddr address) {
     return address;
 }
+
 gaddr openrac_relocate_data(gaddr address) {
     return address;
 }
+
 int openrac_game_loaded_overlay(void) {
     return in_level ? 1 : FRONTBIN_OVERLAY;
 }
+
 uint32_t rac4_program_loads(void) {
     return 3;
 }
+
 int rac4_level_known(int level) {
     return level == 1 || level == 4;
 }
+
 int rac4_in_level(void) {
     return in_level;
 }
+
 const char* openrac_env_string(const char* name) {
     if (strcmp(name, "OPENRAC_RAC4_MENU_LOG") == 0) {
         return LOG;
     }
+
     return strcmp(name, "OPENRAC_RAC4_NEXT") == 0 ? "60:1,200:1:7,300:4:2,400:77" : NULL;
 }
 
@@ -70,6 +77,7 @@ void func_0045CA60(int level, int save, int mission) {
     asked_mission = mission;
     ++asked_count;
 }
+
 void func_0046A290(int mission) {
     swapped = mission;
 }
@@ -118,8 +126,14 @@ int main(void) {
 
     CHECK(log != NULL && fread(text, 1, sizeof text - 1, log) > 0);
     fclose(log);
-    CHECK(strstr(text, "59\tmode=3\tlevel=1\tprogram=99\tloads=3\tpage=0\theld=0000"
-                       "\t12,40|PRESS \\x10 A\\x7CB\t1,2|PRESS\n60\t") == text);
+    CHECK(
+        strstr(
+            text,
+            "59\tmode=3\tlevel=1\tprogram=99\tloads=3\tpage=0\theld=0000"
+            "\t12,40|PRESS \\x10 A\\x7CB\t1,2|PRESS\n60\t"
+        )
+        == text
+    );
     remove(LOG);
     free(openrac_guest_base);
 

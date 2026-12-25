@@ -660,6 +660,8 @@ function(openrac_add_game config)
       # from port/game/<game>/profile.cpp, else the one that reports no game state.
       if(EXISTS "${config_dir}/profile.cpp")
         target_sources(${target} PRIVATE "${config_dir}/profile.cpp")
+        # draw_distance_lists.h (cmake/Window.cmake)
+        target_include_directories(${target} PRIVATE "${CMAKE_BINARY_DIR}/generated")
       elseif(TARGET openrac_game_${game_name}_profile)
         target_link_libraries(${target} PRIVATE openrac_game_${game_name}_profile)
       else()

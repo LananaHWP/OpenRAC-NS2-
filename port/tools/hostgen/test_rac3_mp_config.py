@@ -167,8 +167,8 @@ def game_copies(region: str) -> list[list[str]]:
 class Rac3MultiplayerBuildConfig(unittest.TestCase):
     def test_protocol_password_error_keeps_its_wire_value_without_a_windows_name(self):
         # winsock2.h defines ERROR_WRONG_PASSWORD as 1323, but the server sends reason 9.
-        source = (GAMES / "rac3-pal/host/mp_protocol.h").read_text(encoding="utf-8")
-        block = re.search(r"enum rac3_mp_error\s*\{\s*(ERROR_PARTY_NOT_FOUND.*?)\};", source, re.DOTALL)
+        source = (GAMES / "common/include/openrac/net_wire.h").read_text(encoding="utf-8")
+        block = re.search(r"enum openrac_net_error\s*\{\s*(ERROR_PARTY_NOT_FOUND.*?)\};", source, re.DOTALL)
         names = [name.strip() for name in block[1].split(",") if name.strip()]
         self.assertEqual(names[9], "HUB_ERROR_WRONG_PASSWORD")
         self.assertNotIn("ERROR_WRONG_PASSWORD", names)

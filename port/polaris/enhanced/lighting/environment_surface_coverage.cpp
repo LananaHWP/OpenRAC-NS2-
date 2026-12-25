@@ -7,10 +7,12 @@
 #include <bit>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <map>
 #include <numeric>
 #include <stdexcept>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 #include "common/log.h"
@@ -121,6 +123,18 @@ struct Samples {
 // Returns the coarse eight-unit cell of `p`.
 Key coarse_bin(Float3 p) {
     return Key{int(std::floor(p[0] / 8)), int(std::floor(p[1] / 8)), int(std::floor(p[2] / 8)), 0};
+}
+
+// How many coarse cells out a sample looks for an anchor.
+constexpr int kSearchReach = 3;
+// The blocks a part near no anchor is told by: this many coarse cells a side, and at most this many
+// looked at for one part.
+constexpr int kReachBlockCells = 4;
+constexpr std::int64_t kMostReachBlocks = 64;
+
+// Returns the reach block of a coarse cell's coordinate.
+int reach_block(int cell) {
+    return int(std::floor(float(cell) / float(kReachBlockCells)));
 }
 
 // Returns the highest vertex of `geometry`.
@@ -238,7 +252,7 @@ public:
         }
     }
 
-    // Samples both sides of each render triangle of `render`.
+    // Samples both sides of each render triangle of `render`, once the anchors are in.
     void sample_render(const BakeScene& render) {
         const profiling::Zone timing("Sample reflection surfaces");
 
@@ -435,8 +449,11 @@ private:
                 continue;
             }
 
-            grid[coarse_bin(p)].push_back(unsigned(anchors.size()));
+            const auto cell = coarse_bin(p);
+
+            grid[cell].push_back(unsigned(anchors.size()));
             anchors.push_back({p, owner, f.underwater, f.water_height});
+            mark_reach(cell);
         }
     }
 
@@ -504,6 +521,68 @@ private:
         return {lo, hi};
     }
 
+    // Marks the reach blocks from whose cells the search shells come to an anchor in `cell`.
+    void mark_reach(const Key& cell) {
+        std::array<int, 3> first{};
+        std::array<int, 3> last{};
+
+        // The blocks' range per axis.
+        for (unsigned k = 0; k < 3; ++k) {
+            // A cell more, for what a split part's corners lose to rounding.
+            first[k] = reach_block(cell[k] - kSearchReach - 1);
+            last[k] = reach_block(cell[k] + kSearchReach + 1);
+        }
+
+        // Each block of the range.
+        for (int x = first[0]; x <= last[0]; ++x) {
+            // Its rows.
+            for (int y = first[1]; y <= last[1]; ++y) {
+                // Their blocks.
+                for (int z = first[2]; z <= last[2]; ++z) {
+                    m_reach.insert({x, y, z, 0});
+                }
+            }
+        }
+    }
+
+    // True unless no point of `part` has an anchor within the search shells: scenery far from every
+    // floor (Deadlocked's levels hold millions of square units of it) is left before it is split.
+    [[nodiscard]] bool may_reach_anchor(const Triangle& part) const {
+        std::array<int, 3> first{};
+        std::array<int, 3> last{};
+        std::int64_t blocks = 1;
+
+        // The blocks' range per axis.
+        for (unsigned k = 0; k < 3; ++k) {
+            const auto [lo, hi] = std::minmax({part.v[0].p[k], part.v[1].p[k], part.v[2].p[k]});
+
+            first[k] = reach_block(int(std::floor(lo / 8)));
+            last[k] = reach_block(int(std::floor(hi / 8)));
+            blocks *= std::int64_t(last[k]) - first[k] + 1;
+        }
+
+        // A large part is split first: its halves are asked again.
+        if (blocks > kMostReachBlocks) {
+            return true;
+        }
+
+        // Each block of the range.
+        for (int x = first[0]; x <= last[0]; ++x) {
+            // Its rows.
+            for (int y = first[1]; y <= last[1]; ++y) {
+                // Their blocks.
+                for (int z = first[2]; z <= last[2]; ++z) {
+                    // One marked block is enough.
+                    if (m_reach.contains({x, y, z, 0})) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
     // Adds a sample of `area` at `p` facing `n`, if an anchor can see it, to its cell's cloud.
     void add_sample(Float3 p, Float3 n, double area) {
         auto& samples = m_samples;
@@ -511,7 +590,7 @@ private:
         bool nearby = false;
 
         // Look for an anchor in growing shells.
-        for (int reach = 1; reach <= 3 && !nearby; ++reach) {
+        for (int reach = 1; reach <= kSearchReach && !nearby; ++reach) {
             nearby = anchor_in_shell(cell, reach, p, n);
         }
 
@@ -605,6 +684,12 @@ private:
             auto part = pending.back();
 
             pending.pop_back();
+
+            // Its samples would all be dropped.
+            if (!may_reach_anchor(part)) {
+                continue;
+            }
+
             const auto normal =
                 cross3(subtract(part.v[1].p, part.v[0].p), subtract(part.v[2].p, part.v[0].p));
             const float twice_area = length(normal);
@@ -859,9 +944,12 @@ private:
     std::vector<Anchor> m_anchors;                                // Reachable witnesses.
     std::unordered_map<Key, std::vector<unsigned>, Hash> m_grid;  // Anchors by coarse cell.
     std::unordered_map<Key, unsigned, Hash> m_sample_index;       // Cloud of each fine cell.
+    std::unordered_set<Key, Hash> m_reach;                        // Blocks near an anchor.
     Samples m_samples;                                            // Surface samples.
     // Precomputed search shells for every surface point.
-    std::array<std::vector<Key>, 3> m_shells{search_shell(1), search_shell(2), search_shell(3)};
+    std::array<std::vector<Key>, kSearchReach> m_shells{
+        search_shell(1), search_shell(2), search_shell(3)
+    };
 };
 
 }  // namespace
