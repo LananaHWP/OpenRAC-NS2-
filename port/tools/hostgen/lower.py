@@ -3873,6 +3873,13 @@ class Unit:
                     calls[sym] = k + 1
                     if family_k is not None:
                         k = family_k
+                    row = self.program.folded_rows.get((self.fn.code, sym if family_k is None else parent, k))
+                    if row is not None:
+                        # Some copy of this function calls another function at that place (folded_calls.tsv).
+                        self.fn.uses_self = True
+                        by_kind = self._call_by_kind(call_copy_expr(row), args, wide_ret or result_t, forwarded=True)
+                        if by_kind is not None:
+                            return by_kind
                     own_size = getattr(self.program, "sizes", {}).get(self.fn.code) or 0
                     copies = self._copies_in_one_program()
                     own = self._own_address()

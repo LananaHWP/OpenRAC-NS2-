@@ -1471,7 +1471,7 @@ def inputs_digest(source: Path, config: Path, cfg: dict, options: list[str], cac
         paths += sorted(shared.glob("*.c"))
     if (cfg.get("asm") or {}).get("wide_c"):
         paths.append(config.parent / cfg["asm"]["wide_c"])
-    for key in ("libraries", "hand", "assembly_allow", "stub_allow", "result_allow", "data_allow", "overrides", "own_units", "unit_data", "split_places", "call_copies", "misnamed_calls", "data_copies", "level_twins", "folded_wrappers", "play_queries"):
+    for key in ("libraries", "hand", "assembly_allow", "stub_allow", "result_allow", "data_allow", "overrides", "own_units", "unit_data", "split_places", "call_copies", "folded_calls", "misnamed_calls", "data_copies", "level_twins", "folded_wrappers", "play_queries"):
         if cfg.get(key):
             paths.append(config.parent / cfg[key])
     if cfg.get("drafts"):
@@ -2410,6 +2410,11 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
         read_call_copies(args.game.parent / cfg["call_copies"], program,
                          args.game.parent / cfg["misnamed_calls"] if cfg.get("misnamed_calls") else None)
     program.call_copies_same_shape = cfg.get("call_copies_same_shape", False)
+    if cfg.get("folded_calls"):
+        rows = [line.split("\t") for line in (args.game.parent / cfg["folded_calls"]).read_text().splitlines()
+                if line and not line.startswith("#")]
+        program.folded_rows = {(caller, function, int(k)): (int(home), int(canon, 16), int(size), int(own, 16), int(exe, 16))
+                               for caller, function, k, home, canon, size, own, exe in rows}
     if cfg.get("data_copies"):
         rows = [line.split("\t") for line in (args.game.parent / cfg["data_copies"]).read_text().splitlines()
                 if line and not line.startswith("#")]
