@@ -93,6 +93,19 @@ int mp_ping_ray(const PingCamera* camera, float end[4]);
 /* A place of the world as the wire has it; 0 outside the cube. */
 int mp_ping_point(const float position[3], PingPoint* point);
 
+/* What a look for a mark reads and must leave as it was: the game's collision query and its record of
+ * the hit (the cache's address at +4, its tags' at +8, the count at +0x10, the place at +0x20). */
+typedef struct {
+    int (*line)(int from, int to, int flags, int skip, int damage);
+    uint32_t hit;               /* the record's address */
+    uint32_t first;             /* the first moby, of 256 bytes each with its stamp at +0xA0 */
+    unsigned mobys;
+} PingLook;
+
+/* The first thing in the camera's way besides the moby `skip`. Everything the query writes is put
+ * back. Returns 0 when there is none. */
+int mp_ping_look(const PingCamera* camera, const PingLook* look, int skip, PingPoint* point);
+
 void mp_ping_draw(
     const PingCamera* camera,
     const PingMarker* markers,

@@ -34,6 +34,7 @@ static void* test_addr(gaddr address) {
 #define G(a) test_addr((gaddr)(a))
 #include "../game/rac3-pal/host/mp_ping_hud.c"
 #include "../game/common/lib/mp_ping_draw.c"
+#include "../game/common/lib/mp_ping_look.c"
 
 gaddr openrac_guest_frame(uint32_t size) {
     openrac_guest_sp -= size;
