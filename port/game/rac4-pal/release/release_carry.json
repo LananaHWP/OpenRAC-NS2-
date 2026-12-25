@@ -70,19 +70,17 @@
    "func_L00_0071FFC0",
    "func_L01_0043B970",
    "func_L01_0043BA18",
-   "func_L01_005359F0",
    "func_L01_00591958",
    "func_L01_005D2928",
    "func_L01_005D4228",
    "func_L01_00634690",
    "func_L01_006B2088",
    "func_L04_00607248",
-   "func_L15_004CE648",
    "func_L99_004A2A40",
    "func_L99_005484B8"
   ]
  },
- "at_60": 1507,
+ "at_60": 1508,
  "marked": {},
  "without_c": [],
  "host_unused": []

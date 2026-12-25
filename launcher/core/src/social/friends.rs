@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{lookup, INVALID};
+use crate::online::OnlineGame;
 use crate::player::{hub::Hub, key_bytes, Result};
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -111,14 +112,25 @@ pub(super) fn payload(hub: &Hub<'_>, action: &str, value: &str, extra: &str, now
         "join" => {
             key_bytes(value)?;
             // The hub takes "host:port" ([v6]:port), optionally a space and a room code of six
-            // from the game's alphabet, at most 256 bytes in all.
-            let (server, code) = extra.trim().split_once(' ').unwrap_or((extra.trim(), ""));
+            // from the game's alphabet, then the game when it is not Up Your Arsenal, at most 256
+            // bytes in all.
+            let mut words = extra.split_whitespace().collect::<Vec<_>>();
+            let game = words.last().and_then(|last| OnlineGame::ALL.into_iter().find(|game| game.id() == *last));
+            if game.is_some() {
+                words.pop();
+            }
+            let place = words.join(" ");
+            let (server, code) = place.split_once(' ').unwrap_or((&place, ""));
             let address = crate::multiplayer::normalize(server)?;
             let code = code.trim().to_ascii_uppercase();
             if !code.is_empty() && !is_room_code(&code) {
                 return Err("Check the room code: six letters and digits, as the game shows it.".into());
             }
-            let location = format!("{address} {code}").trim().to_owned();
+            // Older hubs refuse a game's name, and take an invitation without one for the first game's.
+            let game = game.filter(|game| *game != OnlineGame::Rac3).map_or("", OnlineGame::id);
+            let location =
+                [&address, code.as_str(), game].into_iter().filter(|word| !word.is_empty()).collect::<Vec<_>>();
+            let location = location.join(" ");
             if location.len() > 256 {
                 return Err("Check the server address.".into());
             }
@@ -148,5 +160,27 @@ pub(super) fn payload(hub: &Hub<'_>, action: &str, value: &str, extra: &str, now
             Ok(value.into())
         }
         _ => Err(INVALID.into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_invitation_names_the_game_only_when_it_is_not_the_first() {
+        let hub = Hub { host: "hub", port: 7177 };
+        let root = "02".repeat(32);
+        let place = |extra: &str| {
+            let sent = payload(&hub, "join", &root, extra, 100)?;
+            Ok::<_, String>(String::from_utf8(hex::decode(sent.rsplit(',').next().unwrap()).unwrap()).unwrap())
+        };
+        assert_eq!(place("Game.test abc234").unwrap(), "game.test:7770 ABC234");
+        assert_eq!(place("game.test abc234 rac3").unwrap(), "game.test:7770 ABC234");
+        assert_eq!(place("game.test  abc234 rac4").unwrap(), "game.test:7770 ABC234 rac4");
+        assert_eq!(place("game.test rac4").unwrap(), "game.test:7770 rac4");
+        for bad in ["rac4", "", "game.test abc234 rac5", "game.test rac4 abc234"] {
+            assert!(place(bad).is_err(), "{bad}");
+        }
     }
 }

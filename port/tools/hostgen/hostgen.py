@@ -36,6 +36,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
 from collections import Counter
@@ -1818,6 +1819,17 @@ def prepare_sources(args: argparse.Namespace, cfg: dict, source: Path, root: Pat
                            overridden=overridden, release=RELEASE,
                            jobs=args.jobs, set_aside=cfg.get("set_aside_c"), doubles=cfg.get("doubles_as_integers"),
                            second_w=cfg.get("second_w"), shared_vu0=cfg.get("vu0_state") == "program")
+    if RELEASE is not None and any(RELEASE.headers.values()):
+        # The primary's headers under the names each level's files read them by (release.py read_headers).
+        with tempfile.TemporaryDirectory(prefix="hostgen-headers-") as folder:
+            for level, names in RELEASE.headers.items():
+                for name in names:
+                    path = Path(folder) / RELEASE.header(level, name)
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(source / "include" / name, path)
+            first = f"include/{release.FIRST_HEADERS}"
+            prep.copy_tree(Path(folder) / first, root / first, prefix=first, aliases=replacements["aliases"], release=RELEASE,
+                           doubles=cfg.get("doubles_as_integers"), shared_vu0=cfg.get("vu0_state") == "program")
     return used, overridden
 
 
@@ -2496,6 +2508,7 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
         jump_path = args.game.parent / jump_tables
         jump_tables = json.loads(jump_path.read_text()) if jump_path.is_file() else {}
     program.jump_tables = {k: v for k, v in jump_tables.items() if not k.startswith("#")}
+    program.stack_arguments = {k: int(v) for k, v in cfg.get("stack_arguments", {}).items()}
     program.keep_spent_arguments = bool(cfg.get("keep_spent_arguments"))
     program.unpassed_registers = bool(cfg.get("unpassed_registers"))
     program.fallen_results = bool(cfg.get("fallen_results"))

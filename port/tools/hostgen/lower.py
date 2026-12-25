@@ -1136,7 +1136,7 @@ class Unit:
                 # The EE's argument save area (_next_arg): the doublewords its callers pass (_area_args).
                 if not names:
                     raise Unsupported("__builtin_next_arg with no named parameter")
-                slots = self._area_slots(fn.sig)
+                slots = self._area_slots(fn.sig) + self.program.stack_arguments.get(fn.name, 0)
                 area = f"(frame_ + (gaddr)offsetof(struct openrac_frame_{fn.name}, {fn.arg_area}))"
                 prologue.append(
                     f"    {{ __builtin_va_list ap_; __builtin_va_start(ap_, {names[-1]}); "
@@ -4683,7 +4683,7 @@ class Unit:
             f = self.program.lookup(self.unit, sym)
             if (f is not None and getattr(f, "arg_area", False) and f.unit is not None and sym not in self.program.host
                     and sym not in self.program.wrap):
-                out += self._area_args(sym, rest, ARG_SLOTS - ni)
+                out += self._area_args(sym, rest, ARG_SLOTS - ni + self.program.stack_arguments.get(sym, 0))
             else:
                 out += [self.rv(a) for a in rest]
         self._sources = sources
@@ -4693,7 +4693,9 @@ class Unit:
         """The variable arguments of a call to a function that reaches them as the EE's argument save area
         (program.py uses_arg_area): each the doubleword its register held, a 32-bit value sign-extended as
         the EE keeps one, and zeros for the registers the call does not set, so the callee's va_arg reads
-        exactly SLOTS doublewords (_arg_area), as the assembly's calls and the dispatcher pass them."""
+        exactly SLOTS doublewords (_arg_area), as the assembly's calls and the dispatcher pass them.
+        The arguments past the registers lie on the console's stack right behind the save area, a doubleword each:
+        hostgen.json "stack_arguments" says how many a function can be passed."""
         if len(args) > slots:
             raise Unsupported(f"call to {sym} with variable arguments on the stack, past the argument registers")
         out = []
@@ -4723,7 +4725,8 @@ class Unit:
             raise Unsupported("__builtin_next_arg with every argument register named")
         if fn.arg_area is None:
             fn.arg_area = f"openrac_arg_area_{len(fn.frame)}"
-            fn.frame.append((fn.arg_area, ctype.Arr(ctype.Base("unsigned long long"), slots)))
+            behind = self.program.stack_arguments.get(fn.name, 0)
+            fn.frame.append((fn.arg_area, ctype.Arr(ctype.Base("unsigned long long"), slots + behind)))
         end = (f"(frame_ + (gaddr)offsetof(struct openrac_frame_{fn.name}, {fn.arg_area}) + "
                f"(gaddr){slots * 8})")
         return self._cast_to(end, result_t) if self.cls(result_t) != "ptr" else f"(gaddr){end}"

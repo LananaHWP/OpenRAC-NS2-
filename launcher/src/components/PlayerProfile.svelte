@@ -17,7 +17,7 @@
     </strong>
     <small>
       {#if view?.state === "active"}
-        {view.queued ? "Waiting for your name" : "Signed in to Up Your Arsenal's multiplayer."}
+        {view.queued ? "Waiting for your name" : "Signed in for multiplayer."}
       {:else if view?.state === "locked"}Locked. Unlock it, or play as a guest.
       {:else}A name, stats and friends for multiplayer. Guests play without them.{/if}
     </small>

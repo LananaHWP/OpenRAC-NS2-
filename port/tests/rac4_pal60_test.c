@@ -127,11 +127,45 @@ static void test_words(void) {
     CHECK(GREF(uint32_t, second->at) == 0x12345678u);
 }
 
+/* An instance file is known by its size and all its numbers. */
+static void test_files(void) {
+    const gaddr file = 0x00800000u;
+    const Pal60FileWord* first = &kFileWords[0];
+    const size_t count = sizeof kFileWords / sizeof kFileWords[0];
+    size_t rows = 0;
+
+    /* The first file with more than one. */
+    while (first[1].size != first->size) {
+        ++first;
+        CHECK(first + 1 < kFileWords + count);
+    }
+    while (first + rows < kFileWords + count && first[rows].size == first->size) {
+        GREF(uint32_t, file + first[rows].at) = first[rows].pal;
+        ++rows;
+    }
+    CHECK(rows > 1);
+
+    rac4_file_unpacked(file, first->size + 1u);
+    CHECK(GREF(uint32_t, file + first->at) == first->pal);
+
+    /* One number is another's: not the file. */
+    GREF(uint32_t, file + first[rows - 1].at) ^= 1u;
+    rac4_file_unpacked(file, first->size);
+    CHECK(GREF(uint32_t, file + first->at) == first->pal);
+    GREF(uint32_t, file + first[rows - 1].at) ^= 1u;
+
+    rac4_file_unpacked(file, first->size);
+    for (size_t i = 0; i < rows; ++i) {
+        CHECK(GREF(uint32_t, file + first[i].at) == first[i].ntsc);
+    }
+}
+
 int main(void) {
     openrac_guest_base = calloc(1, openrac_guest_ram_size);
     CHECK(openrac_guest_base != NULL);
     test_block();
     test_words();
+    test_files();
     free(openrac_guest_base);
     return 0;
 }

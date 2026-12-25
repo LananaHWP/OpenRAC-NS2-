@@ -921,7 +921,7 @@ openrac_add_c_test(mp_server NO_STRICT_ALIASING
 openrac_add_c_test(rac4_mp_net NO_STRICT_ALIASING
   SOURCES tests/rac4_mp_net_test.c game/rac4-ntsc/host/mp_net.c game/rac4-ntsc/host/mp_dme.c
           game/rac4-ntsc/host/mp_netobj.c game/rac4-ntsc/host/mp_medius.c
-          game/rac4-ntsc/host/mp_match.c game/rac4-ntsc/host/mp_results.c game/rac4-ntsc/host/mp_report.c
+          game/rac4-ntsc/host/mp_match.c game/rac4-ntsc/host/mp_results.c
           game/rac4-ntsc/host/mp_probe.c game/rac4-ntsc/host/mp_hits.c
           game/rac4-ntsc/host/mp_objects.c game/rac4-ntsc/host/mp_validate.c
           game/rac4-ntsc/host/mp_wide.c game/rac4-ntsc/host/mp_wide_ids.c
@@ -933,6 +933,13 @@ openrac_add_c_test(rac4_mp_net NO_STRICT_ALIASING
           runtime/ps2float.cpp common/ps2_float.cpp
   INCLUDES . game/common/include runtime/include game/rac4-ntsc/host
   DEFINITIONS MP_ROOM_LIMIT=24 MATH LIBS Threads::Threads)
+# What the game tells a server of its matches: digests, the host's report, the launcher's line.
+openrac_add_c_test(rac4_mp_trust NO_STRICT_ALIASING
+  SOURCES tests/rac4_mp_trust_test.c game/rac4-ntsc/host/mp_integrity.c
+          game/rac4-ntsc/host/mp_report.c game/rac4-ntsc/host/mp_presence.c
+          game/rac4-ntsc/host/mp_wide.c game/rac4-ntsc/host/mp_ids.c game/common/net/frame.c
+          runtime/ps2float.cpp common/ps2_float.cpp
+  INCLUDES . game/common/include runtime/include ../sdk/include game/rac4-ntsc/host)
 # What a player sees of the others during a match: chat, marks, voices, scores, whom he watches.
 openrac_add_c_test(rac4_mp_match NO_STRICT_ALIASING WRAPV NO_FP_CONTRACT MATH
   SOURCES tests/rac4_mp_match_test.c game/rac4-ntsc/host/mp_chat.c game/rac4-ntsc/host/mp_ping.c

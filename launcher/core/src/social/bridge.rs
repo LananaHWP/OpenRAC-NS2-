@@ -1,6 +1,7 @@
 //! A frozen snapshot travels in numbered hex pages. A failed page never
 //! replaces a complete snapshot in the game.
 use super::{friends::Person, invitation, Device, Hub, Request, Result, Session, View, INVALID};
+use crate::online::OnlineGame;
 use crate::player::key_bytes;
 use std::time::Instant;
 
@@ -60,7 +61,7 @@ impl Writer {
     }
 }
 
-fn snapshot(view: &View, d: &Device, elapsed: u64) -> Result<Vec<String>> {
+fn snapshot(view: &View, d: &Device, elapsed: u64, playing: OnlineGame) -> Result<Vec<String>> {
     let mut w = Writer::default();
     let r = &view.roster;
     let now = view.now.saturating_add(elapsed);
@@ -90,16 +91,24 @@ fn snapshot(view: &View, d: &Device, elapsed: u64) -> Result<Vec<String>> {
         w.time(seen);
         w.byte(u8::from(f.verified));
         w.byte(u8::from(online));
-        w.text(live.map_or(if online { "Online" } else { "Offline" }, |a| &a.text), 40)?;
+        // A friend in the other game is shown with its name and cannot be followed.
+        let other = live.and_then(|a| OnlineGame::find(&a.game)).filter(|game| *game != playing);
+        let text = live.map_or(if online { "Online" } else { "Offline" }, |a| &a.text);
+        let text = other.map_or_else(|| text.to_owned(), |game| format!("{}: {text}", game.title()));
+        w.text(&text[..text.len().min(40)], 40)?;
         w.text(live.map_or("", |a| &a.server), 260)?;
-        w.byte(u8::from(live.is_some_and(|a| a.joinable)));
+        w.byte(u8::from(other.is_none() && live.is_some_and(|a| a.joinable)));
         w.byte(live.map_or(0, |a| (a.platform + 1) as u8));
         w.byte(live.map_or(0, |a| (a.input + 1) as u8));
         w.text(live.map_or("", |a| &a.label), 16)?;
     }
     w.people(&r.outgoing, 16)?;
     w.people(&r.blocks, 64)?;
-    let notes = r.inbox.iter().filter(|m| m.expires > now).collect::<Vec<_>>();
+    let elsewhere = |m: &&super::friends::Note| {
+        m.kind == "join" && invitation(&m.text).and_then(|(.., game)| game).is_some_and(|game| game != playing)
+    };
+    // The launcher's own page has the invitations to the other game.
+    let notes = r.inbox.iter().filter(|m| m.expires > now && !elsewhere(m)).collect::<Vec<_>>();
     w.count(notes.len(), 16)?;
     for note in notes {
         w.person(&note.from)?;
@@ -113,7 +122,7 @@ fn snapshot(view: &View, d: &Device, elapsed: u64) -> Result<Vec<String>> {
         };
         w.byte(kind);
         if kind == 2 {
-            let (address, room) = invitation(&note.text).ok_or(INVALID)?;
+            let (address, room, _) = invitation(&note.text).ok_or(INVALID)?;
             w.text(&crate::multiplayer::normalize(&address)?, 260)?;
             w.text(&room.unwrap_or_default(), 6)?;
         } else {
@@ -166,7 +175,7 @@ fn field(text: &str) -> Result<String> {
 }
 
 // Validate the card before it can replace a queued status or reach a signed poll.
-fn pulse(value: &str) -> Result<String> {
+fn pulse(value: &str, game: OnlineGame) -> Result<String> {
     let fields = value.split(' ').collect::<Vec<_>>();
     let [text, server, joinable, platform, input, label] = fields.as_slice() else {
         return Err(INVALID.into());
@@ -187,11 +196,14 @@ fn pulse(value: &str) -> Result<String> {
         platform: code(platform)?,
         input: code(input)?,
         label: field(label)?,
+        game: String::new(),
         seen: 0,
     };
     card.validate()?;
+    // Older hubs refuse a game's name, so the first game leaves it out.
+    let game = if game == OnlineGame::Rac3 { String::new() } else { format!(",{}", game.id()) };
     Ok(format!(
-        "{},{},{},{},{},{}",
+        "{},{},{},{},{},{}{game}",
         hex::encode(card.text),
         hex::encode(card.server),
         joinable,
@@ -253,11 +265,15 @@ impl Session {
                 Ok(String::new())
             }
             "activity2" => {
-                self.activity = Some((Instant::now(), pulse(value)?));
+                self.activity = Some((Instant::now(), pulse(value, self.playing)?));
                 Ok(String::new())
             }
             "change2" => {
-                let request = change(value, d)?;
+                let mut request = change(value, d)?;
+                // The friend's launcher has to open the same game.
+                if request.action == "join" {
+                    request.extra = format!("{} {}", request.extra, self.playing.id());
+                }
                 self.run(hub, d, &self.file.clone(), &request)?;
                 Ok(String::new())
             }
@@ -268,7 +284,7 @@ impl Session {
                 if generation == 0 && index == 0 {
                     let mut view = self.view.clone().ok_or(INVALID)?;
                     view.roster = self.roster.clone().ok_or(INVALID)?;
-                    self.pages = snapshot(&view, d, self.last.ok_or(INVALID)?.0.elapsed().as_secs())?;
+                    self.pages = snapshot(&view, d, self.last.ok_or(INVALID)?.0.elapsed().as_secs(), self.playing)?;
                     self.generation = self.generation.wrapping_add(1).max(1);
                 } else if generation != self.generation {
                     return Err(INVALID.into());
@@ -286,11 +302,12 @@ mod tests {
     use super::*;
     #[test]
     fn game_card_fields_match_the_hub_and_hide_both_enums() {
-        assert_eq!(pulse("4c6f626279 683a31 1 3 6 0").unwrap(), "4c6f626279,683a31,1,2,5,");
-        assert_eq!(pulse("4c6f626279 0 0 0 0 0").unwrap(), "4c6f626279,,0,-1,-1,");
+        assert_eq!(pulse("4c6f626279 683a31 1 3 6 0", OnlineGame::Rac3).unwrap(), "4c6f626279,683a31,1,2,5,");
+        assert_eq!(pulse("4c6f626279 0 0 0 0 0", OnlineGame::Rac3).unwrap(), "4c6f626279,,0,-1,-1,");
+        assert_eq!(pulse("4c6f626279 0 0 0 0 0", OnlineGame::Rac4).unwrap(), "4c6f626279,,0,-1,-1,,rac4");
         let host = ["a".repeat(63), "b".repeat(63), "c".repeat(63), "d".repeat(61)].join(".");
         let full = format!("{} {} 1 5 6 {}", "41".repeat(40), hex::encode(format!("{host}:80")), "42".repeat(16));
-        assert!(pulse(&full).is_ok());
+        assert!(pulse(&full, OnlineGame::Rac3).is_ok());
         for bad in [
             "00 0 0 0 0 0",
             "41 0 1 0 0 0",
@@ -301,7 +318,7 @@ mod tests {
             "41 0 0 1 7 0",
             "41 0 0 1 1 0 0",
         ] {
-            assert!(pulse(bad).is_err(), "{bad}");
+            assert!(pulse(bad, OnlineGame::Rac3).is_err(), "{bad}");
         }
     }
 
@@ -338,5 +355,30 @@ mod tests {
             assert!(change(bad, &d).is_err());
         }
         assert_eq!(change("invite 426f62 0", &d).unwrap().value, "Bob");
+    }
+    #[test]
+    fn the_other_games_friends_are_named_and_its_invitations_left_out() {
+        let d = Device::new("ab".repeat(32)).unwrap();
+        let person = serde_json::json!({"root":"02".repeat(32),"name":"Sam","id":9,"since":0,"online":true,
+            "activity":{"text":"Lobby","seen":100,"server":"game.test:7770","joinable":true,"platform":1,
+                "input":4,"label":"","game":"rac4"}});
+        let note = |place: &str| serde_json::json!({"from":person,"id":"cd".repeat(32),"kind":"join","text":hex::encode(place),"expires":700});
+        let mut roster = serde_json::to_value(super::super::Roster::default()).unwrap();
+        roster["friends"] = serde_json::json!([person]);
+        roster["inbox"] = serde_json::json!([note("game.test:7770 ABC234"), note("game.test:7770 XYZ789 rac4")]);
+        let view = View {
+            root: d.root.clone(),
+            name: "Nick".into(),
+            now: 100,
+            roster: serde_json::from_value(roster).unwrap(),
+            ..Default::default()
+        };
+        let sees = |game| {
+            let page = snapshot(&view, &d, 0, game).unwrap().concat();
+            move |text: &str| page.contains(&hex::encode(text))
+        };
+        let (arsenal, deadlocked) = (sees(OnlineGame::Rac3), sees(OnlineGame::Rac4));
+        assert!(arsenal("Deadlocked: Lobby") && arsenal("ABC234") && !arsenal("XYZ789"));
+        assert!(!deadlocked("Deadlocked: ") && deadlocked("Lobby") && deadlocked("XYZ789") && !deadlocked("ABC234"));
     }
 }

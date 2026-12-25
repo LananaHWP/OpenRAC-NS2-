@@ -9,6 +9,8 @@
  */
 #include "../../common/lib/world_quad.h"
 
+#include <string.h>
+
 #include "draw_state.h"
 #include "render.h"
 #include "textures.h"
@@ -72,6 +74,18 @@ void func_0044DB58(gaddr list, gaddr record, gaddr matrix, int flags) {
     }
 
     openrac_world_quad_draw(&quad, rac4_strip_image(texture, &quad.quad.image));
+}
+
+void rac4_panel_quad(gaddr positions, gaddr colours, gaddr coordinates) {
+    openrac_world_quad quad;
+
+    memset(&quad, 0, sizeof quad);
+    memcpy(quad.quad.corner, G(positions), sizeof quad.quad.corner);
+    memcpy(quad.quad.rgba, G(colours), sizeof quad.quad.rgba);
+    memcpy(quad.quad.st, G(coordinates), sizeof quad.quad.st);
+    name_quad(&quad.quad);
+    quad.settings = openrac_strip_state_now();
+    openrac_world_quad_draw(&quad, OPENRAC_STRIP_NO_IMAGE);
 }
 
 /* 0x0044DE80: one setting, left out when it is known to be set and need not be repeated. The

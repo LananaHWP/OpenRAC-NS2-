@@ -160,7 +160,7 @@ Settings, General, has a **Multiplayer server**: the address of the hub
 online play starts at, a host name or an IP address and a port,
 `hub.openrac.dev` and `7177` (the official OpenRAC hub) unless changed. The
 hub logs players in to their accounts and lists the game servers they pick
-from. In Up Your Arsenal you choose a game server and accept its rules in the
+from. In Up Your Arsenal and Deadlocked you choose a game server and accept its rules in the
 game itself. Anyone can host a hub (the
 [OpenRAC/Server](https://github.com/OpenRAC/Server) repository, "The hub" and
 "Self-hosting"); everyone playing together names the same one. **Reset to
@@ -180,7 +180,7 @@ For a legacy private server, set `OPENRAC_PLAIN_SERVER` to its exact lowercase
 A failed TLS connection never triggers a clear-text retry.
 
 Play gives it to every game as `OPENRAC_SERVER=host:port` (`[v6]:port` for
-an IPv6 address): Up Your Arsenal's online play and the
+an IPv6 address): the online play of Up Your Arsenal and Deadlocked and the
 [multiplayer mod](https://github.com/OpenRAC/openrac-mods/tree/master/multiplayer)
 (Ratchet & Clank and Going Commando co-op) read it. The mod's own **Server**
 setting, when set, still wins. It is kept in `launcher.json` as

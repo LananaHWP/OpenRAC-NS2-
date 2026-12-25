@@ -17,6 +17,7 @@
   import { modUpdates } from "$lib/modUpdates.svelte";
   import { reduced } from "$lib/motion";
   import { news, type NewsItem } from "$lib/news";
+  import { isOnlineGame } from "$lib/onlineGames";
   import {
     hasPort,
     offersStep,
@@ -443,7 +444,7 @@
   } | null>(null);
 
   /** Play online stands beside Play (user decision), for the game that has it. */
-  const online = $derived(startsGame && playable && game?.id === "rac3");
+  const online = $derived(startsGame && playable && isOnlineGame(game?.id));
   let asking = false;
 
   /** Signs in first: the disc goes in once the game is sure to start. */

@@ -69,6 +69,17 @@ void rac4_mp_report_sent(int flags, int to, int channel, const uint8_t* body, si
 /* Each frame. */
 void rac4_mp_report_tick(void);
 
+/* ---- The server's check of everybody's rules and weapons (mp_integrity.c) ---- */
+
+/* A link opens: nothing is asked yet. */
+void rac4_mp_integrity_reset(void);
+void rac4_mp_integrity_receive(openrac_net_reader body);
+/* Each frame. */
+void rac4_mp_integrity_tick(void);
+
+/* openrac_game_presence while online play is open (mp_presence.c). */
+int rac4_mp_presence(char* out, int size);
+
 /* ---- Between the four files ---- */
 
 struct mp_client* mp_net_client(void);

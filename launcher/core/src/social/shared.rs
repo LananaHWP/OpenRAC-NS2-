@@ -4,6 +4,7 @@
 //! never wait for the hub. What changes the copy takes turns; a renewal works on a copy of its
 //! own and puts the finished result in the session.
 use super::{Device, Hub, Request, Result, Session, View};
+use crate::online::OnlineGame;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
@@ -53,10 +54,14 @@ impl Shared {
     }
 
     /// Answers the game. None refuses the request without a reason.
-    pub(crate) fn game(self: &Arc<Self>, device: &Weak<Device>, command: &str) -> Option<String> {
+    pub(crate) fn game(self: &Arc<Self>, device: &Weak<Device>, command: &str, game: OnlineGame) -> Option<String> {
         let d = device.upgrade()?;
         let turn = if reads(command) { None } else { Some(self.turn.lock().ok()?) };
-        let response = self.session.lock().ok()?.game(&d, command).unwrap_or_else(|_| "refused".into());
+        let response = {
+            let mut session = self.session.lock().ok()?;
+            session.playing = game;
+            session.game(&d, command).unwrap_or_else(|_| "refused".into())
+        };
         drop(turn);
         if command == "social2 0 0" && self.stale() {
             let (shared, device) = (self.clone(), device.clone());
@@ -123,7 +128,7 @@ mod tests {
         Arc::new(Shared { session: Mutex::new(session), ..Default::default() })
     }
 
-    /// The hub's answers to a new player, with a clan invitation and four game invitations in the inbox.
+    /// The hub's answers to a new player, with a clan invitation and five game invitations in the inbox.
     fn hub(d: &Device) -> impl FnMut(&str) -> Result<String> {
         let root = d.root.clone();
         move |request: &str| {
@@ -139,7 +144,8 @@ mod tests {
             roster["inbox"] = serde_json::json!([{"from":{"root":"02".repeat(32),"name":"Sam","id":9,"since":0,
                 "online":true},"id":"ab".repeat(32),"kind":"clanInvite","text":"Rangers","expires":700},
                 join("cd", "Game.example.org abc234", 700), join("ef", "[0::1]:7780", 700),
-                join("12", "game.example.org ABC234", 100), join("34", "game.example.org ABC10", 700)]);
+                join("12", "game.example.org ABC234", 100), join("34", "game.example.org ABC10", 700),
+                join("78", "game.example.org ABC234 rac4", 700)]);
             Ok(roster.to_string())
         }
     }
@@ -170,7 +176,7 @@ mod tests {
                 request.value = value.into();
                 shared.run(&Hub { host, port: 7177 }, &d, &file(), &request).map(drop)
             };
-            let asks = |command: &str| shared.game(&Arc::downgrade(&d), command).unwrap();
+            let asks = |command: &str| shared.game(&Arc::downgrade(&d), command, OnlineGame::Rac3).unwrap();
             let target = || {
                 let answer = asks("invitation");
                 let (serial, place) = answer.strip_prefix("ok ").unwrap().split_once(' ').unwrap();
@@ -201,6 +207,16 @@ mod tests {
                 assert!(run("hub", action, &value).is_err(), "{action} {value}");
             }
             assert_eq!(target(), chosen);
+
+            // Only the game an invitation names follows it.
+            let deadlocked = || shared.game(&Arc::downgrade(&d), "invitation", OnlineGame::Rac4).unwrap();
+            assert_eq!(deadlocked(), format!("ok {} {}", chosen.0, chosen.1), "a server alone is for either game");
+            run("hub", "open", &"78".repeat(32)).unwrap();
+            assert_eq!(asks("invitation"), "ok ");
+            assert_eq!(deadlocked(), format!("ok {} game.example.org:7770 ABC234", first + 4));
+            run("hub", "choose", "My-Server.example.org").unwrap();
+            let chosen = (first + 5, chosen.1);
+
             shared.session.lock().unwrap().file = file();
             let before = shared.session.lock().unwrap().last;
             shared.renew(&d);
@@ -215,7 +231,7 @@ mod tests {
             shared.session.lock().unwrap().pending.as_mut().unwrap().at = old;
             assert_eq!(asks("invitation"), "ok ");
             run("other-hub", "choose", "::1").unwrap();
-            assert_eq!(target(), (first + 4, "[::1]:7770".into()));
+            assert_eq!(target(), (first + 6, "[::1]:7770".into()));
         });
     }
 
@@ -262,7 +278,7 @@ mod tests {
         let d = Arc::new(Device::new("ab".repeat(32)).unwrap());
         let shared = shared(9);
         let _changing = shared.turn.lock().unwrap();
-        let answer = shared.game(&Arc::downgrade(&d), "buddies").unwrap();
+        let answer = shared.game(&Arc::downgrade(&d), "buddies", OnlineGame::Rac3).unwrap();
         assert_eq!(answer, "ok ");
         assert!(!reads("change2 invite 426f62 0") && !reads("disband 3") && reads("social2 0 0"));
     }

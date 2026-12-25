@@ -3,8 +3,8 @@
  *
  * Portable BLAKE2b reference implementation for the two integrity transcripts.
  * RFC 7693 sections 2 and 3, fixed to a 32-byte key and a 16-byte digest. */
-#ifndef OPENRAC_RAC3_MP_BLAKE2B_H
-#define OPENRAC_RAC3_MP_BLAKE2B_H
+#ifndef OPENRAC_NET_BLAKE2B_H
+#define OPENRAC_NET_BLAKE2B_H
 
 #include <stdint.h>
 #include <string.h>
@@ -81,7 +81,9 @@ static void blake_compress(uint64_t h[8], const uint8_t block[128], size_t count
 }
 
 /* Key block followed by the message. Digest size is part of the parameter block. */
-static void mp_blake2b(uint8_t out[16], const uint8_t key[32], const uint8_t* data, size_t size) {
+static inline void openrac_net_blake2b(
+    uint8_t out[16], const uint8_t key[32], const uint8_t* data, size_t size
+) {
     uint64_t h[8];
     uint8_t block[128] = {0};
     memcpy(h, blake_iv, sizeof h);

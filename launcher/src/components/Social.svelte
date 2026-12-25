@@ -6,13 +6,22 @@
   import type { AccountFlow, SocialPart } from "$lib/accountFlow.svelte";
   import { dateTime } from "$lib/accountWatch";
   import { api, ask, errorText, type SocialPerson, type SocialView } from "$lib/api";
+  import { app } from "$lib/app.svelte";
+  import {
+    invitedTo,
+    isOnlineGame,
+    offeredOnline,
+    type OnlineGame,
+    onlineTitle,
+  } from "$lib/onlineGames";
 
   import PlayerName from "./PlayerName.svelte";
   import SecretField from "./SecretField.svelte";
 
   let { flow, part }: { flow: AccountFlow; part: SocialPart } = $props();
   /** The game takes the choice from here (core/src/social/mod.rs, `Target`). */
-  const GO = "Go online in Up Your Arsenal within 10 minutes to see the server's rules and join.";
+  const go = (game: OnlineGame | null) =>
+    `Go online in ${game ? onlineTitle(game) : "the game"} within 10 minutes to see the server's rules and join.`;
   /** A friend's status is old after this long. */
   const STALE = 120;
   const INPUTS = ["Xbox", "PlayStation", "Switch", "Controller", "Keyboard / mouse", "Touch"];
@@ -26,6 +35,8 @@
 
   let player = $state("");
   let server = $state("");
+  /** The game an invitation is for. */
+  let invitesTo = $state<OnlineGame>("rac3");
   let homes = $state("");
   let oldHome = $state("");
   let relay = $state("");
@@ -39,6 +50,8 @@
   let request = $state("");
   let transfer = $state("");
 
+  const offered = $derived(offeredOnline(app.library?.games ?? []));
+  const several = $derived(offered.length > 1);
   const friends = $derived(view?.roster.friends ?? []);
   const active = $derived(friends.filter((friend) => friend.online && elapsed < STALE));
   const eligible = $derived(
@@ -68,9 +81,16 @@
   const NOTES: Record<string, string> = { join: "Game invitation", invite: "Friend request" };
 
   function noteText(note: { kind: string; text: string }) {
-    if (note.kind !== "join" || !/^(?:[0-9a-f]{2})+$/iu.test(note.text)) return note.text;
+    if (note.kind !== "join") return note.text;
+    const { place, game } = invitedTo(note.text);
 
-    return note.text.replace(/../gu, (byte) => String.fromCharCode(Number.parseInt(byte, 16)));
+    // With one online game there is nothing to tell apart.
+    return game && (several || !offered.includes(game)) ? `${onlineTitle(game)}: ${place}` : place;
+  }
+
+  /** The game a friend is in; none named is Up Your Arsenal, from before Deadlocked. */
+  function played(card: SocialPerson["activity"]): OnlineGame {
+    return isOnlineGame(card?.game) ? card.game : "rac3";
   }
 
   function status(friend: SocialPerson) {
@@ -81,7 +101,14 @@
     if (!card) return "Online";
     const device = card.platform < 0 ? "" : (PLATFORMS[card.platform] ?? card.label);
 
-    return [card.text || "Online", device, device && INPUTS[card.input]]
+    const other = several && !!card.text;
+
+    return [
+      other && onlineTitle(played(card)),
+      card.text || "Online",
+      device,
+      device && INPUTS[card.input],
+    ]
       .filter(Boolean)
       .join(" · ");
   }
@@ -107,7 +134,7 @@
     trusted = next.roster.trusted;
   }
 
-  function said(action: string, result: SocialView) {
+  function said(action: string, result: SocialView, game: OnlineGame | null) {
     switch (action) {
       case "refresh":
         return "";
@@ -117,9 +144,9 @@
       case "replay":
         return result.output;
       case "choose":
-        return "Server selected. " + GO;
+        return "Server selected. " + go(game);
       case "open":
-        return "Invitation opened. " + GO;
+        return "Invitation opened. " + go(game);
       case "discover":
         return "Checked for signed addresses. See Friends for updates.";
       case "join":
@@ -134,6 +161,10 @@
     flow.busy = true;
     flow.error = flow.said = "";
     latest += 1;
+    const opened = waiting.find((note) => action === "open" && note.id === value);
+    const named = opened ? invitedTo(opened.text).game : isOnlineGame(extra) ? extra : null;
+    // A server alone leads to the one online game there is.
+    const game = named ?? (several ? null : (offered[0] ?? "rac3"));
 
     try {
       const result = await api.playerSocial({
@@ -145,7 +176,7 @@
       });
 
       show(result);
-      flow.said = said(action, result);
+      flow.said = said(action, result, game);
       if (action === "invite") player = "";
       if (action === "join") server = "";
     } catch (e) {
@@ -373,7 +404,10 @@
                   <small>Plays on</small><span class="mono">{card.server}</span>
                 </span>
                 {#if card.joinable}
-                  <button type="button" onclick={() => void run("choose", card.server)}>
+                  <button
+                    type="button"
+                    onclick={() => void run("choose", card.server, played(card))}
+                  >
                     Select server
                   </button>
                 {/if}
@@ -390,10 +424,17 @@
                   placeholder="game.example.org:7770 ABC234"
                   bind:value={server}
                 />
+                {#if several}
+                  <select aria-label="Game" bind:value={invitesTo}>
+                    {#each offered as game (game)}
+                      <option value={game}>{onlineTitle(game)}</option>
+                    {/each}
+                  </select>
+                {/if}
                 <button
                   type="button"
                   disabled={!server.trim()}
-                  onclick={() => void run("join", friend.root, server)}
+                  onclick={() => void run("join", friend.root, `${server} ${invitesTo}`)}
                 >
                   Invite
                 </button>

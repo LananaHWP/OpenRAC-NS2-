@@ -10,6 +10,10 @@
 #ifndef OPENRAC_RAC4_VERSION_H
 #define OPENRAC_RAC4_VERSION_H
 
+#include "openrac/guest.h"
+
+/* The disc, as a server knows it: 1 PAL, 2 NTSC-U. */
+#define RAC4_DISC 2
 /* The game's folder on the memory card, as its loader writes it. */
 #define RAC4_SAVE_FOLDER "BASCUS-97465RATCHET"
 /* The size of a save's global section, the sum of its table's chunks (save_format.h). */
@@ -29,6 +33,13 @@ int func_004BA3B0(int by);
  * OPENRAC_OVERLAY_EXE for the boot program): PAL's data is set to 60 Hz. */
 static inline void rac4_program_loaded(int program) {
     (void)program;
+}
+
+/* What is left to do when a file of `size` bytes was unpacked to `file` (wad.c): the numbers of
+ * PAL's level files are set to 60 Hz. */
+static inline void rac4_file_unpacked(gaddr file, uint32_t size) {
+    (void)file;
+    (void)size;
 }
 
 #endif /* OPENRAC_RAC4_VERSION_H */
