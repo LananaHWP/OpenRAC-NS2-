@@ -18,9 +18,9 @@ from dataclasses import dataclass, field
 from formats import FormatError, unpack
 import games
 from level import SCENE_TEXTURES, Level, class_pictures, decoded
+from moby_class import MISSION_CLASSES
 from mobys import moby_records
 
-MISSION_CLASSES = 1000000
 # The instances file: its header's eight offsets, the first right after it.
 INSTANCES_HEADER = 0x20
 GROUP_LAST = 0x8000

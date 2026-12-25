@@ -10,8 +10,8 @@ import games
 from gltf import Gltf
 from mesh import Mesh
 from level import CLANK_TEXTURE, ITEM_TEXTURES, SCENE_TEXTURES, SHIP_TEXTURE, scene_classes
-from moby_class import (BANGLE_CLASSES, HEADER_SIZE, UNTEXTURED, bangle_classes, bangles, class_palettes,
-                        moby_class, moby_classes)
+from moby_class import (BANGLE_CLASSES, HEADER_SIZE, MISSION_CLASSES, UNTEXTURED, bangle_class, bangle_classes, bangles,
+                        class_palettes, moby_class, moby_classes)
 from glb_check import attribute, read_glb
 
 
@@ -199,6 +199,10 @@ class LaterGameTests(unittest.TestCase):
         self.assertEqual(parts[BANGLE_CLASSES + 42 * 16 + 1].mesh.positions[:4], whole.mesh.positions[:4])
         self.assertIsNone(parts[BANGLE_CLASSES + 42 * 16 + 1].metal)
 
+    def test_a_missions_model_keeps_its_mission_in_its_bangles(self):
+        self.assertEqual(bangle_class(42, 1), BANGLE_CLASSES + 42 * 16 + 1)
+        self.assertEqual(bangle_class(9 * MISSION_CLASSES + 42, 1), 9 * MISSION_CLASSES + BANGLE_CLASSES + 42 * 16 + 1)
+
     def test_palettes_are_textures_of_their_own(self):
         # Up Your Arsenal: header byte 0xb counts the textures (high nibble) and their palettes
         # (low); the CLUTs sit before the texture table (+0x20), each texture's own first.
@@ -223,7 +227,7 @@ class BoundTextureTests(unittest.TestCase):
             self.game, self.entries = game, entries
             self.textures = {("moby", SHIP_TEXTURE): None, ("moby", CLANK_TEXTURE): None}
             self.hero_mesh, self.wrench_meshes, self.hero_looks, self.items = None, [], [], {}
-            self.ship_bodies, self.problems, self.scene_classes = [], [], {}
+            self.ship_bodies, self.problems, self.scene_classes, self.missions = [], [], {}, []
 
         def table(self, at, size):
             return self.entries if at == 0x18 else []

@@ -50,6 +50,9 @@ HERO_LOOK_CLASSES = 6000
 # (bangles()); the port draws them for the moby's bangle word (rac2/profile.cpp).
 BANGLE_CLASSES = 100000
 BANGLES = 15
+# A model of a mission's own (missions.model_class) is a class from this number up: this times the
+# mission's number plus one, plus the class's.
+MISSION_CLASSES = 1000000
 GREY = Texture(8, 8, bytes(64), bytes((0x80,) * 4) + bytes(1020))
 # A metal packet's GS texture block names the level's chrome (-2) or glass (-3) map, which the game
 # binds at load time (ReRAC moby_skinning_lighting.md 9: "Texture").
@@ -413,6 +416,12 @@ def moby_class(data: bytes, remap: bytes | list[int], name: str, sequences: list
                      glow if fmt.moby_glow else 0)
 
 
+def bangle_class(class_id: int, number: int) -> int:
+    """The class number bangle NUMBER of CLASS_ID goes out under; a mission's model keeps its mission."""
+    mission, class_id = divmod(class_id, MISSION_CLASSES)
+    return mission * MISSION_CLASSES + BANGLE_CLASSES + class_id * 16 + number
+
+
 def bangles(data: bytes) -> list[tuple[int, int]]:
     """A Going Commando class's bangles: parts of its mesh past its LOD lists that a moby draws
     by the bits of its bangle word (+0x7c, an s16): bit 15 clear, the high LOD and the bangles
@@ -442,10 +451,9 @@ def bangle_classes(data: bytes, remap: bytes | list[int], class_id: int, fmt: ga
     for number, (first, count) in enumerate(bangles(data)):
         if not count:
             continue
-        name = f"moby_{BANGLE_CLASSES + class_id * 16 + number}"
+        part = bangle_class(class_id, number)
         try:
-            result[BANGLE_CLASSES + class_id * 16 + number] = moby_class(
-                data, remap, name, [], fmt, packet_range=(first, count))
+            result[part] = moby_class(data, remap, f"moby_{part}", [], fmt, packet_range=(first, count))
         except FormatError as exc:
             problems.append(f"moby class {class_id}: bangle {number} not extracted ({exc})")
     return result
@@ -574,6 +582,9 @@ def moby_classes(level) -> dict[int, MobyClass | None]:
     for class_id, (blob, remap) in level.scene_classes.items():
         if class_id not in result:
             result[class_id] = lenient(level, blob, remap, class_id, fmt)
+            # Deadlocked's missions' classes with their bangles, as the level's own.
+            if fmt.moby_bangles and level.missions:
+                result.update(bangle_classes(blob, remap, class_id, fmt, level.problems))
     # His ship's hull is the disc's in every level, over any class 3412 of the level's own: the
     # game loads it over the class on each load (func_002925F0, from func_L00_002A3B88).
     for number, body in enumerate(level.ship_bodies):

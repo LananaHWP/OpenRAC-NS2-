@@ -43,7 +43,7 @@ from levelwrite import PANORAMA, STORED_W, LevelWriter, chunk_terrain, problem_s
 from level import CLANK_TEXTURE, SHIP_TEXTURE, Level
 from lighting import light_bank, light_shrub_instance, light_tie_instance
 from mesh import Mesh
-from moby_class import BANGLE_CLASSES, MobyClass, moby_classes
+from moby_class import MobyClass, bangle_class, moby_classes
 from mobys import moby_class_names, moby_instances
 from shrubs import billboard_mesh, shrub_billboard_fades, shrub_class_normals, shrub_classes, shrub_instances
 from sky import Sky, level_sky, panorama
@@ -123,7 +123,8 @@ FORMAT = 4
 # Deadlocked, 5: the moby classes' animations (moby_anim.packed_keys), and their bind matrices the
 # right way round (they were transposed, so a joint turned in the bind pose bent its mesh); and the
 # moby classes its missions load (missions.py). 6: the missions' instances ("missions"), and every
-# model of a class number that differs from mission to mission (missions.model_class).
+# model of a class number that differs from mission to mission (missions.model_class); the classes'
+# bangles as classes of their own.
 GAME_FORMATS = {"rac1": 25, "rac2": 26, "rac3": 23, "rac4": 6}
 
 
@@ -367,8 +368,7 @@ class PortLevelWriter(LevelWriter):
         # class's own, and the images to swap on the class's model and its bangles' for a moby that
         # picks it (the port copies those models: polaris/features/scene/level.cpp, read_moby_palettes).
         for class_id, moby in models.items():
-            parts = [class_id] + [BANGLE_CLASSES + class_id * 16 + b for b in range(16)
-                                  if BANGLE_CLASSES + class_id * 16 + b in models]
+            parts = [class_id] + [part for part in (bangle_class(class_id, b) for b in range(16)) if part in models]
             for palette, textures in sorted(moby.palettes.items()):
                 swaps = {}
                 for number, texture in sorted(textures.items()):

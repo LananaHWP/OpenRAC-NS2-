@@ -155,6 +155,21 @@ read for the later games. Some classes leave texture slots empty that their
 faces use (their pictures come from elsewhere at run time, not traced):
 those faces are drawn untextured.
 
+**Levels of detail and bangles in RAC4** (**retail**; `func_00470BF0`, the
+hand-written routine that builds the draw packets). A class has up to three
+packet lists: the high one, the low one (from the distance at the moby's +0x64,
+the class's +0x0E), and a third one, header byte +0x0A packets behind the metal
+ones, from twice that distance (+0x65, `func_0046BA60`). The bangles come after
+those, in RAC2's table (header byte 0x2C in quadwords): a word, then the first packet and count in
+the high and in the low list for 15 of them. The moby's word that picks
+them is an s16 at **+0x74** (RAC2 and RAC3: +0x7C): bit 15 clear, the class's mesh and
+the bangles of the bits set; bit 15 set, those bangles alone, bangle 0 if none
+is. A new moby's word is 0, its update function sets it. Class 8373, the
+walking tank, has its waist, arms and armour in its 15 bangles. All bangles
+decode: 11,390 on NTSC-U and 11,388 on PAL over all levels, mission classes included. A bangle goes out as
+the class 100000 + 16 × class + bangle, as RAC2's and RAC3's do; with a mission's
+number in front for a mission's own model (section 2.11).
+
 ### 2.8 Skeletons and animation
 
 - RAC1–3: 4×4 bind matrices, the parent named by its matrix's scratchpad
@@ -357,7 +372,7 @@ and the mission's together.
 A class number can be another model in another mission: 21 in level 1 (missions
 37 to 43 against the rest; 10, 8484 and 8486 even with other joint counts) and
 6 in level 6 (mission 8). The first mission's model keeps the number; any other is
-the class 1000000 × (mission + 1) + number, by the first mission that has it.
+the class 1000000 × (mission + 1) + number (its bangles likewise), by the first mission that has it.
 A mission's placement names the model in `class` and, where that is not the
 number the game uses, the game's in `game_class`.
 
@@ -389,6 +404,7 @@ has 16,198 textures (16,196 on PAL) and 6,925 moby models of 9,616 classes.
 | Terrain (core and chunks) | yes | yes; one fragment of level 23 left out | yes |
 | Ties, shrubs, their placements | yes | yes | yes |
 | Moby class meshes and placements | yes | yes | yes |
+| Moby bangles | yes | yes | yes |
 | Moby skeletons | yes; one class left out | yes | yes |
 | Moby animations | yes (7,289) | yes (13,910), but 8 class copies with flagged frames | yes (13,751, 3,067 of them of mission classes; classes with a mesh and joints that move) |
 | Textures | yes; the chrome map is missing | yes; the same | yes (swizzled); the same |
