@@ -85,6 +85,11 @@ unsigned long long func_004E7E58(gaddr data, int at, int width, int height);
 unsigned long long func_00448F98(int number);
 unsigned long long func_0045EC28(int number);
 
+/* No panel is open here (host/render_panel.c). */
+void openrac_panel_close(gaddr cursor) {
+    (void)cursor;
+}
+
 /* No draw callback runs here (host/wide_view.c, host/render.c). */
 gaddr rac4_draw_owner;
 gaddr rac4_draw_callback;

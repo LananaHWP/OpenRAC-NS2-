@@ -31,6 +31,9 @@
 /* MobyProc's inputs: its cap on a draw distance and the occlusion mask. */
 #define MOBY_CAP 0x00221434u
 #define OCCLUSION 0x0023A880u
+/* The moby table's first moby in use and its end. */
+#define MOBY_TABLE 0x0022140Cu
+#define MOBY_TABLE_END 0x00221410u
 /* The sky: its header, and the matrix the shell drawn next takes (sky_rotate_shell, 0x004DEBA0). */
 #define SKY_HEADER 0x00221CF0u
 #define SKY_MATRIX 0x00323280u
@@ -269,6 +272,44 @@ static int needs_pose(const uint8_t* b) {
            && b[MOBY_ALPHA] >= 8;
 }
 
+/* The moby whose copy is at `copy`. A preview (level 0's 0x005AE498 and 0x005ADE50) draws copies of its
+ * mobys, made on the stack and gone by the frame's end, when the window reads them: the moby itself has
+ * the same joints. */
+static gaddr original(gaddr copy) {
+    const gaddr first = WORD(gaddr, MOBY_TABLE), end = WORD(gaddr, MOBY_TABLE_END);
+
+    /* One of the table's own, or no table yet. */
+    if (first == 0 || end <= first || end > openrac_guest_ram_size
+        || (copy >= first && copy < end)) {
+        return copy;
+    }
+
+    /* The joints' buffer is each moby's own. */
+    const gaddr joints = GREF(gaddr, copy + MOBY_JOINTS);
+
+    for (gaddr m = first; joints != 0 && m + MOBY_SIZE <= end; m += MOBY_SIZE) {
+        if ((int8_t)GREF(uint8_t, m + MOBY_STATE) >= 0 && GREF(gaddr, m + MOBY_JOINTS) == joints) {
+            return m;
+        }
+    }
+
+    return copy;
+}
+
+/* Hands the window the `count` mobys of a list of its own. */
+static void hand_list(gaddr list, int count) {
+    /* Copies are handed as the mobys they are of. */
+    if (count > 0 && original(list) != list) {
+        for (int i = 0; i < count; ++i) {
+            openrac_frame_mobys(original(list + (gaddr)i * MOBY_SIZE), 1);
+        }
+
+        return;
+    }
+
+    openrac_frame_mobys(list, count);
+}
+
 /* MobyProc (0x00470BF0, hand-written; rac3 func_003CB798): `count` mobys from `list`, or, for -1, all
  * of the world's up to the table's end. Marks each as drawn or not, as the console does, and hands
  * them to the window. `packets`, where its jobs would have gone, comes back a row on, as from a pass
@@ -324,7 +365,7 @@ int func_00470BF0(int first, int packets, int count, int flags) {
     }
 
     openrac_game_draw(OPENRAC_DRAW_MOBYS);
-    openrac_frame_mobys(list, count);
+    hand_list(list, count);
 
     return packets + 16;
 }
