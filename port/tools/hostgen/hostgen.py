@@ -133,6 +133,7 @@ def _index_one(rel: str):
     part.set_names(s["names"].get("code"), s["names"].get("data"))
     part.groups = s["groups"]
     part.records_by_address = s.get("records_by_address", False)
+    part.records_in_registers = s.get("records_in_registers", False)
     problems = index_unit(part, rel, unit.ast)
     for fix in unit.fixes:
         if fix.startswith("alias "):
@@ -2541,6 +2542,7 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
     program.ps2_float = set(cfg.get("ps2_float", [])) | program.literals_apart
     program.ps2_float_helpers = bool(cfg.get("ps2_float_helpers"))
     program.records_by_address = bool(cfg.get("records_by_address"))
+    program.records_in_registers = bool(cfg.get("records_in_registers"))
     program.map_wrappers = split_named_copies(program, cfg, port_host_text(args, cfg))
     # hostgen.json "same_c": {name: function}, an address the disc's code calls that is not the start of FUNCTION
     # but whose instructions do what its C does (a nop comes first): NAME runs that C.
@@ -3346,7 +3348,8 @@ def translate(args: argparse.Namespace, cfg: dict, source: Path, address_view: b
         flags.append(clangast.SHARED_VU0)
     state = {"clang": clangast.clang_binary(), "root": root, "flags": flags, "out": out,
              "names": cfg["names"], "groups": cfg["groups"], "prefix": cfg.get("prefix", ""),
-             "records_by_address": bool(cfg.get("records_by_address"))}
+             "records_by_address": bool(cfg.get("records_by_address")),
+             "records_in_registers": bool(cfg.get("records_in_registers"))}
 
     if (cfg.get("asm") or {}).get("resident_predicates"):
         program.resident_excluded = set(used) | set(overridden)

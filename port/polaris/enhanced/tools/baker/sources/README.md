@@ -32,7 +32,7 @@ rest is part of the baker program.
   dispatch.
 - `level_scene.h`: Exported probe transport and conversion statistics; allocation and identity have
   separate headers.
-- `liquids.h`: The liquid surfaces of Going Commando and Up Your Arsenal, read as emitting triangles
+- `liquids.h`: The liquid surfaces of Going Commando, Up Your Arsenal and Deadlocked, read as emitting triangles
   for the bake.
 - `probe_fingerprint.h`: Probe cache identities shared by bake preparation and runtime activation.
 - `probe_grid.h`: Probe allocations for whole levels, world-space bounds and exact lattice
