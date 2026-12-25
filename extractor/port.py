@@ -35,9 +35,10 @@ from pathlib import Path
 
 from enhanced.bake_inputs import write_bake_inputs
 from enhanced.profiles import write_bake_profile
-from formats import png, unpack
+from formats import FormatError, png, unpack
 import games
 import gc_tie_colours
+import navigation
 from gltf import Gltf
 from levelwrite import PANORAMA, STORED_W, LevelWriter, chunk_terrain, problem_summary
 from level import CLANK_TEXTURE, SHIP_TEXTURE, Level
@@ -475,6 +476,15 @@ class PortLevelWriter(LevelWriter):
             manifest["paints"] = [[f"textures/moby_{number:04}.png" for number in paint] for paint in self.level.paints]
         if self.level.missions:
             manifest["missions"] = self.write_missions()
+            try:
+                graph = navigation.read(self.level)
+            except FormatError as exc:
+                graph = None
+                self.level.problems.append(str(exc))
+            if graph is not None:
+                (self.dir / "navigation.json").write_text(json.dumps(graph, allow_nan=False) + "\n",
+                                                          encoding="utf-8", newline="\n")
+                manifest["navigation"] = "navigation.json"
         bake_inputs = write_bake_inputs(self.level, self.dir)
         write_bake_profile(self.level, self.dir)
         if bake_inputs:

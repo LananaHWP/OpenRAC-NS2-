@@ -52,3 +52,7 @@ code	func_0054B378	0x0054B378	online_loading_screen_load	picks the map's 512x512
 code	func_00454298	0x00454298	font_init	registers the three fonts
 data	D_00173C00	0x00173C00	font_0_glyphs	count, two words a glyph, kerning lists (D_0017C740 and D_003F0640 are fonts 1 and 2)
 data	D_001743C0	0x001743C0	font_0	pages, palettes and pictures (D_0017CF80 and D_003E5940 are fonts 1 and 2)
+code	func_0048C5C0	0x0048C5C0	nav_graph_load	loads global_nav_data and checks each node against its shape (extractor/navigation.py)
+code	func_0048DCC8	0x0048DCC8	nav_path_update	the next node on the way from one point to another
+data	D_002214D8	0x002214D8	nav_graph	the graph in place, or 0
+data	D_00297680	0x00297680	paths	the level's paths, by number (gameplay +0x5C)

@@ -518,6 +518,50 @@ kerning record is s16 the next character, s8 quarters, u8 last. A font is 16
 pages, each a picture and a palette of it: page 0 the letters (4 bits), 1 to 15
 the buttons' symbols (8 bits).
 
+### 2.14 Navigation (RAC4)
+
+The last section of the level data, `global_nav_data`, is the graph by which
+walking and flying mobys find their way (`func_0047F8A0` and `func_00486E68`,
+through `func_0048DCC8`). The 24 levels played offline have one, all of version
+2; the online levels have none. A vehicle that flies a route follows a path
+of the gameplay file and has no data here. The export writes it as
+`navigation.json` (`extractor/navigation.py`), with the shape of every node.
+
+The header is 19 words: the version, three zeros, then the offsets of the
+sections below, each an s32 count and its records (`func_0048C5C0`).
+
+| Word | Section | Record |
+|---|---|---|
+| 4 | groups | u16 first node, count, first entry in the node pairs, 0, area, 0 (version 1: 8 bytes, no area) |
+| 5 | nodes | u16 kind, flags (1: enabled), first link; s16 links; u16 group, mask; s32 place in its kind's list; f32 x, y, z, 1 |
+| 6 | links | u16 node, gate, cost, mask |
+| 7 | gates | u16 kind; u8 flags (1: open), u8 0; u16 path, 0. Gate 0 is no gate |
+| 8 | group routes | u16 from node, to node, next node, next gate, cost, mask |
+| 9 | node routes | u16 next node, next gate, cost, mask |
+| 10 | group pairs | u16 first group route, s16 count; [from group x groups + to group] |
+| 11 | node pairs | u16 first node route, s16 count; a group's [from x nodes + to] at its first entry |
+| 12–15 | cuboids, spheres, cylinders, paths | s32 number in the gameplay file |
+| 16 | empty, not loaded | |
+| 17 | area exits | u16 node, node of the other area (version 2) |
+| 18 | areas | u16 first group, count, first exit, count, 0, 0 (version 2) |
+
+A node's kind is 1 cuboid, 2 sphere, 3 cylinder, 4 path or 5 a path whose
+points are walked one after the other; it stands at its shape's middle. A route
+search asks for a mask, and a route counts when all its bits are in it
+(`func_0048D228`): 0x8000 is a plain link, and the links with 0x100, 0x200
+and 0x400 go with gates. A gate of kind 0x100 names the path to take. The
+costs run to 0xFFFF at most.
+
+Between two nodes of a group the first step is in the node routes; between
+groups of an area, in the group routes with a leg at each end
+(`func_0048D330`); between areas, by a search through the exits
+(`func_0048D758`). In all 24 levels on both discs every node is on its shape,
+and every node route's step is one of its node's links.
+
+The gameplay file's shapes: cuboids at the header word +0x4C, spheres +0x50,
+cylinders +0x54 (s32 count, 12 bytes, 128 bytes each, a 4 x 4 matrix first),
+paths +0x5C (count, offset and size of the data, 4 bytes, an offset a path).
+
 ## 3. What the editor reads, per game
 
 Counts are from reading every level of each disc (`extractor/extract.py port`,
@@ -546,6 +590,7 @@ has 16,198 textures (16,196 on PAL) and 6,925 moby models of 9,616 classes.
 | Lighting at load, tie ambient colours | yes | yes | yes |
 | Moby class names | no | no | no |
 | Missions (RAC4's per-mission instances and classes) | | | yes |
+| Navigation graph | | | yes, in the 24 offline levels |
 | Packing back | no | no | no |
 
 What a level could not read is listed in its `level.json` (OpenRAC Editor) or
