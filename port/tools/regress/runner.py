@@ -39,6 +39,7 @@ DATA = {
     "rac1-jp": ("build/jp-data", "build/jp-levels"),
     "rac2-ntsc": ("build/rac2-data", "build/rac2-levels"),
     "rac3-pal": ("build/rac3-data", "assets/port/rac3/pal"),
+    "rac4-ntsc": ("build/rac4-data", "assets/port/rac4/ntsc"),
 }
 
 
@@ -238,8 +239,8 @@ def run(game: str, levels: list[int] | None, build: Path, out: Path | None = Non
     """Plays a set's routes (the standard level routes by default) whose level is in levels and,
     with only, whose key is listed; env: switches every run gets (OPENRAC_SOFTWARE_GL=1 on a
     machine without a graphics card); settings: settings.ini lines every run starts from."""
-    if game.startswith("rac3"):
-        # Its presses count window frames: frames between ticks would land them on other game ticks each run.
+    if game.startswith(("rac3", "rac4")):
+        # Their presses count window frames: frames between ticks would land them on other game ticks each run.
         settings = {"frame_rate": "original", **(settings or {})}
     exe = game_exe(build, game)
     d, lv = default_inputs(game)

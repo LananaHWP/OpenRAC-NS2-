@@ -380,6 +380,7 @@ class Bundle(unittest.TestCase):
             self.assertNotIn("Traceback", done.stderr)
             self.assertTrue((out / "port/tools/regress/routes.json").is_file())
             self.assertTrue((out / "port/tools/regress/routes_rac3.json").is_file())
+            self.assertTrue((out / "port/tools/regress/routes_rac4.json").is_file())
             routes = subprocess.run([sys.executable, "-B", "-c",
                                      "import routes; assert 'rac3-tour' in routes.load()['sets']"],
                                     cwd=out / "port/tools/regress", capture_output=True, text=True)
