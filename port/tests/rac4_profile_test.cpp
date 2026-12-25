@@ -25,6 +25,13 @@ gaddr openrac_relocate_data(gaddr address) {
 gaddr openrac_relocate_level_data(int /*from*/, gaddr address) {
     return address + 0x100;
 }
+
+// The loading screen a test plays (host/tools.c).
+static int loading_scene = 1;
+
+int rac4_loading_scene(void) {
+    return loading_scene;
+}
 }
 
 namespace {
@@ -186,6 +193,25 @@ void names_the_models_drawn() {
     profile().add_moby(ram, kTable, parts);
     CHECK(parts.size() == 1 && parts[0].model_class == 9000042 && parts[0].fallback_class == 42);
 }
+
+// The three packs a trip shows are the exported levels 95 to 97; any other number stays in them.
+void shows_the_loading_screens_world() {
+    CHECK(profile().loading_world() == 95);
+    loading_scene = 3;
+    CHECK(profile().loading_world() == 97);
+    loading_scene = -1;
+    CHECK(profile().loading_world() == 95);
+}
+
+// The paint job loaded, one of twelve, picks the player's pictures.
+void binds_the_paint_job() {
+    Ram ram = memory();
+
+    put(ram, 0x001DFCA0, 11);
+    CHECK((profile().texture_variants(ram) == scene::TextureVariants{-1, -1, 11}));
+    put(ram, 0x001DFCA0, 12);
+    CHECK((profile().texture_variants(ram) == scene::TextureVariants{-1, -1, -1}));
+}
 }  // namespace
 
 // Runs the checks; the exit status is how many failed.
@@ -194,6 +220,8 @@ int main() {
     reads_the_mobys();
     draws_each_player_in_his_skin();
     names_the_models_drawn();
+    shows_the_loading_screens_world();
+    binds_the_paint_job();
 
     return openrac::test::result();
 }

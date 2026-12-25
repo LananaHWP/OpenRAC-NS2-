@@ -583,12 +583,13 @@ def hero_files(level: Level, source) -> None:
 # (0x003BD3E8) picks one by the trip, and 0x003BBDC0 reads the pack its number names, five of them
 # before the ship's. Exported as levels 92 to 96. Level 27's, under water, has a terrain (bit 1): word 6
 # its block at the data base, 7 and 8 its textures.
+# Deadlocked's have the same header, read by 0x004F2728, and are levels 95 to 97 (wads.RAC4_NTSC).
 LOADING_ID = 97
-LOADING_SCENES = 6  # the ship's is the last
 
 
-def load_wad_loading(source, scene: int = LOADING_SCENES - 1) -> Level:
-    before_ship = LOADING_SCENES - 1 - scene
+def load_wad_loading(source, scene: int | None = None) -> Level:
+    last = source.version.loading_scenes - 1
+    before_ship = last - (last if scene is None else scene)
     lump = decoded(source.loading_pack(source.version.loading_ship_pack - before_ship))
 
     def h(i: int) -> int:

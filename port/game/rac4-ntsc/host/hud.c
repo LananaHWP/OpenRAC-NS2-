@@ -21,6 +21,7 @@
 #include "openrac/frame.h"
 #include "openrac/game_host.h"
 #include "openrac/ui.h"
+#include "views.h"
 
 /* The interface's pages, one a player and the one over them all, and whose is the current. */
 #define INTERFACE_PAGES 0x0022203Cu
@@ -118,6 +119,8 @@ void func_005002A8(gaddr page) {
         openrac_frame_wide(0);
     }
 
+    rac4_view_interface(1);
+
     if (split) {
         openrac_ui_view(&view);
     }
@@ -129,6 +132,9 @@ void func_005002A8(gaddr page) {
     if (split) {
         openrac_ui_view(NULL);
     }
+
+    /* What the view draws next stands over the world again. */
+    rac4_view_interface(0);
 
     if (s_frame) {
         openrac_frame_wide(1);

@@ -62,6 +62,11 @@ void rac4_texture_place_tiled(int block, gaddr data) {
     s_places[(unsigned)block % PLACES] |= 1u;
 }
 
+void rac4_texture_drawn_into(int block) {
+    s_places[(unsigned)block % PLACES] = 0;
+    s_rows[(unsigned)block % PLACES] = 0;
+}
+
 /* The places a handle holds. */
 static int picture_place(uint64_t texture) {
     return (int)(texture & 0x3FFFu);

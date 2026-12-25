@@ -1684,6 +1684,39 @@ void test_level_placements() {
     pin("level placements", text, kLevelPlacementsPin);
 }
 
+// Deadlocked's paint jobs: picture n of every job is one swapped texture, when some face wears it,
+// and a job with fewer pictures has none there.
+void test_player_paints() {
+    const fs::path dir = fresh_folder("paints");
+
+    write_placement_level(dir);
+
+    std::ifstream file(dir / "manifest.json", std::ios::binary);
+    std::string manifest{std::istreambuf_iterator<char>(file), {}};
+
+    file.close();
+    CHECK(manifest.starts_with('{'));
+    manifest.insert(
+        1,
+        R"("paints":[["textures/paint.png","textures/unused.png"],["textures/paint_b.png"],[]],)"
+    );
+    write_text(dir / "manifest.json", manifest);
+
+    scene::LevelData level;
+    std::string error;
+
+    CHECK(scene::load_level(dir, level, error));
+
+    const scene::SwappedTexture& worn = level.swapped_textures[scene::kPlayerPaintSwap];
+
+    CHECK(worn.image == level.swapped_textures[scene::kShipPaintSwap].image && worn.image >= 0);
+    CHECK(worn.images.size() == 3 && worn.images[0] == worn.image);
+    CHECK(worn.images[1] >= 0 && worn.images[1] != worn.image && worn.images[2] == -1);
+    CHECK(level.swapped_textures[scene::kPlayerPaintSwap + 1].image == -1);
+    CHECK(scene::swap_kind(1) == 1 && scene::swap_kind(scene::kTextureSwaps - 1) == 2);
+    fs::remove_all(dir);
+}
+
 // ---- load_model's skin and load_preview_animation ----
 
 // A square skinned to two joints, with a clip that turns, moves and scales them.
@@ -2718,6 +2751,7 @@ int run_tests() {
     test_level_materials();
     test_level_packs();
     test_level_placements();
+    test_player_paints();
     test_skinned_preview();
     test_camera_walls();
     test_mesh_winding();
