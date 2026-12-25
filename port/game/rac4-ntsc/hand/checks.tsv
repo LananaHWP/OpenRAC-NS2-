@@ -8,6 +8,7 @@ func_0013C478	0	p
 func_0013C5C0	0	ppf	func_0013C5C0.h	func_0013C4A0
 func_001484E8	0	fpipif	func_001484E8.h
 func_001633D0	0
+func_00441088	0	ppiip	func_00441088.h	func_00440FE8	the caller's VU0 lanes taken as zero
 func_004454B8	0		func_004454B8.h
 func_0044BFA8	362	pp	func_0044BFA8.h	func_0044C568,func_0044C5E8,func_0044C628,func_0044BD10,func_0044BE88,func_0044BF48	the code of rac3-pal's func_003D2DA0__frontbin but for the addresses: its note names the 6 of 368 nothing reaches
 func_004534D0	0	p	small_word.h
