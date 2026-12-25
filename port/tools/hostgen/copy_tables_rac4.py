@@ -10,7 +10,8 @@ setup splits off the disc (baserom/us):
 - variant_callees.tsv, the wrappers whose copies call different functions (variant_callees.py says
   what its columns are): what the split leaves, none;
 - call_copies.tsv, the longer functions' calls that differ (copycalls.py, call_copies_rac3.py);
-- data_copies.tsv, the level globals that do not pair with one address of another level.
+- data_copies.tsv, the level globals that do not pair with one address of another level, and the
+  globals of the functions that have only one copy's C (borrowed).
 
 First of all it writes split_places.tsv: each wrapper (64 bytes or less) whose copies call different
 functions is as many functions as it has callees, so the places that reach another callee than the
@@ -29,17 +30,33 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import rac4_view  # noqa: E402
-from copycalls import elf_sections, exe_copy, formed, jal_target, words  # noqa: E402
+from copycalls import elf_sections, exe_copy, formed, jal_target, masked, words  # noqa: E402
 from variant_callees import HEADER as VARIANT_HEADER, MAX_WRAPPER, level_programs, passes, result  # noqa: E402
 
 NAME = "port/tools/hostgen/copy_tables_rac4.py"
 MAIN = -1
 LOW, NET = 0x21E180, 0x1E9A000  # the core below and the network code above are the same in every program
+
+
+def callees(at: int, code: tuple[int, ...]) -> list[int]:
+    """The addresses the function at AT with the words CODE calls, in order: each jal's, and those of the jumps (j)
+    out of it, which are the calls a wrapper ends with when it needs no frame of its own."""
+    out = []
+    for word in code:
+        target = jal_target(word)
+        if target is None and word >> 26 == 2:
+            target = (word & 0x03FFFFFF) << 2
+            if at <= target < at + 4 * len(code):
+                continue  # a branch the compiler wrote as a jump
+        if target is not None:
+            out.append(target)
+    return out
 
 
 class Programs:
@@ -68,6 +85,13 @@ class Programs:
             return f"func_{address:08X}"
         return f"?{address:08X}"
 
+    def callee(self, program: int, address: int) -> str:
+        """The function at ADDRESS of PROGRAM. Where none starts there (a jump past the first instructions of a
+        hand-written routine), the code itself, so that the copies of one jump are one callee."""
+        name = self.name(program, address)
+        code = words(self.code[program], address, 32) if name.startswith("?") else None
+        return name if code is None else "?" + " ".join(f"{masked(w):08X}" for w in code)
+
     def split(self) -> list[tuple[str, str, list[tuple[int, int]]]]:
         """Splits each wrapper by what its copies call: (function, variant, places) of each variant. A split
         can part the copies of a wrapper that calls it, so it goes on until none is left to part."""
@@ -80,7 +104,7 @@ class Programs:
                     continue
                 groups: dict[tuple, list] = {}
                 for program, at, code in self.copies(name, size, places):
-                    called = tuple(self.name(program, t) for t in map(jal_target, code) if t is not None)
+                    called = tuple(self.callee(program, t) for t in callees(at, code))
                     groups.setdefault(called, []).append((program, at))
                 if len(groups) < 2:
                     continue
@@ -185,6 +209,29 @@ def data(programs: Programs, low: int, high: int, gp: int) -> list[tuple[str, in
     return sorted(out)
 
 
+def borrowed(programs: Programs, source: Path, low: int, high: int, gp: int) -> list[tuple[str, int, int, int]]:
+    """data_copies.tsv's rows of four columns: a function whose only C in the decompilation is one copy's
+    (func_L00_00568C00 for the main image's func_00414308, func_FB_00547028 for func_00548398), and each global
+    that copy forms, with the program it is of. The name has one place, so its globals would stay that program's
+    wherever the function runs (level 99's 0x0021EDC4 in the main image, which keeps the word at 0x0021EDD4)."""
+    placed = {name: places for name, _, places in programs.table}
+    sizes = {name: size for name, size, _ in programs.table}
+    c = {rac4_view.own_name(row[0]): row[1] for row in rac4_view._rows(source / "config/us/map.tsv") if row[2] == "match"}
+    out = set()
+    for name, file in c.items():
+        if not name.startswith("func_L") or name in placed:
+            continue
+        home, at = int(name[6:8]), int(name[9:17], 16)
+        row = programs.names.get((home, at))
+        if row is None or row == name or row in c or len(programs.copies(row, sizes[row], placed[row])) < 2:
+            continue
+        code = words(programs.code[home], at, sizes[row])
+        said = {int(a, 16) for a in re.findall(r"\bD_(?:(?:L\d\d|FB)_)?([0-9A-F]{8})", (source / file).read_text())}
+        out |= {(name, address, home, address) for address in formed(code or (), gp).values()
+                if low <= address < high and address in said}
+    return sorted(out)
+
+
 def main() -> int:
     """Writes the tables beside the game's hostgen.json."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -197,7 +244,8 @@ def main() -> int:
     folder.mkdir(exist_ok=True)
     split = programs.split()
     variants, copies = tables(programs)
-    globals_ = data(programs, *config["relocate"], int(config["asm"]["gp"], 0))
+    moved = (*config["relocate"], int(config["asm"]["gp"], 0))
+    globals_, borrowed_ = data(programs, *moved), borrowed(programs, args.source, *moved)
     (folder / "split_places.tsv").write_text(f"# function\tvariant\tplaces -- {NAME}\n" + "".join(
         f"{name}\t{variant}\t{','.join(f'{level:02d}:{at:08X}' for level, at in places)}\n" for name, variant, places in split))
     (folder / "variant_callees.tsv").write_text(VARIANT_HEADER.replace("port/tools/hostgen/variant_callees.py", NAME)
@@ -205,9 +253,11 @@ def main() -> int:
     (folder / "call_copies.tsv").write_text(f"# caller\tcallee\thome\tcanon\tsize\town\texe\twords -- {NAME}\n"
                                             + "".join(row + "\n" for row in copies))
     (folder / "data_copies.tsv").write_text(f"# Written by {NAME} from the level programs; do not edit.\n"
-                                            + "".join(f"{name}\t{address:08X}\n" for name, address in globals_))
+                                            + "".join(f"{name}\t{address:08X}\n" for name, address in globals_)
+                                            + "".join(f"{name}\t{address:08X}\t{home}\t{own:08X}\n"
+                                                      for name, address, home, own in borrowed_))
     print(f"split_places: {len(split)} variants of {len({name for name, *_ in split})} functions; variant_callees: {len(variants)} rows; call_copies: {len(copies)} rows, "
-          f"{len({r.split(chr(9))[0] for r in copies})} callers; data_copies: {len(globals_)} rows", file=sys.stderr)
+          f"{len({r.split(chr(9))[0] for r in copies})} callers; data_copies: {len(globals_) + len(borrowed_)} rows", file=sys.stderr)
     return 0
 
 

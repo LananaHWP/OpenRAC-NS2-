@@ -949,6 +949,31 @@ class Translate(unittest.TestCase):
                                        "int func_00100400(int a) { return a; }\n"})
         self.assertEqual(out, ["4", "0", "6", "8"])
 
+    def test_another_games_own_c_under_this_ones_names(self):
+        # A row naming a file from the repository's top (port/game/...): the function wanted alone is defined; the
+        # file's others are only declared, and an address in a macro is renamed as a name is.
+        with tempfile.TemporaryDirectory(dir=HERE) as folder:
+            file = Path(folder) / "twin.c"
+            file.write_text(textwrap.dedent("""\
+                #include "common.h"
+                #define THERE 0x00100000u
+                static int twice(int a) { return a * 2; }
+                /* func_00200100(1) { in a comment */
+                int func_00200100(int a) { return twice(a) + 1; }
+                int func_00200200(int a) { return func_00200100(a) + (THERE == 0x00300000u); }
+            """))
+            row = f'#include "{file.relative_to(hostgen.HERE.parents[2])}" '
+            out = self.run_program(
+                {"boot/a.c": """
+                    extern int func_00100200(int);
+                    int func_00100100(int a) { return a + 10; }
+                    int test_main(void) { test_print(func_00100200(1)); return 0; }
+                """},
+                config={"own_units": "hand/units.tsv", "sources": ["src/boot"]},
+                extra_files={"hand/units.tsv": f"func_00100200\t{row}func_00200200=func_00100200 "
+                             "func_00200100=func_00100100 0x00100000u=0x00300000u\n"})
+        self.assertEqual(out, ["12"])
+
     def test_a_32_bit_argument_to_a_64_bit_parameter_is_sign_extended(self):
         # The call site declares 32 bits, the definition takes 64: the EE's register held the value
         # sign-extended (FontPrintWindow's colour, a void * there, FontPrint's u64). The result of a
@@ -5454,8 +5479,19 @@ class Preparation(unittest.TestCase):
         # As a unit is prepared: the asm statement is blanked first, its name read before that.
         used = set()
         out = prep.use_candidates(prep.prepare(text), {"func_00100000": "int func_00100000(int a) { return a + 1; }\n"},
-                                  used, prep._ASM_BODY.findall(text))
+                                  used, prep.asm_body_names(text))
         self.assertEqual(used, {"func_00100000"})
+
+    def test_candidate_takes_the_place_of_an_asm_func_with_its_instructions(self):
+        # rac4-decomp's ASM_FUNC has the instructions in the file (include/asm_func.h).
+        text = ('#include "asm_func.h"\n\n/* A comment. */\nASM_FUNC(func_00100000,\n    "    jr $31\\n"\n    "    nop\\n");\n'
+                'int func_00100100(void) { return 2; }\n')
+        self.assertEqual(prep.asm_body_names(text), ["func_00100000"])
+        used = set()
+        out = prep.use_candidates(prep.prepare(text), {"func_00100000": "int func_00100000(int a) { return a + 1; }\n"},
+                                  used, prep.asm_body_names(text))
+        self.assertEqual(used, {"func_00100000"})
+        self.assertIn("return a + 1;", out)
 
     def test_candidate_takes_the_place_of_a_whole_function_asm_body(self):
         # rac3-decomp's FAKEMATCH asm bodies: the function is a file-scope asm statement that

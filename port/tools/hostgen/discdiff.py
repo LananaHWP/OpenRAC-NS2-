@@ -83,8 +83,8 @@ QUADS = []  # set for a game that passes vectors by value (Deadlocked): kind 'o'
 VU0_PROGRAMS = {"rac4": (0x0010F1F0, 0xB10, 148 * 8)}
 # What a hand file is translated with: the settings of hostgen.json that say how C is read.
 SETTINGS = ("id", "title", "game", "serial", "frame_rate", "tick_rate", "variadic_thunks", "includes", "defines",
-            "groups", "overlay_hook", "relocate", "headers", "returns_64", "level_short_names", "records_by_address", "records_in_registers",
-            "quad_registers", "vu0_state")
+            "groups", "overlay_hook", "relocate", "headers", "returns_64", "level_short_names", "records_by_address",
+            "records_in_registers", "quad_registers", "vu0_state")
 
 
 class Check(NamedTuple):
@@ -576,11 +576,20 @@ def translate(game: Path, source: Path, hand: Path, names: list[str], work: Path
 
 def other_games(row: str, out: Path) -> Path:
     """A row of a hand table that takes another game's file under this one's names (hostgen.py read_table_of_c):
-    `#include "port/FILE" OLD=NEW ...`, as a file of its own."""
-    _, file, *names = row.split()
+    `#include "port/FILE" OLD=NEW ...`, as a file of its own. The first name is the function: the file's other
+    functions are only declared."""
+    from hostgen import top_level_items
+
+    _, file, *renamed = row.split()
+    names = dict(n.split("=") for n in renamed)
+    wanted, items = next(iter(names)), []
+    for item, function in top_level_items((REPO / file.strip('"')).read_text(encoding="utf-8")):
+        code = re.sub(r"/\*.*?\*/", "", item, flags=re.S).strip()
+        own = re.match(r"[\w \t\n*]*?\b(func_\w+)\s*\(", code) if function and not code.startswith("static") else None
+        items.append(item if own is None or own[1] == wanted else code[:code.index("{")].rstrip() + ";")
+    text = re.sub(r"\b(?:" + "|".join(map(re.escape, names)) + r")\b", lambda m: names[m[0]], "\n".join(items) + "\n")
     out.parent.mkdir(exist_ok=True)
-    out.write_text("".join(f"#define {n.replace('=', ' ')}\n" for n in names)
-                   + f'#include "{REPO / file.strip(chr(34))}"\n', encoding="utf-8")
+    out.write_text(text, encoding="utf-8")
     return out
 
 
