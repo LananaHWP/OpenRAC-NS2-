@@ -11,6 +11,7 @@
 
 #include "../../common/lib/mp_talk.h"
 #include "../../common/lib/mp_text.h"
+#include "../../common/lib/ui_state.h"
 #include "draw_state.h"
 #include "mp_chat.h"
 #include "mp_front_parts.h"
@@ -455,11 +456,15 @@ void func_00457648(
             /* A tall view's lines stand as far from its bottom as a low one's. */
             y += canvas.height - HALF_VIEW;
         } else {
-            x -= (float)openrac_game_hud_side();
+            const float side = (float)openrac_game_hud_side();
+
+            x -= side;
+            openrac_ui_room(side);
         }
     }
 
     func_00457648__game(colour, text, length, x, y, scale);
+    openrac_ui_room(0);
 }
 
 /* ---- The names over the heads ---- */
@@ -523,7 +528,16 @@ void func_L00_006B1190(gaddr moby) {
 
 /* 0x004572E0: a line about its middle. A name is printed twice, its shadow first. */
 int func_004572E0(int x, int y, int colour, gaddr text, int length) {
+    if (h.names) {
+        /* A player may stand anywhere in a wide picture. */
+        int width, height;
+
+        rac4_screen_size(&width, &height);
+        openrac_ui_room((float)width / 2 * (openrac_game_picture_wider() - 1));
+    }
+
     const int result = func_004572E0__game(x, y, colour, text, length);
+    openrac_ui_room(0);
 
     if (h.names && (colour & 0xFFFFFF) != 0) {
         name_badge(x, y, (uint32_t)colour, text, length);

@@ -14,6 +14,7 @@
 
 #include "../game/common/lib/mp_pings.h"
 #include "../game/common/lib/mp_talk.h"
+#include "../game/common/lib/ui_state.h"
 #include "../game/rac4-ntsc/host/mp_chat.h"
 #include "../game/rac4-ntsc/host/mp_controls.h"
 #include "../game/rac4-ntsc/host/mp_match.h"
@@ -24,6 +25,7 @@
 #include "mpui/badge_sheet.h"
 #include "mpui/words.h"
 #include "openrac/ee.h"
+#include "openrac/frame.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
 #include "openrac/mp_server.h"
@@ -125,8 +127,17 @@ void openrac_game_set_option(const char* key, int value) {
     saved.count++;
 }
 
+int openrac_frame_strip(const openrac_frame_strip_desc* strip) {
+    (void)strip;
+    return 0;
+}
+
 int openrac_game_hud_side(void) {
     return side;
+}
+
+float openrac_game_picture_wider(void) {
+    return 1 + (float)side / 256;
 }
 
 float openrac_game_view_opened(void) {
@@ -348,6 +359,8 @@ static struct {
     gaddr message;
     int message_frames;
     char texts[8192];
+    int cut, senders;
+    float badge_right;
 } drawn;
 
 static FILE* shot;
@@ -476,6 +489,22 @@ void func_00454A70(
     drawn.prints++;
     drawn.last_x = x;
     drawn.last_y = y;
+
+    if (canvas.width == 0 && n > 0) {
+        /* Neither end of a line may be past what the 2D layer draws. */
+        const float width = (float)func_00454780(text, (int)n, scale_x);
+        const float left = x - (float)(align % 3) * width / 2;
+        const int first = 0x7000 + (int)(left * 16), last = first + (int)(width * 16);
+
+        drawn.cut += openrac_ui_glyph_outside((const int[4]){first, 0x8000, first, 0x8000}, 0)
+                     || openrac_ui_glyph_outside((const int[4]){last, 0x8000, last, 0x8000}, 0);
+
+        /* A name stands clear of the pictures before it. */
+        if (n > 2 && align == 0 && strcmp(bytes + n - 2, ": ") == 0) {
+            drawn.senders++;
+            CHECK(x >= drawn.badge_right + 2);
+        }
+    }
     memcpy(drawn.last, bytes, n + 1);
 
     if (strlen(drawn.texts) + n + 2 < sizeof drawn.texts) {
@@ -554,6 +583,7 @@ int openrac_ui_draw_glyph(const openrac_ui_glyph* glyph) {
     const float* place = glyph->rect;
 
     drawn.badges++;
+    drawn.badge_right = place[2];
 
     if (shot != NULL) {
         fprintf(
@@ -744,6 +774,7 @@ static void end(void) {
     }
 
     CHECK(openrac_guest_sp == 0x01F00000u);
+    CHECK(drawn.cut == 0);
 }
 
 static int shows(const char* text) {
@@ -1162,10 +1193,13 @@ static void split(void) {
     GREF(uint8_t, hero_at(1) + HERO_LOCAL) = 0;
     GREF(int32_t, CURRENT_LEVEL) = 44;
     side = 85;
+    says(501, MP_TALK_TEAM, "On my way");
+    says(503, MP_TALK_PARTY, "Hello from the other side");
     begin("wide");
     func_L00_0059F8E8(0);
     func_00541060();
     CHECK(drawn.last_x == 13.0f - 85.0f);
+    CHECK(drawn.senders > 0 && shows("Split screen here"));
     end();
     side = 0;
 }

@@ -12,6 +12,7 @@
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
 #include "openrac/mp_badges.h"
+#include "ui_state.h"
 
 static float along(const float a[3], const float b[3]) {
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -203,6 +204,8 @@ void mp_ping_draw(
     const PingHud hud = {game, styles, camera->split ? 0.75f : 1.0f};
     int labels = 0, saved = 0;
 
+    openrac_ui_room(camera->out);
+
     /* Hiding markers leaves the ping wheel and touch control available. */
     const int count = openrac_game_option("game_ping_markers", 1) ? PING_SLOTS * PING_LIMIT : 0;
     for (int i = 0; i < count; i++) {
@@ -249,4 +252,5 @@ void mp_ping_draw(
     if (labels) {
         game->font(saved);
     }
+    openrac_ui_room(0);
 }
