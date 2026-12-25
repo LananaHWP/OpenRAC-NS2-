@@ -18,6 +18,8 @@ int rac4_texture_image(uint64_t texture, openrac_game_ui_image* out);
 void rac4_texture_place(int block, gaddr data);
 /* As rac4_texture_place, for a picture whose texels are in the game's own order. */
 void rac4_texture_place_tiled(int block, gaddr data);
+/* The game draws into the place `block`: no picture noted there is in it any more. */
+void rac4_texture_drawn_into(int block);
 /* As rac4_texture_place, for a picture of `rows` rows, fewer than its handle's power of two. */
 void rac4_texture_place_rows(int block, gaddr data, int rows);
 

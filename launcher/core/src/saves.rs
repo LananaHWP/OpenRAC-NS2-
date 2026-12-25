@@ -539,6 +539,38 @@ fn is_rac3(serial: &str) -> bool {
     serial.contains("524.56") || serial.contains("973.53")
 }
 
+/// Deadlocked's story levels by level number: the planets of the game's own list, whose texts come
+/// in the levels' order on the disc (NTSC-U and PAL; 3, 9 and 12 were cut from the game). A save
+/// resumes on one of them, or on its split-screen copy ([`rac4_planet`]).
+pub const RAC4_PLANETS: &[(u32, &str)] = &[
+    (1, "DreadZone Station"),
+    (2, "Catacrom Four"),
+    (4, "Sarathos"),
+    (5, "Kronos"),
+    (6, "Shaar"),
+    (7, "The Valix Belt"),
+    (8, "Orxon"),
+    (10, "Planet Torval"),
+    (11, "Stygia"),
+    (13, "Maraxus"),
+    (14, "Ghost Station"),
+    (15, "DreadZone Station Interior"),
+];
+
+/// Deadlocked's planet for level `level`: a story level (1 to 15), or its copy for two players on
+/// one screen, numbered 20 more (21 to 35), which is the same planet to a player.
+pub fn rac4_planet(level: u32) -> Option<&'static str> {
+    let story = if (21..=35).contains(&level) { level - 20 } else { level };
+    RAC4_PLANETS.iter().find(|(id, _)| *id == story).map(|(_, name)| *name)
+}
+
+/// Whether `serial` is a Deadlocked disc: NTSC-U (`SCUS_974.65`) or PAL (`SCES_532.85`). Both
+/// programs' save tables put the level in record 0, the bolts first in record 39 and the clock in
+/// record 4, as Up Your Arsenal's do (port/game/rac4-ntsc/host/save_format.h).
+fn is_rac4(serial: &str) -> bool {
+    serial.contains("974.65") || serial.contains("532.85")
+}
+
 /// Whether `serial` is a Going Commando disc, whose save records the launcher reads: v1.01 and
 /// v2.00 (`SCUS_972.68`) and the PAL release (`SCES_516.07`), whose save tables are the same
 /// (`save_edit_rac2::edits_serial`).
@@ -546,11 +578,11 @@ fn is_rac2(serial: &str) -> bool {
     serial.contains("972.68") || serial.contains("516.07")
 }
 
-/// How many save slots the game on `serial` has: Going Commando and Up Your Arsenal have four
+/// How many save slots the game on `serial` has: Going Commando and the games after it have four
 /// (`save0.bin` to `save3.bin`), Ratchet & Clank five. Other games: five, until their saves are
 /// known.
 pub fn slot_count(serial: &str) -> usize {
-    if is_rac2(serial) || is_rac3(serial) {
+    if is_rac2(serial) || is_rac3(serial) || is_rac4(serial) {
         4
     } else {
         5
@@ -560,6 +592,11 @@ pub fn slot_count(serial: &str) -> usize {
 pub fn get_planet_name(serial: &str, planet_id: u32) -> Option<String> {
     if serial.contains("509.16") || serial.contains("971.99") || serial.contains("150.37") {
         if let Some(&name) = RAC1_PLANETS.get(planet_id as usize) {
+            return Some(name.to_string());
+        }
+    }
+    if is_rac4(serial) {
+        if let Some(name) = rac4_planet(planet_id) {
             return Some(name.to_string());
         }
     }
@@ -579,7 +616,7 @@ pub fn get_planet_name(serial: &str, planet_id: u32) -> Option<String> {
 /// The save record whose first word is the bolt count: Ratchet & Clank's 1 (gBolts); Going
 /// Commando's 39 (its global save table at 0x00256138 puts g_boltCount, 0x001A79F8, there).
 fn bolts_record(serial: &str) -> i32 {
-    if is_rac2(serial) || is_rac3(serial) {
+    if is_rac2(serial) || is_rac3(serial) || is_rac4(serial) {
         39
     } else {
         1
@@ -1333,6 +1370,25 @@ mod tests {
         assert_eq!(get_planet_name("SCES_524.56", 15).as_deref(), Some("Planet #15"));
     }
 
+    /// A Deadlocked save holds the same records at both discs' sizes (their tables at 0x003D80F0,
+    /// NTSC-U); a two-player save names the same planet.
+    #[test]
+    fn reads_deadlockeds_planet_and_bolts() {
+        let mut progress = [0u8; 60];
+        progress[..4].copy_from_slice(&54321u32.to_le_bytes());
+        let clock = [0x00, 0x30, 0x15, 0x14, 0x00, 0x25, 0x12, 0x26];
+        for (serial, level) in [("SCUS_974.65", 5u32), ("SCES_532.85", 25)] {
+            let data = save(&[(0, &level.to_le_bytes()), (39, &progress), (3, &3600u32.to_le_bytes()), (4, &clock)]);
+            let g = parse_save_gameplay_info(&data, bolts_record(serial));
+            assert_eq!((g.planet_id, g.bolts), (Some(level), Some(54321)), "{serial}");
+            assert_eq!(g.timestamp.as_deref(), Some("2026-12-25 14:15:30"));
+            assert_eq!(get_planet_name(serial, level).as_deref(), Some("Kronos"));
+        }
+        for cut in [0, 3, 9, 12, 16, 20, 23, 36, 41] {
+            assert_eq!(rac4_planet(cut), None, "level {cut}");
+        }
+    }
+
     #[test]
     fn an_unused_slot_is_empty() {
         let data = save(&[(0, &u32::MAX.to_le_bytes()), (4, &[0u8; 8])]);
@@ -1495,6 +1551,8 @@ mod tests {
             ("SCES_516.07", "BESCES-51607RATCHET", 4),
             ("SCES_524.56", "BESCES-52456RATCHET", 4),
             ("SCUS_973.53", "BASCUS-97353RATCHET", 4),
+            ("SCUS_974.65", "BASCUS-97465RATCHET", 4),
+            ("SCES_532.85", "BESCES-53285RATCHET", 4),
         ] {
             let card = tempfile::tempdir().unwrap();
             fs::create_dir_all(card.path().join(folder)).unwrap();

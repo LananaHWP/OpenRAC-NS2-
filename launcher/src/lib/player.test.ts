@@ -2,7 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ActionView, GameView, VersionView } from "./api";
 import { acceptWarning, extractorError, forgetWarning, jobs } from "./app.svelte";
-import { isBuilt, isPlaying, playerState, rebuildSteps, updateStep } from "./player.svelte";
+import {
+  hasPort,
+  isBuilt,
+  isPlaying,
+  playerState,
+  rebuildSteps,
+  updateStep,
+} from "./player.svelte";
 import type { Job } from "./queue";
 
 const version = { key: "rac1/pal", game: "rac1" } as VersionView;
@@ -123,6 +130,26 @@ describe("rebuild", () => {
     expect(state.kind).toBe("rebuild");
     expect(state.label).toBe("Rebuild");
     expect(state.disabled).toBe(false);
+  });
+});
+
+describe("a game that is not ready yet", () => {
+  // core/src/actions.rs (hold_back) leaves its Play planned, its port's steps gone.
+  const v = versionWith([
+    step("play", { state: "planned", done: true, runnable: false }),
+    step("port-levels"),
+  ]);
+
+  it("can be set up, and is never offered to play or build", () => {
+    const fresh = { ...gameOf(v), install: null } as unknown as GameView;
+
+    expect(playerState(fresh, v)).toMatchObject({ kind: "set-up", primary: false });
+
+    const state = playerState(gameOf(v), v);
+
+    expect(state).toMatchObject({ kind: "unavailable", disabled: true });
+    expect(state.label).toBe("Not playable yet");
+    expect(hasPort(v)).toBe(false);
   });
 });
 

@@ -140,7 +140,7 @@ def make_sheet(shots: dict[int, Path], out: Path, columns: int = 4, width: int =
 
 def run(exe: Path, data: Path, levels: Path | None, out: Path, *, press: str = "", frames: int = 1500,
         shots: list[int] | None = None, every: int = 100, start: int = 0, seconds: float = 55.0,
-        settings: dict[str, str] | None = None, card: Path | None = None, env: dict[str, str] | None = None,
+        settings: dict[str, str] | None = None, card: Path | None = None, env: dict[str, str | None] | None = None,
         args: list[str] | None = None) -> Result:
     """Plays one hidden run into OUT. shots: the frames to keep; without it every `every`th from
     `start` on. press: OPENRAC_PRESS's text."""
@@ -173,6 +173,8 @@ def run(exe: Path, data: Path, levels: Path | None, out: Path, *, press: str = "
     if press:
         environment["OPENRAC_PRESS"] = press
     environment.update(env or {})
+    # A name given as None is left out: OPENRAC_UNCAPPED, for a run in real time.
+    environment = {k: v for k, v in environment.items() if v is not None}
 
     command = [str(exe), "--data", str(data)]
     if levels is not None:

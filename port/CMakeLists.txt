@@ -575,9 +575,21 @@ openrac_add_c_test(rac4_render NO_FP_CONTRACT MATH
   SOURCES tests/rac4_render_test.c game/rac4-ntsc/host/render.c game/rac4-ntsc/host/wide_view.c
           game/common/lib/strip_state.c game/common/lib/ui_state.c
   INCLUDES . runtime/include game/common/include)
+# Deadlocked's split screen: what each layout tells the recorder, the shared 2D and the view tests.
+openrac_add_c_test(rac4_views NO_FP_CONTRACT MATH
+  SOURCES tests/rac4_views_test.c game/rac4-ntsc/host/views.c
+  INCLUDES . runtime/include game/common/include)
+# Deadlocked's snow, dust and embers, as world quads.
+openrac_add_c_test(rac4_snow NO_FP_CONTRACT MATH
+  SOURCES tests/rac4_snow_test.c game/rac4-ntsc/host/snow.c
+  INCLUDES . runtime/include game/common/include)
 # The open water of Up Your Arsenal and Deadlocked, as strips.
 openrac_add_c_test(water_plane NO_FP_CONTRACT MATH
   SOURCES tests/water_plane_test.c game/common/lib/water_plane.c
+  INCLUDES . runtime/include game/common/include)
+# The bounds of the later games' line query.
+openrac_add_c_test(coll_line NO_FP_CONTRACT MATH
+  SOURCES tests/coll_line_test.c game/common/lib/coll_line.c
   INCLUDES . runtime/include game/common/include)
 openrac_add_c_test(graph_dma INCLUDES runtime/include game/common/include)
 # Deadlocked's boot program, the next program's hand-over and the overlay its entry names.
