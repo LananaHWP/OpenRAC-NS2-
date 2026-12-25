@@ -155,3 +155,8 @@ code	func_L00_005940A0	0x005940A0	split_frame_draw	the lines between a split scr
 code	func_00448A20	0x00448A20	view_layout	a view layout's place in parts of the screen: left, right, top, bottom
 code	func_00448A68	0x00448A68	view_layout_of_player	the layout of a player's view for the split (0x0021EDC8)
 code	func_0054C8C0	0x0054C8C0	loading_screen_draw	the loading picture (512 x 512), then the scene and the texts over it
+data	D_00172160	0x00172160	online_session_state	the net state block: +0 state (10 in the session), +8 connection, +0x10 own client, +0x218 room clock in ms, +0x250 host, +0x258 offline, +0x7F8 send flags; docs/MP_PROTOCOL.md
+code	func_0015E848	0x0015E848	net_objects_define	defines the player's data (0xC0) and the game settings (0x1C4) as net objects and registers channels 19 to 23; rac3 has the same two
+code	func_0015DDF0	0x0015DDF0	net_channels_register	registers the game's channels 0 to 18
+code	func_L00_00702CA8	0x00702CA8	net_handlers_install	a map's receivers for the game's channels; 0x00702E10 installs those that only skip a message
+code	func_L00_006F75F0	0x006F75F0	net_pad_unpack	unpacks four pad samples of channel 9 and returns the bytes they took; rac3 L39_0066F260
