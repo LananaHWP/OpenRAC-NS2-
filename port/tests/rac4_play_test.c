@@ -286,6 +286,39 @@ static void test_save(void) {
     CHECK(!p->save_check(save, RAC4_SAVE_SIZE));
 }
 
+/* ---- The save page's marks ---- */
+
+void func_004CAA50(int slot);
+void func_004CAA50__game(int slot);
+int func_004CAF30(int slot);
+
+/* The game writes the bolts; the second slot is empty and keeps what it had. */
+void func_004CAA50__game(int slot) {
+    if (slot != 1) {
+        strcpy((char*)G(0x0030E5C8u + 0x104u * (gaddr)slot), "77 Bolts");
+    }
+}
+int func_004CAF30(int slot) {
+    return slot != 1;
+}
+void openrac_game_save_marks_follow(int* marks, int slots, int* draws_left) {
+    (void)draws_left;
+    CHECK(slots == 4);
+    marks[0] = marks[1] = 1;
+}
+
+static void test_marks(void) {
+    const char* first = (const char*)G(0x0030E5C8u);
+
+    /* Refreshed twice, marked once. */
+    for (int i = 0; i < 8; ++i) {
+        func_004CAA50(i % 4);
+    }
+
+    CHECK(strcmp(first, "77 Bolts  MODS") == 0);
+    CHECK(first[0x104] == 0 && strcmp(first + 0x208, "77 Bolts") == 0);
+}
+
 int main(void) {
     openrac_guest_base = calloc(1, openrac_guest_ram_size);
     CHECK(openrac_guest_base != NULL);
@@ -295,6 +328,7 @@ int main(void) {
     test_play();
     test_tools();
     test_save();
+    test_marks();
     free(openrac_guest_base);
     return 0;
 }

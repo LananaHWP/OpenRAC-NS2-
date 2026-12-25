@@ -245,3 +245,5 @@ func_L00_0058E6A8	camera	FollowCameraReadStick	wrap	the follow camera's sticks: 
 func_L00_005C2100	camera	FreeLookUpdate	wrap	first person and lock-strafe turned by the mouse first (host/aim_mouse.c); rac3 func_L01_00413138
 func_L01_004E8DB0	camera	VehicleGunAim	wrap	a vehicle's gun turned by the mouse first (host/aim_mouse.c)
 func_L05_00468760	camera	VehicleTurretAim	wrap	a flying vehicle's gun turned by the mouse first (host/aim_mouse.c)
+# The save page.
+func_004CAA50	draw	SaveSlotRedraw	wrap	a slot's texts, with the mark of a save that has mods in it (host/save_marks.c)
