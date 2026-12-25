@@ -12,6 +12,7 @@
 struct mp_sender {
     int client;     /* its DME client, 0 to MP_ROOM_MAX - 1 */
     int host;       /* it is the room's host */
+    int capacity;   /* the room's, which decides the form of an id (mp_ids.h) */
     unsigned slots; /* the game slots that belong to it, a bit each */
 };
 

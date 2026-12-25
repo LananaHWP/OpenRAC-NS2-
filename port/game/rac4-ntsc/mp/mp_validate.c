@@ -7,6 +7,7 @@
  * may speak for them, and the numbers that go into positions. */
 #include <string.h>
 
+#include "mp_ids.h"
 #include "mp_protocol.h"
 #include "mp_validate.h"
 
@@ -234,18 +235,13 @@ static int join_answer_valid(const uint8_t* body, const struct mp_sender* from) 
     return 1;
 }
 
-int mp_message_valid(
+static int body_valid(
     int channel,
     const uint8_t* body,
     size_t size,
     const struct mp_sender* from,
     const struct mp_world* world
 ) {
-    if (from->client < 0 || from->client >= MP_ROOM_LIMIT || size == 0
-        || (!world && channel < CHANNEL_ROOM_JOIN_REQUEST)) {
-        return 0;
-    }
-
     switch (channel) {
         case CHANNEL_PLAYER_STATE_CHANGE:
             return size == 0x1C && owns(from, body[0]);
@@ -271,10 +267,12 @@ int mp_message_valid(
             return size >= 12 && size == 12 + (le32(body) >> 4 & 0x3F) && guber(world, body + 8)
                    && world->events_free > 1;
         case CHANNEL_WEAPON_FIRE:
-            return size == 0x28 && owns(from, body[2] & 0x0F) && guber(world, body + 8);
+            return size == 0x28 && owns(from, (unsigned)mp_shot_slot(body, from->capacity))
+                   && guber(world, body + 8);
         case CHANNEL_KNOCKBACK:
             /* It names who is pushed, who need not be the sender's. */
-            return size == 0x10 && hero(world, body[0x0D] & 0x0F) && finite(body, 3);
+            return size == 0x10 && hero(world, (unsigned)mp_push_slot(body, from->capacity))
+                   && finite(body, 3);
         case CHANNEL_JUGGERNAUT:
             return size == 1 && (body[0] == 0xFF || (body[0] & 0x0F) < MP_ROOM_LIMIT);
         case CHANNEL_PLAY_ON_ALONE:
@@ -292,6 +290,22 @@ int mp_message_valid(
         default:
             return 0;
     }
+}
+
+int mp_message_valid(
+    int channel,
+    const uint8_t* body,
+    size_t size,
+    const struct mp_sender* from,
+    const struct mp_world* world
+) {
+    if (from->client < 0 || from->client >= MP_ROOM_LIMIT || size == 0
+        || (!world && channel < CHANNEL_ROOM_JOIN_REQUEST)) {
+        return 0;
+    }
+
+    return body_valid(channel, body, size, from, world)
+           && mp_ids_valid(channel, body, from->capacity);
 }
 
 static int settings_valid(const uint8_t* data) {

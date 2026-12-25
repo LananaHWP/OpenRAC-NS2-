@@ -15,6 +15,7 @@
 static int64_t now_ms = 1000;
 #define openrac_net_ms() now_ms
 #include "../game/rac4-ntsc/mp/mp_client.c"
+#include "../game/rac4-ntsc/mp/mp_ids.h"
 #include "../game/rac4-ntsc/mp/mp_objects.c"
 #undef openrac_net_ms
 #include "openrac/game_host.h"
@@ -860,7 +861,7 @@ static void body_fill(uint8_t* b, int channel) {
 
 /* Every id a message indexes the map with, at its last good value and one past it. */
 static void test_ranges(void) {
-    const struct mp_sender me = {.client = 1, .slots = 1u << 1};
+    const struct mp_sender me = {.client = 1, .capacity = 10, .slots = 1u << 1};
     struct mp_world map = world;
     static uint8_t b[0x600];
 
@@ -933,27 +934,62 @@ static void test_ranges(void) {
     put_le32(b + 8, 0x01000040);
     assert(!TAKES(CHANNEL_GUBER_EVENT, 12));
 
-    /* The players named twice have to agree, and to be players. */
-    uint8_t ids[MP_IDS_MAX];
-
     body_fill(b, CHANNEL_DAMAGE_EVENT);
     put_le32(b + 0x0C, 0x90000001);
     put_le32(b + 0x10, 0xFFFFFFFF);
-    assert(mp_ids_count(CHANNEL_DAMAGE_EVENT) == 3 && !mp_ids_count(CHANNEL_MATCH_RULES));
-    mp_ids_write(CHANNEL_DAMAGE_EVENT, b, ids);
-    assert(ids[0] == 9 && ids[1] == MP_NOBODY && ids[2] == 0);
-    assert(mp_ids_valid(CHANNEL_DAMAGE_EVENT, b, ids));
-    ids[0] = 8;
-    assert(!mp_ids_valid(CHANNEL_DAMAGE_EVENT, b, ids));
+    assert(TAKES(CHANNEL_DAMAGE_EVENT, 0x1C));
     put_le32(b + 0x0C, 0xA0000001); /* player 10 of a room for ten */
-    mp_ids_write(CHANNEL_DAMAGE_EVENT, b, ids);
-    assert(!mp_ids_valid(CHANNEL_DAMAGE_EVENT, b, ids));
+    assert(!TAKES(CHANNEL_DAMAGE_EVENT, 0x1C));
 #undef TAKES
 }
 
+/* The form of an id in rooms up to 16 and past it. */
+static void test_ids(void) {
+    uint8_t b[0x28] = {0};
+
+    for (int capacity = 2; capacity <= MP_ROOM_MAX; capacity++) {
+        for (int who = 0; who < capacity; who++) {
+            const uint32_t uid = mp_uid_make(0x017FFFFF, who, capacity);
+
+            assert(mp_uid_creator(uid, capacity) == who && (uid >> 24 & 15) == 1);
+            assert((uid & 0x7FFFFF) == 0x7FFFFF);
+            assert(who >= 16 || uid == ((uint32_t)who << 28 | 0x017FFFFF));
+
+            for (int kick = -1; kick < 15; kick++) {
+                b[15] = 0xCD;
+                mp_push_write(b, who, kick, capacity);
+                assert(mp_push_slot(b, capacity) == who && b[13] >> 4 == kick + 1);
+                assert(mp_ids_valid(CHANNEL_KNOCKBACK, b, capacity));
+            }
+        }
+
+        if (capacity != MP_NARROW) {
+            assert(
+                mp_uid_creator(mp_uid_make(0x06001002, MP_NOBODY, capacity), capacity) == MP_NOBODY
+            );
+        }
+    }
+
+    assert(mp_uid_make(0x01000001, 1, 24) != mp_uid_make(0x01000001, 17, 24));
+    assert(mp_uid_creator(0xFFFFFFFF, 24) == MP_NOBODY);
+
+    /* Player 24 of 24, and two names for one player. */
+    memset(b, 0, sizeof b);
+    b[2] = 24;
+    assert(!mp_ids_valid(CHANNEL_WEAPON_FIRE, b, 24));
+    b[2] = 23 | 0x80;
+    assert(mp_ids_valid(CHANNEL_WEAPON_FIRE, b, 24) && mp_shot_slot(b, 24) == 23);
+    b[13] = 1;
+    b[15] = 18;
+    assert(!mp_ids_valid(CHANNEL_KNOCKBACK, b, 24) && mp_ids_valid(CHANNEL_KNOCKBACK, b, 10));
+    b[11] = 0x80;
+    b[10] = 0x80;
+    assert(!mp_ids_valid(CHANNEL_GUBER_EVENT, b, 24));
+}
+
 static void test_checks(void) {
-    const struct mp_sender me = {.client = 1, .slots = 1u << 1},
-                           host = {.client = 0, .host = 1, .slots = 1};
+    const struct mp_sender me = {.client = 1, .capacity = 10, .slots = 1u << 1},
+                           host = {.client = 0, .host = 1, .capacity = 10, .slots = 1};
     const struct mp_sender nobody = {.client = -1};
     static uint8_t b[0x600];
 
@@ -1077,11 +1113,6 @@ static void test_checks(void) {
 
         const int channel = rand() % 40 - 4;
         const int valid = mp_message_valid(channel, exact, size, &host, &world);
-        uint8_t ids[MP_IDS_MAX];
-
-        if (valid) {
-            mp_ids_write(channel, exact, ids);
-        }
 
         assert(!valid || (channel >= 0 && channel < MP_CHANNELS));
         mp_object_valid(rand() % 4, exact, size, &host);
@@ -1506,6 +1537,7 @@ static void test_samples(void) {
 }
 
 int main(void) {
+    test_ids();
     test_checks();
     test_broken_frames();
     test_play();

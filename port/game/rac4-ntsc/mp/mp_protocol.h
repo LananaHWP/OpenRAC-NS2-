@@ -14,7 +14,7 @@
  * many rows. */
 #define MP_DISC_SLOTS 10
 /* The largest room, on the wire and in what the port keeps for each player. A message names a player
- * in 8 bits (mp_ids.h). */
+ * as mp_ids.h has it. */
 #define MP_ROOM_MAX 24
 /* The largest room this build makes or enters. It becomes MP_ROOM_MAX with the game's own tables and
  * ids, which end at 10 rows and 16 players (docs/MP_PROTOCOL.md, section 9): in a larger room the

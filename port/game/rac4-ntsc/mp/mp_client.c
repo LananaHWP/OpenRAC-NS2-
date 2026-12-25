@@ -7,7 +7,6 @@
 #include <string.h>
 
 #include "mp_client.h"
-#include "mp_ids.h"
 #include "openrac/game_host.h"
 #include "openrac/host_env.h"
 #include "openrac/player_login.h"
@@ -550,7 +549,11 @@ int mp_client_host(const struct mp_client* c) {
 
 struct mp_sender mp_client_sender(const struct mp_client* c, int32_t session) {
     const struct mp_member* m = mp_client_member(c, session);
-    struct mp_sender from = {.client = m ? m->client : -1, .host = m && session == c->room.host};
+    struct mp_sender from = {
+        .client = m ? m->client : -1,
+        .host = m && session == c->room.host,
+        .capacity = c->room.capacity,
+    };
 
     for (int i = 0; from.client >= 0 && i < MP_ROOM_MAX; i++) {
         from.slots |= (unsigned)(c->slot_client[i] == from.client) << i;
@@ -1134,19 +1137,15 @@ static void on_relay(struct mp_client* c, int32_t session, reader r) {
     const int class = r.n >= 3 ? openrac_net_read_u8(&r) : -1;
     const int channel = openrac_net_read_u8(&r);
     const struct mp_sender from = mp_client_sender(c, session);
-
     const struct mp_world* world = c->events.world ? c->events.world(c->events.user) : NULL;
-    const size_t ids = mp_ids_count(channel);
 
     /* DME's own messages are the transport's business, never a player's. */
-    if (class != MP_CLASS_GAME || r.n < ids
-        || !mp_message_valid(channel, r.p, r.n - ids, &from, world)
-        || !mp_ids_valid(channel, r.p, r.p + r.n - ids)) {
+    if (class != MP_CLASS_GAME || !mp_message_valid(channel, r.p, r.n, &from, world)) {
         c->dropped++;
         return;
     }
 
-    TELL(c, message, m->client, channel, r.p, r.n - ids);
+    TELL(c, message, m->client, channel, r.p, r.n);
 }
 
 /* Whether the queued message has to wait. What a loading map cannot take holds back only the match's
@@ -1366,8 +1365,7 @@ int mp_client_send(
     const struct mp_member* m = NULL;
     int typed = 1, others = 0;
 
-    if (channel < 0 || channel >= MP_CHANNELS || size < 1
-        || size > MP_PACKET_MAX - 3 - MP_IDS_MAX) {
+    if (channel < 0 || channel >= MP_CHANNELS || size < 1 || size > MP_PACKET_MAX - 3) {
         return 0;
     }
 
@@ -1404,8 +1402,7 @@ int mp_client_send(
     packet[n++] = MP_CLASS_GAME;
     packet[n++] = (uint8_t)channel;
     memcpy(packet + n, body, size);
-    mp_ids_write(channel, body, packet + n + size);
-    size += n + mp_ids_count(channel);
+    size += n;
 
     const int32_t session = m ? m->session : 0;
 
