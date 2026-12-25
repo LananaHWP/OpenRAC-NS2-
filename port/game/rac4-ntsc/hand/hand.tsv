@@ -77,6 +77,33 @@ func_L00_00673898	#include "port/game/rac3-pal/hand/boot_3DD258.c" func_003DD258
 func_L01_0055D508	#include "port/game/rac3-pal/hand/func_L03_003FB6C8.c" func_L03_003FB6C8=func_L01_0055D508
 func_L01_0062F6A8	#include "port/game/rac3-pal/hand/levels_4B7FE8.c" func_L01_004B7FE8=func_L01_0062F6A8 D_L01_001E0EE4=D_L01_00223698 D_L01_0023C500=D_L01_0034E640
 func_L13_005226C0	#include "port/game/rac3-pal/hand/levels_40F598.c" func_L01_0040F598=func_L13_005226C0 vu0_v4=vu0_f4
+func_0046DAF8	game_46DAF8.c
+func_0046DB80	game_46DAF8.c
+func_0046E810	game_46DAF8.c
+func_0046E8A8	game_46DAF8.c
+func_004700C8	game_4700C8.c
+func_004EE4A8	game_4EE4A8.c
+func_004FE080	game_4FE080.c
+func_004FE4A0	game_4FE4A0.c
+func_0013C478	core_13C478.c
+func_0013C5C0	core_13C478.c
+func_001484E8	#include "port/game/rac3-pal/mp/hand/mp_core_185320.c" func_00185320=func_001484E8 D_002409A0=D_0016F860
+func_001633D0	core_1633D0.c
+func_00453958	#include "port/game/rac3-pal/hand/frontbin_38D098.c" func_0038D0C8=func_00453958 D_001D7240=D_0021FD40
+func_00453C30	#include "port/game/rac3-pal/hand/levels_40F518.c" func_L01_0040F518=func_00453C30
+func_00453CB0	#include "port/game/rac3-pal/hand/frontbin_38DBD8.c" func_0038DC20=func_00453CB0 0x00225B80=0x002374C0
+func_L02_0050F9B8	#include "port/game/rac3-pal/hand/boot_fastfunc.c" func_0038CF10=func_L02_0050F9B8
+func_01EAD5D8	net_1EAD5D8.c
+func_01EAD988	net_1EAD5D8.c
+func_01EADA78	net_1EAD5D8.c
+func_01EADF8C	net_1EAD5D8.c
+func_01EAE460	net_1EAD5D8.c
+func_01EB0C70	net_1EAD5D8.c
+func_01EB1E90	net_1EB1E90.c
+func_0044BFA8	#include "port/game/rac3-pal/hand/frontbin_3D2DA0.c" func_003D2DA0=func_0044BFA8 0x001DA050=0x00221E20 0x001D7B00=0x002202A0 0x001D7B10=0x002202B0 0x00222300=0x00229AC0 0x00222400=0x00229BC0 0x00225900=0x00237240
+func_004723E0	game_4723E0.c
+func_004DD548	game_4DD548.c
+func_00441088	game_441088.c
 func_0011A5D0	#include "port/game/rac3-pal/hand/boot_11B4E4.c" func_0011B4E4=func_0011A5D0 func_0011B754=func_0011A9EC
 func_0011AC48	core_11AC48.c
 func_00147E20	core_147E20.c
@@ -113,6 +140,7 @@ func_L00_006735D8	overlay_6735D8.c
 func_004FE4D8	game_4FE4D8.c
 func_L00_005B4DD8	overlay_5B4DD8.c
 func_L00_005B4E08	overlay_5B4DD8.c
+func_L00_005A7230	#include "port/game/rac4-ntsc/hand/game_443A38.c" func_00443A38=func_L00_005A7230 0x00239740=0x0023EB40 0x002213F4=0x00222454 0x0023EC00=0x00244000 0x002397C0=0x0023EBC0 0x002480E0=0x0024DCE0
 func_00147E00	core_147E00.c
 func_00148348	core_148348.c
 func_00148648	core_147E00.c
