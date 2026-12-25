@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import rac1 from "../../../port/game/rac1/differences.json";
 import rac2 from "../../../port/game/rac2/differences.json";
 import rac3 from "../../../port/game/rac3/differences.json";
+import rac4 from "../../../port/game/rac4/differences.json";
 import type { DifferenceView, FixGroup } from "./api";
 import { differencesSummary, groupDifferences, groupSummary, splitVersion } from "./differences";
 
@@ -111,7 +112,7 @@ describe("rac1's list", () => {
 
 describe("every game's list", () => {
   it("puts every fix in a group, and every wide-screen fix in the widescreen group", () => {
-    for (const list of [rac1, rac2, rac3]) {
+    for (const list of [rac1, rac2, rac3, rac4]) {
       for (const d of list.differences) {
         const fix = d.kind === "fix" || d.kind === "always";
         const group = "group" in d ? d.group : undefined;
