@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 the OpenRAC contributors
 // A few lists of spheres around a camera looking along z; the C's VU0 registers are its static at 0x01FA0000.
 static void vis_seed() {
     uint32_t e = arena(16) + 0x40000;

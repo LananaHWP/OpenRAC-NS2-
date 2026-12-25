@@ -338,6 +338,37 @@ class Translate(unittest.TestCase):
                                               "params_from_declarations": ["func_00100040"]})
         self.assertEqual(out, ["42"])
 
+    def test_a_wrapped_function_hands_its_callers_arguments_to_a_pointer(self):
+        # Deadlocked draws a widget with `element->draw(element, opacity)`, its callers' rectangle still in $a1
+        # (func_0050C2B0): the bytes match, and every frame of the menus was drawn with a rectangle of zeros. The
+        # port wraps the function; named in extra_params, it takes the rectangle after its own parameters and
+        # hands it on.
+        files = {"a.c": """
+            typedef struct W { void (*draw)(struct W *, float); } W;
+            void func_00100000(W *w, int rect, int arg, float opacity) { test_print(rect + arg + (int)opacity); }
+            void func_00100100(W *w, float opacity) { w->draw(w, opacity * 2.0f); }
+        """, "b.c": """
+            extern void func_00100000(void *w, int rect, int arg, float opacity);
+            extern void func_00100100(void *w, int rect, int arg, float opacity);
+            int test_main(void) {
+                *(int *)0x00200000 = (int)func_00100000;
+                func_00100100((void *)0x00200000, 40, 300, 1.0f);
+                return 0;
+            }
+        """}
+        out = self.run_program(
+            files, config={"unpassed_registers": True, "libraries": "libraries.tsv",
+                           "params_from_declarations": ["func_00100100"],
+                           "extra_params": {"func_00100100": ["int", "int"]}},
+            extra_files={"libraries.tsv": "func_00100100\tgame\tDraw\twrap\n"},
+            host_c="""
+            void func_00100100__game(gaddr w, float opacity, int rect, int arg);
+            void func_00100100(gaddr w, float opacity, int rect, int arg) {
+                func_00100100__game(w, opacity, rect + 1000, arg);
+            }
+            """)
+        self.assertEqual(out, ["1342"])
+
     def test_a_user_of_a_derived_name_with_no_address_is_left_to_its_assembly(self):
         # rac2-decomp matched func_L00_003ABEC0 after the port's derived_names.json was written: its
         # call of ref_L00_003ABEC0_00 reached a stub that does nothing, and the Todano robot never
@@ -4096,6 +4127,31 @@ class Places(unittest.TestCase):
                                            "--jobs", "1", "--quiet"]), 0)
             text = (out / "levels" / "39_multiplayer_menu" / "L39_006ACEA8.c").read_text()
             self.assertIn("OPENRAC_LDATA(39, 0x00248B90u)", text)
+            self.assertNotIn("OPENRAC_DATA(", text)
+
+    @unittest.skipUnless(have_compiler(), "needs Clang on a POSIX host")
+    def test_level_file_data_makes_a_static_helpers_datum_the_levels(self):
+        # Deadlocked's func_L00_005D3C40: its helper reads the table's pointer the function stored.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "game"
+            (src / "src" / "levels" / "shared").mkdir(parents=True)
+            (src / "src" / "levels" / "shared" / "L00_005D3C40.c").write_text(
+                "extern char *D_00222358;\n"
+                "static char *entry(int i) { return D_00222358 + i * 0x30; }\n"
+                "int func_L00_005D3C40(char *p) { D_00222358 = p; return entry(1)[0x30]; }\n")
+            (src / "functions.tsv").write_text(
+                "func_L00_005D3C40\tshared\t8\tfingerprint\t2\t00:005D3C40,01:0057C7E0\n")
+            (root / "hostgen.json").write_text(json.dumps({
+                "sources": ["src"], "includes": [], "places": "functions.tsv",
+                "relocate": [0x21E180, 0x780000], "level_file_data": True,
+            }))
+            out = root / "gen"
+            self.assertEqual(hostgen.main(["--game", str(root / "hostgen.json"),
+                                           "--source", str(src), "--out", str(out),
+                                           "--jobs", "1", "--quiet"]), 0)
+            text = (out / "levels" / "shared" / "L00_005D3C40.c").read_text()
+            self.assertEqual(text.count("OPENRAC_LDATA(0, 0x00222358u)"), 2)
             self.assertNotIn("OPENRAC_DATA(", text)
 
     @unittest.skipUnless(have_compiler(), "needs Clang on a POSIX host")
