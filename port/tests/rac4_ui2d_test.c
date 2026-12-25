@@ -44,6 +44,9 @@ void func_004594C8(int black);
 void func_00459430(void);
 void func_0044DB58(gaddr list, gaddr record, gaddr matrix, int flags);
 void func_005002A8(gaddr page);
+void func_L00_005B0A10(void);
+void func_004FA8D0(void);
+void func_004FAAA8(void);
 void func_0050C2B0(gaddr element, float opacity);
 void func_0044DE80(int list, int name, unsigned long long word, int always);
 void func_004597B8(int alternate);
@@ -132,8 +135,10 @@ void openrac_frame_picture(uint32_t id, const float* rect, uint32_t rgba, int bl
     ++frame_pictures;
 }
 
+static float wider_now = 1.0f;
+
 float openrac_game_picture_wider(void) {
-    return 1.0f;
+    return wider_now;
 }
 
 void openrac_game_effect_quad(const openrac_game_quad* q) {
@@ -639,6 +644,71 @@ static void test_hud(void) {
     CHECK(slots_placed == 0);
 }
 
+/* The cutscenes' bars, and how the window is told to crop instead. */
+static float bars[2][4];
+static int bar_count, framed_now, crop_wanted;
+static openrac_screen_effect effect_drawn;
+
+int openrac_game_cutscenes_framed(void) {
+    return framed_now;
+}
+void openrac_game_scene_crop(int wanted) {
+    crop_wanted = wanted;
+}
+int openrac_ui_draw_rect(
+    const openrac_game_ui_image* image, const float rect[4], const float cell[4],
+    const uint32_t rgba[4], uint32_t flags
+) {
+    CHECK(image == NULL && cell == NULL && rgba[0] == 0x80000000u && flags == OPENRAC_UI_FLAT);
+    memcpy(bars[bar_count++ & 1], rect, sizeof bars[0]);
+    return 1;
+}
+gaddr openrac_relocate_level_data(int from, gaddr address) {
+    CHECK(from == 0);
+    return address;
+}
+void func_L00_005B0A10__game(void) {}
+void openrac_frame_screen_effect(const openrac_screen_effect* effect) {
+    effect_drawn = *effect;
+}
+
+static void test_letterbox(void) {
+    const gaddr on = 0x002221B0u, height = 0x002221B4u;
+
+    /* Not asked for: nothing. */
+    func_L00_005B0A10();
+    CHECK(bar_count == 0 && !crop_wanted);
+
+    /* Half in, on the game's own picture. */
+    GREF(int32_t, on) = 1;
+    GREF(int32_t, height) = 26;
+    func_L00_005B0A10();
+    CHECK(bar_count == 2 && NEAR(bars[0][3], 26.0f) && NEAR(bars[0][2], 512.0f));
+    CHECK(NEAR(bars[1][1], 416.0f - 26.0f) && NEAR(bars[1][3], 416.0f));
+
+    /* Cutscenes framed in a 16:9 window: the window crops, no bars; at 4:3 and a bit, thin ones. */
+    framed_now = 1;
+    GREF(int32_t, height) = 52;
+    wider_now = 4.0f / 3.0f;
+    func_L00_005B0A10();
+    CHECK(bar_count == 2 && crop_wanted);
+    wider_now = 1.2f;
+    func_L00_005B0A10();
+    CHECK(bar_count == 4 && NEAR(bars[0][3], 0.1f * 0.5f * 416.0f));
+    wider_now = 1.0f;
+    framed_now = 0;
+}
+
+/* The glow: the game's strength, and the room it takes in the console's memory for its time. */
+static void test_glow(void) {
+    GREF(int32_t, 0x002209D0u) = 0x60;
+    func_004FA8D0();
+    CHECK(GREF(int32_t, 0x002209BCu) == 0x6000);
+    func_004FAAA8();
+    CHECK(effect_drawn.kind == OPENRAC_SCREEN_GLOW && effect_drawn.strength == 0x60u);
+    CHECK(GREF(int32_t, 0x002209BCu) == 0);
+}
+
 int main(void) {
     /* The console's memory and its scratchpad, at their own addresses from one base. */
     memory = calloc(1, 0x70004000u);
@@ -656,6 +726,8 @@ int main(void) {
     test_frame_quads();
     test_world_quads();
     test_hud();
+    test_letterbox();
+    test_glow();
     free(memory);
     return 0;
 }
