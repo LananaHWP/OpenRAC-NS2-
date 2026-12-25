@@ -310,3 +310,9 @@ func_0046DEF8	anim	MobyAnimDecodeOver	host	hand-written: the same blended over t
 func_0046E0E0	anim	MobyAnimChain	host	hand-written: joints to matrices on top of their parents, VU0 0x738 and 0x858 (host/moby_anim.c)	void (unsigned int, int, unsigned int)
 func_0046E2F0	anim	MobyAnimSkinMatrices	host	hand-written: matrices times the inverse bind matrices, VU0 0xA40 and 0xAA8 (host/moby_anim.c)	void (unsigned int, unsigned int, int)
 func_004706F0	anim	MobyPlace	host	hand-written: a moby's rows, sphere and grid cells, VU0 0xB58 (host/moby_anim.c); rac3 func_003C7FF0	void (unsigned int)
+# The headset's voice (host/voice.c): the port's own voice stands in for it, and no VU0 program runs.
+func_001518C8	voice	HeadsetInit	host	no headset, as rac3's func_0018E628 (host/voice.c)	int (unsigned int, unsigned int)
+func_00161E60	voice	VoiceChatUpdate	host	speech between the headset and DME's stream: the port has its own (host/voice.c)	void (void)
+func_00147300	voice	VoiceTransform	host	VU0's 256 point transform, no caller left without a headset (host/voice.c)	void (unsigned int, unsigned int, int)
+func_001473E8	voice	VoiceRealTransform	host	the same for real input (host/voice.c)	void (unsigned int, unsigned int, int)
+func_0014EEB8	voice	VoiceEnvelope	host	the codec's envelope, VU0 0x7B0 (host/voice.c)	void (unsigned int, unsigned int, int, int, float, float)
