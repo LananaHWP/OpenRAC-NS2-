@@ -85,22 +85,34 @@ uint32_t rac4_program_loads(void) {
     return 1;
 }
 
-/* mp_report.c has a test of its own. */
+/* mp_report.c, mp_integrity.c and mp_presence.c have a test of their own (rac4_mp_trust_test.c). */
 void rac4_mp_report_sent(int flags, int to, int channel, const uint8_t* body, size_t size) {
     (void)flags, (void)to, (void)channel, (void)body, (void)size;
 }
 
 void rac4_mp_report_tick(void) {}
 
+void rac4_mp_integrity_reset(void) {}
+
+void rac4_mp_integrity_tick(void) {}
+
+void rac4_mp_integrity_receive(openrac_net_reader body) {
+    (void)body;
+}
+
+int (*openrac_game_presence)(char* out, int size);
+
+int rac4_mp_presence(char* out, int size) {
+    (void)out, (void)size;
+    return 0;
+}
+
 /* The chat's part of the link's life (mp_chat.c, rac4_mp_match_test.c). */
-void rac4_talk_open(void) {
-}
+void rac4_talk_open(void) {}
 
-void rac4_talk_tick(void) {
-}
+void rac4_talk_tick(void) {}
 
-void rac4_talk_close(void) {
-}
+void rac4_talk_close(void) {}
 
 int rac4_in_level(void) {
     return in_level;
@@ -1006,7 +1018,8 @@ static void test_wide(void) {
     for (int a = 0; a < 3 * 3 * 14; a++) {
         static uint32_t seen[3 * 3 * 14];
 
-        seen[a] = 0x00171E00u + 120u * (a % 3) + rac4_mp_wide_rowoff(4u * (10 + a / 9), 40u * (a / 3 % 3));
+        seen[a] = 0x00171E00u + 120u * (a % 3)
+                  + rac4_mp_wide_rowoff(4u * (10 + a / 9), 40u * (a / 3 % 3));
         CHECK(seen[a] >= 0x01000000u);
 
         for (int k = 0; k < a; k++) {

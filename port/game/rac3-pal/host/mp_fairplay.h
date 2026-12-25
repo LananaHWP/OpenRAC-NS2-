@@ -7,7 +7,6 @@
 
 #include <stdint.h>
 
-#define EXT_FAIRPLAY 0x400
 #define FAIR_GENERATION 4
 #define FAIR_CLAIM 5
 #define FAIR_ACTIVITY 6

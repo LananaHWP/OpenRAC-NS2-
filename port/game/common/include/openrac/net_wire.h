@@ -139,6 +139,8 @@ enum {
 #define EXT_ROOMS 128
 #define EXT_ADMIN 256
 #define EXT_INVITES 512
+#define EXT_FAIRPLAY                                                                               \
+    0x400 /* What a player saw of others, and whether he is there (PACKET_INTEGRITY). */
 #define EXT_SCORE_PING 0x800
 #define EXT_QUICK_MATCH 0x4000
 #define OFFER_QUICK_MATCH 128

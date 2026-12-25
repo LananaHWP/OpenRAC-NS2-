@@ -12,6 +12,8 @@
 
 #include "openrac/guest.h"
 
+/* The disc, as a server knows it: 1 PAL, 2 NTSC-U. */
+#define RAC4_DISC 2
 /* The game's folder on the memory card, as its loader writes it. */
 #define RAC4_SAVE_FOLDER "BASCUS-97465RATCHET"
 /* The size of a save's global section, the sum of its table's chunks (save_format.h). */
