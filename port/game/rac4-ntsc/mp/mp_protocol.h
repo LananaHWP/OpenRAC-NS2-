@@ -106,8 +106,8 @@ enum rac4_mp_object {
 #define SETTINGS_SEED 0x1BC     /* s32 */
 #define SETTINGS_HANDLE 0x1C0   /* s32, the object's id on each console */
 
-/* The modes. 2 plays without teams' goals and 4 is the one with the Juggernaut (0x00541B68); the
- * other names are inferred and need a look in the game. */
+/* The modes, settings + 0x1A9. The code compares it with 0, 1 and 2; the names are inferred and need a
+ * look in the game. */
 enum rac4_mp_mode {
     MODE_CONQUEST = 0,
     MODE_CAPTURE_THE_FLAG = 1,
