@@ -39,4 +39,10 @@ int game_coop_damaged(gaddr);
 gaddr game_coop_ratio(gaddr, int);
 void game_coop_clear_ratios(gaddr);
 
+gaddr game_coop_turrets(gaddr, int);
+void game_coop_clear_turrets(gaddr);
+void game_coop_release(gaddr, int);
+int game_coop_candidate(gaddr, int, int);
+int game_coop_lost(gaddr);
+
 #endif

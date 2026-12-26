@@ -12,6 +12,7 @@
 #include "rac4_game.h"
 
 enum {
+    TURRETS = 11,
     RATIO = 10,
     PREVIOUS = 9,
     KILLS = 7,
@@ -261,4 +262,27 @@ gaddr game_coop_ratio(gaddr base, int slot) {
 
 void game_coop_clear_ratios(gaddr base) {
     if (seats()) memset(G(extra(RATIO, base, 8)), 0, 8);
+}
+
+gaddr game_coop_turrets(gaddr base, int slot) {
+    return owned(base, slot, 4, TURRETS, base);
+}
+
+void game_coop_clear_turrets(gaddr base) {
+    if (seats()) memset(G(extra(TURRETS, base, 8)), 0, 8);
+}
+
+void game_coop_release(gaddr base, int slot) {
+    const gaddr count = game_coop_turrets(base, slot);
+    if (count && GREF(int, count) > 0) --GREF(int, count);
+}
+
+int game_coop_candidate(gaddr base, int slot, int pass) {
+    const gaddr count = game_coop_turrets(base, slot);
+    if (!count) return 0;
+    return seats() ? (unsigned)pass < 2 && GREF(int, count) == pass : GREF(int, count) < 2;
+}
+
+int game_coop_lost(gaddr hero) {
+    return seats() && (!hero || GREF(float, hero + HERO_HEALTH) <= 0.0f);
 }

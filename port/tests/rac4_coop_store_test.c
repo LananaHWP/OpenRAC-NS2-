@@ -261,6 +261,34 @@ static void ratios(int n) {
     CHECK(GREF(float, base + 8) == 0.25f);
 }
 
+static void turrets(int n) {
+    const gaddr base = 0x530734;
+    rows(n, game_coop_turrets, base, 4);
+    memset(G(base), 0, 8);
+    game_coop_clear_turrets(base);
+    int guns = 0;
+    for (int pass = 0; pass < 2; ++pass) {
+        for (int i = 0; i < n && guns < 6; ++i) {
+            CHECK(game_coop_candidate(base, i, pass));
+            ++GREF(int, game_coop_turrets(base, i));
+            ++guns;
+            if (n > 2) CHECK(!game_coop_candidate(base, i, pass));
+        }
+    }
+    CHECK(guns == (n < 3 ? n * 2 : 6));
+    if (n > 2) CHECK(!game_coop_candidate(base, n, 0));
+    save();
+    GREF(float, hero(n - 1) + HERO_HEALTH) = 0;
+    CHECK(game_coop_lost(hero(n - 1)) == (n > 2));
+    game_coop_release(base, n - 1);
+    CHECK(GREF(int, game_coop_turrets(base, n - 1)) == (n == 4 ? 0 : 1));
+    game_coop_clear_turrets(base);
+    if (n > 2) CHECK(!GREF(int, game_coop_turrets(base, 2)));
+    restore();
+    if (n > 2) CHECK(GREF(int, game_coop_turrets(base, n - 1)) == (n == 4 ? 1 : 2));
+    CHECK(GREF(uint8_t, base + 8) == 0xBC);
+}
+
 int main(void) {
     openrac_guest_base = calloc(1, GUEST_RAM_SIZE);
     CHECK(openrac_guest_base);
@@ -272,6 +300,7 @@ int main(void) {
         kills(n);
         health(n);
         ratios(n);
+        turrets(n);
         guards();
         if (n <= 2) CHECK(!sites.used);
         RAC4_HERE(int, MULTIPLAYER) = 1;

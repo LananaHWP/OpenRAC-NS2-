@@ -548,3 +548,8 @@ coop_sample	campaign	coop_sample	host	Remember the additional players at the sam
 coop_damaged	campaign	coop_damaged	host	Any additional player took damage	int (void *)
 coop_ratio	campaign	coop_ratio	host	High water ratio for one hero	void * (void *, int)
 coop_clear_ratios	campaign	coop_clear_ratios	host	Begin a fresh boss damage window	void (void *)
+coop_turrets	campaign	coop_turrets	host	Station owner counters by original slot	void * (void *, int)
+coop_clear_turrets	campaign	coop_clear_turrets	host	Clear additional counters with the owner	void (void *)
+coop_release	campaign	coop_release	host	Release an assigned gun	void (void *, int)
+coop_candidate	campaign	coop_candidate	host	First turret before second	int (void *, int, int)
+coop_lost	campaign	coop_lost	host	Missing or dead target in an extended campaign	int (void *)

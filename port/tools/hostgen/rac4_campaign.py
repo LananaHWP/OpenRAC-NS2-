@@ -11,6 +11,11 @@ from __future__ import annotations
 import re
 
 IMPORTS = {
+    "coop_turrets": "void * coop_turrets(void *, int)",
+    "coop_clear_turrets": "void coop_clear_turrets(void *)",
+    "coop_release": "void coop_release(void *, int)",
+    "coop_candidate": "int coop_candidate(void *, int, int)",
+    "coop_lost": "int coop_lost(void *)",
     "coop_ratio": "void * coop_ratio(void *, int)",
     "coop_clear_ratios": "void coop_clear_ratios(void *)",
     "coop_vital": "void * coop_vital(void *, int)",
@@ -37,6 +42,27 @@ IMPORTS = {
 }
 
 EDITS = {
+    "L01_00507260": [
+        ("vars->f738 = 0;", "vars->f738 = 0; coop_clear_turrets(&vars->f734);"),
+    ],
+    "L01_0050EA18": [
+        # Keep the two frame slots and the scoring loop. Read later candidates directly.
+        ("for (i = 0; i < 2; i++) {",
+         "for (s32 pass = 0; pass < (coop_limit(0) ? 2 : 1); pass++) "
+         "for (i = 0; i < coop_limit(2); i++) {"),
+        ("d->count[i] < 2", "coop_candidate(d->count, i, pass)"),
+        ("Player *p = players[i];", "Player *p = i < 2 ? players[i] : func_00510BE8(i);"),
+        ("if (!(p->f2E20", "if (p && !(p->f2E20"),
+        ("p2 = players[i];", "p2 = p;"),
+        ("d->count[i]++;", "(*(s32 *)coop_turrets(d->count, i))++;"),
+    ],
+    "L01_0050D520": [
+        ("if (target == 0) {", "if (coop_limit(0)) { coop_release(&owner->f734, target); } else if (target == 0) {"),
+        ("vars->f47C != 0 && vars->f47C != 1", "(u32)vars->f47C >= (u32)coop_limit(2)"),
+        ("if (D_003660F8[vars->f47C] == NULL) {",
+         "if (D_003660F8[vars->f47C] == NULL || coop_lost(D_003660F8[vars->f47C])) {"
+         " if (coop_limit(0)) { release(moby, vars->f47C); vars->f47C = -1; }"),
+    ],
     "L15_004D91F0": [
         ("vars->f1BC = 0;", "vars->f1BC = 0; coop_clear_ratios((u8 *)vars + 0x258);"),
     ],
@@ -198,6 +224,8 @@ def path_for(name: str) -> str:
     folder = "overlays/shared" if name.startswith("L") else "game"
     if name in ("L15_004D91F0", "L15_004D97B8"):
         folder = "overlays/l15_control_level"
+    if name in ("L01_00507260", "L01_0050EA18", "L01_0050D520"):
+        folder = "overlays/l01_dreadzone_station"
     return f"src/{folder}/{name}.c"
 
 
