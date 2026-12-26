@@ -462,6 +462,7 @@ func_L00_006EC988	hero	LocalUpdate	wrap	a local player's update, which sends his
 func_00474D60	combat	NetHitQueue	wrap	online the shooter's console decides about a direct hit (host/mp_hits.c); rac3 func_L39_005B5FD0
 func_00474E58	combat	NetHitAdd	wrap	the same for a hit in pieces; rac3 func_L39_005B60C8
 func_00518C90	combat	NetHitAttacker	wrap	a claimed hit keeps its weapon (host/mp_hits.c); rac3 func_L39_00626998
+func_005196E0	combat	HeroHit	wrap	a hit on a dead player does not take the kill (host/mp_hits.c); rac3 func_L39_00626D38	int (unsigned int, int)
 # Rooms of more than ten players, and of more than 16, whose numbers do not fit in four bits (host/mp_wide.h).
 func_0015F308	online	TeamOfSlot	wrap	a player who wants no team joins the smaller of the first two (host/mp_wide_room.c)	int (int, int, int, int)
 func_00160078	online	RoomJoinRequest	wrap	a player asks for a slot: the game's own answer has ten rows on its stack (host/mp_wide_room.c); rac3 func_001970F8	int (int, int, int, unsigned int)
@@ -473,6 +474,10 @@ func_L00_007070B8	online	ReceiveShot	wrap	a shot of a player past 16 (host/mp_wi
 func_L00_00707250	online	ReceivePush	wrap	a push of a player past 16 (host/mp_wide_ids.c); rac3 func_L39_00677BB8	int (int, int, int, unsigned int)
 func_L00_006EE588	online	SendPush	wrap	a push names its whole slot (host/mp_wide_ids.c)	void (unsigned int, unsigned int, int, signed char, int)
 func_0051A9E0	online	SendShove	wrap	the same for a push without a kick (host/mp_wide_ids.c)	void (unsigned int, unsigned int, int)
+# A player's own buttons and shots without the disc's delay.
+func_L00_00609350	pad	PadLead	wrap	the ticks a local pad is kept back in a match: none (host/mp_shots.c); rac3 func_L39_005C2FA8	void (unsigned int, int)
+func_00549B88	combat	ShotQueue	wrap	a shot of this console acts at the press, another's a little before its stamp (host/mp_shots.c); rac3 func_L39_00672DD8	int (unsigned int, int, unsigned int, int, int, int, int, int, unsigned int, unsigned int)
+func_L00_006F77E8	vehicle	VehicleMotion	wrap	a vehicle driven here is told to the others after 34 ms, not 67 (host/mp_shots.c); rac3 func_L39_0066A690	void (unsigned int, int)
 # The C library's hand-written assembly and the 32 MB console's memory map, as Up Your Arsenal's rows (rac4/h3).
 func_0011A518	libc	memset	host	rac3-pal func_0011A264
 func_0011A700	libc	strchr	host	the vector C library's search for a byte

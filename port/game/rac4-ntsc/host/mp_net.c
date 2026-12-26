@@ -192,9 +192,11 @@ static void look_at(gaddr own, gaddr other, struct openrac_net_interest* of) {
     }
 }
 
-/* In a room of more than eight the server sends the others' movement less often. */
+/* In a room of more than eight the server sends the others' movement less often. Not that of a player
+ * who carries a flag, or whose view this console has. */
 static void choose_wanted(void) {
     struct openrac_net_interest of[MP_ROOM_MAX] = {0};
+    const int watched[2] = {rac4_watched(0), rac4_watched(1)};
     const uint8_t* clients = net.client->slot_client;
     const int me = mp_client_index(net.client);
 
@@ -218,10 +220,11 @@ static void choose_wanted(void) {
         /* A console with two players is as near as the nearer one. */
         o->distance = o->there ? o->distance : INFINITY;
         o->there = 1;
-        o->urgent = net.fought >> client & 1;
+        o->urgent |= (net.fought >> client & 1) || GREF(gaddr, other + HERO_CARRIED) != 0
+                     || i == watched[0] || i == watched[1];
 
         for (int k = 0; k < mp_wide_slots(); k++) {
-            if (clients[k] == me && mp_hero_live(k)) {
+            if ((clients[k] == me || k == watched[0] || k == watched[1]) && mp_hero_live(k)) {
                 look_at(mp_hero(k), other, o);
             }
         }
@@ -421,16 +424,31 @@ void func_L00_006ED1F8(gaddr hero) {
     }
 }
 
+#define HOST_SILENT_MS 1500
+
 void func_L00_006E8DC8(gaddr hero) {
     if (!playing_online()) {
         func_L00_006E8DC8__game(hero);
         return;
     }
 
+    /* A host not heard for two seconds takes every player's buttons away (func_00526470), until he is
+     * back or the server has chosen another. Here they play on meanwhile. */
+    const int32_t heard = GREF(int32_t, NET_HOST_HEARD);
+    const int32_t oldest = GREF(int32_t, NET_TIME) - HOST_SILENT_MS;
+
+    if (heard < oldest) {
+        GREF(int32_t, NET_HOST_HEARD) = oldest;
+    }
+
     openrac_net_hits_update(hero);
-    openrac_net_playback_own_begin(hero, 0);
+    openrac_net_playback_own_begin(hero, rac4_mp_pad_lead(GREF(gaddr, hero + HERO_PAD)));
     func_L00_006E8DC8__game(hero);
     openrac_net_playback_own_end();
+
+    if (heard < oldest && GREF(int32_t, NET_HOST_HEARD) == oldest) {
+        GREF(int32_t, NET_HOST_HEARD) = heard;
+    }
 }
 
 /* ---- The link's life ---- */

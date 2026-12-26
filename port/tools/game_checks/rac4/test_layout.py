@@ -64,6 +64,15 @@ class Layout(unittest.TestCase):
         self.assertEqual(self.faults([("SAVE", word("SAVE", 0.3, 0.3)), ("LOAD", word("LOAD", 0.31, 0.3))]),
                          ["overlap"])
 
+    def test_a_string_under_a_pop_up_s_panel(self):
+        def page(panel: list[str]) -> list[str]:
+            glyphs = [word("PAGE", 0.3, 0.3), word("POPS", 0.31, 0.3, rgba=0x80404040)]
+            lines = ["[info] frame 20: the 2D path's draws", *glyphs[0], *panel, *glyphs[1]]
+            (self.run_folder / "run.log").write_text("\n".join(lines) + "\n")
+            return sorted(r["check"] for r in layout.check_run(self.run_folder, None, []))
+        self.assertEqual(page([drawn("colour", 0.2, 0.2, 0.6, 0.6)]), [])
+        self.assertEqual(page([drawn("colour", 0.2, 0.2, 0.6, 0.6, rgba=0x40404040)]), ["overlap"])
+
     def test_a_shadow_is_not_over_its_string(self):
         self.assertEqual(self.faults([("SAVE", word("SAVE", 0.302, 0.302, rgba=0x40000000)),
                                       ("SAVE", word("SAVE", 0.3, 0.3))]), [])
@@ -77,10 +86,10 @@ class Layout(unittest.TestCase):
     def test_a_quad_without_its_image(self):
         self.assertEqual(self.faults([("SAVE", word("SAVE", 0.3, 0.3))], out=2), ["left-out"])
 
-    def test_a_frame_whose_strings_are_not_in_the_menu_log(self):
-        self.faults([("SAVE", word("SAVE", 0.3, 0.3))])
+    def test_the_port_s_own_screens_have_no_strings_in_the_menu_log(self):
+        self.faults([("SAVE", word("SAVE", 1.13, 0.3)), ("A B", word("A B", 0.1, 0.3))])
         (self.run_folder / "menu.log").write_text("20\tmode=0\theld=0000\tout=0\n")
-        self.assertEqual([r["check"] for r in layout.check_run(self.run_folder, None, [])], ["unread"])
+        self.assertEqual([r["check"] for r in layout.check_run(self.run_folder, None, [])], ["off-screen"])
 
     def test_a_fault_the_disc_has_is_allowed_on_its_page_alone(self):
         text = [("SAVE", word("SAVE", 1.13, 0.3))]

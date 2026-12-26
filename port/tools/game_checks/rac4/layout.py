@@ -42,11 +42,13 @@ DRAWN = re.compile(
     r"cut \((-?[\d.]+),(-?[\d.]+)\)-\((-?[\d.]+),(-?[\d.]+)\) "
     r"rgba ([0-9a-f]{8}) flags (0x[0-9a-f]+) image ([0-9a-f]+) place (\d+)( whole)?")
 LEFT_OUT = re.compile(r"a quad at (\S+) left out: no image (\w+)")
-SHAPE, MASK, OUTSIDE = 0x100, 0x40, 0x200
+MASK = 0x40               # only marks where what follows shows
 PIXEL = 1 / 448           # one line of the game's picture
 SLACK = 2.5 * PIXEL       # rounding, and a letter's own overhang
 FAINT = 0x08              # alpha up to here is not seen
+SOLID = 0x78              # alpha from here on hides what is behind
 PANEL = (0.06, 0.03)      # the smallest box that counts as a panel, across and down
+LIGHT = 0x60              # each colour of a selection box's edge, 0x80 full
 OVERLAP = 0.35            # of the smaller string's area
 BLACK_SHARE = 0.25        # of the picture
 SHOWN = 32                # printable characters of a string in a report
@@ -133,7 +135,6 @@ class Frame:
     texts: list[Text] = field(default_factory=list)
     prints: list[str] = field(default_factory=list)
     lost: int = 0
-    joined: bool = True
 
 
 def read_draws(path: Path) -> dict[int, Frame]:
@@ -190,12 +191,28 @@ def join(frame: Frame, prints: dict[int, tuple[list[tuple[str, int]], int]]) -> 
         frame.prints = [t for t, _ in wanted]
         frame.lost = lost
         return
-    frame.joined = False
+    # The port's own screens are not in that log, nor is a page that changed meanwhile: glyphs side by side
+    # make a string without its letters.
+    row: list[Item] = []
+    for g in glyphs:
+        if row and not follows(row[-1], g):
+            frame.texts.append(Text("", row))
+            row = []
+        row.append(g)
+    if row:
+        frame.texts.append(Text("", row))
+
+
+def follows(a: Item, b: Item) -> bool:
+    """Whether glyph B is the next of A's string: a letter or a space further on the same line, in the same colour."""
+    high = max(a.box.y1 - a.box.y0, b.box.y1 - b.box.y0)
+    return -0.2 * high < b.box.x0 - a.box.x1 < 0.8 * high and abs(b.box.y1 - a.box.y1) < 0.5 * high \
+        and a.rgba == b.rgba and a.place == b.place
 
 
 def seen(item: Item) -> Box | None:
     """The part of ITEM the player sees, or None."""
-    if item.alpha <= FAINT or item.flags & (SHAPE | MASK):
+    if item.alpha <= FAINT or item.flags & MASK:
         return None
     # A cut as wide as the picture is the window's own: it reaches the sides of a wider one.
     cut = item.cut
@@ -210,7 +227,7 @@ def panels(frame: Frame) -> list[Box]:
     out = []
     for i in frame.items:
         b = i.box
-        if i.kind not in ("text", "area") and i.alpha > 0x10 and not i.whole and not i.flags & (SHAPE | MASK) \
+        if i.kind not in ("text", "area") and i.alpha > 0x10 and not i.whole and not i.flags & MASK \
                 and b.x1 - b.x0 >= PANEL[0] and b.y1 - b.y0 >= PANEL[1] and b.area < 0.9 \
                 and (b.x1 - b.x0) * (b.y1 - b.y0) >= 0.002:
             out.append(b)
@@ -242,8 +259,10 @@ def check_frame(frame: Frame, half: float) -> list[tuple[str, str, str]]:
     out += overlaps(frame)
     for i in frame.items:
         w, h = i.box.x1 - i.box.x0, i.box.y1 - i.box.y0
-        # A triangle in the picture's very corner is what is left of a selection box with no size.
-        if i.kind != "text" and i.alpha > FAINT and not i.flags & (SHAPE | MASK) and w > 0 and h > 0 \
+        # A light triangle in the picture's very corner is what is left of a selection box with no size;
+        # the dark red ones are a frame's ornament on its way in.
+        if i.kind != "text" and i.alpha > FAINT and not i.flags & MASK and w > 0 and h > 0 \
+                and min(i.rgba & 0xFF, i.rgba >> 8 & 0xFF, i.rgba >> 16 & 0xFF) >= LIGHT \
                 and abs(i.box.x0) < 0.03 and abs(i.box.y0) < 0.03 and max(i.box.x1, i.box.y1) < 0.028:
             out.append(("empty-box", "", f"a bit of a box at {i.box}, colour {i.rgba:08x}"))
     if frame.lost:
@@ -284,17 +303,27 @@ def apart(t: Text) -> list[tuple[str, str, str]]:
 
 
 def overlaps(frame: Frame) -> list[tuple[str, str, str]]:
-    """Strings over each other, a string's own shadow left aside."""
+    """Strings over each other, a string's own shadow left aside, and one under a pop-up's panel too."""
     out = []
-    rows = [t for t in frame.texts if t.alpha > 0x20 and not t.shadow and t.text.strip()]
+    order = {id(i): n for n, i in enumerate(frame.items)}
+    solid = [(n, i.box) for n, i in enumerate(frame.items)
+             if i.kind not in ("text", "area") and i.alpha >= SOLID and not i.flags & MASK]
+    rows = [t for t in frame.texts if t.alpha > 0x20 and not t.shadow and (t.text.strip() or not t.text)]
     for n, a in enumerate(rows):
         for b in rows[n + 1:]:
-            if a.text == b.text:
+            if a.text == b.text and a.text:
                 continue
             both = a.box.meets(b.box)
-            if both and both.area > OVERLAP * min(a.box.area, b.box.area) and letters_meet(a, b):
+            if both and both.area > OVERLAP * min(a.box.area, b.box.area) and letters_meet(a, b) \
+                    and not hidden(a, b, both, order, solid):
                 out.append(("overlap", a.text, f"with {shown(b.text)} at {both}"))
     return out
+
+
+def hidden(a: Text, b: Text, both: Box, order: dict[int, int], solid: list[tuple[int, Box]]) -> bool:
+    """Whether something solid was drawn between the two strings, where they meet."""
+    first, last = sorted((order[id(a.glyphs[-1])], order[id(b.glyphs[-1])]))
+    return any(first < n < last and (m := box.meets(both)) and m.area > 0.95 * both.area for n, box in solid)
 
 
 def letters_meet(a: Text, b: Text) -> bool:
@@ -340,8 +369,8 @@ def is_allowed(check: str, text: str, prints: list[str], allowed: list[tuple[str
                for c, s, p, _ in allowed)
 
 
-def check_run(run: Path, picture: float | None, allowed: list) -> list[dict]:
-    """The faults of one run, each once, with the frames that have it."""
+def check_run(run: Path, picture: float | None, allowed: list, only: set[int] | None = None) -> list[dict]:
+    """The faults of one run, each once, with the frames that have it; `only` those frames are looked at."""
     if picture is None:
         settings = dict(line.replace(" ", "").split("=", 1) for line in (run / "settings.ini").read_text().splitlines()
                         if "=" in line)
@@ -359,14 +388,15 @@ def check_run(run: Path, picture: float | None, allowed: list) -> list[dict]:
         row["frames"].append(number)
 
     for frame in frames.values():
-        join(frame, prints)
-        if not frame.joined:
-            add(frame.number, [], "unread", "", "the strings of the frame were not found in the menu log")
+        if only is not None and frame.number not in only:
             continue
+        join(frame, prints)
         for check, text, what in check_frame(frame, picture / (4 / 3) / 2):
             add(frame.number, frame.prints, check, text, what)
     for shot in sorted((run / "shots").glob("f*.png")):
         number = int(shot.stem[1:])
+        if only is not None and number not in only:
+            continue
         texts = [t for t, _ in prints.get(number, ([], 0))[0]]
         share = black_share(shot)
         if texts and share is not None and share > BLACK_SHARE:

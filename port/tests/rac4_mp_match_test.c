@@ -78,7 +78,7 @@ gaddr openrac_relocate_data(gaddr address) {
 }
 
 gaddr openrac_relocate_level_data(int from, gaddr address) {
-    CHECK(from == 0);
+    CHECK(from == 0 || from == 41);
     return address;
 }
 

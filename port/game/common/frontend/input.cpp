@@ -825,10 +825,12 @@ bool pad(int port, std::uint16_t* buttons, std::uint8_t analog[4]) {
         press_script(*other, buttons, analog);
     }
 
-    // The scripts and the control protocol drive the first player's pad.
+    // The recordings drive the first player's pad, the control protocol everybody's.
     if (port == 0) {
         scripted_pad(*buttons, analog);           // [debug tools] OPENRAC_RECORD, _REPLAY and _WALK
         program::control::pad(*buttons, analog);  // --control's step and wait
+    } else {
+        program::control::other_pad(port, *buttons, analog);  // a step's "others"
     }
 
     // The camera speed is the first player's.

@@ -19,6 +19,7 @@
 #include "common/log.h"
 #include "common/profiler.h"
 #include "materials/catalog.h"
+#include "materials/metadata_internal.h"
 #include "polaris/assets/textures/pcsx2_pack.h"
 #include "polaris/assets/textures/texture_pack.h"
 #include "polaris/core/settings/render_opt.h"
@@ -720,6 +721,9 @@ bool load_level(
 ) {
     const profiling::Zone trace("Load level assets");
     const auto start = std::chrono::steady_clock::now();
+    // A game loads its level on its own thread, which rounds toward zero as the console did. The
+    // baker rounds to nearest, and a bake only fits a level whose numbers are the same.
+    const materials::MetadataRounding rounding;
 
     // The pack's pictures read ahead for this level and not used are freed, whatever the outcome.
     const DropPictures drop_pictures;

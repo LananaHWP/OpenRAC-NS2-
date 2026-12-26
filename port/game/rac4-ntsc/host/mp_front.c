@@ -18,13 +18,13 @@
 #include "mp_front_live.h"
 #include "mp_front_parts.h"
 #include "mp_steel.h"
-#include "skin_model.h"
 #include "openrac/frame.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
 #include "openrac/mp_front.h"
 #include "openrac/mp_front_input.h"
 #include "rac4_game.h"
+#include "skin_model.h"
 
 /* The menus' manager, and what it keeps: the page asked for, -1 for none. */
 #define MENU_MANAGER 0x00220D14u /* level 0's own address, not to be moved */
@@ -152,6 +152,7 @@ static float front_kerning(int font, uint32_t code, uint32_t next) {
         if (GREF(int16_t, pair) == wanted) {
             return (float)GREF(int8_t, pair + 2u) / 4.0f;
         }
+
         if (GREF(uint8_t, pair + 3u) != 0) {
             break;
         }
@@ -356,6 +357,7 @@ static int shows_score(gaddr manager) {
         if (number == PAGE_SCORE || number == PAGE_SCORE_AFTER) {
             return 1;
         }
+
         if (GREF(uint8_t, page + PAGE_IS_POPUP) != 1) {
             break;
         }

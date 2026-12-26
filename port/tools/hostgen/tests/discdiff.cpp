@@ -421,6 +421,10 @@ uint32_t result_of(uint32_t at, size_t n, char kind) {
     const uint32_t v = RETURNS(at, n, kind);
 #else
     const uint32_t v = kind == 'f'                 ? fbits(rndf(-10, 10))
+#ifdef DISCDIFF_LINKED
+                       : rnd(8) != 0 && std::binary_search(linked->pointers, linked->pointers + linked->pointer_count, at)
+                           ? (rnd(6) == 0 ? 0 : arena())
+#endif
                        : DECOMPILED && rnd(3) == 0 ? spice()
                        : rnd(3) == 0               ? 0
                        : rnd(2)                    ? rnd(8)
@@ -499,6 +503,7 @@ std::array<bool, kRam / Watched::kBlock> again_written{};
 std::vector<uint8_t> again_scratchpad;
 uint32_t back_disc[4], back_c[4], back_again[4];  // the results
 int back_words;
+const uint8_t* at_start;  // main memory as the trial found it
 
 /** Whether the first three words of a quadword are the same numbers on both sides, and floats. */
 bool three_agree(const uint8_t* disc, const uint8_t* c) {
@@ -593,6 +598,13 @@ int differs(
 
         if (memcmp(first, disc + i, 4) != 0 || (is_local(x) && is_local(y))) {
             continue;
+        }
+
+        // An address the disc's code forms itself does not come of the trial's data: where the C has put something
+        // else in its place, the trial counts, however senseless the pointers it went through.
+        if (senseless && base == 0 && std::binary_search(linked->formed, linked->formed + linked->formed_count, x)
+            && memcmp(&y, at_start + i, 4) != 0) {
+            senseless = false;
         }
 
         if (at % 16 == 12 && difference(x, y) == kWrong && three_agree(disc + i - 12, c + i - 12)) {
@@ -2397,6 +2409,10 @@ int main(int argc, char** argv) {
 
     static Disc disc;
     static std::vector<uint8_t> before(openrac_guest_base, openrac_guest_base + kRam);
+#ifdef DISCDIFF_LINKED
+    at_start = before.data();
+    std::vector<uint8_t> judged(disc.cover.size()), of_trial;
+#endif
     memcpy(disc.memory.ram(0), before.data(), kRam);
     watched[0].ram = disc.memory.ram(0);
     watched[1].ram = openrac_guest_base;
@@ -2555,7 +2571,18 @@ int main(int argc, char** argv) {
                 }
             }
 #endif
+#ifdef DISCDIFF_LINKED
+            const std::vector<uint8_t> so_far = disc.cover;
+            std::fill(disc.cover.begin(), disc.cover.end(), 0);
+#endif
             ran = disc.run(args) && again.size() == calls[0].size();
+#ifdef DISCDIFF_LINKED
+            of_trial = disc.cover;
+
+            for (size_t i = 0; i < so_far.size(); ++i) {
+                disc.cover[i] |= so_far[i];
+            }
+#endif
 
 
             for (size_t i = 0; ran && i < again.size(); ++i) {
@@ -2630,7 +2657,15 @@ int main(int argc, char** argv) {
             say("  the C stopped with signal %d\n", stopped);
         }
 
-        if (compare(disc, result) != 0 || stopped != 0) {
+        const bool apart = compare(disc, result) != 0 || stopped != 0;
+#ifdef DISCDIFF_LINKED
+        // What a trial ran counts as checked only when its comparison does.
+        for (size_t i = 0; (!apart || !senseless) && i < of_trial.size(); ++i) {
+            judged[i] |= of_trial[i];
+        }
+#endif
+
+        if (apart) {
             say("  trial %d, arguments:", t);
 
             for (size_t i = 0; i < strlen(KINDS); ++i) {
@@ -2693,6 +2728,7 @@ int main(int argc, char** argv) {
 
 #ifdef DISCDIFF_LINKED
     {
+        disc.cover = judged;
         const Coverage own = coverage(disc, ENTRY, SIZE);
         printf(
             "@case\t%s\t%d\t%d\t%d\t%d\t%d\t%u\t%u\t%s\t%d/%d/%d\t%d\n", NAME, same, kinds_of[kWrong], kinds_of[kNan],
