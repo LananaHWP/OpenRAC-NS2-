@@ -4756,6 +4756,25 @@ class Places(unittest.TestCase):
             self.assertIn("0x082F9418u", text)
             self.assertIn("0x0828E068u", text)
 
+    def test_the_address_of_a_wrapper_whose_other_places_are_split_off_is_read_at_the_same_instructions(self):
+        # Deadlocked's func_L00_00622CE0 registers the wrappers that open and close the pause menu's screens. Level
+        # 7's place of the first name is its closing wrapper (split_places.tsv: another function), which its code
+        # forms second: taken as the first of the places formed, it was registered to open the screen, and the
+        # menu had no list. A name with a place of its own there is still looked up among its places.
+        source = ("void func_L00_00320000(void) {}\n"
+                  "extern void func_00300000(void (*)(void));\n"
+                  "void func_L00_00310000(void) { func_00300000(func_L00_00320000); }\n")
+        places = ("func_L00_00310000\tshared\t64\tfu\t2\t00:00310000,07:00318000\n"
+                  "func_L00_00320000\tshared\t28\tfw\t3\t00:00320000,07:00328020,08:00329000{}\n")
+        for more, split, folded in (("", "07:00328020,08:00329000", False), (",08:00329040", "07:00328020", True)):
+            with self.subTest(split=split), tempfile.TemporaryDirectory() as tmp:
+                table = Path(tmp) / "split_places.tsv"
+                table.write_text(f"func_L00_00320000\tfunc_L07_00328020\t{split}\n")
+                text = (self.generate(Path(tmp), source, places.format(more), {
+                    "relocate": [0x15F000, 0x500000], "split_places": table.name}) / "a.c").read_text()
+                self.assertIn("openrac_code_in_copy(0, 0x00310000u, 64u, openrac_self_, 0x00320000u)", text)
+                self.assertEqual("openrac_folded_address(" in text, folded)
+
     def test_a_static_helpers_folded_calls_are_its_callers(self):
         # rac1/pal's func_L03_00251AC8 (matched) takes its particles' lifetimes from game_frames(n), a
         # static inline helper calling func_001F9850, whose places in a level's program are different
