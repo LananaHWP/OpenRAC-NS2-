@@ -133,6 +133,9 @@ CORRECTED = {
     "src/overlays/shared/L00_005E85D0.c": (("s32 a2, s32 a3, u128 v)", "s32 a2, u128 a3, u128 v, f32 amount)"),
                                            ("s32 a2, s32 a3)", "s32 a2, u128 a3, f32 amount)"),
                                            ("a2, a3, record);", "a2, a3, record, amount);")),
+    # The branch on prot3w's result tests 64 bits: the position's w and, above it, its z.
+    "src/overlays/shared/L00_00610A58.c": (
+        ("vec_w_word(position) != 0", "(vec_w_word(position) | vu0_word(vec_z(position))) != 0"),),
     # An object and the point it turns to, still in $a0 and $a1: func_L01_004674E0 gives them, and the callee
     # (func_L01_005AB208's code, not level 0's func_L00_0061E448) reads the point's x and y from $a1.
     "src/overlays/shared/L01_00468F08.c": (
