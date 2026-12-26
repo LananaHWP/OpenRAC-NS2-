@@ -46,7 +46,7 @@ def palettes_of(level) -> tuple[dict[int, set[int]], dict[int, set[int]]]:
 def exported(folder: Path) -> dict[int, set[int]]:
     """The other palettes' numbers by class in the exported level FOLDER."""
     result: dict[int, set[int]] = {}
-    for row in json.loads((folder / "manifest.json").read_text())["moby_palettes"]:
+    for row in json.loads((folder / "manifest.json").read_text(encoding="utf-8"))["moby_palettes"]:
         result.setdefault(row["classes"][0], set()).add(row["palette"])
     return result
 
