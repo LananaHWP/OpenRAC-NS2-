@@ -67,8 +67,7 @@ unsigned int openrac_lib_snd_BankLoadByLoc(int sector, int offset) {
 }
 
 /* The shared client's start over (common/lib/snd.c), which LoadExecPS2 alone asks for. */
-void openrac_snd_client_reset(void) {
-}
+void openrac_snd_client_reset(void) {}
 
 /* Stops the test with `line` when `ok` is false. */
 static void check(int ok, int line) {
@@ -92,6 +91,7 @@ int openrac_game_pad(int port, uint16_t* buttons, uint8_t analog[4]) {
 /* The probe's Cross press: active low, with its pressure before the mode clears it. */
 void rac4_mp_probe_pad(uint8_t packet[32]) {
     CHECK(packet[2] == (uint8_t)sample_buttons && packet[3] == (uint8_t)(sample_buttons >> 8));
+
     if (press_cross) {
         packet[3] &= 0xBF;
         packet[14] = 0xFF;
@@ -170,6 +170,34 @@ void openrac_sound_stop_all(void) {
     stop_all_calls++;
 }
 
+/* The mixing of the 2005 library, asked for with the start of the sound system. */
+static int newer_volumes;
+
+void openrac_sound_use_2005_volumes(void) {
+    newer_volumes++;
+}
+
+/* What the ducker, the stopped groups and the playback mode were set to last. */
+static int32_t last_ducker[6];
+static uint32_t last_stopped_groups;
+static int32_t last_playback_mode;
+
+void openrac_sound_set_ducker(
+    uint32_t index, int32_t source, uint32_t targets, int32_t level, int32_t down, int32_t up
+) {
+    const int32_t words[6] = {(int32_t)index, source, (int32_t)targets, level, down, up};
+
+    memcpy(last_ducker, words, sizeof words);
+}
+
+void openrac_sound_stop_groups(uint32_t groups) {
+    last_stopped_groups = groups;
+}
+
+void openrac_sound_set_playback_mode(int32_t mode) {
+    last_playback_mode = mode;
+}
+
 /* Takes a sound bank and loads nothing. */
 uint32_t openrac_sound_load_bank(const void* data, size_t size) {
     (void)size;
@@ -181,13 +209,16 @@ uint32_t openrac_sound_load_bank(const void* data, size_t size) {
 static uint32_t disc_sector, disc_offset, unloaded;
 static int stream_right, stream_left;
 
-/* The bank file at sector 9: a class whose row has no size, and one with a bank 0x1014 bytes in. */
+/* The bank file at sector 9: its two words, then the rows of two classes, their banks 0x248 and 0x1014
+ * bytes in, and no more. */
 int openrac_disc_read(uint64_t offset, void* dst, uint64_t size) {
-    static const uint32_t rows[6] = {0x248u, 0u, 0x1094u, 0x1000u + 0x14u, 0x800u, 0x1087u};
+    static const uint32_t rows[8] =
+        {0x248u, 0u, 0x1094u, 0x248u, 0xDC0u, 0x1087u, 0x1000u + 0x14u, 0x800u};
 
     CHECK(offset == 9u * 2048u && size == 0x248u);
     memset(dst, 0xFF, (size_t)size);
     memcpy(dst, rows, sizeof rows);
+
     return 1;
 }
 
@@ -221,13 +252,24 @@ void openrac_stream_stop(uint32_t stream) {
 }
 
 int openrac_lib_snd_PlayVAGStreamTwoParts_CB(
-    int right, int left, int a2, int a3, int volume, int pan, int group, int queue_on, int a8,
-    int flags, int callback, long long argument
+    int right,
+    int left,
+    int a2,
+    int a3,
+    int volume,
+    int pan,
+    int group,
+    int queue_on,
+    int a8,
+    int flags,
+    int callback,
+    long long argument
 ) {
     (void)a2, (void)a3, (void)volume, (void)pan, (void)group, (void)queue_on, (void)a8;
     (void)flags, (void)callback, (void)argument;
     stream_right = right;
     stream_left = left;
+
     return 1;
 }
 
@@ -306,7 +348,7 @@ int main(void) {
     CHECK(func_0013B810(0, 0) == 1 && func_0013BA98(0, 0) == 99);
     CHECK(func_0013B460() == 1);
 
-    CHECK(func_00158A30(0, 8, 16) == 0 && sound_starts == 1);
+    CHECK(func_00158A30(0, 8, 16) == 0 && sound_starts == 1 && newer_volumes == 1);
     CHECK(func_00158A30(OPENRAC_SND_PLAY_VOL_PAN_PMPB, 8, 16) == 0x12345678);
     CHECK(last_sound_data == memory + 16 && last_sound_size == 8);
     CHECK(func_00158C60(OPENRAC_SND_SET_SOUND_PARAMS, 8, 16, 0x200, 0x1122334455667788LL) == 1);
@@ -323,9 +365,21 @@ int main(void) {
     CHECK(sound_commands == 2);
     CHECK(func_00158C60(OPENRAC_SND_SET_REVERB_EX, 20, 16, 0, 0) == 1 && sound_commands == 3);
     CHECK(last_sound_command == OPENRAC_SND_SET_REVERB_EX);
-    CHECK(func_00158C60(0xB, 4, 16, 0, 0) == 1);
+    /* The playback mode, a ducker (speech in group 6 turning five groups down) and a won mission's stop. */
+    static const int32_t ducker[7] = {1, 6, 0x3B, 0x6666, 30, 60, 0};
+
+    GREF(int32_t, 16u) = 1;
+    CHECK(func_00158C60(0xB, 4, 16, 0, 0) == 1 && last_playback_mode == 1);
     CHECK(func_00158C60(0x4E, 12, 16, 0, 0) == 1);
-    CHECK(func_00158C60(0x60, 28, 16, 0, 0) == 1);
+    memcpy(memory + 16, ducker, sizeof ducker);
+    CHECK(
+        func_00158C60(0x60, 28, 16, 0, 0) == 1
+        && memcmp(last_ducker, ducker, sizeof last_ducker) == 0
+    );
+    GREF(int32_t, 16u) = 2;
+    CHECK(func_00158C60(0x60, 20, 16, 0, 0) == 1 && last_ducker[0] == 1); /* too short */
+    GREF(uint32_t, 16u) = 9u;
+    CHECK(func_00158C60(0x61, 4, 16, 0, 0) == 1 && last_stopped_groups == 9u);
     CHECK(func_00158C60(0x64, 4, 16, 0, 0) == 1);
     CHECK(sound_commands == 3);
     /* Astrm requests of each kind, by their second word, and the waits that need a callback. */
@@ -354,10 +408,10 @@ int main(void) {
         GREF(uint32_t, 128u + 0x6Cu) = 512u;
         memcpy(memory + 32, opening, sizeof opening);
         CHECK(func_00158A30(0x68, 0x8C, 32) == 1);
-        CHECK(GREF(uint32_t, 512u + 12u) == 0x1014u && GREF(uint32_t, 512u + 20u) == 0x1087u);
+        CHECK(GREF(uint32_t, 512u + 8u) == 0x1094u && GREF(uint32_t, 512u + 24u) == 0x1014u);
 
         /* The request, its argument, the reply, then the disc place it reads the bank from (0: not from
-         * the disc). A row without a size still names its bank's place. */
+         * the disc). */
         const uint32_t requests[][5] = {
             {8u, 256u, 0x51u, 0u, 0u},
             {0xCu, 0x1087u, 0x52u, 11u, 0x14u},
