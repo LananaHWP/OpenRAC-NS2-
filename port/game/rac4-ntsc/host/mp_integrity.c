@@ -132,7 +132,7 @@ void rac4_mp_integrity_receive(openrac_net_reader r) {
         return;
     }
 
-    if (!c || !c->room.in) {
+    if (!c || !c->room.in || c->room.campaign) {
         return;
     }
 
@@ -199,8 +199,8 @@ void rac4_mp_integrity_tick(void) {
     struct mp_client* c = rac4_mp_client();
 
     if ((!integrity.pending && !integrity.activity) || !c || c->phase != MP_READY || !c->room.in
-        || !c->room.started || GREF(int32_t, CURRENT_LEVEL) == 0 || !rac4_in_level()
-        || !RAC4_HERE(gaddr, NET_SETTINGS) || !RAC4_HERE(gaddr, NET_RULES)) {
+        || c->room.campaign || !c->room.started || GREF(int32_t, CURRENT_LEVEL) == 0
+        || !rac4_in_level() || !RAC4_HERE(gaddr, NET_SETTINGS) || !RAC4_HERE(gaddr, NET_RULES)) {
         return;
     }
 

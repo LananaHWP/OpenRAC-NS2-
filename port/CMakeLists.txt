@@ -913,6 +913,7 @@ openrac_add_c_test(rac3_mp_text SOURCES tests/rac3_mp_text_test.c game/common/li
   INCLUDES . game/rac3-pal/host)
 # Deadlocked's online play: every message checked, and consoles against a slow, lossy server in memory.
 openrac_add_c_test(rac4_mp SOURCES tests/rac4_mp_test.c game/rac4-ntsc/host/mp_validate.c
+  game/rac4-ntsc/host/coop_room.c
   game/rac4-ntsc/host/mp_ids.c game/common/net/frame.c game/common/net/pulse.c
   game/common/net/repeat.c game/common/net/compact.c
           game/common/net/wanted.c game/common/net/hits.c game/common/net/stream.c game/common/net/replay.c
