@@ -98,6 +98,69 @@ void test_two_views_in_one_buffer() {
     CHECK(std::ranges::find(places, kDropped) == places.end());
 }
 
+// A frame handed over in commands alone keeps its strips, each with what it was recorded with; those
+// recorded in a player's view are that view's.
+void test_strips_of_a_frame_without_a_list() {
+    using openrac::renderer::FrameCommand;
+    using openrac::renderer::FrameOp;
+
+    openrac::renderer::FrameRecording r;
+
+    r.strip_vertices.resize(7);
+    r.strip_vertices[3].x = 5.0f;
+    // One without a texture, and one of a frame copy, which has no image either.
+    openrac::renderer::StripRecord first;
+
+    first.count = 3;
+    first.untextured = true;
+    openrac::renderer::StripRecord second;
+
+    second.first = 3;
+    second.count = 4;
+    second.frame_copy = true;
+    second.fogged = second.fog_inverse = second.tested = true;
+    second.fog = {15000.0f, 60.0f, 0.0f, 255.0f};
+    r.strips = {first, second};
+
+    // Puts the command `op` of `index` at the end.
+    const auto add = [&r](FrameOp op, std::uint32_t index) {
+        FrameCommand c;
+
+        c.op = op;
+        c.index = index;
+        r.commands.push_back(c);
+    };
+
+    add(FrameOp::Strip, 0);
+    add(FrameOp::ViewBegin, 1);
+    add(FrameOp::World, 0x1F);
+    add(FrameOp::Strip, 1);
+    add(FrameOp::ViewEnd, 0);
+    add(FrameOp::Strip, 0);
+    // One that the recording does not hold.
+    add(FrameOp::Strip, 2);
+    openrac::frontend::DecodedDisplayList decoded;
+
+    openrac::frontend::take_recorded_strips(r, decoded);
+    CHECK(decoded.strips.size() == 3 && decoded.strip_vertices.size() == 10);
+
+    // The strips are read only when all three are there.
+    if (decoded.strips.size() == 3) {
+        const auto& inside = decoded.strips[1];
+
+        CHECK(decoded.strips[0].view == 0 && decoded.strips[2].view == 0);
+        CHECK(decoded.strips[0].untextured && !decoded.strips[0].tested);
+        CHECK(inside.view == 2 && inside.first == 3 && inside.count == 4);
+        CHECK(inside.frame_copy && inside.tested && inside.fogged && inside.fog_inverse);
+        // Over the depth in the world's units, not in the integer ones of a line over the depth.
+        CHECK(inside.fog[0] == 15000.0f && inside.fog[1] == 60.0f);
+        CHECK(decoded.strip_vertices[3].x == 5.0f);
+    }
+
+    // The world's place is the caller's to find.
+    CHECK(decoded.world_at == SIZE_MAX && decoded.splices.empty());
+}
+
 // A frame handed over in commands alone (Deadlocked's): its strips are drawn, a liquid's before the
 // mobys, though no list has a place for them; the world's place stays as the list has it.
 void test_strips_without_a_list() {
@@ -125,14 +188,56 @@ void test_strips_without_a_list() {
         r.commands.push_back(c);
     }
 
-    openrac::frontend::read_standalone_recording(r, decoded);
+    openrac::frontend::take_recorded_strips(r, decoded);
 
     CHECK(decoded.strips.size() == 2);
     CHECK(decoded.strip_vertices.size() == 6);
     CHECK(!decoded.strips[0].before_mobys && decoded.strips[1].before_mobys);
     CHECK(decoded.strips[1].first == 3);
-    CHECK(decoded.splices.size() == 3);
-    CHECK(decoded.world_at == SIZE_MAX);
+    CHECK(decoded.world_at == SIZE_MAX && decoded.splices.empty());
+}
+
+// Each view of a split screen has a world of its own: a strip between it and its mobys is drawn
+// before them, in the second view as in the first, and one after them is not.
+void test_early_strips_of_each_view() {
+    using openrac::renderer::FrameOp;
+
+    openrac::renderer::FrameRecording r;
+    openrac::renderer::StripRecord strip;
+
+    strip.count = 3;
+    strip.untextured = true;
+    r.strip_vertices.resize(3);
+    r.strips = {strip};
+
+    // Both views alike.
+    for (const std::uint32_t view : {0u, 1u}) {
+        // The view's world, a strip, its mobys, a strip.
+        for (const FrameOp op :
+             {FrameOp::ViewBegin,
+              FrameOp::World,
+              FrameOp::Strip,
+              FrameOp::WorldMobys,
+              FrameOp::Strip,
+              FrameOp::ViewEnd}) {
+            openrac::renderer::FrameCommand c;
+
+            c.op = op;
+            c.index = op == FrameOp::ViewBegin ? view : 0;
+            r.commands.push_back(c);
+        }
+    }
+
+    openrac::frontend::DecodedDisplayList decoded;
+
+    openrac::frontend::take_recorded_strips(r, decoded);
+    CHECK(decoded.strips.size() == 4);
+
+    // Two of each view, in call order.
+    for (std::size_t i = 0; i < decoded.strips.size(); ++i) {
+        CHECK(decoded.strips[i].view == i / 2 + 1);
+        CHECK(decoded.strips[i].before_mobys == (i % 2 == 0));
+    }
 }
 
 }  // namespace
@@ -142,6 +247,8 @@ int main() {
     test_a_sent_list_outlives_its_buffer();
     test_two_views_in_one_buffer();
     test_strips_without_a_list();
+    test_strips_of_a_frame_without_a_list();
+    test_early_strips_of_each_view();
 
     return openrac::test::result();
 }

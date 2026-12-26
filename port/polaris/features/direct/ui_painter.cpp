@@ -1483,7 +1483,7 @@ DirectState UiPainter::item_state(const UiItem& item, const UiImage* image) {
     s.whole = m_whole;
     s.picture = m_picture;
     s.unclipped = m_unclipped;
-    s.blend = Blend::of(BlendMode::Mix);
+    s.blend = Blend::of((item.flags & kUiItemAdd) != 0 ? BlendMode::Add : BlendMode::Mix);
     s.depth_write = false;
     s.textured = !flat;
 
@@ -1491,11 +1491,6 @@ DirectState UiPainter::item_state(const UiItem& item, const UiImage* image) {
     if ((item.flags & kUiItemMask) != 0) {
         s.blend = {};
         s.colour_writes = kWriteAlpha;
-    }
-
-    // Added to the target, not mixed with it.
-    if ((item.flags & kUiItemAdd) != 0) {
-        s.blend = Blend::of(BlendMode::Add);
     }
 
     // A shape goes into the depth alone, where the image has any alpha, at the 2D layer's own

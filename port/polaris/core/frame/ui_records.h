@@ -115,12 +115,13 @@ inline constexpr std::uint32_t kUiItemMask = 64;
 // UiItem::flags: part of one view of a split screen (`view`), which may reach past the screen's
 // sides: cut to the view and placed within it.
 inline constexpr std::uint32_t kUiItemView = 128;
+// The item's colour times its alpha is added to the target.
+inline constexpr std::uint32_t kUiItemAdd = 256;
 
 // UiItem::flags: its shape alone (the texels with any alpha), kept in the target's depth and not
-// seen; drawn only outside the shapes kept since the depth's last clear; added to what is there.
-inline constexpr std::uint32_t kUiItemShape = 256;
-inline constexpr std::uint32_t kUiItemOutside = 512;
-inline constexpr std::uint32_t kUiItemAdd = 1024;
+// seen; drawn only outside the shapes kept since the depth's last clear.
+inline constexpr std::uint32_t kUiItemShape = 512;
+inline constexpr std::uint32_t kUiItemOutside = 1024;
 
 // UiItem::flags: its placement is one element, every item of which goes `side` across (signed).
 inline constexpr std::uint32_t kUiItemWhole = 2048;
