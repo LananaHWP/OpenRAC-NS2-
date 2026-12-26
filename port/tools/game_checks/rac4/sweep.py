@@ -278,8 +278,9 @@ def environment(case: Case, frames: int, drawn: str = "") -> dict[str, str]:
     if case.way == "safe":
         env |= {"OPENRAC_INVINCIBLE": "1", "OPENRAC_GIVE": "all,bolts:500000"}
     else:
-        env["OPENRAC_TELEPORT"] = ",".join(f"{at}:100:100:{UNDER:.0f}" for at in (rng.randrange(900, 1500),
-                                                                                  rng.randrange(2300, 3000)))
+        late = MATCH_PLAY if case.level >= FIRST_MAP else 0
+        env["OPENRAC_TELEPORT"] = ",".join(f"{late + at}:100:100:{UNDER:.0f}" for at in (rng.randrange(900, 1500),
+                                                                                         rng.randrange(2300, 3000)))
     return env
 
 
