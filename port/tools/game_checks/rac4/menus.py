@@ -88,8 +88,8 @@ def downs(count: int) -> list[Step]:
 def routes() -> list[Route]:
     """Every route through the menus."""
     rows = ["SINGLE PLAYER", "COOPERATIVE PLAY", "MULTIPLAYER", "GAME SETTINGS"]
-    title = [Step("title", None, 20, expect=["PRESS START"], changes=False),
-             Step("main menu", "start", 120, expect=rows)]
+    # The boot screens lead into the main menu by themselves.
+    title = [Step("main menu", None, 120, expect=rows, changes=False)]
     pause_rows = ["WEAPONS", "CHALLENGES", "PLANETS", "EQUIPMENT", "HELP", "OPTIONS", "EXTRAS"]
     paused = [Step("the level", None, 20, changes=False, empty=True, state={"level": str(LEVEL), "mode": PLAY}),
               Step("pause", "start", 80, expect=pause_rows, state={"mode": PAUSE})]
@@ -106,7 +106,7 @@ def routes() -> list[Route]:
     return [
         Route("title", [*title, *downs(4), Step("up", "up", 40),
                         Step("left", "left", 40, changes=False), Step("right", "right", 40, changes=False),
-                        Step("back to the title", "triangle", 100, expect=["PRESS START"])]),
+                        Step("triangle leads nowhere", "triangle", 100, expect=rows, changes=False)]),
         Route("title-settings", [*title, *downs(3), Step("open GAME SETTINGS", "cross", 100, expect=settings),
                                  *setting_steps(),
                                  Step("back", "triangle", 100, expect=rows)]),
@@ -164,8 +164,10 @@ def routes() -> list[Route]:
 
 def setting_steps() -> list[Step]:
     """The settings page: sound and subtitles, a volume, and the port's own Video page."""
-    return [Step("sound to mono", "cross", 40, expect=["MONO"]), Step("sound to stereo", "cross", 40, expect=["STEREO"]),
-            Step("to SUBTITLES", "down", 40), Step("subtitles", "cross", 40), Step("subtitles again", "cross", 40),
+    # The page opens on SUBTITLES.
+    return [Step("subtitles", "cross", 40), Step("subtitles again", "cross", 40),
+            Step("to SOUND", "up", 40), Step("sound to mono", "cross", 40, expect=["MONO"]),
+            Step("sound to stereo", "cross", 40, expect=["STEREO"]), Step("to SUBTITLES", "down", 40),
             Step("to MUSIC VOLUME", "down", 40), Step("music down", "left", 40), Step("music up", "right", 40),
             Step("to EFFECTS VOLUME", "down", 40), Step("to DIALOGUE VOLUME", "down", 40),
             Step("to VIDEO", "down", 40), Step("open the Video page", "cross", 60, absent=["MUSIC VOLUME:"]),
@@ -178,10 +180,11 @@ def timeline(route: Route) -> tuple[str, list[tuple[Step, int]]]:
     at = route.boot_wait
     presses, checks = [], []
     for s in route.steps:
-        if s.wait % GRID or s.wait <= HOLD:
+        if s.wait % GRID or s.wait <= 2 * HOLD:
             raise ValueError(f"{route.name}: {s.name} waits {s.wait} frames, not a multiple of {GRID}")
         if s.press:
-            presses.append(f"{at}:{regress_routes.mask(s.press):x}:{HOLD}")
+            # Not in the frame the step before is checked in.
+            presses.append(f"{at + HOLD}:{regress_routes.mask(s.press):x}:{HOLD}")
         at += s.wait
         checks.append((s, at))
     return ",".join(presses), checks
@@ -258,6 +261,7 @@ def run_route(route: Route, exe: Path, data: Path, levels: Path | None, out: Pat
     log = out / "menu.log"
     log.unlink(missing_ok=True)
     env: dict[str, str | None] = {"OPENRAC_RAC4_MENU_LOG": str(log),
+                                 "OPENRAC_RAC4_LOAD_SECONDS": "2",
                                  "OPENRAC_DUMP_DRAWS": f"0-{checks[-1][1]}/{GRID}"}
     if route.level is not None:
         env["OPENRAC_RAC4_NEXT"] = f"60:{route.level}"
@@ -266,7 +270,8 @@ def run_route(route: Route, exe: Path, data: Path, levels: Path | None, out: Pat
                             settings={"window_size": SIZES[aspect], "aspect": aspect})
     steps = check(route, read_log(log), result.shots, result.status)
     w, h = SIZES[aspect].split("x")
-    add_layout(steps, layout.check_run(out, int(w) / int(h), layout.read_allowed()))
+    add_layout(steps, layout.check_run(out, int(w) / int(h), layout.read_allowed(),
+                                       {frame for _, frame in checks}))
     return steps
 
 
