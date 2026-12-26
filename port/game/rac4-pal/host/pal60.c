@@ -16,15 +16,15 @@
 #include "rac4_version.h"
 
 /* The options' first word: the frame rate the game counts by, NTSC-U's 0 (60) or PAL's 1 (50).
- * 0x004651C0 sets every step's length by it, and the picture has 448 lines at 50 and 416 at 60. It
- * is saved with the options, so a console's save brings PAL's back. */
+ * 0x004651C0 sets every step's length by it, and the picture has 448 lines at 50 and 416 at 60. The
+ * boot program's data has PAL's; a console's save does too, which the C that reads a save corrects
+ * (release/release.json, func_004696E8). */
 #define FRAME_RATE 0x00171DB8u
 
 /* Sets NTSC-U's numbers in the data of `program`, an overlay or OPENRAC_OVERLAY_EXE for the boot
- * program, which was just copied in. A word is set only where game memory holds PAL's. A saved game
- * is followed by its level's program, so its frame rate is set here too. */
+ * program, which was just copied in. A word is set only where game memory holds PAL's. */
 void rac4_program_loaded(int program) {
-    if (GREF(int32_t, FRAME_RATE) == 1) {
+    if (program == OPENRAC_OVERLAY_EXE && GREF(int32_t, FRAME_RATE) == 1) {
         GREF(int32_t, FRAME_RATE) = 0;
     }
 

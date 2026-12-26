@@ -475,6 +475,16 @@
     ]
    ]
   },
+  "func_004696E8": {
+   "why": "The options are saved whole, their first word the frame rate the game counts by (host/pal60.c): a console's save has 1, 50 Hz, and the port plays every disc at 60.",
+   "edits": [
+    [
+     "    total += 8;\n",
+     "    { extern s32 D_00171DB8; if (D_00171DB8 == 1) D_00171DB8 = 0; }\n    total += 8;\n",
+     1
+    ]
+   ]
+  },
   "func_01EED598": {
    "why": "An address written as a number.",
    "edits": [

@@ -587,7 +587,7 @@ typedef struct openrac_front_end {
      * Returns the count written; zero or NULL means no readable shadow rig this frame. */
     unsigned (*hero_shadow_casters)(gaddr* addresses, unsigned capacity);
     /* A word: the game's language (rac1: 0 English, 2 French, 3 German, 4 Spanish, 5 Italian), for
-     * the port's own texts in its menus (options_menu.cpp); 0 for none. */
+     * the port's own texts in its menus (options_menu.cpp); 0: openrac_game_language's. */
     gaddr language;
     /* The mods' pages of the game's own menus (mod_ui.cpp, interface 1.7): the title's main menu
      * page, the Options page (whose frames a first-level page has), the memory card's prompt

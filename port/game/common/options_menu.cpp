@@ -7,6 +7,7 @@
 #include "options_menu.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstring>
 #include <format>
@@ -175,13 +176,21 @@ constexpr Words kNotConnected = {
 // NOLINTBEGIN(bugprone-casting-through-void, cppcoreguidelines-pro-type-cstyle-cast): GREF and G, guest.h's C macros, cast through void*
 
 // The game's language as an index into Words (its word: 0 or 1 English, 2 French, 3 German,
-// 4 Spanish, 5 Italian); English for a game without one.
+// 4 Spanish, 5 Italian), or the console's for a game that keeps no such word (Deadlocked's is a
+// byte, which its options follow: openrac_game_language, 3 Spanish and 4 German).
 int language() {
     const openrac_front_end* fe = openrac_game_front_end;
 
-    // A game with no front end, or one that names no language word, is shown in English.
-    if (fe == nullptr || fe->language == 0) {
+    // A game with no front end is shown in English.
+    if (fe == nullptr) {
         return 0;
+    }
+
+    if (fe->language == 0) {
+        static constexpr std::array<int, 6> kColumns = {0, 0, 1, 3, 2, 4};
+        const int console = openrac_game_language;
+
+        return console >= 0 && console < 6 ? kColumns[static_cast<std::size_t>(console)] : 0;
     }
 
     // The game's word counts from 2 for French; Words counts from 1.
