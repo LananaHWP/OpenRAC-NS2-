@@ -140,6 +140,31 @@ class Rac4(unittest.TestCase):
         # Its first value is worked out once, and the second only when that is 0.
         self.assertEqual(out, ["7", "101", "102", "5", "2.500"])
 
+    def test_a_helpers_local_whose_address_it_returns_is_read_by_the_caller(self):
+        # func_L01_0046E348's target_of: the aim of a thrown turret, which the next call's frame wrote over.
+        out = self.run_program({"main.c": """
+            typedef struct { f32 at[4]; } Aim;
+            static __inline__ Aim *aim_of(f32 x, f32 z) { Aim aim; aim.at[0] = x; aim.at[2] = z; return &aim; }
+            static f32 other(f32 *used) { f32 own[8]; s32 i; for (i = 0; i < 8; i++) own[i] = -99.0f; return own[3] + *used; }
+            void thrown(void) {
+                Aim *aim = aim_of(12.5f, 3.25f);
+                f32 used = 1.0f;
+                test_print_float(other(&used));
+                test_print_float(aim->at[0]);
+                test_print_float(aim->at[2]);
+            }
+            static void place(s32 *out) { f32 own[4]; own[0] = 0.0f; other(own); *out = (s32)own; }
+            s32 test_main(void) {
+                s32 before, after;
+                place(&before);
+                thrown();
+                place(&after);
+                test_print(before == after);
+                return 0;
+            }
+        """})
+        self.assertEqual(out, ["-98.000", "12.500", "3.250", "1"])
+
     def test_a_result_left_before_a_bare_return_is_returned(self):
         # func_0054D5E0: void in the C, and its caller takes the text the last call left.
         out = self.run_program({"text.c": "s32 text(s32 id) { return id + 1000; }\n", "name.c": """
