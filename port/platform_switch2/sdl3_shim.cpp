@@ -1276,6 +1276,20 @@ const SDL_DisplayMode* SDL_GetCurrentDisplayMode(SDL_DisplayID) {
 const SDL_DisplayMode* SDL_GetDesktopDisplayMode(SDL_DisplayID id) {
     return SDL_GetCurrentDisplayMode(id);
 }
+// The one display is the window's whole picture.
+bool SDL_GetDisplayBounds(SDL_DisplayID, SDL_Rect* rect) {
+    if (rect == nullptr) {
+        return SDL_SetError("no rect");
+    }
+    int w, h;
+    window_size_for_mode(&w, &h);
+    *rect = SDL_Rect{0, 0, w, h};
+    return true;
+}
+// The window always fills the screen, with no border to take away or give back.
+bool SDL_SetWindowBordered(SDL_Window*, bool) {
+    return true;
+}
 SDL_DisplayID SDL_GetDisplayForWindow(SDL_Window*) {
     return 1;
 }
@@ -1457,8 +1471,19 @@ bool SDL_GL_SwapWindow(SDL_Window* window) {
     swaps++;
     return window != nullptr && eglSwapBuffers(g_display, window->surface);
 }
+// EGL cannot be asked for the interval: the one last set is kept.
+static int g_swap_interval = 1;
 bool SDL_GL_SetSwapInterval(int interval) {
-    return g_display == EGL_NO_DISPLAY || eglSwapInterval(g_display, interval);
+    const bool set = g_display == EGL_NO_DISPLAY || eglSwapInterval(g_display, interval);
+    g_swap_interval = set ? interval : g_swap_interval;
+    return set;
+}
+bool SDL_GL_GetSwapInterval(int* interval) {
+    if (interval == nullptr) {
+        return SDL_SetError("no interval");
+    }
+    *interval = g_swap_interval;
+    return true;
 }
 SDL_FunctionPointer SDL_GL_GetProcAddress(const char* proc) {
     return reinterpret_cast<SDL_FunctionPointer>(eglGetProcAddress(proc));
@@ -1534,6 +1559,10 @@ const char* SDL_GetGamepadName(SDL_Gamepad*) {
 }
 const char* SDL_GetGamepadSerial(SDL_Gamepad*) {
     return "switch2-pad-1";
+}
+// No device path on Horizon: the serial tells the pad apart.
+const char* SDL_GetGamepadPath(SDL_Gamepad*) {
+    return nullptr;
 }
 SDL_GamepadType SDL_GetGamepadType(SDL_Gamepad*) {
     return SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO;
@@ -1803,6 +1832,20 @@ bool SDL_SetJoystickVirtualButton(SDL_Joystick*, int, bool) {
 }
 bool SDL_HasMouse(void) {
     return g_mouse_seen;
+}
+// A USB keyboard counts once a key of it was seen (the caller keeps that itself).
+bool SDL_HasKeyboard(void) {
+    return false;
+}
+// Touch is inert here: no touch device to list.
+SDL_TouchID* SDL_GetTouchDevices(int* count) {
+    if (count != nullptr) {
+        *count = 0;
+    }
+    return nullptr;
+}
+SDL_TouchDeviceType SDL_GetTouchDeviceType(SDL_TouchID) {
+    return SDL_TOUCH_DEVICE_INVALID;
 }
 bool SDL_SetWindowMouseGrab(SDL_Window*, bool) {
     return true;
