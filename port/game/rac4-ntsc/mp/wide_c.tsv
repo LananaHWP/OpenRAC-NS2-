@@ -15,7 +15,6 @@ func_0052CBA8	not bound	hero->f370 < 10
 func_00534D70	not bound	o->f370 < 10
 func_00534D70	not bound	o->f370 >= 10
 func_00544548	not bound	j < 9
-func_L41_003DF978	not bound	i < 10
 func_L41_0061E808	not bound	j < 9
 func_L01_003D7900	not bound	vars->rest < 10
 func_L00_00707A98	not bound	i == 10

@@ -210,8 +210,8 @@ serves them. Two more places hold ten and are the port's now, in `GUEST_PORT_LOW
 - a Conquest node keeps its players' votes in 3 x 10 bytes: 3 x 32 at 0x50700000, by the node
   (`hand/overlay_40F880.c` and the three beside it).
 
-Left at ten: the electric hazard of 0x004B04F8 hurts the first ten, and the disc's own score list shows
-ten (the port draws its own).
+A jump pad (0x004B04F8) and a teleporter (0x003DF978) have two more copies of their variables there, at
+0x50780000. Left at ten: the disc's own score list (the port draws its own).
 
 ## 10. For the port's screens
 
