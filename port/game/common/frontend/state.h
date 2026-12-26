@@ -714,6 +714,20 @@ struct Shots {
 
     // Returns whether `frame` is one to take.
     [[nodiscard]] bool due(std::uint64_t frame) const { return every > 0 && frame % every == 0; }
+
+    // Returns the frame to take that `frame` stands for, with `before` the one shown before it: itself, or one
+    // just gone by that no picture was shown at (a split screen counts two frames a tick; a late tick's picture
+    // is left out). Nothing when there is none.
+    [[nodiscard]] std::optional<std::uint64_t> stands_for(std::uint64_t frame, std::uint64_t before) const {
+        constexpr std::uint64_t kMost = 4;  // a picture later than this is not that frame's
+        const std::uint64_t past = every > 0 ? frame % every : 0;
+
+        if (every == 0 || past > kMost || (past > 0 && before >= frame - past)) {
+            return std::nullopt;
+        }
+
+        return frame - past;
+    }
 };
 
 // Whether Start would skip what is playing now (frontend.cpp).

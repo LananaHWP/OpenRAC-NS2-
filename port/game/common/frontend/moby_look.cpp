@@ -203,7 +203,8 @@ constexpr std::size_t kPointLitMobys = 32;
 
 // How MobyProc blends it (ReRAC's MobyBlend, from the game's moby draw). Its vertex alpha is
 // its alpha byte (+0x23) times its distance fade (GameProfile::moby_distance_fade: the last 16
-// units of its draw distance) >> 7. Mode bit 0x200 (+0x34) adds it; the fade below 0x80 or
+// units of its draw distance) >> 7. Mode bit 0x200 (+0x34) adds it; Deadlocked's
+// 0x2000 draws its depth, then its colour (GameProfile::moby_whole_mode); the fade below 0x80 or
 // mode bit 8 blends it with the fading alpha test (blend 3: Z written from As 0x08, so a
 // far moby comes in gradually instead of at once); else a vertex alpha below 0x80 blends it
 // at that alpha (the explosions' flashes start at 0x20..0x40 and fade out; a fireball can
@@ -231,6 +232,11 @@ void MobyReader::blend(DrawnMoby& d) const {
     if ((mode & 0x200) != 0) {
         d.instance.blend = 2;
         d.instance.tint[3] = static_cast<float>(alpha) / 128.0f;
+    } else if ((mode & g->render.profile->moby_whole_mode()) != 0) {
+        // Its nearest faces alone blend, at its alpha and its texture's, however full the alpha.
+        d.instance.blend = 1;
+        d.instance.tint[3] = static_cast<float>(alpha) / 128.0f;
+        d.instance.fades_whole = alpha > 0;
     } else if (fade < 0x80 || (mode & 8) != 0) {
         // A distance fade or mode bit 8 blends it with the fading alpha test.
         d.instance.blend = 3;

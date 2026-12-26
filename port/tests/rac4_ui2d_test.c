@@ -17,6 +17,7 @@
 #include "../game/rac4-ntsc/host/render.h"
 #include "../game/rac4-ntsc/host/textures.h"
 #include "../game/rac4-ntsc/host/views.h"
+#include "game/rac4-ntsc/host/draw_state.h"
 #include "openrac/frame.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
@@ -483,13 +484,9 @@ int func_00449298__game(int data, int kind) {
 
 void func_00448788__game(void) {}
 
-void func_0044CFE8__game(gaddr known) {
-    (void)known;
+void func_0044CFE8__game(gaddr a) {
+    (void)a;
 }
-
-/* The frames of mobys alone. */
-void func_L00_0067FAE0__game(void) {}
-void func_L00_005AF6F8__game(void) {}
 
 void func_0044D1B8__game(gaddr a) {
     (void)a;
@@ -554,6 +551,7 @@ void openrac_ui_place_whole(int side, float toward) {
     side_now = side;
     toward_now = toward;
 }
+
 void openrac_ui_place_end(void) {
     side_now = 0;
     toward_now = 0;
@@ -675,14 +673,26 @@ static void test_glyphs(void) {
     CHECK(cached_texture == PAGE && openrac_strip_state_now().texture == PAGE);
     GREF(uint8_t, 0x00239540u) = 0;
 
-    /* The port's own text goes on into a wide picture's margins, and only that. */
+    /* Text goes on into a wide picture's margins, as far as they are shown. */
     CHECK(func_0044A410(0, 0, 8, 8, 0x80808080u, PAGE, 0, -60.0f, 0.0f, 8.0f, 8.0f) == 0);
-    openrac_ui_room(85.0f);
+    wider_now = 4.0f / 3.0f;
     CHECK(func_0044A410(0, 0, 8, 8, 0x80808080u, PAGE, 0, -60.0f, 0.0f, 8.0f, 8.0f) == 1);
     CHECK(func_0044A410(0, 0, 8, 8, 0x80808080u, PAGE, 0, 580.0f, 0.0f, 8.0f, 8.0f) == 1);
     CHECK(func_0044A410(0, 0, 8, 8, 0x80808080u, PAGE, 0, -100.0f, 0.0f, 8.0f, 8.0f) == 0);
-    openrac_ui_room(0.0f);
+    wider_now = 1.0f;
     CHECK(func_0044A410(0, 0, 8, 8, 0x80808080u, PAGE, 0, 580.0f, 0.0f, 8.0f, 8.0f) == 0);
+
+    /* An element drawn out: each corner goes to its side, text whole with the element's text. */
+    const rac4_spread spread = {.split = 100.0f, .left = -85.0f, .right = 85.0f, .text = -85.0f};
+
+    rac4_spread_set(&spread);
+    func_00449E98(10, 20, 50, 200, 0x80112233u);
+    CHECK(NEAR(quad.x[0], 49.5f - 85.0f) && NEAR(quad.x[3], 199.5f + 85.0f));
+    func_00454A70(5.0f, 6.0f, 1.0f, 1.0f, 0x80112233u, 0, -1, 0, 0, 0, 0.0f, 0.0f);
+    CHECK(NEAR(glyph.rect[0], 4.5f - 85.0f) && NEAR(glyph.rect[2], 14.5f - 85.0f));
+    rac4_spread_set(NULL);
+    func_00449E98(10, 20, 50, 200, 0x80112233u);
+    CHECK(NEAR(quad.x[0], 49.5f) && NEAR(quad.x[3], 199.5f));
 
     /* A split screen's view is cut by the layer. */
     in_split = 1;
@@ -819,6 +829,16 @@ static void test_boxes(void) {
     CHECK(quads == before + 1 && quad.flags == (OPENRAC_UI_FLAT | OPENRAC_UI_ADD));
     CHECK(NEAR(quad.x[1], 49.5f) && NEAR(quad.y[2], 19.5f));
     CHECK(quads_wide == 0);
+
+    /* An alpha over 0x80 brightens a mixed colour as the console's sum does; an added one stays. */
+    func_004E7990(0x42, 0x8000000044ull, 0);
+    func_00449E98(10, 20, 30, 50, 0xB4787878u);
+    CHECK(quad.rgba[0] == 0x80A8A8A8u);
+    func_00449E98(10, 20, 30, 50, 0xFFFF8010u);
+    CHECK(quad.rgba[3] == 0x80FFFF1Fu);
+    func_004E7990(0x42, 0x8000000048ull, 0);
+    func_00449E98(10, 20, 30, 50, 0xB4787878u);
+    CHECK(quad.rgba[0] == 0xB4787878u);
 
     /* A line from side to side, and a corner of the screen drawn to its middle, reach the window's. */
     func_00449E98(207, 208, 0, 512, 0x80000000u);
@@ -1233,12 +1253,17 @@ static openrac_screen_effect effect_drawn;
 int openrac_game_cutscenes_framed(void) {
     return framed_now;
 }
+
 void openrac_game_scene_crop(int wanted) {
     crop_wanted = wanted;
 }
+
 int openrac_ui_draw_rect(
-    const openrac_game_ui_image* image, const float rect[4], const float cell[4],
-    const uint32_t rgba[4], uint32_t flags
+    const openrac_game_ui_image* image,
+    const float rect[4],
+    const float cell[4],
+    const uint32_t rgba[4],
+    uint32_t flags
 ) {
     CHECK(image == NULL && cell == NULL && flags == OPENRAC_UI_FLAT);
     ++rects;
@@ -1251,11 +1276,14 @@ int openrac_ui_draw_rect(
     memcpy(bars[bar_count++ & 1], rect, sizeof bars[0]);
     return 1;
 }
+
 gaddr openrac_relocate_level_data(int from, gaddr address) {
     CHECK(from == 0);
     return address;
 }
+
 void func_L00_005B0A10__game(void) {}
+
 void openrac_frame_screen_effect(const openrac_screen_effect* effect) {
     effect_drawn = *effect;
 }
@@ -1285,6 +1313,50 @@ static void test_letterbox(void) {
     CHECK(bar_count == 4 && NEAR(bars[0][3], 0.1f * 0.5f * 416.0f));
     wider_now = 1.0f;
     framed_now = 0;
+}
+
+/* A weapon's upgrade: the black that clears its frame left out, its fade kept, the sides covered. */
+void func_L00_0067FAE0(void);
+void func_L00_005AF6F8(void);
+static int upgrade_layers = 0x70, upgrade_fade;
+
+void func_L00_0067FAE0__game(void) {
+    func_00449BF8(0, 0, 0, 0x80);
+    GREF(int32_t, 0x00222188u) = upgrade_layers;
+
+    if (upgrade_fade != 0) {
+        func_00449BF8(0, 0, 0, upgrade_fade);
+    }
+}
+void func_L00_005AF6F8__game(void) {
+    func_00449BF8(0, 0, 0, 0x80);
+}
+
+static void test_upgrade(void) {
+    const int fills_before = fills, bars_before = bar_count;
+
+    /* At 4:3 nothing is laid over the weapon. */
+    func_L00_0067FAE0();
+    func_L00_005AF6F8();
+    CHECK(fills == fills_before && bar_count == bars_before);
+
+    /* The fade, full too, is drawn; so is the same cover outside the upgrade. */
+    upgrade_fade = 0x80;
+    func_L00_0067FAE0();
+    CHECK(fills == fills_before + 1 && fill_colour == 0x80000000u);
+    upgrade_fade = 0;
+    func_00449BF8(0, 0, 0, 0x80);
+    CHECK(fills == fills_before + 2);
+
+    /* At 16:9 an eighth of the window is covered on each side, not while the level is drawn. */
+    wider_now = 4.0f / 3.0f;
+    func_L00_0067FAE0();
+    CHECK(bar_count == bars_before + 2 && !wide_now);
+    CHECK(NEAR(bars[bars_before & 1][2], 64.0f) && NEAR(bars[(bars_before + 1) & 1][0], 448.0f));
+    upgrade_layers = 0x100FF;
+    func_L00_0067FAE0();
+    CHECK(bar_count == bars_before + 2);
+    wider_now = 1.0f;
 }
 
 /* The glow: the game's strength, and the room it takes in the console's memory for its time. */
@@ -1317,16 +1389,32 @@ static void test_sides(void) {
 }
 
 void rac4_menu_log_text(float x, float y, gaddr text, int length);
+
 void rac4_menu_log_text(float x, float y, gaddr text, int length) {
     (void)x, (void)y, (void)text, (void)length;
 }
+
 void rac4_menu_log_text_end(void);
+
 void rac4_menu_log_text_end(void) {}
+
+int rac4_picture_covered(uint32_t rgba);
+
+int rac4_picture_covered(uint32_t rgba) {
+    (void)rgba;
+    return 1;
+}
+
 void rac4_menu_log_glyph(void);
+
 void rac4_menu_log_glyph(void) {}
+
 void rac4_menu_cleared(void);
+
 void rac4_menu_cleared(void) {}
+
 void rac4_menu_log_left_out(uint64_t texture, float x, float y);
+
 void rac4_menu_log_left_out(uint64_t texture, float x, float y) {
     (void)texture, (void)x, (void)y;
 }
@@ -1352,6 +1440,7 @@ int main(void) {
     test_world_quads();
     test_hud();
     test_letterbox();
+    test_upgrade();
     test_glow();
     test_sides();
     free(memory);

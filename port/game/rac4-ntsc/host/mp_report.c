@@ -111,17 +111,17 @@ struct row {
 };
 
 static struct row row_of(const uint8_t* end, int mode, int slot) {
-    struct row row = {.kills = half(cell(end, &KILLS, slot)),
-                      .deaths = half(cell(end, &DEATHS, slot)),
-                      .suicides = half(cell(end, &SUICIDES, slot)),
-                      .captures = *cell(end, &CAPTURES, slot),
-                      .saves = *cell(end, &SAVES, slot)};
+    struct row row =
+        {.kills = half(cell(end, &KILLS, slot)),
+         .deaths = half(cell(end, &DEATHS, slot)),
+         .suicides = half(cell(end, &SUICIDES, slot)),
+         .captures = *cell(end, &CAPTURES, slot),
+         .saves = *cell(end, &SAVES, slot)};
 
-    row.objective =
-        mode == MODE_CONQUEST           ? half(cell(end, &CONQUEST_POINTS, slot))
-        : mode == MODE_KING_OF_THE_HILL ? whole_seconds(cell(end, &HILL_SECONDS, slot))
-        : mode == MODE_JUGGERNAUT       ? whole_seconds(cell(end, &JUGGERNAUT_SECONDS, slot))
-                                        : 0;
+    row.objective = mode == MODE_CONQUEST           ? half(cell(end, &CONQUEST_POINTS, slot))
+                    : mode == MODE_KING_OF_THE_HILL ? whole_seconds(cell(end, &HILL_SECONDS, slot))
+                    : mode == MODE_JUGGERNAUT ? whole_seconds(cell(end, &JUGGERNAUT_SECONDS, slot))
+                                              : 0;
 
     return row;
 }

@@ -328,6 +328,10 @@ public:
     // Returns where a moby keeps its shine distance, the byte MobyProc draws its metal by.
     [[nodiscard]] virtual std::uint32_t moby_shine() const { return 0x73; }
 
+    // Returns the mode bits (+0x34) a moby is drawn see-through as one piece by, its depth first:
+    // none by default.
+    [[nodiscard]] virtual unsigned moby_whole_mode() const { return 0; }
+
     // Whether the frame shown is the display list the game sends each tick, rather than one of
     // two list buffers it alternates (shown_chain()).
     [[nodiscard]] virtual bool sends_display_list() const { return false; }

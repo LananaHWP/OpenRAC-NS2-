@@ -89,8 +89,16 @@
     X(SCORE_TEAM_FIRST, MATCH_STATE + 0x080u, 4) /* a team's first player */                       \
     X(SCORE_HILL_ALL, MATCH_STATE + 0x4F4u, 4)                                                     \
     X(SCORE_TEAM_POINTS, MATCH_STATE + 0x580u, 2)                                                  \
+    X(SCORE_TEAM_STAGE_0, MATCH_STATE + 0x594u, 1)                                                 \
+    X(SCORE_TEAM_STAGE_1, MATCH_STATE + 0x59Eu, 1)                                                 \
+    X(SCORE_TEAM_STAGE_2, MATCH_STATE + 0x5A8u, 1)                                                 \
+    X(SCORE_TEAM_PROGRESS, MATCH_STATE + 0x5B4u, 4)                                                \
+    X(SCORE_TEAM_RATE, MATCH_STATE + 0x5DCu, 2)                                                    \
     X(SCORE_TEAM_NODES, MATCH_STATE + 0x5F0u, 1)                                                   \
-    X(SCORE_TEAM_FLAGS, MATCH_STATE + 0x64Cu, 1)
+    X(SCORE_TEAM_5FC, MATCH_STATE + 0x5FCu, 4)                                                     \
+    X(SCORE_TEAM_TIME, MATCH_STATE + 0x624u, 4)                                                    \
+    X(SCORE_TEAM_FLAGS, MATCH_STATE + 0x64Cu, 1)                                                   \
+    X(KILL_PAIRS, 0x00354EA0u, 48) /* twenty 24-byte records before the node timers */
 
 /* What a map leaves for the results screens. */
 #define MP_WIDE_RESULTS(X)                                                                         \
@@ -166,7 +174,8 @@ enum mp_wide_table {
     WIDE_CREATOR,     /* the top of an id */
     WIDE_EVENT_SENDER, /* bits 10 to 14 of an event's head */
     WIDE_MEMBERS,      /* a player's place in a team's list, which holds twenty (RESULT_TEAMS) */
-    WIDE_TINT          /* a team in the four bits of a model's flags, from bit 11: only its colour */
+    WIDE_TINT,         /* a team in the four bits of a model's flags, from bit 11: only its colour */
+    WIDE_CLEAR_RESULTS /* match_finish clears the previous results */
 };
 
 /* What a match on the network has for rows: 10, or the room's size past that. It holds until the

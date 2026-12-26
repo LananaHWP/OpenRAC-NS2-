@@ -20,9 +20,17 @@ int func_0012EB98(int alarm);
 int func_00461440(gaddr texels, int base, int width, int height);
 void func_004E7D90(int to, int frame, int bytes);
 void func_L00_006796D0(int from, int frame, int bytes);
+int rac4_picture_covered(uint32_t rgba);
 
-static uint8_t memory[0x40000];
+static uint8_t memory[0x240000];
 uint8_t* openrac_guest_base = memory;
+
+/* One program is loaded: every address is its own. */
+gaddr openrac_relocate_low, openrac_relocate_high;
+
+gaddr openrac_relocate_data(gaddr address) {
+    return address;
+}
 
 /* Fails the program with the line of the check that did not hold. */
 static void check(int ok, int line) {
@@ -130,7 +138,8 @@ static void test_texels(void) {
     CHECK(memcmp(&memory[at], "0123456789abcdef", 16) == 0);
 }
 
-static uint32_t kept, drawn;
+static uint32_t kept, drawn, before;
+static uint32_t loads, backdrops;
 
 void openrac_frame_snapshot_world(uint32_t id) {
     kept = id;
@@ -140,6 +149,59 @@ void openrac_frame_picture(uint32_t id, const float* rect, uint32_t rgba, int bl
     CHECK(rect == NULL && rgba == 0x80808080u);
     CHECK(blend == (OPENRAC_BLEND_OPAQUE | OPENRAC_PICTURE_WHOLE));
     drawn = id;
+}
+
+void openrac_frame_snapshot(uint32_t id) {
+    before = id;
+}
+
+uint32_t rac4_program_loads(void) {
+    return loads;
+}
+
+void rac4_menu_backdrop_draw(void) {
+    ++backdrops;
+}
+
+/* A menu opens after a fade to black: it stands on what the fade covered. */
+static void test_pause_after_fade(void) {
+    uint32_t* const frames = (uint32_t*)&memory[0x002211CCu];
+
+    *frames = 100;
+    rac4_picture_covered(0x10000000u);
+    CHECK(before != 0 && before != kept);
+    before = 0;
+
+    /* The fade goes on: the view it began with is kept, not a darker one. */
+    *frames = 101;
+    CHECK(rac4_picture_covered(0x80000000u));
+    CHECK(before == 0);
+
+    *frames = 102;
+    kept = drawn = 0;
+    func_004E7D90(0x1000, 0x80000, 0xD0000);
+    func_L00_006796D0(0x1000, 0x80000, 0xD0000);
+    CHECK(kept == 0 && drawn != 0 && backdrops == 0);
+
+    /* The fade held over the page's picture is left out, a lighter shade or a colour is not. */
+    CHECK(!rac4_picture_covered(0x80000000u));
+    CHECK(rac4_picture_covered(0x40000000u));
+    CHECK(rac4_picture_covered(0x800000FFu));
+    *frames = 103;
+    CHECK(rac4_picture_covered(0x80000000u));
+
+    /* Another level was loaded since and has shown nothing: the menus' picture. */
+    drawn = 0;
+    ++loads;
+    func_004E7D90(0x1000, 0x80000, 0xD0000);
+    func_L00_006796D0(0x1000, 0x80000, 0xD0000);
+    CHECK(kept == 0 && drawn == 0 && backdrops == 1);
+
+    /* The fade is long over: the last view, as ever. */
+    *frames = 200;
+    func_004E7D90(0x1000, 0x80000, 0xD0000);
+    func_L00_006796D0(0x1000, 0x80000, 0xD0000);
+    CHECK(kept != 0 && drawn == kept);
 }
 
 static void test_pause(void) {
@@ -156,5 +218,6 @@ int main(void) {
     test_alarms();
     test_texels();
     test_pause();
+    test_pause_after_fade();
     return 0;
 }

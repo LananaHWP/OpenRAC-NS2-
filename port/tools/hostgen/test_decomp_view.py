@@ -267,6 +267,47 @@ class DeadlockedView(unittest.TestCase):
         self.assertEqual(rac4_view.corrected("src/game/004A89A0.c", given), given.replace("s64", "s32"))
         self.assertEqual(rac4_view.corrected("src/game/other.c", given), given)
 
+    def test_loading_screen_gets_the_map_name_on_each_switch_exit(self):
+        given = ("extern void func_0045E038(s32);\n"
+                 "void func_0054D5E0(s32 arg0) {\n"
+                 "    switch (arg0) {\n"
+                 "    case 1: func_0045E038(0x123); return;\n"
+                 "    case 2: func_0045E038(0x456); return;\n"
+                 "    }\n"
+                 "    func_0045E038(-1);\n}")
+        text = rac4_view.corrected("src/game/0054D5E0.c", given)
+        self.assertIn("const char *func_0054D5E0(", text)
+        self.assertIn("extern const char *func_0045E038(", text)
+        for number in ("0x123", "0x456", "-1"):
+            self.assertIn(f"return func_0045E038({number});", text)
+        self.assertNotIn("return;", text)
+
+    def test_menu_allocator_returns_the_handlers_result(self):
+        given = ("extern void func_0011EF60(void);\n"
+                 "void func_L00_005668D8(void) {\n"
+                 "    void (*handler)(void) = (void (*)(void))D_00488408[0];\n"
+                 "    if (handler != 0) {\n        handler();\n        return;\n    }\n"
+                 "    func_0011EF60();\n}")
+        text = rac4_view.corrected("src/overlays/l00_multiplayer_menu/L00_005668D8.c", given)
+        self.assertIn("s32 func_L00_005668D8(void)", text)
+        self.assertIn("s32 (*handler)(void) = (s32 (*)(void))", text)
+        self.assertIn("return handler();", text)
+        self.assertIn("extern s32 func_0011EF60(void);", text)
+        self.assertIn("return func_0011EF60();", text)
+        self.assertNotIn("return;", text)
+
+    def test_net_dispatch_passes_back_negative_results_on_both_paths(self):
+        given = ("extern void func_01E9C358(void);\nextern void func_01E9C3F0(void);\n"
+                 "void func_01E9C460(s32 a0, s32 a1, s32 a2, s32 a3, s32 a4, s32 a5) {\n"
+                 "    if (a5 & 2) {\n        func_01E9C358();\n        return;\n    }\n"
+                 "    func_01E9C3F0();\n}")
+        text = rac4_view.corrected("src/net/01E9C460.c", given)
+        self.assertIn("s32 func_01E9C460(", text)
+        self.assertIn("return func_01E9C358(a0, a1, a2, a3, a4);", text)
+        self.assertIn("return func_01E9C3F0(a0, a1, a2, a3, a4, 0);", text)
+        self.assertNotIn("return;", text)
+        self.assertNotIn("extern void", text)
+
     def test_a_listed_fault_is_corrected_and_a_mended_one_is_said(self):
         path, said = "src/game/0046FD40.c", io.StringIO()
         with contextlib.redirect_stderr(said):
