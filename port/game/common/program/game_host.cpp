@@ -1606,6 +1606,11 @@ void openrac_frame_view_end(void) {
     OPENRAC_RECORD("openrac_frame_view_end", view_end());
 }
 
+void openrac_frame_mute(int on) {
+    OPENRAC_RECORD("openrac_frame_mute", mute(on != 0));
+    (void)on;
+}
+
 #undef OPENRAC_RECORD
 
 }  // extern "C"

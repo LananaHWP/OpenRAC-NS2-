@@ -15,10 +15,12 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "coop.h"
 #include "mp_probe.h"
 #include "openrac/game_host.h"
 #include "openrac/game_lib.h"
 #include "openrac/guest.h"
+#include "game/common/lib/pad_report.h"
 
 /* The host's controllers. */
 #define PADS 4
@@ -54,13 +56,19 @@ static int opened(int port, int slot) {
     return pad >= 0 && pads[pad].open ? pad : -1;
 }
 
-/* The same when the host has a controller connected there. */
+/* What controller `pad` holds: in a campaign online what all its computers agreed on. 0 for none. */
+static int held(int pad, uint16_t* buttons, uint8_t analog[4]) {
+    return rac4_coop_on() ? rac4_coop_pad(pad, buttons, analog)
+                          : openrac_game_pad(pad, buttons, analog);
+}
+
+/* The same place when a controller is connected there. */
 static int connected(int port, int slot) {
     const int pad = opened(port, slot);
     uint16_t buttons;
     uint8_t analog[4];
 
-    return pad >= 0 && openrac_game_pad(pad, &buttons, analog) ? pad : -1;
+    return pad >= 0 && held(pad, &buttons, analog) ? pad : -1;
 }
 
 /* Closes every port. Always 1. */
@@ -122,7 +130,16 @@ int func_0013BA20(int port, int slot, int data) { /* scePadRead */
     unsigned char* out = G((gaddr)data);
     memset(out, 0, 32);
     out[1] = pads[pad].analog ? (pads[pad].pressure ? 0x79 : 0x73) : 0x41;
-    openrac_lib_scePad2Read(pad, (gaddr)data + 2u);
+
+    if (rac4_coop_on()) {
+        uint16_t buttons = 0xFFFF;
+        uint8_t analog[4] = {0x80, 0x80, 0x80, 0x80};
+
+        held(pad, &buttons, analog);
+        openrac_pad_report_from_state(pad, buttons, analog, out + 2);
+    } else {
+        openrac_lib_scePad2Read(pad, (gaddr)data + 2u);
+    }
 
     if (pad == 0) {
         rac4_mp_probe_pad(out);
@@ -141,6 +158,10 @@ int func_0013BA20(int port, int slot, int data) { /* scePadRead */
 
 /* Returns the port's state: 6 stable, 0 disconnected, 99 for a port not opened. */
 int func_0013BA98(int port, int slot) { /* scePadGetState */
+    /* The game asks this first of each pad (0x00490400), and of this one before the others. */
+    if (port == 0 && slot == 0) {
+        rac4_coop_pads_read();
+    }
 
     /* An unopened port answers before the controller is looked at. */
     if (opened(port, slot) < 0) {
@@ -244,7 +265,12 @@ int func_0013BF40(int port, int slot, int values) { /* scePadSetActDirect */
         }
     }
 
-    openrac_game_set_motors(pad, small, large);
+    const int here = rac4_coop_on() ? rac4_coop_motor(pad) : pad;
+
+    if (here >= 0) {
+        openrac_game_set_motors(here, small, large);
+    }
+
     return 1;
 }
 

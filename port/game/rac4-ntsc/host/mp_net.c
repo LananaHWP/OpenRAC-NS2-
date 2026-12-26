@@ -38,6 +38,7 @@ static struct {
     int parts;
     int (*rules)(void* user, const char* key, const char* policy);
     void* rules_user;
+    const struct rac4_mp_campaign* campaign;
 } net;
 
 struct mp_client* mp_net_client(void) {
@@ -245,6 +246,10 @@ static void left(void* user, int kicked) {
     (void)user;
     rac4_mp_match_out(kicked);
 
+    if (net.campaign) {
+        net.campaign->left(kicked);
+    }
+
     /* The game notices by itself in a map, and ends the match with its own message. Its room is
      * torn down when it leaves (mp_dme.c), as it still reads the settings until then. */
     if (mp_dme_joined()) {
@@ -260,6 +265,10 @@ static void closed(void* user, int reason) {
 static void refused(void* user, int reason) {
     (void)user;
     rac4_mp_match_refused(reason);
+
+    if (net.campaign) {
+        net.campaign->refused(reason);
+    }
 }
 
 static void departed(void* user, int32_t session, int client) {
@@ -304,6 +313,14 @@ static void message(void* user, int client, int channel, const uint8_t* body, si
         openrac_net_hits_receive(body, size);
     } else if (mp_dme_joined()) {
         mp_dme_message(client, channel, body, size);
+    }
+}
+
+static void coop(void* user, int client, int channel, const uint8_t* body, size_t size) {
+    (void)user;
+
+    if (net.campaign) {
+        net.campaign->message(client, channel, body, size);
     }
 }
 
@@ -377,6 +394,10 @@ int rac4_mp_part(const struct rac4_mp_part* part) {
     return 1;
 }
 
+void rac4_mp_campaign(const struct rac4_mp_campaign* campaign) {
+    net.campaign = campaign;
+}
+
 void rac4_mp_rules(int (*ask)(void* user, const char* key, const char* policy), void* user) {
     net.rules = ask;
     net.rules_user = user;
@@ -392,6 +413,7 @@ static const struct mp_events events = {
     .message = message,
     .takes = takes,
     .world = world_now,
+    .coop = coop,
     .object = object,
     .rules = rules,
     .packet = packet,

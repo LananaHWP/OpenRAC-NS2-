@@ -45,7 +45,7 @@ typedef openrac_net_reader reader;
  * A resume compares it, so it never changes. */
 #define EXTENSIONS                                                                                 \
     (EXT_SECURE_UDP | EXT_RELAY_STATE | EXT_FILTERS | EXT_ROOMS | EXT_STATE_REPEAT                 \
-     | EXT_STATE_COMPACT)
+     | EXT_STATE_COMPACT | EXT_CAMPAIGN)
 /* The channels whose messages are of no use after a broken link: movement and what goes with a
  * moment of it. */
 #define MOMENTARY                                                                                  \
@@ -629,6 +629,11 @@ static void send_again(void* user, const uint8_t* frame, size_t size) {
 }
 
 static void announce_kinds(struct mp_client* c, int32_t session) {
+    /* A campaign's messages have no send flags. */
+    if (c->room.campaign) {
+        return;
+    }
+
     mp_client_relay(c, session, RELAY_KINDS, NULL, 0, NULL, 0);
 }
 
@@ -696,7 +701,7 @@ static void on_slots(struct mp_client* c, reader r) {
     unsigned taken = 0;
 
     if (!next.count || count != next.count || r.n < (size_t)count * 5
-        || r.n > (size_t)count * 5 + 1) {
+        || r.n > (size_t)count * 5 + 2) {
         return;
     }
 
@@ -735,6 +740,21 @@ static void on_slots(struct mp_client* c, reader r) {
     }
 
     const int entered = !c->room.in;
+
+    /* What a room plays never changes. An invitation can lead into either kind, so the server says. */
+    next.campaign = !entered ? c->room.campaign : r.n ? openrac_net_read_u8(&r) == 1 : c->asked;
+
+    /* No room this client can play in. The server took it for a member by now. */
+    if (next.campaign && (!c->campaigns || next.capacity > MP_COOP_MOST)) {
+        if (begin(c, PACKET_PARTY, PARTY_LEAVE)) {
+            end(c);
+        }
+
+        room_clear(c);
+        TELL(c, refused, ERROR_PARTY_NOT_FOUND);
+        return;
+    }
+
     const int before = mp_client_host(c);
 
     /* Their LEFT is among what a broken link lost. */
@@ -1091,8 +1111,8 @@ static int on_sample(struct mp_client* c, const uint8_t* sample, size_t size) {
     const struct mp_member* m = mp_client_member(c, from);
     const int64_t now = openrac_net_ms();
 
-    if (!c->state.granted || !m || m->client < 0 || m->away || from == c->session
-        || size > OPENRAC_NET_SAMPLE || r.n < 5 || r.p[0] != RELAY_TYPED
+    if (!c->state.granted || c->room.campaign || !m || m->client < 0 || m->away
+        || from == c->session || size > OPENRAC_NET_SAMPLE || r.n < 5 || r.p[0] != RELAY_TYPED
         || r.p[2] != MP_CLASS_GAME) {
         c->dropped++;
         return 1;
@@ -1199,6 +1219,32 @@ static void read_samples(struct mp_client* c) {
     }
 }
 
+/* Whether a channel of a campaign's room takes a message of `size` bytes, to one member or to all. */
+static int coop_takes(int channel, int single, size_t size) {
+    switch (channel) {
+        case MP_COOP_INPUT:
+            return !single && size >= MP_COOP_INPUT_LEAST && size <= MP_COOP_INPUT_MOST;
+        case MP_COOP_CONTROL:
+            return size >= MP_COOP_CONTROL_LEAST && size <= MP_COOP_CONTROL_MOST;
+        case MP_COOP_STATE:
+            return single && size >= MP_COOP_STATE_LEAST && size <= MP_COOP_STATE_MOST;
+        default:
+            return 0;
+    }
+}
+
+static void on_coop(struct mp_client* c, const struct mp_member* m, int kind, reader r) {
+    const int class = kind == RELAY_ROOM_PACKET && r.n >= 3 ? openrac_net_read_u8(&r) : -1;
+    const int channel = openrac_net_read_u8(&r);
+
+    if (class != MP_CLASS_GAME || !coop_takes(channel, channel == MP_COOP_STATE, r.n)) {
+        c->dropped++;
+        return;
+    }
+
+    TELL(c, coop, m->client, channel, r.p, r.n);
+}
+
 static void on_relay(struct mp_client* c, int32_t session, reader r) {
     struct mp_member* m = find(&c->room, session);
 
@@ -1208,6 +1254,11 @@ static void on_relay(struct mp_client* c, int32_t session, reader r) {
     }
 
     const int kind = openrac_net_read_u8(&r);
+
+    if (c->room.campaign) {
+        on_coop(c, m, kind, r);
+        return;
+    }
 
     switch (kind) {
         case RELAY_KINDS:
@@ -1310,7 +1361,7 @@ void mp_client_deliver(struct mp_client* c) {
     }
 }
 
-int mp_client_relay(
+static int relay(
     struct mp_client* c,
     int32_t session,
     int kind,
@@ -1319,10 +1370,6 @@ int mp_client_relay(
     const void* data,
     size_t size
 ) {
-    if (!c->room.in || size > MP_PACKET_MAX) {
-        return 0;
-    }
-
     /* While the seat is asked back a message is kept, if it matters later. */
     if (c->resume.until) {
         uint8_t frame[6 + 4 * MP_RELAY_WORDS + MP_PACKET_MAX];
@@ -1361,6 +1408,38 @@ int mp_client_relay(
     }
 
     return end(c);
+}
+
+int mp_client_relay(
+    struct mp_client* c,
+    int32_t session,
+    int kind,
+    const int32_t* head,
+    int words,
+    const void* data,
+    size_t size
+) {
+    return c->room.in && !c->room.campaign && size <= MP_PACKET_MAX
+           && relay(c, session, kind, head, words, data, size);
+}
+
+int mp_client_coop_send(
+    struct mp_client* c, int to, int channel, const uint8_t* body, size_t size
+) {
+    const struct mp_member* m = to >= 0 ? mp_client_member_at(c, to) : NULL;
+    uint8_t message[2 + MP_COOP_STATE_MOST];
+
+    if (!c->room.in || !c->room.campaign || !coop_takes(channel, to != -1, size)
+        || (to != -1 && (!m || m->session == c->session))
+        || (c->resume.until && channel != MP_COOP_CONTROL)) {
+        return 0;
+    }
+
+    message[0] = MP_CLASS_GAME;
+    message[1] = (uint8_t)channel;
+    memcpy(message + 2, body, size);
+
+    return relay(c, m ? m->session : 0, RELAY_ROOM_PACKET, NULL, 0, message, 2 + size);
 }
 
 /* Queues a sample on TCP, with the bytes it has on UDP. */
@@ -1490,8 +1569,9 @@ int mp_client_send_part(struct mp_client* c, const uint8_t* packet, size_t size,
     uint8_t message[2 + 128] = {MP_CLASS_GAME, CHANNEL_PLAYER_STATE_STREAM};
 
     /* While TCP is held up it would only wait there with the whole packet. */
-    if (c->phase != MP_READY || !c->room.in || !c->state.repeats || !c->state.match.generation
-        || c->out_len || size > sizeof message - 2 || !mp_pad_bytes(packet, size)
+    if (c->phase != MP_READY || !c->room.in || c->room.campaign || !c->state.repeats
+        || !c->state.match.generation || c->out_len || size > sizeof message - 2
+        || !mp_pad_bytes(packet, size)
         || (spare
             && (!c->state.one_way || (!c->state.compact && mp_client_players(c) > SPARE_PLAYERS)
                 || openrac_net_repeat_crowded(&c->state.repeat, openrac_net_ms())))) {
@@ -1509,7 +1589,8 @@ int mp_client_send(
     const struct mp_member* m = NULL;
     int typed = 1, others = 0;
 
-    if (channel < 0 || channel >= MP_CHANNELS || size < 1 || size > MP_PACKET_MAX - 3) {
+    if (c->room.campaign || channel < 0 || channel >= MP_CHANNELS || size < 1
+        || size > MP_PACKET_MAX - 3) {
         return 0;
     }
 
@@ -1698,6 +1779,7 @@ static void on_frame(struct mp_client* c, int packet, reader r) {
             }
 
             c->state.granted = 1;
+            c->campaigns = (extensions & EXT_CAMPAIGN) != 0;
             c->state.repeats = (extensions & EXT_STATE_REPEAT) != 0;
             c->state.compact = c->state.repeats && (extensions & EXT_STATE_COMPACT);
             c->resume.repeats |= c->state.repeats;
@@ -1862,15 +1944,36 @@ int mp_client_list(struct mp_client* c) {
     return end(c);
 }
 
+static int put_advert(struct mp_client* c, const uint8_t* bytes, size_t size) {
+    if (!begin(c, PACKET_PARTY, PARTY_ADVERT)) {
+        return 0;
+    }
+
+    put_bytes(c, bytes, size);
+
+    return end(c);
+}
+
 static void send_advert(struct mp_client* c) {
     uint8_t bytes[MP_ADVERT_BYTES];
 
     mp_advert_write(&c->advert, bytes);
+    put_advert(c, bytes, sizeof bytes);
+}
 
-    if (begin(c, PACKET_PARTY, PARTY_ADVERT)) {
-        put_bytes(c, bytes, sizeof bytes);
-        end(c);
-    }
+/* Whether what follows a request's opcode names the campaign's rooms. */
+static int names_campaign(const uint8_t* rest, size_t size) {
+    reader r = {rest, size};
+    char family[sizeof MP_COOP_FAMILY];
+
+    return openrac_net_read_u8(&r) == MP_POLICY_VERSION
+           && openrac_net_read_field(&r, family, sizeof family)
+           && strcmp(family, MP_COOP_FAMILY) == 0;
+}
+
+/* A server without them would end the link. */
+static int may_ask(const struct mp_client* c, const uint8_t* rest, size_t size) {
+    return size <= MP_PACKET_SEND && (c->campaigns || !names_campaign(rest, size));
 }
 
 /* Asks for a room of the advert's. What the list would refuse is no game to host. */
@@ -1886,6 +1989,7 @@ static int begin_create(struct mp_client* c, const struct mp_advert* advert, int
 
     c->advert = checked;
     c->entering = 1;
+    c->asked = 0;
 
     return 1;
 }
@@ -1940,7 +2044,8 @@ int mp_client_create(struct mp_client* c, const struct mp_advert* advert) {
 int mp_client_create2(
     struct mp_client* c, const struct mp_advert* advert, const uint8_t* rest, size_t size
 ) {
-    if (size > MP_PACKET_SEND || !begin_create(c, advert, PARTY_CREATE2)) {
+    if (size > MP_PACKET_SEND || names_campaign(rest, size)
+        || !begin_create(c, advert, PARTY_CREATE2)) {
         return 0;
     }
 
@@ -1951,12 +2056,51 @@ int mp_client_create2(
     return 1;
 }
 
+static int send_coop_advert(struct mp_client* c) {
+    uint8_t bytes[MP_COOP_ADVERT_BYTES];
+
+    mp_coop_advert_write(&c->campaign, bytes);
+
+    return put_advert(c, bytes, sizeof bytes);
+}
+
+/* Keeps what a campaign's list may show. Returns 0 for anything else. */
+static int take_coop_advert(struct mp_client* c, const struct mp_coop_advert* advert) {
+    uint8_t bytes[MP_COOP_ADVERT_BYTES];
+
+    mp_coop_advert_write(advert, bytes);
+
+    return mp_coop_advert_read(&c->campaign, bytes, sizeof bytes);
+}
+
+int mp_client_create_coop(
+    struct mp_client* c, const struct mp_coop_advert* advert, const uint8_t* rest, size_t size
+) {
+    if (!may_ask(c, rest, size) || !names_campaign(rest, size) || c->entering
+        || !take_coop_advert(c, advert) || !request(c, 0, PARTY_CREATE2)) {
+        return 0;
+    }
+
+    c->entering = c->asked = 1;
+    put_bytes(c, rest, size);
+    end(c);
+    send_coop_advert(c);
+
+    return 1;
+}
+
+int mp_client_coop_advert(struct mp_client* c, const struct mp_coop_advert* advert) {
+    return c->phase == MP_READY && !c->resume.until && c->room.in && c->room.campaign
+           && c->room.host == c->session && take_coop_advert(c, advert) && send_coop_advert(c);
+}
+
 int mp_client_join2(struct mp_client* c, const uint8_t* rest, size_t size) {
-    if (size > MP_PACKET_SEND || c->entering || !request(c, 0, PARTY_JOIN2)) {
+    if (!may_ask(c, rest, size) || c->entering || !request(c, 0, PARTY_JOIN2)) {
         return 0;
     }
 
     c->entering = 1;
+    c->asked = names_campaign(rest, size);
     c->join.code[0] = 0;
     put_bytes(c, rest, size);
     return end(c);
@@ -1968,6 +2112,7 @@ int mp_client_invited(struct mp_client* c) {
     }
 
     c->entering = 1;
+    c->asked = 0;
     c->join.code[0] = 0;
 
     return 1;
@@ -1976,7 +2121,7 @@ int mp_client_invited(struct mp_client* c) {
 int mp_client_list2(struct mp_client* c, const uint8_t* rest, size_t size) {
     const int64_t now = openrac_net_ms();
 
-    if (size > MP_PACKET_SEND || (c->listed && now - c->listed < LIST_MIN_MS)
+    if (!may_ask(c, rest, size) || (c->listed && now - c->listed < LIST_MIN_MS)
         || !request(c, 0, PARTY_LIST2)) {
         return 0;
     }
@@ -2048,6 +2193,7 @@ int mp_client_join(struct mp_client* c, const char* code) {
 
     memset(&c->join, 0, sizeof c->join);
     memcpy(c->join.code, code, strlen(code));
+    c->asked = 0;
     c->entering = ask_to_join(c);
 
     return c->entering;
@@ -2091,6 +2237,11 @@ int mp_client_started(struct mp_client* c, int started) {
     put_u8(c, 0);
     end(c);
     c->room.started = started != 0;
+
+    if (c->room.campaign) {
+        return send_coop_advert(c);
+    }
+
     c->advert.started = c->room.started;
     send_advert(c);
 
@@ -2117,6 +2268,28 @@ void mp_advert_write(const struct mp_advert* a, uint8_t bytes[MP_ADVERT_BYTES]) 
     bytes[5] = (uint8_t)a->started;
     memcpy(bytes + 6, a->name, sizeof a->name);
     memcpy(bytes + 6 + sizeof a->name, a->rules, sizeof a->rules);
+}
+
+void mp_coop_advert_write(const struct mp_coop_advert* a, uint8_t bytes[MP_COOP_ADVERT_BYTES]) {
+    bytes[0] = MP_COOP_ADVERT_VERSION;
+    bytes[1] = (uint8_t)a->level;
+    bytes[2] = (uint8_t)a->difficulty;
+    bytes[3] = (uint8_t)(a->mission >> 8);
+    bytes[4] = (uint8_t)a->mission;
+}
+
+int mp_coop_advert_read(struct mp_coop_advert* a, const uint8_t* bytes, size_t size) {
+    if (size != MP_COOP_ADVERT_BYTES || bytes[0] != MP_COOP_ADVERT_VERSION
+        || bytes[1] < MP_COOP_LEVEL_FIRST || bytes[1] > MP_COOP_LEVEL_LAST
+        || bytes[2] >= MP_COOP_DIFFICULTIES) {
+        return 0;
+    }
+
+    a->level = bytes[1];
+    a->difficulty = bytes[2];
+    a->mission = bytes[3] << 8 | bytes[4];
+
+    return 1;
 }
 
 int mp_advert_read(struct mp_advert* a, const uint8_t* bytes, size_t size) {

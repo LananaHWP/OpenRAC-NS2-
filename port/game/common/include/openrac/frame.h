@@ -118,6 +118,9 @@ void openrac_frame_screen(float width, float height);
  * the views are forgotten. view_begin while a view is open ends it first. */
 void openrac_frame_view_begin(int view, const openrac_frame_viewport* rect);
 void openrac_frame_view_end(void);
+/* While `on`, what is recorded is dropped: the view of a player at another computer, which the game draws
+ * here like every other (rac4's campaign online). An open view ends at either change. */
+void openrac_frame_mute(int on);
 
 /* A screen effect inside a view, outside an explicit panel, is a terminal world post pass on that
  * view's picture before composition. Native 2D before it, world drawing after it, and composite bloom/grading need richer ordering and are reported as unsupported, never
