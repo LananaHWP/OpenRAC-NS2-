@@ -155,6 +155,14 @@ for path, text in {
 class DeadlockedView(unittest.TestCase):
     """rac4-decomp's frontbin is level 99 of the view, beside its level programs."""
 
+    def test_movement_coordinates_convert_to_signed_words_before_packing(self):
+        text = "\n".join(f"packet.{a} = vec_{a}(hero->fA0) * 64.0f + 0.5f;" for a in "xyz")
+        for path in ("src/overlays/shared/L00_006E8DC8.c", "src/pal/overlays/shared/L00_006EC988.c"):
+            changed = rac4_view.corrected(path, text)
+            for a in "xyz":
+                self.assertIn(f"packet.{a} = (s32)(vec_{a}(hero->fA0) * 64.0f + 0.5f);", changed)
+        self.assertEqual(rac4_view.corrected("src/game/other.c", text), text)
+
     def test_frontbin_is_level_99(self):
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp)

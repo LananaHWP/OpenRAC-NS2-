@@ -3008,7 +3008,18 @@ class Unit:
             return f"({{ {place}{ref} = {value}; }})"
         if op == "/=" and self.cls(ta) == "float" and self.cls(self.ty(b)) == "float":
             return f"({lv.text} = openrac_fdiv({lv.text}, {self.rv(b)}))"
-        helper = self._int_divide(op[:-1], ta, b) if self.cls(self.ty(b)) != "float" else None
+        compound = op in ("/=", "%=") and getattr(self.program, "ee_compound_division", False)
+        if compound:
+            # A byte option (004D0038) is promoted to int for div, then stores only the low byte.
+            # The slot selectors (L00_00747A58, L00_00747C60) also take the remainder in memory.
+            # Keep the address once, even for *p++, and let the assignment narrow the result.
+            arithmetic = self.ty({"type": n["computeResultType"]})
+            helper = self._int_divide(op[:-1], arithmetic, b)
+            if helper and lv.addr is not None:
+                ref = self.gref(ta, "pa_")
+                return f"({{ gaddr pa_ = (gaddr)({lv.addr}); {ref} = {helper}({ref}, {self.rv(b)}); }})"
+        else:
+            helper = self._int_divide(op[:-1], ta, b) if self.cls(self.ty(b)) != "float" else None
         if helper and lv.addr is None:
             return f"({lv.text} = {helper}({lv.text}, {self.rv(b)}))"
         if op in ("<<=", ">>="):

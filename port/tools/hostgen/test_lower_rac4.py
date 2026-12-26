@@ -11,11 +11,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import test_hostgen  # noqa: E402
 import lower  # noqa: E402
+import test_hostgen  # noqa: E402
 from program import Program, call_copy  # noqa: E402
 
 PLACES = ("# name\tkind\tsize\tfingerprint\tremnant\tlevels\tplaces\n"
@@ -67,6 +68,27 @@ class CopyAddresses(unittest.TestCase):
                     self.assertEqual(expr, "openrac_code_in_copy(0, 0x00622CE0u, 336u, openrac_self_, 0x00623208u)")
                 else:
                     self.assertTrue(expr.startswith("openrac_folded_address("), expr)
+
+
+class CompoundDivision(unittest.TestCase):
+    def expression(self, op, target, arithmetic, enabled=True):
+        program = SimpleNamespace(ee_compound_division=enabled)
+        unit = lower.Unit(program, "menu.c", {}, lower.UnitReport("menu.c"))
+        unit.lv = lambda a: lower.LV(f"GREF({target}, next_slot())", "next_slot()")
+        unit.rv = lambda b: "count"
+        return unit.rv_CompoundAssignOperator({
+            "opcode": op, "computeResultType": {"qualType": arithmetic},
+            "inner": [{"kind": "DeclRefExpr", "type": {"qualType": t}} for t in (target, arithmetic)]})
+
+    def test_byte_option_uses_signed_division_and_steps_once(self):
+        text = self.expression("%=", "unsigned char", "int")
+        self.assertIn("openrac_smod(GREF(unsigned char, pa_), count)", text)
+        self.assertEqual(text.count("next_slot()"), 1)
+
+    def test_memory_and_other_games(self):
+        self.assertIn("openrac_sdiv", self.expression("/=", "int", "int"))
+        self.assertIn("openrac_umod", self.expression("%=", "unsigned int", "unsigned int"))
+        self.assertEqual(self.expression("%=", "int", "int", False), "(GREF(int, next_slot()) %= count)")
 
 
 @unittest.skipUnless(test_hostgen.have_compiler(), "needs Clang on a POSIX host")
