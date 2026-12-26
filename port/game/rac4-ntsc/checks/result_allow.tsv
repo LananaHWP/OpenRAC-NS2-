@@ -25,9 +25,9 @@ func_01F070D0	func_01F072C8	hands up what the call leaves in $v0; no caller on t
 func_01F07E40	func_01EE7A88	hands up what the call leaves in $v0; slot +0x14 of a message handler's table: its one call, 0x01EE747C, does not read the result
 func_01F07F04	func_01EE8B88	hands up what the call leaves in $v0; slot +0x14 of a message handler's table: its one call, 0x01EE747C, does not read the result
 func_01F07FC8	func_01EE8B88	hands up what the call leaves in $v0; slot +0x14 of a message handler's table: its one call, 0x01EE747C, does not read the result
-func_L00_00531C70	func_00403308	hands up what the call leaves in $v0; no direct call on the disc reads it
-func_L00_00531D80	func_00403308	hands up what the call leaves in $v0; no direct call on the disc reads it
-func_L00_00531DA0	func_00403440	hands up what the call leaves in $v0; no direct call on the disc reads it
+func_L00_00531C70	func_L00_005332F8	hands up what the call leaves in $v0; no direct call on the disc reads it
+func_L00_00531D80	func_L00_005332F8	hands up what the call leaves in $v0; no direct call on the disc reads it
+func_L00_00531DA0	func_L00_00533430	hands up what the call leaves in $v0; no direct call on the disc reads it
 func_L00_00542FC0	func_L00_00533220	passes a method on to a part of its object, and the method has no result; no direct call on the disc reads it
 func_L00_00543218	func_L00_00533220	passes a method on to a part of its object, and the method has no result; no direct call on the disc reads it
 func_L00_00548360	func_L00_00533220	passes a method on to a part of its object, and the method has no result; no direct call on the disc reads it
