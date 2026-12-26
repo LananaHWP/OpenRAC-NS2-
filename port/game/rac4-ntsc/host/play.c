@@ -16,6 +16,7 @@
 #include <string.h>
 
 #include "mod_calls.h"
+#include "mp_wide.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
 #include "openrac/ps2float.h"
@@ -93,16 +94,31 @@ int rac4_in_level(void) {
            && rac4_level_known(GREF(int32_t, CURRENT_LEVEL));
 }
 
-/* Returns the first player's hero, 0 outside a level or before the level makes him. */
+/* Returns the hero of a row of the heroes' table, 0 for none. */
+static gaddr hero_of(int slot) {
+    const gaddr hero = GREF(gaddr, mp_wide_at(WIDE_HERO_LIST, slot));
+
+    return hero != 0 && hero < openrac_guest_ram_size - 0x3200u ? hero : 0;
+}
+
+/* Returns this console's first player's hero, 0 outside a level or before the level makes him. An
+ * online match has its players in the order of the room, so the first row may be another
+ * console's. */
 gaddr rac4_hero(void) {
     /* The heroes' table is only filled in a level. */
     if (!rac4_in_level()) {
         return 0;
     }
 
-    const gaddr hero = RAC4_HERE(gaddr, HERO_POINTERS);
+    for (int slot = 0; slot < mp_wide_slots(); slot++) {
+        const gaddr hero = hero_of(slot);
 
-    return hero != 0 && hero < openrac_guest_ram_size - 0x3200u ? hero : 0;
+        if (hero != 0 && GREF(uint8_t, hero + HERO_LOCAL) != 0) {
+            return hero;
+        }
+    }
+
+    return hero_of(0);
 }
 
 /* Returns the hero's moby, 0 when there is none. */

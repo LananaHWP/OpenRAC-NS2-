@@ -6,7 +6,18 @@
 #ifndef OPENRAC_RAC4_MP_PROBE_H
 #define OPENRAC_RAC4_MP_PROBE_H
 
+#include <stdint.h>
+
+#define PROBE_RULES 0x58 /* the bytes of a match's rules */
+
 /* Each frame, from net_update's wrap. */
 void rac4_mp_probe(void);
+
+/* mp_probe_script.c: what this console's hero does in the match, and the scores it sees. */
+void rac4_mp_probe_script(void);
+/* The script's presses, over the first pad's packet of 32 bytes (pad.c). */
+void rac4_mp_probe_pad(uint8_t packet[32]);
+/* OPENRAC_RAC4_MP_RULES over a mode's own rules: "OFFSET=VALUE,...", the offset hexadecimal. */
+void rac4_mp_probe_rules(uint8_t rules[PROBE_RULES]);
 
 #endif

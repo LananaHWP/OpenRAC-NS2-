@@ -14,7 +14,8 @@ OPENRAC_RAC4_NEXT starts the mission; the player's pad is worked out from the se
 mission and the pass alone (pad()), so the same case is the same pad: he walks, looks round, jumps,
 shoots, changes weapons, gives the bots orders, and opens the pause menu and its pages. In `safe` his
 health is filled up each tick; in `mortal` it is not, and he is put under the level now and then, so
-he dies and starts again. OPENRAC_STUCK ends a run that hangs with the place it hangs in.
+he dies and starts again. A multiplayer map is a match of LOCAL PLAY, started through the menus with two to
+four pads. OPENRAC_STUCK ends a run that hangs with the place it hangs in.
 
 Of each run is kept: how it ended, the crash report, the log's warnings, the memory it held second by
 second, the pictures that are nearly one colour while the game is played, and a sheet. OUT/table.txt
@@ -62,6 +63,11 @@ PAUSE_ROWS = 7         # WEAPONS, CHALLENGES, PLANETS, EQUIPMENT, HELP, OPTIONS,
 LEAVING_ROWS = (1, 2, 5)  # pages with a row that leaves the level: only looked through
 UNDER = -2000.0        # a height no level reaches down to
 SPLIT = 20             # a split-screen copy runs under its level's own number, this much less
+AGAIN = 1000           # when a mission of the first level is asked for again: a new game's first entry is its lesson
+FIRST_LEVELS = (1, 21)
+FIRST_MAP = 41         # the multiplayer maps from here on, SPLIT more for a split screen
+MATCH_FRAMES = 8400    # a match's length: the menus, STAGING, the load and about 75 seconds
+MATCH_PLAY = 3300      # his pad starts to play here: the map is loading
 PLAY = 0               # the game's mode while a level is played
 FLAT = 0.985           # the part of a picture in one colour that makes it flat
 GROWTH_MB = 250        # memory gained over the second half of a run
@@ -179,6 +185,29 @@ class Pad:
         for _ in range(4):
             self.tap("triangle", 24)
 
+    def to_match(self, players: int, mode: int, place: int, player: int) -> None:
+        """LOCAL PLAY from the title to the match's start: the MODEth game type, the PLACEth map of the list,
+        PLAYERS players. Every pad's script counts the same frames; only PLAYER's own presses are written."""
+        def tap(who: tuple[int, ...], button: str, after: int) -> None:
+            before = len(self.entries)
+            self.tap(button, after)
+            if player not in who:
+                del self.entries[before:]
+
+        first, everyone = (0,), tuple(range(players))
+        for button, after in (("start", 124), ("down", 44), ("down", 44), ("cross", 904), ("down", 44), ("cross", 164),
+                              *[("right", 24)] * mode, ("down", 44), *[("right", 24)] * place, ("circle", 204)):
+            tap(first, button, after)
+        for other in everyone[1:]:
+            tap((other,), "square", 34)
+        for other in everyone[1:]:
+            for _ in range(other):  # a colour of his own
+                tap((other,), "right", 24)
+            if other % 2:
+                tap((other,), "down", 24)  # the other team, where there are teams
+        tap(everyone, "cross", 64)
+        tap(first, "cross", 34)
+
     def menus(self, end: int) -> None:
         """The front end: rows and pages at random, forward more than back."""
         self.tap("start", 120)
@@ -193,6 +222,14 @@ DOES = (("cross", 4), ("cross", 24), ("square", 6), ("r1", 4), ("r1", 30), ("r1"
         ("r2", 20), ("l2", 30), ("up", 5), ("down", 5), ("left", 5), ("right", 5), ("triangle", 4), ("cross", 4))
 
 
+def match(case: Case) -> tuple[int, int, int]:
+    """A map's match: the players (two; three or four on the split-screen copies), the game type's place in its
+    list and the map's in its own, which the type shortens: which map came is in the result."""
+    rng = random.Random(f"{case.name}/match")
+    return (2 if case.level < FIRST_MAP + SPLIT else rng.choice((3, 4)), rng.randrange(5),
+            (case.level - FIRST_MAP) % SPLIT)
+
+
 def pad(case: Case, frames: int, player: int = 0) -> str:
     """OPENRAC_PRESS's text for CASE (OPENRAC_PRESS2's for player 1): the same for the same case."""
     rng = random.Random(f"{case.name}/{player}")
@@ -200,7 +237,12 @@ def pad(case: Case, frames: int, player: int = 0) -> str:
         script = Pad(rng, MENU_PRESS)
         script.menus(frames)
         return ",".join(script.entries)
-    script = Pad(rng, FIRST_PRESS + 7 * player)
+    if case.level >= FIRST_MAP:
+        script = Pad(rng, MENU_PRESS)
+        script.to_match(*match(case), player)
+        script.at = max(script.at, MATCH_PLAY) + 7 * player
+    else:
+        script = Pad(rng, FIRST_PRESS + 7 * player)
     pauses = [] if player else [rng.randrange(frames * n // 8, frames * (n + 1) // 8) for n in (2, 4, 6)]
     while script.at < frames:
         if pauses and script.at >= pauses[0]:
@@ -223,16 +265,22 @@ def environment(case: Case, frames: int, drawn: str = "") -> dict[str, str]:
         env |= {"OPENRAC_NO_RENDER": drawn, "OPENRAC_SOFTWARE_GL": "1", "SDL_VIDEODRIVER": "offscreen"}
     if case.level == 0:
         return env
-    env["OPENRAC_RAC4_NEXT"] = f"{NEXT_FRAME}:{case.level}" + (f":{case.mission}" if case.mission >= 0 else "")
-    if 20 < case.level < 40 or case.level > 60:  # the split-screen copies
-        env["OPENRAC_PRESS2"] = pad(case, frames, 1)
+    if case.level >= FIRST_MAP:
+        players = match(case)[0]
+    else:
+        players = 2 if case.level > SPLIT else 1  # the split-screen copies
+        there = f":{case.level}" + (f":{case.mission}" if case.mission >= 0 else "")
+        env["OPENRAC_RAC4_NEXT"] = f"{NEXT_FRAME}{there}" + (f",{AGAIN}{there}" if case.level in FIRST_LEVELS else "")
+    for player in range(1, players):
+        env[f"OPENRAC_PRESS{player + 1}"] = pad(case, frames, player)
     if rng.random() < 0.8:
         env["OPENRAC_SKIP_SCENES"] = "1"
     if case.way == "safe":
         env |= {"OPENRAC_INVINCIBLE": "1", "OPENRAC_GIVE": "all,bolts:500000"}
     else:
-        env["OPENRAC_TELEPORT"] = ",".join(f"{at}:100:100:{UNDER:.0f}" for at in (rng.randrange(900, 1500),
-                                                                                  rng.randrange(2300, 3000)))
+        late = MATCH_PLAY if case.level >= FIRST_MAP else 0
+        env["OPENRAC_TELEPORT"] = ",".join(f"{late + at}:100:100:{UNDER:.0f}" for at in (rng.randrange(900, 1500),
+                                                                                         rng.randrange(2300, 3000)))
     return env
 
 
@@ -334,7 +382,7 @@ def worth_lines(log: str) -> Counter[str]:
 def followed(trace: Path, level: int) -> dict:
     """What a run's trace says: whether and when the level came, control, the frames in play, how far the
     hero got, the most he moved, and each frame's mode for the pictures."""
-    out = {"reached": None, "control": None, "left": None, "last": -1, "modes": {}, "moved": 0.0, "states": 0}
+    out = {"reached": None, "came": None, "control": None, "left": None, "last": -1, "modes": {}, "moved": 0.0, "states": 0}
     modes: Counter[int] = Counter()
     of_frame: dict[int, int] = {}
     before, states = None, set()
@@ -345,9 +393,9 @@ def followed(trace: Path, level: int) -> dict:
             except json.JSONDecodeError:
                 break
             frame, out["last"] = line["f"], line["f"]
-            here = line.get("lv") in (level, level - SPLIT)
+            here = line.get("lv") in (level, level - SPLIT) or level >= FIRST_MAP and (line.get("lv") or 0) >= FIRST_MAP
             if here and out["reached"] is None:
-                out["reached"] = frame
+                out["reached"], out["came"] = frame, line["lv"]
             if here and out["control"] is None and line.get("c") is not None:
                 out["control"] = frame
             if not here and out["reached"] is not None and out["left"] is None:
@@ -439,10 +487,11 @@ def play(case: Case, a: argparse.Namespace) -> dict:
     hidden_run.nobody_plays()  # the sweep is long: someone may have started one since
     memory: list[int] = []
     exe, starved = a.exe.resolve(), out_of_memory()
+    frames = max(a.frames, MATCH_FRAMES) if case.level >= FIRST_MAP else a.frames
     result = hidden_run.run(
-        exe, a.data.resolve(), a.levels.resolve(), out, frames=a.frames, every=SHOT_EVERY, start=SHOT_EVERY,
+        exe, a.data.resolve(), a.levels.resolve(), out, frames=frames, every=SHOT_EVERY, start=SHOT_EVERY,
         seconds=a.seconds, most=a.seconds, alone=False, settings=SOFTWARE if a.software else SETTINGS,
-        env=environment(case, a.frames, "1" if a.headless else "shots" if a.software else ""), args=shlex.split(a.game_args),
+        env=environment(case, frames, "1" if a.headless else "shots" if a.software else ""), args=shlex.split(a.game_args),
         watch=lambda pid: memory.append(resident(pid)))
     log = result.log.read_text(errors="replace")
     named_report = re.search(r"crash-[\d_-]+\.txt", log)
@@ -454,7 +503,7 @@ def play(case: Case, a: argparse.Namespace) -> dict:
     flat = [f for f, p in result.shots.items() if of_frame.get(f) == PLAY and one_colour(p) > FLAT]
     kept = {"case": case.text, "level": case.level, "mission": case.mission, "way": case.way, "seed": case.seed,
             "outcome": outcome(result.status, result.exit_code, (out / "crash.txt").exists(),
-                               ran(log) >= a.frames, out_of_memory() > starved),
+                               ran(log) >= frames, out_of_memory() > starved),
             "exit": result.exit_code, "game": game_line(out / "crash.txt"), "seconds": result.seconds, "memory": memory[::5], "most_mb": max(memory, default=0),
             "growth_mb": memory_growth(memory), "flat": flat, "lines": worth_lines(log), **way}
     # The sheet stays, the pictures only where one is to be looked at; the trace is long.
@@ -606,7 +655,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if run_all(a) else 0
     kept = play(a.case, a)
     print(f"{a.case.text}: {kept['outcome']}, exit {kept['exit']}, {kept['seconds']} s, frame {kept['last']}, "
-          f"control at {kept['control']}, moved {kept['moved']}, {kept['most_mb']} MB", flush=True)
+          f"level {kept['came']}, control at {kept['control']}, moved {kept['moved']}, {kept['most_mb']} MB", flush=True)
     return 0
 
 
