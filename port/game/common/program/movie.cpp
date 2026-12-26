@@ -19,6 +19,7 @@
 #include "common/breadcrumbs.h"
 #include "common/log.h"
 #include "common/precise_wait.h"
+#include "openrac/frame.h"
 #include "openrac/game_host.h"
 #include "openrac/sound_engine.h"
 #include "program/movie_clock.h"
@@ -141,10 +142,9 @@ struct TouchSkip {
     ~TouchSkip() { frontend::touch_controls::set_movie(false); }
 };
 
-// A movie the game draws itself fills the window (frontend::set_movie_playing).
+// The picture and everything recorded over it share the movie's shape.
 struct MoviePlaying {
-    // Sets the window to the movie when `on`.
-    explicit MoviePlaying(bool on) : on(on) { frontend::set_movie_playing(on); }
+    MoviePlaying(bool on, bool anamorphic) : on(on) { frontend::set_movie_playing(on, anamorphic); }
 
     MoviePlaying(const MoviePlaying&) = delete;
     MoviePlaying& operator=(const MoviePlaying&) = delete;
@@ -157,7 +157,7 @@ struct MoviePlaying {
         }
     }
 
-    bool on;  // True when the game draws the movie over its own picture.
+    bool on;  // True for a recorded movie.
 };
 
 // A movie as it plays: what it reads, where its sound goes, and what it has shown.
@@ -170,14 +170,18 @@ struct MovieRun {
     MovieClock clock;               // The sound handed over and heard.
     double audio_end;               // Seconds of the movie's sound; 0 for a silent movie.
 
-    // The game's drawer of the picture, or null when the window shows it.
+    // A game that builds its own list draws the picture and text together.
     void (*overlay)(const std::uint8_t* rgba, int width, int height, int blanks);
+    // For a recorded 4:3 picture the game supplies just the text.
+    void (*captions)(int blanks);
 
     std::vector<std::int16_t> samples;               // Sound to hand over, two channels a frame.
     std::vector<std::uint8_t> rgba;                  // The picture shown, as RGBA.
     std::shared_ptr<const media::VideoFrame> shown;  // The picture shown; null before the first.
     double heard = 0.0;                              // Seconds of the movie's sound heard so far.
     std::uint16_t previous = 0xFFFF;  // no button held; the pad's bits are 0 when pressed
+
+    [[nodiscard]] bool recorded() const { return overlay != nullptr || captions != nullptr; }
 };
 
 // Fills the device's reserve of sound up again, at the volume the player set, and counts what it
@@ -220,6 +224,24 @@ void hear_and_pick(MovieRun& run) {
     }
 }
 
+// Like the games' list overlays, record the movie first, then the game font at the window's
+// resolution. Over the last picture the closing fade covers both, with time held still.
+void record_picture(const MovieRun& run, int blanks, std::uint32_t black) {
+    constexpr std::uint32_t kMoviePicture = 0x4D4F5649u;
+
+    openrac_frame_begin();
+    openrac_frame_picture_set(
+        kMoviePicture, run.rgba.data(), int(run.shown->width), int(run.shown->height)
+    );
+    openrac_frame_picture(kMoviePicture, nullptr, 0x80808080u, OPENRAC_BLEND_OPAQUE);
+    run.captions(blanks);
+    if (black != 0) {
+        openrac_frame_fill(nullptr, black << 24, OPENRAC_BLEND_MIX);
+    }
+    openrac_frame_end();
+    end_game_tick(true);  // Captures the recording, ticks the sound and paces the blank.
+}
+
 // Draws the picture shown, by the game or in the window, and runs or paces the blank of a game
 // that draws it. Leaves the program when the window was closed.
 void draw_blank(MovieRun& run) {
@@ -235,6 +257,9 @@ void draw_blank(MovieRun& run) {
                 int(run.shown->height),
                 run.clock.take_blanks()
             );
+        } else if (run.captions != nullptr) {
+            record_picture(run, run.clock.take_blanks(), 0);
+            return;
         } else if (!frontend::show_picture(
                        run.rgba.data(), int(run.shown->width), int(run.shown->height), 0.0f
                    )) {
@@ -245,11 +270,10 @@ void draw_blank(MovieRun& run) {
     // The game is not stalled while its movie plays, so its own sound plays on under the movie.
     openrac_sound_ticked();
 
-    // The list the game's player sends each blank (the picture and what it draws over it), as
-    // a tick of the game: end_game_tick draws it, reads the window and paces the blank.
+    // The list the game's player sends each blank, as a tick of the game.
     if (run.overlay != nullptr && run.shown) {
         end_game_tick();
-    } else if (run.overlay != nullptr) {
+    } else if (run.recorded()) {
         // With no picture yet there is no tick to draw, so the blank is only paced.
         pace(run.rate);
     }
@@ -312,7 +336,7 @@ int run_blanks(MovieRun& run) {
         }
 
         // A movie the window shows itself is paced here, once a blank.
-        if (run.overlay == nullptr) {
+        if (!run.recorded()) {
             pace(run.rate);  // The overlay path already paced the blank above.
         }
     }
@@ -326,13 +350,17 @@ void fade_out(MovieRun& run) {
         crash::breadcrumb(crash::BreadcrumbThread::Main, "movie fade-out started");
     }
 
-    // Four fade steps and the black blank, only for a movie the window showed itself.
-    for (int step = 0; step <= 4 && run.shown && run.overlay == nullptr; ++step) {
+    // Four fade steps and the black blank. A game with its own list handles its own transition.
+    for (unsigned step = 0; step <= 4 && run.shown && run.overlay == nullptr; ++step) {
+        const unsigned black = step >= 4 ? 128 : 32 * (step + 1);
+
+        if (run.captions != nullptr) {
+            record_picture(run, 0, black);
+            continue;
+        }
+
         frontend::show_picture(
-            run.rgba.data(),
-            int(run.shown->width),
-            int(run.shown->height),
-            step >= 4 ? 1.0f : float(step + 1) / 4.0f
+            run.rgba.data(), int(run.shown->width), int(run.shown->height), float(black) / 128.0f
         );
         pace(run.rate);
     }
@@ -357,7 +385,8 @@ int play_movie(
     uint32_t bytes,
     int channel,
     int start_skips,
-    void (*overlay)(const std::uint8_t* rgba, int width, int height, int blanks)
+    void (*overlay)(const std::uint8_t* rgba, int width, int height, int blanks),
+    void (*captions)(int blanks)
 ) {
     // A movie left out goes on as if it had been skipped: the movie player's Start-skip result.
     if (left_out(lsn)) {
@@ -395,12 +424,13 @@ int play_movie(
         clock,
         audio_end,
         overlay,
+        captions,
         std::vector<std::int16_t>(clock.reserve() * 2),
         {},
         {}
     };
     const TouchSkip touch_skip(start_skips != 0);
-    const MoviePlaying movie_playing(overlay != nullptr);
+    const MoviePlaying movie_playing(run.recorded(), overlay != nullptr);
     const int skipped = run_blanks(run);
 
     // The device stops at once: what is left of its reserve is not heard over the fade.
@@ -419,6 +449,7 @@ int play_movie(
     (void)channel;
     (void)start_skips;
     (void)overlay;
+    (void)captions;
     return 0;
 #endif
 }

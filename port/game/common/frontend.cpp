@@ -214,7 +214,7 @@ namespace {
 std::optional<float> own_aspect(float aspect) {
     // A movie has its own shape, whatever the player's.
     if (g != nullptr && g->movie_playing) {
-        return movie_aspect(aspect);
+        return movie_aspect(aspect, g->movie_anamorphic);
     }
 
     // The tick kept decides, so the frames drawn between ticks keep its shape. A narrower picture
@@ -988,10 +988,11 @@ void world_drawn(std::span<const std::uint8_t> ram) {
     }
 }
 
-void set_movie_playing(bool on) {
+void set_movie_playing(bool on, bool anamorphic) {
     // Without a window there is nothing to note.
     if (g) {
         g->movie_playing = on;
+        g->movie_anamorphic = anamorphic;
     }
 }
 
