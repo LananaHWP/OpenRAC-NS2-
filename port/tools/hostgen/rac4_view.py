@@ -47,6 +47,9 @@ _TICKS = ((re.compile(r"\bs32 (?=func_0012E370\()"), "s64 "),
           (re.compile(r"\bs32 (?=(\w+);\s*\1 = func_0012E370\()"), "s64 "))
 # Faults of single files the match cannot show: what the file has and what the disc does.
 CORRECTED = {
+    # The unused result cast turns word 11 into an indirect call. The executable
+    # and front end share the name, but level 0 calls its own clear at 005332F8.
+    "src/game/0040C7D8.c": (("((s32 (*)(void *, s32, s32))func_00403308)", "func_00403308"),),
     # Word 84 passes the blast draw callback in $a1. The same address in the main image
     # is a two-argument mover, so an unqualified name takes its level copy instead.
     "src/overlays/shared/L01_0041F948.c": (("func_00421B00", "func_L01_00421B00"),),
