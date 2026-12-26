@@ -108,7 +108,7 @@ uint32_t coop_state_check(unsigned first, unsigned end) {
     /* The port's own parts with the first share. */
     for (int i = 0; first == 0 && i < s_part_count; i++) {
         for (uint32_t k = 0; k < s_parts[i].size; k++) {
-            sum = (sum ^ s_parts[i].bytes[k]) * 0x01000193u;
+            sum = (sum ^ s_parts[i].bytes[k]) * 16777619u;
         }
     }
 
