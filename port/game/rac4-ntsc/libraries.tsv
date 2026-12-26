@@ -224,6 +224,7 @@ func_0044B800	draw	DrawScreenPicture	host	a picture on a parallelogram over the 
 func_0045EE90	draw	DrawTurnedSprite	host	a sprite turned about its centre (host/ui2d.c); rac3 func_00397A18	void (float, float, float, float, float, int, int, unsigned long long)
 func_L00_005B1D30	draw	DrawTargetMarker	host	a target marker turned about its pivot, optionally mirrored (host/ui2d.c); rac3 func_0038C0B8	void (float, float, float, float, float, int, int, long long, long long, int, unsigned char, unsigned char, float, float)
 func_L00_005B2130	draw	DrawRingSegment	host	one textured segment of a target's health arc (host/ui2d.c); rac3 func_0038C518	void (unsigned int, unsigned int, unsigned int, long long, int)
+func_L00_005CAD80	draw	DrawHudIcon	host	the HUD picture behind the spinning sprite (host/ui2d.c)	void (int, int, int, int, int, int)
 func_004EE5C0	draw	DrawShapePart	host	a sprite file's shape: filled quads or lines of points in the scratchpad (host/ui2d.c)	void (unsigned int, unsigned int, int)
 func_00454A70	draw	FontPrint	wrap	a string: what its glyphs draw is text (host/ui2d.c); rac3 func_0038EBC8	void (float, float, float, float, unsigned long long, unsigned int, int, int, int, unsigned long long, float, float)
 func_004553D8	draw	FontPrintShaded	wrap	a string with a colour a corner (host/ui2d.c); rac3 func_0038F458	void (unsigned int, unsigned int, int, int, int, unsigned long long, float, float, float, float, float, float)

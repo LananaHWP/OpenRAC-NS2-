@@ -39,6 +39,7 @@ float func_00453928(float angle);
 float func_00453940(float angle);
 void func_0044DE80(int list, int name, unsigned long long word, int always);
 void func_004E7990(int name, unsigned long long word, int unused);
+unsigned long long func_0045EC28(int number);
 /* The view's part of the screen the interface draws in, in pixels: left, right, top, bottom. */
 void func_00501E20(gaddr left, gaddr right, gaddr top, gaddr bottom);
 /* View `view`'s rectangle on the screen, in pixels: left, top, right, bottom. */
@@ -660,6 +661,22 @@ void func_L00_005B2130(gaddr corners, gaddr uv, gaddr colours, long long texture
     func_004E7990(8, clamp ? 5 : 0, 0);
     draw(&quad, (uint64_t)texture);
     sprite_texture((uint64_t)texture);
+}
+
+/* Level 0's 0x005CAD80. The HUD lookup returns the same width and height exponents as the
+ * image table. The game draws the whole image before its spinning overlay. */
+void func_L00_005CAD80(int index, int x, int y, int w, int h, int alpha) {
+    const uint64_t texture = func_0045EC28(index);
+    const int tw = 1 << ((texture >> 26) & 0xFu);
+    const int th = 1 << ((texture >> 30) & 0xFu);
+    openrac_ui_quad quad = {0};
+
+    place(&quad, chip_x(x), chip_y(y), chip_x(x + w), chip_y(y + h));
+    sample(&quad, 0.0f, 0.0f, (float)tw, (float)th);
+    colour(&quad, (uint32_t)alpha << 24 | 0x7F7F7Fu);
+    draw(&quad, texture);
+    /* This draw sets the texture directly, without updating the game's cache. */
+    func_004E7990(6, texture, 0);
 }
 
 /* The sprite files' shapes (0x004EE5C0): a list of points by their numbers, which 0x004EE370 and its

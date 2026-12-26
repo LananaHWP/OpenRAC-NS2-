@@ -74,6 +74,7 @@ void func_L00_005B1D30(
     float pivot_u, float pivot_v
 );
 void func_L00_005B2130(gaddr corners, gaddr uv, gaddr colours, long long texture, int clamp);
+void func_L00_005CAD80(int index, int x, int y, int w, int h, int alpha);
 void func_004EE5C0(gaddr shape, unsigned rgba, int lines);
 void func_004E7990(int name, unsigned long long word, int unused);
 void func_004E7A70(int x0, int x1, int y0, int y1);
@@ -620,6 +621,17 @@ static void test_textures(void) {
     /* A buffer of the frame's is no image. */
     func_0044A080(0, 0, 8, 8, 0, 0, 8, 8, 0x80808080u, func_00448F98(-5));
     CHECK(quads == 2);
+
+    /* The picture behind the spinner. Its source can differ in size from its screen rectangle. */
+    GREF(uint8_t, 0x00239540u) = 1;
+    cached_texture = 0;
+    func_004E7990(6, 0, 0);
+    func_L00_005CAD80(1, 425, 250, 64, 64, 0x60);
+    CHECK(quads == 3 && quad.image.pixels == 0x00600000u && quad.image.palette == 0x00610000u);
+    CHECK(quad.x[0] == 424.5f && quad.y[0] == 249.5f && quad.x[3] == 488.5f && quad.y[3] == 313.5f);
+    CHECK(quad.u[3] == 64 && quad.v[3] == 32 && quad.rgba[3] == 0x607F7F7Fu);
+    CHECK(cached_texture == 0 && openrac_strip_state_now().texture == PAGE);
+    GREF(uint8_t, 0x00239540u) = 0;
 }
 
 /* A clamped sprite is text only inside a print; off the console's window it is not drawn. */
