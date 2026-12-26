@@ -233,6 +233,20 @@ static void fill_room(openrac_front_state* state, const struct coop_room* room) 
     openrac_front_match* match = &state->match;
     const int left = coop_room_countdown(room, openrac_net_ms());
 
+    static const char* names[MP_SKINS];
+    static int32_t numbers[MP_SKINS];
+
+    state->skin_count = 0;
+
+    for (int n = 0; n < MP_SKINS; n++) {
+        if (coop_room_look(n) >= 0) {
+            names[state->skin_count] = rac4_front_skin_name(n);
+            numbers[state->skin_count++] = n;
+        }
+    }
+
+    state->skins = names;
+    state->skin_ids = numbers;
     state->people = g_people;
     state->people_count = 0;
 

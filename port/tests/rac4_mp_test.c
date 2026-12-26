@@ -2276,12 +2276,12 @@ static void test_campaign_room(void) {
     assert(a->in && a->own == 0 && a->host == 0 && a->known && coop_room_can_start(a));
 
     /* A newcomer learns the plan, and the start waits for him. */
-    coop_room_skin(b, 7);
+    coop_room_skin(b, 8);
     assert(mp_client_invited(&console[1].client));
     s_join(link_of(&console[1]));
     run(600);
     assert(b->own == 1 && b->known && !memcmp(&b->plan, &plan, sizeof plan));
-    assert(a->seat[1].skin == 7 && !coop_room_can_start(a) && !coop_room_start(a, now_ms));
+    assert(a->seat[1].skin == 8 && !coop_room_can_start(a) && !coop_room_start(a, now_ms));
     coop_room_ready(b, 1);
     run(500);
     assert(coop_room_is_ready(a, 1) && coop_room_can_start(a) && !coop_room_can_start(b));
@@ -2308,6 +2308,10 @@ static void test_campaign_room(void) {
     const struct rac4_coop_plan one = started(0), two = started(1);
 
     assert(one.level == 27 && one.mission == -1 && one.slot == 1 && one.seats == 3 && !one.host);
+    /* The campaign counts its looks in another way, and has not all of them. */
+    assert(one.look[0] == 0 && one.look[1] == 15 && two.look[1] == 15);
+    assert(coop_room_look(0) == 0 && coop_room_look(1) == -1 && coop_room_look(19) == -1);
+    assert(coop_room_look(-1) == -1 && coop_room_look(200) == -1 && coop_room_look(18) == 7);
     assert(two.level == 27 && two.mission == -1 && two.slot == 1 && two.seats == 3 && !two.host);
     assert(two.difficulty == 2 && coop_room_here(a) == 3 && host->room.started);
 
