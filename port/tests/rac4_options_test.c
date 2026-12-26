@@ -17,6 +17,7 @@ void func_004BA958(void);
 void func_004B9DF8(void);
 void func_004BA888(void);
 void func_004BA338(int by);
+void func_L00_006421B8(int by);
 void rac4_options_install(void);
 
 uint8_t* openrac_guest_base;
@@ -127,6 +128,23 @@ int func_004BA490(int by) {
 }
 void func_004BA620(void) {
     ++highlights;
+}
+/* A text's colour, its shadow's and where that lies: not looked at. */
+int func_00505328(int element, unsigned colour) {
+    (void)element;
+    (void)colour;
+    return 0;
+}
+int func_005049B8(int element, unsigned colour) {
+    (void)element;
+    (void)colour;
+    return 0;
+}
+int func_005048B8(int element, float x, float y) {
+    (void)element;
+    (void)x;
+    (void)y;
+    return 0;
 }
 void func_004BA6D8(void) {
     ++highlights;
@@ -271,8 +289,10 @@ int main(void) {
     CHECK(shown_of[0x18] && shown_of[0x22] && !shown_of[0x80]);
     CHECK(strcmp(shown_text(0x2B), "2347") == 0);
 
-    /* Start closes every page. */
-    func_004BA338(1);
+    /* The levels' own copy of the row opens it too. Start closes every page. */
+    func_L00_006421B8(1);
+    press(0);
+    CHECK(strcmp(shown_text(0x25), "VIDEO") != 0);
     press(13);
     CHECK(closed == 1);
     func_004B9DF8();

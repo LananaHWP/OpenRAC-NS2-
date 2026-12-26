@@ -504,6 +504,12 @@ void func_0044D1B8__game(gaddr a) {
     (void)a;
 }
 
+void func_L00_005B5040__game(gaddr a) {
+    (void)a;
+}
+void func_L00_005B50C0__game(gaddr a) {
+    (void)a;
+}
 void func_0044D238__game(gaddr a) {
     (void)a;
 }
