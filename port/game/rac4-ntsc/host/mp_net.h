@@ -24,6 +24,8 @@
 #define NET_STATE 0x00172160u
 #define NET_CONNECTION (NET_STATE + 0x08u)
 #define NET_CONSOLE (NET_STATE + 0x10u) /* this console's DME client */
+#define NET_TIME (NET_STATE + 0x218u) /* the match's clock, ms */
+#define NET_HOST_HEARD (NET_STATE + 0x7F4u)
 #define NET_ALONE (NET_STATE + 0x258u)  /* 1: a match with no network */
 #define NET_LINK_LOST (NET_STATE + 0x1681u)
 /* A pointer to the settings object's data, of the program loaded. */

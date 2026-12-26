@@ -13,7 +13,6 @@
 #include "rac4_game.h"
 
 #define PAD_LEAD 0x568u /* the ticks the pad's samples are kept back */
-#define NET_TIME 0x00172378u
 
 /* A queue of shots: 32 of 0x50 bytes. */
 #define QUEUE_EVENTS 0x30u

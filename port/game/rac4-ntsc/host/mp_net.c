@@ -424,16 +424,31 @@ void func_L00_006ED1F8(gaddr hero) {
     }
 }
 
+#define HOST_SILENT_MS 1500
+
 void func_L00_006E8DC8(gaddr hero) {
     if (!playing_online()) {
         func_L00_006E8DC8__game(hero);
         return;
     }
 
+    /* A host not heard for two seconds takes every player's buttons away (func_00526470), until he is
+     * back or the server has chosen another. Here they play on meanwhile. */
+    const int32_t heard = GREF(int32_t, NET_HOST_HEARD);
+    const int32_t oldest = GREF(int32_t, NET_TIME) - HOST_SILENT_MS;
+
+    if (heard < oldest) {
+        GREF(int32_t, NET_HOST_HEARD) = oldest;
+    }
+
     openrac_net_hits_update(hero);
     openrac_net_playback_own_begin(hero, rac4_mp_pad_lead(GREF(gaddr, hero + HERO_PAD)));
     func_L00_006E8DC8__game(hero);
     openrac_net_playback_own_end();
+
+    if (heard < oldest && GREF(int32_t, NET_HOST_HEARD) == oldest) {
+        GREF(int32_t, NET_HOST_HEARD) = heard;
+    }
 }
 
 /* ---- The link's life ---- */
