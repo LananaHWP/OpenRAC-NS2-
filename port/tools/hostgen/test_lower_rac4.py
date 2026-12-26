@@ -11,12 +11,13 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import test_hostgen  # noqa: E402
 import lower  # noqa: E402
-from program import Program  # noqa: E402
+import test_hostgen  # noqa: E402
+from program import Program, call_copy  # noqa: E402
 
 PLACES = ("# name\tkind\tsize\tfingerprint\tremnant\tlevels\tplaces\n"
           "func_L01_00500000\tlevel\t16\t-\t0\t1\t01:00500000\n"
@@ -24,6 +25,34 @@ PLACES = ("# name\tkind\tsize\tfingerprint\tremnant\tlevels\tplaces\n"
 
 
 class CopyAddresses(unittest.TestCase):
+    def test_a_helper_calling_a_copy_is_lowered_in_its_caller(self):
+        caller, getter = "func_L01_0047FC20", "func_L00_00508518"
+        p = Program()
+        p.misnamed_guard = True
+        p.misnamed_calls = {}
+        p.call_copy_callees = {caller: [(getter, frozenset({263}))]}
+        ref = {"kind": "DeclRefExpr", "referencedDecl": {"kind": "FunctionDecl", "id": "g", "name": getter}}
+        call = {"kind": "CallExpr", "inner": [{"kind": "ImplicitCastExpr", "castKind": "FunctionToPointerDecay",
+                                               "inner": [ref]}]}
+        helper = {"kind": "FunctionDecl", "name": "place_of", "storageClass": "static",
+                  "inner": [{"kind": "CompoundStmt", "inner": [call]}]}
+        function = {"kind": "FunctionDecl", "name": caller, "inner": [{"kind": "CompoundStmt"}]}
+        for defs in ([helper], [helper, function]):
+            unit = lower.Unit(p, "test", {"inner": defs}, lower.UnitReport("test"))
+            self.assertEqual("place_of" in unit._inline_helpers(), function in defs)
+
+    def test_a_split_callee_cannot_borrow_the_call_in_the_next_case(self):
+        caller, split, other = "func_L01_0047D6D8", "func_L00_006B8FD8", "func_L01_0047D6A8"
+        p = Program(places={caller: [(1, 0x47D6D8)], split: [(0, 0x6B8FD8)]})
+        p.misnamed_guard = True
+        row = (1, 0x47D6D8, 168, 0x47D6A8, 0)
+        p.call_copy_callees = {caller: [(other, frozenset({28}))]}
+        p.call_copies = {(caller, other): row}
+        self.assertEqual(call_copy(p, caller, split), row)
+        p.splits[split] = [(1, 0x47D670)]
+        self.assertIsNone(call_copy(p, caller, split))
+        self.assertEqual(call_copy(p, caller, other), row)
+
     def test_a_split_callback_uses_its_own_operand_not_the_other_arguments(self):
         caller, target = "func_L00_00622CE0", "func_L00_00623208"
         for enabled, extra in ((True, []), (False, []), (True, [(0, 0x623228)])):
@@ -39,6 +68,27 @@ class CopyAddresses(unittest.TestCase):
                     self.assertEqual(expr, "openrac_code_in_copy(0, 0x00622CE0u, 336u, openrac_self_, 0x00623208u)")
                 else:
                     self.assertTrue(expr.startswith("openrac_folded_address("), expr)
+
+
+class CompoundDivision(unittest.TestCase):
+    def expression(self, op, target, arithmetic, enabled=True):
+        program = SimpleNamespace(ee_compound_division=enabled)
+        unit = lower.Unit(program, "menu.c", {}, lower.UnitReport("menu.c"))
+        unit.lv = lambda a: lower.LV(f"GREF({target}, next_slot())", "next_slot()")
+        unit.rv = lambda b: "count"
+        return unit.rv_CompoundAssignOperator({
+            "opcode": op, "computeResultType": {"qualType": arithmetic},
+            "inner": [{"kind": "DeclRefExpr", "type": {"qualType": t}} for t in (target, arithmetic)]})
+
+    def test_byte_option_uses_signed_division_and_steps_once(self):
+        text = self.expression("%=", "unsigned char", "int")
+        self.assertIn("openrac_smod(GREF(unsigned char, pa_), count)", text)
+        self.assertEqual(text.count("next_slot()"), 1)
+
+    def test_memory_and_other_games(self):
+        self.assertIn("openrac_sdiv", self.expression("/=", "int", "int"))
+        self.assertIn("openrac_umod", self.expression("%=", "unsigned int", "unsigned int"))
+        self.assertEqual(self.expression("%=", "int", "int", False), "(GREF(int, next_slot()) %= count)")
 
 
 @unittest.skipUnless(test_hostgen.have_compiler(), "needs Clang on a POSIX host")
