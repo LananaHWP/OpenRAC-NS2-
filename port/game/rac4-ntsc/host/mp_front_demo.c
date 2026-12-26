@@ -637,7 +637,7 @@ static void fill_coop_options(openrac_front_coop* coop) {
         hard->help,
         sizeof hard->help,
         openrac_say(
-            "How hard the campaign is for both of you. You can change it before every mission."
+            "How hard the campaign is for all of you. You can change it before every mission."
         )
     );
     *most = (openrac_front_option){.id = COOP_MOST, .enabled = 1};

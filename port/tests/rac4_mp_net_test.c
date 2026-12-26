@@ -79,6 +79,9 @@ gaddr openrac_relocate_level_data(int from, gaddr address) {
     return address;
 }
 
+/* No room of another look either (host/skin_model.c). */
+void rac4_skin_leave(void) {}
+
 /* No script plays here (host/mp_probe_script.c). */
 void rac4_mp_probe_script(void) {}
 
@@ -141,7 +144,7 @@ openrac_transport* openrac_transport_connect(
 /* skin_model.c's */
 static int skins_closed;
 
-void rac4_skin_close(void) {
+void rac4_skin_leave(void) {
     skins_closed++;
 }
 

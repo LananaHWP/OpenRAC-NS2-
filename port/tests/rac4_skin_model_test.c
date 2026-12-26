@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "../game/rac4-ntsc/host/mp_match.h"
 #include "../game/rac4-ntsc/host/rac4_game.h"
 #include "../game/rac4-ntsc/host/skin_model.h"
 #include "openrac/guest.h"
@@ -38,6 +39,10 @@ gaddr openrac_relocate_data(gaddr address) {
 
 uint32_t rac4_program_loads(void) {
     return program;
+}
+
+enum mp_match_phase rac4_mp_match_phase(void) {
+    return MATCH_NONE;
 }
 
 /* func_0046D668: the window's models go, each out of the pool it is in. */

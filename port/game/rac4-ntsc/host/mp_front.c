@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "../../common/lib/mp_known.h"
+#include "coop_online.h"
 #include "menu_backdrop.h"
 #include "mp_front_live.h"
 #include "mp_front_parts.h"
@@ -355,6 +356,16 @@ void func_L00_00719430(gaddr manager) {
 void func_L00_00718910(gaddr manager) {
     if (g_open) {
         rac4_front_tick();
+    }
+
+    rac4_coop_online_tick();
+
+    /* After a campaign its room is on show again. */
+    if (rac4_coop_take_return() && !g_open) {
+        rac4_front_want_coop();
+        open_front();
+    }
+    if (g_open) {
         return;
     }
 

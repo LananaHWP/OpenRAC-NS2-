@@ -597,6 +597,22 @@ openrac_add_c_test(rac4_play MATH
           game/rac4-ntsc/host/mod_calls.c
           runtime/ps2float.cpp common/ps2_float.cpp
   INCLUDES . runtime/include game/common/include)
+openrac_add_c_test(rac4_coop_store
+  SOURCES tests/rac4_coop_store_test.c game/rac4-ntsc/host/coop_store.c
+  INCLUDES . runtime/include game/common/include game/rac4-ntsc/host)
+# The two tether endpoints are selected by the campaign placement module.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/game/rac4-ntsc/host/coop_place.c")
+  openrac_add_c_test(rac4_coop_tether NO_FP_CONTRACT
+    SOURCES tests/rac4_coop_tether_test.c game/rac4-ntsc/host/coop_place.c
+            game/rac4-ntsc/host/coop_heroes.c
+    INCLUDES . runtime/include game/common/include game/rac4-ntsc/host)
+  target_compile_options(rac4_coop_tether_test PRIVATE -ffunction-sections -fdata-sections)
+  if(APPLE)
+    target_link_options(rac4_coop_tether_test PRIVATE -Wl,-dead_strip)
+  else()
+    target_link_options(rac4_coop_tether_test PRIVATE -Wl,--gc-sections)
+  endif()
+endif()
 # Deadlocked's scripted runs: the log of its interface and the levels asked for.
 openrac_add_c_test(rac4_walk
   SOURCES tests/rac4_walk_test.c game/rac4-ntsc/host/walk.c
@@ -924,6 +940,8 @@ openrac_add_c_test(rac4_mp_front NO_STRICT_ALIASING
   SOURCES tests/rac4_mp_front_test.c game/rac4-ntsc/host/mp_front_state.c
   game/rac4-ntsc/host/mp_front_drive.c game/rac4-ntsc/host/mp_front_servers.c
   game/rac4-ntsc/host/mp_front_link.c game/rac4-ntsc/host/mp_front_person.c
+  game/rac4-ntsc/host/mp_front_coop.c game/rac4-ntsc/host/mp_front_campaign.c
+  game/rac4-ntsc/host/coop_online.c game/rac4-ntsc/host/coop_room.c
   game/common/lib/mp_server.c game/common/lib/mp_staff.c game/common/lib/mp_listing.c
   game/common/lib/mp_ladder.c
   game/rac4-ntsc/host/mp_wide.c game/rac4-ntsc/host/mp_ids.c

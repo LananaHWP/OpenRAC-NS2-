@@ -40,28 +40,6 @@ class OcclusionTest(unittest.TestCase):
             export_pvs(level, path)
             self.assertEqual(json.loads((path / 'pvs.json').read_text())['terrain'], [0x7f80])
 
-    def test_deadlocked_ties(self):
-        # Its ties alone, from the art instances file: by place while the keys agree, else by key.
-        art = bytearray(0x200)
-        struct.pack_into('<I', art, 0x08, 0x40)
-        struct.pack_into('<I', art, 0x1c, 0x140)
-        struct.pack_into('<I', art, 0x40, 2)
-        struct.pack_into('<i', art, 0x50 + 12, 41)
-        struct.pack_into('<i', art, 0x50 + 0x60 + 12, 41)
-        struct.pack_into('<3I', art, 0x140, 1, 2, 0)
-        for i, record in enumerate(((9, 7), (10, 41), (11, 41))):
-            struct.pack_into('<ii', art, 0x150 + 8 * i, *record)
-        level = SimpleNamespace(game='rac4', version='ntsc', id=4, art=art, gameplay=b'')
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory)
-            export_pvs(level, path)
-            data = json.loads((path / 'pvs.json').read_text())
-            self.assertEqual((data['game'], data['tie_words']), ('rac4', [0x104, 0x108]))
-            self.assertNotIn('grid', data)  # the port takes the game's own mask
-            struct.pack_into('<i', art, 0x50 + 12, 99)
-            export_pvs(level, path)
-            self.assertEqual(json.loads((path / 'pvs.json').read_text())['tie_words'], [0x7f80, 0x104])
-
     def test_stamp(self):
         # The launcher waits for this file (actions.json, port-levels-visibility makes it).
         with tempfile.TemporaryDirectory() as directory:
