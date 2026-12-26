@@ -45,17 +45,14 @@ class Cases(unittest.TestCase):
         for case in (sweep.Case(4, 3, "safe", 7), sweep.Case(41, -1, "mortal", 1), sweep.Case(0, -1, "safe", 2)):
             self.assertEqual(sweep.read_case(case.text), case)
 
-    def test_missions_come_from_the_levels_and_the_flights_are_left_out(self):
+    def test_a_level_s_missions_are_the_rows_in_use_and_the_flights_are_left_out(self):
         with tempfile.TemporaryDirectory() as folder:
-            for name in ("level_04/missions/mission_00.json", "level_04/missions/mission_03.json",
-                         "level_41/manifest.json", "level_95/manifest.json"):
-                path = Path(folder) / name
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.touch()
+            for name in ("level_04", "level_24", "level_41", "level_95"):
+                (Path(folder) / name).mkdir()
             found = sweep.missions(Path(folder))
-        self.assertEqual(found, {4: [0, 3], 41: []})
-        self.assertEqual(sweep.chosen("", found), [(4, 0), (4, 3), (41, -1)])
-        self.assertEqual(sweep.chosen("4:3,40-50", found), [(4, 3), (41, -1)])
+        self.assertEqual(found, {4: [0, 1, 2, 3, 5, 6], 24: [0, 1, 2, 3, 5, 6], 41: []})
+        self.assertEqual(sweep.chosen("4:3,4:4,40-50", found), [(4, 3), (41, -1)])
+        self.assertEqual(len(sweep.chosen("", found)), 13)
 
 
 class Player(unittest.TestCase):
@@ -79,15 +76,38 @@ class Player(unittest.TestCase):
         self.assertEqual(first, f"{sweep.MENU_PRESS}:8:4")
 
     def test_the_passes_differ_in_what_keeps_him_alive(self):
-        safe = sweep.environment(sweep.Case(4, 2, "safe", 1), 4800, False)
-        mortal = sweep.environment(sweep.Case(24, 2, "mortal", 1), 4800, True)
+        safe = sweep.environment(sweep.Case(4, 2, "safe", 1), 4800)
+        mortal = sweep.environment(sweep.Case(24, 2, "mortal", 1), 4800, "shots")
         self.assertEqual(safe["OPENRAC_RAC4_NEXT"], "60:4:2")
         self.assertIn("OPENRAC_INVINCIBLE", safe)
         self.assertNotIn("OPENRAC_INVINCIBLE", mortal)
         self.assertIn("OPENRAC_TELEPORT", mortal)
         self.assertIn("OPENRAC_PRESS2", mortal)
-        self.assertIn("OPENRAC_NO_RENDER", mortal)
+        self.assertEqual(mortal["OPENRAC_NO_RENDER"], "shots")
+        self.assertNotIn("OPENRAC_NO_RENDER", safe)
         self.assertNotIn("OPENRAC_PRESS2", safe)
+
+    def test_the_first_level_s_mission_is_asked_for_again_after_its_lesson(self):
+        self.assertEqual(sweep.environment(sweep.Case(1, 3, "safe", 1), 4800)["OPENRAC_RAC4_NEXT"], "60:1:3,1000:1:3")
+
+    def test_a_map_is_a_match_started_through_the_menus_by_every_pad(self):
+        case = sweep.Case(64, -1, "safe", 1)
+        players = sweep.match(case)[0]
+        env = sweep.environment(case, sweep.MATCH_FRAMES)
+        self.assertIn(players, (3, 4))
+        self.assertNotIn("OPENRAC_RAC4_NEXT", env)
+        self.assertEqual([f"OPENRAC_PRESS{n}" in env for n in (2, 3, 4)], [n <= players for n in (2, 3, 4)])
+        self.assertEqual(sweep.match(sweep.Case(44, -1, "safe", 1))[0], 2)
+
+        def readies(player):
+            script = sweep.Pad(None, 0)
+            script.to_match(2, 1, 3, player)
+            return [e for e in script.entries if e.split(":")[1] == f"{sweep.mask('cross'):x}"], script.at
+
+        (first, end), (second, other_end) = readies(0), readies(1)
+        self.assertEqual(end, other_end)
+        self.assertEqual(len(second), 1)
+        self.assertEqual(second[0], first[-2])
 
 
 class Faults(unittest.TestCase):
@@ -107,6 +127,10 @@ class Faults(unittest.TestCase):
         self.assertEqual(sweep.outcome("stopped", -15, False, False), "slow")
         self.assertEqual(sweep.outcome("ended", 0, False, False), "ended")
         self.assertEqual(sweep.outcome("ended", 0, False, True), "ok")
+        self.assertEqual(sweep.outcome("crash", -9, False, False), "killed")
+        self.assertEqual(sweep.outcome("stopped", -9, False, False), "slow")
+        self.assertEqual(sweep.outcome("ended", 0, False, False, starved=True), "killed")
+        self.assertEqual(sweep.outcome("crash", 3, True, False, starved=True), "crash")
         self.assertEqual(sweep.ran("[info] 4800 frames, 187 a second\n"), 4800)
 
     def test_lines_that_differ_in_numbers_count_together(self):
@@ -156,9 +180,20 @@ class Reports(unittest.TestCase):
         with redirect_stdout(io.StringIO()), \
                 mock.patch.object(sweep.Symbols, "of", return_value=sweep.Symbols(SYMBOLS)):
             self.assertEqual(sweep.write_reports(self.root, Path("openrac-rac4-ntsc")), 1)
-        self.assertIn("    4 safe    . C        C\n", (self.root / "table.txt").read_text())
+        self.assertIn("    4 safe    . C         C\n", (self.root / "table.txt").read_text())
         row = (self.root / "faults.tsv").read_text().splitlines()[1].split("\t")
         self.assertEqual((row[0], row[1], row[3], row[5]), ("2", "crash: leaf < middle", "4:11:safe:1", "4:11 4:2"))
+
+    def test_a_run_ended_for_want_of_memory_is_counted_and_played_again(self):
+        events, kept = self.root / "memory.events", self.root / "result.json"
+        events.write_text("low 0\noom 3\noom_kill 2\noom_group_kill 0\n")
+        self.assertEqual(sweep.out_of_memory(events), 2)
+        self.assertEqual(sweep.out_of_memory(self.root / "none"), 0)
+        self.assertFalse(sweep.finished(kept))
+        kept.write_text(json.dumps(result(outcome="killed")))
+        self.assertFalse(sweep.finished(kept))
+        kept.write_text(json.dumps(result()))
+        self.assertTrue(sweep.finished(kept))
 
     def test_a_process_s_memory_is_read_where_there_is_one(self):
         self.assertGreaterEqual(sweep.resident(os.getpid()), 0)

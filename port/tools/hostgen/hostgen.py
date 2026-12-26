@@ -3175,6 +3175,30 @@ def corrections_without_effect(rows, done: dict[str, set[str]]) -> list[str]:
     return sorted(f"{caller} -> {callee}" for caller, callee in rows if callee not in done.get(caller, ()))
 
 
+# The tables whose rows excuse or correct something: where the report lists a row that does so no more, its hostgen.json
+# key, and what is said of it.
+IDLE_ROWS = {
+    "data_allow_unused": ("data_allow", "now has C or is no longer reached through data or a wrap row"),
+    "assembly_allow_unused": ("assembly_allow", "is no longer left to its assembly where translated code reaches it"),
+    "stub_allow_unused": ("stub_allow", "is no longer a stub that translated code calls"),
+    "result_allow_unused": ("result_allow", "no longer reads a result its callee does not set"),
+    "corrections_without_effect": ("misnamed_calls", "corrects no call: name the callee as the generated C does"),
+}
+
+
+def idle_rows(summary: dict, cfg: dict) -> list[str]:
+    """hostgen.json "idle_rows": "ci": every row of IDLE_ROWS' tables without a use, taken out of SUMMARY, so that the
+    guards behind stop for faults only. Such a row does no harm to the output, and one stopped a build of 20 minutes at
+    a time, each telling of the first table alone. main() reports them together; a run with CI set fails on them."""
+    said = []
+    for found, (key, why) in IDLE_ROWS.items():
+        for row in summary.get(found, ()):
+            said.append(f"{cfg[key]}: {row.replace(chr(9), ' -> ')} {why}: change or remove the row")
+        if summary.get(found):
+            summary[found] = []
+    return said
+
+
 def stub_guard(summary: dict, allow: dict[str, str], callers_left_out: dict[str, str] | None = None,
                unit_of: dict[str, str] | None = None, uncalled: set[str] | None = None) -> dict:
     """The stubs that code the port runs calls, for a game whose port translates the disc's assembly
@@ -3650,6 +3674,12 @@ def translate(args: argparse.Namespace, cfg: dict, source: Path, address_view: b
         # the level's own function has there (or the executable's name, which each level's copy takes).
         for unit, problem in misses:
             print(f"hostgen: error: {unit}: {problem}", file=sys.stderr)
+        return 1
+    idle = idle_rows(summary, cfg) if cfg.get("idle_rows") == "ci" else []
+    strict = bool(os.environ.get("CI"))
+    for row in idle:
+        print(f"hostgen: {'error' if strict else 'warning'}: {row}", file=sys.stderr)
+    if idle and strict:
         return 1
     if cfg.get("data_allow") and (summary["data_unallowed"] or summary["data_allow_unused"]):
         # data_guard: before the stamp, so the next build says it again.

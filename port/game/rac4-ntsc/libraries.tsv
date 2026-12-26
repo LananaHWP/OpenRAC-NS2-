@@ -478,6 +478,7 @@ func_005198B8	online	SendShove	wrap	the same for a push without a kick (host/mp_
 # A player's own buttons and shots without the disc's delay.
 func_L00_006066F0	pad	PadLead	wrap	the ticks a local pad is kept back in a match: none (host/mp_shots.c); rac3 func_L39_005C2FA8	void (unsigned int, int)
 func_00548620	combat	ShotQueue	wrap	a shot of this console acts at the press, another's a little before its stamp (host/mp_shots.c); rac3 func_L39_00672DD8	int (unsigned int, int, unsigned int, int, int, int, int, int, unsigned int, unsigned int)
+func_L00_006F3BC8	vehicle	VehicleMotion	wrap	a vehicle driven here is told to the others after 34 ms, not 67 (host/mp_shots.c); rac3 func_L39_0066A690	void (unsigned int, int)
 # The C library's hand-written assembly and the 32 MB console's memory map, as Up Your Arsenal's rows (rac4/h3).
 func_0011A518	libc	memset	host	rac3-pal func_0011A264
 func_0011A700	libc	strchr	host	the vector C library's search for a byte
@@ -500,3 +501,7 @@ func_004572E0	draw	TextCentred	wrap	a line about its middle: a name gets its tea
 func_00513018	hero	CameraRecord	wrap	what a player's camera reads of his hero, or of the one he watches (host/mp_spectate.c)	void (unsigned int)
 func_0045CC28	game	OptionsBack	wrap	the end of a match takes its players' look and camera options back; changed ones are kept (host/mp_controls.c)	void (void)
 func_L00_00747638	pad	LocalGamePlayersJoin	wrap	the local game's page of players: up to four controllers are shared out while it is up (host/players.c)	void (unsigned int)
+func_004970F8	hud	HudSetUp	wrap	two views side by side: the option is read when the HUD is laid out (host/views.c)	void (int)
+func_00497810	hud	HudLayout	wrap	a player's HUD layout; of two side by side a quarter's (host/views.c)	int (unsigned int)
+func_00497848	hud	HudLayoutWith	wrap	the same for the number given with the layout (host/views.c)	int (unsigned int)
+func_00497880	hud	HudViewPlace	wrap	the same for where the view starts (host/views.c)	void (int, gaddr, gaddr)

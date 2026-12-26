@@ -64,6 +64,15 @@ class Layout(unittest.TestCase):
         self.assertEqual(self.faults([("SAVE", word("SAVE", 0.3, 0.3)), ("LOAD", word("LOAD", 0.31, 0.3))]),
                          ["overlap"])
 
+    def test_a_string_under_a_pop_up_s_panel(self):
+        def page(panel: list[str]) -> list[str]:
+            glyphs = [word("PAGE", 0.3, 0.3), word("POPS", 0.31, 0.3, rgba=0x80404040)]
+            lines = ["[info] frame 20: the 2D path's draws", *glyphs[0], *panel, *glyphs[1]]
+            (self.run_folder / "run.log").write_text("\n".join(lines) + "\n")
+            return sorted(r["check"] for r in layout.check_run(self.run_folder, None, []))
+        self.assertEqual(page([drawn("colour", 0.2, 0.2, 0.6, 0.6)]), [])
+        self.assertEqual(page([drawn("colour", 0.2, 0.2, 0.6, 0.6, rgba=0x40404040)]), ["overlap"])
+
     def test_a_shadow_is_not_over_its_string(self):
         self.assertEqual(self.faults([("SAVE", word("SAVE", 0.302, 0.302, rgba=0x40000000)),
                                       ("SAVE", word("SAVE", 0.3, 0.3))]), [])

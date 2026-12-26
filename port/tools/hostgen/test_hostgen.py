@@ -8000,6 +8000,20 @@ class CorrectionsWithoutEffect(unittest.TestCase):
                          ["func_A -> func_L00_C", "func_D -> func_B"])
 
 
+class IdleRows(unittest.TestCase):
+    """hostgen.json "idle_rows": rows of the guards' tables that nothing needs any more."""
+
+    def test_rows_of_every_table_are_told_together_and_stop_no_guard(self):
+        cfg = {"stub_allow": "s.tsv", "misnamed_calls": "m.tsv", "result_allow": "r.tsv"}
+        summary = {"stub_allow_unused": ["abs"], "corrections_without_effect": ["func_A -> func_B"],
+                   "result_allow_unused": ["func_C\tfunc_D"], "stub_unallowed": ["func_E"]}
+        said = hostgen.idle_rows(summary, cfg)
+        self.assertEqual([s.split(" ")[0] for s in said], ["s.tsv:", "r.tsv:", "m.tsv:"])
+        self.assertIn("func_C -> func_D", said[1])
+        self.assertEqual(summary, {"stub_allow_unused": [], "corrections_without_effect": [], "result_allow_unused": [],
+                                   "stub_unallowed": ["func_E"]})
+
+
 class StubGuard(unittest.TestCase):
     """hostgen.json "stub_allow": a stub left in a build that translated the disc, which code calls."""
 

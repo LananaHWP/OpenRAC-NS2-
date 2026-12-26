@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (c) 2026 the OpenRAC contributors
  *
- * When a player's buttons and shots count in an online match.
+ * When a player's buttons, shots and vehicles count in an online match.
  *
  * The disc keeps five ticks of a local pad back (two with three or more players) and stamps each
  * shot that much ahead, so that the other consoles have the message when it is due. Here the
@@ -100,6 +100,7 @@ int func_00548620(
     if (!local) {
         if (data != 0) {
             time = time == -1 || (int64_t)time - now > MOST_AHEAD ? now : time - EARLY_MS;
+            rac4_mp_fairplay_shot(source, kind, item, time);
         }
 
         return func_00548620__game(queue, kind, pad, local, time, source, item, slot, moby, data);
@@ -127,4 +128,32 @@ int func_00548620(
     }
 
     return in;
+}
+
+/* ---- Vehicles ----
+ * The console that drives a vehicle tells the others when it leaves the path they guess for it, and
+ * not again within 67 ms. Here it is 34, so a turn shows two frames sooner. One on its path sends
+ * nothing, as before. */
+#define VEHICLE_SENT 0x2C0u
+#define VEHICLE_WAIT_MS 67
+#define VEHICLE_SOONER_MS 33
+
+void func_L00_006F3BC8__game(gaddr vehicle, int now);
+
+void func_L00_006F3BC8(gaddr vehicle, int now) {
+    const int32_t before = GREF(int32_t, vehicle + VEHICLE_SENT);
+
+    if (GREF(int32_t, NET_ALONE) != 0 || (int64_t)now - before >= VEHICLE_WAIT_MS) {
+        func_L00_006F3BC8__game(vehicle, now);
+        return;
+    }
+
+    const int32_t sooner = (int32_t)((uint32_t)before - VEHICLE_SOONER_MS);
+
+    GREF(int32_t, vehicle + VEHICLE_SENT) = sooner;
+    func_L00_006F3BC8__game(vehicle, now);
+
+    if (GREF(int32_t, vehicle + VEHICLE_SENT) == sooner) {
+        GREF(int32_t, vehicle + VEHICLE_SENT) = before;
+    }
 }

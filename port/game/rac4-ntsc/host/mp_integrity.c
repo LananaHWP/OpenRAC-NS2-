@@ -40,6 +40,9 @@ enum {
 #define ITEM_COUNT 20
 #define ITEM_BYTES 0xB0
 #define ITEM_CODE 0xA0 /* the disc's own: a function's address */
+/* A player's state, not a rule: 0x00516C30 writes 32 here when a local player takes the item. */
+#define ITEM_TAKEN 0x40
+#define ITEM_AFTER_TAKEN 0x42
 #define ALPHA_MODS 0x003E52B8u
 #define ALPHA_BYTES (9 * 0x38)
 #define OMEGA_MODS 0x003E54B0u
@@ -66,6 +69,7 @@ static struct {
 
 void rac4_mp_integrity_reset(void) {
     memset(&integrity, 0, sizeof integrity);
+    rac4_mp_fairplay_start(0);
 }
 
 static void add(uint8_t* data, size_t* n, const void* from, size_t size) {
@@ -90,7 +94,8 @@ static void make_digests(uint8_t out[2 * DIGEST_BYTES], const uint8_t check[CHEC
     for (gaddr i = 0; i < ITEM_COUNT; i++) {
         const gaddr item = OPENRAC_DATA(ITEMS) + i * ITEM_BYTES;
 
-        add(data, &n, G(item), ITEM_CODE);
+        add(data, &n, G(item), ITEM_TAKEN);
+        add(data, &n, G(item + ITEM_AFTER_TAKEN), ITEM_CODE - ITEM_AFTER_TAKEN);
         add(data, &n, G(item + ITEM_CODE + 4), ITEM_BYTES - ITEM_CODE - 4);
     }
 
@@ -123,6 +128,7 @@ void rac4_mp_integrity_receive(openrac_net_reader r) {
         integrity.match = (uint32_t)openrac_net_read_i32(&r);
         integrity.activity = integrity.match && r.n && openrac_net_read_u8(&r);
         memset(integrity.player, 0, sizeof integrity.player);
+        rac4_mp_fairplay_start(integrity.match);
         return;
     }
 
