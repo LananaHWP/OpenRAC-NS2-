@@ -78,7 +78,22 @@ void draw_results(Front& front, Area body) {
         ++heads;
     }
 
-    const float column = front.wide() ? 88.0f : 58.0f;
+    // The winner, or the best of the winning team, beside the table.
+    const auto winner =
+        std::find_if(state.results, state.results + state.result_count, [](const auto& each) {
+            return each.won != 0;
+        });
+    const bool shown = look().side_player != nullptr && front.wide() && state.result_count > 0
+                       && winner != state.results + state.result_count;
+
+    if (shown) {
+        openrac_front_person person = winner->person;
+        person.team = winner->team;
+        look().side_player(front, body.cut_right(180.0f), person, say("Winner"));
+        body.cut_right(theme::kGap);
+    }
+
+    const float column = !front.wide() ? 58.0f : shown ? 74.0f : 88.0f;
     const Area table = draw_box(ui, body);
     Area head = Area{table.x, table.y, table.w, theme::kRow}.inset(theme::kPad * 0.5f, 0.0f);
     const Area rows = draw_heading(ui, table, say("PLAYER"), {}, Align::LEFT);
@@ -91,7 +106,7 @@ void draw_results(Front& front, Area body) {
         paint.text(
             head.cut_right(column).cut_right(column - 6.0f),
             state.result_heads[n],
-            {front.wide() ? Font::WIDE : Font::PLAIN, 11.5f},
+            {front.wide() && !shown ? Font::WIDE : Font::PLAIN, 11.5f},
             theme::kGold,
             Align::RIGHT
         );
