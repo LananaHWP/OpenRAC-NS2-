@@ -310,6 +310,6 @@ int mp_ping_trace(const PingCamera* camera, rac3_coll_line_fn line, int skip, Pi
     if (!first || first > last || (last - first) % 256) {
         return 0;
     }
-    const PingLook look = {line, hit, first, (last - first) / 256 + 1};
+    const PingLook look = {line, hit, first, (last - first) / 256 + 1, 0};
     return mp_ping_look(camera, &look, skip, point);
 }

@@ -867,8 +867,6 @@ static void set_camera(void) {
     GREF(float, CONTEXT + 0xB0u) = 0.8f;
     GREF(float, CONTEXT + 0xB4u) = 0.6f;
     GREF(gaddr, HIT) = 1;
-    GREF(gaddr, HIT + 4) = 0x00700000u;
-    GREF(gaddr, HIT + 8) = 0x00710000u;
     RAC4_HERE(gaddr, 0x0022140Cu) = MOBYS;
     RAC4_HERE(gaddr, 0x00221410u) = MOBYS + 0x1000u;
 }
@@ -1174,7 +1172,6 @@ static void pings(void) {
     CHECK(openrac_online.ping.players == 1);
 
     /* The wheel is let go: a look, one packet, and nothing of the look stays. */
-    memset(G(0x00700000u), 0x5A, 0x4000);
     GREF(int32_t, HIT + 0x20u) = 0;
     openrac_online.ping.release[0] = 2;
     begin("wheel");
@@ -1183,6 +1180,8 @@ static void pings(void) {
     openrac_online.ping.selection[0] = 0;
     CHECK(looked == 1 && looked_past == (int)MOBYS && sent.kind == PACKET_PING && sent.size == 12);
     CHECK(GREF(int32_t, HIT + 0x20u) == 0);
+    /* The disc's query leaves these empty. */
+    CHECK(GREF(gaddr, HIT + 4) == 0 && GREF(gaddr, HIT + 8) == 0);
     CHECK(shows("Enemies"));
     end();
 
