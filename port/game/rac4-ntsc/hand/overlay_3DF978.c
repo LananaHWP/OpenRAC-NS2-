@@ -76,7 +76,7 @@ void func_L41_003DF978(Moby *moby) {
                         s32 busy;
 
                         do {
-                            busy = player->f2EE8 != 0;
+                            busy = player->carried_moby != 0;
                             vars->standing[player->slot] = player;
                         } while (0);
                         if (team == player->team && !busy) {

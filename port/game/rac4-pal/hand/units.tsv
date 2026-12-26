@@ -928,7 +928,7 @@ func_L14_0048B428	extern s32 func_L01_0058CDE8(s32); s32 func_L14_0048B428(s32 a
 func_L14_00499060	extern void func_L01_0043B398(s32); void func_L14_00499060(s32 a0) { func_L01_0043B398(a0); }
 func_L14_00499080	extern void func_L01_0043B450(s32); void func_L14_00499080(s32 a0) { func_L01_0043B450(a0); }
 func_L14_004B0968	extern s32 func_L01_004C2648(s32); s32 func_L14_004B0968(s32 a0) { return func_L01_004C2648(a0); }
-func_L14_004B0988	#include "../levels/shared/L02_00493F80.c" func_L02_00495740=func_L14_004B0988 func_L00_006EE580=func_L01_004C27D0 func_00474368=func_00474368
+func_L14_004B0988	#include "../levels/shared/L02_00493F80.c" func_L02_00495740=func_L14_004B0988 func_L00_006AEDA0=func_L01_004C27D0 func_00474368=func_00474368
 func_L14_004B2110	extern void func_L01_004C55C0(s32); void func_L14_004B2110(s32 a0) { func_L01_004C55C0(a0); }
 func_L14_004B2C80	extern void func_L01_004C6460(s32); void func_L14_004B2C80(s32 a0) { func_L01_004C6460(a0); }
 func_L14_004D5BC0	#include "../levels/shared/L00_007542C0.c" func_L00_007590F0=func_L14_004D5BC0 func_L00_0071F2E0=func_L05_00493690 func_L00_0071FCE8=func_L05_00493A10
@@ -1105,7 +1105,7 @@ func_L99_00461EF0	#include "../game/00461E08.c" func_00462648=func_L99_00461EF0 
 func_L99_004BB410	#include "../game/004BAD50.c" func_004BBB50=func_L99_004BB410 func_00448990=func_L99_00448238
 func_L99_004CBF68	#include "../game/004CB808.c" func_004CC6A8=func_L99_004CBF68 func_004CE490=func_L99_004CDD50 D_30EAA0_=D_L99_0030E820_
 func_L99_004CDD50	#include "../game/004CD5F0.c" func_004CE490=func_L99_004CDD50 func_00462648=func_L99_00461EF0
-func_L02_004CBF30	overlay_4CA368.c
+func_L00_00590690	extern f32 func_L00_00590698(f32, f32); f32 func_L00_00590690(f32 a, f32 b) { return func_L00_00590698(a, b); }
 func_L00_00531840	#include "../game/003FDB60.c" func_003FDB60=func_L00_00531840 func_00403330=func_L00_00533820
 func_L00_00531930	#include "../game/003FDC50.c" func_003FDC50=func_L00_00531930 func_00403330=func_L00_00533820
 func_L00_00533700	#include "../game/00403210.c" func_00403210=func_L00_00533700 func_00403308=func_L00_005337F8

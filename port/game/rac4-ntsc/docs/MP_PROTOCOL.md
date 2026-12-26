@@ -168,6 +168,13 @@ Rooms are for 24. Rows 0 to 9 of each table stay in the game's memory, 10 to 23 
 - the rows of `mp/wide_c.tsv` say what the rule cannot tell, and `hand/` has the functions with lists of
   ten on their stack.
 
+After a translation, this fails on every count of ten, table or array reached by a player's slot that has neither
+such a row nor a reason in `checks/player_rows_allow.tsv`:
+
+    python3 port/tools/hostgen/player_rows.py GEN --allow port/game/rac4-ntsc/checks/player_rows_allow.tsv
+
+It does not follow a slot that was kept in an object or came in a message.
+
 `MP_ROOM_LIMIT` stays 10 until matches of 12, 16 and 24 consoles have been played.
 
 Ids of 4 bits **C**:

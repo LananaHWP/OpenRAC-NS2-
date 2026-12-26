@@ -39,7 +39,7 @@
 /* A hero who waits to come back, and his frames until he may. */
 #define STATE_WAITS 0x99
 #define HERO_RESPAWN 0x3B2u
-#define RESPAWN_FORMAT 0x00220D48u
+#define RESPAWN_FORMAT OPENRAC_DATA(0x00220D48u)
 
 /* The disc's texts. */
 #define TEXT_GAME_SCORE 0x240D

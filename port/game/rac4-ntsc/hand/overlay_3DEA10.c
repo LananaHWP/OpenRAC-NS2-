@@ -12,11 +12,11 @@ void func_L41_003DEA10(u8 *moby, Other *other) {
     s32 k;
     u8 *p;
 
-    idx = other->x2F10;
+    idx = other->player_index;
     vars = *(Vars **)(moby + 0xAC);
     slot = -1;
     if (other->x266D != 0) {
-        slot = other->x14->x4C(other);
+        slot = other->methods->get_view_index(other);
     }
     if (slot != -1) {
         f32 *t = &(&D_002224E0)[slot];
@@ -27,46 +27,46 @@ void func_L41_003DEA10(u8 *moby, Other *other) {
             }
         }
     }
-    if ((idx / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + idx / 10 - 1) << 9)))->x70[idx % 10] == 0) {
+    if ((idx / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + idx / 10 - 1) << 9)))->timer[idx % 10] == 0) {
         return;
     }
     neg = 0;
     moby[0x30] = 0xFF;
-    if ((idx / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + idx / 10 - 1) << 9)))->x70[idx % 10] < 0) {
+    if ((idx / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + idx / 10 - 1) << 9)))->timer[idx % 10] < 0) {
         neg = 1;
-        (idx / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + idx / 10 - 1) << 9)))->x70[idx % 10] = -(idx / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + idx / 10 - 1) << 9)))->x70[idx % 10];
+        (idx / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + idx / 10 - 1) << 9)))->timer[idx % 10] = -(idx / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + idx / 10 - 1) << 9)))->timer[idx % 10];
     }
     if (D_0021DDB8 % 10 == 0) {
         if (neg) {
             for (k = 99; k >= 0; k--) {
-                func_L01_003DA310(other->xA0, 1.0f);
+                func_L01_003DA310(other->position, 1.0f);
             }
         } else {
             for (k = 99; k >= 0; k--) {
-                func_L01_003DA480(other->xA0, 1.0f);
+                func_L01_003DA480(other->position, 1.0f);
             }
         }
     }
-    for (i = 0; i < ((60 - (idx / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + idx / 10 - 1) << 9)))->x70[idx % 10]) / 8) * 0.5f; i++) {
-        func_L01_003DA5D8(other->xA0, 1.0f - (60.0f - (idx / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + idx / 10 - 1) << 9)))->x70[idx % 10]) / 60.0f * 0.75f);
+    for (i = 0; i < ((60 - (idx / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + idx / 10 - 1) << 9)))->timer[idx % 10]) / 8) * 0.5f; i++) {
+        func_L01_003DA5D8(other->position, 1.0f - (60.0f - (idx / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + idx / 10 - 1) << 9)))->timer[idx % 10]) / 60.0f * 0.75f);
     }
-    if (func_004534D0(&(idx / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + idx / 10 - 1) << 9)))->x70[idx % 10]) != 0) {
+    if (func_004534D0(&(idx / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + idx / 10 - 1) << 9)))->timer[idx % 10]) != 0) {
         if (slot != -1 && !neg) {
             f32 *t = &(&D_002224E0)[slot];
             *t = 0.6f;
         }
-        if (!neg && other->x266D != 0 && (idx / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + idx / 10 - 1) << 9)))->x98[idx % 10] != -1) {
-            p = D_00222794 + ((idx / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + idx / 10 - 1) << 9)))->x98[idx % 10] << 8);
+        if (!neg && other->x266D != 0 && (idx / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + idx / 10 - 1) << 9)))->target[idx % 10] != -1) {
+            p = D_00222794 + ((idx / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + idx / 10 - 1) << 9)))->target[idx % 10] << 8);
             if (p != NULL && func_L41_003DF570(p, idx) == 0) {
                 func_L41_003DF528(p, idx);
             }
         }
-        (idx / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + idx / 10 - 1) << 9)))->x98[idx % 10] = -1;
+        (idx / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + idx / 10 - 1) << 9)))->target[idx % 10] = -1;
     }
-    if (neg && (idx / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + idx / 10 - 1) << 9)))->x70[idx % 10] == 0x37 && slot != -1) {
+    if (neg && (idx / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + idx / 10 - 1) << 9)))->timer[idx % 10] == 0x37 && slot != -1) {
         (&D_002224E0)[slot] = 0.6f;
     }
     if (neg) {
-        (idx / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + idx / 10 - 1) << 9)))->x70[idx % 10] = -(idx / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + idx / 10 - 1) << 9)))->x70[idx % 10];
+        (idx / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + idx / 10 - 1) << 9)))->timer[idx % 10] = -(idx / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + idx / 10 - 1) << 9)))->timer[idx % 10];
     }
 }

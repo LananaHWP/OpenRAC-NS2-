@@ -5,7 +5,7 @@
 Matrix *func_L00_005E0FE0(Matrix *out, Type1 *self, s32 joint) {
     Matrix m;
 
-    set_rows(&m, self->fC0, self->f10);
-    multiply(out, &self->f58[joint], &m);
+    set_rows(&m, self->axes, self->position);
+    multiply(out, &self->joint_matrices[joint], &m);
     return out;
 }

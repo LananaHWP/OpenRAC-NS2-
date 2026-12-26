@@ -106,7 +106,7 @@ void func_L01_004B04F8(Moby *moby) {
                     if (D_0021E824[0] == 1 && player->local) {
                         func_0045D950(0x29A3, 0x31A, 2);
                     }
-                    if (player->state == 0x83 && player->f370 == 1) {
+                    if (player->state == 0x83 && player->state_frames == 1) {
                         func_004E1F90(1, 0, moby);
                         if (vars->target_id != -1) {
                             f32 radius, slow, angle, far;

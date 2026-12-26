@@ -11,12 +11,12 @@ void func_00547380(void)
         return;
     D_00220E54 = 1;
     mask = 0x40;
-    if (D_L00_0021DFE8->x1A9) {
+    if (D_L00_0021DFE8->game_mode) {
         mask = 0x200;
-        if (D_L00_0021DFE8->x1A9 == 3) {
+        if (D_L00_0021DFE8->game_mode == 3) {
             if (D_0021DFF0->x1D) {
                 func_00496FA0((s8)D_0021DFF0->x1D * 30);
-            } else if (D_0021DFF0->x22) {
+            } else if (D_0021DFF0->team_play) {
                 s32 counts[24];
                 s32 factor;
                 s32 largest = 1;
@@ -25,7 +25,7 @@ void func_00547380(void)
                 func_0011A518(counts, 0, sizeof(counts));
                 for (i = 0; i < 10; i++) {
                     if (D_L00_0021DFE8->x104[i] != 0xFF && D_003367B8[i]) {
-                        s32 team = ((Pl *)D_003367B8[i])->x2F14;
+                        s32 team = ((Pl *)D_003367B8[i])->team;
                         if (++counts[team] > largest)
                             largest = counts[team];
                     }

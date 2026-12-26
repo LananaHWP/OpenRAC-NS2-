@@ -84,6 +84,10 @@ gaddr openrac_relocate_level_data(int from, gaddr address) {
     return address;
 }
 
+int func_00505B20(void) {
+    return 0;
+}
+
 gaddr openrac_guest_static(uint32_t size) {
     const gaddr at = statics;
 
@@ -559,7 +563,7 @@ gaddr func_0045E038(int id) {
 int func_0011D920(gaddr buffer, gaddr format, ...) {
     va_list args;
 
-    CHECK(format == 0x00220D48u);
+    CHECK(format == OPENRAC_DATA(0x00220D48u));
     va_start(args, format);
 
     const char* words = G(va_arg(args, gaddr));

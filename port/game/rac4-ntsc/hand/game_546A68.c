@@ -10,25 +10,25 @@ void func_00546A68(void) {
     s32 j;
 
     func_0011A518(seen, 0, sizeof(seen));
-    D_00172160.f195 = 1;
+    D_00172160.eligible = 1;
     for (i = 0; i < 10; i++) {
         if (D_003367B8[i] != 0) {
-            Type1 *e;
+            Hero *e;
             s32 key;
             s32 grp;
-            if (seen[D_003367B8[i]->f2F14] == 0) {
-                seen[D_003367B8[i]->f2F14] = 1;
+            if (seen[D_003367B8[i]->team] == 0) {
+                seen[D_003367B8[i]->team] = 1;
                 groups++;
             }
             e = D_003367B8[i];
             count++;
-            key = *e->f2F28;
-            grp = e->f2F14;
+            key = *e->client;
+            grp = e->team;
             for (j = i + 1; j < 10; j++) {
                 if (D_003367B8[j] != 0) {
-                    if (*D_003367B8[j]->f2F28 == key) {
-                        if (D_003367B8[j]->f2F14 != grp) {
-                            D_00172160.f195 = 0;
+                    if (*D_003367B8[j]->client == key) {
+                        if (D_003367B8[j]->team != grp) {
+                            D_00172160.eligible = 0;
                             break;
                         }
                     }
@@ -36,8 +36,8 @@ void func_00546A68(void) {
             }
         }
     }
-    if (D_00172160.f195 == 0 || count < 2 || groups < 2) {
-        D_00172160.f195 = 0;
+    if (D_00172160.eligible == 0 || count < 2 || groups < 2) {
+        D_00172160.eligible = 0;
     }
-    D_00172160.f194 = 1;
+    D_00172160.eligibility_checked = 1;
 }

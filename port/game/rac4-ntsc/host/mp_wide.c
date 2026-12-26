@@ -11,6 +11,8 @@
 #include "openrac/game_host.h"
 #include "rac4_game.h"
 
+int func_00505B20(void); /* which of this console's players has the menu */
+
 /* Where the game has a table: in the settings object, at one address in every program, or in the data
  * of the map, whose place each program has its own of. */
 enum place {
@@ -25,6 +27,7 @@ enum place {
 #define MAP_DATA 0x0021E180u /* below it, and from the libraries on, nothing moves */
 #define MAP_DATA_END 0x00780000u
 #define MAPS_LEVEL 41 /* the program of all the maps */
+#define START_PLACES 8
 #define NO_TEAM 10    /* its colour is the last of a table */
 
 static const struct {
@@ -215,6 +218,18 @@ uint32_t rac4_mp_wide_address(uint32_t address, int table) {
 
     if (table == WIDE_COLOR_INDEX) {
         return address < MP_ROOM_MAX ? color_of(address) : address;
+    }
+
+    if (table == WIDE_SAVED_PAD) {
+        return (uint32_t)func_00505B20();
+    }
+
+    if (table == WIDE_OWN_SLOT) {
+        return address % MP_DISC_SLOTS;
+    }
+
+    if (table == WIDE_START_TURN) {
+        return address % START_PLACES;
     }
 
     /* The match and menu scans clear their arrays on entry and finish before calling out. */

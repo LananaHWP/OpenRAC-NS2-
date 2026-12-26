@@ -125,6 +125,10 @@ static void test_words(void) {
     CHECK(GREF(uint32_t, first->at) == first->ntsc);
     /* A word that is not PAL's is left. */
     CHECK(GREF(uint32_t, second->at) == 0x12345678u);
+    /* The options' frame rate, PAL's from the disc or from a console's save, whichever program is next. */
+    GREF(int32_t, 0x00171DB8u) = 1;
+    rac4_program_loaded(first->program + 1000);
+    CHECK(GREF(int32_t, 0x00171DB8u) == 0);
 }
 
 /* An instance file is known by its size and all its numbers. */

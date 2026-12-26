@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import bisect
 import json
+import multiprocessing
 import struct
 import sys
 from concurrent.futures import ProcessPoolExecutor
@@ -631,7 +632,10 @@ class RetailCode:
                 else:
                     todo.append((key, job))
         if jobs > 1 and len(todo) > 1:
-            with ProcessPoolExecutor(min(jobs, len(todo))) as ex:
+            # A worker needs only its job. Forked, which Python before 3.14 does on Linux, each would soon hold a
+            # copy of this process: 1.8 GB for Deadlocked, 16 times (the kernel ended the run at 15 GB).
+            small = multiprocessing.get_context("forkserver") if sys.platform == "linux" else None
+            with ProcessPoolExecutor(min(jobs, len(todo)), mp_context=small) as ex:
                 results = list(ex.map(_pairs_of, [job for _key, job in todo]))
         else:
             results = [_pairs_of(job) for _key, job in todo]
