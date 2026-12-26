@@ -618,6 +618,10 @@ openrac_add_c_test(rac4_coop_heroes NO_FP_CONTRACT DISCARD_UNUSED
 openrac_add_c_test(rac4_walk
   SOURCES tests/rac4_walk_test.c game/rac4-ntsc/host/walk.c
   INCLUDES . runtime/include game/common/include)
+# Deadlocked's scenes with no voice in the player's language.
+openrac_add_c_test(rac4_scene_sound
+  SOURCES tests/rac4_scene_sound_test.c game/rac4-ntsc/host/scene_sound.c
+  INCLUDES . runtime/include game/common/include)
 # Deadlocked's text check: when a level's texts are read, and the texts asked for shown in turn.
 openrac_add_c_test(rac4_text_check
   SOURCES tests/rac4_text_check_test.c game/rac4-ntsc/host/text_check.c

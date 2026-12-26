@@ -354,6 +354,16 @@ void volumes_of_the_2005_library() {
     // More than the whole volume is the whole.
     CHECK(make_volume_of_parts(2048, 127, 127, 127, 90, false) == whole);
 
+    // The older builds' duckers are squared too.
+    SoundPlayer older;
+    const auto its_bank = older.load_bank(make_bank({{127, 3, 0, 0, {{kTone}}}}));
+
+    older.play(its_bank, 0);
+    const auto full = older.mixer().voice(0).gain();
+
+    older.set_group_duck(3, 0.5f);
+    CHECK(std::abs(older.mixer().voice(0).gain()[0] - full[0] / 4) < 0.001f);
+
     SoundPlayer p;
 
     p.set_volume_law(VolumeLaw::Parts);
