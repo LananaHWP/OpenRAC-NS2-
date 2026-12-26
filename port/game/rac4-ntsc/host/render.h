@@ -16,6 +16,10 @@ extern unsigned rac4_draw_ordinal;
 /* How many times func_0044DB58 is running: its strip is the quad itself, already recorded. */
 extern int rac4_in_world_quad;
 
+/* Set while a frame made for a 4:3 picture is drawn (a weapon's upgrade, host/screen.c): the flat
+ * quad behind it all reaches the sides of a wider one. */
+extern int rac4_quads_wide;
+
 /* Records four corners (four floats each) with the texture now set as a quad of the world: a scene's
  * monitor (a panel the game drew, or a picture, and the lines over it), an arena's screens. The window
  * draws the quads after the strips and the world, in their order; as strips, the black surface behind

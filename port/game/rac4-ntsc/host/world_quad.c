@@ -9,6 +9,7 @@
  */
 #include "../../common/lib/world_quad.h"
 
+#include <math.h>
 #include <string.h>
 
 #include "draw_state.h"
@@ -43,6 +44,54 @@ static void name_quad(openrac_game_quad* quad) {
     quad->owner = quad->parent = rac4_draw_owner;
 }
 
+int rac4_quads_wide;
+
+/* The camera: where it is, and its axes forward and left (0x004EC3F0). */
+#define CAMERA_PLACE 0x00229BC0u
+#define CAMERA_FORWARD 0x00229BE0u
+#define CAMERA_LEFT 0x00229BF0u
+
+static float dot(const float* a, const float* b) {
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+/* A flat quad that stands square before the camera and reaches a little past a 4:3 picture's sides
+ * (the weapon upgrade's, 7 to each side 10 away, 0x004EC3F0) reaches past the wider picture's. The
+ * noise and the lines over it reach far enough as they are, and keep their size. */
+static void widen_backdrop(openrac_game_quad* quad) {
+    const float* const eye = (const float*)G(OPENRAC_DATA(CAMERA_PLACE));
+    const float* const forward = (const float*)G(OPENRAC_DATA(CAMERA_FORWARD));
+    const float* const left = (const float*)G(OPENRAC_DATA(CAMERA_LEFT));
+    const float wider = openrac_game_picture_wider();
+    float away[4], side[4];
+
+    for (int i = 0; i < 4; ++i) {
+        const float from[3] = {
+            quad->corner[i][0] - eye[0], quad->corner[i][1] - eye[1], quad->corner[i][2] - eye[2]
+        };
+
+        away[i] = dot(from, forward);
+        side[i] = dot(from, left);
+    }
+
+    for (int i = 0; i < 4; ++i) {
+        const float half = fabsf(side[i]);
+
+        /* Square to the view, as far to the left as to the right, and near a 4:3 picture's width. */
+        if (away[i] <= 0.0f || fabsf(away[i] - away[0]) > 0.01f * away[0]
+            || fabsf(half - fabsf(side[0])) > 0.01f * away[0] || half < 0.6f * away[i]
+            || half > 0.8f * away[i]) {
+            return;
+        }
+    }
+
+    for (int i = 0; i < 4; ++i) {
+        for (int axis = 0; axis < 3; ++axis) {
+            quad->corner[i][axis] += left[axis] * side[i] * (wider - 1.0f);
+        }
+    }
+}
+
 /* 0x0044DB58: the world's quad: its record, and a matrix for its corners or 0. */
 void func_0044DB58(gaddr list, gaddr record, gaddr matrix, int flags) {
     openrac_world_quad quad;
@@ -52,6 +101,11 @@ void func_0044DB58(gaddr list, gaddr record, gaddr matrix, int flags) {
     func_0044DB58__game(list, record, matrix, flags);
     rac4_in_world_quad--;
     openrac_world_quad_read(&quad, record, matrix);
+
+    if (rac4_quads_wide) {
+        widen_backdrop(&quad.quad);
+    }
+
     name_quad(&quad.quad);
 
     /* The routine takes one of its prepared blends for the record's (0x003D7770), with its own
