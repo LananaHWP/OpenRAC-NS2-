@@ -147,6 +147,20 @@ class CopyTables(unittest.TestCase):
 
 
 class Folds(unittest.TestCase):
+    def test_the_checked_allocator_is_split_despite_its_length(self):
+        name = "func_003FBDD8"
+        programs = object.__new__(tables.Programs)
+        programs.table = [(name, 172, [(0, 0x500000), (FRONT, 0x600000)])]
+        programs.names = {(0, 0x501000): "func_L00_00501000", (FRONT, 0x601000): "func_00401000",
+                          (MAIN, 0x3FCDD8): "func_00401000"}
+
+        def copies(n, size, places):
+            return [(o, a, (NOP,) * 41 + (j(a + 0x1000), NOP))
+                    for o, a in places + ([(MAIN, 0x3FBDD8)] if n == name else [])]
+
+        programs.copies = copies
+        self.assertEqual(programs.split(), [(name, "func_L00_00500000", [(0, 0x500000)])])
+
     def test_variant_body_renames_the_tail_call_but_not_an_internal_jump(self):
         parent, name = "func_00400000", "func_L00_00500000"
         unit = object.__new__(variants.Units)

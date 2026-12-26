@@ -6,6 +6,7 @@ func_0012CBE0	extern int func_0012C680(int, int, int, int *); int func_0012CBE0(
 func_0013C478	core_13C478.c
 func_0015DB88	extern void func_0015DB48(int); void func_0015DB88(int block) { func_0015DB48(block); }
 func_00414F48	#include "../levels/shared/L01_003DE2E0.c" func_L01_003DE2E0=func_00414F48
+func_L00_004F3DF0	#include "../game/003FBDD8.c" func_003FBDD8=func_L00_004F3DF0 func_003FB530=func_L00_004F3548 D_0035618C=D_L00_004077CC
 func_L00_00530CE8	#include "../game/003FD508.c" func_003FD508=func_L00_00530CE8 func_00403210=func_L00_00533200
 func_L00_00531AB0	#include "../game/003FE500.c" func_003FE500=func_L00_00531AB0 func_003FE6C0=func_L00_00531C70 func_003FD508=func_L00_00530CE8 func_00403308=func_L00_005332F8
 func_L00_00531C70	#include "../game/003FE6C0.c" func_003FE6C0=func_L00_00531C70 func_003FE7D0=func_L00_00531D80 func_00403308=func_L00_005332F8
