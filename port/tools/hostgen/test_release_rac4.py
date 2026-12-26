@@ -53,6 +53,20 @@ def addresses(by_hand=None):
 
 
 class Generator(unittest.TestCase):
+    def test_overlay_entry_and_text_length_take_precedence_over_boot_addresses(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for version, entry, size in (("us", "00400008", "00150000"), ("pal", "00401008", "00152000")):
+                folder = root / "config" / version
+                folder.mkdir(parents=True)
+                (folder / "levels.tsv").write_text(f"1\t-\t-\t-\t-\t{entry}\n")
+                (folder / "programs.tsv").write_text(f"main\t-\t-\t-\t00100000\t.text:00400000:{size}:1\n")
+            names = rac4.Names(*discs(), addresses(), {}, programs=rac4.program_values(root))
+            path = root / "program.c"
+            path.write_text("unsigned start = 0x00400008u, size = 0x00150000u;")
+            self.assertEqual(rac4.host_addresses([path], names, {}, {}),
+                             {"0x00400008": "0x00401008", "0x00150000": "0x00152000"})
+
     def test_an_address_is_its_programs(self):
         table = addresses({"main:00500000": {"is": "00500044"}})
         self.assertEqual(table.at(-1, 0x400004), 0x400014)

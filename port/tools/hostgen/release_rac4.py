@@ -158,8 +158,8 @@ class Names:
     """NTSC-U's names in PAL's."""
 
     def __init__(self, us: Disc, pal: Disc, addresses: Addresses, twins: dict[str, str], by_order: dict | None = None,
-                 starts: dict[int, int] | None = None):
-        self.entries = starts or {}  # where a program starts on NTSC-U -> on PAL
+                 programs: dict[int, int] | None = None):
+        self.programs = programs or {}  # program.c's entries and boot text extent
         self.by_order: dict[tuple[int, int], int] = by_order or {}  # release/twins.tsv
         self.us, self.pal, self.addresses, self.twins = us, pal, addresses, twins
         self.evidence: Counter = Counter()
@@ -420,6 +420,9 @@ def host_addresses(files: list[Path], names: Names, facts: dict, report: dict) -
             if key in by_hand:
                 new = int(by_hand[key]["is"], 16)
                 used.add(key)
+            elif path.name in ("program.c", "boot_program.c") and address in names.programs:
+                # An overlay's entry can also fall inside an unrelated run in the main program.
+                new = names.programs[address]
             else:
                 before = text[max(0, m.start() - 60):m.start()]
                 inside = re.search(r"\b(\w+)\((?:\(gaddr\)\()?$", before)
@@ -429,8 +432,6 @@ def host_addresses(files: list[Path], names: Names, facts: dict, report: dict) -
                 level = facts.get("host_levels", {}).get(f"{path.name}:{key}") if level is None else level
                 program = MAIN if level is None else level
                 found = names.addresses.at(program, address)
-                if found is None and program == MAIN:
-                    found = names.entries.get(address)
                 if found is None:
                     report["host_unresolved"].setdefault(key, []).append(path.name)
                     continue
@@ -441,13 +442,24 @@ def host_addresses(files: list[Path], names: Names, facts: dict, report: dict) -
     return out
 
 
-def entries(view: Path) -> dict[int, int]:
-    """Each level program's and frontbin's entry on NTSC-U -> on PAL."""
+def program_values(view: Path) -> dict[int, int]:
+    """Program entries and the boot program's .text range, which program.c gives to the relocator."""
     def of(version: str) -> dict[str, int]:
         out = {r[0]: int(r[5], 16) for r in rows(view / f"config/{version}/levels.tsv")}
-        return out | {r[0]: int(r[4], 16) for r in rows(view / f"config/{version}/programs.tsv") if r[4] != "-"}
+        for program, _, _, _, entry, sections in rows(view / f"config/{version}/programs.tsv"):
+            if entry != "-":
+                out[program] = int(entry, 16)
+            if program == "main":
+                text = next(s for s in sections.split(",") if s.startswith(".text:"))
+                _, base, size, _ = text.split(":")
+                out["MENU_TEXT"], out["MENU_TEXT_SIZE"] = int(base, 16), int(size, 16)
+        return out
     us, pal = of("us"), of("pal")
-    return {at: pal[key] for key, at in us.items()}
+    values = {}
+    for key, at in us.items():
+        if values.setdefault(at, pal[key]) != pal[key]:
+            raise ValueError(f"program.c: ambiguous PAL value for 0x{at:08X} ({key})")
+    return values
 
 
 def host_names(files: list[Path], names: Names, report: dict) -> dict[str, str]:
@@ -599,7 +611,7 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
         addresses = Addresses(rows(RELEASE / "release/addresses.tsv"), facts.get("addresses", {}), rows(RELEASE / "release/aligned.tsv"))
         twins = {k: v["is"] for k, v in facts.get("twins", {}).items() if isinstance(v, dict)}
         by_order = {(program_number(r[0]), int(r[1], 16)): int(r[2], 16) for r in rows(RELEASE / "release/twins.tsv")}
-        names = Names(us, pal, addresses, twins, by_order, entries(view))
+        names = Names(us, pal, addresses, twins, by_order, program_values(view))
         own_c = own_functions(facts)
         assembly = in_assembly(view)
         ours = at_60(us, pal, names, assembly, set(own_c))
