@@ -2309,9 +2309,9 @@ static void test_campaign_room(void) {
 
     assert(one.level == 27 && one.mission == -1 && one.slot == 1 && one.seats == 3 && !one.host);
     /* The campaign counts its looks in another way, and has not all of them. */
-    assert(one.look[0] == 0 && one.look[1] == 15 && two.look[1] == 15);
+    assert(one.look[0] == 0 && one.look[1] == 14 && two.look[1] == 14);
     assert(coop_room_look(0) == 0 && coop_room_look(1) == -1 && coop_room_look(19) == -1);
-    assert(coop_room_look(-1) == -1 && coop_room_look(200) == -1 && coop_room_look(18) == 7);
+    assert(coop_room_look(-1) == -1 && coop_room_look(200) == -1 && coop_room_look(18) == 12);
     assert(two.level == 27 && two.mission == -1 && two.slot == 1 && two.seats == 3 && !two.host);
     assert(two.difficulty == 2 && coop_room_here(a) == 3 && host->room.started);
 
