@@ -249,6 +249,21 @@ class DeadlockedView(unittest.TestCase):
         self.assertEqual(rac4_view.corrected("src/game/004A89A0.c", given), given.replace("s64", "s32"))
         self.assertEqual(rac4_view.corrected("src/game/other.c", given), given)
 
+    def test_loading_screen_gets_the_map_name_on_each_switch_exit(self):
+        given = ("extern void func_0045E038(s32);\n"
+                 "void func_0054D5E0(s32 arg0) {\n"
+                 "    switch (arg0) {\n"
+                 "    case 1: func_0045E038(0x123); return;\n"
+                 "    case 2: func_0045E038(0x456); return;\n"
+                 "    }\n"
+                 "    func_0045E038(-1);\n}")
+        text = rac4_view.corrected("src/game/0054D5E0.c", given)
+        self.assertIn("const char *func_0054D5E0(", text)
+        self.assertIn("extern const char *func_0045E038(", text)
+        for number in ("0x123", "0x456", "-1"):
+            self.assertIn(f"return func_0045E038({number});", text)
+        self.assertNotIn("return;", text)
+
     def test_a_listed_fault_is_corrected_and_a_mended_one_is_said(self):
         path, said = "src/game/0046FD40.c", io.StringIO()
         with contextlib.redirect_stderr(said):

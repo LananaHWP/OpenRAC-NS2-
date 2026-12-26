@@ -53,6 +53,13 @@ CORRECTED = {
     # both precision and amount as words (124038, 124158), as does the host's va_arg(int).
     "src/game/004A89A0.c": (("s32 v, s64 v2", "s32 v, s32 v2"),
                             ("func_004A89A0(s32 arg0, s64 arg1)", "func_004A89A0(s32 arg0, s32 arg1)")),
+    # Each map case branches to 54D6CC with the lookup's pointer in $v0. The
+    # loading screen moves it to strcpy's $a1 at 54B518, including on the default path.
+    "src/game/0054D5E0.c": (("void func_0045E038(", "const char *func_0045E038("),
+                            ("void func_0054D5E0(", "const char *func_0054D5E0("),
+                            (": func_0045E038(", ": return func_0045E038("),
+                            ("); return;", ");"),
+                            ("    func_0045E038(-1);", "    return func_0045E038(-1);")),
     # The second set of $vf15, which its comment says leaves no code: each turn changes the register, so the disc's
     # third and fourth joints go on from there.
     "src/overlays/shared/L02_004C9E30.c": (("""        vu0_vf15 = word;
