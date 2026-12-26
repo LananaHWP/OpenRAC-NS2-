@@ -28,6 +28,8 @@
   ],
   "asm": {
    "gp": "0x002259FF",
+   "wide": null,
+   "wide_c": null,
    "retail": {
     "image": "baserom/SCES_532.85.iso"
    }
