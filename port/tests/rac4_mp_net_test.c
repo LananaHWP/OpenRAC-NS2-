@@ -415,6 +415,12 @@ void func_0045CA60(int level, int warp, int mission) {
 
 void func_L00_00707A98(void) {}
 
+/* mp_spectate.c: nobody is out of the match here. */
+int rac4_watched(int local) {
+    (void)local;
+    return -1;
+}
+
 void func_L00_0075C110(void) {}
 
 /* ---- A room ---- */
