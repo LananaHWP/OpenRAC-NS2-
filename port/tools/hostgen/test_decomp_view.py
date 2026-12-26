@@ -163,6 +163,22 @@ class DeadlockedView(unittest.TestCase):
                 self.assertIn(f"packet.{a} = (s32)(vec_{a}(hero->fA0) * 64.0f + 0.5f);", changed)
         self.assertEqual(rac4_view.corrected("src/game/other.c", text), text)
 
+    def test_a_vector_passed_on_stays_one(self):
+        given = {
+            "L00_005E85D0.c": ("extern void func_L00_005E8490(s32 a0, s32 a1, s32 a2, s32 a3, u128 v);\n"
+                               "void func_L00_005E85D0(s32 a0, s32 a1, s32 a2, s32 a3)\n"
+                               "    func_L00_005E8490(a0, a1, a2, a3, v);\n",
+                               ("void func_L00_005E85D0(s32 a0, s32 a1, s32 a2, u128 a3, f32 amount)",
+                                "s32 a2, u128 a3, u128 v, f32 amount);", "(a0, a1, a2, a3, v, amount);")),
+            "L01_00468F08.c": ('#include "common.h"\n\nextern void func_L00_0061E448(f32, f32);\n'
+                               "void func_L01_00468F08(f32 x) {\n    func_L00_0061E448(0.16666667f, x);\n}\n",
+                               ("void func_L01_00468F08(void *moby, u128 goal, f32 x)",
+                                "func_L01_005AB208(moby, goal, 0.16666667f, x);", "typedef int u128"))}
+        for name, (text, parts) in given.items():
+            changed = rac4_view.corrected("src/overlays/shared/" + name, text)
+            for part in parts:
+                self.assertIn(part, changed)
+
     def test_frontbin_is_level_99(self):
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp)

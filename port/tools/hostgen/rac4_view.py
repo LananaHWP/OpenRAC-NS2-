@@ -136,6 +136,17 @@ CORRECTED = {
                                            ("    func_L00_0062C970();", "    func_L00_0062C970(value, time);")),
     # The object whose scale it gives, at PAL's address: func_L01_003CCFF0's twin reads level 1's 0x00220B70.
     "src/overlays/shared/L02_003DF9B8.c": (("D_L01_00220C80", "D_L01_00220B70"),),
+    # Damage: its position in $a3, which func_L00_005E8490's code stores whole (sq), and its amount in $f12.
+    "src/overlays/shared/L00_005E85D0.c": (("s32 a2, s32 a3, u128 v)", "s32 a2, u128 a3, u128 v, f32 amount)"),
+                                           ("s32 a2, s32 a3)", "s32 a2, u128 a3, f32 amount)"),
+                                           ("a2, a3, v);", "a2, a3, v, amount);")),
+    # An object and the point it turns to, still in $a0 and $a1: func_L01_004674E0 gives them, and the callee
+    # (func_L01_005AB208's code, not level 0's func_L00_0061E448) reads the point's x and y from $a1.
+    "src/overlays/shared/L01_00468F08.c": (
+        ("#include \"common.h\"\n", "#include \"common.h\"\n\ntypedef int u128 __attribute__((mode(TI)));\n"),
+        ("func_L00_0061E448(f32, f32)", "func_L01_005AB208(void *, u128, f32, f32)"),
+        ("func_L01_00468F08(f32 x)", "func_L01_00468F08(void *moby, u128 goal, f32 x)"),
+        ("    func_L00_0061E448(", "    func_L01_005AB208(moby, goal, ")),
 }
 _PAL_DATA = re.compile(r"\b(D_[0-9A-F]{8})__pal\b")
 VERSIONS = ("us", "pal")
