@@ -10,11 +10,10 @@
  * own, and is drawn at once, so it stands in the 2D where the page asks for it (GameProfile's
  * model_window).
  */
-#include "skin_model.h"
-
-#include "openrac/guest.h"
 #include "mp_match.h"
+#include "openrac/guest.h"
 #include "rac4_game.h"
+#include "skin_model.h"
 
 /* The previews' slots: their skins (-1: empty), teams, how many are used, and their animations' times;
  * and where each stands before the camera, a quadword each: x away from it, y across, z up. */

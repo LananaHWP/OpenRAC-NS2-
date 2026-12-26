@@ -81,6 +81,7 @@ gaddr openrac_relocate_level_data(int from, gaddr address) {
 
 /* No script plays here (host/mp_probe_script.c). */
 void rac4_mp_probe_script(void) {}
+
 void rac4_mp_probe_rules(uint8_t rules[PROBE_RULES]) {
     (void)rules;
 }
@@ -1503,8 +1504,10 @@ static void test_wide(void) {
     CHECK(WIDE_SCORE_TEAM_FLAGS - WIDE_SCORE_TEAM_POINTS == 9);
     for (int i = 10; i < 24; i++) {
         const gaddr address = MATCH_STATE + 0x624u + (gaddr)i * 4;
-        CHECK(GREF(uint32_t, rac4_mp_wide_address(address, WIDE_SCORE_TEAM_TIME))
-              == 0x01010101u * (uint32_t)i);
+        CHECK(
+            GREF(uint32_t, rac4_mp_wide_address(address, WIDE_SCORE_TEAM_TIME))
+            == 0x01010101u * (uint32_t)i
+        );
         CHECK(GREF(uint32_t, address) == 0);
     }
 
@@ -1560,8 +1563,10 @@ static void test_wide(void) {
         const unsigned color = team > 10 ? (team - 1) % 10 : team;
         CHECK(rac4_mp_wide_address(team, WIDE_COLOR_INDEX) == color);
         for (unsigned channel = 0; channel < 3; channel++) {
-            CHECK(rac4_mp_wide_address(0x00398070u + 3 * team + channel, WIDE_COLOR_HERO)
-                  == 0x00398070u + 3 * color + channel);
+            CHECK(
+                rac4_mp_wide_address(0x00398070u + 3 * team + channel, WIDE_COLOR_HERO)
+                == 0x00398070u + 3 * color + channel
+            );
         }
     }
 
