@@ -15,6 +15,7 @@
 
 #include "../../common/lib/picture_sides.h"
 #include "draw_state.h"
+#include "menu_backdrop.h"
 #include "openrac/frame.h"
 #include "openrac/game_host.h"
 #include "openrac/ui.h"
@@ -125,6 +126,7 @@ void func_004594C8(int black) {
 
     if (view_rect(rect)) {
         openrac_frame_clear(rgba, OPENRAC_CLEAR_COLOUR | OPENRAC_CLEAR_DEPTH);
+        rac4_menu_cleared();
         return;
     }
 
@@ -248,7 +250,7 @@ unsigned long long func_004E7E58(gaddr data, int at, int width, int height) {
         rac4_screen_size(&screen_width, &screen_height);
 
         if (width >= screen_width && height >= screen_height) {
-            openrac_picture_sides(RAC4_PICTURE_SIDES, G(data & 0x01FFFFFFu), width, height);
+            openrac_picture_sides_joined(RAC4_PICTURE_SIDES, G(data & 0x01FFFFFFu), width, height);
         }
 
         openrac_frame_picture_image(
