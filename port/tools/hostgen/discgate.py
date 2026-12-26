@@ -588,11 +588,7 @@ def build(item: tuple[str, Path, Place]) -> Path | Verdict:
 
 def original_is_void(game: Game, unit: Path, name: str) -> bool:
     """Whether the decompilation's own C of a function is void (hostgen gives some of those a result)."""
-    rel = unit.relative_to(game.gen).as_posix()
-    # rac4_view.py's names of the overlays' files, back to the decompilation's.
-    rel = re.sub(r"^levels/(\d\d_)", r"overlays/l\1", re.sub(r"^levels/99_front_end/L99_", "frontbin/FB_", rel))
-    file = game.source / "src" / re.sub(r"^levels/", "overlays/", rel)
-    spelled = name.replace("func_L99_", "func_FB_")
+    file, spelled = rac4_view.spelled_now(game.source, "src/" + unit.relative_to(game.gen).as_posix(), name)
     return file.is_file() and bool(re.search(rf"^void\s+{spelled}\s*\(", file.read_text(errors="replace"), re.M))
 
 

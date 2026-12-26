@@ -452,6 +452,9 @@ def main(argv: list[str] | None = None) -> int:
         f"# Functions whose code differs and that no field pairs, by their order between two that are: NTSC-U's and PAL's, and how alike. Written by {ME}.\n"
         + "".join(f"{p}\t{a:08X}\t{b:08X}\t{like:.2f}\n" for p, a, b, like in twins(args.source, pairs)))
     elsewhere, of_us = measured(args.source, names)
+    # The checkout's objects are named as its files are now; the table has the files by their addresses.
+    first = rac4_view.first_paths(args.source) if rac4_view.has_names(args.source) else {}
+    elsewhere = sorted((first.get(file, file), name, new) for file, name, new in elsewhere)
     (args.out / "measured_names.tsv").write_text(
         f"# What a name of the C is on PAL's disc: src/pal's that state another address, and src/'s that do on NTSC-U's disc too. Written by {ME}.\n"
         + "".join("\t".join(row) + "\n" for row in elsewhere))

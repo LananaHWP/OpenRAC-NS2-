@@ -186,8 +186,9 @@ def main() -> int:
     ap.add_argument("--game", type=Path, required=True, help="the game's hostgen.json")
     ap.add_argument("--gen", type=Path, required=True, help="hostgen's output, for the signatures")
     args = ap.parse_args()
-    units = Units(args.source, json.loads(args.game.read_text()), args.game.parent / "tables", args.gen)
-    rows = units.rows()
+    with rac4_view.by_address(args.source.resolve()) as source:
+        units = Units(source, json.loads(args.game.read_text()), args.game.parent / "tables", args.gen)
+        rows = units.rows()
     by_hand = args.game.parent / "hand/variants.tsv"
     kept = [r for r in by_hand.read_text(encoding="utf-8").splitlines() if r and not r.startswith("#")] if by_hand.is_file() else []
     names = {r.split("\t")[0] for r in kept}

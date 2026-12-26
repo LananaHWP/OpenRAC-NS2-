@@ -504,6 +504,12 @@ def main() -> int:
     ap.add_argument("--source", type=Path, required=True)
     ap.add_argument("--game", type=Path, required=True, help="the game's hostgen.json: its relocated range and $gp")
     args = ap.parse_args()
+    with rac4_view.by_address(args.source.resolve()) as args.source:
+        return write(args)
+
+
+def write(args: argparse.Namespace) -> int:
+    """main's work on the decompilation by address (rac4_view.by_address)."""
     config = json.loads(args.game.read_text())
     programs = Programs(args.source, config.get("release", {}).get("version", "us"))
     folder = args.game.parent / "tables"

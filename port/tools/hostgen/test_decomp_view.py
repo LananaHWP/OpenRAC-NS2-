@@ -186,6 +186,66 @@ class DeadlockedView(unittest.TestCase):
             self.assertEqual(rac4_view.executable(source).splitlines()[0], "func_00401000\t0x00401000\t0x10")
 
 
+    def test_a_checkout_with_names_gives_the_view_of_its_addresses(self):
+        """rac4_view.by_address: the paths and names the port's tables have, whatever the decompilation calls them now."""
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "pin"
+            named = {
+                "src/overlays/shared/hud/hud_draw.c": '#include "names/shared.h"\nvoid hud_draw(void) {}\n',
+                "src/overlays/l01_dreadzone_station/boss.c": "void func_L01_004C9000(void) {}\n",
+                "src/frontbin/frontend_run.c": '#include "names/frontbin.h"\nvoid frontend_run(void) { hud_draw(); }\n',
+                "src/game/added_since.c": "void func_00300000(void) {}\n",
+                "include/names/shared.h": "#define hud_draw func_L00_00500000\n",
+                "include/bytematch_names.h": "#define func_L00_00500000 hud_draw\n",
+                "config/names.tsv": "func_L00_00500000\thud_draw\nfunc_FB_00437C30\tfrontend_run\n",
+                "config/file_names.tsv": "key\told_path\tnew_path\n"
+                    "func_L00_00500000\tsrc/overlays/shared/L00_00500000.c\tsrc/overlays/shared/hud/hud_draw.c\n"
+                    "func_L01_004C9000\tsrc/overlays/l01_dreadzone_station/L01_004C9000.c\tsrc/overlays/l01_dreadzone_station/boss.c\n"
+                    "func_FB_00437C30\tsrc/frontbin/FB_00437C30.c\tsrc/frontbin/frontend_run.c\n"
+                    "func_00100000\tsrc/core/00100000.c\tsrc/core/gone.c\n",
+                "config/us/map.tsv": "func_L00_00500000\tsrc/overlays/shared/hud/hud_draw.c\tmatch\n",
+                "config/us/frontend_pairs.tsv": "", "config/us/functions.tsv": "", "config/us/inventory.tsv": "",
+                "baserom/disc.bin": "disc",
+                # As the decompilation's own tool: the files as they are named now, their code by address.
+                "tools/names.py": """import sys
+from pathlib import Path
+assert sys.argv[1] == "--address-view"
+top, out = Path(__file__).resolve().parents[1], Path(sys.argv[2])
+for path in (top / "src").rglob("*.c"):
+    copy = out / path.relative_to(top)
+    copy.parent.mkdir(parents=True, exist_ok=True)
+    lines = [line for line in path.read_text().splitlines() if "names/" not in line]
+    copy.write_text("\\n".join(lines).replace("hud_draw", "func_L00_00500000").replace("frontend_run", "func_FB_00437C30"))
+""",
+            }
+            for rel, text in named.items():
+                path = source / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+            source = source.resolve()
+            paths = {
+                "src/overlays/shared/hud/hud_draw.c": "src/levels/shared/L00_00500000.c",
+                "src/overlays/l01_dreadzone_station/boss.c": "src/levels/01_dreadzone_station/L01_004C9000.c",
+                "src/frontbin/frontend_run.c": "src/levels/99_front_end/L99_00437C30.c"}
+            self.assertEqual(decomp_view.address_paths(source), paths)
+            self.assertEqual(rac4_view.spelled_now(source, "src/levels/99_front_end/L99_00437C30.c", "func_L99_00437C30"),
+                             (source / "src/frontbin/frontend_run.c", "frontend_run"))
+            with rac4_view.by_address(source) as plain:
+                self.assertFalse(rac4_view.has_names(plain))
+                with rac4_view.by_address(plain) as again:
+                    self.assertEqual(again, plain)
+                self.assertEqual((plain / "config/us/map.tsv").read_text(),
+                                 "func_L00_00500000\tsrc/overlays/shared/L00_00500000.c\tmatch\n")
+                self.assertFalse((plain / "include/names").exists() or (plain / "include/bytematch_names.h").exists())
+                self.assertEqual((plain / "baserom/disc.bin").read_text(), "disc")
+                self.assertTrue((plain / "src/game/added_since.c").is_file())
+            with decomp_view.address_view(source, "rac4") as view:
+                made = {path.relative_to(view).as_posix() for path in (view / "src").rglob("*.c")}
+                self.assertEqual(made, {*paths.values(), "src/game/added_since.c"})
+                self.assertIn("void func_L99_00437C30(void) { func_L00_00500000(); }",
+                              (view / "src/levels/99_front_end/L99_00437C30.c").read_text())
+            self.assertIn("hud_draw", (source / "src/overlays/shared/hud/hud_draw.c").read_text())
+
     def test_a_library_function_is_one_function_by_either_name(self):
         with tempfile.TemporaryDirectory() as tmp:
             source, folder = Path(tmp, "source"), Path(tmp, "view")
