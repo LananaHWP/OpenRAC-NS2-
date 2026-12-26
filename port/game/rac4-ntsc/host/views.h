@@ -4,6 +4,8 @@
 /* Deadlocked: the views of a split screen (views.c). */
 #pragma once
 
+#include "openrac/ui.h"
+
 /* How much wider than the game's own the view being drawn is: the whole picture's share, or in a
  * split screen the view's, whose shape is its own. */
 float rac4_view_wider(void);
@@ -19,9 +21,16 @@ int rac4_views_drawing(void);
  * world in all the view covers (0). Does nothing outside a split screen. */
 void rac4_view_interface(int on);
 
-/* With two views side by side the HUD is laid out in the upper part of each, of a quarter's shape: how much
- * of the view lies below that, in the pixels of the game's screen. 0 for any other view. */
-float rac4_view_below_hud(void);
+/* The HUD of one of two views side by side. It is laid out in the upper half of the view, of a match in a
+ * quarter's layout, of co-op in the game's own of a view as wide as the screen. */
+typedef struct {
+    openrac_ui_split_view view; /* where the shared 2D takes it; the corners go out `side`, or in */
+    int coop;
+    int narrow; /* co-op's three parts do not fit beside each other */
+} rac4_hud_beside;
+
+/* Returns 0 for any other view, with `hud` as it was. */
+int rac4_beside_hud(rac4_hud_beside* hud);
 
 /* Whether the players' views last drawn were two side by side. */
 int rac4_views_beside(void);
@@ -38,6 +47,7 @@ int rac4_view_covers(float rect[4]);
  * for a whole part of the frame, `rac4_wide` for one thing drawn, after which the part's holds again. */
 void rac4_wide_holds(int on);
 void rac4_wide(int on);
+int rac4_wide_held(void);
 
 /* The view being drawn in a split screen, in the pixels of the game's whole screen. What stands over the
  * world is laid out on a canvas of the view's size (rac4_view_interface(0)), whose top left the shared
