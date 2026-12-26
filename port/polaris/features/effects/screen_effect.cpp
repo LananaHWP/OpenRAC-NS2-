@@ -553,7 +553,8 @@ bool ScreenEffects::prepare_atmosphere(
     }
     const gpu::Rect whole{.width = w, .height = h};
     gpu::copy({readable, m_world.id(), whole, whole});
-    gpu::copy({target.framebuffer, m_world.id(), whole, whole, gpu::kDepth | gpu::kStencil});
+    // The stencil is not read, and a frame without original shadows never wrote it (Enhanced).
+    gpu::copy({target.framebuffer, m_world.id(), whole, whole, gpu::kDepth});
     return true;
 }
 
