@@ -5,6 +5,8 @@
  * (openrac_guest_snapshot_metadata_save), the text literals and the translated statics it names, and then
  * each page: its number, 2 bytes, and its 4096.
  *
+ * After the statics come the parts of the port's own memory that asked for it (coop_state_add).
+ *
  * What the port's own C keeps in game memory (openrac_guest_static) is not handed over: its place depends
  * on what each computer did before, and the C holds its address. */
 #include "coop_state.h"
@@ -24,7 +26,7 @@
 struct copy_head {
     uint32_t magic, size; /* of everything, unpacked */
     openrac_guest_allocation_state places;
-    uint32_t map, texts, statics, pages;
+    uint32_t map, texts, statics, parts, pages;
 };
 
 /* What is each computer's own while they are in step, from and to before. */
@@ -35,6 +37,26 @@ static const struct {
     {0x001D2200u, 0x001D3F00u}, /* the sound's channels */
     {0x00206940u, 0x00206A40u}, /* the sound's requests */
 };
+
+#define PARTS_MOST 32
+
+static struct {
+    uint8_t* bytes;
+    uint32_t size;
+} s_parts[PARTS_MOST];
+static int s_part_count;
+static uint32_t s_parts_size;
+
+void coop_state_add(void* bytes, uint32_t size) {
+    if (s_part_count == PARTS_MOST) {
+        fprintf(stderr, "[error] rac4: co-op: too many parts of memory to hand over\n");
+        abort();
+    }
+
+    s_parts[s_part_count].bytes = bytes;
+    s_parts[s_part_count++].size = size;
+    s_parts_size += size;
+}
 
 static gaddr page_at(unsigned page) {
     return page < GUEST_RAM_SIZE / COOP_PAGE
@@ -83,6 +105,13 @@ uint32_t coop_state_check(unsigned first, unsigned end) {
         sum = add_words(sum, G(at), (page + COOP_PAGE - at) / 4);
     }
 
+    /* The port's own parts with the first share. */
+    for (int i = 0; first == 0 && i < s_part_count; i++) {
+        for (uint32_t k = 0; k < s_parts[i].size; k++) {
+            sum = (sum ^ s_parts[i].bytes[k]) * 0x01000193u;
+        }
+    }
+
     return sum;
 }
 
@@ -106,7 +135,7 @@ uint8_t* coop_state_pack(const uint32_t theirs[COOP_PAGES], size_t* size) {
     head.statics = STATICS_END - head.places.static_sites_begin;
 
     const size_t room = sizeof head + openrac_guest_snapshot_metadata_size() + head.texts
-                        + head.statics + head.pages * (COOP_PAGE + 2u);
+                        + head.statics + s_parts_size + head.pages * (COOP_PAGE + 2u);
     uint8_t* plain = malloc(room);
     uint8_t* packed = malloc(coop_pack_room(room));
 
@@ -124,6 +153,12 @@ uint8_t* coop_state_pack(const uint32_t theirs[COOP_PAGES], size_t* size) {
     p += head.texts;
     memcpy(p, G(head.places.static_sites_begin), head.statics);
     p += head.statics;
+    head.parts = s_parts_size;
+
+    for (int i = 0; i < s_part_count; i++) {
+        memcpy(p, s_parts[i].bytes, s_parts[i].size);
+        p += s_parts[i].size;
+    }
 
     for (unsigned i = 0; i < COOP_PAGES; i++) {
         if (ours[i] != theirs[i]) {
@@ -147,10 +182,10 @@ uint8_t* coop_state_pack(const uint32_t theirs[COOP_PAGES], size_t* size) {
 
 /* Whether the unpacked copy's parts are all inside it and name real places. */
 static int copy_fits(const struct copy_head* head, const uint8_t* plain) {
-    const size_t before = sizeof *head + (size_t)head->map + head->texts + head->statics;
+    const size_t before = sizeof *head + (size_t)head->map + head->texts + head->statics + head->parts;
 
     if (head->magic != COPY_MAGIC || head->pages > COOP_PAGES || head->map > head->size
-        || head->texts > GUEST_STRINGS_SIZE || head->statics > GUEST_STATICS_SIZE
+        || head->texts > GUEST_STRINGS_SIZE || head->statics > GUEST_STATICS_SIZE || head->parts != s_parts_size
         || head->places.strings_end != GUEST_STRINGS + head->texts
         || head->places.static_sites_begin != STATICS_END - head->statics
         || head->size != before + (size_t)head->pages * (COOP_PAGE + 2u)) {
@@ -219,8 +254,15 @@ static int take_copy(const struct copy_head* head, const uint8_t* plain) {
         (void)openrac_guest_static(before.statics_end - head->places.statics_end);
     }
 
+    const uint8_t* part = statics + head->statics;
+
+    for (int i = 0; i < s_part_count; i++) {
+        memcpy(s_parts[i].bytes, part, s_parts[i].size);
+        part += s_parts[i].size;
+    }
+
     for (uint32_t i = 0; i < head->pages; i++) {
-        const uint8_t* p = statics + head->statics + (size_t)i * (COOP_PAGE + 2u);
+        const uint8_t* p = part + (size_t)i * (COOP_PAGE + 2u);
 
         tell_words(page_at(p[0] | (unsigned)p[1] << 8), p + 2);
         memcpy(G(page_at(p[0] | (unsigned)p[1] << 8)), p + 2, COOP_PAGE);

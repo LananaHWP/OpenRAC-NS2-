@@ -7,6 +7,7 @@
  * handler runs when it is set, as in Up Your Arsenal (rac3-pal/mp/mp_netobj.c and host/mp_dme.c). */
 #include <stdint.h>
 
+#include "coop.h"
 #include "openrac/guest.h"
 #include "openrac/net_frame.h"
 
@@ -25,6 +26,11 @@ int func_0012EB98(int alarm);
  * It starts at the first call, a millisecond in, so 0 is never a time. */
 long long func_0012E370(void) {
     static int64_t start;
+
+    /* The same on every computer of a campaign online. */
+    if (rac4_coop_on()) {
+        return (long long)((uint64_t)rac4_coop_ms() * TICKS_PER_MS);
+    }
 
     const int64_t now = openrac_net_ns();
 
