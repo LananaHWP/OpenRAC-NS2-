@@ -81,6 +81,7 @@ gaddr openrac_relocate_level_data(int from, gaddr address) {
 
 /* No script plays here (host/mp_probe_script.c). */
 void rac4_mp_probe_script(void) {}
+
 void rac4_mp_probe_rules(uint8_t rules[PROBE_RULES]) {
     (void)rules;
 }
@@ -135,6 +136,13 @@ openrac_transport* openrac_transport_connect(
 ) {
     (void)host, (void)port, (void)wait, (void)plain, (void)ticket;
     return (openrac_transport*)&statics;
+}
+
+/* skin_model.c's */
+static int skins_closed;
+
+void rac4_skin_close(void) {
+    skins_closed++;
 }
 
 /* mp_controls.c's, tested in rac4_mp_match_test.c */
@@ -860,6 +868,7 @@ static void test_match(void) {
     GREF(int32_t, NET_STATE + 0x218) = 5000;
     rac4_mp_match_update();
     CHECK(rac4_mp_match_phase() == MATCH_PLAYING && session.level == 44);
+    CHECK(skins_closed == 1); /* or the loading picture hangs */
     CHECK(GREF(int32_t, 0x00500800u) == 1);
     rac4_mp_match_update(); /* the menu runs a few frames more */
     CHECK(rac4_mp_match_phase() == MATCH_PLAYING);
@@ -1533,8 +1542,10 @@ static void test_wide(void) {
     CHECK(WIDE_SCORE_TEAM_FLAGS - WIDE_SCORE_TEAM_POINTS == 9);
     for (int i = 10; i < 24; i++) {
         const gaddr address = MATCH_STATE + 0x624u + (gaddr)i * 4;
-        CHECK(GREF(uint32_t, rac4_mp_wide_address(address, WIDE_SCORE_TEAM_TIME))
-              == 0x01010101u * (uint32_t)i);
+        CHECK(
+            GREF(uint32_t, rac4_mp_wide_address(address, WIDE_SCORE_TEAM_TIME))
+            == 0x01010101u * (uint32_t)i
+        );
         CHECK(GREF(uint32_t, address) == 0);
     }
 
@@ -1590,8 +1601,10 @@ static void test_wide(void) {
         const unsigned color = team > 10 ? (team - 1) % 10 : team;
         CHECK(rac4_mp_wide_address(team, WIDE_COLOR_INDEX) == color);
         for (unsigned channel = 0; channel < 3; channel++) {
-            CHECK(rac4_mp_wide_address(0x00398070u + 3 * team + channel, WIDE_COLOR_HERO)
-                  == 0x00398070u + 3 * color + channel);
+            CHECK(
+                rac4_mp_wide_address(0x00398070u + 3 * team + channel, WIDE_COLOR_HERO)
+                == 0x00398070u + 3 * color + channel
+            );
         }
     }
 

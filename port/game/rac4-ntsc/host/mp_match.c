@@ -12,6 +12,7 @@
 #include "mp_wide.h"
 #include "openrac/net_hits.h"
 #include "rac4_game.h"
+#include "skin_model.h"
 
 /* online_session_state, as online_session_create and 0x0076EDD8 fill it. */
 #define NET_PHASE (NET_STATE + 0x00u) /* 5 library up, 7 connected, 10 in the session */
@@ -223,6 +224,9 @@ static void start_map(void) {
     match.played = 0;
     openrac_net_hits_reset();
     mp_client_loading(rac4_mp_client(), MAP_LOAD_S);
+    /* A page's models go while the level that made them is there: the loading picture lets go of what is
+     * left of them, and would look for it for ever. */
+    rac4_skin_close();
     func_L00_00707A98();
     func_L00_0075C110();
     GREF(uint8_t, s + 0x1A8) = GREF(uint8_t, s + SETTINGS_PLAYERS);

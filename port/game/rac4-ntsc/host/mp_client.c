@@ -744,7 +744,14 @@ static void on_slots(struct mp_client* c, reader r) {
     /* What a room plays never changes. An invitation can lead into either kind, so the server says. */
     next.campaign = !entered ? c->room.campaign : r.n ? openrac_net_read_u8(&r) == 1 : c->asked;
 
+    /* No room this client can play in. The server took it for a member by now. */
     if (next.campaign && (!c->campaigns || next.capacity > MP_COOP_MOST)) {
+        if (begin(c, PACKET_PARTY, PARTY_LEAVE)) {
+            end(c);
+        }
+
+        room_clear(c);
+        TELL(c, refused, ERROR_PARTY_NOT_FOUND);
         return;
     }
 

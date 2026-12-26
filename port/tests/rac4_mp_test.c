@@ -2204,6 +2204,15 @@ static void test_campaign(void) {
     assert(mp_client_leave(&b->client));
     run(500);
     assert(!b->client.room.in && !b->client.room.campaign);
+
+    /* A room too large for a campaign is left at once by everybody, and said to be none. */
+    server.capacity = 5;
+    b->refused = 0;
+    assert(mp_client_invited(&b->client));
+    s_join(link_of(b));
+    run(1500);
+    assert(!b->client.room.in && !b->client.entering && b->refused == ERROR_PARTY_NOT_FOUND + 1);
+    assert(!server.members);
     mp_client_close(&a->client);
     mp_client_close(&b->client);
 }
