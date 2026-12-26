@@ -255,6 +255,7 @@ class Generator(unittest.TestCase):
         self.assertEqual(rac4.guard_rows(table, said),
                          ["# name\treason", "D_00100010\tcode at 0x00100010, func_00200020's",
                           "D_00100040\tcode at 0x00100040, func_00200020's"])
+        self.assertEqual(rac4.guard_rows(table, said, {"D_00100000"}), ["# name\treason"])
 
     def test_every_key_of_the_primary_is_pals_too(self):
         """A new hostgen.json key, or a new table, of NTSC-U's that PAL was not written again for."""

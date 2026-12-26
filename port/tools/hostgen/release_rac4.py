@@ -442,8 +442,9 @@ def guard_names(names: Names, table: dict):
     return said
 
 
-def guard_rows(table: str, said) -> list[str]:
-    """A guard's table (checks/*.tsv: names, then the reason) in the names SAID gives, without the names PAL has nothing for."""
+def guard_rows(table: str, said, without=frozenset()) -> list[str]:
+    """A guard's table (checks/*.tsv: names, then the reason) in the names SAID gives, without the names PAL has nothing for
+    and without the rows of the functions WITHOUT: those whose C PAL does not take, so that nothing there needs the row."""
     out = []
     for line in table.splitlines():
         if line.startswith("#"):
@@ -453,6 +454,8 @@ def guard_rows(table: str, said) -> list[str]:
         if not line:
             continue
         *symbols, reason = line.split("\t")
+        if symbols[0] in without:
+            continue
         reason = re.sub(r"\b(?:func|D)_(?:L\d\d_)?[0-9A-F]{8}\b", lambda m: said(m[0])[0], reason)
         for new in itertools.product(*map(said, symbols)):
             if any(f"_{release.DEAD}_" in s for s in new):
@@ -870,6 +873,11 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
         if not own_tree(file) and old in computes:
             floats.setdefault(new, "")
 
+    # A function with C of its own here (hand/hand.tsv) needs no signature for its assembly.
+    if cfg.get("hand"):
+        by_hand = {line.split("\t")[0] for line in tables[cfg["hand"]].splitlines()}
+        config["asm"]["signatures"] = {k: v for k, v in config["asm"].get("signatures", {}).items() if k not in by_hand}
+
     # What nothing reaches there (never_run.py): the same program, the same calls. hostgen's guard names a caller PAL has besides.
     never = [(said(name), why, ",".join(sorted(said(c) for c in more[0].split(",") if c) if more else ()))
              for name, why, *more in rows(PRIMARY / "tables/never_run.tsv")]
@@ -878,8 +886,15 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
                  for unit, name, symbol, *_ in rows(PRIMARY / "tables/unit_data.tsv")]
 
     # What the guards let pass (checks/): the primary's rows in PAL's names, with the addresses its reasons give.
+    # What a function reads of a call is its C's, so PAL has no such row where it takes its own C or an equal function's.
+    # Of two that are one function here, hostgen keeps the first file's.
+    taken: dict[str, tuple[str, str]] = {}
+    for place, new in sorted(kept.items()):
+        taken.setdefault(new, place)
+    not_read = {*gone, *(old for _, old in kept)} - {old for file, old in taken.values() if not own_tree(file)}
     checks = {file: text([f"# rac4-ntsc's rows in PAL's names, and release/release.json's. Written by {ME}; do not edit.",
-                          *guard_rows((PRIMARY / file).read_text(encoding="utf-8"), guard_names(names, table)), *facts.get(key, [])])
+                          *guard_rows((PRIMARY / file).read_text(encoding="utf-8"), guard_names(names, table),
+                                      not_read if key == "result_allow" else ()), *facts.get(key, [])])
               for key in ("assembly_allow", "stub_allow", "result_allow") if (file := cfg.get(key))}
 
     # Rooms of 24 (host/mp_wide.c): the tables with a row for each player, and where the C counts them.

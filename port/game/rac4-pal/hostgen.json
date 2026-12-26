@@ -236,9 +236,7 @@
     "stack_arguments": true,
     "result_flow": true,
     "variant_callees": "tables/variant_callees.tsv",
-    "signatures": {
-      "func_00454170": "float (float)"
-    },
+    "signatures": {},
     "signature_allow": {
       "func_0044C650": "a hand-written clipper whose helpers (0x0044C568, 0x0044C5E8, 0x0044C628) work on its registers; every caller passes its three arguments",
       "func_0046E958": "hand-written, reached only by a branch inside the joint decoder, whose registers it works on",
