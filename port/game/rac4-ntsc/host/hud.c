@@ -60,6 +60,7 @@
 #define SLOTS 0x23u
 /* An element's place across, in parts of the screen. */
 #define ELEMENT_X 0x14u
+#define ELEMENT_Y 0x18u
 
 /* Half the height of the score's bar between the views, with some room, in the game's pixels. */
 #define SCORE_BAR_HALF 14.0f
@@ -71,6 +72,11 @@
 #define CORNER_HEIGHT 50.0f
 /* In a quarter the weapon's name ends over the bar's left part and he aims just below it: between them. */
 #define QUARTER_LOWER 3.0f
+/* A prompt or a help text stands at 0.2 of a player's page, just under co-op's bar. In a quarter the bar comes
+ * down over it, so it goes under the bar again. What stands from 0.34 on (the clock of a hero who is down, the
+ * second line) is free of both. */
+#define PROMPT_LOWER 34.0f
+#define PROMPT_ABOVE 0.3f
 
 /* The slots of the parts that leave the middle (func_00505B70's first argument at each part's
  * set-up). */
@@ -233,8 +239,9 @@ enum {
 
 /* With two views side by side, where the parts go that stand at the foot of a view or between two lying
  * ones: the radar to the foot of its view, the score's bar to that of the screen, below the radar. `view`
- * is what holds without, `moved` what the element is drawn with. Returns 0 for one that stays. */
-static int beside_place(int slot, openrac_ui_split_view* view, openrac_ui_split_view* moved) {
+ * is what holds without, `moved` what the element is drawn with. `prompt` is set for a message's part under the
+ * health bar. Returns 0 for one that stays. */
+static int beside_place(int slot, int prompt, openrac_ui_split_view* view, openrac_ui_split_view* moved) {
     const int player = page_player();
     rac4_hud_beside beside;
 
@@ -250,6 +257,8 @@ static int beside_place(int slot, openrac_ui_split_view* view, openrac_ui_split_
              * the left let it. */
             right = fmaxf(0.0f, (WEAPONS_RIGHT + HEALTH_HALF) * beside.view.scale - 0.5f * across);
             down = (CORNER_HEIGHT + (beside.quarter ? QUARTER_LOWER : 0.0f)) * beside.view.scale;
+        } else if (prompt && beside.narrow && beside.quarter) {
+            down = PROMPT_LOWER * beside.view.scale;
         } else {
             return 0;
         }
@@ -442,6 +451,8 @@ void func_0050C2B0(gaddr element, float opacity, int rect, int arg) {
     }
 
     const int parts_of = s_parts_of;
+    const int prompt = slot < 0 && parts_of == SLOT_MESSAGES && toward == MIDDLE
+        && GREF(float, element + ELEMENT_Y) < PROMPT_ABOVE;
 
     s_parts_of = slot == SLOT_MESSAGES || slot == SLOT_RESULTS || slot == SLOT_TITLE ? slot : 0;
 
@@ -451,7 +462,7 @@ void func_0050C2B0(gaddr element, float opacity, int rect, int arg) {
     }
 
     openrac_ui_split_view view, moved;
-    const int moves = beside_place(slot, &view, &moved);
+    const int moves = beside_place(slot, prompt, &view, &moved);
 
     if (moves) {
         openrac_ui_view(&moved);
