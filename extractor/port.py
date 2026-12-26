@@ -130,7 +130,9 @@ FORMAT = 4
 # in the right order; the gameplay copy and the liquid surfaces the probe baker reads (bake-inputs),
 # as Up Your Arsenal's 11 and 14. 7: the other palettes of the hero's classes and of the missions'
 # classes (manifest "moby_palettes"): his suit is red, not palette 0's blue, which the second player's is.
-GAME_FORMATS = {"rac1": 25, "rac2": 26, "rac3": 23, "rac4": 7}
+# 8: the moby classes of the scenes in co-op's levels too, which play the story's (wads.scene_level): the
+# screen after the first lesson was empty without Gleeman Vox.
+GAME_FORMATS = {"rac1": 25, "rac2": 26, "rac3": 23, "rac4": 8}
 
 
 def levels_format(game: str) -> int:

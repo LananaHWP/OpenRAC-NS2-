@@ -9,6 +9,7 @@ from formats import FormatError, Texture
 import games
 from gltf import Gltf
 from mesh import Mesh
+import wads
 from level import CLANK_TEXTURE, ITEM_TEXTURES, SCENE_TEXTURES, SHIP_TEXTURE, scene_classes
 from moby_class import (BANGLE_CLASSES, HEADER_SIZE, MISSION_CLASSES, UNTEXTURED, bangle_class, bangle_classes, bangles,
                         class_palettes, moby_class, moby_classes)
@@ -310,6 +311,57 @@ class SceneClassTests(unittest.TestCase):
         self.assertEqual(level.scene_classes[10][1], [255] * 16)  # no pictures: not Clank's
         self.assertEqual(level.scene_classes[7322][1][0], SCENE_TEXTURES + 1)
         self.assertEqual(level.textures[("moby", SCENE_TEXTURES + 1)].width, 4)
+
+    def disc(self, version=wads.RAC4_NTSC):
+        """A made-up disc: the story levels 0 to 15 with a scene part each, whose first and third scenes bring
+        LUMP's classes from sector 3, and co-op's levels and an online one without."""
+        lump = self.lump()
+        header = bytearray(0x26f0)
+        for scene, sector in ((0, 3), (2, 3)):
+            struct.pack_into("<i", header, 8 + 4 * (scene * wads.SCENE_WORDS + version.scene_classes), sector)
+        read = []
+
+        class Source(wads.WadDisc):
+            def __init__(self):
+                self.version = version
+                self.disc = self
+
+            def levels(self):
+                return ([{"id": n, "slot": n, wads.SCENE: {"header": bytes(header), "lba": 1000 * n + 100, "sectors": 9}}
+                         for n in range(16)] + [{"id": n, "slot": n} for n in (*range(20, 36), 41)])
+
+            def sectors(self, lba, count):
+                read.append(lba)
+                return lump
+
+        return Source(), read
+
+    def test_every_class_of_a_co_op_levels_scenes_has_a_model(self):
+        source, read = self.disc()
+        for entry in source.levels():
+            if not 21 <= entry["id"] <= 35:
+                continue
+            read.clear()
+            level = BoundTextureTests.Level("rac4", [BoundTextureTests.entry(500, 0)])
+            lumps = source.scene_class_lumps(entry)
+            self.assertEqual(read, [1000 * (entry["id"] - 20) + 103] * 2)  # the story level's own scenes
+            scene_classes(level, lumps)
+            models = moby_classes(level)
+            named = {struct.unpack_from("<i", lump, 16 * i)[0] for lump in lumps for i in range(3)}
+            self.assertEqual(named, {10, 500, 7322})
+            self.assertEqual([c for c in sorted(named) if models.get(c) is None or not models[c].mesh.faces], [])
+
+    def test_the_scenes_of_a_level_without_a_part_of_its_own(self):
+        self.assertEqual([wads.scene_level(n) for n in (0, 1, 15, 20, 21, 35, 39, 40, 41, 74)],
+                         [0, 1, 15, 0, 1, 15, 19, 0, 0, 0])
+        source, _ = self.disc()
+        levels = {entry["id"]: entry for entry in source.levels()}
+        self.assertEqual(source.scene_part(levels[41]), levels[0][wads.SCENE])
+        self.assertEqual(source.scene_part(levels[2]), levels[2][wads.SCENE])
+        # Up Your Arsenal's levels play none but their own.
+        source, _ = self.disc(wads.RAC3_NTSC)
+        self.assertIsNone(source.scene_part(levels[21]))
+        self.assertEqual(source.scene_class_lumps(levels[21]), [])
 
 
 class MobySceneTests(unittest.TestCase):
