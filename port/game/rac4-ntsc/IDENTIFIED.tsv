@@ -466,3 +466,12 @@ data	D_00242080	0x00242080	hero_respawn_history	0046B4E0 and L00_005DC9A8 index 
 data	D_00171B67	0x00171B67	start_weapons	00516C30 stores the selected item here, two bytes before 00527340 checks the unlock list
 data	D_0020B480	0x0020B480	campaign_player_stats	L01_0064F6C8 passes rows at +0 and +2A0 to class 2682, L15_004EC300 saves 540 bytes
 data	D_00329B00	0x00329B00	mission_results	004FC160 copies 29 words, 004B4348 displays words 3 and 4 as personal kills
+code	func_0053F6B0	0x0053F6B0	hero_bike_return	co-op: a hero whose bike (class 0x2054) is lost gets a free one at his place; the hidden one first, else the farthest from the partner
+code	func_L01_005D7518	0x005D7518	hud_objective_counter	shows an objective's count and total on one hero's HUD (index); L01_005E6178 draws it
+code	func_L01_005D74F0	0x005D74F0	hud_objective_clock	shows an objective's clock on one hero's HUD (index)
+code	func_L06_0049AFE8	0x0049AFE8	volume_pull_partner	a volume that brings the hero who stands outside to the one inside
+code	func_L06_004BF208	0x004BF208	volume_push_partner	the same the other way: the hero inside goes to the one outside
+code	func_L05_004D21E8	0x004D21E8	cathedral_target_partner	the object of level 25 that hunts the second hero in co-op
+code	func_L15_004DD590	0x004DD590	boss_target_heroes	the last boss chooses whom he hunts: vars +0x280 his target, +0x284 the other
+data	D_003092A0	0x003092A0	hud_dpad_rows	the D-pad cross of the campaign's HUD, two rows of 0x64; three and four heroes read coop_store's
+data	D_003091A0	0x003091A0	hud_bolts_rows	the bolts panel, two rows of 0x50; as above
