@@ -70,9 +70,20 @@ void func_0045EE90(
     float x, float y, float w, float h, float angle, int tw, int th, unsigned long long texture
 );
 void func_L00_005B1D30(
-    float x, float y, float width, float height, float angle, int columns, int rows,
-    long long texture, long long z, int rgba, unsigned char flip_u, unsigned char flip_v,
-    float pivot_u, float pivot_v
+    float x,
+    float y,
+    float width,
+    float height,
+    float angle,
+    int columns,
+    int rows,
+    long long texture,
+    long long z,
+    int rgba,
+    unsigned char flip_u,
+    unsigned char flip_v,
+    float pivot_u,
+    float pivot_v
 );
 void func_L00_005B2130(gaddr corners, gaddr uv, gaddr colours, long long texture, int clamp);
 void func_L00_005CAD80(int index, int x, int y, int w, int h, int alpha);
@@ -416,6 +427,7 @@ int func_00497810(unsigned player) {
 
 /* A view's area in the wide picture (views.c). */
 static const float* view_area;
+
 int rac4_view_covers(float rect[4]) {
     if (!view_area) {
         return 0;
@@ -507,9 +519,11 @@ void func_0044D1B8__game(gaddr a) {
 void func_L00_005B5040__game(gaddr a) {
     (void)a;
 }
+
 void func_L00_005B50C0__game(gaddr a) {
     (void)a;
 }
+
 void func_0044D238__game(gaddr a) {
     (void)a;
 }
@@ -1311,6 +1325,12 @@ void func_L00_005B0A10__game(void) {}
 static openrac_atmosphere air;
 static int effects, finished;
 
+static uint32_t world_glow;
+
+void openrac_frame_world_glow(uint32_t strength) {
+    world_glow = strength;
+}
+
 void openrac_frame_screen_effect(const openrac_screen_effect* effect) {
     effect_drawn = *effect;
     if (effect->kind == OPENRAC_SCREEN_ATMOSPHERE) {
@@ -1325,6 +1345,7 @@ void func_004FB940__game(void) {
 }
 
 static int other_copies;
+
 void func_004F8778__game(
     int texture, int width, int height, int add, int distance, int weight, unsigned rgb, unsigned z
 ) {
@@ -1337,8 +1358,7 @@ int func_L00_0068BD20(int layer, gaddr colours, gaddr corners, int scaled) {
     CHECK((layer == 0 || layer == 1) && scaled == 1);
     GREF(uint32_t, colours) = 0x20100804;
     GREF(uint32_t, colours + 4u) = 0x40302010;
-    const float uv[16] = {0, 0, 1024, 0, 0, 512, 1024, 512,
-                          1024, 0, 1024, 512, 0, 0, 0, 512};
+    const float uv[16] = {0, 0, 1024, 0, 0, 512, 1024, 512, 1024, 0, 1024, 512, 0, 0, 0, 512};
     memcpy(G(corners), uv, sizeof uv);
     return 1;
 }
@@ -1476,6 +1496,7 @@ void func_L00_0067FAE0__game(void) {
         func_00449BF8(0, 0, 0, upgrade_fade);
     }
 }
+
 void func_L00_005AF6F8__game(void) {
     func_00449BF8(0, 0, 0, 0x80);
 }
@@ -1500,7 +1521,9 @@ static void test_upgrade(void) {
     CHECK(NEAR(world_quad.corner[0][1], 7.0f));
     wider_now = 4.0f / 3.0f;
     func_L00_0067FAE0();
-    CHECK(NEAR(world_quad.corner[0][1], 28.0f / 3.0f) && NEAR(world_quad.corner[3][1], -28.0f / 3.0f));
+    CHECK(
+        NEAR(world_quad.corner[0][1], 28.0f / 3.0f) && NEAR(world_quad.corner[3][1], -28.0f / 3.0f)
+    );
     CHECK(NEAR(world_quad.corner[1][2], 7.0f) && NEAR(world_quad.corner[1][0], 110.0f));
     /* The noise is large enough; outside the upgrade nothing is widened. */
     upgrade_away = 0.5f;
@@ -1521,7 +1544,7 @@ static void test_glow(void) {
     func_004FA8D0();
     CHECK(GREF(int32_t, 0x002209BCu) == 0x6000);
     func_004FAAA8();
-    CHECK(effect_drawn.kind == OPENRAC_SCREEN_GLOW && effect_drawn.strength == 0x60u);
+    CHECK(world_glow == 0x60u);
     CHECK(GREF(int32_t, 0x002209BCu) == 0);
 }
 
