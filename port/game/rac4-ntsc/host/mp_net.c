@@ -77,7 +77,8 @@ gaddr mp_net_words(int32_t a, int32_t b, int32_t c) {
 #define MOBY_END 0x00221410u
 #define MOBY_BYTES 0x100
 #define MOBY_MOST 0x4000
-#define GUBER_COUNTS 0x003D37A0u
+/* The size of each category's pool (L00_006AA5F8), by the multiplayer menu's address for it. */
+#define GUBER_COUNTS OPENRAC_LDATA(0, 0x004B4998u)
 #define EVENT_FREE 0x00220D88u
 #define EVENT_NEXT 0x58u
 #define KILLS_QUEUED 0x00220E4Cu
@@ -129,7 +130,7 @@ static const struct mp_world* world_now(void* user) {
     }
 
     for (unsigned i = 0; i < MP_GUBERS; i++) {
-        const int count = RAC4_HERE(int32_t, GUBER_COUNTS + 4 * i);
+        const int count = GREF(int32_t, GUBER_COUNTS + 4 * i);
 
         w->gubers[i] = count > 0 && count <= 0x1000 ? count : 0;
     }
