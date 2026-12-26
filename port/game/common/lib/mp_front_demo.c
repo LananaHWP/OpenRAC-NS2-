@@ -325,6 +325,10 @@ static void start(const char* wanted) {
         {"stats", OPENRAC_FRONT_STAGE_MENU, OPENRAC_FRONT_STATS},
         {"settings", OPENRAC_FRONT_STAGE_MENU, OPENRAC_FRONT_SETTINGS},
         {"page", OPENRAC_FRONT_STAGE_MENU, OPENRAC_FRONT_PAGE},
+        {"coop", OPENRAC_FRONT_STAGE_MENU, OPENRAC_FRONT_COOP},
+        {"coop-host", OPENRAC_FRONT_STAGE_MENU, OPENRAC_FRONT_COOP_HOST},
+        {"coop-staging", OPENRAC_FRONT_STAGE_ROOM, OPENRAC_FRONT_CLOSED},
+        {"coop-waits", OPENRAC_FRONT_STAGE_ROOM, OPENRAC_FRONT_CLOSED},
     };
 
     g_stage = OPENRAC_FRONT_STAGE_MENU;
@@ -579,6 +583,8 @@ void openrac_front_demo_command(const openrac_front_command* command) {
         case OPENRAC_FRONT_DO_CREATE_GAME:
         case OPENRAC_FRONT_DO_QUICK_MATCH:
         case OPENRAC_FRONT_DO_JOIN_PERSON:
+        case OPENRAC_FRONT_DO_COOP_HOST:
+        case OPENRAC_FRONT_DO_COOP_JOIN:
             g_stage = OPENRAC_FRONT_STAGE_ROOM;
             break;
         case OPENRAC_FRONT_DO_READY:

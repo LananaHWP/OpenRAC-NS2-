@@ -5,7 +5,7 @@
 
 PAL's port runs NTSC-U's code (release_rac4.py, at_60), so what is left of 50 Hz is what the programs hold as data:
 speeds, rates and tick counts beside their code. Each word of NTSC-U's programs that is no code is read beside
-PAL's (release/addresses.tsv, and between two of its runs by the same words around it), and one is taken where the
+PAL's (release/addresses.tsv, and by the same words around it throughout .lit and .data), and one is taken where the
 two are in the ratio of the two rates: 6:5, or its square for a rate's rate; a whole count of ticks rounded, a word or two halfwords; and
 0.99 a tick, which PAL has as 0.988. LAYOUT is what is in the ratio by chance.
 
@@ -69,51 +69,37 @@ def kind(us: int, pal: int) -> str:
     return "time" if us != pal and all(a == b or ticks(a, b) for a, b in halves) else "other"
 
 
-def spans(functions: dict[int, int]):
-    """Whether an address is in one of a program's functions (address -> size)."""
-    starts = sorted(functions)
-
-    def inside(address: int) -> bool:
-        i = bisect.bisect_right(starts, address) - 1
-        return i >= 0 and address < starts[i] + functions[starts[i]]
-    return inside
-
-
 def between(us: list[int], pal: list[int]) -> list[tuple[int, int]]:
     """The indexes of the words that stand for each other in two stretches, where the same words are around them."""
     out = []
-    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, us, pal, False).get_opcodes():
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, us, pal, autojunk=len(pal) > 1024).get_opcodes():
         if tag == "replace" and i2 - i1 == j2 - j1:
             out += zip(range(i1, i2), range(j1, j2))
     return out
 
 
-def differing(us: list, pal: list, at, us_code, pal_code, low: int) -> list[tuple[int, int, int, int]]:
-    """(NTSC-U's address, PAL's, word, word) of each word of the data from LOW on that is another on PAL. AT gives
-    PAL's address of one of NTSC-U's, or None."""
+def differing(base: int, data: bytes, there: int, other: bytes, at) -> list[tuple[int, int, int, int]]:
+    """Differences supported by address runs or the words between them, within one data section."""
+    pal = [(there, other)]
     out = []
-    for base, data in us:
-        last = gap = None
-        for i in range(0, len(data) - 3, 4):
-            a = base + i
-            if a < low or us_code(a):
-                last = gap = None
-                continue
-            b = at(a)
-            if b is None:
-                gap = gap or (last and (last[0] + 4, last[1] + 4))
-                continue
-            if gap and 0 < b - gap[1] < 0x20000:
-                words = [struct.unpack_from("<I", data, x - base)[0] for x in range(gap[0], a, 4)]
-                theirs = [relocs.word(pal, x) for x in range(gap[1], b, 4)]
-                if None not in theirs:
-                    moved = [(at(w) if w in rel.MEMORY else None) or w for w in words]
-                    out += [(gap[0] + 4 * x, gap[1] + 4 * y, words[x], theirs[y]) for x, y in between(moved, theirs)]
-            last, gap = (a, b), None
-            word, = struct.unpack_from("<I", data, i)
-            theirs = relocs.word(pal, b)
-            if theirs is not None and theirs != word and at(word) != theirs and not pal_code(b):
-                out.append((a, b, word, theirs))
+    last = gap = None
+    for i in range(0, len(data) - 3, 4):
+        a = base + i
+        b = at(a)
+        if b is None:
+            gap = gap or (last and (last[0] + 4, last[1] + 4))
+            continue
+        if gap and 0 < b - gap[1] < 0x20000:
+            words = [struct.unpack_from("<I", data, x - base)[0] for x in range(gap[0], a, 4)]
+            theirs = [relocs.word(pal, x) for x in range(gap[1], b, 4)]
+            if None not in theirs:
+                moved = [(at(w) if w in rel.MEMORY else None) or w for w in words]
+                out += [(gap[0] + 4 * x, gap[1] + 4 * y, words[x], theirs[y]) for x, y in between(moved, theirs)]
+        last, gap = (a, b), None
+        word, = struct.unpack_from("<I", data, i)
+        theirs = relocs.word(pal, b)
+        if theirs is not None and theirs != word and at(word) != theirs:
+            out.append((a, b, word, theirs))
     return out
 
 
@@ -130,21 +116,67 @@ def timed(rows: list[tuple[int, int, int, int]]) -> list[tuple[int, int, int]]:
     return sorted(out)
 
 
+def section_times(us: bytes, pal: bytes, base: int, there: int, at) -> list[tuple[int, int, int]]:
+    """Align a whole data section, including tables before the first or after the last known address.
+
+    Ignore moved pointers for alignment. Compare the original words even inside
+    equal blocks, since packed tick counts can look just like pointers. At an
+    insertion take only consecutive times touching either unchanged edge.
+    """
+    def keys(words):
+        return [-1 if 0x100000 <= x < 0x780000 and x % 4 == 0 else x for x in words]
+
+    xs, ys = ([x for x, in struct.iter_unpack("<I", data)] for data in (us, pal))
+    rows = set()
+    for tag, i, j, k, l in difflib.SequenceMatcher(None, keys(xs), keys(ys)).get_opcodes():
+        if j - i == l - k:
+            for u, v in zip(range(i, j), range(k, l)):
+                x, y = xs[u], ys[v]
+                if x != y and at(x) != y and (tag != "equal" or kind(x, y) == "time"):
+                    rows.add((base + 4 * u, there + 4 * v, x, y))
+        elif tag == "replace":
+            for left, right in ((range(i, j), range(k, l)), (range(j - 1, i - 1, -1), range(l - 1, k - 1, -1))):
+                for u, v in zip(left, right):
+                    x, y = xs[u], ys[v]
+                    if kind(x, y) != "time" or at(x) == y:
+                        break
+                    rows.add((base + 4 * u, there + 4 * v, x, y))
+    return timed(list(rows))
+
+
+def data_sections(source: Path, version: str) -> dict[int, dict[str, tuple[int, bytes]]]:
+    """The literal pools and initialized tables of each distinct overlay, without code or vtables."""
+    path = source / "baserom" / version
+    files = {rel.MAIN: path / "main.elf", rel.rac4_view.FRONT_END: path / "frontbin.elf"}
+    for level, directory, *_, first in rel.rows(source / f"config/{version}/levels.tsv"):
+        if level == first:
+            files[int(level)] = path / "levels" / (directory + ".elf")
+    out = {}
+    for program, file in files.items():
+        elf = relocs.Elf(file.read_bytes())
+        out[program] = {name: (elf.sections[i][3], elf.bytes(i)) for i, name in enumerate(elf.names)
+                        if name in (".lit", ".data")}
+    return out
+
+
 def words(source: Path) -> list[tuple[int, int, int, int]]:
     """(program, PAL's address, PAL's word, NTSC-U's) of every program."""
-    us, _ = relocs.programs(source / "baserom/us")
-    pal, _ = relocs.programs(source / "baserom/pal")
-    us_functions, pal_functions = relocs.inventory(source, "us"), relocs.inventory(source, "pal")
+    us, pal = (data_sections(source, version) for version in ("us", "pal"))
     facts = json.loads((rel.RELEASE / "release/release.json").read_text(encoding="utf-8"))
     addresses = rel.Addresses(rel.rows(rel.RELEASE / "release/addresses.tsv"), facts.get("addresses", {}))
-    out = []
-    for name, parts in us.items():
-        program = rel.program_number(name)
-        found = differing(parts, pal[name], lambda a, p=program: addresses.at(p, a), spans(us_functions[name]),
-                          spans(pal_functions[name]), 0 if program == rel.MAIN else 0x21E180)
-        # The network code above is the boot program's in every one.
-        out += [(program, *row) for row in timed(found) if program == rel.MAIN or rel.moves(row[0])]
-    return sorted(set(out))
+    out = {}
+    for program, sections in us.items():
+        def at(address, home=program):
+            return addresses.at(home, address)
+
+        for name, (base, data) in sections.items():
+            there, other = pal[program][name]
+            # Address evidence also finds runs of rates with no unchanged words in between.
+            found = differing(base, data, there, other, at)
+            for b, y, x in timed(found) + section_times(data, other, base, there, at):
+                if out.setdefault((program, b), (y, x)) != (y, x):
+                    raise ValueError(f"rac4_pal60: ambiguous time in {program} at {b:08X}")
+    return sorted((*place, *pair) for place, pair in out.items())
 
 
 def instance_files(image: Path) -> dict[tuple[int, int], bytes]:
@@ -181,7 +213,7 @@ def file_words(us: dict[tuple[int, int], bytes], pal: dict[tuple[int, int], byte
     for key, data in pal.items():
         table = set()
         for theirs, ours in FILES.items():
-            twin = us.get(key, b"")  # NTSC-U has no first mission's file in level 41
+            twin = us[key]  # Only NTSC-U has mission 0 of level 41.
             at, was = places(data, theirs), places(twin, ours)
             own = places(twin, theirs)  # what NTSC-U's has too stays (the gameplay file of level 7)
             if len(at) != len(was) + len(own) or (own and was):

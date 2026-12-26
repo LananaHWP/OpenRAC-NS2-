@@ -41,6 +41,12 @@ std::string_view screen_title(int screen) {
             return say("ONLINE SETTINGS");
         case OPENRAC_FRONT_MAP_LOADS:
             return say("LOADING");
+        case OPENRAC_FRONT_COOP:
+            return say("COOPERATIVE PLAY");
+        case OPENRAC_FRONT_COOP_HOST:
+            return say("HOST GAME");
+        case OPENRAC_FRONT_COOP_STAGING:
+            return say("CO-OP STAGING");
         default:
             return "";
     }
@@ -50,7 +56,38 @@ std::string_view screen_title(int screen) {
 // the server's pages.
 bool goes_with_stage(int screen) {
     return screen == OPENRAC_FRONT_STAGING || screen == OPENRAC_FRONT_RESULTS
-           || screen == OPENRAC_FRONT_MAP_LOADS || screen >= OPENRAC_FRONT_SCREENS;
+           || screen == OPENRAC_FRONT_MAP_LOADS || screen == OPENRAC_FRONT_COOP_STAGING
+           || screen >= OPENRAC_FRONT_SCREENS;
+}
+
+bool is_staging(int screen) {
+    return screen == OPENRAC_FRONT_STAGING || screen == OPENRAC_FRONT_COOP_STAGING;
+}
+
+// Returns how the game's look draws `screen` itself, null when the shared screens do.
+Frame (*own_page(int screen))(Front& front, std::string_view title) {
+    switch (screen) {
+        case OPENRAC_FRONT_ONLINE:
+            return look().online;
+        case OPENRAC_FRONT_CREATE:
+            return look().create;
+        case OPENRAC_FRONT_STAGING:
+            return look().staging;
+        case OPENRAC_FRONT_COOP:
+            return look().coop;
+        case OPENRAC_FRONT_COOP_HOST:
+            return look().coop_host;
+        case OPENRAC_FRONT_COOP_STAGING:
+            return look().coop_staging;
+        default:
+            return nullptr;
+    }
+}
+
+// Whether `screen` is one only some games have, and this game has not.
+bool missing(int screen) {
+    return screen >= OPENRAC_FRONT_COOP && screen <= OPENRAC_FRONT_COOP_STAGING
+           && own_page(screen) == nullptr;
 }
 
 // Returns what a server calls the screen `screen` in a page's `on`, "" for one that offers no page
@@ -145,13 +182,14 @@ void Front::follow_stage() {
         case OPENRAC_FRONT_STAGE_MENU:
             // From a room the player comes back to where they left the menu.
             if (before == OPENRAC_FRONT_STAGE_NONE || m_screens.empty()) {
-                m_screens = {OPENRAC_FRONT_ONLINE};
+                m_screens = {home()};
             } else {
                 std::erase_if(m_screens, [](int screen) {
-                    return goes_with_stage(screen) || screen == OPENRAC_FRONT_CREATE;
+                    return goes_with_stage(screen) || screen == OPENRAC_FRONT_CREATE
+                           || screen == OPENRAC_FRONT_COOP_HOST;
                 });
                 if (m_screens.empty()) {
-                    m_screens = {OPENRAC_FRONT_ONLINE};
+                    m_screens = {home()};
                 }
             }
             break;
@@ -159,11 +197,14 @@ void Front::follow_stage() {
         case OPENRAC_FRONT_STAGE_RESULTS:
         case OPENRAC_FRONT_STAGE_LOADING:
             if (m_screens.empty()) {
-                m_screens = {OPENRAC_FRONT_ONLINE};
+                m_screens = {home()};
             }
             std::erase_if(m_screens, goes_with_stage);
             m_screens.push_back(
-                stage == OPENRAC_FRONT_STAGE_ROOM      ? OPENRAC_FRONT_STAGING
+                stage == OPENRAC_FRONT_STAGE_ROOM && m_state->coop.room != 0
+                        && !missing(OPENRAC_FRONT_COOP_STAGING)
+                    ? OPENRAC_FRONT_COOP_STAGING
+                : stage == OPENRAC_FRONT_STAGE_ROOM    ? OPENRAC_FRONT_STAGING
                 : stage == OPENRAC_FRONT_STAGE_LOADING ? OPENRAC_FRONT_MAP_LOADS
                                                        : OPENRAC_FRONT_RESULTS
             );
@@ -188,7 +229,7 @@ void Front::follow_talk() {
     }
 
     // With voice chat switched off the button offers to switch it on, where people talk.
-    const bool talks_here = screen() == OPENRAC_FRONT_LOBBY || screen() == OPENRAC_FRONT_STAGING;
+    const bool talks_here = screen() == OPENRAC_FRONT_LOBBY || is_staging(screen());
 
     if (m_state->voice_off != 0 && talks_here && m_popups.empty() && !m_ui.editing()
         && (m_ui.input().presses & PRESS_L2) != 0) {
@@ -223,11 +264,7 @@ void Front::draw_screen() {
         title = result;
     }
 
-    // Three screens a game may have of its own.
-    const auto own = screen() == OPENRAC_FRONT_ONLINE    ? look().online
-                     : screen() == OPENRAC_FRONT_CREATE  ? look().create
-                     : screen() == OPENRAC_FRONT_STAGING ? look().staging
-                                                         : nullptr;
+    const auto own = own_page(screen());
     const Frame places = own != nullptr ? own(*this, title) : draw_frame(m_ui, title);
     m_places = places;
 
@@ -282,7 +319,7 @@ void Front::draw_screen() {
     }
 
     // No screen has a use for Select itself.
-    if (invited() && screen() != OPENRAC_FRONT_STAGING) {
+    if (invited() && !is_staging(screen())) {
         if (m_ui.take(PRESS_SELECT)) {
             m_ui.sound(SOUND_SELECT);
             show(Popup::INVITATION);
@@ -501,8 +538,8 @@ void Front::draw_invitation() {
     const openrac_front_invitation& invitation = m_state->invitation;
 
     // The online menu has a place of its own for it, and a player in a room is busy with that game.
-    if (!invited() || screen() == OPENRAC_FRONT_ONLINE || screen() == OPENRAC_FRONT_STAGING
-        || !m_popups.empty()) {
+    if (!invited() || screen() == OPENRAC_FRONT_ONLINE || screen() == OPENRAC_FRONT_COOP
+        || is_staging(screen()) || !m_popups.empty()) {
         return;
     }
 
@@ -718,11 +755,22 @@ bool Front::take(openrac_front_command& out) {
 }
 
 void Front::open(int screen) {
+    if (missing(screen)) {
+        return;
+    }
     if (screen > OPENRAC_FRONT_CLOSED && screen < OPENRAC_FRONT_PAGE) {
         push_screen(screen);
     } else if (screen == OPENRAC_FRONT_PAGE && m_pages.page(0) != nullptr) {
         open_page(0);
     }
+}
+
+int Front::home() const {
+    return missing(m_home) ? OPENRAC_FRONT_ONLINE : m_home;
+}
+
+void Front::begin_at(int screen) {
+    m_home = screen;
 }
 
 void Front::push_screen(int screen) {
@@ -747,7 +795,7 @@ void Front::back() {
 
     if (here == OPENRAC_FRONT_ONLINE || m_screens.size() < 2) {
         send(OPENRAC_FRONT_DO_LEAVE_ONLINE);
-    } else if (here == OPENRAC_FRONT_STAGING) {
+    } else if (is_staging(here)) {
         openrac_front_command leave{};
         leave.kind = OPENRAC_FRONT_DO_LEAVE_GAME;
         confirm(say("Leave game"), say("Do you want to leave this game?"), leave);

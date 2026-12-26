@@ -84,6 +84,8 @@ public:
 
     // Opens `screen` over the online menu.
     void open(int screen);
+    // The first screen of the menus, until reset().
+    void begin_at(int screen);
 
     int screen() const {
         return m_screens.empty()               ? OPENRAC_FRONT_CLOSED
@@ -165,6 +167,7 @@ public:
     }
 
 private:
+    int home() const;
     // The screens from this one on are the server's pages, by index.
     static constexpr int kFirstPage = OPENRAC_FRONT_SCREENS;
 
@@ -202,6 +205,7 @@ private:
     Frame m_places;  // Of the screen drawn last.
     ServerPages m_pages;
     int m_stage = OPENRAC_FRONT_STAGE_NONE;
+    int m_home = OPENRAC_FRONT_ONLINE;  // The first screen, where this game has it (home()).
     std::uint32_t m_answered = 0;  // The last notice and invitation answered: neither shows again.
     std::uint32_t m_answered_invitation = 0;
     std::uint32_t m_answered_rules = 0;

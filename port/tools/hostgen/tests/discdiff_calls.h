@@ -131,7 +131,12 @@ uint32_t narrowed_to(char kind, uint32_t word) {
 
 /** Whether an address is in the tested code's own frame, which each side lays out its own way. */
 bool is_local(uint32_t a) {
+#ifdef DISCDIFF_LINKED
+    // The arguments on the stack are the disc's function's to point at; the C has them in locals of its own.
+    return a >= kStackLow && a < kStack + 0x200;
+#else
     return a >= kStackLow && a < kStack;
+#endif
 }
 
 uint32_t stack_unset;  // what the stack holds where nothing has written, with the decompilation's C
@@ -152,6 +157,15 @@ bool differ(uint32_t disc, uint32_t c);
 #else
 bool differ(uint32_t disc, uint32_t c) {
     return disc != c;
+}
+#endif
+
+#ifdef DISCDIFF_LINKED
+/** Whether two calls' words differ, a vector's fourth told apart where its other three agree. */
+bool argument_differs(const Call& a, const Call& b, size_t i);
+#else
+bool argument_differs(const Call& a, const Call& b, size_t i) {
+    return differ(a.args[i], b.args[i]);
 }
 #endif
 
@@ -183,15 +197,21 @@ bool same_call(const Call& a, const Call& b, const std::vector<bool>& undefined 
         }
     }
 
+    bool same = true;
+
     for (size_t i = 0; i < a.args.size(); ++i) {
         const bool unset = i < undefined.size() && undefined[i];
 
-        if (!unset && !(is_local(a.args[i]) && is_local(b.args[i])) && differ(a.args[i], b.args[i])) {
+        if (!unset && !(is_local(a.args[i]) && is_local(b.args[i])) && argument_differs(a, b, i)) {
+#ifdef DISCDIFF_LINKED
+            same = false;  // the next can differ by more
+#else
             return false;
+#endif
         }
     }
 
-    return true;
+    return same;
 }
 
 /** same_call of an address that is no function's: the registers the C's call sets. */

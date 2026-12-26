@@ -416,6 +416,57 @@ def measured(source: Path, names: dict[str, list]) -> tuple[list[tuple[str, str,
             [(file, name, new) for (file, name), new in sorted(us.items())])
 
 
+def generate(source: Path, jobs: int, direct: set | None = None) -> tuple[dict[str, str], list, list]:
+    """Return the three tables and the conflicting rows. Optionally retain the direct relocation pairs before inference."""
+    encrypted = {line.split("\t")[0] for v in ("us", "pal") for line in
+                 (source / f"config/{v}/dnas_blocks.tsv").read_text().splitlines() if line.startswith("func_")}
+    keys = sorted({k for v in ("us", "pal") for k in read_map(source / f"config/{v}/map.tsv")
+                   if k[1].split("__")[0] not in encrypted})
+    pairs: dict = collections.defaultdict(lambda: collections.defaultdict(collections.Counter))
+    names = {}
+    missing = []
+
+    def read():
+        if jobs == 1:
+            _start(str(source))
+            yield from map(one, keys)
+        else:
+            with ProcessPoolExecutor(jobs, initializer=_start, initargs=(str(source),)) as pool:
+                yield from pool.map(one, keys, chunksize=100)
+
+    for key, found, used in read():
+        for prog, a, b in found:
+            if 0x100000 <= a < 0x2000000:
+                pairs[prog][a][b] += 1
+        if used:
+            names["\t".join(key)] = used
+        elif not found:
+            missing.append(key)
+    if direct is not None:
+        direct.update((prog, a, b) for prog, table in pairs.items() for a, seen in table.items() for b in seen)
+    follow_pointers(source, pairs)
+    for prog, a, b in follow_copies(source, {(prog, a): best_of(seen) for prog, table in pairs.items() for a, seen in table.items()}):
+        pairs[prog][a][b] += 1
+    rows, conflicts = runs(pairs)
+    out = {}
+    out["addresses.tsv"] = (
+        f"# NTSC-U's addresses of each program, first and last, how far on PAL has them, and how many fields prove it. Written by {ME}.\n"
+        + "".join(f"{p}\t{a:08X}\t{b:08X}\t{'-' if shift < 0 else ''}0x{abs(shift):X}\t{n}\n" for p, a, b, shift, n in rows))
+    out["twins.tsv"] = (
+        f"# Functions whose code differs and that no field pairs, by their order between two that are: NTSC-U's and PAL's, and how alike. Written by {ME}.\n"
+        + "".join(f"{p}\t{a:08X}\t{b:08X}\t{like:.2f}\n" for p, a, b, like in twins(source, pairs)))
+    elsewhere, of_us = measured(source, names)
+    # The checkout's objects are named as its files are now; the table has the files by their addresses.
+    first = rac4_view.first_paths(source) if rac4_view.has_names(source) else {}
+    elsewhere = sorted((first.get(file, file), name, new) for file, name, new in elsewhere)
+    out["measured_names.tsv"] = (
+        f"# What a name of the C is on PAL's disc: src/pal's that state another address, and src/'s that do on NTSC-U's disc too. Written by {ME}.\n"
+        + "".join("\t".join(row) + "\n" for row in elsewhere))
+    print(f"{len(keys)} functions, {len(missing)} without a field or an object, {sum(len(t) for t in pairs.values())} addresses, "
+          f"{len(rows)} runs, {len(conflicts)} with fields that disagree", file=sys.stderr)
+    return out, conflicts, of_us
+
+
 def main(argv: list[str] | None = None) -> int:
     """Read both discs' programs and write the tables."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
@@ -424,48 +475,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--conflicts", action="store_true", help="print the addresses whose fields disagree")
     args = ap.parse_args(argv)
-    encrypted = {line.split("\t")[0] for v in ("us", "pal") for line in
-                 (args.source / f"config/{v}/dnas_blocks.tsv").read_text().splitlines() if line.startswith("func_")}
-    keys = sorted({k for v in ("us", "pal") for k in read_map(args.source / f"config/{v}/map.tsv")
-                   if k[1].split("__")[0] not in encrypted})
-    pairs: dict = collections.defaultdict(lambda: collections.defaultdict(collections.Counter))
-    names = {}
-    missing = []
-    with ProcessPoolExecutor(args.jobs, initializer=_start, initargs=(str(args.source),)) as pool:
-        for key, found, used in pool.map(one, keys, chunksize=100):
-            for prog, a, b in found:
-                if 0x100000 <= a < 0x2000000:
-                    pairs[prog][a][b] += 1
-            if used:
-                names["\t".join(key)] = used
-            elif not found:
-                missing.append(key)
-    follow_pointers(args.source, pairs)
-    for prog, a, b in follow_copies(args.source, {(prog, a): best_of(seen) for prog, table in pairs.items() for a, seen in table.items()}):
-        pairs[prog][a][b] += 1
-    rows, conflicts = runs(pairs)
+    out, conflicts, of_us = generate(args.source, args.jobs)
     args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / "addresses.tsv").write_text(
-        f"# NTSC-U's addresses of each program, first and last, how far on PAL has them, and how many fields prove it. Written by {ME}.\n"
-        + "".join(f"{p}\t{a:08X}\t{b:08X}\t{'-' if shift < 0 else ''}0x{abs(shift):X}\t{n}\n" for p, a, b, shift, n in rows))
-    (args.out / "twins.tsv").write_text(
-        f"# Functions whose code differs and that no field pairs, by their order between two that are: NTSC-U's and PAL's, and how alike. Written by {ME}.\n"
-        + "".join(f"{p}\t{a:08X}\t{b:08X}\t{like:.2f}\n" for p, a, b, like in twins(args.source, pairs)))
-    elsewhere, of_us = measured(args.source, names)
-    # The checkout's objects are named as its files are now; the table has the files by their addresses.
-    first = rac4_view.first_paths(args.source) if rac4_view.has_names(args.source) else {}
-    elsewhere = sorted((first.get(file, file), name, new) for file, name, new in elsewhere)
-    (args.out / "measured_names.tsv").write_text(
-        f"# What a name of the C is on PAL's disc: src/pal's that state another address, and src/'s that do on NTSC-U's disc too. Written by {ME}.\n"
-        + "".join("\t".join(row) + "\n" for row in elsewhere))
+    for file, text in out.items():
+        (args.out / file).write_text(text)
     if args.conflicts:
         for row in of_us:
             print("NTSC-U:", *row)
     if args.conflicts:
         for prog, a, seen in conflicts:
             print(prog, f"{a:08X}", ", ".join(f"{b:08X} ({n})" for b, n in seen.most_common()))
-    print(f"{len(keys)} functions, {len(missing)} without a field or an object, {sum(len(t) for t in pairs.values())} addresses, "
-          f"{len(rows)} runs, {len(conflicts)} with fields that disagree", file=sys.stderr)
     return 0
 
 

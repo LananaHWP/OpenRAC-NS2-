@@ -15,7 +15,7 @@ rac4.level.load	ntsc:004F3DA8	Level_Load,func_004F3DA8
 rac4.level.request	ntsc:0045CA60	Level_Request,func_0045CA60
 rac4.level.restore_checkpoint	ntsc:L00:00664CF8	Level_RestoreCheckpoint,func_L00_00664CF8
 rac4.mission.bolt_reward	ntsc:0046B3B8	Mission_BoltReward,func_0046B3B8
-rac4.mission.complete	ntsc:L01:005842A8	Mission_Complete,func_L01_005842A8
+rac4.mission.complete	ntsc:L01:00584568	Mission_Complete,func_L01_00584568
 rac4.mission.is_available	ntsc:0054ACE8	Mission_IsAvailable,func_0054ACE8
 rac4.mission.points_reward	ntsc:0046B330	Mission_PointsReward,func_0046B330
 rac4.mission.start	ntsc:0046A290	Mission_Start,func_0046A290

@@ -8,6 +8,8 @@
 /* The frame about to be drawn is one of the menus: once it is cleared the picture is drawn, before
  * the page. `score`: the page is GAME SCORE. */
 void rac4_menu_backdrop_next(int score);
+/* Draws the menus' picture over the whole window, now. */
+void rac4_menu_backdrop_draw(void);
 /* The whole frame was cleared (func_004594C8). */
 void rac4_menu_cleared(void);
 

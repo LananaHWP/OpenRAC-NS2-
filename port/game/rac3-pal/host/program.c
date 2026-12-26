@@ -99,7 +99,7 @@ void rac3_program_keep_level(int level, gaddr buffer_word) {
 
     const gaddr buffer = (gaddr)word(buffer_word);
 
-    openrac_program_keep(level, buffer + (gaddr)word(buffer));
+    openrac_program_keep(level, buffer + (gaddr)word(buffer), OPENRAC_RECORD_PACKED);
     kept |= (uint64_t)1 << level;
 }
 

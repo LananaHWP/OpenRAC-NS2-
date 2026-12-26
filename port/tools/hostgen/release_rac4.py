@@ -158,8 +158,8 @@ class Names:
     """NTSC-U's names in PAL's."""
 
     def __init__(self, us: Disc, pal: Disc, addresses: Addresses, twins: dict[str, str], by_order: dict | None = None,
-                 starts: dict[int, int] | None = None):
-        self.entries = starts or {}  # where a program starts on NTSC-U -> on PAL
+                 programs: dict[int, int] | None = None):
+        self.programs = programs or {}  # program.c's entries and boot text extent
         self.by_order: dict[tuple[int, int], int] = by_order or {}  # release/twins.tsv
         self.us, self.pal, self.addresses, self.twins = us, pal, addresses, twins
         self.evidence: Counter = Counter()
@@ -259,6 +259,16 @@ def at_60(us: Disc, pal: Disc, names: Names, assembly: set[str], own_c: set[str]
             taken.add(twin)
             out[key] = twin
     return out
+
+
+def respect_twins(pal: Disc, twins: dict[str, str]) -> None:
+    """A match to a neighbour does not supply C for the manually paired function.
+
+    E.g. the map matches both US wait setters to PAL's second one. The name table
+    sends the first to its true twin, so choose its C once, under the usual 60 Hz rule.
+    """
+    pal.c = {key: data for key, data in pal.c.items()
+             if own_tree(key[0]) or key[1] not in twins or twins[key[1]] == data[0]}
 
 
 def definitions(us: Disc, pal: Disc, assembly: set[str], ours: dict[tuple[str, str], str]
@@ -397,7 +407,7 @@ def merge(base: dict, over: dict) -> dict:
 LEVEL_MACRO = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(\w+)\((\w+)\)[^\n]*\bOPENRAC_LDATA\((\d+),", re.M)
 
 
-def host_addresses(files: list[Path], names: Names, facts: dict, report: dict) -> dict[str, str]:
+def host_addresses(files: list[Path], names: Names, facts: dict, report: dict, operands: list | None = None) -> dict[str, str]:
     """PAL's value of every address the shared host C and profile write, "0xXXXXXXXX" -> the same. An address of a
     level's program is one inside OPENRAC_LDATA(level, ...) or a macro of it, or release.json "host_levels"
     (file -> level). A number that is none, and one no field pairs, is release.json's ("host_addresses")."""
@@ -417,9 +427,13 @@ def host_addresses(files: list[Path], names: Names, facts: dict, report: dict) -
             if address not in MEMORY:
                 continue
             key = f"0x{address:08X}"
+            program = MAIN
             if key in by_hand:
                 new = int(by_hand[key]["is"], 16)
                 used.add(key)
+            elif path.name in ("program.c", "boot_program.c") and address in names.programs:
+                # An overlay's entry can also fall inside an unrelated run in the main program.
+                new = names.programs[address]
             else:
                 before = text[max(0, m.start() - 60):m.start()]
                 inside = re.search(r"\b(\w+)\((?:\(gaddr\)\()?$", before)
@@ -429,25 +443,36 @@ def host_addresses(files: list[Path], names: Names, facts: dict, report: dict) -
                 level = facts.get("host_levels", {}).get(f"{path.name}:{key}") if level is None else level
                 program = MAIN if level is None else level
                 found = names.addresses.at(program, address)
-                if found is None and program == MAIN:
-                    found = names.entries.get(address)
                 if found is None:
                     report["host_unresolved"].setdefault(key, []).append(path.name)
                     continue
                 new = found
+            if operands is not None:
+                operands.append((path.name, program, address, new))
             if out.setdefault(key, f"0x{new:08X}") != f"0x{new:08X}":
                 report["host_unresolved"].setdefault(key, []).append(f"{path.name}: two values, {out[key]} and 0x{new:08X}")
     report["host_unused"] = sorted(set(by_hand) - used)
     return out
 
 
-def entries(view: Path) -> dict[int, int]:
-    """Each level program's and frontbin's entry on NTSC-U -> on PAL."""
+def program_values(view: Path) -> dict[int, int]:
+    """Program entries and the boot program's .text range, which program.c gives to the relocator."""
     def of(version: str) -> dict[str, int]:
         out = {r[0]: int(r[5], 16) for r in rows(view / f"config/{version}/levels.tsv")}
-        return out | {r[0]: int(r[4], 16) for r in rows(view / f"config/{version}/programs.tsv") if r[4] != "-"}
+        for program, _, _, _, entry, sections in rows(view / f"config/{version}/programs.tsv"):
+            if entry != "-":
+                out[program] = int(entry, 16)
+            if program == "main":
+                text = next(s for s in sections.split(",") if s.startswith(".text:"))
+                _, base, size, _ = text.split(":")
+                out["MENU_TEXT"], out["MENU_TEXT_SIZE"] = int(base, 16), int(size, 16)
+        return out
     us, pal = of("us"), of("pal")
-    return {at: pal[key] for key, at in us.items()}
+    values = {}
+    for key, at in us.items():
+        if values.setdefault(at, pal[key]) != pal[key]:
+            raise ValueError(f"program.c: ambiguous PAL value for 0x{at:08X} ({key})")
+    return values
 
 
 def host_names(files: list[Path], names: Names, report: dict) -> dict[str, str]:
@@ -466,7 +491,17 @@ def host_names(files: list[Path], names: Names, report: dict) -> dict[str, str]:
     return dict(sorted(out.items()))
 
 
-def hand_names(files: list[Path], names: Names, report: dict, by_hand: dict, levels: dict[str, int]) -> list[tuple[str, str, str]]:
+# Both main programs form these two integers in the seed step (001633D0 / 001633D8),
+# and in the next function, taken from rac3. Neither points into the level program.
+SEED_CONSTANTS = {0x3343FD, 0x269EC3}
+
+
+def hand_address(names: Names, home: int, number: int) -> int | None:
+    return number if number in SEED_CONSTANTS else names.addresses.at(home, number)
+
+
+def hand_names(files: list[Path], names: Names, report: dict, by_hand: dict, levels: dict[str, int],
+               parted: dict[str, str]) -> list[tuple[str, str, str]]:
     """hand/names.tsv. LEVELS: the file of a level's function -> that level, whose data its bare names are."""
     out = []
     for path in files:
@@ -474,11 +509,12 @@ def hand_names(files: list[Path], names: Names, report: dict, by_hand: dict, lev
         for word in sorted(release_hand.words(path.read_text(encoding="utf-8"))):
             if word.startswith("0x"):
                 kept = by_hand.get(word)
-                at = int(kept["is"], 16) if kept else names.addresses.at(home, int(word, 16))
+                at = int(kept["is"], 16) if kept else hand_address(names, home, int(word, 16))
                 new = None if at is None else f"0x{at:08X}"
             else:
                 m = NAME.match(word)
-                new = m and names.word(m[0], home if m[1] == "D" else MAIN) + word[m.end():]
+                # The definition in a shared file must agree with its split name in hand/units.tsv.
+                new = m and (parted.get(m[0]) or names.word(m[0], home if m[1] == "D" else MAIN)) + word[m.end():]
             if new is None or f"_{release.DEAD}_" in new:
                 report["hand_unresolved"].setdefault(path.name, []).append(word)
             elif new != word:
@@ -524,7 +560,8 @@ def called(rest: str, name: str, calls: list[str] | None) -> str:
 
 def own_c_rows(table: str, names: Names, report: dict, file: str, parted: dict[str, str], own: list) -> list[str]:
     """The rows of a table of the port's own C (name<TAB>file, the function itself, or another file's with OLD=NEW
-    names) in PAL's names, and OWN, the rows only PAL has. OLD of Up Your Arsenal's C is that game's and stays."""
+    names) in PAL's names, and OWN, the rows only PAL has. A port/ include is read verbatim by one_of_the_ports,
+    even when it is Deadlocked's own hand C, so its OLD stays in the included file's names."""
     def word(m: re.Match, program: int = MAIN) -> str:
         return parted.get(m[0]) or names.word(m[0], program)
 
@@ -542,21 +579,29 @@ def own_c_rows(table: str, names: Names, report: dict, file: str, parted: dict[s
         if f"_{release.DEAD}_" in new:
             report["left_out"].setdefault(file, []).append(symbol)
             continue
+        program = int(symbol[6:8]) if symbol.startswith("func_L") else MAIN
+
+        def address(m: re.Match) -> str:
+            at = hand_address(names, program, int(m[1], 16))
+            if at is None:
+                report["hand_unresolved"].setdefault(file, []).append(f"{symbol}: {m[0]}")
+                return m[0]
+            return f"0x{at:08X}"
+
         m = re.match(r'(#include "([^"]+)")(.*)', rest)
         if m:
             pairs = [pair.partition("=") for pair in m[3].split()]
-            theirs = m[2].startswith("port/game/rac3")
+            theirs = m[2].startswith("port/")
             # (A level's file says one of its own functions by the address alone.)
             home = unit_program(m[2])
             pairs = [(old if theirs else release.SHORT_NAME.sub(short, NAME.sub(lambda n: names.word(n[0], home), old)),
-                      release.SHORT_NAME.sub(short, NAME.sub(word, to))) for old, _, to in pairs]
+                      ADDRESS.sub(address, release.SHORT_NAME.sub(short, NAME.sub(word, to)))) for old, _, to in pairs]
             if (new, new) in pairs:
                 continue  # the copy is the function itself on PAL, whose files the catalogue has as one
             rest = " ".join([m[1], *("=".join(pair) for pair in pairs)])
         elif not rest.endswith(".c"):
             # A bare datum is of the program of the function (D_004A1A2C in func_L00_00528568).
-            home = int(symbol[6:8]) if symbol.startswith("func_L") else MAIN
-            rest = NAME.sub(lambda n: word(n, home if n[1] == "D" else MAIN), rest)
+            rest = ADDRESS.sub(address, NAME.sub(lambda n: word(n, program if n[1] == "D" else MAIN), rest))
         rest = called(rest, new, calls.get(new))
         if f"_{release.DEAD}_" in rest:
             report["hand_unresolved"].setdefault(file, []).append(f"{symbol}: {rest}")
@@ -565,6 +610,49 @@ def own_c_rows(table: str, names: Names, report: dict, file: str, parted: dict[s
             raise SystemExit(f"{ME}: {file}: two rows for {new}: {out[new]} and {rest}")
     out |= dict(own)
     return [f"{symbol}\t{rest}" for symbol, rest in out.items()]
+
+
+def wide_tables(wide: dict, hand: list[list[str]], names: Names, parted: dict[str, str]) -> tuple[dict, list[str]]:
+    """Carry the multiplayer bounds and storage. Only 'at' and LEVEL= addresses move.
+    Settings offsets, strides, row counts and the names of the port's tables stay the same.
+    """
+    def moved(digits, level=MAIN):
+        value = names.addresses.at(level, int(digits, 16))
+        if value is None:
+            raise ValueError(f"mp/wide.json: no address for {level}:{digits}")
+        return f"{value:08X}"
+
+    def function(old):
+        new = parted.get(old) or names.function(old)
+        if new is None:
+            raise ValueError(f"mp/wide.json: no PAL function for {old}")
+        return new
+
+    if wide.get("sites") or wide.get("programs"):
+        raise ValueError("mp/wide.json: instruction sites or program bases need pairing on PAL")
+    first, rest = wide["rows"].split(" ", 1)
+    out = dict(wide, settings=moved(wide["settings"]), rows=moved(first) + " " + rest,
+               storage={}, functions={}, source="../../rac4-ntsc/host/mp_wide.c")
+    for table, row in wide["storage"].items():
+        kind, address, stride, count = row.split()
+        if kind == "at":
+            address = moved(address)
+        elif kind != "settings":
+            raise ValueError(f"mp/wide.json: unknown storage for {table}: {row}")
+        count = re.sub(r"(\d+)=([0-9A-F]{8})", lambda m: m[1] + "=" + moved(m[2], int(m[1])), count)
+        out["storage"][table] = " ".join((kind, address, stride, count))
+    for old, edits in wide["functions"].items():
+        new = function(old)
+        if out["functions"].setdefault(new, edits) != edits:
+            raise ValueError(f"mp/wide.json: conflicting edits for {new}")
+    lines = []
+    for old, edit, expr in hand:
+        level = int(old[6:8]) if old.startswith("func_L") else MAIN
+        new = NAME.sub(lambda m: names.word(m[0], level), expr)
+        if f"_{release.DEAD}_" in new:
+            raise ValueError(f"mp/wide_c.tsv: unresolved expression for {old}: {expr}")
+        lines.append("\t".join((function(old), edit, new)))
+    return out, lines
 
 
 def generate(source: Path) -> tuple[dict[str, str], dict]:
@@ -579,7 +667,8 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
         addresses = Addresses(rows(RELEASE / "release/addresses.tsv"), facts.get("addresses", {}), rows(RELEASE / "release/aligned.tsv"))
         twins = {k: v["is"] for k, v in facts.get("twins", {}).items() if isinstance(v, dict)}
         by_order = {(program_number(r[0]), int(r[1], 16)): int(r[2], 16) for r in rows(RELEASE / "release/twins.tsv")}
-        names = Names(us, pal, addresses, twins, by_order, entries(view))
+        names = Names(us, pal, addresses, twins, by_order, program_values(view))
+        respect_twins(pal, twins)
         own_c = own_functions(facts)
         assembly = in_assembly(view)
         ours = at_60(us, pal, names, assembly, set(own_c))
@@ -674,10 +763,15 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
                                       *("\t".join(r) for r in unit_data if f"_{release.DEAD}_" not in r[2])]),
         "libraries.tsv": text([f"# Written by {ME} from port/game/rac4-ntsc/libraries.tsv; do not edit.", *library]),
         "hand/names.tsv": text([f"# rac4-ntsc's hand C in PAL's names. Written by {ME}; do not edit.", "# file\tNTSC-U's\tPAL's",
-                                *("\t".join(r) for r in hand_names(hand, names, report, facts.get("host_addresses", {}), levels))]),
+                                *("\t".join(r) for r in hand_names(hand, names, report, facts.get("host_addresses", {}), levels, parted))]),
         "host/rac4_names.tsv": text([f"# The shared host C's functions and addresses, NTSC-U's and PAL's. Written by {ME}; do not edit.",
                                      *(f"{a}\t{b}" for a, b in (functions | values).items())]),
     }
+    asm = config["asm"]
+    if asm.get("wide"):
+        wide, lines = wide_tables(json.loads((PRIMARY / asm["wide"]).read_text()), rows(PRIMARY / asm["wide_c"]), names, parted)
+        out[asm["wide"]] = json.dumps(wide, indent=2) + "\n"
+        out[asm["wide_c"]] = text([f"# Written by {ME} from rac4-ntsc's wide_c.tsv. Do not edit.", *lines])
     out["release/release_carry.json"] = json.dumps(report, indent=1) + "\n"
     return out, report
 

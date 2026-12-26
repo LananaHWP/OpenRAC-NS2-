@@ -9,6 +9,7 @@
 #include "openrac/mp_front_demo.h"
 
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "mp_front.h"
@@ -548,8 +549,240 @@ static const openrac_front_demo_game GAME = {
     .command = take,
 };
 
+/* ---- The campaign with others ---- */
+
+enum {
+    COOP_DIFFICULTY,
+    COOP_MOST,
+    COOP_ACCESS,
+    COOP_OPTIONS
+};
+
+static openrac_front_coop_game g_coop_games[] = {
+    {.key = 401,
+     .flags = OPENRAC_FRONT_GAME_FRIENDS,
+     .ping = 24,
+     .difficulty = 2,
+     .players = 2,
+     .most = 4,
+     .planet = {.level = 6},
+     .host = "Skrunch"},
+    {.key = 402,
+     .flags = OPENRAC_FRONT_GAME_STARTED,
+     .ping = 38,
+     .difficulty = 0,
+     .players = 3,
+     .most = 4,
+     .planet = {.level = 2},
+     .host = "Plumber"},
+    {.key = 403,
+     .ping = 61,
+     .difficulty = 3,
+     .players = 1,
+     .most = 2,
+     .planet = {.level = 5},
+     .host = "xX_Tyhrranoid_Xx"},
+    {.key = 404,
+     .flags = OPENRAC_FRONT_GAME_REFUSED,
+     .ping = 212,
+     .difficulty = 1,
+     .players = 1,
+     .most = 3,
+     .planet = {.level = 13},
+     .host = "Ace",
+     .reason = "Needs the European game"},
+    {.key = 405,
+     .ping = 47,
+     .difficulty = 4,
+     .players = 2,
+     .most = 3,
+     .planet = {.level = 14},
+     .host = "Nadiya"},
+};
+static const int COOP_MISSIONS[] = {0, 1, 3, 2, 0};
+
+static openrac_front_save g_coop_saves[] = {
+    {.used = 1,
+     .difficulty = 2,
+     .planet = {.level = 6},
+     .bolts = "148,250",
+     .saved = "12/24/2026 21:40"},
+    {.used = 1,
+     .difficulty = 3,
+     .planet = {.level = 10},
+     .bolts = "1,204,900",
+     .saved = "12/20/2026 18:05"},
+    {.used = 1,
+     .difficulty = 0,
+     .planet = {.level = 2},
+     .bolts = "9,315",
+     .saved = "11/30/2026 09:12"},
+    {.used = 0},
+};
+static openrac_front_mission g_coop_missions[8];
+static openrac_front_option g_coop_options[COOP_OPTIONS];
+static int g_coop_room, g_coop_most = 4, g_coop_save, g_coop_difficulty = 2, g_coop_access,
+                        g_coop_mission = 1;
+
+static void fill_coop_options(openrac_front_coop* coop) {
+    static const char* const ACCESS[] = {"Friends", "With the code", "Everyone"};
+    openrac_front_option* const hard = &g_coop_options[COOP_DIFFICULTY];
+    openrac_front_option* const most = &g_coop_options[COOP_MOST];
+    openrac_front_option* const access = &g_coop_options[COOP_ACCESS];
+
+    *hard = (openrac_front_option){.id = COOP_DIFFICULTY, .enabled = 1};
+    rac4_front_copy(hard->label, sizeof hard->label, openrac_say("DIFFICULTY"));
+    rac4_front_copy(hard->value, sizeof hard->value, rac4_front_difficulty(g_coop_difficulty));
+    rac4_front_copy(
+        hard->help,
+        sizeof hard->help,
+        openrac_say(
+            "How hard the campaign is for both of you. You can change it before every mission."
+        )
+    );
+    *most = (openrac_front_option){.id = COOP_MOST, .enabled = 1};
+    rac4_front_copy(most->label, sizeof most->label, openrac_say("PLAYERS"));
+    snprintf(most->value, sizeof most->value, "%d", g_coop_most);
+    rac4_front_copy(
+        most->help,
+        sizeof most->help,
+        openrac_say("How many can play, you included. A free seat can be taken later too.")
+    );
+    *access = (openrac_front_option){.id = COOP_ACCESS, .enabled = 1};
+    rac4_front_copy(access->label, sizeof access->label, openrac_say("WHO MAY JOIN"));
+    rac4_front_copy(access->value, sizeof access->value, openrac_say(ACCESS[g_coop_access]));
+    rac4_front_copy(
+        access->help,
+        sizeof access->help,
+        openrac_say("Friends see your game in their list. Everyone else needs the code.")
+    );
+    coop->options = g_coop_options;
+    coop->option_count = COOP_OPTIONS;
+}
+
+/* The made-up campaigns, and a room of one for the screens that are in it. */
+static void fill_coop(openrac_front_state* state, const char* wanted) {
+    static openrac_front_person people[4];
+    static int started;
+    openrac_front_coop* const coop = &state->coop;
+
+    if (!started) {
+        started = 1;
+        g_coop_room = strcmp(wanted, "coop-staging") == 0 || strcmp(wanted, "coop-waits") == 0;
+
+        for (int n = 0; n < COUNT(g_coop_games); n++) {
+            openrac_front_coop_game* const game = &g_coop_games[n];
+            openrac_front_mission missions[8];
+            const int count = rac4_front_missions(missions, COUNT(missions), game->planet.level);
+
+            rac4_front_planet(&game->planet, game->planet.level);
+            rac4_front_copy(game->reason, sizeof game->reason, openrac_say(game->reason));
+
+            if (COOP_MISSIONS[n] < count) {
+                memcpy(game->mission, missions[COOP_MISSIONS[n]].name, sizeof game->mission);
+            }
+        }
+        for (int n = 0; n < COUNT(g_coop_saves); n++) {
+            rac4_front_planet(&g_coop_saves[n].planet, g_coop_saves[n].planet.level);
+        }
+    }
+
+    coop->offered = 1;
+    coop->room = g_coop_room;
+    coop->games = g_coop_games;
+    coop->game_count = COUNT(g_coop_games);
+    coop->saves = g_coop_saves;
+    coop->save_count = COUNT(g_coop_saves);
+    coop->save = g_coop_save;
+    fill_coop_options(coop);
+    rac4_front_planet(&coop->planet, g_coop_save < 0 ? 1 : g_coop_saves[g_coop_save].planet.level);
+    coop->difficulty = g_coop_difficulty;
+
+    for (int n = 0; n < OPENRAC_FRONT_DIFFICULTIES; n++) {
+        coop->difficulties[n] = rac4_front_difficulty(n);
+    }
+
+    rac4_front_difficulty_about(
+        coop->difficulty_about, sizeof coop->difficulty_about, g_coop_difficulty
+    );
+    coop->missions = g_coop_missions;
+    coop->mission_count =
+        rac4_front_missions(g_coop_missions, COUNT(g_coop_missions), coop->planet.level);
+    coop->mission = g_coop_mission;
+
+    for (int n = 0; n < coop->mission_count; n++) {
+        g_coop_missions[n].stars = n < 3 ? 3 - n : 0;
+        g_coop_missions[n].open = n < 5;
+    }
+
+    memcpy(coop->code, "K7RQ", 5);
+    rac4_front_copy(
+        coop->access,
+        sizeof coop->access,
+        openrac_say(g_coop_access == 0 ? "Friends only" : "Everyone")
+    );
+
+    if (g_coop_room && state->stage == OPENRAC_FRONT_STAGE_ROOM) {
+        const int alone = strcmp(wanted, "coop-waits") == 0;
+
+        memcpy(people, state->people, sizeof people);
+        state->match.ready = 0;
+        state->people = people;
+        state->people_count = state->match.players = alone ? 1 : g_coop_most;
+        state->match.most = g_coop_most;
+        state->match.team_play = 0;
+
+        for (int n = 0; n < state->people_count; n++) {
+            people[n].team = n;
+            state->match.ready += (people[n].flags & OPENRAC_FRONT_READY) != 0;
+        }
+
+        state->match.map_wait = OPENRAC_FRONT_MAP_HERE;
+    }
+}
+
+static void take_coop(const openrac_front_command* command) {
+    switch (command->kind) {
+        case OPENRAC_FRONT_DO_COOP_HOST:
+        case OPENRAC_FRONT_DO_COOP_JOIN:
+            g_coop_room = 1;
+            break;
+        case OPENRAC_FRONT_DO_JOIN_GAME:
+        case OPENRAC_FRONT_DO_CREATE_GAME:
+        case OPENRAC_FRONT_DO_QUICK_MATCH:
+        case OPENRAC_FRONT_DO_LEAVE_GAME:
+            g_coop_room = 0;
+            break;
+        case OPENRAC_FRONT_DO_COOP_SAVE:
+            g_coop_save = command->value;
+            g_coop_difficulty = g_coop_save < 0 ? 1 : g_coop_saves[g_coop_save].difficulty;
+            g_coop_mission = 0;
+            break;
+        case OPENRAC_FRONT_DO_COOP_MISSION:
+            g_coop_mission = command->id;
+            break;
+        case OPENRAC_FRONT_DO_COOP_STEP:
+            if (command->id == COOP_DIFFICULTY) {
+                g_coop_difficulty = (g_coop_difficulty + command->value + 5) % 5;
+            } else if (command->id == COOP_MOST) {
+                g_coop_most = 2 + (g_coop_most - 2 + command->value + 3) % 3;
+            } else {
+                g_coop_access = (g_coop_access + command->value + 3) % 3;
+            }
+
+            break;
+        default:
+            break;
+    }
+}
+
 int rac4_front_demo(openrac_front_state* state) {
-    const int shown = openrac_front_demo(&GAME, openrac_env_string("OPENRAC_RAC4_FRONT_DEMO"), state);
+    const char* const wanted = openrac_env_string("OPENRAC_RAC4_FRONT_DEMO");
+    const int shown = openrac_front_demo(&GAME, wanted, state);
+
+    if (shown) {
+        fill_coop(state, wanted);
+    }
 
     state->modes = rac4_front_modes(&state->mode_count);
     state->map_plan = rac4_front_plan(state->map_picture);
@@ -558,5 +791,6 @@ int rac4_front_demo(openrac_front_state* state) {
 }
 
 void rac4_front_demo_command(const openrac_front_command* command) {
+    take_coop(command);
     openrac_front_demo_command(command);
 }

@@ -178,7 +178,7 @@ void target_end();
 // Cuts what follows to `rect` (null: the whole target).
 void scissor(const float* rect);
 // Records a screen effect over the target as drawn so far, at this point of the frame.
-void screen_effect(const openrac_screen_effect& effect);
+void screen_effect(std::span<const std::uint8_t> ram, const openrac_screen_effect& effect);
 // Keeps the last frame drawn with its world, before its 2D, as port picture `id`.
 void snapshot_world(std::uint32_t id);
 // How the textures of the water surface's strips that follow move.
@@ -342,11 +342,9 @@ bool show_picture(const std::uint8_t* rgba, int width, int height, float black);
 // nothing for a run the launcher did not start. Pushes the quit again when the window was closed.
 void play_intro();
 
-// A movie the game draws with its own list (openrac_game_play_movie_over) is playing: its ticks
-// start from a cleared frame and their 2D fills the movie's own box (frontend.cpp picture_box): the
-// movies are 16:9 pictures squeezed into the game's 4:3 frame, stretched back inside the picture the
-// player chose.
-void set_movie_playing(bool on);
+// A recorded movie starts each tick from a cleared frame. Its picture and 2D fill the same box
+// inside the player's picture. An anamorphic movie stretches back to 16:9 on a wide screen.
+void set_movie_playing(bool on, bool anamorphic = true);
 
 // Whether this tick wants the scene crop (openrac_game_scene_crop): the frame cuts the top and
 // bottom of the game's 4:3 view, where its letterbox bars would be, eased over

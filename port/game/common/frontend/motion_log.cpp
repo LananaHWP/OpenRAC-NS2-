@@ -273,7 +273,7 @@ std::string puff_motion(const Kept& k, float t) {
     for (const renderer::EffectQuad& e : k.effects) {
         // Only unowned quads with an id have last corners of their own.
         const auto last = e.id != 0 && e.parent == 0 && e.attachment == 0
-                              ? k.prev_effect_corners.find(e.id)
+                              ? k.prev_effect_corners.find(e.motion_key())
                               : k.prev_effect_corners.end();
 
         // A puff with no last corners is drawn where it is.
@@ -328,7 +328,7 @@ QuadCounts count_quads(const Kept& k) {
     // Count the quads with an id, with corners last tick, and with an owner.
     for (const renderer::EffectQuad& e : k.effects) {
         counts.with_id += e.id != 0 ? 1 : 0;
-        counts.with_prev += e.id != 0 && k.prev_effect_corners.contains(e.id) ? 1 : 0;
+        counts.with_prev += e.id != 0 && k.prev_effect_corners.contains(e.motion_key()) ? 1 : 0;
         counts.owned += e.parent != 0 || e.attachment != 0 ? 1 : 0;
     }
 
@@ -361,7 +361,7 @@ std::string quad_motion(const Kept& k, float t) {
 
     const auto before =
         // A quad with no id has no last corners to look up.
-        q->id != 0 ? k.prev_effect_corners.find(q->id) : k.prev_effect_corners.end();
+        q->id != 0 ? k.prev_effect_corners.find(q->motion_key()) : k.prev_effect_corners.end();
     const bool known = before != k.prev_effect_corners.end();
     float mid[3] = {0, 0, 0};
     float was[3] = {0, 0, 0};

@@ -862,6 +862,16 @@ ListResult Ui::list(
     LayerState& layer = m_layers[m_stack.back()];
     const Id was = make_id(spec.name, state.has_key ? state.key : key_of(state.cursor));
     const bool had_focus = layer.focus == was;
+
+    if (spec.shown != state.shown) {
+        if (spec.shown >= 0 && spec.shown < spec.count && !had_focus) {
+            state.cursor = spec.shown;
+            state.has_key = false;
+        }
+
+        state.shown = spec.shown;
+    }
+
     const int cursor_before = state.cursor;
     const float most = std::max(0.0f, static_cast<float>(spec.count) * spec.pitch - area.h);
     const int page = std::max(1, static_cast<int>(area.h / spec.pitch) - 1);
@@ -1171,7 +1181,7 @@ void Ui::draw_keys() {
     constexpr float kLine = 26.0f;
     Area box{
         whole.middle_x() - kPitch * 5.0f - 12.0f,
-        188.0f,
+        theme::kKeysTop,
         kPitch * 10.0f + 24.0f - kKeyGap,
         kPitch * 5.0f + 24.0f + kLine
     };
@@ -1426,16 +1436,28 @@ float Ui::prompt(Point at, float height, std::uint32_t press, float alpha) {
 }
 
 void Ui::draw_foot(const Area& area) {
-    constexpr float kButton = 15.0f;
-    constexpr float kBefore = 4.0f;   // Between a button and its label.
-    constexpr float kBetween = 14.0f;  // Between two commands.
+    float button = 15.0f;
+    float before = 4.0f;    // Between a button and its label.
+    float between = 14.0f;  // Between two commands.
     TextStyle style = kHeadingStyle;
     float wants = 0.0f;
     float fixed = 0.0f;
+    const auto measure = [&] {
+        wants = fixed = 0.0f;
 
-    for (const Hint& hint : m_hints) {
-        wants += m_painter->width(hint.label, style);
-        fixed += prompt_width(kButton, hint.press) + kBefore + kBetween;
+        for (const Hint& hint : m_hints) {
+            wants += m_painter->width(hint.label, style);
+            fixed += prompt_width(button, hint.press) + before + between;
+        }
+    };
+    measure();
+
+    // A crowded band keeps its words large and closes the gaps first.
+    if (fixed + wants * 0.8f > area.w) {
+        button = 13.0f;
+        before = 3.0f;
+        between = 7.0f;
+        measure();
     }
 
     // Where they have no room the labels give way, all alike: narrower first, then smaller.
@@ -1446,16 +1468,16 @@ void Ui::draw_foot(const Area& area) {
 
     for (std::size_t n = m_hints.size(); n-- > 0;) {
         const Hint& hint = m_hints[n];
-        const float cue = prompt_width(kButton, hint.press);
+        const float cue = prompt_width(button, hint.press);
         const float wide = m_painter->width(hint.label, style) + 1.0f;
-        const Area place = line.cut_right(cue + kBefore + wide);
-        line.cut_right(kBetween);
+        const Area place = line.cut_right(cue + before + wide);
+        line.cut_right(between);
         const float alpha = hint.enabled ? 1.0f : 0.45f;
-        const Area reach = place.inset(-kBetween * 0.5f, 0.0f);
+        const Area reach = place.inset(-between * 0.5f, 0.0f);
         const bool over = hint.enabled && m_input.has_pointer && reach.contains(m_input.pointer);
         Area words = place;
-        prompt({place.x, place.middle_y() - kButton * 0.5f}, kButton, hint.press, alpha);
-        words.cut_left(cue + kBefore);
+        prompt({place.x, place.middle_y() - button * 0.5f}, button, hint.press, alpha);
+        words.cut_left(cue + before);
         m_painter
             ->text(words, hint.label, style, (over ? theme::kBright : theme::kGold).faded(alpha));
 

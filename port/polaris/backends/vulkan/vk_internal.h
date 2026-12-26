@@ -38,6 +38,7 @@
 #include "polaris/backends/vulkan/context/driver_quirks.h"
 #include "polaris/backends/vulkan/diagnostics/frame_capture_internal.h"
 #include "polaris/backends/vulkan/pipelines/shader_compiler.h"
+#include "polaris/backends/vulkan/pipelines/shared_variants.h"
 #include "polaris/backends/vulkan/presentation/latency_sleep.h"
 #include "polaris/backends/vulkan/vk.h"
 #include "polaris/backends/vulkan/vk_objects.h"
@@ -297,6 +298,8 @@ struct Context {
 
     PipelineTable pipelines;                // Every graphics pipeline, by key (pipeline_for).
     PipelineManifest manifest;              // The keys to make ahead, by program identity (R-10).
+    SharedVariants shared_variants;         // The shaders MoltenVK takes from one thread at a time.
+    bool molten_vk = false;                 // The driver is MoltenVK (describe_device).
     PipelinePrewarm prewarm;                // The workers that make them (R-10).
     PipelineLibraries libraries;            // Parts linked at a draw (vk-pipeline-library).
     JoiningThread cache_saver;              // A save of the caches on its own thread, if any.

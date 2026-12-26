@@ -10,8 +10,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from lower import folded_row  # noqa: E402
 import rac4_pal60  # noqa: E402
 import rac4_view  # noqa: E402
 import release  # noqa: E402
@@ -19,6 +21,36 @@ import release_host  # noqa: E402
 import release_rac4 as rac4  # noqa: E402
 
 CORE, LEVEL = "00157C58", "00400000"
+
+
+class MergedCalls(unittest.TestCase):
+    def check_last_call(self, game, caller, family, count, last, target, level, other):
+        # When the compiler merges branches, even the last C call must follow the same
+        # jal as the first one. Falling back to the nearest family member can show a
+        # moby's coordinates as subtitles (level 2) or call a particle effect (level 15).
+        tables = game / "tables"
+        rows = rac4.rows(tables / "folded_calls.tsv")
+        program = SimpleNamespace(
+            folded_rows={(c, f, int(k)): tuple(row[:5]) for c, f, k, *row in rows},
+            folded_jals={(r[0], r[1]): int(r[8]) for r in rows if len(r) > 8})
+        row = folded_row(program, caller, family, last)
+        self.assertIsNotNone(row)
+        self.assertEqual(row[3], target)
+        copies = {(home, own): words for c, _, home, _, _, own, _, words
+                  in rac4.rows(tables / "call_copies.tsv") if c == caller}
+        sites = copies[row[0], target]
+        self.assertEqual(len(sites.split(",")), count)
+        self.assertEqual(sites, copies[level, other])
+
+    def test_marker_calls_stay_out_of_the_subtitle_setter(self):
+        for caller, count in [("func_L01_004CC2E0", 3), ("func_L01_004DABD0", 2)]:
+            with self.subTest(caller=caller):
+                self.check_last_call(rac4.PRIMARY, caller, "func_L00_0061E5D0", count, count,
+                                     "005A85F8", "2", "00559410")
+
+    def test_pal_level_15_movement_takes_one_float(self):
+        self.check_last_call(rac4.RELEASE, "func_L01_004688C8", "func_L00_005668B0", 8, 9,
+                             "0046A320", "15", "004D6B00")
 
 
 class FakeDisc:
@@ -53,6 +85,36 @@ def addresses(by_hand=None):
 
 
 class Generator(unittest.TestCase):
+    def test_multiplayer_storage_and_hand_edits_move_in_their_own_programs(self):
+        names = rac4.Names(*discs(), addresses(), {})
+        wide = {"settings": "00400010", "rows": "00400040 120 3", "functions": {"func_00400000": "bound"},
+                "storage": {"items": "at 00400000 4 10:1=00400000", "skins": "settings 00000040 1 10"}}
+        hand = [["func_00400000", "not bound", "D_00400040 >= 10"]]
+        moved, edits = rac4.wide_tables(wide, hand, names, {})
+        self.assertEqual(moved["settings"], "00400020")
+        self.assertEqual(moved["rows"], "00400050 120 3")
+        self.assertEqual(moved["storage"]["skins"], wide["storage"]["skins"])
+        self.assertEqual(moved["storage"]["items"], "at 00400010 4 10:1=00400020")
+        self.assertEqual(moved["functions"], {"func_00400010": "bound"})
+        self.assertEqual(edits, ["func_00400010\tnot bound\tD_00400050 >= 10"])
+        wide["storage"]["items"] = "at 00400000 4 10:2=00400000"
+        with self.assertRaisesRegex(ValueError, "2:00400000"):
+            rac4.wide_tables(wide, hand, names, {})
+
+    def test_overlay_entry_and_text_length_take_precedence_over_boot_addresses(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for version, entry, size in (("us", "00400008", "00150000"), ("pal", "00401008", "00152000")):
+                folder = root / "config" / version
+                folder.mkdir(parents=True)
+                (folder / "levels.tsv").write_text(f"1\t-\t-\t-\t-\t{entry}\n")
+                (folder / "programs.tsv").write_text(f"main\t-\t-\t-\t00100000\t.text:00400000:{size}:1\n")
+            names = rac4.Names(*discs(), addresses(), {}, programs=rac4.program_values(root))
+            path = root / "program.c"
+            path.write_text("unsigned start = 0x00400008u, size = 0x00150000u;")
+            self.assertEqual(rac4.host_addresses([path], names, {}, {}),
+                             {"0x00400008": "0x00401008", "0x00150000": "0x00152000"})
+
     def test_an_address_is_its_programs(self):
         table = addresses({"main:00500000": {"is": "00500044"}})
         self.assertEqual(table.at(-1, 0x400004), 0x400014)
@@ -71,6 +133,18 @@ class Generator(unittest.TestCase):
         self.assertEqual(gone, {"func_00400110": ["src/pal/game/b.c"], "func_00400200": ["src/game/c.c"]})
         self.assertEqual(empty, ["src/game/c.c", "src/pal/game/b.c"])
         self.assertEqual(sorted(kept.values()), sorted(pal.places))
+
+    def test_a_match_to_the_next_setter_does_not_mask_the_60_hz_twin(self):
+        us, pal = discs()
+        key = ("src/game/b.c", "func_00400100")
+        pal.c[key] = ("func_00400010", (-1, 0x400010))
+        names = rac4.Names(us, pal, addresses(), {"func_00400100": "func_00400110"})
+        rac4.respect_twins(pal, names.twins)
+        ours = rac4.at_60(us, pal, names, set(), set())
+        self.assertEqual(ours[key], "func_00400110")
+        _, empty, kept = rac4.definitions(us, pal, set(), ours)
+        self.assertIn("src/pal/game/b.c", empty)
+        self.assertEqual(list(kept.values()).count("func_00400110"), 1)
 
     def test_a_function_in_assembly_is_not_taken_from_ntsc(self):
         us, pal = discs()
@@ -108,6 +182,8 @@ class Generator(unittest.TestCase):
         pals = json.loads((rac4.RELEASE / "hostgen.json").read_text(encoding="utf-8"))
         own = json.loads((rac4.RELEASE / "release/release.json").read_text(encoding="utf-8"))["hostgen"]
         names = json.loads((rac4.RELEASE / "release/release_names.json").read_text(encoding="utf-8"))["names"]
+        for key in ("wide", "wide_c"):
+            self.assertTrue((rac4.RELEASE / pals["asm"][key]).is_file(), key)
         self.assertEqual([k for k in ours if k not in pals and k not in own], [])
         for key, value in ours.items():
             if key in own or key == "about":
@@ -211,6 +287,17 @@ class Words(unittest.TestCase):
         self.assertEqual(rac4_pal60.between([1, 60, 2, 3], [1, 50, 2, 3]), [(1, 1)])
         self.assertEqual(rac4_pal60.between([1, 60, 2], [1, 50, 7, 2]), [])
 
+    def test_a_section_without_relocation_runs_and_a_moved_table(self):
+        us = struct.pack("<6I", 7, 60, 8, 48 << 16, bits(0.05), 9)
+        pal = struct.pack("<7I", 42, 7, 50, 8, 40 << 16, bits(0.06), 9)
+        self.assertEqual(rac4_pal60.section_times(us, pal, 0x1000, 0x2000, lambda x: None),
+                         [(0x2008, 50, 60), (0x2010, 40 << 16, 48 << 16), (0x2014, bits(0.06), bits(0.05))])
+
+    def test_a_pointer_that_looks_like_packed_ticks(self):
+        us = struct.pack("<3I", 7, 48 << 16, 9)
+        pal = struct.pack("<3I", 7, 40 << 16, 9)
+        self.assertEqual(rac4_pal60.section_times(us, pal, 0x1000, 0x2000, {48 << 16: 40 << 16}.get), [])
+
     def test_an_instance_files_numbers(self):
         def file(*words):
             return struct.pack(f"<{len(words)}I", *words)
@@ -225,6 +312,29 @@ class Variants(unittest.TestCase):
     """The rows of hand/units.tsv in PAL's names."""
 
     ROW = '#include "../game/a.c" func_00400010=func_L01_00500010 func_00400110=func_L00_00600000'
+
+    def test_a_port_include_keeps_its_keys_and_moves_values_in_the_callers_level(self):
+        names = rac4.Names(*discs(), addresses(), {})
+        body = '#include "port/game/rac4-ntsc/hand/a.c" func_00400000=func_L01_00400008 0x00400000=0x00400004u'
+        rows = rac4.own_c_rows("func_L01_00400008\t" + body, names, {}, "hand", {}, [])
+        self.assertEqual(rows, ['func_L01_00400028\t#include "port/game/rac4-ntsc/hand/a.c" '
+                                'func_00400000=func_L01_00400028 0x00400000=0x00400024u'])
+
+    def test_seed_arithmetic_does_not_move_with_the_data_around_it(self):
+        names = rac4.Names(*discs(), rac4.Addresses([["main", "00200000", "003FFFFF", "0x100"]], {}), {})
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "seed.c"
+            path.write_text("D_0021DC80 = D_0021DC80 * 0x3343FD + 0x269EC3;")
+            self.assertEqual(rac4.hand_names([path], names, {}, {}, {}, {}), [("seed.c", "D_0021DC80", "D_0021DD80")])
+
+    def test_a_hand_file_defines_the_variant_under_its_split_name(self):
+        names = rac4.Names(*discs(), addresses(), {})
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "read.c"
+            path.write_text("int func_L01_00400008(void) { return 0; }")
+            split = {"func_L01_00400008": "func_L02_00400010"}
+            self.assertEqual(rac4.hand_names([path], names, {}, {}, {}, split),
+                             [("read.c", "func_L01_00400008", "func_L02_00400010")])
 
     def test_the_callee_is_what_the_discs_code_calls(self):
         self.assertEqual(rac4.called(self.ROW, "func_L01_00500010", ["func_L00_00600000"]), self.ROW)

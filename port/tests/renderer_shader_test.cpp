@@ -591,6 +591,7 @@ void test_standalone_programs() {
     CHECK(contains(why, "invalid vertex: vertex shader:"));
     CHECK(contains(why, "missing_position"));
     build("direct", renderer_src::direct_vert, renderer_src::direct_frag);
+    build("Atmosphere", renderer_src::screen_effect_vert, renderer_src::atmosphere_frag);
     build("effect", renderer_src::effect_vert, renderer_src::direct_frag);
     const std::string mesh_fragment = openrac::lighting::probe_mesh_fragment(viewer_src::mesh_frag);
 

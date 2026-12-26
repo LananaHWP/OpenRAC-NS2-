@@ -66,13 +66,57 @@ US_DATA = {"D_0021EC9C": 0x0021F35C,  # func_0048A9A8's serial number
 _TICKS = ((re.compile(r"\bs32 (?=func_0012E370\()"), "s64 "),
           (re.compile(r"(?<=\bfunc_0012FEB0\()s32(?=,)"), "s64"),
           (re.compile(r"\bs32 (?=(\w+);\s*\1 = func_0012E370\()"), "s64 "))
+# The movement packet's three 16-bit fields share a u64. The disc converts each coordinate
+# with cvt.w.s (0x006E9890, 0x006E9898, 0x006E98A0) before packing it. Converting straight to
+# u64 is undefined for negative positions and loses the EE's saturation on large positions.
+_PACKET_POSITION = tuple((f"packet.{axis} = vec_{axis}(hero->fA0) * 64.0f + 0.5f;",
+                          f"packet.{axis} = (s32)(vec_{axis}(hero->fA0) * 64.0f + 0.5f);")
+                         for axis in "xyz")
+# The menu script checks for zero itself. For INT64_MIN and -1, the disc's __divdi3 and
+# __moddi3 divide unsigned magnitudes, giving INT64_MIN and 0. A host divide can trap.
+_SCRIPT_DIVISION = (("*dst = x / y;", "*dst = y == -1 ? (long)(-(unsigned long)x) : x / y;"),
+                    ("*dst = x % y;", "*dst = y == -1 ? 0 : x % y;"))
 # Faults of single files the match cannot show: what the file has and what the disc does.
 CORRECTED = {
+    # The unused result cast turns word 11 into an indirect call. The executable
+    # and front end share the name, but level 0 calls its own clear at 005332F8.
+    "src/game/0040C7D8.c": (("((s32 (*)(void *, s32, s32))func_00403308)", "func_00403308"),),
     # Word 84 passes the blast draw callback in $a1. The same address in the main image
     # is a two-argument mover, so an unqualified name takes its level copy instead.
     "src/overlays/shared/L01_0041F948.c": (("func_00421B00", "func_L01_00421B00"),),
+    "src/overlays/shared/L00_006E8DC8.c": _PACKET_POSITION,
+    "src/pal/overlays/shared/L00_006EC988.c": _PACKET_POSITION,
+    "src/overlays/l00_multiplayer_menu/L00_00552AC8.c": _SCRIPT_DIVISION,
+    "src/pal/overlays/l00_multiplayer_menu/L00_00552FC8.c": _SCRIPT_DIVISION,
     # The word at 0x0021F1F0 is 0x461C4000; the match leaves the contents of the constants' pool out.
     "src/game/0046FD40.c": (("vu0_load_pair(set->fA0, 0)", "vu0_load_pair(set->fA0, 10000.0f)"),),
+    # Ammo uses %.*d (21F6E0). 4A89C4 forwards the amount in $a3. The formatter loads
+    # both precision and amount as words (124038, 124158), as does the host's va_arg(int).
+    "src/game/004A89A0.c": (("s32 v, s64 v2", "s32 v, s32 v2"),
+                            ("func_004A89A0(s32 arg0, s64 arg1)", "func_004A89A0(s32 arg0, s32 arg1)")),
+    # Each map case branches to 54D6CC with the lookup's pointer in $v0. The
+    # loading screen moves it to strcpy's $a1 at 54B518, including on the default path.
+    "src/game/0054D5E0.c": (("void func_0045E038(", "const char *func_0045E038("),
+                            ("void func_0054D5E0(", "const char *func_0054D5E0("),
+                            (": func_0045E038(", ": return func_0045E038("),
+                            ("); return;", ");"),
+                            ("    func_0045E038(-1);", "    return func_0045E038(-1);")),
+    # The size in $a0 is already forwarded by extra_params. Both 5668EC jalr and
+    # 5668FC jal leave the allocation in $v0 at 566908, tested at 566AC0 and 566AF0.
+    "src/overlays/l00_multiplayer_menu/L00_005668D8.c": (
+        ("void func_0011EF60(", "s32 func_0011EF60("),
+        ("void func_L00_005668D8(", "s32 func_L00_005668D8("),
+        ("void (*handler)(void) = (void (*)(void))", "s32 (*handler)(void) = (s32 (*)(void))"),
+        ("handler();\n        return;", "return handler();"),
+        ("    func_0011EF60();", "    return func_0011EF60();")),
+    # 1E9C464 masks $t1 to 2 or 0. Both calls preserve $a0..$t0 on entry and
+    # return their signed status via 1E9C48C to the bgez at 1EB5DD4.
+    "src/net/01E9C460.c": (
+        ("void func_01E9C358(void)", "s32 func_01E9C358(s32, s32, s32, s32, s32)"),
+        ("void func_01E9C3F0(void)", "s32 func_01E9C3F0(s32, s32, s32, s32, s32, s32)"),
+        ("void func_01E9C460(", "s32 func_01E9C460("),
+        ("func_01E9C358();\n        return;", "return func_01E9C358(a0, a1, a2, a3, a4);"),
+        ("    func_01E9C3F0();", "    return func_01E9C3F0(a0, a1, a2, a3, a4, 0);")),
     # The second set of $vf15, which its comment says leaves no code: each turn changes the register, so the disc's
     # third and fourth joints go on from there.
     "src/overlays/shared/L02_004C9E30.c": (("""        vu0_vf15 = word;
@@ -88,6 +132,8 @@ CORRECTED = {
     "src/overlays/shared/L00_0061E508.c": (("func_L00_0062C970(); ", "func_L00_0062C970(u32, s32); "),
                                            ("func_L00_0061E508(void)", "func_L00_0061E508(u32 value, s32 time)"),
                                            ("    func_L00_0062C970();", "    func_L00_0062C970(value, time);")),
+    # The object whose scale it gives, at PAL's address: func_L01_003CCFF0's twin reads level 1's 0x00220B70.
+    "src/overlays/shared/L02_003DF9B8.c": (("D_L01_00220C80", "D_L01_00220B70"),),
 }
 _PAL_DATA = re.compile(r"\b(D_[0-9A-F]{8})__pal\b")
 VERSIONS = ("us", "pal")
