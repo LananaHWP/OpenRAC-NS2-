@@ -280,6 +280,74 @@ def evidence(source, entries, host, direct):
             yield file, program(rel.unit_program(file)), old, new, "file relocation" if direct else "measured table"
 
 
+def text_layout(data: bytes, records: int):
+    """A gameplay file's eight language tables, each offset relative to the first record."""
+    for at in struct.unpack_from("<8I", data, 12):
+        count, = struct.unpack_from("<I", data, at)
+        first = at + 8
+        require(count == records and first + count * 16 <= len(data), f"invalid language table at {at:#x}")
+        offsets = struct.iter_unpack("<I12x", memoryview(data)[first:first + count * 16])
+        require(all(first + offset < len(data) for offset, in offsets), f"text outside file at {at:#x}")
+
+
+def save_folder(template: bytes, header: bytes) -> str:
+    """00465F38 (PAL 00466780) fills the folder template from sector 1000."""
+    path = bytearray(template)
+    region = header[0x12]
+    if region in b"EPK":
+        path[2] = ord("I") if region == ord("P") else region
+    path[3:7] = header[16:20]
+    path[8:11] = header[21:24]
+    path[11:13] = header[25:27]
+    return path[1:].decode("ascii")
+
+
+def media(image: Path, files, records: int, version: str, address: int, folder: Path):
+    """Check the layout read by the movie and streamed bank requests. Compare logical slots, since sectors move."""
+    # instance_files has loaded the same extractor for this image.
+    from disc import Disc
+    import wads
+
+    with Disc(image) as disc:
+        source = wads.WadDisc(disc, wads.identify(disc))
+        parts, _ = objects.program(image.parent / version / "main.elf")
+        template = struct.pack("<5I", *copies.words(parts, address, 20))
+        name = save_folder(template, disc.read(1000 * 2048, 2048))
+        header = (folder / "host/rac4_version.h").read_text()
+        require(f'#define RAC4_SAVE_FOLDER "{name}"' in header, f"{folder}: expected save folder {name}")
+        require(f'programs/{image.stem}.records' in header, f"{folder}: boot record name")
+        toc = source.toc
+        length, base = struct.unpack_from("<II", toc)
+        movies = []
+        for i, (_, _, sector, size) in enumerate(struct.iter_unpack("<4I", toc[8:length])):
+            if size:
+                require((base + sector) * 2048 + size <= disc.size, f"{image}: movie {i} outside disc")
+                movies.append(i)
+        require(movies == list(range(25)), f"{image}: movie slots")
+        base, = struct.unpack_from("<I", toc, 0x64C)
+        first, sectors = struct.unpack_from("<II", toc, 0x690)
+        banks = disc.read((base + first) * 2048, 0x248)
+        for offset, size, number in struct.iter_unpack("<IIi", banks[:0x240]):
+            if number != -1:
+                require(0x248 <= offset and offset + size <= sectors * 2048, f"{image}: bank {number} outside file")
+        slots = {}
+        for entry in source.levels():
+            level = entry["id"]
+            slots[level] = (entry["slot"], tuple(len(entry[k]["header"]) for k in ("audio", "level", "scene") if k in entry))
+            text_layout(files[level, -1], records)
+        require(len(slots) == 47, f"{image}: level slots")
+        return slots, banks[:0x240]
+
+
+def check_files(source):
+    images = [source / "baserom" / name for name in times.IMAGES]
+    us, pal = map(times.instance_files, images)
+    layout = media(images[0], us, 6349, "us", 0x171848, US)
+    require(layout == media(images[1], pal, 6370, "pal", 0x1718C8, PAL), "different level slots or streamed bank records")
+    require(us.keys() - pal.keys() == {(41, 0)} and not pal.keys() - us.keys(), "different mission inventory")
+    return times.file_words(us, pal)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", required=True, type=Path)
@@ -319,7 +387,7 @@ def main(argv=None):
         compare({PAL / file: text for file, text in out.items()})
         for key in ("hand_unresolved", "host_unresolved", "left_out", "without_c", "marked"):
             require(not report[key], f"{key}: {report[key]}")
-        files = times.file_words(*(times.instance_files(source / "baserom" / name) for name in times.IMAGES))
+        files = check_files(source)
         compare({times.OUT: times.header(words, files)})
         print(f"Copy and release tables match, {len(files)} PAL60 file words")
     return 0

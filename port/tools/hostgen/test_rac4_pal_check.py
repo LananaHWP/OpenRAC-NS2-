@@ -12,6 +12,11 @@ import rac4_pal_check as check  # noqa: E402
 
 
 class Audit(unittest.TestCase):
+    def test_save_folder_uses_the_boot_line_and_the_programs_default_region(self):
+        template = b"/BA****-*****EXAMPLE"
+        self.assertEqual(check.save_folder(template, b" " * 16 + b"SCES_111.22"), "BESCES-11122EXAMPLE")
+        self.assertEqual(check.save_folder(template, b" " * 16 + b"SCUS_333.44"), "BASCUS-33344EXAMPLE")
+
     def test_call_positions_are_the_union_of_a_callers_copies(self):
         code = {1: [(0x500000, struct.pack("<3I", 0x0C140008, 0, 0x0C140010))],
                 2: [(0x600000, struct.pack("<3I", 0x0C180008, 0, 0x0C180010))]}
@@ -39,3 +44,12 @@ class Audit(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "example.tsv:2:"):
                 check.compare({path: "a\nc\n"})
             self.assertEqual(path.read_text(), "a\nb\n")
+
+    def test_language_offsets_are_relative_to_the_first_record(self):
+        data = bytearray(96)
+        struct.pack_into("<8I", data, 12, *([48] * 8))
+        struct.pack_into("<III", data, 48, 1, 0, 16)
+        check.text_layout(data, 1)
+        struct.pack_into("<I", data, 56, 40)
+        with self.assertRaisesRegex(ValueError, "text outside"):
+            check.text_layout(data, 1)

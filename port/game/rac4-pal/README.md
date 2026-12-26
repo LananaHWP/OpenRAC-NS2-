@@ -51,6 +51,8 @@ item layouts, shared C addresses and PAL60 program words. Add `--full` with both
 the decompilation's existing `build/obj` to replay the relocation, copy, release and file tables.
 The checks leave the generated files alone. `--evidence <file.tsv>` records the basis of each
 rename. Only the full check distinguishes object fields from the address runs they support.
+A full check also reads each disc's movie ranges, streamed bank table, level slots and eight text
+blocks per level. It reconstructs the card folder name from the executable and sector 1000.
 A match by instruction order or interpolation still needs judgment. A marked name has no PAL
 address and the release generator checks whether any retained C uses it.
 
@@ -74,4 +76,4 @@ durations of the classes' animations are the same on both discs (755 classes of 
 
 - The online menus run PAL's C with PAL's times.
 - 416 lines: the code that lays out for PAL's 448 runs NTSC-U's numbers. PAL's data for it is PAL's.
-- The memory card's folder is named by the other games' PAL discs; no PAL save has been seen.
+- The disc code constructs `BESCES-53285RATCHET`. Loading an actual PAL save remains untested.
