@@ -273,7 +273,7 @@ int picture(int id, openrac_game_ui_image* out) {
 }
 
 const openrac_front_host HOST = {
-    glyph, kerning, page, picture, nullptr, nullptr, OPENRAC_FRONT_LOOK_DEADLOCKED
+    glyph, kerning, page, picture, nullptr, nullptr, OPENRAC_FRONT_LOOK_DEADLOCKED, 1.35f
 };
 
 // The menus' own red page behind everything, as the title menu has it.

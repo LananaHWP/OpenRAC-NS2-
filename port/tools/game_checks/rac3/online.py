@@ -43,6 +43,9 @@ from pathlib import Path
 
 import menus
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import hidden_run  # noqa: E402
+
 # The walk of a match, in frames after the online menu: the host's way through CREATE GAME, then
 # READY and START; the guest's through FIND GAME to the first game, then READY.
 HOST = "0:down,20:down,40:cross,160:circle,1200:start"
@@ -106,6 +109,7 @@ def play(name: str, spec: str, a: argparse.Namespace, port: int,
         "OPENRAC_PRESS": ",".join(filter(None, (way_in, presses(spec, menu), extra(menu)))),
         "OPENRAC_RAC3_PROFILE": name, "OPENRAC_RAC3_MP_SCREENS": "1", "OPENRAC_RAC3_NET_LOG": "1",
     } | menus.own_data_home(where / "home") | dict(pair.split("=", 1) for pair in a.env)
+    hidden_run.local_server(env["OPENRAC_SERVER"])
     if second:
         env["OPENRAC_PRESS2"] = second(menu)
     if getattr(a, "shots", True):

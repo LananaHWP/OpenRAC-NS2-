@@ -379,6 +379,7 @@
   "folded_wrappers": "tables/variant_callees.tsv",
   "call_copies": "tables/call_copies.tsv",
   "call_copies_same_shape": "registers",
+  "long_long_128": {"except_units": ["src/levels/00_multiplayer_menu/L00_00546F50.c"]},
   "folded_calls": "tables/folded_calls.tsv",
   "misnamed_calls": "tables/misnamed_calls.tsv",
   "data_copies": "tables/data_copies.tsv",
