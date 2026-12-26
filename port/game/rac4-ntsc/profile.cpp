@@ -534,6 +534,10 @@ public:
 
     [[nodiscard]] std::uint32_t moby_shine() const override { return 0x66; }
 
+    // MobyProc (0x004719D0) sends such a moby twice, by the rows at 0x003DA650: its depth alone
+    // (TEST 0x52001), then its colour alone against it (0x51001). The holograms.
+    [[nodiscard]] unsigned moby_whole_mode() const override { return 0x2000; }
+
     [[nodiscard]] std::uint32_t moby_update() const override { return 0xA8; }
 
     [[nodiscard]] std::uint32_t moby_pvars() const override { return 0xAC; }
