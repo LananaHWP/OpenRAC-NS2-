@@ -302,6 +302,13 @@ void retain_world(
     }
 
     owner.frame.blit_to(owner.last_world.id(), target.width, target.height);
+
+    // A split screen's world is its players' pictures. Those the 2D path draws at their place are not
+    // on the frame yet, so all of them are put on the copy: without them it is the clear colour alone.
+    if (split_screen(scene)) {
+        put_split_views(owner, owner.last_world.id(), target.width, target.height, 0);
+    }
+
     owner.last_world_tick = scene.frame;
 
     // A world under a menu: the menu's picture of the frame (read back once as it opened)
