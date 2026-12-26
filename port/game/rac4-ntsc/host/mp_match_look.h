@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (c) 2026 the OpenRAC contributors
+ *
+ * The screens of an online match in Deadlocked's own design: GAME SCORE with the port's columns and
+ * pages, the lists and the keyboard of its online menus, and the HUD's steel brackets. */
+#ifndef OPENRAC_RAC4_MP_MATCH_LOOK_H
+#define OPENRAC_RAC4_MP_MATCH_LOOK_H
+
+#include <stdint.h>
+
+#include "../../common/lib/mp_match_hud.h"
+
+extern const mp_match_look rac4_match_look;
+
+/* Fills the page of `board` that is up with the match's `count` players: the teams' totals and the
+ * players in the disc's order, the leading team first, ten a page or twelve in a larger room. */
+void rac4_match_board(MpBoard* board, int mode, const int* slots, const int* teams, int count);
+
+/* The disc's pictures: the strips of its score screen, and the HUD's symbols by their own numbers. */
+enum {
+    MATCH_ART_HEAD = 35,
+    MATCH_ART_TIME = 38,
+    MATCH_ICON_HEADSET = 95599
+};
+
+/* Draws the part `cell` of picture `number` over `rect` (left, top, right, bottom in the picture's
+ * pixels). Returns 0 when the program does not have it. */
+int rac4_match_picture(int number, const float rect[4], const float cell[4], uint32_t rgba);
+
+#endif

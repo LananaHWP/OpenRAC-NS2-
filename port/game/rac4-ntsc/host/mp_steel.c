@@ -95,12 +95,16 @@ int rac4_steel_shape(int number, openrac_front_shape* out) {
 }
 
 static void pen_quad(void* user, const float x[4], const float y[4], const uint32_t rgba[4]) {
+    const float* origin = user;
     openrac_ui_quad quad;
 
-    (void)user;
     memset(&quad, 0, sizeof quad);
-    memcpy(quad.x, x, sizeof quad.x);
-    memcpy(quad.y, y, sizeof quad.y);
+
+    for (int n = 0; n < 4; n++) {
+        quad.x[n] = x[n] + (origin != NULL ? origin[0] : 0.0f);
+        quad.y[n] = y[n] + (origin != NULL ? origin[1] : 0.0f);
+    }
+
     memcpy(quad.rgba, rgba, sizeof quad.rgba);
     quad.flags = OPENRAC_UI_FLAT | OPENRAC_UI_SHADED;
     openrac_ui_draw_quad(&quad);
@@ -124,6 +128,10 @@ static void pen_shape(void* user, int number, float x, float y, uint32_t rgba) {
 
         pen_quad(user, at_x, at_y, colours);
     }
+}
+
+openrac_steel_pen rac4_steel_pen_at(const float origin[2], float size) {
+    return (openrac_steel_pen){(void*)origin, pen_quad, pen_shape, size, size};
 }
 
 const openrac_steel_pen rac4_steel_pen = {NULL, pen_quad, pen_shape, 1.0f, 1.0f};

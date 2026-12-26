@@ -70,6 +70,13 @@ public:
         int id, float pose, Colour colour, const std::function<Point(Point)>& place
     ) = 0;
 
+    // Draws the skin `skin` in 3D, fitted into `area` and in the colour of `team`, between what was
+    // drawn before and what comes after. `slot` tells the few a screen may show at once apart.
+    // Returns false where the game has none.
+    virtual bool hero(int /*slot*/, int /*skin*/, int /*team*/, const Area& /*area*/) {
+        return false;
+    }
+
     // Cuts what is drawn next to `area`; null draws to the whole window.
     virtual void clip(const Area* area) = 0;
 };

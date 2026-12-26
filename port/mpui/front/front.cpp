@@ -100,10 +100,14 @@ void Front::frame(Canvas& canvas, const openrac_front_state& state, const Input&
         draw_rules();
         draw_notice();
         m_ui.draw_keys();
-        const Frame places = frame_places(paint().picture().w);
+        // A look without places for a width gives them as it draws the frame.
+        const Frame places =
+            m_places.foot.w > 0.0f ? m_places : frame_places(paint().picture().w);
 
         // The middle band says where the player is while no command needs it.
-        if (!m_ui.draw_hints(places.hint_left, places.hint_middle, places.hint_right)) {
+        if (places.foot.w > 0.0f) {
+            m_ui.draw_foot(places.foot);
+        } else if (!m_ui.draw_hints(places.hint_left, places.hint_middle, places.hint_right)) {
             draw_status(places.hint_middle);
         }
     } else if (state.rules.id != 0) {
@@ -113,7 +117,12 @@ void Front::frame(Canvas& canvas, const openrac_front_state& state, const Input&
 
         m_ui.end_layer();
         draw_rules();
-        m_ui.draw_hints(places.hint_left, places.hint_middle, places.hint_right);
+
+        if (places.foot.w > 0.0f) {
+            m_ui.draw_foot(places.foot);
+        } else {
+            m_ui.draw_hints(places.hint_left, places.hint_middle, places.hint_right);
+        }
     }
 
     m_ui.end();
@@ -214,9 +223,19 @@ void Front::draw_screen() {
         title = result;
     }
 
-    const Frame places = draw_frame(m_ui, title);
+    // Three screens a game may have of its own.
+    const auto own = screen() == OPENRAC_FRONT_ONLINE    ? look().online
+                     : screen() == OPENRAC_FRONT_CREATE  ? look().create
+                     : screen() == OPENRAC_FRONT_STAGING ? look().staging
+                                                         : nullptr;
+    const Frame places = own != nullptr ? own(*this, title) : draw_frame(m_ui, title);
+    m_places = places;
 
-    switch (screen()) {
+    if (places.status.w > 0.0f) {
+        draw_status(places.status);
+    }
+
+    switch (own != nullptr ? OPENRAC_FRONT_CLOSED : screen()) {
         case OPENRAC_FRONT_ONLINE:
             draw_online(*this, places.body);
             break;

@@ -40,8 +40,7 @@ inline constexpr float kPad = 8.0f;            // Between a panel's edge and wha
 inline constexpr float kGap = 6.0f;            // Between two panels.
 inline constexpr float kStroke = 2.3f;         // A panel's edge.
 inline constexpr float kRule = 1.8f;           // The line under a row.
-inline constexpr float kShadowAcross = 0.25f;  // How far a text's shadow falls, in its height.
-inline constexpr float kShadowDown = 0.145f;
+inline constexpr float kShadowDown = 0.145f;  // How far a text's shadow falls, in its height.
 inline constexpr float kIcon = 13.0f;  // An icon beside a row's text.
 
 // Text heights (capital letters and descenders, the font's own cell).

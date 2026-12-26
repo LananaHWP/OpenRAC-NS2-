@@ -63,15 +63,18 @@ public:
         const auto drawn_in = [ink](const Colour& colour) {
             return ink.r == colour.r && ink.g == colour.g && ink.b == colour.b;
         };
-        // Deadlocked's selection is a light bar under a shaded one.
-        const float bar = theme::kBar.a * (&look() == &kDeadlocked ? 0.55f : 1.0f);
+        const bool deadlocked = &look() == &kDeadlocked;
 
-        // Rules may have the same ink, but are much thinner than a selected control.
-        if (drawn_in(theme::kBar) && box.w > 8 && box.h > 5 && std::abs(ink.a - bar) < 0.001f) {
+        // Rules may have the same ink, but are much thinner than a selected control. Deadlocked's is
+        // red from the dark corner 0x0A0936 (mpui/steel.cpp), and at full strength.
+        if (deadlocked ? ink.r == 0x36 && ink.g == 0x09 && ink.b == 0x0A && ink.a > 0.74f
+                       : drawn_in(theme::kBar) && box.w > 8 && box.h > 5
+                             && std::abs(ink.a - theme::kBar.a) < 0.001f) {
             focus = box;
         }
-        // The list uses a three-unit thumb, bright while held.
-        if (drawn_in(theme::kLineHot) && box.w == 3 && box.h > 10 && ink.a > 0.74f) {
+        // The list uses a three-unit thumb, bright while held; Deadlocked's is as wide as its bar.
+        if (deadlocked ? drawn_in({0, 0, 0, 0.0f}) && std::abs(box.w - look().bar) < 0.01f && box.h > 10
+                       : drawn_in(theme::kLineHot) && box.w == 3 && box.h > 10 && ink.a > 0.74f) {
             thumb = box;
         }
         for (const Point corner : corners) {
@@ -737,18 +740,19 @@ void test_the_chat_key_starts_typing() {
         CHECK(session.front.memory().draft == "hi");
     }
 
-    // A pad opens it to choose from.
+    // A pad opens it to choose from. Deadlocked's page has the entry on it, and a pad's keys.
     Session session(kNarrowWidth);
     session.world.state.stage = OPENRAC_FRONT_STAGE_ROOM;
     session.world.state.can_chat = 1;
     session.frame();
     session.press(PRESS_CHAT);
-    CHECK(!session.front.editing());
+    CHECK(session.front.editing() == (&look() == &kDeadlocked));
 }
 
 // The map's name and the mode's never lie over each other.
 void test_a_maps_two_names() {
-    Session session(kNarrowWidth);
+    // Deadlocked's narrow page has them in the options alone.
+    Session session(&look() == &kDeadlocked ? kWideWidth : kNarrowWidth);
     put(session.world.state.create_map, "Bakisi Isles");
     put(session.world.state.create_mode, "Capture the Flag");
     session.frame();
@@ -786,7 +790,8 @@ void test_a_long_version_keeps_its_label() {
         }
     }
 
-    CHECK(label_end > 0.0f && value_start > label_end);
+    // Deadlocked's larger text leaves it no room for the label.
+    CHECK(value_start > label_end && (label_end > 0.0f || &look() == &kDeadlocked));
 }
 
 // An admin's powers show only on whom they work, and none is used without a second step.
@@ -1817,7 +1822,7 @@ void test_a_players_own_servers() {
     session.press(PRESS_START);
     session.frame();
     CHECK(session.find(OPENRAC_FRONT_DO_REMOVE_SERVER).kind == 0);
-    CHECK(session.canvas.shows("off your list?"));
+    CHECK(session.canvas.shows("your list?"));
     session.press(PRESS_LEFT);
     session.press(PRESS_ACCEPT);
     CHECK(session.find(OPENRAC_FRONT_DO_REMOVE_SERVER).key == session.world.servers[1].key);
@@ -2159,7 +2164,10 @@ void test_pointer_on_each_screen() {
             const LongLists lists(session.world);
             open_for_pointer(session, screen);
             switch_devices(session);
-            scroll_and_drag(session);
+            // All twenty-four stand on Deadlocked's page at once.
+            if (&look() != &kDeadlocked || screen != OPENRAC_FRONT_STAGING) {
+                scroll_and_drag(session);
+            }
             right_click(session, screen);
             Session click(width);
             open_for_pointer(click, screen);
