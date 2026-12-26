@@ -23,6 +23,10 @@
 #define RAC4_SND_SET_GROUP_VOICE_RANGE 0x4Eu
 #define RAC4_SND_EFFECT_SETTINGS 0x60u
 #define RAC4_SND_VOICE_MODE 0x64u
+/* Sent with no data around a level's sound bank, after the old one is unloaded and once the new one is loaded
+ * (0x001596D8, from 0x00163A28 and 0x00163AE0), its reply not read: assumed to be for the sound chip's
+ * memory, which the port has not. */
+#define RAC4_SND_AROUND_BANK 0x4Au
 
 /* The first word of an Astrm request: its IOP handler's id (seen in game code). */
 #define RAC4_ASTRM_HANDLER_ID 0xBFE87362u
@@ -128,7 +132,7 @@ static void rac4_queue_callback(gaddr callback, int reply, long long userdata) {
 typedef struct Rac4BankRow {
     uint32_t offset; /* From the file's start, in bytes. */
     uint32_t bytes;  /* 0 where the next row has the same bank. */
-    int32_t number; /* The class its sounds are for; -1 for no bank. */
+    int32_t number;  /* The class its sounds are for; -1 for no bank. */
 } Rac4BankRow;
 
 /* The bank file the game opened: its first sector (0: none) and its table. */
@@ -202,10 +206,10 @@ static int rac4_handle_astrm(int bytes, const void* host_data, int is_sync, uint
         case 9u: /* The state of its two channels (0x00439410): idle. */
             return 1;
         case 8u: /* A bank in the game's memory (0x004F2530, the levels' own): its handle. */
-            *reply_out = words[2] != 0 ? openrac_sound_load_bank(
-                                             G(words[2]), 0x02000000u - (words[2] & 0x01FFFFFFu)
-                                         )
-                                       : 0;
+            *reply_out =
+                words[2] != 0
+                    ? openrac_sound_load_bank(G(words[2]), 0x02000000u - (words[2] & 0x01FFFFFFu))
+                    : 0;
             return 1;
         case 0xBu: /* The bank file closed (0x00439930). */
             rac4_bank_sector = 0;
@@ -286,6 +290,9 @@ static int rac4_dispatch_command(
 
             *reply_out = 0;
             return 1;
+        case RAC4_SND_AROUND_BANK:
+            *reply_out = 0;
+            return 1;
         case RAC4_SND_SET_GROUP_VOICE_RANGE:
             /* Three words at least: group and voice range (assumed); nothing to set either. */
             if (bytes < 12) {
@@ -325,8 +332,7 @@ static int rac4_dispatch_command(
             /* The handle while the sound or the stream plays, then 0. */
             const uint32_t handle = rac4_first_word(bytes, host_data);
 
-            *reply_out =
-                openrac_stream_live(handle) || openrac_sound_playing(handle) ? handle : 0;
+            *reply_out = openrac_stream_live(handle) || openrac_sound_playing(handle) ? handle : 0;
             return 1;
         }
         case RAC4_SND_STREAM_TRACKS:
@@ -421,14 +427,34 @@ int func_00158C60(
  * one first (0x00489130), so the library must take a queued pair the other way round (inferred: the
  * sides would change places at every loop otherwise). The shared call wants the right one first. */
 int func_00159258(
-    int first, int second, int a2, int a3, int volume, int pan, int group, int queue_on, int a8,
-    int flags, int callback, long long argument
+    int first,
+    int second,
+    int a2,
+    int a3,
+    int volume,
+    int pan,
+    int group,
+    int queue_on,
+    int a8,
+    int flags,
+    int callback,
+    long long argument
 ) {
     const int left_first = second != 0 && queue_on == 0;
 
     return openrac_lib_snd_PlayVAGStreamTwoParts_CB(
-        left_first ? second : first, left_first ? first : second, a2, a3, volume, pan, group,
-        queue_on, a8, flags, callback, argument
+        left_first ? second : first,
+        left_first ? first : second,
+        a2,
+        a3,
+        volume,
+        pan,
+        group,
+        queue_on,
+        a8,
+        flags,
+        callback,
+        argument
     );
 }
 
