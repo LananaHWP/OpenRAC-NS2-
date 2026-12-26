@@ -107,7 +107,7 @@ class Walk(unittest.TestCase):
         self.assertNotIn("OPENRAC_RAC4_NEXT", calls[0]["env"])
         self.assertEqual(calls[4]["env"]["OPENRAC_RAC4_NEXT"], "60:4")
         text = (self.root / "out/report.md").read_text()
-        self.assertIn("| title | 4:3 | title | 620 | ok |", text)
+        self.assertIn("| title | 4:3 | left | 960 | ok |", text)
         self.assertIn("'SINGLE PLAYER' not printed", text)
 
 
