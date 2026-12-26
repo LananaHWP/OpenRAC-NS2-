@@ -4,14 +4,15 @@
  * The fifth bit of a player's number in rooms of more than 16 (mp_ids.h), where the game packs one
  * into four: the ids it makes, its events' sender, its shots and its pushes. In a smaller room each
  * of these is the game's own function. */
+#include <string.h>
+
 #include "mp_ids.h"
 #include "mp_net.h"
 #include "mp_wide.h"
 #include "openrac/game_host.h"
 #include "rac4_game.h"
 
-/* An event's first word: its kind in bits 0 to 3, its size in 4 to 9, its sender in 10 to 13. The
- * bits above are free, and the game leaves them as they were. */
+/* Kind in bits 0..3, size in 4..9, sender in 10..13. Bit 14 also counts one tick. */
 #define EVENT_HIGH 0x4000u
 
 int func_0015C6E8(int type);
@@ -66,6 +67,13 @@ gaddr func_0053C920(gaddr id, int kind, int due, int now) {
 }
 
 void mp_event_sender(uint8_t* event, int client) {
+    /* 0053CB70 encodes a duration starting at bit 14. 006EBFE8 expires the event at
+     * origin + duration. Offset the origin by the tick gained or lost, including on
+     * a relay restamp. The separate send deadline at +0x4C stays as it was. */
+    uint32_t origin;
+    memcpy(&origin, event + 4, sizeof origin);
+    origin += (event[1] >> 6 & 1u) - ((unsigned)client >> 4 & 1u);
+    memcpy(event + 4, &origin, sizeof origin);
     event[1] =
         (uint8_t)((event[1] & 0x83) | (client & 15) << 2 | (client & 16 ? EVENT_HIGH >> 8 : 0));
 }

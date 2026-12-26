@@ -1093,6 +1093,22 @@ static void test_numbers(void) {
         CHECK(rac4_mp_wide_address(head >> 10 & 15, WIDE_EVENT_SENDER) == (unsigned)who);
     }
 
+    /* The sender's fifth bit is also bit zero of the event duration. Preserve the
+     * expiration computed by 006EBFE8 across creation and the relay's sender stamp. */
+    for (unsigned who = 0; who < 24; who++) {
+        for (unsigned delay = 0; delay <= 3; delay++) {
+            const uint32_t tick = delay ? 100 : 0;
+            GREF(uint32_t, BUFFER) = (delay << 14) | 0x3F3u;
+            GREF(uint32_t, BUFFER + 4) = tick;
+            for (int pass = 0; pass < 2; pass++) {
+                mp_event_sender(G(BUFFER), (int)who);
+                const uint32_t head = GREF(uint32_t, BUFFER);
+                CHECK((head & 0x3FF) == 0x3F3 && (head >> 10 & 31) == who);
+                CHECK(GREF(uint32_t, BUFFER + 4) + (head >> 14) == tick + delay);
+            }
+        }
+    }
+
     rac4_mp_wide_address(0x12800005, WIDE_SEEN);
     CHECK(rac4_mp_wide_address(1, WIDE_CREATOR) == 17);
     rac4_mp_wide_address(23, WIDE_SEEN);
