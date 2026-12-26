@@ -40,3 +40,4 @@ func_01EB8488	s32 func_01EB8488(s32 *arg0, Type1 arg1, s32 arg2, s32 arg3) { ret
 func_L00_0061CF10	overlay_619EA8.c
 patched_step	static s32 patched_step(s32 i) { return 11; }
 patched_zero	static s32 patched_zero(void) { return 0; }
+func_L00_0071F8B0	overlay_71BA48.c
