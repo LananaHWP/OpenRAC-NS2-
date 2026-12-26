@@ -211,6 +211,8 @@ constinit const Look kDeadlocked{
     .status = draw_server_status,
     .side_art = side_art,
     .side_player = side_player,
+    .game_row = draw_game_row,
+    .game_pitch = 49.0f * kDown,
     .online = draw_online_page,
     .create = draw_create_page,
     .staging = draw_staging_page,

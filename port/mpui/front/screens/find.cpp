@@ -84,9 +84,17 @@ void draw_detail(Front& front, Area area, const openrac_front_game* game) {
         return;
     }
 
+    // Beside rows with pictures of their own the names of map and mode stand on the photo.
+    const bool named = look().game_row != nullptr;
     Area picture = area.cut_top(std::min(area.w * 0.5f, 108.0f));
     area.cut_top(theme::kGap);
-    draw_framed_picture(front, picture, state.map_picture);
+
+    if (named) {
+        draw_map_photo(front, picture, game->map_name, game->mode_name);
+    } else {
+        draw_framed_picture(front, picture, state.map_picture);
+    }
+
     Area box = draw_text_box(front.ui(), area);
     Area title = box.cut_top(theme::kRow);
 
@@ -108,7 +116,11 @@ void draw_detail(Front& front, Area area, const openrac_front_game* game) {
                                          : 1 + paint.wrap(reason, kSmallText, box.w - 18.0f).size();
     const Area foot =
         box.cut_bottom(static_cast<float>(std::min<std::size_t>(lines, 3)) * 15.0f + 8.0f);
-    draw_pair(front, box, game->map_name, game->mode_name, kBodyText, theme::kGold, 17.0f);
+
+    if (!named) {
+        draw_pair(front, box, game->map_name, game->mode_name, kBodyText, theme::kGold, 17.0f);
+    }
+
     draw_pair(
         front, box, minutes_text(game->minutes), game->rules, kSmallText, theme::kMuted, 15.0f
     );
@@ -202,21 +214,31 @@ void draw_find(Front& front, Area body) {
     const Area detail = body.cut_right(front.wide() ? 252.0f : 172.0f);
     body.cut_right(theme::kGap);
     const Area table = draw_box(ui, body);
-    const Area rows = draw_heading(ui, table, say("GAME"), {}, Align::LEFT);
+    const bool columns = look().game_row == nullptr;
+    const Area rows = draw_heading(
+        ui,
+        table,
+        columns ? say("GAME") : say("OPEN GAMES"),
+        columns ? std::string() : count_text(count),
+        Align::LEFT
+    );
     constexpr TextStyle kColumn{Font::WIDE, 13.0f};
     Area head = Area{table.x, table.y, table.w, theme::kRow}
                     .inset(theme::kPad * 0.5f + look().row_mark, 0.0f);
     head.cut_right(Ui::bar_width(rows, count));
-    front.paint().text(head.cut_right(kPing), say("PING"), kColumn, theme::kGold, Align::RIGHT);
-    head.cut_right(kPlayers + 6.0f + kMark * kMarks);
 
-    if (front.wide()) {
+    if (columns) {
+        front.paint().text(head.cut_right(kPing), say("PING"), kColumn, theme::kGold, Align::RIGHT);
+        head.cut_right(kPlayers + 6.0f + kMark * kMarks);
+    }
+    if (columns && front.wide()) {
         front.paint().text(head.cut_right(kMap), say("MAP"), kColumn, theme::kGold);
     }
 
     ListSpec spec;
     spec.name = "games";
     spec.count = count;
+    spec.pitch = columns ? spec.pitch : look().game_pitch;
     spec.key = [&](int n) {
         return state.games[shown[static_cast<std::size_t>(n)]].key;
     };
@@ -237,7 +259,8 @@ void draw_find(Front& front, Area body) {
     }
 
     const ListResult result = ui.list(rows, spec, [&](const ListRow& row) {
-        draw_row(front, row, state.games[shown[static_cast<std::size_t>(row.index)]]);
+        const openrac_front_game& game = state.games[shown[static_cast<std::size_t>(row.index)]];
+        columns ? draw_row(front, row, game) : look().game_row(front, row, game);
     });
     const openrac_front_game* selected =
         result.cursor >= 0 ? &state.games[shown[static_cast<std::size_t>(result.cursor)]] : nullptr;

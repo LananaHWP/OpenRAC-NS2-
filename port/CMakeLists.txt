@@ -228,6 +228,7 @@ add_library(openrac_mpui STATIC
   mpui/front/deadlocked/kit.cpp
   mpui/front/deadlocked/online.cpp
   mpui/front/deadlocked/create.cpp
+  mpui/front/deadlocked/find.cpp
   mpui/front/deadlocked/staging.cpp
   mpui/front/deadlocked/coop.cpp
   mpui/front/deadlocked/coop_staging.cpp
