@@ -53,6 +53,33 @@ void draw_server_status(Front& front, const Area& area) {
     draw_server_line(front, area);
 }
 
+// Which of the disc's pictures a page shows beside its list, as ONLINE PLAY shows it for the command
+// that opens the page.
+int art_of(int screen) {
+    switch (screen) {
+        case OPENRAC_FRONT_CLAN:
+            return ART_CLAN;
+        default:
+            return 0;
+    }
+}
+
+Area side_art(Front& front, Area& side, int screen, float keep) {
+    const int art = art_of(screen);
+    constexpr float kLeast = 64.0f;  // Less cuts the heads off.
+    const float high = std::min(side.w * 0.5f * kDown / kAcross, side.h - keep);
+
+    if (art == 0 || high < kLeast) {
+        return {side.x, side.y, 0.0f, 0.0f};
+    }
+
+    const Area picture = side.cut_top(high);
+    side.cut_top(3.0f * kDown);
+    draw_art(front.paint(), art, picture);
+
+    return picture;
+}
+
 Area popup(Ui& ui, const Area& box, std::string_view title) {
     Painter& paint = ui.paint();
     constexpr float kHead = 24.0f;
@@ -165,6 +192,7 @@ constinit const Look kDeadlocked{
     .heading = heading,
     .scroll_bar = scroll_bar,
     .status = draw_server_status,
+    .side_art = side_art,
     .online = draw_online_page,
     .create = draw_create_page,
     .staging = draw_staging_page,
