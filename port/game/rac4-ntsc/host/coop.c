@@ -38,6 +38,7 @@
 #include "openrac/net_frame.h"
 #include "openrac/sound_engine.h"
 #include "rac4_game.h"
+#include "save_format.h"
 
 /* The campaign's levels for several players: the same places under numbers of their own. */
 #define FIRST_LEVEL 21
@@ -68,6 +69,8 @@
 #define BEGIN_NETWORK 2
 /* So long a game stands before it is taken to have gone another way than one that is at a meeting. */
 #define STRAYED_MS 2000
+/* A wait that is told on the screen. */
+#define TELL_MS 700
 /* What a guest at a meeting says he is there after, again and again. */
 #define HERE_MS 1000
 /* The words before a copy, less the handles of the sounds: SEND_COPY's. */
@@ -78,8 +81,10 @@
 #define TEST_FRAME 300
 
 void func_0045CA60(int level, int save, int mission); /* level_change_request */
-int func_00505B20(void);                              /* the player whose menu is open */
-int func_00157F98(void);                              /* the sound library's answers (sound.c) */
+void func_004660F8(gaddr save);                       /* a whole save is unpacked */
+void func_004B7A68__game(int yes);
+int func_00505B20(void); /* the player whose menu is open */
+int func_00157F98(void); /* the sound library's answers (sound.c) */
 
 /* The messages of COOP_CONTROL, by their first byte. */
 enum {
@@ -121,6 +126,7 @@ static struct {
     struct coop_pad now[COOP_SEATS];
     int difficulty;
     int level, mission; /* to ask the game for, 0 for none */
+    int save;           /* the host's: the saved game it begins with, -1 for a new one */
     int end;            /* enum rac4_coop_end, while LEAVING */
     uint32_t meet;      /* a meeting at this tick or after, COOP_NO_END for none */
 
@@ -153,7 +159,11 @@ static struct {
     int again;                /* guest at a meeting: its run is another, the sums go once more */
     uint32_t at_run;          /* where the host met last (SAY_AT) */
     int at_level;
-    int64_t stands; /* since when the game waits for a pad, 0 while it does not */
+    int alone;        /* this player's link is gone for good: he plays on with nobody */
+    int hush;         /* his pad rests until its buttons are up: the last press was an answer */
+    unsigned pressed; /* his pad's buttons at the last tick, 1 for down */
+    int64_t told_at;  /* the wait that stands on the screen */
+    int64_t stands;   /* since when the game waits for a pad, 0 while it does not */
 
     int64_t said; /* when a packet last went */
     int64_t waited, waited_most;
@@ -168,6 +178,11 @@ static uint32_t word_of(const uint8_t* p) {
 
     memcpy(&v, p, 4);
     return v;
+}
+
+/* The seats that are somebody's. */
+static unsigned seated(void) {
+    return s.alone ? 1u << s.own : s.link->seated();
 }
 
 static int seat_count(void) {
@@ -315,15 +330,15 @@ static void say_gone(int seat) {
 /* Who left his seat for good: the host says from which tick on, and when it was the host the lowest seat
  * left takes over. */
 static void follow_seats(void) {
-    const unsigned seated = s.link->seated() | 1u << s.own;
-    const unsigned gone = s.seats & ~seated;
+    const unsigned left = seated() | 1u << s.own;
+    const unsigned gone = s.seats & ~left;
 
     if (gone == 0) {
         return;
     }
 
     if (gone >> s.host & 1u) {
-        for (s.host = 0; !(s.seats & seated & 1u << s.host); s.host++) {
+        for (s.host = 0; !(s.seats & left & 1u << s.host); s.host++) {
         }
 
         fprintf(stderr, "[info] rac4: co-op: seat %d hosts now\n", s.host);
@@ -343,6 +358,10 @@ static void follow_seats(void) {
 
         say_gone(i);
     }
+
+    if (seat_count() == 1 && rac4_coop.ask == RAC4_COOP_ASK_NONE) {
+        rac4_coop.ask = RAC4_COOP_ASK_ALONE;
+    }
 }
 
 /* Back to the menus, whose program is level 0's. */
@@ -357,6 +376,7 @@ static void end_as(int end) {
     s.meet = COOP_NO_END;
     s.end = end;
     rac4_coop.active = 0;
+    rac4_coop.ask = RAC4_COOP_ASK_NONE;
     s.loads = rac4_program_loads();
     s.link->loads(0);
 
@@ -401,6 +421,16 @@ static void request_level(int level, int save, int mission) {
     if (who == s.own || seat_count() < 2) {
         end_as(RAC4_COOP_LEFT_BY_CHOICE);
     }
+}
+
+/* 0x004B7A68, the answer to "quit?": it takes every hero's menu apart and asks for the title. When it was
+ * another's, the game goes on here, and close_menu closes the menu he left. */
+void func_004B7A68(int yes) {
+    if (yes != 0 && s.phase == RUNNING && seat_count() > 1 && func_00505B20() != s.own) {
+        return;
+    }
+
+    func_004B7A68__game(yes);
 }
 
 static void take_requests(int on) {
@@ -614,10 +644,12 @@ static void take_state(int from, const uint8_t* piece, size_t size) {
     }
 }
 
-/* Whether this player still has his seat; without it his game is over. */
+/* Whether this player still plays. One who has lost his seat is alone from here on, and asked. */
 static int still_in(void) {
-    if (s.phase != LEAVING && !(s.link->seated() >> s.own & 1u)) {
-        end_as(RAC4_COOP_LINK_LOST);
+    if (s.phase != LEAVING && !(seated() >> s.own & 1u)) {
+        fprintf(stderr, "[info] rac4: co-op: seat %d has lost the others\n", s.own);
+        s.alone = 1;
+        rac4_coop.ask = RAC4_COOP_ASK_LOST;
     }
 
     return s.phase != LEAVING;
@@ -625,10 +657,10 @@ static int still_in(void) {
 
 /* What this player sees of the others (coop_look.h). `waiting`: the seats the game stands still for. */
 static void show_others(unsigned waiting) {
-    const unsigned here = s.link->here(), seated = s.link->seated();
+    const unsigned here = s.alone ? 1u << s.own : s.link->here(), taken = seated();
 
     /* Over the game itself: the pages and scenes are the same for all. */
-    rac4_coop.active = s.phase == RUNNING && GREF(int32_t, GAME_MODE) == MODE_PLAY;
+    rac4_coop.active = (s.phase == RUNNING || s.meeting) && GREF(int32_t, GAME_MODE) == MODE_PLAY;
     rac4_coop.own = s.own;
     rac4_coop.waiting = waiting;
     rac4_coop.lost = !(here >> s.own & 1u);
@@ -636,7 +668,7 @@ static void show_others(unsigned waiting) {
 
     for (int i = 0; i < COOP_SEATS; i++) {
         struct rac4_coop_seat* seat = &rac4_coop.seats[i];
-        const gaddr hero = s.phase == RUNNING ? mp_hero(i) : 0;
+        const gaddr hero = rac4_coop.active ? mp_hero(i) : 0;
         const char* name = rac4_coop_name(i);
 
         seat->here = (int)(s.seats >> i & 1u);
@@ -652,21 +684,30 @@ static void show_others(unsigned waiting) {
             seat->health_most = GREF(float, hero + HERO_MAX_HEALTH);
         }
 
-        seat->state = !(seated >> i & 1u)              ? RAC4_COOP_LEFT
+        seat->state = !(taken >> i & 1u)               ? RAC4_COOP_LEFT
                       : !(here >> i & 1u)              ? RAC4_COOP_RECONNECTING
                       : hero != 0 && seat->health <= 0 ? RAC4_COOP_DEAD
                                                        : RAC4_COOP_PLAYING;
     }
 }
 
-/* A pause in a wait that began at `from`: until something comes, or, once it lasts, a blank with the last
- * picture, which keeps the window alive. A test counts its blanks: it has none of these. */
-static void rest(int64_t from, int ms) {
-    if (!s_test && openrac_net_ms() - from >= STANDS_MS) {
-        openrac_game_vsync();
-    } else {
+/* A pause in a wait for `seats` that began at `from`: until something comes, or, once it lasts, a blank with
+ * the last picture, which keeps the window alive, and with the reason over it. A test counts its blanks: it
+ * has none of these. */
+static void rest(int64_t from, int ms, unsigned seats) {
+    const int64_t took = openrac_net_ms() - from;
+
+    if (s_test || took < STANDS_MS) {
         s.link->wait(ms);
+        return;
     }
+    if (took >= TELL_MS) {
+        show_others(seats & ~(1u << s.own));
+        rac4_coop_draw_standing(s.told_at != from);
+        s.told_at = from;
+    }
+
+    openrac_game_vsync();
 }
 
 /* Everything that came, and the pieces that may go. */
@@ -794,7 +835,7 @@ static void meet_as_host(uint32_t tick, int64_t from) {
     say(COOP_ALL, message, sizeof message);
     s.left = s.seats & ~(1u << s.host);
 
-    while ((s.left &= s.link->seated()) != 0 && still_in()) {
+    while ((s.left &= seated()) != 0 && still_in()) {
         pump();
 
         for (int i = 0; i < COOP_SEATS; i++) {
@@ -818,7 +859,7 @@ static void meet_as_host(uint32_t tick, int64_t from) {
         }
 
         if (s.left != 0) {
-            rest(from, AGAIN_MS);
+            rest(from, AGAIN_MS, s.left);
         }
     }
 
@@ -851,7 +892,7 @@ static enum met meet_as_guest(int64_t from, uint32_t* at) {
         if (!still_in() || s.level != 0) {
             return MET_NOT;
         }
-        if (!(s.link->seated() >> s.host & 1u)) {
+        if (!(seated() >> s.host & 1u)) {
             return MET_ALONE;
         }
         if (openrac_net_ms() - said >= HERE_MS) {
@@ -863,7 +904,7 @@ static enum met meet_as_guest(int64_t from, uint32_t* at) {
             send_long(s.host, SEND_SUMS, NULL, 0, sums, sizeof sums);
         }
 
-        rest(from, AGAIN_MS);
+        rest(from, AGAIN_MS, 1u << s.host);
     }
 
     *at = word_of(s.copy + 8);
@@ -894,9 +935,7 @@ static enum met meet_as_guest(int64_t from, uint32_t* at) {
 
 /* The host is gone: the lowest seat left takes over. */
 static void next_host(void) {
-    const unsigned seated = s.link->seated() | 1u << s.own;
-
-    s.seats = (s.seats | 1u << s.own) & seated;
+    s.seats = (s.seats | 1u << s.own) & (seated() | 1u << s.own);
 
     for (s.host = 0; !(s.seats >> s.host & 1u); s.host++) {
     }
@@ -912,7 +951,7 @@ static void meet(uint32_t tick) {
     func_00157F98();
 
     if (s.joining != 0) {
-        s.seats = s.joining & (s.link->seated() | 1u << s.own);
+        s.seats = s.joining & (seated() | 1u << s.own);
         s.joining = 0;
     }
 
@@ -960,12 +999,46 @@ static void meet(uint32_t tick) {
 
 /* --- The tick --- */
 
+/* The buttons a question reads (a pad's bits are 0 while they are down). */
+#define PAD_START 0x0008u
+#define PAD_UP 0x0010u
+#define PAD_DOWN 0x0040u
+#define PAD_CROSS 0x4000u
+
+/* This player's pad. While a question is up it answers that, and his hero stands. */
 static struct coop_pad own_pad(void) {
     struct coop_pad pad = coop_pad_rest();
 
     openrac_game_pad(0, &pad.buttons, pad.analog);
     pad.speed = openrac_game_camera_speed;
-    return pad;
+
+    const unsigned down = ~(unsigned)pad.buttons & 0xFFFFu, fresh = down & ~s.pressed;
+
+    s.pressed = down;
+
+    if (rac4_coop.ask != RAC4_COOP_ASK_NONE && rac4_coop.active) {
+        rac4_coop.presses |= ((fresh & PAD_UP) != 0 ? RAC4_COOP_PRESS_UP : 0u)
+                             | ((fresh & PAD_DOWN) != 0 ? RAC4_COOP_PRESS_DOWN : 0u)
+                             | ((fresh & PAD_CROSS) != 0 ? RAC4_COOP_PRESS_CHOOSE : 0u);
+        s.hush = 1;
+    } else if (down == 0) {
+        s.hush = 0;
+    }
+
+    return s.hush ? coop_pad_rest() : pad;
+}
+
+/* The question is answered. */
+static void take_answer(void) {
+    const int answer = rac4_coop_take_answer();
+
+    if (answer == RAC4_COOP_LEAVE) {
+        end_as(
+            rac4_coop.ask == RAC4_COOP_ASK_LOST ? RAC4_COOP_LINK_LOST : RAC4_COOP_LEFT_BY_CHOICE
+        );
+    } else if (answer == RAC4_COOP_GO_ON) {
+        rac4_coop.ask = RAC4_COOP_ASK_NONE;
+    }
 }
 
 static void wait_for_pads(void) {
@@ -978,7 +1051,7 @@ static void wait_for_pads(void) {
     s.stands = from;
 
     do {
-        rest(from, 4);
+        rest(from, 4, coop_step_missing(&s.step));
         pump();
 
         if (openrac_net_ms() - s.said >= AGAIN_MS) {
@@ -1031,6 +1104,23 @@ static void sum_memory(void) {
     say(s.host, message, sizeof message);
 }
 
+/* A menu whose player is gone would stand for ever: his pad closes it, the same in every game. */
+static void close_menu(void) {
+    const uint32_t tick = s.step.tick - 1;
+    const int mode = GREF(int32_t, GAME_MODE);
+
+    if ((mode != MODE_PAUSE && mode != MODE_OVERLAY) || tick % 60 >= 6) {
+        return;
+    }
+
+    const int who = func_00505B20();
+
+    if (who >= 0 && who < COOP_SEATS && tick >= s.step.seat[who].until) {
+        s.now[who].buttons &=
+            (uint16_t)~(mode == MODE_PAUSE || tick / 60 % 2 == 0 ? PAD_START : PAD_CROSS);
+    }
+}
+
 static void run_tick(void) {
     /* A load takes everyone his own time. */
     if (GREF(int32_t, GAME_MODE) == MODE_LOADING || s.loads != rac4_program_loads()) {
@@ -1044,6 +1134,12 @@ static void run_tick(void) {
         && GREF(uint8_t, SECOND_TICK) == 0) {
         meet(s.step.tick);
     }
+    if (s.phase != RUNNING) {
+        return;
+    }
+
+    take_answer();
+
     if (s.phase != RUNNING) {
         return;
     }
@@ -1068,6 +1164,7 @@ static void run_tick(void) {
     show_others(0);
     sum_memory();
     coop_step_take(&s.step, s.now);
+    close_menu();
 
     if (s.step.tick % 600 == 0) {
         fprintf(
@@ -1150,6 +1247,44 @@ float rac4_coop_camera_speed(int player) {
 
 static void (*s_previous)(unsigned frame);
 
+/* The save in use (D_00171948): the card, and in the card's record the slot that autosaves go to. */
+#define SAVE_JOB 0x00171948u
+#define SAVE_JOB_CARD 0x1B0u
+#define SAVE_JOB_SLOT 0x18u
+
+/* The host's saved game in `slot` is unpacked, as the game's Load does it. The guests get it with the first
+ * copy of his memory. */
+static int load_save(int slot) {
+    static gaddr room;
+    char path[1200];
+    uint32_t size = 0;
+
+    if (openrac_game_card_dir == NULL || slot >= RAC4_SAVE_SLOTS) {
+        return 0;
+    }
+    if (room == 0) {
+        room = openrac_guest_static(RAC4_SAVE_SIZE);
+    }
+
+    snprintf(path, sizeof path, "%s/%s/save%d.bin", openrac_game_card_dir, RAC4_SAVE_FOLDER, slot);
+
+    FILE* file = fopen(path, "rb");
+
+    if (file != NULL) {
+        size = (uint32_t)fread(G(room), 1, RAC4_SAVE_SIZE, file);
+        fclose(file);
+    }
+    if (!rac4_save_whole(G(room), size)) {
+        return 0;
+    }
+
+    func_004660F8(room);
+    GREF(int32_t, SAVE_JOB + SAVE_JOB_CARD) = 0;
+    GREF(int16_t, SAVE_JOB + SAVE_JOB_SLOT) = (int16_t)slot;
+
+    return 1;
+}
+
 /* Asks the game for the level that was agreed on. */
 static void go_to_level(void) {
     if (s.level < FIRST_LEVEL || s.level > LAST_LEVEL || RAC4_HERE(int32_t, CHANGE_PENDING) != 0) {
@@ -1166,6 +1301,15 @@ static void go_to_level(void) {
     s.phase = LOADING;
     s.loads = rac4_program_loads();
     s.link->loads(1);
+
+    if (s.save >= 0 && s.own == s.host && !load_save(s.save)) {
+        fprintf(stderr, "[error] rac4: co-op: the saved game %d cannot be read\n", s.save);
+        s.phase = RUNNING;
+        end_as(RAC4_COOP_NOT_ALIKE);
+        return;
+    }
+
+    s.save = -1;
     RAC4_HERE(int32_t, DIFFICULTY) = s.difficulty;
     /* The multiplayer menus' program loads a map as online games do, and would wait for its players. */
     RAC4_HERE(int32_t, MULTIPLAYER) = 0;
@@ -1190,6 +1334,7 @@ static void begin(const struct coop_link* link, const struct rac4_coop_plan* pla
     s.seats = plan->seats;
     s.level = plan->level;
     s.mission = plan->mission;
+    s.save = plan->slot;
     s.difficulty = plan->difficulty;
     s.delay = FIRST_DELAY;
     s.meet = COOP_NO_END;
