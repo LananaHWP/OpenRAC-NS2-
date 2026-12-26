@@ -244,17 +244,25 @@ pub fn short_name(root: &Path, game: &str) -> String {
         .unwrap_or_else(|| game.to_string())
 }
 
-/// Why game `game`'s port is not offered yet, in words (`unready` in its game.json); none for a
-/// game that is ready, or whose manifest cannot be read.
-pub fn unready(root: &Path, game: &str) -> Option<String> {
+/// Why the port of version `key` ("rac4/pal") is not offered yet, in words (`unready` in its
+/// game.json, for the whole game or in that version's entry); none for a version that is ready,
+/// or whose manifest cannot be read.
+pub fn unready(root: &Path, key: &str) -> Option<String> {
     #[derive(Deserialize)]
     struct Ready {
         unready: Option<String>,
+        #[serde(default)]
+        versions: std::collections::BTreeMap<String, Version>,
     }
+    #[derive(Deserialize)]
+    struct Version {
+        unready: Option<String>,
+    }
+    let (game, version) = key.split_once('/')?;
     std::fs::read_to_string(root.join("games").join(game).join("game.json"))
         .ok()
         .and_then(|text| serde_json::from_str::<Ready>(&text).ok())
-        .and_then(|m| m.unready)
+        .and_then(|mut m| m.unready.or_else(|| m.versions.remove(version)?.unready))
         .filter(|why| !why.trim().is_empty())
 }
 

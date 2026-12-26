@@ -78,6 +78,10 @@ class ShippedGames(unittest.TestCase):
             if "unready" in game:
                 self.assertTrue(game["unready"].strip().endswith("."), game["id"])
                 self.assertFalse([p for p in games.shipped() if p.startswith(f"{game['id']}-")])
+            for name, version in game["versions"].items():
+                if "unready" in version:
+                    self.assertTrue(version["unready"].strip().endswith("."), f"{game['id']} {name}")
+                    self.assertNotIn(f"{game['id']}-{name}", games.shipped())
 
 
 if __name__ == "__main__":

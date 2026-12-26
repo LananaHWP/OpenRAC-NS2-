@@ -354,14 +354,12 @@ pub fn load(root: &Path) -> Result<ActionFile, String> {
     Ok(file)
 }
 
-/// The checkout's actions.json alone, without what a game that is not ready would start.
+/// The checkout's actions.json alone, without what a version that is not ready would start.
 pub fn load_own(root: &Path) -> Result<ActionFile, String> {
     let mut file = load_all(root)?;
-    let games: std::collections::BTreeSet<String> =
-        file.versions.keys().filter_map(|key| key.split('/').next()).map(str::to_string).collect();
-    for game in games {
-        if let Some(why) = crate::catalog::unready(root, &game) {
-            file.hold_back(&game, &why);
+    for (key, list) in file.versions.iter_mut() {
+        if let Some(why) = crate::catalog::unready(root, key) {
+            hold_back(list, &why);
         }
     }
     Ok(file)
@@ -374,8 +372,8 @@ fn load_all(root: &Path) -> Result<ActionFile, String> {
     parse(&text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// The steps that build, prepare or start a game's port: a game that is not ready has none of them
-/// ([`ActionFile::hold_back`]). Reading its levels, its exports and its packs work without it.
+/// The steps that build, prepare or start a game's port: a version that is not ready has none of
+/// them ([`hold_back`]). Reading its levels, its exports and its packs work without it.
 const PORT_STEPS: &[&str] = &[
     "disc-files",
     "port-build",
@@ -395,23 +393,20 @@ pub fn parse(text: &str) -> Result<ActionFile, String> {
     Ok(file)
 }
 
-impl ActionFile {
-    /// Holds back the port of `game`, whose game.json says it is not ready (`unready`: `why`): its
-    /// steps leave the list and its Play is planned, so no page, shortcut or saved request offers
-    /// or starts it. The entries stay whole in actions.json: taking `unready` out of game.json is
-    /// all it takes to offer the game (tools/openrac_common/games.py ships it by the same line).
-    pub fn hold_back(&mut self, game: &str, why: &str) {
-        let of_game = |key: &str| key.split('/').next() == Some(game);
-        for list in self.versions.iter_mut().filter(|(key, _)| of_game(key)).map(|(_, list)| list) {
-            list.retain(|a| !PORT_STEPS.contains(&a.id.as_str()));
-            for play in list.iter_mut().filter(|a| a.kind == Kind::Play) {
-                play.state = State::Planned;
-                play.todo = Some(why.to_string());
-                play.warning = None;
-            }
-        }
+/// Holds back the port of a version, whose game.json says it is not ready (`unready`: `why`): its
+/// steps leave its `list` and its Play is planned, so no page, shortcut or saved request offers or
+/// starts it. The entries stay whole in actions.json: taking `unready` out of game.json is all it
+/// takes to offer it (tools/openrac_common/games.py ships it by the same line).
+fn hold_back(list: &mut Vec<Action>, why: &str) {
+    list.retain(|a| !PORT_STEPS.contains(&a.id.as_str()));
+    for play in list.iter_mut().filter(|a| a.kind == Kind::Play) {
+        play.state = State::Planned;
+        play.todo = Some(why.to_string());
+        play.warning = None;
     }
+}
 
+impl ActionFile {
     pub fn find(&self, scope: &Scope, id: &str) -> Option<&Action> {
         let list = match scope {
             Scope::Repository => &self.repository,
@@ -956,7 +951,8 @@ mod tests {
     }
 
     /// A game whose game.json says "unready" keeps its packs' steps and loses its port's; without
-    /// that line it has them all, on both discs.
+    /// that line it has them all, on both discs. The line in one version's entry holds back that
+    /// disc alone.
     #[test]
     fn a_game_that_is_not_ready_offers_nothing_of_its_port() {
         let tmp = tempfile::tempdir().unwrap();
@@ -965,6 +961,14 @@ mod tests {
         std::fs::copy(checkout().join(FILE), tmp.path().join(FILE)).unwrap();
         let manifest = std::fs::read_to_string(checkout().join("games/rac4/game.json")).unwrap();
         let mut manifest: serde_json::Value = serde_json::from_str(&manifest).unwrap();
+        manifest.as_object_mut().unwrap().remove("unready");
+        manifest["versions"]["pal"].as_object_mut().unwrap().remove("unready");
+        let pal_alone = {
+            let mut one = manifest.clone();
+            one["versions"]["pal"]["unready"] = "PAL is being checked.".into();
+            std::fs::write(tmp.path().join("games/rac4/game.json"), one.to_string()).unwrap();
+            load_own(tmp.path()).unwrap()
+        };
         let mut load = |unready: Option<&str>| {
             match unready {
                 Some(why) => manifest["unready"] = why.into(),
@@ -988,6 +992,11 @@ mod tests {
             }
             assert_ne!(ready.find(&scope, "play").unwrap().state, State::Planned, "{key}");
         }
+        let (ntsc, pal) = (Scope::Version("rac4/ntsc".into()), Scope::Version("rac4/pal".into()));
+        assert_ne!(pal_alone.find(&ntsc, "play").unwrap().state, State::Planned);
+        assert!(pal_alone.find(&ntsc, "port-build").is_some());
+        assert_eq!(pal_alone.find(&pal, "play").unwrap().todo.as_deref(), Some("PAL is being checked."));
+        assert!(pal_alone.find(&pal, "port-build").is_none());
         // The other games are not touched.
         assert_eq!(held.versions["rac3/pal"].len(), ready.versions["rac3/pal"].len());
     }
