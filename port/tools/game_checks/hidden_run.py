@@ -4,7 +4,7 @@
 """Runs a built game hidden and muted for under a minute, and puts its pictures on one sheet.
 
     python3 port/tools/game_checks/hidden_run.py run --exe <openrac-GAME> --data <data> --levels <levels>
-        --out DIR [--press 420:4000:4,560:8:4] [--every 100 | --shots 300,420,900] [--frames 1500]
+        --out DIR [--press 420:4000:4,560:8:4] [--press2 ...] [--every 100 | --shots 300,420,900] [--frames 1500]
         [--size 1280x720] [--aspect 16:9] [--card FOLDER] [--set KEY=VALUE ...] [--env NAME=VALUE ...]
         [-- more of the game's own options]
     python3 port/tools/game_checks/hidden_run.py sheet DIR      the sheet of a folder of pictures again
@@ -311,6 +311,8 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--levels", type=Path)
     r.add_argument("--out", type=Path, required=True)
     r.add_argument("--press", default="")
+    for port in (2, 3, 4):
+        r.add_argument(f"--press{port}", default="", help=f"the same for local player {port}")
     r.add_argument("--frames", type=int, default=1500)
     r.add_argument("--movies", action="store_true", help="play the movies (skipped otherwise)")
     r.add_argument("--shots", type=lambda t: [int(n) for n in t.split(",")])
@@ -331,8 +333,9 @@ def main(argv: list[str] | None = None) -> int:
         made = make_sheet(shots_in(a.dir / "shots"), a.dir / "sheet.png", a.columns, a.width)
         print(made or "no pictures")
         return 0 if made else 1
+    others = {f"OPENRAC_PRESS{port}": text for port in (2, 3, 4) if (text := getattr(a, f"press{port}"))}
     result = run(a.exe, a.data, a.levels, a.out, press=a.press, frames=a.frames, shots=a.shots, every=a.every,
-                 start=a.start, seconds=a.seconds, card=a.card, env=dict(a.env), args=more, movies=a.movies,
+                 start=a.start, seconds=a.seconds, card=a.card, env=others | dict(a.env), args=more, movies=a.movies,
                  settings={"window_size": a.size, "aspect": a.aspect} | dict(a.set))
     print(f"{result.status}: exit {result.exit_code}, {result.seconds} s, last frame {result.last_frame}, "
           f"{len(result.shots)} pictures; {result.sheet or 'no sheet'}")

@@ -229,7 +229,7 @@ const char* const kCommands = R"(not json
 {"id": 13, "cmd": "shot", "path": "x.png"}
 {"id": 14, "cmd": "review_view"}
 {"id": 15, "cmd": "line", "from": [0, 0, 0], "to": [1, 1, 1]}
-{"id": 16, "cmd": "step", "ticks": 2, "buttons": 24, "right": [0, 300]}
+{"id": 16, "cmd": "step", "ticks": 2, "buttons": 24, "right": [0, 300], "others": [{"buttons": 8, "left": [128, 0]}]}
 {"id": 17, "cmd": "wait", "until": "level", "level": 2}
 {"id": 18, "cmd": "step", "ticks": -5}
 {"id": 19, "cmd": "wait", "until": "scene_end", "skip": true, "max_ticks": 2}
@@ -247,6 +247,8 @@ struct Transcript {
     bool requested_after = false;       // What requested() said after it.
 
     std::uint16_t step_buttons = 0;    // The buttons the two-tick step pressed.
+    std::uint16_t other_buttons = 0;   // The second player's buttons in it.
+    std::uint8_t other_analog[4] = {};  // His sticks.
     std::uint8_t step_analog[4] = {};  // The sticks the two-tick step pressed.
     std::uint16_t skip_buttons = 0;    // The buttons the wait for a scene's end pressed.
     std::uint16_t plain_buttons = 0;   // The buttons the wait for a scene pressed.
@@ -308,6 +310,9 @@ void run_ticks(Transcript& t) {
 
     control::pad(t.step_buttons, analog);
     std::copy(std::begin(analog), std::end(analog), std::begin(t.step_analog));
+    t.other_buttons = 0xFFFF;
+    control::other_pad(1, t.other_buttons, analog);
+    std::copy(std::begin(analog), std::end(analog), std::begin(t.other_analog));
 
     // Ticks 2 and 3 end the step; tick 3 also answers the wait already reached (id 17) and starts
     // the one-tick step (id 18).
@@ -506,6 +511,10 @@ void test_a_step_presses_buttons_and_sticks() {
     CHECK(transcript().step_buttons == (0xFFFF & ~24));
     CHECK(transcript().step_analog[0] == 0 && transcript().step_analog[1] == 255);
     CHECK(transcript().step_analog[2] == 128 && transcript().step_analog[3] == 128);
+    // The second player's own pad beside it.
+    CHECK(transcript().other_buttons == (0xFFFF & ~8));
+    CHECK(transcript().other_analog[0] == 128 && transcript().other_analog[1] == 128);
+    CHECK(transcript().other_analog[2] == 128 && transcript().other_analog[3] == 0);
 }
 
 // A step answers when its ticks have run; a wait already reached answers at once; a negative
