@@ -73,6 +73,29 @@ CORRECTED = {
     # both precision and amount as words (124038, 124158), as does the host's va_arg(int).
     "src/game/004A89A0.c": (("s32 v, s64 v2", "s32 v, s32 v2"),
                             ("func_004A89A0(s32 arg0, s64 arg1)", "func_004A89A0(s32 arg0, s32 arg1)")),
+    # Each map case branches to 54D6CC with the lookup's pointer in $v0. The
+    # loading screen moves it to strcpy's $a1 at 54B518, including on the default path.
+    "src/game/0054D5E0.c": (("void func_0045E038(", "const char *func_0045E038("),
+                            ("void func_0054D5E0(", "const char *func_0054D5E0("),
+                            (": func_0045E038(", ": return func_0045E038("),
+                            ("); return;", ");"),
+                            ("    func_0045E038(-1);", "    return func_0045E038(-1);")),
+    # The size in $a0 is already forwarded by extra_params. Both 5668EC jalr and
+    # 5668FC jal leave the allocation in $v0 at 566908, tested at 566AC0 and 566AF0.
+    "src/overlays/l00_multiplayer_menu/L00_005668D8.c": (
+        ("void func_0011EF60(", "s32 func_0011EF60("),
+        ("void func_L00_005668D8(", "s32 func_L00_005668D8("),
+        ("void (*handler)(void) = (void (*)(void))", "s32 (*handler)(void) = (s32 (*)(void))"),
+        ("handler();\n        return;", "return handler();"),
+        ("    func_0011EF60();", "    return func_0011EF60();")),
+    # 1E9C464 masks $t1 to 2 or 0. Both calls preserve $a0..$t0 on entry and
+    # return their signed status via 1E9C48C to the bgez at 1EB5DD4.
+    "src/net/01E9C460.c": (
+        ("void func_01E9C358(void)", "s32 func_01E9C358(s32, s32, s32, s32, s32)"),
+        ("void func_01E9C3F0(void)", "s32 func_01E9C3F0(s32, s32, s32, s32, s32, s32)"),
+        ("void func_01E9C460(", "s32 func_01E9C460("),
+        ("func_01E9C358();\n        return;", "return func_01E9C358(a0, a1, a2, a3, a4);"),
+        ("    func_01E9C3F0();", "    return func_01E9C3F0(a0, a1, a2, a3, a4, 0);")),
     # The second set of $vf15, which its comment says leaves no code: each turn changes the register, so the disc's
     # third and fourth joints go on from there.
     "src/overlays/shared/L02_004C9E30.c": (("""        vu0_vf15 = word;
