@@ -562,9 +562,9 @@ openrac_add_c_test(rac4_host NO_FP_CONTRACT MATH
   INCLUDES . runtime/include game/common/include
   LIBS openrac_ps2float)
 # Deadlocked's kernel clock and alarms, stored texel order and the frame under its pause menu.
-openrac_add_c_test(rac4_library
+openrac_add_c_test(rac4_library DISCARD_UNUSED
   SOURCES tests/rac4_library_test.c game/rac4-ntsc/host/clock.c game/rac4-ntsc/host/kept_picture.c
-          game/rac4-ntsc/host/texels.c
+          game/rac4-ntsc/host/texels.c game/rac4-ntsc/host/coop.c
   INCLUDES . runtime/include game/common/include)
 # Deadlocked's joints and the places of its mobys.
 openrac_add_c_test(rac4_moby_anim NO_FP_CONTRACT MATH
@@ -614,9 +614,9 @@ openrac_add_c_test(rac4_text_check
   SOURCES tests/rac4_text_check_test.c game/rac4-ntsc/host/text_check.c
   INCLUDES . runtime/include game/common/include)
 # Deadlocked's on-screen pad contexts, late camera latch and mouse hooks.
-openrac_add_c_test(rac4_controls NO_FP_CONTRACT MATH
+openrac_add_c_test(rac4_controls NO_FP_CONTRACT MATH DISCARD_UNUSED
   SOURCES tests/rac4_controls_test.c game/rac4-ntsc/host/aim_mouse.c
-          game/rac4-ntsc/host/camera_latch.c game/rac4-ntsc/host/touch.c
+          game/rac4-ntsc/host/camera_latch.c game/rac4-ntsc/host/touch.c game/rac4-ntsc/host/coop.c
   INCLUDES . runtime/include game/common/include
   LIBS openrac_ps2float)
 # The skins' models of Deadlocked's port pages let go before a level's change.
@@ -635,17 +635,19 @@ openrac_add_c_test(rac4_ui2d NO_FP_CONTRACT MATH
           runtime/ps2float.cpp common/ps2_float.cpp
   INCLUDES . runtime/include game/common/include)
 # Deadlocked's world: what its passes, mobys, particles, strips and draw callbacks hand the recorder.
-openrac_add_c_test(rac4_render NO_FP_CONTRACT MATH
+openrac_add_c_test(rac4_render NO_FP_CONTRACT MATH DISCARD_UNUSED
   SOURCES tests/rac4_render_test.c game/rac4-ntsc/host/render.c game/rac4-ntsc/host/wide_view.c
+          game/rac4-ntsc/host/views.c game/rac4-ntsc/host/coop.c
           game/common/lib/strip_state.c game/common/lib/ui_state.c
   INCLUDES . runtime/include game/common/include)
 # Deadlocked's split screen: what each layout tells the recorder, the shared 2D and the view tests.
-openrac_add_c_test(rac4_views NO_FP_CONTRACT MATH
-  SOURCES tests/rac4_views_test.c game/rac4-ntsc/host/views.c
+openrac_add_c_test(rac4_views NO_FP_CONTRACT MATH DISCARD_UNUSED
+  SOURCES tests/rac4_views_test.c game/rac4-ntsc/host/views.c game/rac4-ntsc/host/coop.c
   INCLUDES . runtime/include game/common/include)
 # Deadlocked's snow, dust and embers, as world quads.
-openrac_add_c_test(rac4_snow NO_FP_CONTRACT MATH
+openrac_add_c_test(rac4_snow NO_FP_CONTRACT MATH DISCARD_UNUSED
   SOURCES tests/rac4_snow_test.c game/rac4-ntsc/host/snow.c
+          game/rac4-ntsc/host/views.c game/rac4-ntsc/host/coop.c
   INCLUDES . runtime/include game/common/include)
 # The open water of Up Your Arsenal and Deadlocked, as strips.
 openrac_add_c_test(water_plane NO_FP_CONTRACT MATH

@@ -170,15 +170,6 @@ void func_0044AD28__game(void) {
 
 static float seen_tangent;
 
-/* One screen, and no several players' cameras (tests/rac4_views_test.c has the split screen). */
-float rac4_view_wider(void) {
-    return openrac_game_picture_wider();
-}
-
-float rac4_views_wider(void) {
-    return openrac_game_picture_wider();
-}
-
 int func_00453DA8__game(gaddr sphere, gaddr camera, float radius, gaddr out) {
     (void)sphere;
     (void)camera;

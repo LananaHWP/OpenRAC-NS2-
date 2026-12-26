@@ -108,15 +108,7 @@ void openrac_ui_view(const openrac_ui_split_view* v) {
 
 void func_00447988(void) {}
 
-/* No campaign online here. */
-int rac4_coop_on(void) {
-    return 0;
-}
-
-int rac4_coop_own(void) {
-    return 0;
-}
-
+/* Every local view reaches the recorder. */
 void openrac_frame_mute(int on) {
     CHECK(!on);
 }
