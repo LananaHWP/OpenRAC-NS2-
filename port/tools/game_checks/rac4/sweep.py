@@ -14,8 +14,8 @@ OPENRAC_RAC4_NEXT starts the mission; the player's pad is worked out from the se
 mission and the pass alone (pad()), so the same case is the same pad: he walks, looks round, jumps,
 shoots, changes weapons, gives the bots orders, and opens the pause menu and its pages. In `safe` his
 health is filled up each tick; in `mortal` it is not, and he is put under the level now and then, so
-he dies and starts again. A multiplayer map is a match of LOCAL PLAY, started through the menus with two to
-four pads. OPENRAC_STUCK ends a run that hangs with the place it hangs in.
+he dies and starts again. A `trip` goes through five levels in one run. A multiplayer
+map is a match of LOCAL PLAY, started through the menus with two to four pads. OPENRAC_STUCK ends a run that hangs with the place it hangs in.
 
 Of each run is kept: how it ended, the crash report, the log's warnings, the memory it held second by
 second, the pictures that are nearly one colour while the game is played, and a sheet. OUT/table.txt
@@ -52,7 +52,7 @@ sys.path.insert(1, str(Path(__file__).resolve().parents[2] / "regress"))
 import hidden_run  # noqa: E402
 from routes import mask  # noqa: E402
 
-PASSES = ("safe", "mortal")
+PASSES = ("safe", "mortal", "trip")
 NEXT_FRAME = 60        # when the boot program is told to go to the level
 FIRST_PRESS = 200      # the load is under way: presses during it are part of the check
 MENU_PRESS = 700       # the title is up
@@ -69,6 +69,8 @@ FIRST_LEVELS = (1, 21)
 FIRST_MAP = 41         # the multiplayer maps from here on, SPLIT more for a split screen
 MATCH_FRAMES = 8400    # a match's length: the menus, STAGING, the load and about 75 seconds
 MATCH_PLAY = 3300      # his pad starts to play here: the map is loading
+TRIP = 5               # levels a trip goes through
+STAY = 1100            # frames in each, its load among them
 PLAY = 0               # the game's mode while a level is played
 FLAT = 0.985           # the part of a picture in one colour that makes it flat
 GROWTH_MB = 250        # memory gained over the second half of a run
@@ -223,6 +225,14 @@ DOES = (("cross", 4), ("cross", 24), ("square", 6), ("r1", 4), ("r1", 30), ("r1"
         ("r2", 20), ("l2", 30), ("up", 5), ("down", 5), ("left", 5), ("right", 5), ("triangle", 4), ("cross", 4))
 
 
+def trip(case: Case) -> list[tuple[int, int]]:
+    """The levels a trip goes through, each with a mission: CASE's first, then others at random, one played
+    alone after one in a split screen and the same level twice among them."""
+    rng = random.Random(f"{case.name}/trip")
+    levels = [case.level] + [rng.choice([*MISSIONS]) + SPLIT * (rng.random() < 0.3) for _ in range(TRIP - 1)]
+    return [(level, rng.choice(MISSIONS[(level - 1) % SPLIT + 1])) for level in levels]
+
+
 def match(case: Case) -> tuple[int, int, int]:
     """A map's match: the players (two; three or four on the split-screen copies), the game type's place in its
     list and the map's in its own, which the type shortens: which map came is in the result."""
@@ -272,11 +282,16 @@ def environment(case: Case, frames: int, drawn: str = "") -> dict[str, str]:
         players = 2 if case.level > SPLIT else 1  # the split-screen copies
         there = f":{case.level}" + (f":{case.mission}" if case.mission >= 0 else "")
         env["OPENRAC_RAC4_NEXT"] = f"{NEXT_FRAME}{there}" + (f",{AGAIN}{there}" if case.level in FIRST_LEVELS else "")
+        if case.way == "trip":
+            stops = trip(case)
+            players = 2 if any(level > SPLIT for level, _ in stops) else 1
+            env["OPENRAC_RAC4_NEXT"] = ",".join(f"{NEXT_FRAME + STAY * i}:{level}:{mission}"
+                                                for i, (level, mission) in enumerate(stops))
     for player in range(1, players):
         env[f"OPENRAC_PRESS{player + 1}"] = pad(case, frames, player)
     if rng.random() < 0.8:
         env["OPENRAC_SKIP_SCENES"] = "1"
-    if case.way == "safe":
+    if case.way != "mortal":
         env |= {"OPENRAC_INVINCIBLE": "1", "OPENRAC_GIVE": "all,bolts:500000"}
     else:
         late = MATCH_PLAY if case.level >= FIRST_MAP else 0
@@ -383,7 +398,7 @@ def worth_lines(log: str) -> Counter[str]:
 def followed(trace: Path, level: int) -> dict:
     """What a run's trace says: whether and when the level came, control, the frames in play, how far the
     hero got, the most he moved, and each frame's mode for the pictures."""
-    out = {"reached": None, "came": None, "control": None, "left": None, "last": -1, "modes": {}, "moved": 0.0, "states": 0}
+    out = {"reached": None, "came": None, "visited": [], "control": None, "left": None, "last": -1, "modes": {}, "moved": 0.0, "states": 0}
     modes: Counter[int] = Counter()
     of_frame: dict[int, int] = {}
     before, states = None, set()
@@ -394,6 +409,8 @@ def followed(trace: Path, level: int) -> dict:
             except json.JSONDecodeError:
                 break
             frame, out["last"] = line["f"], line["f"]
+            if line.get("lv") is not None and line["lv"] not in out["visited"][-1:]:
+                out["visited"].append(line["lv"])
             here = line.get("lv") in (level, level - SPLIT) or level >= FIRST_MAP and (line.get("lv") or 0) >= FIRST_MAP
             if here and out["reached"] is None:
                 out["reached"], out["came"] = frame, line["lv"]
@@ -488,7 +505,7 @@ def play(case: Case, a: argparse.Namespace) -> dict:
     hidden_run.nobody_plays()  # the sweep is long: someone may have started one since
     memory: list[int] = []
     exe, starved = a.exe.resolve(), out_of_memory()
-    frames = max(a.frames, MATCH_FRAMES) if case.level >= FIRST_MAP else a.frames
+    frames = max(a.frames, MATCH_FRAMES if case.level >= FIRST_MAP else STAY * TRIP + 200 if case.way == "trip" else 0)
     result = hidden_run.run(
         exe, a.data.resolve(), a.levels.resolve(), out, frames=frames, every=SHOT_EVERY, start=SHOT_EVERY,
         seconds=a.seconds, most=a.seconds, alone=False, settings=SOFTWARE if a.software else SETTINGS,
@@ -609,6 +626,9 @@ def run_all(a: argparse.Namespace) -> int:
     a.out.mkdir(parents=True, exist_ok=True)
     cases = [Case(level, mission, way, a.seed) for way in a.passes.split(",")
              for level, mission in chosen(a.only, missions(a.levels))]
+    # A trip is by its first level, whatever the mission; the front end and the maps start none.
+    cases = list(dict.fromkeys(Case(c.level, -1, c.way, c.seed) if c.way == "trip" else c for c in cases
+                               if c.way != "trip" or 0 < c.level < FIRST_MAP))
     if not a.again:
         cases = [c for c in cases if not finished(a.out / c.name / "result.json")]
     given = ["--exe", a.exe, "--data", a.data, "--levels", a.levels, "--out", a.out, "--frames", a.frames,
@@ -644,7 +664,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             c.add_argument("--symbols", type=Path, help="the program itself, where --exe is a script that starts it")
             c.add_argument("--seed", type=int, default=1)
-            c.add_argument("--passes", default=",".join(PASSES))
+            c.add_argument("--passes", default=",".join(PASSES[:2]), help="safe, mortal and trip, with commas")
             c.add_argument("--only", default="")
             c.add_argument("--jobs", type=int, default=4)
             c.add_argument("--through", default="")
