@@ -97,7 +97,8 @@
     X(SCORE_TEAM_NODES, MATCH_STATE + 0x5F0u, 1)                                                   \
     X(SCORE_TEAM_5FC, MATCH_STATE + 0x5FCu, 4)                                                     \
     X(SCORE_TEAM_TIME, MATCH_STATE + 0x624u, 4)                                                    \
-    X(SCORE_TEAM_FLAGS, MATCH_STATE + 0x64Cu, 1)
+    X(SCORE_TEAM_FLAGS, MATCH_STATE + 0x64Cu, 1)                                                   \
+    X(KILL_PAIRS, 0x00354EA0u, 48) /* twenty 24-byte records before the node timers */
 
 /* What a map leaves for the results screens. */
 #define MP_WIDE_RESULTS(X)                                                                         \

@@ -1353,6 +1353,18 @@ static void test_wide(void) {
         CHECK(GREF(uint32_t, address) == 0);
     }
 
+    /* Queue a whole room of deaths twice before the next match tick. The node timers
+     * start immediately after record 19. */
+    for (unsigned i = 0; i < 48; i++) {
+        const gaddr address = rac4_mp_wide_address(0x00354EA0u + 24 * i, WIDE_KILL_PAIRS);
+        memset(G(address), (int)i + 1, 24);
+    }
+    CHECK(GREF(uint32_t, 0x00355080u) == 0);
+    for (unsigned i = 0; i < 48; i++) {
+        const gaddr address = mp_wide_at(WIDE_KILL_PAIRS, i / 2) + 24 * (i % 2);
+        CHECK(GREF(uint8_t, address) == i + 1 && GREF(uint8_t, address + 23) == i + 1);
+    }
+
     /* A colour for everybody without teams: eleven are the disc's, then the ten again. */
     for (int t = WIDE_COLOR_BEAM; t < WIDE_TABLES; t++) {
         const gaddr first = mp_wide_at(t, 0), size = mp_wide_at(t, 1) - first;
