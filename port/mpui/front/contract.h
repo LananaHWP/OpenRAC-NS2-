@@ -683,6 +683,10 @@ int openrac_front_take(openrac_front_command* out);
  * page. */
 void openrac_front_open(int screen);
 
+/* The first screen of the menus from the next login or room on, until openrac_front_reset():
+ * OPENRAC_FRONT_ONLINE unless something else is said. Going back from it leaves them. */
+void openrac_front_begin(int screen);
+
 /* Takes what the server describes for these menus (docs/port/MULTIPLAYER_LOBBY.md, section 4): its
  * own pages, the screens that offer them, and the commands it leaves out. It stays until the next
  * one, past openrac_front_reset() too. `json` is not kept; NULL forgets the last. Returns 0 for a

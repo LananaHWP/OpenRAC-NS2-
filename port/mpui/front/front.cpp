@@ -182,14 +182,14 @@ void Front::follow_stage() {
         case OPENRAC_FRONT_STAGE_MENU:
             // From a room the player comes back to where they left the menu.
             if (before == OPENRAC_FRONT_STAGE_NONE || m_screens.empty()) {
-                m_screens = {OPENRAC_FRONT_ONLINE};
+                m_screens = {home()};
             } else {
                 std::erase_if(m_screens, [](int screen) {
                     return goes_with_stage(screen) || screen == OPENRAC_FRONT_CREATE
                            || screen == OPENRAC_FRONT_COOP_HOST;
                 });
                 if (m_screens.empty()) {
-                    m_screens = {OPENRAC_FRONT_ONLINE};
+                    m_screens = {home()};
                 }
             }
             break;
@@ -197,7 +197,7 @@ void Front::follow_stage() {
         case OPENRAC_FRONT_STAGE_RESULTS:
         case OPENRAC_FRONT_STAGE_LOADING:
             if (m_screens.empty()) {
-                m_screens = {OPENRAC_FRONT_ONLINE};
+                m_screens = {home()};
             }
             std::erase_if(m_screens, goes_with_stage);
             m_screens.push_back(
@@ -763,6 +763,14 @@ void Front::open(int screen) {
     } else if (screen == OPENRAC_FRONT_PAGE && m_pages.page(0) != nullptr) {
         open_page(0);
     }
+}
+
+int Front::home() const {
+    return missing(m_home) ? OPENRAC_FRONT_ONLINE : m_home;
+}
+
+void Front::begin_at(int screen) {
+    m_home = screen;
 }
 
 void Front::push_screen(int screen) {

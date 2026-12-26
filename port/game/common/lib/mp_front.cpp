@@ -696,6 +696,10 @@ void openrac_front_open(int screen) {
     openrac::c_boundary::call("mp_front", [&] { front().open(screen); });
 }
 
+void openrac_front_begin(int screen) {
+    openrac::c_boundary::call("mp_front", [&] { front().begin_at(screen); });
+}
+
 int openrac_front_screen(void) {
     return front().screen();
 }
