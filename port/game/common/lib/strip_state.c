@@ -311,6 +311,7 @@ int openrac_strip_draw(const openrac_strip* strip) {
                                   : (const float*)G(strip->positions);
     out.st = (const float*)G(strip->coordinates);
     out.rgba = (const uint32_t*)G(strip->colours);
+    out.owner = strip->owner;
     out.flags |= strip->flags;
     out.flags |= strip->layer != 0 ? OPENRAC_STRIP_SECOND_LAYER : 0u;
     out.flags |= liquid(&out.material) ? OPENRAC_STRIP_LIQUID : 0u;

@@ -89,6 +89,9 @@ void mesh_recipes(ShaderRecipes& recipes, const scene::SceneShaderInputs& input)
         )) {
         throw std::runtime_error(error);
     }
+
+    // LevelScene::mark_glow's.
+    recipes.graphics("world glow marks", input.depth_vertex, scene::shaders::glow_marks_frag);
 }
 
 // Emits each solid/alpha and deformation combination for one shadow target layout.

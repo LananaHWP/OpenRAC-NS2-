@@ -238,7 +238,7 @@ static int beside_place(int slot, openrac_ui_split_view* view, openrac_ui_split_
         float right = 0.0f, down = 0.0f;
 
         if (slot == SLOT_RADAR) {
-            down = below - 2.0f * SCORE_BAR_HALF;
+            down = beside.quarter ? 0.0f : below - 2.0f * SCORE_BAR_HALF;
         } else if (slot == SLOT_HEALTH && beside.narrow) {
             /* Under the corners, in the view's middle as in co-op's own, or as near to it as the weapons on
              * the left let it. */

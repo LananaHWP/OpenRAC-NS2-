@@ -10,6 +10,7 @@
 
 #include "game/common/profile.h"
 #include "openrac/guest.h"
+#include "polaris/features/scene/level.h"
 #include "tests/check.h"
 
 // The main program is loaded, whose addresses are its own.
@@ -278,6 +279,7 @@ void widens_the_upgrades_frame() {
 
 // Runs the checks; the exit status is how many failed.
 int main() {
+    CHECK(profile().interpolates_split_screen());
     reads_the_camera_and_view();
     reads_the_mobys();
     draws_each_player_in_his_skin();

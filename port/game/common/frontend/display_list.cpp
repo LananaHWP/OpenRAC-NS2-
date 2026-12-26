@@ -376,6 +376,7 @@ struct ListDecoder {
         // A view's strip is turned to that view's camera, and drawn in it alone.
         if (c.view < recording->views.size()) {
             strip.view = recording->views[c.view].view + 1;
+            strip.owner = c.value;
         }
 
         strip.cut = r.game_cut;

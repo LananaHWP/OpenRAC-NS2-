@@ -1311,8 +1311,17 @@ void func_L00_005B0A10__game(void) {}
 static openrac_atmosphere air;
 static int effects, finished;
 
+/* The dedicated recorder call identifies the effect by its entry point and passes only strength. */
+void openrac_frame_world_glow(uint32_t strength) {
+    effect_drawn = (openrac_screen_effect){.kind = OPENRAC_SCREEN_GLOW, .strength = strength};
+}
+
+/* Records post effects. A glow sent here would cover the HUD instead of the world alone. */
 void openrac_frame_screen_effect(const openrac_screen_effect* effect) {
+    CHECK(effect->kind != OPENRAC_SCREEN_GLOW);
     effect_drawn = *effect;
+
+    /* The atmosphere's layers belong to the caller and expire on return. */
     if (effect->kind == OPENRAC_SCREEN_ATMOSPHERE) {
         CHECK(effect->atmosphere != NULL);
         air = *effect->atmosphere;
@@ -1525,6 +1534,19 @@ static void test_glow(void) {
     CHECK(GREF(int32_t, 0x002209BCu) == 0);
 }
 
+/* Checks that a split view sends its own glow instead of keeping the whole frame's strength. */
+static void test_split_glow(void) {
+    /* Full strength in the next view (frame.h, seen in game code: func_004FAAA8). */
+    const uint32_t strength = 0x80u;
+    views_drawing = 1;
+    GREF(uint32_t, 0x002209D0u) = strength;
+    func_004FA8D0();
+    func_004FAAA8();
+    views_drawing = 0;
+
+    CHECK(effect_drawn.kind == OPENRAC_SCREEN_GLOW && effect_drawn.strength == strength);
+}
+
 /* A loading picture over the whole screen: at 4:3 alone, in a wider window over its own sides. */
 static void test_sides(void) {
     const gaddr pixels = 0x00A00000u;
@@ -1602,6 +1624,7 @@ int main(void) {
     test_letterbox();
     test_upgrade();
     test_glow();
+    test_split_glow();
     test_atmosphere();
     test_sides();
     free(memory);

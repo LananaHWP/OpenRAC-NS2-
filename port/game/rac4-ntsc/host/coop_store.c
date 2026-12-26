@@ -11,21 +11,32 @@
 
 #include "rac4_game.h"
 
+#define STAT_BASE 0x0020B480u
+#define STAT_BYTES 0x2A0u
+
 enum {
-    BAG = 12,
-    HELD = 13,
-    PICKUP = 14,
-    TURRETS = 11,
-    RATIO = 10,
-    PREVIOUS = 9,
-    KILLS = 7,
-    RESULTS = 8,
-    STATS = 4,
-    COMPARE = 5,
-    BACKUP = 6,
-    WEAPON = 2,
-    START = 3,
-    HISTORY = 1,
+    HISTORY = 1, WEAPON, START, STATS, COMPARE, BACKUP, KILLS, RESULTS, PAD_ROWS, BOLT_ROWS,
+    PREVIOUS, RATIO, TURRETS, BAG, HELD, PICKUP,
+};
+
+/* These ids and sizes are part of the snapshot. Global pairs precede the per-object pairs. */
+static const uint16_t bytes[] = {
+    [HISTORY] = 0x220,
+    [WEAPON] = 8,
+    [START] = 2,
+    [STATS] = 2 * STAT_BYTES,
+    [COMPARE] = 2 * STAT_BYTES,
+    [BACKUP] = 2 * STAT_BYTES + 10,
+    [KILLS] = 8,
+    [RESULTS] = 12,
+    [PAD_ROWS] = 2 * 0x64,
+    [BOLT_ROWS] = 2 * 0x50,
+    [PREVIOUS] = 8,
+    [RATIO] = 8,
+    [TURRETS] = 8,
+    [BAG] = 0x80,
+    [HELD] = 8,
+    [PICKUP] = 8,
 };
 
 static int seats(void) {
@@ -40,48 +51,61 @@ static int seats(void) {
 }
 
 /* High word identifies the table. The low word is the guest owner, zero for global tables. */
-static gaddr extra(unsigned table, gaddr owner, unsigned bytes) {
+static gaddr extra(unsigned table, gaddr owner) {
     int fresh;
     const uint64_t key = UINT64_C(0x5243340000000000) | ((uint64_t)table << 32) | owner;
-    const gaddr at = openrac_guest_static_site(bytes, key, &fresh);
+    const gaddr at = openrac_guest_static_site(bytes[table], key, &fresh);
     if (fresh) {
-        memset(G(at), 0, bytes);
+        memset(G(at), 0, bytes[table]);
     }
     return at;
 }
 
-static gaddr owned(gaddr base, int slot, unsigned stride, unsigned table, gaddr owner) {
-    if ((unsigned)slot < 2 || !seats()) {
+static gaddr owned(gaddr base, int slot, unsigned table, gaddr owner) {
+    const unsigned stride = bytes[table] / 2;
+    const int n = seats();
+    if ((unsigned)slot < 2 || !n) {
         return base + (unsigned)slot * stride;
     }
-    if ((unsigned)slot >= (unsigned)seats()) {
+    if ((unsigned)slot >= (unsigned)n) {
         return 0;
     }
-    return extra(table, owner, 2 * stride) + (unsigned)(slot - 2) * stride;
+    return extra(table, owner) + (unsigned)(slot - 2) * stride;
 }
 
-static gaddr row(gaddr base, int slot, unsigned stride, unsigned table) {
-    return owned(base, slot, stride, table, 0);
+static gaddr row(gaddr base, int slot, unsigned table) {
+    return owned(base, slot, table, 0);
 }
 
 gaddr game_coop_history(gaddr base, int slot) {
-    return row(base, slot, 0x110, HISTORY);
+    return row(base, slot, HISTORY);
+}
+
+gaddr game_coop_pad_row(gaddr base, int slot) {
+    return row(base, slot, PAD_ROWS);
+}
+
+gaddr game_coop_bolt_row(gaddr base, int slot) {
+    return row(base, slot, BOLT_ROWS);
 }
 
 gaddr rac4_coop_history(int slot) {
     return game_coop_history(OPENRAC_DATA(0x00242080u), slot);
 }
 
-void rac4_coop_store_install(void) {
-    if (seats()) {
-        (void)rac4_coop_history(2);
+/* 00464980 runs after the campaign count is latched and before hero construction.
+ * Claim all global pairs in order. Existing sites (including restored progress) survive. */
+void game_coop_prepare(void) {
+    if (!seats()) return;
+    for (unsigned table = HISTORY; table <= BOLT_ROWS; ++table) {
+        (void)extra(table, 0);
     }
 }
 
 /* The two checkpoint records are discarded together on level initialization. */
 void game_coop_level(void) {
     if (seats()) {
-        memset(G(rac4_coop_history(2)), 0, 0x220);
+        memset(G(rac4_coop_history(2)), 0, bytes[HISTORY]);
     }
 }
 
@@ -91,18 +115,18 @@ int game_coop_limit(int original) {
 }
 
 gaddr game_coop_weapon(gaddr base, int slot) {
-    return row(base, slot, 4, WEAPON);
+    return row(base, slot, WEAPON);
 }
 
 gaddr game_coop_start(gaddr base, int slot) {
-    return row(base, slot, 1, START);
+    return row(base, slot, START);
 }
 
 void game_coop_progress(void) {
     if (seats()) {
-        memset(G(extra(STATS, 0, 0x540)), 0, 0x540);
-        memset(G(extra(WEAPON, 0, 8)), 0, 8);
-        memset(G(extra(START, 0, 2)), 0, 2);
+        memset(G(extra(STATS, 0)), 0, bytes[STATS]);
+        memset(G(extra(WEAPON, 0)), 0, bytes[WEAPON]);
+        memset(G(extra(START, 0)), 0, bytes[START]);
     }
 }
 
@@ -119,11 +143,8 @@ int game_coop_forget(gaddr weapons, gaddr starts, int item) {
     return n != 0;
 }
 
-#define STAT_BASE 0x0020B480u
-#define STAT_BYTES 0x2A0u
-
 gaddr game_coop_stats(gaddr base, int slot) {
-    return row(base, slot, STAT_BYTES, STATS);
+    return row(base, slot, STATS);
 }
 
 int game_coop_stat_slot(int slot) {
@@ -134,7 +155,7 @@ int game_coop_stat_slot(int slot) {
 void game_coop_compare(void) {
     const int n = seats();
     if (n) {
-        memcpy(G(extra(COMPARE, 0, 2 * STAT_BYTES)), G(game_coop_stats(STAT_BASE, 2)),
+        memcpy(G(extra(COMPARE, 0)), G(game_coop_stats(STAT_BASE, 2)),
                (unsigned)(n - 2) * STAT_BYTES);
     }
 }
@@ -145,7 +166,7 @@ int game_coop_changed(int before, int now) {
         return 0;
     }
     for (int i = 2; i < n; ++i) {
-        const gaddr old = extra(COMPARE, 0, 2 * STAT_BYTES) + (unsigned)(i - 2) * STAT_BYTES;
+        const gaddr old = extra(COMPARE, 0) + (unsigned)(i - 2) * STAT_BYTES;
         if (GREF(int, old + before) != GREF(int, game_coop_stats(STAT_BASE, i) + now)) return 1;
     }
     return 0;
@@ -165,7 +186,7 @@ int game_coop_sum(gaddr field) {
 void game_coop_backup(int restore) {
     const int n = seats();
     if (!n) return;
-    const gaddr saved = extra(BACKUP, 0, 2 * STAT_BYTES + 10);
+    const gaddr saved = extra(BACKUP, 0);
     const gaddr live = game_coop_stats(STAT_BASE, 2);
     const gaddr start = game_coop_start(PROGRESS + 0x27, 2);
     const gaddr weapon = game_coop_weapon(0, 2);
@@ -182,21 +203,21 @@ void game_coop_backup(int restore) {
 }
 
 void game_coop_credit(gaddr base, int slot) {
-    const gaddr at = row(base, slot, 4, KILLS);
+    const gaddr at = row(base, slot, KILLS);
     if (at) ++GREF(uint32_t, at);
 }
 
 void game_coop_clear_kills(void) {
-    if (seats()) memset(G(extra(KILLS, 0, 8)), 0, 8);
+    if (seats()) memset(G(extra(KILLS, 0)), 0, bytes[KILLS]);
 }
 
 /* Remember the destination as well, so the shared number formatter can recognize just
  * these two rows. The result words start at page +8, entries at +88, stride 24 hex. */
 void game_coop_results(gaddr result) {
     if (seats()) {
-        const gaddr copy = extra(RESULTS, 0, 12);
+        const gaddr copy = extra(RESULTS, 0);
         GREF(gaddr, copy) = result;
-        memcpy(G(copy + 4), G(extra(KILLS, 0, 8)), 8);
+        memcpy(G(copy + 4), G(extra(KILLS, 0)), 8);
     }
 }
 
@@ -204,7 +225,7 @@ int game_coop_winner(gaddr first, int best) {
     const int n = seats();
     int most = GREF(int, first + 4u * (unsigned)best);
     for (int i = 2; i < n; ++i) {
-        const int kills = GREF(int, extra(RESULTS, 0, 12) + 4u * (unsigned)(i - 1));
+        const int kills = GREF(int, extra(RESULTS, 0) + 4u * (unsigned)(i - 1));
         if (kills > most) {
             best = i;
             most = kills;
@@ -216,7 +237,7 @@ int game_coop_winner(gaddr first, int best) {
 int game_coop_kill_text(gaddr entry) {
     const int n = seats();
     if (!n) return 0;
-    const gaddr copy = extra(RESULTS, 0, 12);
+    const gaddr copy = extra(RESULTS, 0);
     const gaddr offset = entry - GREF(gaddr, copy) - 0x80u;
     if (offset != 0x24 && offset != 0x48) return 0;
     const int first = offset == 0x24 ? 1 : 2;
@@ -233,7 +254,7 @@ int game_coop_kill_text(gaddr entry) {
 /* The guest address of the pair distinguishes both the objective and the field
  * (+8 in the hit counters, +18 in the timed conditions). */
 gaddr game_coop_vital(gaddr base, int slot) {
-    return owned(base, slot, 4, PREVIOUS, base);
+    return owned(base, slot, PREVIOUS, base);
 }
 
 static gaddr hero_at(int slot) {
@@ -262,19 +283,19 @@ int game_coop_damaged(gaddr base) {
 }
 
 gaddr game_coop_ratio(gaddr base, int slot) {
-    return owned(base, slot, 4, RATIO, base);
+    return owned(base, slot, RATIO, base);
 }
 
 void game_coop_clear_ratios(gaddr base) {
-    if (seats()) memset(G(extra(RATIO, base, 8)), 0, 8);
+    if (seats()) memset(G(extra(RATIO, base)), 0, bytes[RATIO]);
 }
 
 gaddr game_coop_turrets(gaddr base, int slot) {
-    return owned(base, slot, 4, TURRETS, base);
+    return owned(base, slot, TURRETS, base);
 }
 
 void game_coop_clear_turrets(gaddr base) {
-    if (seats()) memset(G(extra(TURRETS, base, 8)), 0, 8);
+    if (seats()) memset(G(extra(TURRETS, base)), 0, bytes[TURRETS]);
 }
 
 void game_coop_release(gaddr base, int slot) {
@@ -295,11 +316,11 @@ int game_coop_lost(gaddr hero) {
 /* Placed object variables: two sets of 32 shorts, then two pairs of words.
  * The +90 flag belongs to the object. Never move it or the callback argument. */
 gaddr game_coop_held(gaddr vars, int slot) {
-    return owned(vars + 0x80, slot, 4, HELD, vars);
+    return owned(vars + 0x80, slot, HELD, vars);
 }
 
 gaddr game_coop_pickup(gaddr vars, int slot) {
-    return owned(vars + 0x88, slot, 4, PICKUP, vars);
+    return owned(vars + 0x88, slot, PICKUP, vars);
 }
 
 int game_coop_other(gaddr vars, int slot, int item) {
@@ -320,7 +341,7 @@ int game_coop_bag(gaddr vars, int slot, gaddr hero, int restore) {
         const gaddr other = hero_at(i);
         if (GREF(gaddr, other + HERO_INVENTORY) == inventory) return 1;
     }
-    const gaddr saved = owned(vars, slot, 0x40, BAG, vars);
+    const gaddr saved = owned(vars, slot, BAG, vars);
     for (unsigned j = 0; j < 32; ++j) {
         const gaddr amount = inventory + 0xA32 + 0x44 * j;
         if (restore) {

@@ -161,8 +161,10 @@ def main(argv: list[str] | None = None) -> int:
         out.mkdir(parents=True, exist_ok=True)
         dump = out / "frames.jsonl"
         dump.unlink(missing_ok=True)
-        # In real time: the hidden run's own OPENRAC_UNCAPPED would draw one frame a tick.
-        env: dict[str, str | None] = {"OPENRAC_UNCAPPED": None, "OPENRAC_DEBUG_DUMP": str(dump.resolve()), **dict(a.env)}
+        # In real time: the hidden run's own OPENRAC_UNCAPPED would draw one frame a tick, and a window that
+        # is never focused holds its frames to the tick.
+        env: dict[str, str | None] = {"OPENRAC_UNCAPPED": None, "OPENRAC_FOCUSED_PACING": "1",
+                                      "OPENRAC_DEBUG_DUMP": str(dump.resolve()), **dict(a.env)}
         args = []
         if a.level is not None:
             args = ["--level", str(a.level)]
