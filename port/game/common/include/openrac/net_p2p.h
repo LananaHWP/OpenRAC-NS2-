@@ -71,6 +71,11 @@ void openrac_p2p_outside(const openrac_p2p* p, char out[24]);
 /* The socket's port here. */
 int openrac_p2p_port(const openrac_p2p* p);
 
+/* For tests: a bad network on what this socket sends. `loss` of every 1000 datagrams are dropped, and
+ * each one that goes waits `delay` ms and up to `jitter` ms more (so some overtake others). 0, 0, 0
+ * for none. */
+void openrac_p2p_impair(openrac_p2p* p, int loss, int delay, int jitter);
+
 #ifdef __cplusplus
 }
 #endif

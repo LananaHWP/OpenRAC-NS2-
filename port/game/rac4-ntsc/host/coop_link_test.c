@@ -164,9 +164,15 @@ static int direct_say(int seat, const uint8_t* bytes, size_t size) {
     return pass(seat, l.seat, COOP_CONTROL, bytes, size);
 }
 
+static void bad_time(int* ms, int* lost);
+
 static void direct_tick(void) {
     static const int32_t sessions[COOP_SEATS] = {1, 1, 1, 1};
+    int ms = l.ms, lost = l.lost;
 
+    /* The direct links have the line's bad network too: its loss, its time, and half that again of jitter. */
+    bad_time(&ms, &lost);
+    coop_direct_impair(lost * 10, ms, ms / 2);
     coop_direct_tick((uint32_t)s_port + 1u, l.seat, direct_here(), sessions, direct_say);
 }
 

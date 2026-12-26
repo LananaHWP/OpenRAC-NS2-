@@ -50,6 +50,9 @@ int coop_direct_wait(int ms);
 
 /* The seats there is a direct way to, a bit each. */
 unsigned coop_direct_reached(void);
+/* For tests: a bad network on the direct links, kept for sockets opened later too (openrac_p2p_impair:
+ * `loss` of 1000 dropped, `delay` and up to `jitter` more ms). */
+void coop_direct_impair(int loss, int delay, int jitter);
 
 #ifdef __cplusplus
 }

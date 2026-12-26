@@ -157,6 +157,60 @@ static void talk(void) {
     openrac_p2p_close(b);
 }
 
+/* A bad network: a fifth of the datagrams lost, 40 to 60 ms late, so some overtake others. They still
+ * meet, keep their way, and about four of every five messages come, each whole and once. */
+static void bad_network(void) {
+    openrac_p2p* a = openrac_p2p_open(78, 0, "off", 0);
+    openrac_p2p* b = openrac_p2p_open(78, 1, "off", 0);
+    uint8_t got[OPENRAC_P2P_BODY_MOST];
+    int seat = -1, seen[200] = {0}, came = 0;
+
+    CHECK(a != NULL && b != NULL);
+    openrac_p2p_impair(a, 200, 40, 20);
+    openrac_p2p_impair(b, 200, 40, 20);
+    swap_offers(a, 0, b, 1);
+    CHECK(run(a, b, 4000, both_direct));
+    CHECK(openrac_p2p_rtt(a, 1) >= 80);
+
+    /* Taken as they come, as a game does each frame. */
+    for (int i = 0; i < 300; i++) {
+        uint8_t body[64];
+        size_t size;
+
+        memset(body, i, sizeof body);
+        if (i < 200) {
+            openrac_p2p_send(a, 1, body, sizeof body, now_ms());
+        }
+        run(a, b, 2, NULL);
+
+        while ((size = openrac_p2p_receive(b, &seat, got, sizeof got)) != 0) {
+            CHECK(size == 64 && seat == 0 && got[0] == got[63] && !seen[got[0]]);
+            seen[got[0]] = 1;
+            came++;
+        }
+    }
+
+    printf("bad network: %d of 200\n", came);
+    CHECK(came > 130 && came < 195);
+    CHECK(openrac_p2p_direct(a, 1, now_ms()) && openrac_p2p_direct(b, 0, now_ms()));
+
+    /* Nothing more of it: all come. */
+    openrac_p2p_impair(a, 0, 0, 0);
+    run(a, b, 100, NULL);
+    while (openrac_p2p_receive(b, &seat, got, sizeof got) != 0) {
+    }
+    for (int i = 0; i < 50; i++) {
+        openrac_p2p_send(a, 1, got, 10, now_ms());
+    }
+    run(a, b, 100, NULL);
+    for (came = 0; openrac_p2p_receive(b, &seat, got, sizeof got) != 0; came++) {
+    }
+    CHECK(came == 50);
+
+    openrac_p2p_close(a);
+    openrac_p2p_close(b);
+}
+
 static void strangers(void) {
     openrac_p2p* a = openrac_p2p_open(5, 0, "off", 0);
     openrac_p2p* b = openrac_p2p_open(5, 1, "off", 0);
@@ -270,6 +324,7 @@ int main(void) {
     WSAStartup(MAKEWORD(2, 2), &wsa);
 #endif
     talk();
+    bad_network();
     strangers();
     outside();
     puts("net_p2p: ok");

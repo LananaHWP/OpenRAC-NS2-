@@ -112,6 +112,23 @@ struct lookup {
     int count;
 };
 
+/* Datagrams held back by a test's bad network, until their time. */
+#define HELD_MOST 512
+
+struct held {
+    int64_t at;
+    struct place to;
+    uint16_t size;
+    uint8_t bytes[OPENRAC_P2P_BODY_MOST + 64];
+};
+
+struct impairment {
+    int loss, delay, jitter;
+    uint32_t dice;
+    struct held held[HELD_MOST];
+    int count;
+};
+
 struct openrac_p2p {
     socket_t fd;
     uint32_t room;
@@ -136,6 +153,10 @@ struct openrac_p2p {
     struct peer peers[OPENRAC_P2P_PEERS];
     struct message* inbox;
     unsigned first, count;
+
+    /* A test's bad network: what is held back, and the time now (the last tick or send). */
+    struct impairment* bad;
+    int64_t clock;
 };
 
 /* ---- Bytes ---- */
@@ -171,15 +192,81 @@ static void to_sockaddr(struct place at, struct sockaddr_in* out) {
     out->sin_port = htons(at.port);
 }
 
-static void send_to(openrac_p2p* p, struct place at, const uint8_t* bytes, size_t size) {
+static void send_now(openrac_p2p* p, struct place at, const uint8_t* bytes, size_t size) {
     struct sockaddr_in to;
+
+    to_sockaddr(at, &to);
+    sendto(p->fd, (const char*)bytes, (int)size, 0, (const struct sockaddr*)&to, sizeof to);
+}
+
+/* A test's dice (xorshift): no secret hangs on them. */
+static uint32_t roll(struct impairment* bad) {
+    bad->dice ^= bad->dice << 13;
+    bad->dice ^= bad->dice >> 17;
+    bad->dice ^= bad->dice << 5;
+
+    return bad->dice;
+}
+
+/* Sends what a test's bad network held back and whose time has come. */
+static void send_held(openrac_p2p* p) {
+    struct impairment* bad = p->bad;
+    int kept = 0;
+
+    for (int i = 0; bad != NULL && i < bad->count; i++) {
+        if (bad->held[i].at <= p->clock) {
+            send_now(p, bad->held[i].to, bad->held[i].bytes, bad->held[i].size);
+        } else {
+            bad->held[kept++] = bad->held[i];
+        }
+    }
+
+    if (bad != NULL) {
+        bad->count = kept;
+    }
+}
+
+static void send_to(openrac_p2p* p, struct place at, const uint8_t* bytes, size_t size) {
+    struct impairment* bad = p->bad;
 
     if (at.address == 0 || at.port == 0) {
         return;
     }
+    if (bad == NULL) {
+        send_now(p, at, bytes, size);
+        return;
+    }
+    /* Lost, or no room to hold it: gone as on a bad network. */
+    if ((int)(roll(bad) % 1000u) < bad->loss || bad->count == HELD_MOST || size > sizeof bad->held[0].bytes) {
+        return;
+    }
 
-    to_sockaddr(at, &to);
-    sendto(p->fd, (const char*)bytes, (int)size, 0, (const struct sockaddr*)&to, sizeof to);
+    struct held* h = &bad->held[bad->count++];
+
+    h->at = p->clock + bad->delay + (bad->jitter > 0 ? (int)(roll(bad) % (uint32_t)(bad->jitter + 1)) : 0);
+    h->to = at;
+    h->size = (uint16_t)size;
+    memcpy(h->bytes, bytes, size);
+    send_held(p);
+}
+
+void openrac_p2p_impair(openrac_p2p* p, int loss, int delay, int jitter) {
+    if (p == NULL) {
+        return;
+    }
+    if (loss <= 0 && delay <= 0 && jitter <= 0) {
+        free(p->bad);
+        p->bad = NULL;
+        return;
+    }
+    if (p->bad == NULL && (p->bad = calloc(1, sizeof *p->bad)) == NULL) {
+        return;
+    }
+
+    p->bad->loss = loss < 0 ? 0 : loss > 1000 ? 1000 : loss;
+    p->bad->delay = delay < 0 ? 0 : delay;
+    p->bad->jitter = jitter < 0 ? 0 : jitter;
+    p->bad->dice = 0x9E3779B9u ^ (uint32_t)p->own * 7919u;
 }
 
 static int nonblocking(socket_t fd) {
@@ -660,6 +747,7 @@ void openrac_p2p_close(openrac_p2p* p) {
     }
 
     close_socket(p->fd);
+    free(p->bad);
     mbedtls_chachapoly_free(&p->seal);
 
     for (int i = 0; i < OPENRAC_P2P_PEERS; i++) {
@@ -676,6 +764,9 @@ void openrac_p2p_close(openrac_p2p* p) {
 
 void openrac_p2p_tick(openrac_p2p* p, int64_t now) {
     uint8_t in[WIRE_MOST + 1];
+
+    p->clock = now;
+    send_held(p);
 
     for (int reads = 0; reads < 256; reads++) {
         struct sockaddr_in from;
@@ -851,6 +942,8 @@ int openrac_p2p_send(openrac_p2p* p, int seat, const uint8_t* body, size_t size,
     if (!openrac_p2p_direct(p, seat, now) || size > OPENRAC_P2P_BODY_MOST) {
         return 0;
     }
+
+    p->clock = now;
 
     send_sealed(p, seat, DATA, p->peers[seat].way, body, size);
 

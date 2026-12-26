@@ -30,6 +30,8 @@ static struct {
     /* The last offer of each, kept until a socket is here to take it. */
     uint8_t their[COOP_SEATS][OPENRAC_P2P_OFFER_MOST];
     size_t their_size[COOP_SEATS];
+    /* A test's bad network. */
+    int loss, delay, jitter;
 } d;
 
 static int wanted(void) {
@@ -102,6 +104,7 @@ static int open_socket(uint32_t room, int own, int64_t now) {
     d.told = 0;
     d.reached = 0;
     d.offered = openrac_p2p_revision(d.p2p);
+    openrac_p2p_impair(d.p2p, d.loss, d.delay, d.jitter);
     rac4_mp_log("coop direct: open on port %d", openrac_p2p_port(d.p2p));
 
     for (int seat = 0; seat < COOP_SEATS; seat++) {
@@ -230,4 +233,15 @@ int coop_direct_wait(int ms) {
 
 unsigned coop_direct_reached(void) {
     return d.reached;
+}
+
+void coop_direct_impair(int loss, int delay, int jitter) {
+    if (loss == d.loss && delay == d.delay && jitter == d.jitter) {
+        return;
+    }
+
+    d.loss = loss;
+    d.delay = delay;
+    d.jitter = jitter;
+    openrac_p2p_impair(d.p2p, loss, delay, jitter);
 }
