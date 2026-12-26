@@ -173,7 +173,8 @@ void Ui::begin_layer(std::string_view name, bool popup) {
         m_painter->fill(whole, theme::kScrim.faded(shown));
     }
 
-    m_painter->push(shown, 0.0f, (1.0f - shown) * (popup ? kPopupRise : kScreenSlide * look().slide));
+    m_painter
+        ->push(shown, 0.0f, (1.0f - shown) * (popup ? kPopupRise : kScreenSlide * look().slide));
 }
 
 void Ui::end_layer() {
@@ -795,7 +796,6 @@ void Ui::draw_scroll_bar(const ListState& state, const Area& area, float most) {
     const float top = area.y + (area.h - thumb) * (state.scroll / most);
     const float x = area.right() - look().bar;
     const bool lit = state.grab >= 0.0f;
-
 
     if (look().scroll_bar != nullptr) {
         look().scroll_bar(

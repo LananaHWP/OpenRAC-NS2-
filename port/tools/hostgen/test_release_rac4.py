@@ -234,11 +234,27 @@ class Generator(unittest.TestCase):
         self.assertEqual(rac4.carried(value, Names(), {}, "x"),
                          {"names": ["func_00403230"], "types": {"func_00403230": ["int", "int"]}})
 
+    def test_functions_of_equal_code_at_one_place_are_told_apart(self):
+        import version_relocs_rac4 as relocs
+        us = {"level_00": {0x100: (64, "a"), 0x140: (8, "g"), 0x150: (8, "g"), 0x160: (64, "b")}}
+        pal = {"level_00": {0x110: (64, "a"), 0x150: (8, "g"), 0x160: (8, "g"), 0x170: (64, "b")}}
+        rows = [("level_00", 0x100, 0x100, 0x10, 3), ("level_00", 0x140, 0x140, 0x20, 1), ("level_00", 0x150, 0x160, 0x10, 3)]
+        self.assertEqual(relocs.apart(rows, us, pal),
+                         [("level_00", 0x100, 0x100, 0x10, 3), ("level_00", 0x140, 0x140, 0x10, 1), ("level_00", 0x150, 0x160, 0x10, 3)])
+
+    def test_a_call_the_primary_corrects_gets_no_measured_name(self):
+        us = SimpleNamespace(files=lambda: {"func_L41_00500000": "src/levels/shared/a.c"})
+        measured = [["src/overlays/shared/a.c", "func_L00_00600000", "func_L00_00600100"],
+                    ["src/overlays/shared/b.c", "func_L00_00600000", "func_L00_00600100"]]
+        self.assertEqual(rac4.not_misnamed(us, measured, [["func_L41_00500000", "func_L00_00600000", "41"]]), measured[1:])
+
     def test_a_guards_rows_are_in_pals_names(self):
         table = "# about\n# name\treason\nD_00100000\tcode at 0x00100000, func_00200000's\nfunc_00300000\tgone\n"
-        said = {"D_00100000": "D_00100010", "func_00200000": "func_00200020", "func_00300000": f"func_{release.DEAD}_00300000"}.get
+        said = {"D_00100000": ["D_00100010", "D_00100040"], "func_00200000": ["func_00200020"],
+                "func_00300000": [f"func_{release.DEAD}_00300000"]}.get
         self.assertEqual(rac4.guard_rows(table, said),
-                         ["# name\treason", "D_00100010\tcode at 0x00100010, func_00200020's"])
+                         ["# name\treason", "D_00100010\tcode at 0x00100010, func_00200020's",
+                          "D_00100040\tcode at 0x00100040, func_00200020's"])
 
     def test_every_key_of_the_primary_is_pals_too(self):
         """A new hostgen.json key, or a new table, of NTSC-U's that PAL was not written again for."""

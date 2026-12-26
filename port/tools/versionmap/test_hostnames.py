@@ -128,8 +128,29 @@ class HostNames(unittest.TestCase):
             (prog / "host" / "rac2_names.tsv").write_text(names.split("\n")[0] + "\nfunc_00100000\tfunc_00100080\n")
             (prog / "host" / "rac2_version.h").write_text("#define RAC2_ADDR_0x00300004u 0x00300084u\n")
             self.assertEqual(len(hostnames.check_release(prog)), 5)
-        for game in ("rac2-pal", "rac2-ntsc2"):
+        for game in ("rac2-pal", "rac2-ntsc2", "rac4-pal"):
             self.assertEqual(hostnames.check_release(Path(__file__).resolve().parents[3] / "port" / "game" / game), [], game)
+
+    def test_a_table_that_pairs_addresses(self):
+        # Rows of plain addresses are used by the shared C or by the primary's profile; one that
+        # neither writes is left over.
+        with tempfile.TemporaryDirectory() as d:
+            prog, shared = Path(d) / "rel", Path(d) / "shared"
+            (prog / "host").mkdir(parents=True)
+            shared.mkdir()
+            (prog / "hostgen.json").write_text(json.dumps(
+                {"game": "rac4", "host_shared": ["../shared"], "profile_shared": "../profile.cpp"}))
+            (shared / "a.c").write_text("/* 0x00100000 */ int *f(void) { return at(0x0023a240u); }\n")
+            (Path(d) / "profile.cpp").write_text("constexpr unsigned kHero = 0x00300000;\n")
+            (prog / "host" / "rac4_version.h").write_text("")
+            table = prog / "host" / "rac4_names.tsv"
+            rows = "0x0023A240\t0x0023A2C0\n0x00300000\t0x00300080\n"
+            table.write_text(rows)
+            self.assertEqual(hostnames.check_release(prog), [])
+            table.write_text(rows + "0x00100000\t0x00100080\n")
+            self.assertEqual(hostnames.check_release(prog),
+                             ["rac4_names.tsv: 0x00100000 is not used by the shared C"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -98,6 +98,8 @@ enum {
 
 /* play.c */
 int rac4_level_known(int level);
+/* Returns whether the campaign has a co-op program for this room or test destination. */
+int rac4_coop_level_known(int level);
 int rac4_in_level(void);
 gaddr rac4_hero(void);
 /* program.c */

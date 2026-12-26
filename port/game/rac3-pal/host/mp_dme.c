@@ -10,12 +10,12 @@
  * Owns `dme`. The stand-ins below replace the game's DME functions (rac3-decomp src/mp_core/14*.c);
  * the net objects (DME's replicated state) are mp_netobj.c. */
 
+#include "../../common/lib/mp_text.h"
 #include "mp_hits.h"
 #include "mp_net_internal.h"
 #include "mp_playback.h"
 #include "mp_repeat.h"
 #include "mp_replay.h"
-#include "../../common/lib/mp_text.h"
 #include "mp_validate.h"
 #include "openrac/game_host.h"
 

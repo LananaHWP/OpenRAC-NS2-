@@ -17,7 +17,8 @@ the streams of music and speech and the mix's last steps are the game window's
 
 | Header | What it declares |
 |---|---|
-| `sound_player.h` | `SoundPlayer`: banks loaded, sounds played: each sound's grain script run at 240 Hz (tones, loops, registers, random choices, pitch bends, LFOs), tones allocated onto the library's 48 voices by priority (its policy, not a chip's channels), instance limits, master volume groups, pausing; the volume and pan curves computed, not copied (`make_volume`, `group_volume`); `replace_sound_sample` |
+| `sound_player.h` | `SoundPlayer`: banks loaded, sounds played: each sound's grain script run at 240 Hz (tones, loops, registers, random choices, pitch bends, LFOs), tones allocated onto the library's 48 voices by priority (its policy, not a chip's channels), instance limits, master volume groups, pausing; the volume and pan curves computed, not copied (`make_volume`, `group_volume`; `VolumeLaw::Parts` for Deadlocked's later library, which squares each part of a volume alone); `replace_sound_sample` |
+| `ducking.h` | `Duckers`: speech turning other groups down, four of them, 60 steps a second (the library has them from Going Commando's build on) |
 | `mixer.h` | the native mixer (`Mixer`, `Voice`, `Envelope`): each tone's sample decoded once to float at bank load, with its loop (`decode_sample`); its envelope read once from the bank's ADSR fields into rates and levels (`envelope_shape`); voices played at a speed through a cubic Hermite resampler, at a left and right gain, summed in float with the reverb |
 | `limiter.h` | `Limiter`, the output's one limiter: the float mix (tones, reverb, streams, the mods' and the menu's sounds) kept under full scale; `to_int16` for the device |
 | `pitch.h` | notes to speeds, pitch bend |

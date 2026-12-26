@@ -65,6 +65,7 @@ float g_last_py = -1.0f;
 bool g_click_held = false;
 // The free-look camera's tilt limit, from the game's pitch limits at its last turn.
 float g_look_limit = kbm::kFirstPersonTiltLimit;
+
 // NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 
 // A tick's input and where the game is, with the on-screen pad's context.
@@ -294,10 +295,8 @@ void menus_mouse(const Tick& t, bool play, kbm::ActionSet& held, kbm::Virtual& v
         g_list.slide(row, px, v);
     } else if (!row.hit && frame != nullptr && item_mouse(*frame, click, moved, px, py)) {
         g_click_held = true;
-    } else if (
-        g_list.point(row, click, moved, px, py, g_play.pulses)
-        || (click && !kbm::lists::click_is_cross(g_list.frame(), row.list, dialog))
-    ) {
+    } else if (g_list.point(row, click, moved, px, py, g_play.pulses)
+               || (click && !kbm::lists::click_is_cross(g_list.frame(), row.list, dialog))) {
         g_click_held = true;
     }
 

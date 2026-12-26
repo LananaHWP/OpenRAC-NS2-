@@ -129,6 +129,26 @@ class InTheC(test_hostgen.Translate):
         """, ["ea TEAMS", "ea FLAGS"])
         self.assertEqual(out, [str(1014 + 1008 + 9)])
 
+    def test_a_function_that_sets_the_settings_pointer_reads_them_too(self):
+        out = self.play("""
+            int func_L39_00500000(int n) {
+                if (n < 0) { D_L39_00240100 = (Settings *)0x240000; }
+                return D_L39_00240100->teams[n];
+            }
+        """, ["ea TEAMS"])
+        self.assertEqual(out, ["1009"])
+
+    def test_a_loop_up_to_an_enum_s_constant(self):
+        out = self.play("""
+            enum { PLAYERS = 8 };
+            int func_L39_00500000(int n) {
+                int i = 0, sum = 0;
+                do { sum += D_L39_00240000[i]; } while (++i < PLAYERS);
+                return sum;
+            }
+        """, ["ea SCORES", "bound"])
+        self.assertEqual(out, ["55"])
+
     def test_an_access_has_its_own_table_s_edit_alone(self):
         # LIVES comes right behind SCORES: entry 0 of the one has the address of entry 8 of the other.
         out = self.play("""

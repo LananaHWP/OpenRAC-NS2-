@@ -61,13 +61,13 @@ struct Look {
     float text_size = 1.0f;
     float small_size = 1.0f;
     float shadow_across = 0.25f;
-    float slide = 1.0f;  // How much of the way up a screen comes in from below.
-    float row_side = 0.5f;  // Beside an invited friend's row, in pads.
-    float row_mark = 0.0f;  // What a chosen row's own mark takes at its right end.
-    float bar = 3.0f;    // The width of a list's scroll bar.
+    float slide = 1.0f;       // How much of the way up a screen comes in from below.
+    float row_side = 0.5f;    // Beside an invited friend's row, in pads.
+    float row_mark = 0.0f;    // What a chosen row's own mark takes at its right end.
+    float bar = 3.0f;         // The width of a list's scroll bar.
     bool columns = false;     // Up and down stay in the selection's column while it has more.
     bool clear_keys = false;  // A popup moves up while the on-screen keys are out.
-    bool rules = true;   // A line under every row, a colon after the name of an option.
+    bool rules = true;        // A line under every row, a colon after the name of an option.
     float touch_result_pitch = 19.0f;    // Least height of a score row under a finger.
     bool split_loading_players = false;  // Allow a second column for a crowded room.
     // Draws a box's panel, a heading's band and a scroll bar in the place of the plain ones.

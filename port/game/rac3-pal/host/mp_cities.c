@@ -9,8 +9,8 @@
  * PACKET_SERVERS and PACKET_REGIONS fill it (mp_packets.c). */
 
 #include "../../common/lib/mp_known.h"
-#include "mp_net_internal.h"
 #include "../../common/lib/mp_rules.h"
+#include "mp_net_internal.h"
 #include "mpui/words.h"
 
 /* ---- What the city list shows: the game server's name and its region ---- */

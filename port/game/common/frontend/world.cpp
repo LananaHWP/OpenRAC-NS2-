@@ -287,8 +287,7 @@ LevelSources level_sources(int wanted) {
     sources.glow_marks = g->render.profile->marked_glow();
 
     // The profile prepares the geometry for the enhanced renderer, or for all.
-    if (renderer::enhanced_rendering_available()
-        || g->render.profile->prepares_every_renderer()) {
+    if (renderer::enhanced_rendering_available() || g->render.profile->prepares_every_renderer()) {
         sources.prepare_geometry = g->render.profile->level_geometry_preparer();
     }
 

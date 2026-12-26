@@ -414,8 +414,8 @@ typedef struct openrac_front_save {
     int used;       /* 0: an empty place, which cannot be chosen */
     int difficulty; /* -1: not known */
     openrac_front_planet planet;
-    char bolts[16];  /* "148,250" */
-    char saved[32];  /* "12/24/2026 21:40" */
+    char bolts[16]; /* "148,250" */
+    char saved[32]; /* "12/24/2026 21:40" */
 } openrac_front_save;
 
 /* A mission the host may choose. */
@@ -448,8 +448,8 @@ typedef struct openrac_front_coop {
     char difficulty_about[512];
     const openrac_front_mission* missions;
     int mission_count;
-    int mission;   /* the chosen one, an index of `missions`, -1 for none */
-    char code[16]; /* what a friend types to come in, "" when there is none */
+    int mission;     /* the chosen one, an index of `missions`, -1 for none */
+    char code[16];   /* what a friend types to come in, "" when there is none */
     char access[48]; /* who may join, "Friends only" */
 } openrac_front_coop;
 
@@ -614,8 +614,8 @@ enum openrac_front_command_kind {
     OPENRAC_FRONT_DO_RANKS,         /* id: a board; value: the first place wanted */
     OPENRAC_FRONT_DO_COOP_JOIN,     /* key: a game of coop.games, or 0 and text: a code */
     OPENRAC_FRONT_DO_COOP_SAVE,     /* value: the save to host, -1 for a new game */
-    OPENRAC_FRONT_DO_COOP_STEP,     /* id: an option of coop.options, in the room too; value: -1, 1 */
-    OPENRAC_FRONT_DO_COOP_HOST,     /* open the game chosen; the room follows */
+    OPENRAC_FRONT_DO_COOP_STEP, /* id: an option of coop.options, in the room too; value: -1, 1 */
+    OPENRAC_FRONT_DO_COOP_HOST, /* open the game chosen; the room follows */
     OPENRAC_FRONT_DO_COOP_MISSION,  /* id: a mission; the host's */
     OPENRAC_FRONT_DO_SERVER         /* name: the server's own action; value; text: what was typed */
 };

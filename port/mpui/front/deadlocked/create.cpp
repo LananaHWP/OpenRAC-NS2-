@@ -16,7 +16,7 @@
 namespace openrac::mpui::front::deadlocked {
 namespace {
 
-constexpr float kButton = 27.0f;     // A button's height,
+constexpr float kButton = 27.0f;       // A button's height,
 constexpr float kButtonPitch = 32.0f;  // and from one to the next.
 constexpr float kListTop = 70.5f;
 constexpr float kPlanWide = 173.0f;
@@ -64,9 +64,9 @@ Frame draw_create_page(Front& front, std::string_view title) {
 
     // The disc's column for the scroll bar is there for a list that fits too.
     const auto rows = std::count_if(
-        state.create, state.create + state.create_count, [page](const openrac_front_option& option) {
-            return option.page == page;
-        }
+        state.create,
+        state.create + state.create_count,
+        [page](const openrac_front_option& option) { return option.page == page; }
     );
 
     if (std::lround(panel.h / theme::kRow) >= rows) {

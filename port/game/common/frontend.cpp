@@ -675,9 +675,8 @@ void size_window(platform::WindowConfig& config, const settings::Settings& chose
         // The window as the player left it.
         config.width = chosen.window_width;
         config.height = chosen.window_height;
-    } else if (
-        chosen.aspect != settings::Aspect::Standard && chosen.aspect != settings::Aspect::Window
-    ) {
+    } else if (chosen.aspect != settings::Aspect::Standard
+               && chosen.aspect != settings::Aspect::Window) {
         // A window of the picture's shape.
         config.width =
             static_cast<int>(std::lround(static_cast<float>(config.height) * picture_aspect(0, 0)));

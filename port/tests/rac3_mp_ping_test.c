@@ -576,7 +576,7 @@ static void chat_view(int player, const MpHud* hud) {
 }
 
 static void chat_test(void) {
-    const MpHud hud = {marker, select_font, hud_print, measure, lookup, colour, box, NULL};
+    const MpHud hud = {marker, select_font, hud_print, measure, lookup, colour, box, NULL, 0};
     struct openrac_match_hud* view = &openrac_online.hud;
     const gaddr camera = OPENRAC_LDATA(39, PING_VIEW);
     GREF(int, camera + 0x248) = 0;

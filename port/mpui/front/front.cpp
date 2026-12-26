@@ -138,8 +138,7 @@ void Front::frame(Canvas& canvas, const openrac_front_state& state, const Input&
         draw_notice();
         m_ui.draw_keys();
         // A look without places for a width gives them as it draws the frame.
-        const Frame places =
-            m_places.foot.w > 0.0f ? m_places : frame_places(paint().picture().w);
+        const Frame places = m_places.foot.w > 0.0f ? m_places : frame_places(paint().picture().w);
 
         // The middle band says where the player is while no command needs it.
         if (places.foot.w > 0.0f) {

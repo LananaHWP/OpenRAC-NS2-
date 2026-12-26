@@ -19,7 +19,8 @@ struct Call {
     std::string open;
 };
 
-constexpr size_t kOpen = 24;  // eight general registers' low words, their high words, eight float registers
+constexpr size_t kOpen =
+    24;  // eight general registers' low words, their high words, eight float registers
 
 /** What a type in a call's text is: a kind of discdiff.py's. */
 char kind_of(const std::string& type) {
@@ -42,14 +43,17 @@ char kind_of(const std::string& type) {
         return 'w';
     }
 
-    const bool plain = has("unsigned") || has("uint8_t") || has("uint16_t") || has("u8") || has("u16");
-    return has("float") || has("f32") || has("openrac_f32")                                                     ? 'f'
+    const bool plain =
+        has("unsigned") || has("uint8_t") || has("uint16_t") || has("u8") || has("u16");
+    return has("float") || has("f32") || has("openrac_f32")                               ? 'f'
            : has("double") || has("f64")                                                  ? 'd'
            : has("__int128") || has("u128") || has("s128") || has("vu0_q")                ? 'o'
            : has("long") || has("int64_t") || has("uint64_t") || has("s64") || has("u64") ? 'q'
-           : has("char") || has("int8_t") || has("uint8_t") || has("s8") || has("u8")     ? (plain ? 'B' : 'b')
-           : has("short") || has("int16_t") || has("uint16_t") || has("s16") || has("u16") ? (plain ? 'H' : 'h')
-                                                                                           : 'w';
+           : has("char") || has("int8_t") || has("uint8_t") || has("s8") || has("u8")
+               ? (plain ? 'B' : 'b')
+           : has("short") || has("int16_t") || has("uint16_t") || has("s16") || has("u16")
+               ? (plain ? 'H' : 'h')
+               : 'w';
 }
 
 /** The parts of a list, at its commas outside brackets, up to the bracket that closes it. */
@@ -80,7 +84,8 @@ std::string kinds_of(const std::string& type) {
     const size_t list = star == std::string::npos ? star : type.find('(', star + 3);
     std::string out;
 
-    for (const std::string& part : list == std::string::npos ? std::vector<std::string>{} : parts(type, list + 1)) {
+    for (const std::string& part :
+         list == std::string::npos ? std::vector<std::string>{} : parts(type, list + 1)) {
         if (part.empty() || part == "void" || part == "...") {
             break;
         }
@@ -151,7 +156,8 @@ bool does_nothing(uint32_t at) {
 
 bool same_registers(const Call& a, const Call& b, const std::vector<bool>& undefined);
 
-bool filling = false;  // whether a call leaves something in its caller's locals it is given the addresses of
+bool filling =
+    false;  // whether a call leaves something in its caller's locals it is given the addresses of
 #ifdef DISCDIFF_LINKED
 bool differ(uint32_t disc, uint32_t c);
 #else
@@ -175,7 +181,8 @@ bool argument_differs(const Call& a, const Call& b, size_t i) {
 bool same_call(const Call& a, const Call& b, const std::vector<bool>& undefined = {}) {
 #ifdef DISCDIFF_LINKED
     // Then what a local holds may be left from before, on either side.
-    const bool all = !filling && std::find(undefined.begin(), undefined.end(), true) == undefined.end();
+    const bool all =
+        !filling && std::find(undefined.begin(), undefined.end(), true) == undefined.end();
 #else
     const bool all = std::find(undefined.begin(), undefined.end(), true) == undefined.end();
 #endif
@@ -218,7 +225,8 @@ bool same_call(const Call& a, const Call& b, const std::vector<bool>& undefined 
 bool same_registers(const Call& a, const Call& b, const std::vector<bool>& undefined) {
     const auto differs_at = [&](size_t i, char kind) {
         const uint32_t disc = narrowed_to(kind, a.args[i]), c = narrowed_to(kind, b.args[i]);
-        return !(i < undefined.size() && undefined[i]) && !(is_local(disc) && is_local(c)) && differ(disc, c);
+        return !(i < undefined.size() && undefined[i]) && !(is_local(disc) && is_local(c))
+               && differ(disc, c);
     };
 
     for (size_t i = 0; i < b.open.size(); ++i) {
@@ -229,14 +237,16 @@ bool same_registers(const Call& a, const Call& b, const std::vector<bool>& undef
         }
 
         if (i >= 8 ? differs_at(i + 8, kind)
-                   : differs_at(i, kind) || (strchr("qdo", kind) != nullptr && differs_at(i + 8, kind))) {
+                   : differs_at(i, kind)
+                         || (strchr("qdo", kind) != nullptr && differs_at(i + 8, kind))) {
             return false;
         }
 
         // What a pointer to a local variable points at.
-        if (!filling && i < 8 && is_local(a.args[i]) && is_local(b.args[i]) && !(i < undefined.size() && undefined[i])
-            && !(is_local(a.locals[i]) && is_local(b.locals[i])) && !(DECOMPILED && b.locals[i] == stack_unset)
-            && differ(a.locals[i], b.locals[i])) {
+        if (!filling && i < 8 && is_local(a.args[i]) && is_local(b.args[i])
+            && !(i < undefined.size() && undefined[i])
+            && !(is_local(a.locals[i]) && is_local(b.locals[i]))
+            && !(DECOMPILED && b.locals[i] == stack_unset) && differ(a.locals[i], b.locals[i])) {
             return false;
         }
     }
@@ -245,8 +255,13 @@ bool same_registers(const Call& a, const Call& b, const std::vector<bool>& undef
 }
 
 /** Notes a call: its arguments, and what those that point at local variables point at. */
-void note(std::vector<Call>& to, uint32_t at, std::vector<uint32_t> args, const uint8_t* ram,
-          std::string open = {}) {
+void note(
+    std::vector<Call>& to,
+    uint32_t at,
+    std::vector<uint32_t> args,
+    const uint8_t* ram,
+    std::string open = {}
+) {
     std::vector<uint32_t> locals;
 
     for (const uint32_t a : args) {

@@ -6,13 +6,14 @@
 // (mpui/steel.h, kit.h). ONLINE PLAY, CREATE GAME and STAGING are its own screens; the others stand
 // in the same frame.
 
+#include "mpui/front/look.h"
+
 #include <algorithm>
 #include <array>
 
 #include "mpui/front/chrome.h"
 #include "mpui/front/deadlocked/kit.h"
 #include "mpui/front/deadlocked/screens.h"
-#include "mpui/front/look.h"
 #include "mpui/front/theme.h"
 
 namespace openrac::mpui::front {

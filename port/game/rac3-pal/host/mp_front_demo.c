@@ -439,27 +439,22 @@ static const int32_t SKIN_IDS[] = {0, 1, 2, 3, 4, 5, 6, 7};
 
 static const openrac_front_demo_line LINES[] = {
     {OPENRAC_FRONT_LINE_SYSTEM, 0, 0, -1, "", "Małgosia"},
-    {OPENRAC_FRONT_LINE_CHAT, OPENRAC_FRONT_IS_FRIEND, 211, 0, "Skrunch", "one more on Bakisi?"
-    },
-    {OPENRAC_FRONT_LINE_CHAT, 0, 221, 1, "Guest 4471", "first time here, how do I take a node?"
-    },
+    {OPENRAC_FRONT_LINE_CHAT, OPENRAC_FRONT_IS_FRIEND, 211, 0, "Skrunch", "one more on Bakisi?"},
+    {OPENRAC_FRONT_LINE_CHAT, 0, 221, 1, "Guest 4471", "first time here, how do I take a node?"},
     {OPENRAC_FRONT_LINE_CHAT,
-        OPENRAC_FRONT_ADMIN,
-        222,
-        0,
-        "Qwark",
-        "stand on it with your wrench out, and shoot the turrets first or they will send you back "
-        "to your base every time"
-    },
+     OPENRAC_FRONT_ADMIN,
+     222,
+     0,
+     "Qwark",
+     "stand on it with your wrench out, and shoot the turrets first or they will send you back "
+     "to your base every time"},
     {OPENRAC_FRONT_LINE_WHISPER,
-        OPENRAC_FRONT_IS_FRIEND,
-        212,
-        1,
-        "Małgosia",
-        "zagramy razem w drużynie?"
-    },
-    {OPENRAC_FRONT_LINE_CHAT, OPENRAC_FRONT_SELF, 201, 0, "Veradictus", "yes, starting it now"
-    },
+     OPENRAC_FRONT_IS_FRIEND,
+     212,
+     1,
+     "Małgosia",
+     "zagramy razem w drużynie?"},
+    {OPENRAC_FRONT_LINE_CHAT, OPENRAC_FRONT_SELF, 201, 0, "Veradictus", "yes, starting it now"},
 };
 
 /* The rules' names on LOADING. */

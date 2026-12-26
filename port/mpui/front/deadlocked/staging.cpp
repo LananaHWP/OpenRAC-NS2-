@@ -81,7 +81,11 @@ void draw_mark(Painter& paint, const Area& area, const openrac_front_person& per
 }
 
 void draw_contestant(
-    Front& front, const ListRow& row, const openrac_front_person* person, TextStyle style, bool marks
+    Front& front,
+    const ListRow& row,
+    const openrac_front_person* person,
+    TextStyle style,
+    bool marks
 ) {
     Painter& paint = front.paint();
     Area line = row.area.inset(4.0f, 0.0f);
@@ -118,9 +122,8 @@ void draw_contestant(
         line.cut_right(6.0f);
     }
     if (has(*person, OPENRAC_FRONT_LOADING)) {
-        const std::string part = person->download < 0
-                                     ? std::string(say("No map"))
-                                     : std::to_string(person->download) + "%";
+        const std::string part = person->download < 0 ? std::string(say("No map"))
+                                                      : std::to_string(person->download) + "%";
         paint.text(line.cut_right(38.0f), part, style, theme::kWarning, Align::RIGHT);
         line.cut_right(4.0f);
     }
@@ -190,7 +193,9 @@ const openrac_front_person* draw_contestants(Front& front, const Area& area) {
 
         if (column.team >= 0) {
             paint.fill_down(
-                panel, theme::kTeams[column.team].faded(0.16f), theme::kTeams[column.team].faded(0.04f)
+                panel,
+                theme::kTeams[column.team].faded(0.16f),
+                theme::kTeams[column.team].faded(0.04f)
             );
         }
 
@@ -204,9 +209,8 @@ const openrac_front_person* draw_contestants(Front& front, const Area& area) {
         spec.pitch = std::max(spec.pitch, least);
         const auto seated = static_cast<int>(column.people.size());
         spec.key = [&state, &column, seated](int seat) {
-            return seat < seated
-                       ? state.people[column.people[static_cast<std::size_t>(seat)]].key
-                       : 0xF000u + static_cast<std::uint64_t>(seat);
+            return seat < seated ? state.people[column.people[static_cast<std::size_t>(seat)]].key
+                                 : 0xF000u + static_cast<std::uint64_t>(seat);
         };
         // The text of a row as high as the disc's is the disc's, and a lower one's fits it.
         const float small = spec.pitch * 0.92f / look().small_size;

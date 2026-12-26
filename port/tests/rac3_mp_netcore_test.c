@@ -779,13 +779,11 @@ size_t rac3_map_store_ground(
 
 static void setup(void) {
     assert(!dme.first && !obj_count);
-    room = (struct net_room_state){
-        .in = 1,
-        .capacity = 8,
-        .count = 2,
-        .host = 10,
-        .m = {{.id = 10, .index = 0}, {.id = 20, .index = 1}}
-    };
+    room = (struct net_room_state){.in = 1,
+                                   .capacity = 8,
+                                   .count = 2,
+                                   .host = 10,
+                                   .m = {{.id = 10, .index = 0}, {.id = 20, .index = 1}}};
     srv.session = 10;
     server_clock.known = 1;
     dme.connected = dme.joined = 1;
@@ -5746,9 +5744,11 @@ static void custom_maps(void) {
     srv.login = LOGIN_READY;
     srv.session = 10;
     srv.out_len = 0;
-    room = (struct net_room_state){
-        .in = 1, .capacity = 8, .count = 2, .host = 10, .m = {{.id = 10}, {.id = 20, .index = 1}}
-    };
+    room = (struct net_room_state){.in = 1,
+                                   .capacity = 8,
+                                   .count = 2,
+                                   .host = 10,
+                                   .m = {{.id = 10}, {.id = 20, .index = 1}}};
     snprintf(peer_key, sizeof peer_key, "%064d", 7);
     snprintf(srv.host, sizeof srv.host, "example.org");
     mp_custom_link_opened();
@@ -6072,14 +6072,12 @@ static void city_order(void) {
 
     for (int i = 0; i < 4; ++i) {
         lobby.regions[i] = (net_city){.id = i + 1, .host = "test", .port = 7177};
-        probes.results[i] = (city_probe){
-            .id = i + 1,
-            .host = "test",
-            .port = 7177,
-            .ms = i == 0   ? -1
-                  : i == 1 ? 80
-                           : 25
-        };
+        probes.results[i] = (city_probe){.id = i + 1,
+                                         .host = "test",
+                                         .port = 7177,
+                                         .ms = i == 0   ? -1
+                                               : i == 1 ? 80
+                                                        : 25};
     }
 
     assert(mp_city_sorted(0) == 2 && mp_city_sorted(1) == 3);

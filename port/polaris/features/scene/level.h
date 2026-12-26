@@ -275,6 +275,7 @@ struct Instance {
     bool floats_on_water = false;     // Visual rigid attachment to the local water height.
     bool lighting_only = false;       // An offscreen emitter captured for lighting, never geometry.
     bool gameplay_essential = false;  // Eligible for enhanced lighting's subtle GI-coloured rim.
+    bool front_only = false;  // Its faces turned away are left out (GameScenery::tie_near_faces).
     // A mod's render-only material on a live moby (OPENRAC_MOBY_MATERIAL_*: 0 none, 2 platinum),
     // which mesh.frag draws; LevelScene::instance_data packs it beside the shine distance.
     std::uint16_t mod_material = 0;

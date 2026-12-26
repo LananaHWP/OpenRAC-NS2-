@@ -618,6 +618,10 @@ openrac_add_c_test(rac4_coop_heroes NO_FP_CONTRACT DISCARD_UNUSED
 openrac_add_c_test(rac4_walk
   SOURCES tests/rac4_walk_test.c game/rac4-ntsc/host/walk.c
   INCLUDES . runtime/include game/common/include)
+# Deadlocked's scenes with no voice in the player's language.
+openrac_add_c_test(rac4_scene_sound
+  SOURCES tests/rac4_scene_sound_test.c game/rac4-ntsc/host/scene_sound.c
+  INCLUDES . runtime/include game/common/include)
 # Deadlocked's text check: when a level's texts are read, and the texts asked for shown in turn.
 openrac_add_c_test(rac4_text_check
   SOURCES tests/rac4_text_check_test.c game/rac4-ntsc/host/text_check.c
@@ -922,11 +926,20 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     INCLUDES tests/rac3_host game/rac3-pal/host game/common/include runtime/include . ../sdk/include)
   # Direct hits decided by the shooter, between two consoles of the test's.
   openrac_add_c_test(net_hits NO_STRICT_ALIASING MATH INCLUDES game/common/include runtime/include)
-  target_compile_options(rac3_mp_netcore_test PRIVATE -ffunction-sections -fdata-sections)
-  if(APPLE)
-    target_link_options(rac3_mp_netcore_test PRIVATE -Wl,-dead_strip)
-  else()
-    target_link_options(rac3_mp_netcore_test PRIVATE -Wl,--gc-sections)
+  # The maps' fixes on guest memory: the game functions no check reaches are stripped.
+  openrac_add_c_test(rac3_mp_fixes NO_STRICT_ALIASING WRAPV NO_FP_CONTRACT MATH
+    SOURCES tests/rac3_mp_fixes_test.c game/common/lib/coll_line.c
+    INCLUDES tests/rac3_host/mp_fixes tests/rac3_host game/rac3-pal/host game/common/include
+    runtime/include . ../sdk/include)
+  foreach(stripped rac3_mp_netcore_test rac3_mp_fixes_test)
+    target_compile_options(${stripped} PRIVATE -ffunction-sections -fdata-sections)
+    if(APPLE)
+      target_link_options(${stripped} PRIVATE -Wl,-dead_strip)
+    else()
+      target_link_options(${stripped} PRIVATE -Wl,--gc-sections)
+    endif()
+  endforeach()
+  if(NOT APPLE)
     target_link_libraries(rac3_mp_netcore_test PRIVATE pthread)
   endif()
 endif()

@@ -308,12 +308,10 @@ void MobyReader::add_material(DrawnMoby& d) const {
     // A mod's material on it (interface 1.23), wherever it is drawn: the world or a target.
     if (const auto material = m_materials.find(d.moby.address); material != m_materials.end()) {
         apply_mod_material(d.instance, material->second);
-    } else if (
-        const auto by_class = m_class_materials.find(
-            {d.moby.class_id, d.own_camera ? OPENRAC_MODEL_MENU : OPENRAC_MODEL_WORLD}
-        );
-        by_class != m_class_materials.end()
-    ) {
+    } else if (const auto by_class = m_class_materials.find(
+                   {d.moby.class_id, d.own_camera ? OPENRAC_MODEL_MENU : OPENRAC_MODEL_WORLD}
+               );
+               by_class != m_class_materials.end()) {
         // Its class's (interface 1.34), when it has none of its own.
         apply_mod_material(d.instance, by_class->second);
     }

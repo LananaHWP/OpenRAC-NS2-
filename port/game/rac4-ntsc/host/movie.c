@@ -86,16 +86,14 @@ static void dialogue(gaddr text, int elapsed, int left, int wide) {
     GFRAME(layout, sizeof(TextBox));
     TextBox* box = G(layout);
 
-    *box = (TextBox){
-        .top = 200,
-        .bottom = 420,
-        .left = 40,
-        .right = 472,
-        .x = CENTRE,
-        .y = (int16_t)(height - (wide ? 54 : 100)),
-        .spacing = 18,
-        .flags = 7
-    };
+    *box = (TextBox){.top = 200,
+                     .bottom = 420,
+                     .left = 40,
+                     .right = 472,
+                     .x = CENTRE,
+                     .y = (int16_t)(height - (wide ? 54 : 100)),
+                     .spacing = 18,
+                     .flags = 7};
     func_00455E78(layout, 1.0f, 1.0f, colour, text, -1, 0x80000000u);
 
     const int h = (box->height >> 1) + 5;

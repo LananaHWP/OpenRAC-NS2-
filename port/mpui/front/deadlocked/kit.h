@@ -38,9 +38,9 @@ enum Art : int {
     ART_CLAN = 61,
     ART_LOBBY = 62,
     ART_ARMOUR = 63,
-    ART_STRIP = 65,    // The strip along the top of ONLINE PLAY, 512 by 64.
-    ART_CARD = 66,     // The red art at its foot, 256 by 64.
-    ART_HERO = 68,     // Red art, 256 by 256.
+    ART_STRIP = 65,  // The strip along the top of ONLINE PLAY, 512 by 64.
+    ART_CARD = 66,   // The red art at its foot, 256 by 64.
+    ART_HERO = 68,   // Red art, 256 by 256.
     ART_HELMET = 69,
 };
 

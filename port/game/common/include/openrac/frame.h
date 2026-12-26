@@ -60,7 +60,7 @@ typedef struct openrac_atmosphere {
     float uv[2][8];
     uint32_t colour[2];
     int veil_add, veil_uses_alpha; /* use the world's alpha in place of the depth ramp */
-    uint32_t monochrome; /* RGB per unit of green */
+    uint32_t monochrome;           /* RGB per unit of green */
 } openrac_atmosphere;
 
 /* A screen effect's parameters, the game's own values (colours 0xAABBGGRR, 0x80 = 1.0). */
