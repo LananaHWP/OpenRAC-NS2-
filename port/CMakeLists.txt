@@ -954,7 +954,8 @@ openrac_add_c_test(rac4_mp_trust NO_STRICT_ALIASING
 openrac_add_c_test(rac4_mp_match NO_STRICT_ALIASING WRAPV NO_FP_CONTRACT MATH
   SOURCES tests/rac4_mp_match_test.c game/rac4-ntsc/host/mp_chat.c game/rac4-ntsc/host/mp_ping.c
           game/rac4-ntsc/host/mp_hud.c game/rac4-ntsc/host/mp_spectate.c
-          game/rac4-ntsc/host/mp_match_look.c game/rac4-ntsc/host/mp_steel.c mpui/steel.cpp
+          game/rac4-ntsc/host/mp_match_look.c game/rac4-ntsc/host/coop_look.c
+          game/rac4-ntsc/host/mp_steel.c mpui/steel.cpp
           game/rac4-ntsc/host/mp_controls.c game/rac4-ntsc/host/mp_wide.c
           game/rac4-ntsc/host/mp_ids.c
           game/rac4-ntsc/host/mp_front_letters.c game/common/lib/mp_talk.c game/common/lib/mp_pings.c
