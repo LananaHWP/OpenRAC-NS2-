@@ -37,6 +37,7 @@
 /* The game's sine and cosine (host/trig.c). */
 float func_00453928(float angle);
 float func_00453940(float angle);
+void func_0044DE80(int list, int name, unsigned long long word, int always);
 /* The view's part of the screen the interface draws in, in pixels: left, right, top, bottom. */
 void func_00501E20(gaddr left, gaddr right, gaddr top, gaddr bottom);
 /* View `view`'s rectangle on the screen, in pixels: left, top, right, bottom. */
@@ -234,6 +235,12 @@ void func_00449E98(int y0, int y1, int x0, int x1, unsigned long long rgba) {
     }
 }
 
+/* Sprites and accepted glyphs leave their texture set and tell the game's cache (0x0044DF08).
+ * Keep both in step so a later strip can reuse the texture without setting it again. */
+static void sprite_texture(uint64_t texture) {
+    func_0044DE80((int)OPENRAC_DATA(0x00221270u), 6, texture, 1);
+}
+
 /* 0x0044A080: a sprite of whole pixels, `w` by `h` at (x, y), of the tw by th texels at (u, v). */
 void func_0044A080(
     int x, int y, int w, int h, int u, int v, int tw, int th, unsigned long long rgba,
@@ -250,6 +257,7 @@ void func_0044A080(
         rac4_wide(1);
         draw(&quad, texture);
         rac4_wide(0);
+        sprite_texture(texture);
         return;
     }
 
@@ -258,6 +266,7 @@ void func_0044A080(
     }
 
     draw(&quad, texture);
+    sprite_texture(texture);
 }
 
 /* 0x0044A238: the same at fractions of a pixel. */
@@ -278,6 +287,7 @@ void func_0044A238(
     sample(&quad, (float)u, (float)v, (float)tw, (float)th);
     colour(&quad, (uint32_t)rgba);
     draw(&quad, texture);
+    sprite_texture(texture);
 }
 
 /* A glyph's corners as its builders work them out, left, top, right, bottom; with `snap` on whole
@@ -357,6 +367,7 @@ int func_0044A410(
     }
 
     draw_cell(corners, u, v, tw, th, colours, texture);
+    sprite_texture(texture);
 
     return 1;
 }
@@ -378,6 +389,7 @@ int func_0044A5C8(
     }
 
     draw_cell(corners, u, v, tw, th, colours, texture);
+    sprite_texture(texture);
 
     return 1;
 }
@@ -408,6 +420,7 @@ int func_0044A7D0(
 
     draw_cell(below, u, v, tw, th, shadows, texture);
     draw_cell(corners, u, v, tw, th, colours, texture);
+    sprite_texture(texture);
 
     return 1;
 }
