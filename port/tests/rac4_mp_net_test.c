@@ -1458,13 +1458,15 @@ static void test_slots_that_are_no_rows(void) {
 static void test_a_players_grounds_and_shields(void) {
     mp_wide_open(MP_ROOM_MAX);
 
-    const gaddr grounds = mp_wide_at(WIDE_SHOT_NORMALS, 0), shields = mp_wide_at(WIDE_HERO_SHIELDS, 0);
+    const gaddr grounds = mp_wide_at(WIDE_SHOT_NORMALS, 0),
+                shields = mp_wide_at(WIDE_HERO_SHIELDS, 0);
 
     CHECK(grounds + MP_DISC_SLOTS * 0xF0u == shields);
     CHECK(rac4_mp_wide_address(grounds + 9 * 0xF0u, WIDE_SHOT_NORMALS) == grounds + 9 * 0xF0u);
 
     for (int slot = MP_DISC_SLOTS; slot < MP_ROOM_MAX; slot++) {
-        const gaddr last = rac4_mp_wide_address(grounds + (gaddr)slot * 0xF0u + 0xE0u, WIDE_SHOT_NORMALS);
+        const gaddr last =
+            rac4_mp_wide_address(grounds + (gaddr)slot * 0xF0u + 0xE0u, WIDE_SHOT_NORMALS);
 
         CHECK(last == mp_wide_at(WIDE_SHOT_NORMALS, slot) + 0xE0u);
         CHECK(last < shields || last >= shields + MP_DISC_SLOTS * 16u);

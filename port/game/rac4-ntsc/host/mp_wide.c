@@ -2,12 +2,13 @@
  * Copyright (c) 2026 the OpenRAC contributors
  *
  * See mp_wide.h. */
+#include "mp_wide.h"
+
 #include <math.h>
 #include <string.h>
 
 #include "mp_ids.h"
 #include "mp_net.h"
-#include "mp_wide.h"
 #include "openrac/game_host.h"
 #include "rac4_game.h"
 
@@ -28,7 +29,7 @@ enum place {
 #define MAP_DATA_END 0x00780000u
 #define MAPS_LEVEL 41 /* the program of all the maps */
 #define START_PLACES 8
-#define NO_TEAM 10    /* its colour is the last of a table */
+#define NO_TEAM 10 /* its colour is the last of a table */
 
 static const struct {
     uint32_t at;
@@ -42,7 +43,7 @@ static const struct {
 };
 
 static struct {
-    int played; /* the last match's slots */
+    int played;              /* the last match's slots */
     int slots;               /* 0: never set, as 10 */
     uint32_t loads;          /* the program `at` is for, and one more */
     gaddr at[WIDE_TABLES];   /* this program's address of each table that is not the settings' */
@@ -91,9 +92,9 @@ static gaddr game_rows(int table) {
 
     if (wide.loads != rac4_program_loads() + 1) {
         for (int i = WIDE_NET_KEPT_PLACES; i < WIDE_TABLES; i++) {
-            wide.at[i] = place_of(i) != IN_MAP    ? tables[i].at
-                         : i < WIDE_HERO_POOL ? OPENRAC_DATA(tables[i].at)
-                                              : OPENRAC_LDATA(MAPS_LEVEL, tables[i].at);
+            wide.at[i] = place_of(i) != IN_MAP ? tables[i].at
+                         : i < WIDE_HERO_POOL  ? OPENRAC_DATA(tables[i].at)
+                                               : OPENRAC_LDATA(MAPS_LEVEL, tables[i].at);
         }
 
         wide.loads = rac4_program_loads() + 1;
@@ -259,7 +260,8 @@ uint32_t rac4_mp_wide_address(uint32_t address, int table) {
     if (table >= WIDE_COLOR_BEAM) {
         const gaddr row = past / tables[table].bytes;
 
-        return address + (color_of(MP_DISC_SLOTS + row) - MP_DISC_SLOTS - row) * tables[table].bytes;
+        return address
+               + (color_of(MP_DISC_SLOTS + row) - MP_DISC_SLOTS - row) * tables[table].bytes;
     }
 
     return port_rows(table) + past;
