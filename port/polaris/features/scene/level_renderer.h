@@ -917,8 +917,8 @@ private:
     );
     std::array<MovedScenery, kSceneryLayers.size()> m_moved;  // One per scenery layer.
     std::vector<int> m_mod_hidden_ties;  // GameScenery::mod_hidden_ties, sorted
-    std::vector<std::uint8_t> m_tie_near_faces;         // GameScenery::tie_near_faces
-    std::vector<std::array<float, 4>> m_tie_spheres;    // GameScenery::tie_spheres
+    std::vector<std::uint8_t> m_tie_near_faces;       // GameScenery::tie_near_faces
+    std::vector<std::array<float, 4>> m_tie_spheres;  // GameScenery::tie_spheres
     // Per tie, nonzero where the last chosen view leaves out its back faces; empty: none.
     std::vector<std::uint8_t> m_tie_front_only;
     std::size_t m_moved_count = 0;       // instances moved now, over both layers
