@@ -77,4 +77,5 @@ durations of the classes' animations are the same on both discs (755 classes of 
 
 - The online menus run PAL's C with PAL's times.
 - 416 lines: the code that lays out for PAL's 448 runs NTSC-U's numbers. PAL's data for it is PAL's.
-- The disc code constructs `BESCES-53285RATCHET`. Loading an actual PAL save remains untested.
+- Saves are in `BESCES-53285RATCHET`. One this port wrote, with the console's 50 Hz word set by hand, loads, runs at
+  60 and saves again with nothing else changed but its times. A console's own save remains untested.
