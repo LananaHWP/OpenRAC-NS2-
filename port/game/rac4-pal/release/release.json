@@ -2,9 +2,6 @@
  "about": "What port/tools/hostgen/release_rac4.py needs of the PAL disc (SCES_532.85) besides rac4-decomp's tables and rac4-ntsc's port. By hand, each entry with its evidence.",
  "hostgen": {
   "about": "Keys over rac4-ntsc's hostgen.json (null takes one out, a dict goes into the one there).",
-  "result_allow": null,
-  "assembly_allow": null,
-  "stub_allow": null,
   "id": "rac4-pal",
   "title": "Ratchet: Deadlocked (PAL)",
   "serial": "SCES_532.85",
@@ -32,8 +29,7 @@
   "asm": {
    "gp": "0x002259FF",
    "retail": {
-    "image": "baserom/SCES_532.85.iso",
-    "required": null
+    "image": "baserom/SCES_532.85.iso"
    }
   },
   "release": {
