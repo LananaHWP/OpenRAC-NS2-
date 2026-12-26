@@ -56,3 +56,11 @@ func_L41_0040FF58	overlay_40F438.c
 func_L41_004103A0	overlay_40F880.c
 func_L41_00410C30	overlay_410110.c
 func_L41_004114D8	overlay_4109B8.c
+func_L01_004B2010	overlay_4B04F8.c
+func_L41_003DFD50	overlay_3DF5B8.c
+func_L41_003DF1A8	overlay_3DEA10.c
+func_L41_003DFBD8	overlay_3DF440.c
+func_L41_003DFDA0	overlay_3DF608.c
+func_L41_003DFF18	overlay_3DF780.c
+func_L41_003E0110	overlay_3DF978.c
+team_needed	overlay_3E2C68_team_needed.c
