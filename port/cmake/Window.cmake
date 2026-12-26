@@ -398,6 +398,7 @@ add_library(openrac_renderer STATIC
   polaris/assets/textures/texture_pool.cpp polaris/assets/textures/texture_uploads.cpp
   polaris/assets/textures/texture_gpu.cpp polaris/assets/textures/texture_fields.cpp
   polaris/assets/textures/interface_run.cpp
+  polaris/assets/textures/button_glyphs.cpp
 )
 
 # A texture pack's KTX2 and SVG pictures (polaris/assets/textures/pack_pictures.h): their own library, so

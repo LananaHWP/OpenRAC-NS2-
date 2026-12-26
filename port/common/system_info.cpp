@@ -7,6 +7,8 @@
 
 #include "common/system_info.h"
 
+#include "common/parallel.h"
+
 #include <cstdio>
 #include <cstdlib>
 #include <format>
@@ -85,7 +87,7 @@ std::string property(const char* name) {
 }
 #endif
 
-#if defined(__linux__)
+#if defined(__linux__) || defined(OPENRAC_SWITCH2)
 // Returns the value of `key` in a `key=value` (os-release) or `key : value` (cpuinfo) file, where
 // `between` is the separator. The quotes and space around the value are cut. Empty when no line has
 // the key.
@@ -255,7 +257,7 @@ std::string cpu() {
         name = "unknown processor";
     }
 
-    return std::format("{}, {} threads", name, std::thread::hardware_concurrency());
+    return std::format("{}, {} threads", name, parallel::hardware_threads());
 }
 
 std::uint64_t memory_bytes() {

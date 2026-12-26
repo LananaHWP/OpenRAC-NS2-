@@ -102,7 +102,9 @@ def model_lods(path: Path, blob: bytes, remap: bytes, fmt: games.Format) -> dict
 
 def write_tie_lods(level, directory: Path):
     fmt = games.of(level)
-    if fmt not in (games.RAC1, games.RAC2):
+    # Up Your Arsenal's ties keep their LOD 1 and LOD 2 distances where Going Commando's do (0x14, 0x18,
+    # after the near distance at 0x10), and are read the same way.
+    if fmt not in (games.RAC1, games.RAC2, games.RAC3):
         return
     models = {}
     for entry in level.table(0x20, 32):

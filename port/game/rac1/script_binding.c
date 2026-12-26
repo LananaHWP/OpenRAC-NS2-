@@ -8,7 +8,7 @@
 
 #include "openrac/script_binding.h"
 
-static const openrac_script_point k_points[713];
+static const openrac_script_point k_points[739];
 
 /* Shape S0: void(u32,u32,i32) (pad, report, size). */
 typedef void (*S0_fn)(uint32_t, uint32_t, int32_t);
@@ -819,53 +819,445 @@ static void S41_call(void* original, const openrac_script_value* v, openrac_scri
 }
 #define S41_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S41_THUNK(N, I, 0) S41_THUNK(N, I, 1) S41_THUNK(N, I, 2) S41_THUNK(N, I, 3) S41_THUNK(N, I, 4) S41_THUNK(N, I, 5) S41_THUNK(N, I, 6) S41_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
 
-/* Shape S42: i32(i32,i32) (icon, frame). */
-typedef int32_t (*S42_fn)(int32_t, int32_t);
-static const uint8_t k_S42_kinds[] = {OPENRAC_SV_I32, OPENRAC_SV_I32};
-static const char* const k_S42_names[] = {"icon", "frame"};
+/* Shape S42: void(u32,u32,u32,f32,u32) (desc, attacker, mask, damage, dir). */
+typedef void (*S42_fn)(uint32_t, uint32_t, uint32_t, float, uint32_t);
+static const uint8_t k_S42_kinds[] = {OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_F32, OPENRAC_SV_U32};
+static const char* const k_S42_names[] = {"desc", "attacker", "mask", "damage", "dir"};
 static void S42_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
-    r->i = ((S42_fn)original)((int32_t)v[0].i, (int32_t)v[1].i);
+    (void)r;
+    ((S42_fn)original)((uint32_t)v[0].i, (uint32_t)v[1].i, (uint32_t)v[2].i, (float)v[3].f, (uint32_t)v[4].i);
 }
-#define S42_THUNK(N, I, K) static int32_t N##_##K(int32_t icon, int32_t frame) { \
+#define S42_THUNK(N, I, K) static void N##_##K(uint32_t desc, uint32_t attacker, uint32_t mask, float damage, uint32_t dir) { \
+    openrac_script_value v[5] = {{0, 0.0}}; \
+    v[0].i = (int64_t)desc; \
+    v[1].i = (int64_t)attacker; \
+    v[2].i = (int64_t)mask; \
+    v[3].f = (double)damage; \
+    v[4].i = (int64_t)dir; \
+    openrac_script_value r = {0, 0.0}; \
+    if (!openrac_script_dispatch(&k_points[I], &k_##N##_links[K], v, &r)) { \
+        ((S42_fn)k_##N##_links[K].original)(desc, attacker, mask, damage, dir); \
+        return; \
+    } \
+}
+#define S42_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S42_THUNK(N, I, 0) S42_THUNK(N, I, 1) S42_THUNK(N, I, 2) S42_THUNK(N, I, 3) S42_THUNK(N, I, 4) S42_THUNK(N, I, 5) S42_THUNK(N, I, 6) S42_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
+
+/* Shape S43: void(u32,u32) (victim, desc). */
+typedef void (*S43_fn)(uint32_t, uint32_t);
+static const uint8_t k_S43_kinds[] = {OPENRAC_SV_U32, OPENRAC_SV_U32};
+static const char* const k_S43_names[] = {"victim", "desc"};
+static void S43_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
+    (void)r;
+    ((S43_fn)original)((uint32_t)v[0].i, (uint32_t)v[1].i);
+}
+#define S43_THUNK(N, I, K) static void N##_##K(uint32_t victim, uint32_t desc) { \
+    openrac_script_value v[2] = {{0, 0.0}}; \
+    v[0].i = (int64_t)victim; \
+    v[1].i = (int64_t)desc; \
+    openrac_script_value r = {0, 0.0}; \
+    if (!openrac_script_dispatch(&k_points[I], &k_##N##_links[K], v, &r)) { \
+        ((S43_fn)k_##N##_links[K].original)(victim, desc); \
+        return; \
+    } \
+}
+#define S43_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S43_THUNK(N, I, 0) S43_THUNK(N, I, 1) S43_THUNK(N, I, 2) S43_THUNK(N, I, 3) S43_THUNK(N, I, 4) S43_THUNK(N, I, 5) S43_THUNK(N, I, 6) S43_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
+
+/* Shape S44: u32(u32,u32,u32,u32,u32,u32,i32) (prev_a, prev_b, cur_a, cur_b, owner, attack, steps). */
+typedef uint32_t (*S44_fn)(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, int32_t);
+static const uint8_t k_S44_kinds[] = {OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_I32};
+static const char* const k_S44_names[] = {"prev_a", "prev_b", "cur_a", "cur_b", "owner", "attack", "steps"};
+static void S44_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
+    r->i = ((S44_fn)original)((uint32_t)v[0].i, (uint32_t)v[1].i, (uint32_t)v[2].i, (uint32_t)v[3].i, (uint32_t)v[4].i, (uint32_t)v[5].i, (int32_t)v[6].i);
+}
+#define S44_THUNK(N, I, K) static uint32_t N##_##K(uint32_t prev_a, uint32_t prev_b, uint32_t cur_a, uint32_t cur_b, uint32_t owner, uint32_t attack, int32_t steps) { \
+    openrac_script_value v[7] = {{0, 0.0}}; \
+    v[0].i = (int64_t)prev_a; \
+    v[1].i = (int64_t)prev_b; \
+    v[2].i = (int64_t)cur_a; \
+    v[3].i = (int64_t)cur_b; \
+    v[4].i = (int64_t)owner; \
+    v[5].i = (int64_t)attack; \
+    v[6].i = (int64_t)steps; \
+    openrac_script_value r = {0, 0.0}; \
+    if (!openrac_script_dispatch(&k_points[I], &k_##N##_links[K], v, &r)) { \
+        return ((S44_fn)k_##N##_links[K].original)(prev_a, prev_b, cur_a, cur_b, owner, attack, steps); \
+    } \
+    return (uint32_t)r.i; \
+}
+#define S44_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S44_THUNK(N, I, 0) S44_THUNK(N, I, 1) S44_THUNK(N, I, 2) S44_THUNK(N, I, 3) S44_THUNK(N, I, 4) S44_THUNK(N, I, 5) S44_THUNK(N, I, 6) S44_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
+
+/* Shape S45: void(u32) (slot). */
+typedef void (*S45_fn)(uint32_t);
+static const uint8_t k_S45_kinds[] = {OPENRAC_SV_U32};
+static const char* const k_S45_names[] = {"slot"};
+static void S45_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
+    (void)r;
+    ((S45_fn)original)((uint32_t)v[0].i);
+}
+#define S45_THUNK(N, I, K) static void N##_##K(uint32_t slot) { \
+    openrac_script_value v[1] = {{0, 0.0}}; \
+    v[0].i = (int64_t)slot; \
+    openrac_script_value r = {0, 0.0}; \
+    if (!openrac_script_dispatch(&k_points[I], &k_##N##_links[K], v, &r)) { \
+        ((S45_fn)k_##N##_links[K].original)(slot); \
+        return; \
+    } \
+}
+#define S45_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S45_THUNK(N, I, 0) S45_THUNK(N, I, 1) S45_THUNK(N, I, 2) S45_THUNK(N, I, 3) S45_THUNK(N, I, 4) S45_THUNK(N, I, 5) S45_THUNK(N, I, 6) S45_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
+
+/* Shape S46: u32(u32,u32,u32,u32,u32,u32,u32,u32) (victim, entry, component, arg3, status_out, strength_out, extra_out, mode). */
+typedef uint32_t (*S46_fn)(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
+static const uint8_t k_S46_kinds[] = {OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_U32};
+static const char* const k_S46_names[] = {"victim", "entry", "component", "arg3", "status_out", "strength_out", "extra_out", "mode"};
+static void S46_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
+    r->i = ((S46_fn)original)((uint32_t)v[0].i, (uint32_t)v[1].i, (uint32_t)v[2].i, (uint32_t)v[3].i, (uint32_t)v[4].i, (uint32_t)v[5].i, (uint32_t)v[6].i, (uint32_t)v[7].i);
+}
+#define S46_THUNK(N, I, K) static uint32_t N##_##K(uint32_t victim, uint32_t entry, uint32_t component, uint32_t arg3, uint32_t status_out, uint32_t strength_out, uint32_t extra_out, uint32_t mode) { \
+    openrac_script_value v[8] = {{0, 0.0}}; \
+    v[0].i = (int64_t)victim; \
+    v[1].i = (int64_t)entry; \
+    v[2].i = (int64_t)component; \
+    v[3].i = (int64_t)arg3; \
+    v[4].i = (int64_t)status_out; \
+    v[5].i = (int64_t)strength_out; \
+    v[6].i = (int64_t)extra_out; \
+    v[7].i = (int64_t)mode; \
+    openrac_script_value r = {0, 0.0}; \
+    if (!openrac_script_dispatch(&k_points[I], &k_##N##_links[K], v, &r)) { \
+        return ((S46_fn)k_##N##_links[K].original)(victim, entry, component, arg3, status_out, strength_out, extra_out, mode); \
+    } \
+    return (uint32_t)r.i; \
+}
+#define S46_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S46_THUNK(N, I, 0) S46_THUNK(N, I, 1) S46_THUNK(N, I, 2) S46_THUNK(N, I, 3) S46_THUNK(N, I, 4) S46_THUNK(N, I, 5) S46_THUNK(N, I, 6) S46_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
+
+/* Shape S47: u32(u32,u32,u8,f32) (pos, vel, flags, range). */
+typedef uint32_t (*S47_fn)(uint32_t, uint32_t, uint8_t, float);
+static const uint8_t k_S47_kinds[] = {OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_U8, OPENRAC_SV_F32};
+static const char* const k_S47_names[] = {"pos", "vel", "flags", "range"};
+static void S47_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
+    r->i = ((S47_fn)original)((uint32_t)v[0].i, (uint32_t)v[1].i, (uint8_t)v[2].i, (float)v[3].f);
+}
+#define S47_THUNK(N, I, K) static uint32_t N##_##K(uint32_t pos, uint32_t vel, uint8_t flags, float range) { \
+    openrac_script_value v[4] = {{0, 0.0}}; \
+    v[0].i = (int64_t)pos; \
+    v[1].i = (int64_t)vel; \
+    v[2].i = (int64_t)flags; \
+    v[3].f = (double)range; \
+    openrac_script_value r = {0, 0.0}; \
+    if (!openrac_script_dispatch(&k_points[I], &k_##N##_links[K], v, &r)) { \
+        return ((S47_fn)k_##N##_links[K].original)(pos, vel, flags, range); \
+    } \
+    return (uint32_t)r.i; \
+}
+#define S47_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S47_THUNK(N, I, 0) S47_THUNK(N, I, 1) S47_THUNK(N, I, 2) S47_THUNK(N, I, 3) S47_THUNK(N, I, 4) S47_THUNK(N, I, 5) S47_THUNK(N, I, 6) S47_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
+
+/* Shape S48: void(u32,u32,u32) (pos_ptr, bomb, pvar). */
+typedef void (*S48_fn)(uint32_t, uint32_t, uint32_t);
+static const uint8_t k_S48_kinds[] = {OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_U32};
+static const char* const k_S48_names[] = {"pos_ptr", "bomb", "pvar"};
+static void S48_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
+    (void)r;
+    ((S48_fn)original)((uint32_t)v[0].i, (uint32_t)v[1].i, (uint32_t)v[2].i);
+}
+#define S48_THUNK(N, I, K) static void N##_##K(uint32_t pos_ptr, uint32_t bomb, uint32_t pvar) { \
+    openrac_script_value v[3] = {{0, 0.0}}; \
+    v[0].i = (int64_t)pos_ptr; \
+    v[1].i = (int64_t)bomb; \
+    v[2].i = (int64_t)pvar; \
+    openrac_script_value r = {0, 0.0}; \
+    if (!openrac_script_dispatch(&k_points[I], &k_##N##_links[K], v, &r)) { \
+        ((S48_fn)k_##N##_links[K].original)(pos_ptr, bomb, pvar); \
+        return; \
+    } \
+}
+#define S48_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S48_THUNK(N, I, 0) S48_THUNK(N, I, 1) S48_THUNK(N, I, 2) S48_THUNK(N, I, 3) S48_THUNK(N, I, 4) S48_THUNK(N, I, 5) S48_THUNK(N, I, 6) S48_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
+
+/* Shape S49: void(u32,u32,u32) (pos_ptr, mine, pvar). */
+typedef void (*S49_fn)(uint32_t, uint32_t, uint32_t);
+static const uint8_t k_S49_kinds[] = {OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_U32};
+static const char* const k_S49_names[] = {"pos_ptr", "mine", "pvar"};
+static void S49_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
+    (void)r;
+    ((S49_fn)original)((uint32_t)v[0].i, (uint32_t)v[1].i, (uint32_t)v[2].i);
+}
+#define S49_THUNK(N, I, K) static void N##_##K(uint32_t pos_ptr, uint32_t mine, uint32_t pvar) { \
+    openrac_script_value v[3] = {{0, 0.0}}; \
+    v[0].i = (int64_t)pos_ptr; \
+    v[1].i = (int64_t)mine; \
+    v[2].i = (int64_t)pvar; \
+    openrac_script_value r = {0, 0.0}; \
+    if (!openrac_script_dispatch(&k_points[I], &k_##N##_links[K], v, &r)) { \
+        ((S49_fn)k_##N##_links[K].original)(pos_ptr, mine, pvar); \
+        return; \
+    } \
+}
+#define S49_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S49_THUNK(N, I, 0) S49_THUNK(N, I, 1) S49_THUNK(N, I, 2) S49_THUNK(N, I, 3) S49_THUNK(N, I, 4) S49_THUNK(N, I, 5) S49_THUNK(N, I, 6) S49_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
+
+/* Shape S50: void(u32,u32,u32) (pos_ptr, capsule, pvar). */
+typedef void (*S50_fn)(uint32_t, uint32_t, uint32_t);
+static const uint8_t k_S50_kinds[] = {OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_U32};
+static const char* const k_S50_names[] = {"pos_ptr", "capsule", "pvar"};
+static void S50_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
+    (void)r;
+    ((S50_fn)original)((uint32_t)v[0].i, (uint32_t)v[1].i, (uint32_t)v[2].i);
+}
+#define S50_THUNK(N, I, K) static void N##_##K(uint32_t pos_ptr, uint32_t capsule, uint32_t pvar) { \
+    openrac_script_value v[3] = {{0, 0.0}}; \
+    v[0].i = (int64_t)pos_ptr; \
+    v[1].i = (int64_t)capsule; \
+    v[2].i = (int64_t)pvar; \
+    openrac_script_value r = {0, 0.0}; \
+    if (!openrac_script_dispatch(&k_points[I], &k_##N##_links[K], v, &r)) { \
+        ((S50_fn)k_##N##_links[K].original)(pos_ptr, capsule, pvar); \
+        return; \
+    } \
+}
+#define S50_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S50_THUNK(N, I, 0) S50_THUNK(N, I, 1) S50_THUNK(N, I, 2) S50_THUNK(N, I, 3) S50_THUNK(N, I, 4) S50_THUNK(N, I, 5) S50_THUNK(N, I, 6) S50_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
+
+/* Shape S51: u32(u32,u32,u32,f32,f32,f32,f32,f32) (pvar_arg, pos, owner, f0, f1, f2, f3, f4). */
+typedef uint32_t (*S51_fn)(uint32_t, uint32_t, uint32_t, float, float, float, float, float);
+static const uint8_t k_S51_kinds[] = {OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_F32, OPENRAC_SV_F32, OPENRAC_SV_F32, OPENRAC_SV_F32, OPENRAC_SV_F32};
+static const char* const k_S51_names[] = {"pvar_arg", "pos", "owner", "f0", "f1", "f2", "f3", "f4"};
+static void S51_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
+    r->i = ((S51_fn)original)((uint32_t)v[0].i, (uint32_t)v[1].i, (uint32_t)v[2].i, (float)v[3].f, (float)v[4].f, (float)v[5].f, (float)v[6].f, (float)v[7].f);
+}
+#define S51_THUNK(N, I, K) static uint32_t N##_##K(uint32_t pvar_arg, uint32_t pos, uint32_t owner, float f0, float f1, float f2, float f3, float f4) { \
+    openrac_script_value v[8] = {{0, 0.0}}; \
+    v[0].i = (int64_t)pvar_arg; \
+    v[1].i = (int64_t)pos; \
+    v[2].i = (int64_t)owner; \
+    v[3].f = (double)f0; \
+    v[4].f = (double)f1; \
+    v[5].f = (double)f2; \
+    v[6].f = (double)f3; \
+    v[7].f = (double)f4; \
+    openrac_script_value r = {0, 0.0}; \
+    if (!openrac_script_dispatch(&k_points[I], &k_##N##_links[K], v, &r)) { \
+        return ((S51_fn)k_##N##_links[K].original)(pvar_arg, pos, owner, f0, f1, f2, f3, f4); \
+    } \
+    return (uint32_t)r.i; \
+}
+#define S51_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S51_THUNK(N, I, 0) S51_THUNK(N, I, 1) S51_THUNK(N, I, 2) S51_THUNK(N, I, 3) S51_THUNK(N, I, 4) S51_THUNK(N, I, 5) S51_THUNK(N, I, 6) S51_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
+
+/* Shape S52: u32(u32,u32,f32,f32) (owner, dir, f0, f1). */
+typedef uint32_t (*S52_fn)(uint32_t, uint32_t, float, float);
+static const uint8_t k_S52_kinds[] = {OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_F32, OPENRAC_SV_F32};
+static const char* const k_S52_names[] = {"owner", "dir", "f0", "f1"};
+static void S52_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
+    r->i = ((S52_fn)original)((uint32_t)v[0].i, (uint32_t)v[1].i, (float)v[2].f, (float)v[3].f);
+}
+#define S52_THUNK(N, I, K) static uint32_t N##_##K(uint32_t owner, uint32_t dir, float f0, float f1) { \
+    openrac_script_value v[4] = {{0, 0.0}}; \
+    v[0].i = (int64_t)owner; \
+    v[1].i = (int64_t)dir; \
+    v[2].f = (double)f0; \
+    v[3].f = (double)f1; \
+    openrac_script_value r = {0, 0.0}; \
+    if (!openrac_script_dispatch(&k_points[I], &k_##N##_links[K], v, &r)) { \
+        return ((S52_fn)k_##N##_links[K].original)(owner, dir, f0, f1); \
+    } \
+    return (uint32_t)r.i; \
+}
+#define S52_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S52_THUNK(N, I, 0) S52_THUNK(N, I, 1) S52_THUNK(N, I, 2) S52_THUNK(N, I, 3) S52_THUNK(N, I, 4) S52_THUNK(N, I, 5) S52_THUNK(N, I, 6) S52_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
+
+/* Shape S53: u32(u32,u32,u32,f32,f32,f32,f32) (iarg, vec, target, f0, f1, f2, f3). */
+typedef uint32_t (*S53_fn)(uint32_t, uint32_t, uint32_t, float, float, float, float);
+static const uint8_t k_S53_kinds[] = {OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_F32, OPENRAC_SV_F32, OPENRAC_SV_F32, OPENRAC_SV_F32};
+static const char* const k_S53_names[] = {"iarg", "vec", "target", "f0", "f1", "f2", "f3"};
+static void S53_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
+    r->i = ((S53_fn)original)((uint32_t)v[0].i, (uint32_t)v[1].i, (uint32_t)v[2].i, (float)v[3].f, (float)v[4].f, (float)v[5].f, (float)v[6].f);
+}
+#define S53_THUNK(N, I, K) static uint32_t N##_##K(uint32_t iarg, uint32_t vec, uint32_t target, float f0, float f1, float f2, float f3) { \
+    openrac_script_value v[7] = {{0, 0.0}}; \
+    v[0].i = (int64_t)iarg; \
+    v[1].i = (int64_t)vec; \
+    v[2].i = (int64_t)target; \
+    v[3].f = (double)f0; \
+    v[4].f = (double)f1; \
+    v[5].f = (double)f2; \
+    v[6].f = (double)f3; \
+    openrac_script_value r = {0, 0.0}; \
+    if (!openrac_script_dispatch(&k_points[I], &k_##N##_links[K], v, &r)) { \
+        return ((S53_fn)k_##N##_links[K].original)(iarg, vec, target, f0, f1, f2, f3); \
+    } \
+    return (uint32_t)r.i; \
+}
+#define S53_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S53_THUNK(N, I, 0) S53_THUNK(N, I, 1) S53_THUNK(N, I, 2) S53_THUNK(N, I, 3) S53_THUNK(N, I, 4) S53_THUNK(N, I, 5) S53_THUNK(N, I, 6) S53_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
+
+/* Shape S54: u32(u32) (class). */
+typedef uint32_t (*S54_fn)(uint32_t);
+static const uint8_t k_S54_kinds[] = {OPENRAC_SV_U32};
+static const char* const k_S54_names[] = {"class"};
+static void S54_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
+    r->i = ((S54_fn)original)((uint32_t)v[0].i);
+}
+#define S54_THUNK(N, I, K) static uint32_t N##_##K(uint32_t class) { \
+    openrac_script_value v[1] = {{0, 0.0}}; \
+    v[0].i = (int64_t)class; \
+    openrac_script_value r = {0, 0.0}; \
+    if (!openrac_script_dispatch(&k_points[I], &k_##N##_links[K], v, &r)) { \
+        return ((S54_fn)k_##N##_links[K].original)(class); \
+    } \
+    return (uint32_t)r.i; \
+}
+#define S54_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S54_THUNK(N, I, 0) S54_THUNK(N, I, 1) S54_THUNK(N, I, 2) S54_THUNK(N, I, 3) S54_THUNK(N, I, 4) S54_THUNK(N, I, 5) S54_THUNK(N, I, 6) S54_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
+
+/* Shape S55: u32(u32,u32,u32,u32,u32) (start, end, mask, self, attack). */
+typedef uint32_t (*S55_fn)(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
+static const uint8_t k_S55_kinds[] = {OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_U32};
+static const char* const k_S55_names[] = {"start", "end", "mask", "self", "attack"};
+static void S55_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
+    r->i = ((S55_fn)original)((uint32_t)v[0].i, (uint32_t)v[1].i, (uint32_t)v[2].i, (uint32_t)v[3].i, (uint32_t)v[4].i);
+}
+#define S55_THUNK(N, I, K) static uint32_t N##_##K(uint32_t start, uint32_t end, uint32_t mask, uint32_t self, uint32_t attack) { \
+    openrac_script_value v[5] = {{0, 0.0}}; \
+    v[0].i = (int64_t)start; \
+    v[1].i = (int64_t)end; \
+    v[2].i = (int64_t)mask; \
+    v[3].i = (int64_t)self; \
+    v[4].i = (int64_t)attack; \
+    openrac_script_value r = {0, 0.0}; \
+    if (!openrac_script_dispatch(&k_points[I], &k_##N##_links[K], v, &r)) { \
+        return ((S55_fn)k_##N##_links[K].original)(start, end, mask, self, attack); \
+    } \
+    return (uint32_t)r.i; \
+}
+#define S55_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S55_THUNK(N, I, 0) S55_THUNK(N, I, 1) S55_THUNK(N, I, 2) S55_THUNK(N, I, 3) S55_THUNK(N, I, 4) S55_THUNK(N, I, 5) S55_THUNK(N, I, 6) S55_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
+
+/* Shape S56: u32(f32,u32,u32,u32,u32) (radius, pos, mask, self, filter). */
+typedef uint32_t (*S56_fn)(float, uint32_t, uint32_t, uint32_t, uint32_t);
+static const uint8_t k_S56_kinds[] = {OPENRAC_SV_F32, OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_U32};
+static const char* const k_S56_names[] = {"radius", "pos", "mask", "self", "filter"};
+static void S56_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
+    r->i = ((S56_fn)original)((float)v[0].f, (uint32_t)v[1].i, (uint32_t)v[2].i, (uint32_t)v[3].i, (uint32_t)v[4].i);
+}
+#define S56_THUNK(N, I, K) static uint32_t N##_##K(float radius, uint32_t pos, uint32_t mask, uint32_t self, uint32_t filter) { \
+    openrac_script_value v[5] = {{0, 0.0}}; \
+    v[0].f = (double)radius; \
+    v[1].i = (int64_t)pos; \
+    v[2].i = (int64_t)mask; \
+    v[3].i = (int64_t)self; \
+    v[4].i = (int64_t)filter; \
+    openrac_script_value r = {0, 0.0}; \
+    if (!openrac_script_dispatch(&k_points[I], &k_##N##_links[K], v, &r)) { \
+        return ((S56_fn)k_##N##_links[K].original)(radius, pos, mask, self, filter); \
+    } \
+    return (uint32_t)r.i; \
+}
+#define S56_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S56_THUNK(N, I, 0) S56_THUNK(N, I, 1) S56_THUNK(N, I, 2) S56_THUNK(N, I, 3) S56_THUNK(N, I, 4) S56_THUNK(N, I, 5) S56_THUNK(N, I, 6) S56_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
+
+/* Shape S57: void(u32,u32,u32,u32,u32,u32,u32,u32,f32,f32,f32) (attacker, pos, list, count, exclude, mask, cat, sub, strength, hscale, vimpulse). */
+typedef void (*S57_fn)(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, float, float, float);
+static const uint8_t k_S57_kinds[] = {OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_F32, OPENRAC_SV_F32, OPENRAC_SV_F32};
+static const char* const k_S57_names[] = {"attacker", "pos", "list", "count", "exclude", "mask", "cat", "sub", "strength", "hscale", "vimpulse"};
+static void S57_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
+    (void)r;
+    ((S57_fn)original)((uint32_t)v[0].i, (uint32_t)v[1].i, (uint32_t)v[2].i, (uint32_t)v[3].i, (uint32_t)v[4].i, (uint32_t)v[5].i, (uint32_t)v[6].i, (uint32_t)v[7].i, (float)v[8].f, (float)v[9].f, (float)v[10].f);
+}
+#define S57_THUNK(N, I, K) static void N##_##K(uint32_t attacker, uint32_t pos, uint32_t list, uint32_t count, uint32_t exclude, uint32_t mask, uint32_t cat, uint32_t sub, float strength, float hscale, float vimpulse) { \
+    openrac_script_value v[11] = {{0, 0.0}}; \
+    v[0].i = (int64_t)attacker; \
+    v[1].i = (int64_t)pos; \
+    v[2].i = (int64_t)list; \
+    v[3].i = (int64_t)count; \
+    v[4].i = (int64_t)exclude; \
+    v[5].i = (int64_t)mask; \
+    v[6].i = (int64_t)cat; \
+    v[7].i = (int64_t)sub; \
+    v[8].f = (double)strength; \
+    v[9].f = (double)hscale; \
+    v[10].f = (double)vimpulse; \
+    openrac_script_value r = {0, 0.0}; \
+    if (!openrac_script_dispatch(&k_points[I], &k_##N##_links[K], v, &r)) { \
+        ((S57_fn)k_##N##_links[K].original)(attacker, pos, list, count, exclude, mask, cat, sub, strength, hscale, vimpulse); \
+        return; \
+    } \
+}
+#define S57_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S57_THUNK(N, I, 0) S57_THUNK(N, I, 1) S57_THUNK(N, I, 2) S57_THUNK(N, I, 3) S57_THUNK(N, I, 4) S57_THUNK(N, I, 5) S57_THUNK(N, I, 6) S57_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
+
+/* Shape S58: u32(u32) (moby). */
+typedef uint32_t (*S58_fn)(uint32_t);
+static const uint8_t k_S58_kinds[] = {OPENRAC_SV_U32};
+static const char* const k_S58_names[] = {"moby"};
+static void S58_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
+    r->i = ((S58_fn)original)((uint32_t)v[0].i);
+}
+#define S58_THUNK(N, I, K) static uint32_t N##_##K(uint32_t moby) { \
+    openrac_script_value v[1] = {{0, 0.0}}; \
+    v[0].i = (int64_t)moby; \
+    openrac_script_value r = {0, 0.0}; \
+    if (!openrac_script_dispatch(&k_points[I], &k_##N##_links[K], v, &r)) { \
+        return ((S58_fn)k_##N##_links[K].original)(moby); \
+    } \
+    return (uint32_t)r.i; \
+}
+#define S58_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S58_THUNK(N, I, 0) S58_THUNK(N, I, 1) S58_THUNK(N, I, 2) S58_THUNK(N, I, 3) S58_THUNK(N, I, 4) S58_THUNK(N, I, 5) S58_THUNK(N, I, 6) S58_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
+
+/* Shape S59: u32(u32) (element). */
+typedef uint32_t (*S59_fn)(uint32_t);
+static const uint8_t k_S59_kinds[] = {OPENRAC_SV_U32};
+static const char* const k_S59_names[] = {"element"};
+static void S59_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
+    r->i = ((S59_fn)original)((uint32_t)v[0].i);
+}
+#define S59_THUNK(N, I, K) static uint32_t N##_##K(uint32_t element) { \
+    openrac_script_value v[1] = {{0, 0.0}}; \
+    v[0].i = (int64_t)element; \
+    openrac_script_value r = {0, 0.0}; \
+    if (!openrac_script_dispatch(&k_points[I], &k_##N##_links[K], v, &r)) { \
+        return ((S59_fn)k_##N##_links[K].original)(element); \
+    } \
+    return (uint32_t)r.i; \
+}
+#define S59_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S59_THUNK(N, I, 0) S59_THUNK(N, I, 1) S59_THUNK(N, I, 2) S59_THUNK(N, I, 3) S59_THUNK(N, I, 4) S59_THUNK(N, I, 5) S59_THUNK(N, I, 6) S59_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
+
+/* Shape S60: i32(i32,i32) (icon, frame). */
+typedef int32_t (*S60_fn)(int32_t, int32_t);
+static const uint8_t k_S60_kinds[] = {OPENRAC_SV_I32, OPENRAC_SV_I32};
+static const char* const k_S60_names[] = {"icon", "frame"};
+static void S60_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
+    r->i = ((S60_fn)original)((int32_t)v[0].i, (int32_t)v[1].i);
+}
+#define S60_THUNK(N, I, K) static int32_t N##_##K(int32_t icon, int32_t frame) { \
     openrac_script_value v[2] = {{0, 0.0}}; \
     v[0].i = (int64_t)icon; \
     v[1].i = (int64_t)frame; \
     openrac_script_value r = {0, 0.0}; \
     if (!openrac_script_dispatch(&k_points[I], &k_##N##_links[K], v, &r)) { \
-        return ((S42_fn)k_##N##_links[K].original)(icon, frame); \
+        return ((S60_fn)k_##N##_links[K].original)(icon, frame); \
     } \
     return (int32_t)r.i; \
 }
-#define S42_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S42_THUNK(N, I, 0) S42_THUNK(N, I, 1) S42_THUNK(N, I, 2) S42_THUNK(N, I, 3) S42_THUNK(N, I, 4) S42_THUNK(N, I, 5) S42_THUNK(N, I, 6) S42_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
+#define S60_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S60_THUNK(N, I, 0) S60_THUNK(N, I, 1) S60_THUNK(N, I, 2) S60_THUNK(N, I, 3) S60_THUNK(N, I, 4) S60_THUNK(N, I, 5) S60_THUNK(N, I, 6) S60_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
 
-/* Shape S43: i32(u32,u32) (moby, request). */
-typedef int32_t (*S43_fn)(uint32_t, uint32_t);
-static const uint8_t k_S43_kinds[] = {OPENRAC_SV_U32, OPENRAC_SV_U32};
-static const char* const k_S43_names[] = {"moby", "request"};
-static void S43_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
-    r->i = ((S43_fn)original)((uint32_t)v[0].i, (uint32_t)v[1].i);
+/* Shape S61: i32(u32,u32) (moby, request). */
+typedef int32_t (*S61_fn)(uint32_t, uint32_t);
+static const uint8_t k_S61_kinds[] = {OPENRAC_SV_U32, OPENRAC_SV_U32};
+static const char* const k_S61_names[] = {"moby", "request"};
+static void S61_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
+    r->i = ((S61_fn)original)((uint32_t)v[0].i, (uint32_t)v[1].i);
 }
-#define S43_THUNK(N, I, K) static int32_t N##_##K(uint32_t moby, uint32_t request) { \
+#define S61_THUNK(N, I, K) static int32_t N##_##K(uint32_t moby, uint32_t request) { \
     openrac_script_value v[2] = {{0, 0.0}}; \
     v[0].i = (int64_t)moby; \
     v[1].i = (int64_t)request; \
     openrac_script_value r = {0, 0.0}; \
     if (!openrac_script_dispatch(&k_points[I], &k_##N##_links[K], v, &r)) { \
-        return ((S43_fn)k_##N##_links[K].original)(moby, request); \
+        return ((S61_fn)k_##N##_links[K].original)(moby, request); \
     } \
     return (int32_t)r.i; \
 }
-#define S43_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S43_THUNK(N, I, 0) S43_THUNK(N, I, 1) S43_THUNK(N, I, 2) S43_THUNK(N, I, 3) S43_THUNK(N, I, 4) S43_THUNK(N, I, 5) S43_THUNK(N, I, 6) S43_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
+#define S61_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S61_THUNK(N, I, 0) S61_THUNK(N, I, 1) S61_THUNK(N, I, 2) S61_THUNK(N, I, 3) S61_THUNK(N, I, 4) S61_THUNK(N, I, 5) S61_THUNK(N, I, 6) S61_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
 
-/* Shape S44: void(i32,i32,i32,i32,i32,i32) (frame, x, y, width, height, alpha). */
-typedef void (*S44_fn)(int32_t, int32_t, int32_t, int32_t, int32_t, int32_t);
-static const uint8_t k_S44_kinds[] = {OPENRAC_SV_I32, OPENRAC_SV_I32, OPENRAC_SV_I32, OPENRAC_SV_I32, OPENRAC_SV_I32, OPENRAC_SV_I32};
-static const char* const k_S44_names[] = {"frame", "x", "y", "width", "height", "alpha"};
-static void S44_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
+/* Shape S62: void(i32,i32,i32,i32,i32,i32) (frame, x, y, width, height, alpha). */
+typedef void (*S62_fn)(int32_t, int32_t, int32_t, int32_t, int32_t, int32_t);
+static const uint8_t k_S62_kinds[] = {OPENRAC_SV_I32, OPENRAC_SV_I32, OPENRAC_SV_I32, OPENRAC_SV_I32, OPENRAC_SV_I32, OPENRAC_SV_I32};
+static const char* const k_S62_names[] = {"frame", "x", "y", "width", "height", "alpha"};
+static void S62_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
     (void)r;
-    ((S44_fn)original)((int32_t)v[0].i, (int32_t)v[1].i, (int32_t)v[2].i, (int32_t)v[3].i, (int32_t)v[4].i, (int32_t)v[5].i);
+    ((S62_fn)original)((int32_t)v[0].i, (int32_t)v[1].i, (int32_t)v[2].i, (int32_t)v[3].i, (int32_t)v[4].i, (int32_t)v[5].i);
 }
-#define S44_THUNK(N, I, K) static void N##_##K(int32_t frame, int32_t x, int32_t y, int32_t width, int32_t height, int32_t alpha) { \
+#define S62_THUNK(N, I, K) static void N##_##K(int32_t frame, int32_t x, int32_t y, int32_t width, int32_t height, int32_t alpha) { \
     openrac_script_value v[6] = {{0, 0.0}}; \
     v[0].i = (int64_t)frame; \
     v[1].i = (int64_t)x; \
@@ -875,137 +1267,137 @@ static void S44_call(void* original, const openrac_script_value* v, openrac_scri
     v[5].i = (int64_t)alpha; \
     openrac_script_value r = {0, 0.0}; \
     if (!openrac_script_dispatch(&k_points[I], &k_##N##_links[K], v, &r)) { \
-        ((S44_fn)k_##N##_links[K].original)(frame, x, y, width, height, alpha); \
+        ((S62_fn)k_##N##_links[K].original)(frame, x, y, width, height, alpha); \
         return; \
     } \
 }
-#define S44_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S44_THUNK(N, I, 0) S44_THUNK(N, I, 1) S44_THUNK(N, I, 2) S44_THUNK(N, I, 3) S44_THUNK(N, I, 4) S44_THUNK(N, I, 5) S44_THUNK(N, I, 6) S44_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
+#define S62_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S62_THUNK(N, I, 0) S62_THUNK(N, I, 1) S62_THUNK(N, I, 2) S62_THUNK(N, I, 3) S62_THUNK(N, I, 4) S62_THUNK(N, I, 5) S62_THUNK(N, I, 6) S62_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
 
-/* Shape S45: void(i32) (scene). */
-typedef void (*S45_fn)(int32_t);
-static const uint8_t k_S45_kinds[] = {OPENRAC_SV_I32};
-static const char* const k_S45_names[] = {"scene"};
-static void S45_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
+/* Shape S63: void(i32) (scene). */
+typedef void (*S63_fn)(int32_t);
+static const uint8_t k_S63_kinds[] = {OPENRAC_SV_I32};
+static const char* const k_S63_names[] = {"scene"};
+static void S63_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
     (void)r;
-    ((S45_fn)original)((int32_t)v[0].i);
+    ((S63_fn)original)((int32_t)v[0].i);
 }
-#define S45_THUNK(N, I, K) static void N##_##K(int32_t scene) { \
+#define S63_THUNK(N, I, K) static void N##_##K(int32_t scene) { \
     openrac_script_value v[1] = {{0, 0.0}}; \
     v[0].i = (int64_t)scene; \
     openrac_script_value r = {0, 0.0}; \
     if (!openrac_script_dispatch(&k_points[I], &k_##N##_links[K], v, &r)) { \
-        ((S45_fn)k_##N##_links[K].original)(scene); \
+        ((S63_fn)k_##N##_links[K].original)(scene); \
         return; \
     } \
 }
-#define S45_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S45_THUNK(N, I, 0) S45_THUNK(N, I, 1) S45_THUNK(N, I, 2) S45_THUNK(N, I, 3) S45_THUNK(N, I, 4) S45_THUNK(N, I, 5) S45_THUNK(N, I, 6) S45_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
+#define S63_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S63_THUNK(N, I, 0) S63_THUNK(N, I, 1) S63_THUNK(N, I, 2) S63_THUNK(N, I, 3) S63_THUNK(N, I, 4) S63_THUNK(N, I, 5) S63_THUNK(N, I, 6) S63_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
 
-/* Shape S46: void(u32,i32) (moby, item). */
-typedef void (*S46_fn)(uint32_t, int32_t);
-static const uint8_t k_S46_kinds[] = {OPENRAC_SV_U32, OPENRAC_SV_I32};
-static const char* const k_S46_names[] = {"moby", "item"};
-static void S46_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
+/* Shape S64: void(u32,i32) (moby, item). */
+typedef void (*S64_fn)(uint32_t, int32_t);
+static const uint8_t k_S64_kinds[] = {OPENRAC_SV_U32, OPENRAC_SV_I32};
+static const char* const k_S64_names[] = {"moby", "item"};
+static void S64_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
     (void)r;
-    ((S46_fn)original)((uint32_t)v[0].i, (int32_t)v[1].i);
+    ((S64_fn)original)((uint32_t)v[0].i, (int32_t)v[1].i);
 }
-#define S46_THUNK(N, I, K) static void N##_##K(uint32_t moby, int32_t item) { \
+#define S64_THUNK(N, I, K) static void N##_##K(uint32_t moby, int32_t item) { \
     openrac_script_value v[2] = {{0, 0.0}}; \
     v[0].i = (int64_t)moby; \
     v[1].i = (int64_t)item; \
     openrac_script_value r = {0, 0.0}; \
     if (!openrac_script_dispatch(&k_points[I], &k_##N##_links[K], v, &r)) { \
-        ((S46_fn)k_##N##_links[K].original)(moby, item); \
+        ((S64_fn)k_##N##_links[K].original)(moby, item); \
         return; \
     } \
 }
-#define S46_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S46_THUNK(N, I, 0) S46_THUNK(N, I, 1) S46_THUNK(N, I, 2) S46_THUNK(N, I, 3) S46_THUNK(N, I, 4) S46_THUNK(N, I, 5) S46_THUNK(N, I, 6) S46_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
+#define S64_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S64_THUNK(N, I, 0) S64_THUNK(N, I, 1) S64_THUNK(N, I, 2) S64_THUNK(N, I, 3) S64_THUNK(N, I, 4) S64_THUNK(N, I, 5) S64_THUNK(N, I, 6) S64_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
 
-/* Shape S47: i32(i32,i32) (state, force). */
-typedef int32_t (*S47_fn)(int32_t, int32_t);
-static const uint8_t k_S47_kinds[] = {OPENRAC_SV_I32, OPENRAC_SV_I32};
-static const char* const k_S47_names[] = {"state", "force"};
-static void S47_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
-    r->i = ((S47_fn)original)((int32_t)v[0].i, (int32_t)v[1].i);
+/* Shape S65: i32(i32,i32) (state, force). */
+typedef int32_t (*S65_fn)(int32_t, int32_t);
+static const uint8_t k_S65_kinds[] = {OPENRAC_SV_I32, OPENRAC_SV_I32};
+static const char* const k_S65_names[] = {"state", "force"};
+static void S65_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
+    r->i = ((S65_fn)original)((int32_t)v[0].i, (int32_t)v[1].i);
 }
-#define S47_THUNK(N, I, K) static int32_t N##_##K(int32_t state, int32_t force) { \
+#define S65_THUNK(N, I, K) static int32_t N##_##K(int32_t state, int32_t force) { \
     openrac_script_value v[2] = {{0, 0.0}}; \
     v[0].i = (int64_t)state; \
     v[1].i = (int64_t)force; \
     openrac_script_value r = {0, 0.0}; \
     if (!openrac_script_dispatch(&k_points[I], &k_##N##_links[K], v, &r)) { \
-        return ((S47_fn)k_##N##_links[K].original)(state, force); \
+        return ((S65_fn)k_##N##_links[K].original)(state, force); \
     } \
     return (int32_t)r.i; \
 }
-#define S47_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S47_THUNK(N, I, 0) S47_THUNK(N, I, 1) S47_THUNK(N, I, 2) S47_THUNK(N, I, 3) S47_THUNK(N, I, 4) S47_THUNK(N, I, 5) S47_THUNK(N, I, 6) S47_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
+#define S65_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S65_THUNK(N, I, 0) S65_THUNK(N, I, 1) S65_THUNK(N, I, 2) S65_THUNK(N, I, 3) S65_THUNK(N, I, 4) S65_THUNK(N, I, 5) S65_THUNK(N, I, 6) S65_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
 
-/* Shape S48: void(f32) (step). */
-typedef void (*S48_fn)(float);
-static const uint8_t k_S48_kinds[] = {OPENRAC_SV_F32};
-static const char* const k_S48_names[] = {"step"};
-static void S48_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
+/* Shape S66: void(f32) (step). */
+typedef void (*S66_fn)(float);
+static const uint8_t k_S66_kinds[] = {OPENRAC_SV_F32};
+static const char* const k_S66_names[] = {"step"};
+static void S66_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
     (void)r;
-    ((S48_fn)original)((float)v[0].f);
+    ((S66_fn)original)((float)v[0].f);
 }
-#define S48_THUNK(N, I, K) static void N##_##K(float step) { \
+#define S66_THUNK(N, I, K) static void N##_##K(float step) { \
     openrac_script_value v[1] = {{0, 0.0}}; \
     v[0].f = (double)step; \
     openrac_script_value r = {0, 0.0}; \
     if (!openrac_script_dispatch(&k_points[I], &k_##N##_links[K], v, &r)) { \
-        ((S48_fn)k_##N##_links[K].original)(step); \
+        ((S66_fn)k_##N##_links[K].original)(step); \
         return; \
     } \
 }
-#define S48_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S48_THUNK(N, I, 0) S48_THUNK(N, I, 1) S48_THUNK(N, I, 2) S48_THUNK(N, I, 3) S48_THUNK(N, I, 4) S48_THUNK(N, I, 5) S48_THUNK(N, I, 6) S48_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
+#define S66_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S66_THUNK(N, I, 0) S66_THUNK(N, I, 1) S66_THUNK(N, I, 2) S66_THUNK(N, I, 3) S66_THUNK(N, I, 4) S66_THUNK(N, I, 5) S66_THUNK(N, I, 6) S66_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
 
-/* Shape S49: void(u32,u32,i32) (quad, matrix, mode). */
-typedef void (*S49_fn)(uint32_t, uint32_t, int32_t);
-static const uint8_t k_S49_kinds[] = {OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_I32};
-static const char* const k_S49_names[] = {"quad", "matrix", "mode"};
-static void S49_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
+/* Shape S67: void(u32,u32,i32) (quad, matrix, mode). */
+typedef void (*S67_fn)(uint32_t, uint32_t, int32_t);
+static const uint8_t k_S67_kinds[] = {OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_I32};
+static const char* const k_S67_names[] = {"quad", "matrix", "mode"};
+static void S67_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
     (void)r;
-    ((S49_fn)original)((uint32_t)v[0].i, (uint32_t)v[1].i, (int32_t)v[2].i);
+    ((S67_fn)original)((uint32_t)v[0].i, (uint32_t)v[1].i, (int32_t)v[2].i);
 }
-#define S49_THUNK(N, I, K) static void N##_##K(uint32_t quad, uint32_t matrix, int32_t mode) { \
+#define S67_THUNK(N, I, K) static void N##_##K(uint32_t quad, uint32_t matrix, int32_t mode) { \
     openrac_script_value v[3] = {{0, 0.0}}; \
     v[0].i = (int64_t)quad; \
     v[1].i = (int64_t)matrix; \
     v[2].i = (int64_t)mode; \
     openrac_script_value r = {0, 0.0}; \
     if (!openrac_script_dispatch(&k_points[I], &k_##N##_links[K], v, &r)) { \
-        ((S49_fn)k_##N##_links[K].original)(quad, matrix, mode); \
+        ((S67_fn)k_##N##_links[K].original)(quad, matrix, mode); \
         return; \
     } \
 }
-#define S49_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S49_THUNK(N, I, 0) S49_THUNK(N, I, 1) S49_THUNK(N, I, 2) S49_THUNK(N, I, 3) S49_THUNK(N, I, 4) S49_THUNK(N, I, 5) S49_THUNK(N, I, 6) S49_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
+#define S67_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S67_THUNK(N, I, 0) S67_THUNK(N, I, 1) S67_THUNK(N, I, 2) S67_THUNK(N, I, 3) S67_THUNK(N, I, 4) S67_THUNK(N, I, 5) S67_THUNK(N, I, 6) S67_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
 
-/* Shape S50: void(u32) (flame). */
-typedef void (*S50_fn)(uint32_t);
-static const uint8_t k_S50_kinds[] = {OPENRAC_SV_U32};
-static const char* const k_S50_names[] = {"flame"};
-static void S50_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
+/* Shape S68: void(u32) (flame). */
+typedef void (*S68_fn)(uint32_t);
+static const uint8_t k_S68_kinds[] = {OPENRAC_SV_U32};
+static const char* const k_S68_names[] = {"flame"};
+static void S68_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
     (void)r;
-    ((S50_fn)original)((uint32_t)v[0].i);
+    ((S68_fn)original)((uint32_t)v[0].i);
 }
-#define S50_THUNK(N, I, K) static void N##_##K(uint32_t flame) { \
+#define S68_THUNK(N, I, K) static void N##_##K(uint32_t flame) { \
     openrac_script_value v[1] = {{0, 0.0}}; \
     v[0].i = (int64_t)flame; \
     openrac_script_value r = {0, 0.0}; \
     if (!openrac_script_dispatch(&k_points[I], &k_##N##_links[K], v, &r)) { \
-        ((S50_fn)k_##N##_links[K].original)(flame); \
+        ((S68_fn)k_##N##_links[K].original)(flame); \
         return; \
     } \
 }
-#define S50_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S50_THUNK(N, I, 0) S50_THUNK(N, I, 1) S50_THUNK(N, I, 2) S50_THUNK(N, I, 3) S50_THUNK(N, I, 4) S50_THUNK(N, I, 5) S50_THUNK(N, I, 6) S50_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
+#define S68_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S68_THUNK(N, I, 0) S68_THUNK(N, I, 1) S68_THUNK(N, I, 2) S68_THUNK(N, I, 3) S68_THUNK(N, I, 4) S68_THUNK(N, I, 5) S68_THUNK(N, I, 6) S68_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
 
-/* Shape S51: u32(u32,u32,i32,i32,i32,i32,f32) (pos, dir, colour, fade, ticks, children, size). */
-typedef uint32_t (*S51_fn)(uint32_t, uint32_t, int32_t, int32_t, int32_t, int32_t, float);
-static const uint8_t k_S51_kinds[] = {OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_I32, OPENRAC_SV_I32, OPENRAC_SV_I32, OPENRAC_SV_I32, OPENRAC_SV_F32};
-static const char* const k_S51_names[] = {"pos", "dir", "colour", "fade", "ticks", "children", "size"};
-static void S51_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
-    r->i = ((S51_fn)original)((uint32_t)v[0].i, (uint32_t)v[1].i, (int32_t)v[2].i, (int32_t)v[3].i, (int32_t)v[4].i, (int32_t)v[5].i, (float)v[6].f);
+/* Shape S69: u32(u32,u32,i32,i32,i32,i32,f32) (pos, dir, colour, fade, ticks, children, size). */
+typedef uint32_t (*S69_fn)(uint32_t, uint32_t, int32_t, int32_t, int32_t, int32_t, float);
+static const uint8_t k_S69_kinds[] = {OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_I32, OPENRAC_SV_I32, OPENRAC_SV_I32, OPENRAC_SV_I32, OPENRAC_SV_F32};
+static const char* const k_S69_names[] = {"pos", "dir", "colour", "fade", "ticks", "children", "size"};
+static void S69_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
+    r->i = ((S69_fn)original)((uint32_t)v[0].i, (uint32_t)v[1].i, (int32_t)v[2].i, (int32_t)v[3].i, (int32_t)v[4].i, (int32_t)v[5].i, (float)v[6].f);
 }
-#define S51_THUNK(N, I, K) static uint32_t N##_##K(uint32_t pos, uint32_t dir, int32_t colour, int32_t fade, int32_t ticks, int32_t children, float size) { \
+#define S69_THUNK(N, I, K) static uint32_t N##_##K(uint32_t pos, uint32_t dir, int32_t colour, int32_t fade, int32_t ticks, int32_t children, float size) { \
     openrac_script_value v[7] = {{0, 0.0}}; \
     v[0].i = (int64_t)pos; \
     v[1].i = (int64_t)dir; \
@@ -1016,11 +1408,34 @@ static void S51_call(void* original, const openrac_script_value* v, openrac_scri
     v[6].f = (double)size; \
     openrac_script_value r = {0, 0.0}; \
     if (!openrac_script_dispatch(&k_points[I], &k_##N##_links[K], v, &r)) { \
-        return ((S51_fn)k_##N##_links[K].original)(pos, dir, colour, fade, ticks, children, size); \
+        return ((S69_fn)k_##N##_links[K].original)(pos, dir, colour, fade, ticks, children, size); \
     } \
     return (uint32_t)r.i; \
 }
-#define S51_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S51_THUNK(N, I, 0) S51_THUNK(N, I, 1) S51_THUNK(N, I, 2) S51_THUNK(N, I, 3) S51_THUNK(N, I, 4) S51_THUNK(N, I, 5) S51_THUNK(N, I, 6) S51_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
+#define S69_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S69_THUNK(N, I, 0) S69_THUNK(N, I, 1) S69_THUNK(N, I, 2) S69_THUNK(N, I, 3) S69_THUNK(N, I, 4) S69_THUNK(N, I, 5) S69_THUNK(N, I, 6) S69_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
+
+/* Shape S70: u32(u32,u32,u32,f32,f32,f32) (owner, pos, target, height, yaw, pitch). */
+typedef uint32_t (*S70_fn)(uint32_t, uint32_t, uint32_t, float, float, float);
+static const uint8_t k_S70_kinds[] = {OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_U32, OPENRAC_SV_F32, OPENRAC_SV_F32, OPENRAC_SV_F32};
+static const char* const k_S70_names[] = {"owner", "pos", "target", "height", "yaw", "pitch"};
+static void S70_call(void* original, const openrac_script_value* v, openrac_script_value* r) {
+    r->i = ((S70_fn)original)((uint32_t)v[0].i, (uint32_t)v[1].i, (uint32_t)v[2].i, (float)v[3].f, (float)v[4].f, (float)v[5].f);
+}
+#define S70_THUNK(N, I, K) static uint32_t N##_##K(uint32_t owner, uint32_t pos, uint32_t target, float height, float yaw, float pitch) { \
+    openrac_script_value v[6] = {{0, 0.0}}; \
+    v[0].i = (int64_t)owner; \
+    v[1].i = (int64_t)pos; \
+    v[2].i = (int64_t)target; \
+    v[3].f = (double)height; \
+    v[4].f = (double)yaw; \
+    v[5].f = (double)pitch; \
+    openrac_script_value r = {0, 0.0}; \
+    if (!openrac_script_dispatch(&k_points[I], &k_##N##_links[K], v, &r)) { \
+        return ((S70_fn)k_##N##_links[K].original)(owner, pos, target, height, yaw, pitch); \
+    } \
+    return (uint32_t)r.i; \
+}
+#define S70_POINT(N, I) static openrac_script_link k_##N##_links[OPENRAC_SCRIPT_LINKS]; S70_THUNK(N, I, 0) S70_THUNK(N, I, 1) S70_THUNK(N, I, 2) S70_THUNK(N, I, 3) S70_THUNK(N, I, 4) S70_THUNK(N, I, 5) S70_THUNK(N, I, 6) S70_THUNK(N, I, 7) static void* const k_##N##_thunks[OPENRAC_SCRIPT_LINKS] = {(void*)N##_0, (void*)N##_1, (void*)N##_2, (void*)N##_3, (void*)N##_4, (void*)N##_5, (void*)N##_6, (void*)N##_7};
 
 S0_POINT(Pad_ProcessReport, 0) /* rac1.pad.process_report */
 S1_POINT(Hero_UpdateMotionInput, 1) /* rac1.player.update_motion_input */
@@ -1083,660 +1498,686 @@ S1_POINT(Save_UpdateState, 57) /* rac1.save.update_state */
 S40_POINT(msg_string, 58) /* rac1.text.msg_string */
 S41_POINT(Vendor_OpenMenu, 59) /* rac1.vendor.open_menu */
 S10_POINT(GoldBolts_CountUnspent, 60) /* rac1.gold_bolt.count_unspent */
-S1_POINT(Vendor_DrawIconStrip, 61) /* rac1.vendor.icon_strip.draw */
-S1_POINT(Vendor_DrawDetails, 62) /* rac1.vendor.draw_details */
-S42_POINT(UI_IconFrame, 63) /* rac1.ui.icon_frame */
-S43_POINT(NPC_TryDialog, 64) /* rac1.npc.try_dialog */
-S44_POINT(UI_DrawSprite, 65) /* rac1.ui.sprite.draw */
-S45_POINT(Pickup_StartScene, 66) /* rac1.pickup.start_scene */
-S46_POINT(GoldCase_StartDemo, 67) /* rac1.gold_case.start_demo */
-S47_POINT(Hero_EnterMoveState, 68) /* rac1.player.enter_move_state */
-S10_POINT(Hero_ResolveGravityMode, 69) /* rac1.player.resolve_gravity_mode */
-S1_POINT(Hero_UpdateEquippedItems, 70) /* rac1.player.update_equipped_items */
-S48_POINT(Hero_SteerPlanarVelocity, 71) /* rac1.player.steer_planar_velocity */
-S1_POINT(Hero_UpdateMovement, 72) /* rac1.player.update_movement */
-S49_POINT(FX_DrawWorldQuad, 73) /* rac1.fx.world_quad.draw */
-S50_POINT(FX_ThrusterFlame_Draw, 74) /* rac1.fx.thruster_flame.draw */
-S51_POINT(FX_SpawnBurst, 75) /* rac1.fx.burst.spawn */
-S1_POINT(Moby_Class1750_Update, 76) /* rac1.moby.class_1750.update */
-S41_POINT(Moby_Class676_Update, 77) /* rac1.moby.class_676.update */
-S41_POINT(Moby_Class482_Update, 78) /* rac1.moby.class_482.update */
-S41_POINT(Moby_Class809_Update, 79) /* rac1.moby.texture_scroll.update */
-S41_POINT(Moby_CameraObject_Update, 80) /* rac1.moby.camera_object.update */
-S41_POINT(Moby_Vendor_Update, 81) /* rac1.moby.light_beam.update */
-S41_POINT(Moby_Bolt_Update, 82) /* rac1.moby.bolt.update */
-S41_POINT(Moby_Wrench_Update, 83) /* rac1.moby.wrench.update */
-S41_POINT(Moby_Mine_Update, 84) /* rac1.moby.mine.update */
-S41_POINT(Moby_Class112_Update, 85) /* rac1.moby.spin_fade_out.update */
-S41_POINT(Moby_Class121_Update, 86) /* rac1.moby.hero_bomb.update */
-S41_POINT(Moby_Class122_Update, 87) /* rac1.moby.falling_spark.update */
-S41_POINT(Moby_NanotechCrateFragment_Update, 88) /* rac1.moby.debris_bounce.update */
-S41_POINT(Moby_GoldDevastatorMissile_Update, 89) /* rac1.moby.missile.update */
-S41_POINT(Moby_Visibomb_Update, 90) /* rac1.moby.moby163.update */
-S41_POINT(Moby_Class166_Update, 91) /* rac1.moby.moby166.update */
-S41_POINT(Moby_Class167_Update, 92) /* rac1.moby.moby167.update */
-S41_POINT(Moby_VisibombMissile_Update, 93) /* rac1.moby.visibomb_missile.update */
-S41_POINT(Moby_Taunter_Update, 94) /* rac1.moby.moby175.update */
-S41_POINT(Moby_Pyrocitor_Update, 95) /* rac1.moby.pyrocitor.update */
-S41_POINT(Moby_Class179_Update, 96) /* rac1.moby.moby179.update */
-S41_POINT(Moby_Walloper_Update, 97) /* rac1.moby.moby180.update */
-S41_POINT(Moby_Morphoray_Update, 98) /* rac1.moby.morphoray.update */
-S41_POINT(Moby_DoomBot_Update, 99) /* rac1.moby.doom_bot.update */
-S41_POINT(Moby_Trespasser_Update, 100) /* rac1.moby.moby188.update */
-S41_POINT(Moby_MineGlove_Update, 101) /* rac1.moby.mine_glove.update */
-S41_POINT(Moby_BombGlove_Update, 102) /* rac1.moby.moby192.update */
-S41_POINT(Moby_Decoy_Update, 103) /* rac1.moby.thrown_object.update */
-S41_POINT(Moby_DevestatorAmmo_Update, 104) /* rac1.moby.ammo_pickup.update */
-S41_POINT(Moby_SwingshotHook_Update, 105) /* rac1.moby.moby209.update */
-S41_POINT(Moby_GloveOfDoom_Update, 106) /* rac1.moby.carrier.update */
-S41_POINT(Moby_Bomb_Update, 107) /* rac1.moby.bomb_230.update */
-S41_POINT(Moby_MorphorayChicken_Update, 108) /* rac1.moby.morphoray_chicken.update */
-S41_POINT(Moby_Class305_Update, 109) /* rac1.moby.moby305.update */
-S41_POINT(Moby_Class428_Update, 110) /* rac1.moby.moby428.update */
-S41_POINT(Moby_Ryno_Update, 111) /* rac1.moby.ryno.update */
-S41_POINT(Moby_Rocket_Update, 112) /* rac1.moby.rocket_steer.update */
-S41_POINT(Moby_Drone_Update, 113) /* rac1.moby.drone.update */
-S41_POINT(Moby_BoltCrate_Update, 114) /* rac1.moby.crate.update */
-S41_POINT(Moby_VeldinShip_Update, 115) /* rac1.moby.veldin_ship.update */
-S41_POINT(Moby_DecoyGlove_Update, 116) /* rac1.moby.decoy_glove.update */
-S41_POINT(Moby_MetalDetector_Update, 117) /* rac1.moby.target_tracker.update */
-S41_POINT(Moby_Helipack_Update, 118) /* rac1.moby.clank_pack.update */
-S41_POINT(Moby_Class639_Update, 119) /* rac1.moby.moby639.update */
-S41_POINT(Moby_HornyToad_Update, 120) /* rac1.moby.horny_toad.update */
-S41_POINT(Moby_Infobot_Update, 121) /* rac1.moby.infobot.update */
-S41_POINT(Moby_ParticleSpawnerSmokeFire_Update, 122) /* rac1.moby.particle_field.update */
-S41_POINT(Moby_Class775_Update, 123) /* rac1.moby.grow_and_fade_out.update */
-S41_POINT(Moby_Class804_Update, 124) /* rac1.moby.trail_moby.update */
-S41_POINT(Moby_NanotechBall_Update, 125) /* rac1.moby.nanotech_ball.update */
-S41_POINT(Moby_ClankCutsceneTrigger_Update, 126) /* rac1.moby.moby834.update */
-S41_POINT(Moby_Suckcannon_Update, 127) /* rac1.moby.suck_cannon.update */
-S41_POINT(Moby_RedOrb_Update, 128) /* rac1.moby.pulsing_color_moby.update */
-S41_POINT(Moby_Class1138_Update, 129) /* rac1.moby.quad_moby.update */
-S41_POINT(Moby_VendorOrb_Update, 130) /* rac1.moby.moby1143.update */
-S41_POINT(Moby_Hydrodisplacer_Update, 131) /* rac1.moby.hydrodisplacer_pad.update */
-S41_POINT(Moby_PilotsHelmet_Update, 132) /* rac1.moby.moby1290.update */
-S41_POINT(Moby_Class1413_Update, 133) /* rac1.moby.moby1413.update */
-S41_POINT(Moby_VeldinRobotEnemy_Update, 134) /* rac1.moby.vendor.update */
-S41_POINT(Moby_Class1471_Update, 135) /* rac1.moby.beam_slot_manager.update */
-S41_POINT(Moby_Class1545_Update, 136) /* rac1.moby.moby1545.update */
-S41_POINT(Moby_Pterodactyl_Update, 137) /* rac1.moby.path_follow_moby.update */
-S41_POINT(Moby_BombthrowerGrass_Update, 138) /* rac1.moby.grass.update */
-S41_POINT(Moby_Hoverboard_Update, 139) /* rac1.moby.fx_group.update */
-S41_POINT(Moby_NovalisElevator_Update, 140) /* rac1.moby.path_platform.update */
-S41_POINT(Moby_Class27_Update, 141) /* rac1.moby.particle_emitter.update */
-S41_POINT(Moby_Class156_Update, 142) /* rac1.moby.moby156.update */
-S41_POINT(Moby_BoltCrank_Update, 143) /* rac1.moby.bolt_crank.update */
-S41_POINT(Moby_GoldWeaponCase_Update, 144) /* rac1.moby.item_offer.update */
-S41_POINT(Moby_SandMouse_Update, 145) /* rac1.moby.sand_mouse.update */
-S41_POINT(Moby_Birdbot_Update, 146) /* rac1.moby.birdbot.update */
-S41_POINT(Moby_Class567_Update, 147) /* rac1.moby.burning_debris.update */
-S41_POINT(Moby_LargeAmoeboid_Update, 148) /* rac1.moby.amoeboid.update */
-S41_POINT(Moby_Peckbot_Update, 149) /* rac1.moby.peckbot.update */
-S41_POINT(Moby_SandmouseHouse_Update, 150) /* rac1.moby.moby604.update */
-S41_POINT(Moby_Class605_Update, 151) /* rac1.moby.moby605.update */
-S41_POINT(Moby_WaterCurrent_Update, 152) /* rac1.moby.path_carrier.update */
-S41_POINT(Moby_CaveDoor_Update, 153) /* rac1.moby.crank_rotator.update */
-S41_POINT(Moby_FighterJet_Update, 154) /* rac1.moby.tethered_mine.update */
-S41_POINT(Moby_DoorHalf_Update, 155) /* rac1.moby.crank_slider.update */
-S41_POINT(Moby_StationaryShip_Update, 156) /* rac1.moby.rider_carrier.update */
-S41_POINT(Moby_Class845_Update, 157) /* rac1.moby.class_845.update */
-S41_POINT(Moby_Class678_Update, 158) /* rac1.moby.scrolling_layers2.update */
-S41_POINT(Moby_Class679_Update, 159) /* rac1.moby.grind_rail.update */
-S41_POINT(Moby_Class686_Update, 160) /* rac1.moby.flying_burst.update */
-S41_POINT(Moby_BomberJet_Update, 161) /* rac1.moby.gunship.update */
-S41_POINT(Moby_WaterLily_Update, 162) /* rac1.moby.hover_enemy.update */
-S41_POINT(Moby_Rock_Update, 163) /* rac1.moby.debris_moby.update */
-S41_POINT(Moby_Class700_Update, 164) /* rac1.moby.steam_vent.update */
-S41_POINT(Moby_FallingRock_Update, 165) /* rac1.moby.collapsing_platform.update */
-S41_POINT(Moby_PistonPlatform_Update, 166) /* rac1.moby.lift_move.update */
-S41_POINT(Moby_RockFormation_Update, 167) /* rac1.moby.breakable_rock.update */
-S41_POINT(Moby_Fan_Update, 168) /* rac1.moby.oscillating_spinner.update */
-S41_POINT(Moby_BridgePiece1_Update, 169) /* rac1.moby.projectile_breakable.update */
-S41_POINT(Moby_Class722_Update, 170) /* rac1.moby.falling_drop.update */
-S41_POINT(Moby_DestroyableCaveWall_Update, 171) /* rac1.moby.breakable_wall.update */
-S41_POINT(Moby_AgnoggShipFront_Update, 172) /* rac1.moby.agnogg_ship.update */
-S41_POINT(Moby_Class737_Update, 173) /* rac1.moby.cutscene_trigger.update */
-S41_POINT(Moby_BridgeHalf_Update, 174) /* rac1.moby.hinged_bridge.update */
-S41_POINT(Moby_Class751_Update, 175) /* rac1.moby.water_surface_fx.update */
-S41_POINT(Moby_GreenMushroom_Update, 176) /* rac1.moby.breakable_pot.update */
-S41_POINT(Moby_Class761_Update, 177) /* rac1.moby.pulsing_mesh.update */
-S41_POINT(Moby_DoorLeft_Update, 178) /* rac1.moby.sliding_door.update */
-S41_POINT(Moby_ThePlumber_Update, 179) /* rac1.moby.talking_npc.update */
-S41_POINT(Moby_Pipe_Update, 180) /* rac1.moby.moby778.update */
-S41_POINT(Moby_Class779_Update, 181) /* rac1.moby.smoke_emitter.update */
-S41_POINT(Moby_Class787_Update, 182) /* rac1.moby.falling_chunk.update */
-S41_POINT(Moby_SpawnPoint_Update, 183) /* rac1.moby.checkpoint_trigger.update */
-S41_POINT(Moby_Beehive_Update, 184) /* rac1.moby.enemy_spawner.update */
-S41_POINT(Moby_Class832_Update, 185) /* rac1.moby.rc_range_limiter.update */
-S41_POINT(Moby_MushroomUnderside_Update, 186) /* rac1.moby.moby1042.update */
-S41_POINT(Moby_GoldBolt_Update, 187) /* rac1.moby.gold_bolt.update */
-S41_POINT(Moby_Teleporter_Update, 188) /* rac1.moby.teleporter_pad.update */
-S41_POINT(Moby_Class1225_Update, 189) /* rac1.moby.moby1225.update */
-S41_POINT(Moby_Class1341_Update, 190) /* rac1.moby.help_hint_director.update */
-S41_POINT(Moby_Class1504_Update, 191) /* rac1.moby.wandering_light.update */
-S41_POINT(Moby_Class1510_Update, 192) /* rac1.moby.moby1510.update */
-S41_POINT(Moby_Class1546_Update, 193) /* rac1.moby.moby1546.update */
-S41_POINT(Moby_Class1633_Update, 194) /* rac1.moby.class_1633.update */
-S41_POINT(Moby_TallShroom_Update, 195) /* rac1.moby.moby1813.update */
-S41_POINT(Moby_Sandmouse_Update, 196) /* rac1.moby.mouse_critter.update */
-S41_POINT(Moby_Class1848_Update, 197) /* rac1.moby.moby1848.update */
-S41_POINT(Moby_TrackdriveLeft_Update, 198) /* rac1.moby.trackdrive_left.update */
-S41_POINT(Moby_SandShark_Update, 199) /* rac1.moby.sand_shark.update */
-S41_POINT(Moby_Constructorbot_Update, 200) /* rac1.moby.moby612.update */
-S41_POINT(Moby_TresspasserPad_Update, 201) /* rac1.moby.trespasser_puzzle.update */
-S41_POINT(Moby_Elevator_Update, 202) /* rac1.moby.elevator_651.update */
-S41_POINT(Moby_ConveyorBelt_Update, 203) /* rac1.moby.pusher.update */
-S41_POINT(Moby_Bulldozer_Update, 204) /* rac1.moby.moby656.update */
-S41_POINT(Moby_SandSharkNest_Update, 205) /* rac1.moby.sand_shark_nest.update */
-S41_POINT(Moby_GrabCrane_Update, 206) /* rac1.moby.moby675.update */
-S41_POINT(Moby_Platform_Update, 207) /* rac1.moby.rotate_platform.update */
-S41_POINT(Moby_TransportPod_Update, 208) /* rac1.moby.moby713.update */
-S41_POINT(Moby_Crane_Update, 209) /* rac1.moby.moby732.update */
-S41_POINT(Moby_RocketLauncher_Update, 210) /* rac1.moby.rocket_launcher.update */
-S41_POINT(Moby_RocketDoor1_Update, 211) /* rac1.moby.rocket_door1.update */
-S41_POINT(Moby_TresspasserDoor1_Update, 212) /* rac1.moby.moby743.update */
-S41_POINT(Moby_TresspasserDoor2_Update, 213) /* rac1.moby.moby744.update */
-S41_POINT(Moby_SandsharkEgg_Update, 214) /* rac1.moby.moby755.update */
-S41_POINT(Moby_SwingshotVersatarget_Update, 215) /* rac1.moby.hideable_flower.update */
-S41_POINT(Moby_Rocks_Update, 216) /* rac1.moby.moby762.update */
-S41_POINT(Moby_SkidsAgent_Update, 217) /* rac1.moby.skids_agent.update */
-S41_POINT(Moby_SkidMcmarx_Update, 218) /* rac1.moby.skid_mc_marx_aridia.update */
-S41_POINT(Moby_LiftcarPlatform_Update, 219) /* rac1.moby.driver_lift.update */
-S41_POINT(Moby_OceanAridia_Update, 220) /* rac1.moby.moby854.update */
-S41_POINT(Moby_Tresspasser_Update, 221) /* rac1.moby.moby1005.update */
-S41_POINT(Moby_Constructorbot1208_Update, 222) /* rac1.moby.shard_debris.update */
-S41_POINT(Moby_BackgroundShip1_Update, 223) /* rac1.moby.background_ship.update */
-S41_POINT(Moby_BackgroundShip2_Update, 224) /* rac1.moby.ship_path.update */
-S41_POINT(Moby_Class1324_Update, 225) /* rac1.moby.tutorial_hint.update */
-S41_POINT(Moby_Class1479_Update, 226) /* rac1.moby.moby1479.update */
-S41_POINT(Moby_WhiteFlower_Update, 227) /* rac1.moby.break_on_hit_l02.update */
-S41_POINT(Moby_MetropolisTrainLocomotive_Update, 228) /* rac1.moby.metropolis_train.update */
-S41_POINT(Moby_MovingPlatformSmall_Update, 229) /* rac1.moby.moving_platform.update */
-S41_POINT(Moby_MetropolisTrainCarriage_Update, 230) /* rac1.moby.metropolis_train_carriage.update */
-S41_POINT(Moby_RedShip1_Update, 231) /* rac1.moby.train_car.update */
-S41_POINT(Moby_Class235_Update, 232) /* rac1.moby.parent_follow_fade.update */
-S41_POINT(Moby_Spawner_Update, 233) /* rac1.moby.child_spawner.update */
-S41_POINT(Moby_Bomb545_Update, 234) /* rac1.moby.moby545.update */
-S41_POINT(Moby_RobotDog_Update, 235) /* rac1.moby.moby573.update */
-S41_POINT(Moby_Class574_Update, 236) /* rac1.moby.moby574.update */
-S41_POINT(Moby_MineLayer_Update, 237) /* rac1.moby.trooper.update */
-S41_POINT(Moby_Mine627_Update, 238) /* rac1.moby.kerwan_mine.update */
-S41_POINT(Moby_BlargHelicopter_Update, 239) /* rac1.moby.helicopter_gunship.update */
-S41_POINT(Moby_Taxi_Update, 240) /* rac1.moby.rail_taxi.update */
-S41_POINT(Moby_Statue_Update, 241) /* rac1.moby.moby817.update */
-S41_POINT(Moby_RoboShackSign_Update, 242) /* rac1.moby.spinner.update */
-S41_POINT(Moby_Class833_Update, 243) /* rac1.moby.kerwan_homing_rocket.update */
-S41_POINT(Moby_Class848_Update, 244) /* rac1.moby.moby848.update */
-S41_POINT(Moby_Helga_Update, 245) /* rac1.moby.quest_giver.update */
-S41_POINT(Moby_Class898_Update, 246) /* rac1.moby.rail_moby.update */
-S41_POINT(Moby_Class899_Update, 247) /* rac1.moby.rail_spawner.update */
-S41_POINT(Moby_BigAl_Update, 248) /* rac1.moby.guide.update */
-S41_POINT(Moby_RobotQwark_Update, 249) /* rac1.moby.moby914.update */
-S41_POINT(Moby_Fred1_Update, 250) /* rac1.moby.fred_1.update */
-S41_POINT(Moby_QwarkUmbris_Update, 251) /* rac1.moby.qwark_watch.update */
-S41_POINT(Moby_Class994_Update, 252) /* rac1.moby.ambient_stream_l03.update */
-S41_POINT(Moby_Gate_Update, 253) /* rac1.moby.rise_when_collected.update */
-S41_POINT(Moby_Taxi1012_Update, 254) /* rac1.moby.rail_lift.update */
-S41_POINT(Moby_Class1221_Update, 255) /* rac1.moby.falling_moby.update */
-S41_POINT(Moby_Class1342_Update, 256) /* rac1.moby.tutorial_hint_trigger.update */
-S41_POINT(Moby_Class1548_Update, 257) /* rac1.moby.cutscene_beams.update */
-S41_POINT(Moby_Class86_Update, 258) /* rac1.moby.swarm.update */
-S41_POINT(Moby_Class161_Update, 259) /* rac1.moby.class_161.update */
-S41_POINT(Moby_Class184_Update, 260) /* rac1.moby.moby184_shot.update */
-S41_POINT(Moby_BigAxebot_Update, 261) /* rac1.moby.big_axebot.update */
-S41_POINT(Moby_CircularSawEnemy_Update, 262) /* rac1.moby.circular_saw.update */
-S41_POINT(Moby_BlargTrooper_Update, 263) /* rac1.moby.blarg_trooper.update */
-S41_POINT(Moby_EudoraBridge_Update, 264) /* rac1.moby.switch_follower.update */
-S41_POINT(Moby_PlatformBooster_Update, 265) /* rac1.moby.lever_door.update */
-S41_POINT(Moby_SnowPlow_Update, 266) /* rac1.moby.path_vehicle.update */
-S41_POINT(Moby_FloatingPlatform_Update, 267) /* rac1.moby.floating_platform_481.update */
-S41_POINT(Moby_TransportShip_Update, 268) /* rac1.moby.delete_moby.update */
-S41_POINT(Moby_WoodcutBot_Update, 269) /* rac1.moby.wb_moby.update */
-S41_POINT(Moby_Class584_Update, 270) /* rac1.moby.moby584.update */
-S41_POINT(Moby_Class617_Update, 271) /* rac1.moby.path_keyframe_blend.update */
-S41_POINT(Moby_Leaf_Update, 272) /* rac1.moby.drift_spark_moby.update */
-S41_POINT(Moby_UpperDoor_Update, 273) /* rac1.moby.collectable.update */
-S41_POINT(Moby_SuckCannon_Update, 274) /* rac1.moby.warp_portal.update */
-S41_POINT(Moby_Lieutenant_Update, 275) /* rac1.moby.unlock_planet_pad.update */
-S41_POINT(Moby_Class1343_Update, 276) /* rac1.moby.moby1343.update */
-S41_POINT(Moby_Class1516_Update, 277) /* rac1.moby.bouncing_debris.update */
-S41_POINT(Moby_Class1549_Update, 278) /* rac1.moby.sparks_trigger_l04.update */
-S41_POINT(Moby_Sharkigator_Update, 279) /* rac1.moby.sharkigator_35.update */
-S41_POINT(Moby_SceneryShip_Update, 280) /* rac1.moby.scenery_ship.update */
-S41_POINT(Moby_Amoeboid_Update, 281) /* rac1.moby.grazing_critter.update */
-S41_POINT(Moby_Class258_Update, 282) /* rac1.moby.moby258.update */
-S41_POINT(Moby_HydrodisplacerFaucet_Update, 283) /* rac1.moby.moby341.update */
-S41_POINT(Moby_Hoverboard439_Update, 284) /* rac1.moby.hoverboard.update */
-S41_POINT(Moby_Extermibot_Update, 285) /* rac1.moby.extermibot.update */
-S41_POINT(Moby_Extermitank_Update, 286) /* rac1.moby.extermitank.update */
-S41_POINT(Moby_SkidMcmarx717_Update, 287) /* rac1.moby.skid_mc_marx.update */
-S41_POINT(Moby_FloatingPlatform810_Update, 288) /* rac1.moby.floating_platform_810.update */
-S41_POINT(Moby_Box_Update, 289) /* rac1.moby.moby812.update */
-S41_POINT(Moby_Lamp_Update, 290) /* rac1.moby.moby823.update */
-S41_POINT(Moby_FloorButton_Update, 291) /* rac1.moby.floor_button.update */
-S41_POINT(Moby_Water_Update, 292) /* rac1.moby.water_surface.update */
-S41_POINT(Moby_ElectricGate_Update, 293) /* rac1.moby.electric_gate.update */
-S41_POINT(Moby_Class841_Update, 294) /* rac1.moby.fog_zone.update */
-S41_POINT(Moby_Class843_Update, 295) /* rac1.moby.pose_slide_out.update */
-S41_POINT(Moby_DrainCover_Update, 296) /* rac1.moby.drain_cover.update */
-S41_POINT(Moby_PipeMountedGrating_Update, 297) /* rac1.moby.pipe_mounted_grating.update */
-S41_POINT(Moby_Class852_Update, 298) /* rac1.moby.gate_rise.update */
-S41_POINT(Moby_Class855_Update, 299) /* rac1.moby.emitter_l05.update */
-S41_POINT(Moby_ElevatorWithButton_Update, 300) /* rac1.moby.lift_l05.update */
-S41_POINT(Moby_OceanRilgar_Update, 301) /* rac1.moby.pulsing_marker.update */
-S41_POINT(Moby_Class893_Update, 302) /* rac1.moby.class_893.update */
-S41_POINT(Moby_Class895_Update, 303) /* rac1.moby.triggered_rotor.update */
-S41_POINT(Moby_HoverboardGirl_Update, 304) /* rac1.moby.hoverboard_girl.update */
-S41_POINT(Moby_QwarksBouncer_Update, 305) /* rac1.moby.bouncer.update */
-S41_POINT(Moby_ShadySalesman_Update, 306) /* rac1.moby.shady_salesman.update */
-S41_POINT(Moby_BlargGun_Update, 307) /* rac1.moby.blarg_gun.update */
-S41_POINT(Moby_Class982_Update, 308) /* rac1.moby.water_plane_marker.update */
-S41_POINT(Moby_Television_Update, 309) /* rac1.moby.bobbing_moby_l05.update */
-S41_POINT(Moby_Taxi998_Update, 310) /* rac1.moby.pickup_l05.update */
-S41_POINT(Moby_QwarksTrailer_Update, 311) /* rac1.moby.qwarks_trailer.update */
-S41_POINT(Moby_HoverboardRing_Update, 312) /* rac1.moby.moby1139.update */
-S41_POINT(Moby_Class1347_Update, 313) /* rac1.moby.challenge.update */
-S41_POINT(Moby_Lamp1511_Update, 314) /* rac1.moby.mine_moby.update */
-S41_POINT(Moby_Class1550_Update, 315) /* rac1.moby.moby1550.update */
-S41_POINT(Moby_HangarDoor_Update, 316) /* rac1.moby.orbiting_platform.update */
-S41_POINT(Moby_GadgebotSpawnContainer_Update, 317) /* rac1.moby.moby302.update */
-S41_POINT(Moby_GadgebotSpawnPad_Update, 318) /* rac1.moby.moby303.update */
-S41_POINT(Moby_Class367_Update, 319) /* rac1.moby.moby367.update */
-S41_POINT(Moby_Frog_Update, 320) /* rac1.moby.frog.update */
-S41_POINT(Moby_Gadgebot_Update, 321) /* rac1.moby.gadgebot.update */
-S41_POINT(Moby_ToxicGasVent_Update, 322) /* rac1.moby.swinging_hazard.update */
-S41_POINT(Moby_Class1021_Update, 323) /* rac1.moby.door_ring.update */
-S41_POINT(Moby_Class1028_Update, 324) /* rac1.moby.drawbridge.update */
-S41_POINT(Moby_Class1035_Update, 325) /* rac1.moby.class_1035.update */
-S41_POINT(Moby_EnergySphereHolder_Update, 326) /* rac1.moby.collectible_spawner.update */
-S41_POINT(Moby_Class1039_Update, 327) /* rac1.moby.trigger_lists.update */
-S41_POINT(Moby_EnergySphere_Update, 328) /* rac1.moby.moby1040.update */
-S41_POINT(Moby_AlienSnapper_Update, 329) /* rac1.moby.moby1048.update */
-S41_POINT(Moby_AlienQueen_Update, 330) /* rac1.moby.alien_queen.update */
-S41_POINT(Moby_Class1054_Update, 331) /* rac1.moby.moby1054.update */
-S41_POINT(Moby_Class1061_Update, 332) /* rac1.moby.callable_lift.update */
-S41_POINT(Moby_Class1062_Update, 333) /* rac1.moby.class_1062.update */
-S41_POINT(Moby_Class1066_Update, 334) /* rac1.moby.launch_trigger.update */
-S41_POINT(Moby_BlargSpaceCommando_Update, 335) /* rac1.moby.moby1068.update */
-S41_POINT(Moby_Class1083_Update, 336) /* rac1.moby.camera_takeover_trigger.update */
-S41_POINT(Moby_Class1085_Update, 337) /* rac1.moby.spinning_debris.update */
-S41_POINT(Moby_Class1091_Update, 338) /* rac1.moby.bobbing_moby.update */
-S41_POINT(Moby_Fred_Update, 339) /* rac1.moby.moby1105.update */
-S41_POINT(Moby_Class1108_Update, 340) /* rac1.moby.moby1108.update */
-S41_POINT(Moby_Shuttle_Update, 341) /* rac1.moby.shuttle.update */
-S41_POINT(Moby_RedButton_Update, 342) /* rac1.moby.red_button.update */
-S41_POINT(Moby_Class1123_Update, 343) /* rac1.moby.moby1123.update */
-S41_POINT(Moby_BotDoorLock_Update, 344) /* rac1.moby.moby1302.update */
-S41_POINT(Moby_Class1348_Update, 345) /* rac1.moby.class_1348.update */
-S41_POINT(Moby_Class1512_Update, 346) /* rac1.moby.spark_emitter.update */
-S41_POINT(Moby_Class1551_Update, 347) /* rac1.moby.sparks_trigger_l06.update */
-S41_POINT(Moby_Mushroom_Update, 348) /* rac1.moby.spawn_child_and_delete.update */
-S41_POINT(Moby_Class1660_Update, 349) /* rac1.moby.break_on_hit_blarg.update */
-S41_POINT(Moby_Class1898_Update, 350) /* rac1.moby.moby1898.update */
-S41_POINT(Moby_TaxiPlatform_Update, 351) /* rac1.moby.taxi_platform_38.update */
-S41_POINT(Moby_TaxiPlatform1474_Update, 352) /* rac1.moby.taxi_platform_1474.update */
-S41_POINT(Moby_Class436_Update, 353) /* rac1.moby.moby436.update */
-S41_POINT(Moby_Class317_Update, 354) /* rac1.moby.ambient_stream_l07.update */
-S41_POINT(Moby_PurpleShip_Update, 355) /* rac1.moby.purple_ship_529.update */
-S41_POINT(Moby_BoltcratePossiblyForMetalDetector_Update, 356) /* rac1.moby.path_train.update */
-S41_POINT(Moby_Class880_Update, 357) /* rac1.moby.bolt_projectile.update */
-S41_POINT(Moby_Bomb882_Update, 358) /* rac1.moby.gravity_debris.update */
-S41_POINT(Moby_TimedActivationPads_Update, 359) /* rac1.moby.timed_pad.update */
-S41_POINT(Moby_Water902_Update, 360) /* rac1.moby.water_plate.update */
-S41_POINT(Moby_Class1013_Update, 361) /* rac1.moby.target_driven_slider.update */
-S41_POINT(Moby_OceanUmbris_Update, 362) /* rac1.moby.audio_stream_trigger.update */
-S41_POINT(Moby_Bombomatic_Update, 363) /* rac1.moby.lobber_enemy.update */
-S41_POINT(Moby_Class1046_Update, 364) /* rac1.moby.shockwave.update */
-S41_POINT(Moby_Class1049_Update, 365) /* rac1.moby.lobbed_bomb.update */
-S41_POINT(Moby_Sharkigator1059_Update, 366) /* rac1.moby.sharkigator_1059.update */
-S41_POINT(Moby_Door_Update, 367) /* rac1.moby.door.update */
-S41_POINT(Moby_Class1069_Update, 368) /* rac1.moby.moby1069.update */
-S41_POINT(Moby_Class1080_Update, 369) /* rac1.moby.falling_leaf.update */
-S41_POINT(Moby_Snagglebeast_Update, 370) /* rac1.moby.snagglebeast.update */
-S41_POINT(Moby_Mine1112_Update, 371) /* rac1.moby.swooper.update */
-S41_POINT(Moby_Class1113_Update, 372) /* rac1.moby.breakable_prop.update */
-S41_POINT(Moby_MachinegunTurret_Update, 373) /* rac1.moby.machinegun_turret_1126.update */
-S41_POINT(Moby_Class1128_Update, 374) /* rac1.moby.moving_moby_l07.update */
-S41_POINT(Moby_Bridge_Update, 375) /* rac1.moby.bridge.update */
-S41_POINT(Moby_Class1133_Update, 376) /* rac1.moby.moby1133.update */
-S41_POINT(Moby_Class1142_Update, 377) /* rac1.moby.moby1142.update */
-S41_POINT(Moby_Class1552_Update, 378) /* rac1.moby.spark_burst_spawner.update */
-S41_POINT(Moby_Class1789_Update, 379) /* rac1.moby.moby1789.update */
-S41_POINT(Moby_Class152_Update, 380) /* rac1.moby.moby152.update */
-S41_POINT(Moby_Bomb248_Update, 381) /* rac1.moby.bomb_248.update */
-S41_POINT(Moby_Scoutbot_Update, 382) /* rac1.moby.scoutbot.update */
-S41_POINT(Moby_BomberTank_Update, 383) /* rac1.moby.bomber_tank.update */
-S41_POINT(Moby_Class327_Update, 384) /* rac1.moby.moby327.update */
-S41_POINT(Moby_BlargBombthrower_Update, 385) /* rac1.moby.blarg_bomb_thrower.update */
-S41_POINT(Moby_Shuttle424_Update, 386) /* rac1.moby.route_platform.update */
-S41_POINT(Moby_Bomb425_Update, 387) /* rac1.moby.moby425.update */
-S41_POINT(Moby_Rocket435_Update, 388) /* rac1.moby.guided_rocket.update */
-S41_POINT(Moby_Class438_Update, 389) /* rac1.moby.moby438.update */
-S41_POINT(Moby_Class440_Update, 390) /* rac1.moby.cannon.update */
-S41_POINT(Moby_Class441_Update, 391) /* rac1.moby.falling_debris.update */
-S41_POINT(Moby_Class444_Update, 392) /* rac1.moby.moby444.update */
-S41_POINT(Moby_BoltThief_Update, 393) /* rac1.moby.batalia_bolt_thief.update */
-S41_POINT(Moby_Rocket458_Update, 394) /* rac1.moby.moby458.update */
-S41_POINT(Moby_Shrub_Update, 395) /* rac1.moby.moby462.update */
-S41_POINT(Moby_Class463_Update, 396) /* rac1.moby.swarm_leader.update */
-S41_POINT(Moby_Class467_Update, 397) /* rac1.moby.group_clear.update */
-S41_POINT(Moby_Class468_Update, 398) /* rac1.moby.gate_swing.update */
-S41_POINT(Moby_Class600_Update, 399) /* rac1.moby.moby600.update */
-S41_POINT(Moby_Class621_Update, 400) /* rac1.moby.moby621.update */
-S41_POINT(Moby_Class648_Update, 401) /* rac1.moby.moby648.update */
-S41_POINT(Moby_Class671_Update, 402) /* rac1.moby.flicker_light.update */
-S41_POINT(Moby_BlargParatrooper_Update, 403) /* rac1.moby.paratrooper.update */
-S41_POINT(Moby_Commando_Update, 404) /* rac1.moby.commando.update */
-S41_POINT(Moby_BataliaDeserter_Update, 405) /* rac1.moby.deserter.update */
-S41_POINT(Moby_ThePlumberBatalia_Update, 406) /* rac1.moby.moby1283.update */
-S41_POINT(Moby_Class1292_Update, 407) /* rac1.moby.fire_bolt.update */
-S41_POINT(Moby_Class1349_Update, 408) /* rac1.moby.moby1349.update */
-S41_POINT(Moby_Class1400_Update, 409) /* rac1.moby.moby1400.update */
-S41_POINT(Moby_Class1553_Update, 410) /* rac1.moby.moby1553.update */
-S41_POINT(Moby_Class1629_Update, 411) /* rac1.moby.moby1629.update */
-S41_POINT(Moby_Class1641_Update, 412) /* rac1.moby.moby1641.update */
-S41_POINT(Moby_Class1649_Update, 413) /* rac1.moby.moby1649.update */
-S41_POINT(Moby_AirshipPart_Update, 414) /* rac1.moby.airship_part.update */
-S41_POINT(Moby_Seeker_Update, 415) /* rac1.moby.moby52.update */
-S41_POINT(Moby_Class193_Update, 416) /* rac1.moby.ground_enemy.update */
-S41_POINT(Moby_Asteroid_Update, 417) /* rac1.moby.asteroid_belt.update */
-S41_POINT(Moby_Display_Update, 418) /* rac1.moby.breakable_stack.update */
-S41_POINT(Moby_Class279_Update, 419) /* rac1.moby.moby279.update */
-S41_POINT(Moby_Class313_Update, 420) /* rac1.moby.tumbling_debris.update */
-S41_POINT(Moby_Class320_Update, 421) /* rac1.moby.heavy_tumbling_debris.update */
-S41_POINT(Moby_Class417_Update, 422) /* rac1.moby.moby417.update */
-S41_POINT(Moby_Platform664_Update, 423) /* rac1.moby.moby664.update */
-S41_POINT(Moby_Class1000_Update, 424) /* rac1.moby.moby1000.update */
-S41_POINT(Moby_Elevator1150_Update, 425) /* rac1.moby.path_platform_l09.update */
-S41_POINT(Moby_RefuelingStation_Update, 426) /* rac1.moby.pressure_plate.update */
-S41_POINT(Moby_AirshipPart1181_Update, 427) /* rac1.moby.airship_chain_link.update */
-S41_POINT(Moby_Turret_Update, 428) /* rac1.moby.mountable_turret.update */
-S41_POINT(Moby_Class1206_Update, 429) /* rac1.moby.moby1206.update */
-S41_POINT(Moby_Class1258_Update, 430) /* rac1.moby.enemy_shot.update */
-S41_POINT(Moby_Barrier_Update, 431) /* rac1.moby.barrier.update */
-S41_POINT(Moby_Class1293_Update, 432) /* rac1.moby.linked_riser.update */
-S41_POINT(Moby_Shuttle1766_Update, 433) /* rac1.moby.moby1766.update */
-S41_POINT(Moby_Spawner1885_Update, 434) /* rac1.moby.moby1885.update */
-S41_POINT(Moby_SpawnerEgg_Update, 435) /* rac1.moby.moby1886.update */
-S41_POINT(Moby_Platform1033_Update, 436) /* rac1.moby.moby1033.update */
-S41_POINT(Moby_Platform1117_Update, 437) /* rac1.moby.bobbing_platform.update */
-S41_POINT(Moby_Magnetboots_Update, 438) /* rac1.moby.spinning_pickup.update */
-S41_POINT(Moby_Class22_Update, 439) /* rac1.moby.moby22.update */
-S41_POINT(Moby_GadgebotTelepotPad_Update, 440) /* rac1.moby.near_hero_sparkle.update */
-S41_POINT(Moby_Class702_Update, 441) /* rac1.moby.moby702.update */
-S41_POINT(Moby_Class794_Update, 442) /* rac1.moby.moby794.update */
-S41_POINT(Moby_Rocket819_Update, 443) /* rac1.moby.moby819.update */
-S41_POINT(Moby_Class859_Update, 444) /* rac1.moby.moby859.update */
-S41_POINT(Moby_Bomb938_Update, 445) /* rac1.moby.moby938.update */
-S41_POINT(Moby_BombthrowerGrass939_Update, 446) /* rac1.moby.timed_shooter.update */
-S41_POINT(Moby_Class947_Update, 447) /* rac1.moby.electric_spark.update */
-S41_POINT(Moby_LabDoor_Update, 448) /* rac1.moby.height_glide.update */
-S41_POINT(Moby_Button_Update, 449) /* rac1.moby.moby1031.update */
-S41_POINT(Moby_Class1047_Update, 450) /* rac1.moby.moby1047.update */
-S41_POINT(Moby_Class1067_Update, 451) /* rac1.moby.sound_prop.update */
-S41_POINT(Moby_Class1090_Update, 452) /* rac1.moby.moby1090.update */
-S41_POINT(Moby_BlockCave_Update, 453) /* rac1.moby.collectible_trigger.update */
-S41_POINT(Moby_Screamer_Update, 454) /* rac1.moby.moby1196.update */
-S41_POINT(Moby_Class1199_Update, 455) /* rac1.moby.moby1199.update */
-S41_POINT(Moby_ToxicCrab_Update, 456) /* rac1.moby.toxic_crab.update */
-S41_POINT(Moby_BlargShip_Update, 457) /* rac1.moby.blarg_ship.update */
-S41_POINT(Moby_Class1240_Update, 458) /* rac1.moby.exhaust_vent.update */
-S41_POINT(Moby_NanotechUpgradeVendor_Update, 459) /* rac1.moby.nanotech_vendor.update */
-S41_POINT(Moby_Class1344_Update, 460) /* rac1.moby.moby1344.update */
-S41_POINT(Moby_Gun_Update, 461) /* rac1.moby.linked_turret.update */
-S41_POINT(Moby_Class1378_Update, 462) /* rac1.moby.moby1378.update */
-S41_POINT(Moby_Gate1_Update, 463) /* rac1.moby.swing_door.update */
-S41_POINT(Moby_Gate2_Update, 464) /* rac1.moby.moby1424.update */
-S41_POINT(Moby_Class1544_Update, 465) /* rac1.moby.effect_emitter.update */
-S41_POINT(Moby_Class1555_Update, 466) /* rac1.moby.moby1555.update */
-S41_POINT(Moby_Class1855_Update, 467) /* rac1.moby.moby1855.update */
-S41_POINT(Moby_Class1856_Update, 468) /* rac1.moby.moby1856.update */
-S41_POINT(Moby_Class23_Update, 469) /* rac1.moby.pickup.update */
-S41_POINT(Moby_Class37_Update, 470) /* rac1.moby.moby37.update */
-S41_POINT(Moby_Class65_Update, 471) /* rac1.moby.moby65.update */
-S41_POINT(Moby_Bob_Update, 472) /* rac1.moby.moby90.update */
-S41_POINT(Moby_ResortOwner_Update, 473) /* rac1.moby.moby114.update */
-S41_POINT(Moby_FredPokitaru_Update, 474) /* rac1.moby.pokitaru_vendor.update */
-S41_POINT(Moby_Teleporter318_Update, 475) /* rac1.moby.moby318.update */
-S41_POINT(Moby_Class361_Update, 476) /* rac1.moby.moby361.update */
-S41_POINT(Moby_Class1009_Update, 477) /* rac1.moby.class_1009.update */
-S41_POINT(Moby_Class1017_Update, 478) /* rac1.moby.fireball.update */
-S41_POINT(Moby_Rocket1034_Update, 479) /* rac1.moby.moby1034.update */
-S41_POINT(Moby_PokitaruBoat_Update, 480) /* rac1.moby.pokitaru_boat.update */
-S41_POINT(Moby_OceanPokitaru_Update, 481) /* rac1.moby.ocean.update */
-S41_POINT(Moby_Class1156_Update, 482) /* rac1.moby.cutscene_controller.update */
-S41_POINT(Moby_Class1157_Update, 483) /* rac1.moby.moby1157.update */
-S41_POINT(Moby_Class1158_Update, 484) /* rac1.moby.moby1158.update */
-S41_POINT(Moby_Class1159_Update, 485) /* rac1.moby.moby1159.update */
-S41_POINT(Moby_SeesawPlatform_Update, 486) /* rac1.moby.moby1178.update */
-S41_POINT(Moby_ThrusterPackLock_Update, 487) /* rac1.moby.moby1179.update */
-S41_POINT(Moby_Class1180_Update, 488) /* rac1.moby.moby1180.update */
-S41_POINT(Moby_Ammocrate_Update, 489) /* rac1.moby.ship_collider.update */
-S41_POINT(Moby_Class1219_Update, 490) /* rac1.moby.moby1219.update */
-S41_POINT(Moby_Psytcopus_Update, 491) /* rac1.moby.psytcopus.update */
-S41_POINT(Moby_JetFighter_Update, 492) /* rac1.moby.jet_fighter.update */
-S41_POINT(Moby_Puffoid_Update, 493) /* rac1.moby.moby1246.update */
-S41_POINT(Moby_Class1248_Update, 494) /* rac1.moby.gate.update */
-S41_POINT(Moby_OilTankerFront_Update, 495) /* rac1.moby.moby1264.update */
-S41_POINT(Moby_Class1265_Update, 496) /* rac1.moby.bubbling_vent.update */
-S41_POINT(Moby_EnergySphere1297_Update, 497) /* rac1.moby.moby1297.update */
-S41_POINT(Moby_BlargShip1319_Update, 498) /* rac1.moby.flying_craft.update */
-S41_POINT(Moby_Class1350_Update, 499) /* rac1.moby.moby1350.update */
-S41_POINT(Moby_Class1524_Update, 500) /* rac1.moby.bubble.update */
-S41_POINT(Moby_Class1903_Update, 501) /* rac1.moby.pokitaru_surface_near.update */
-S41_POINT(Moby_Class1919_Update, 502) /* rac1.moby.pokitaru_surface_far.update */
-S41_POINT(Moby_Class19_Update, 503) /* rac1.moby.moby19.update */
-S41_POINT(Moby_Class238_Update, 504) /* rac1.moby.hoven_troll.update */
-S41_POINT(Moby_Platform240_Update, 505) /* rac1.moby.hoven_platform.update */
-S41_POINT(Moby_Miner_Update, 506) /* rac1.moby.miner.update */
-S41_POINT(Moby_Class293_Update, 507) /* rac1.moby.moby293.update */
-S41_POINT(Moby_BlargTrooper294_Update, 508) /* rac1.moby.moby294.update */
-S41_POINT(Moby_BlargHelicopter326_Update, 509) /* rac1.moby.moby326.update */
-S41_POINT(Moby_Edwina_Update, 510) /* rac1.moby.edwina.update */
-S41_POINT(Moby_Helicopter_Update, 511) /* rac1.moby.moby336.update */
-S41_POINT(Moby_CraneArm_Update, 512) /* rac1.moby.moby339.update */
-S41_POINT(Moby_WaterReservoir_Update, 513) /* rac1.moby.water_reservoir.update */
-S41_POINT(Moby_Rocket409_Update, 514) /* rac1.moby.hoven_shot.update */
-S41_POINT(Moby_Class422_Update, 515) /* rac1.moby.hoven_challenge.update */
-S41_POINT(Moby_Class1259_Update, 516) /* rac1.moby.moby1259.update */
-S41_POINT(Moby_HovenTurret_Update, 517) /* rac1.moby.moby1267.update */
-S41_POINT(Moby_Mine1269_Update, 518) /* rac1.moby.hoven_homing_mine.update */
-S41_POINT(Moby_PlanetbusterMaximusPart_Update, 519) /* rac1.moby.planetbuster_part.update */
-S41_POINT(Moby_HomingMineSpawner_Update, 520) /* rac1.moby.door_switch.update */
-S41_POINT(Moby_Class1345_Update, 521) /* rac1.moby.moby1345.update */
-S41_POINT(Moby_BlargCommander_Update, 522) /* rac1.moby.blarg_commander.update */
-S41_POINT(Moby_Class1404_Update, 523) /* rac1.moby.cutscene_volume_trigger.update */
-S41_POINT(Moby_Class1557_Update, 524) /* rac1.moby.class_1557.update */
-S41_POINT(Moby_Class1901_Update, 525) /* rac1.moby.moby1901.update */
-S41_POINT(Moby_Class6_Update, 526) /* rac1.moby.clip_volume_trigger.update */
-S41_POINT(Moby_Elevator21_Update, 527) /* rac1.moby.elevator_21.update */
-S41_POINT(Moby_BlargTurret_Update, 528) /* rac1.moby.blarg_turret.update */
-S41_POINT(Moby_BlargGunner_Update, 529) /* rac1.moby.gem_lock_turret.update */
-S41_POINT(Moby_Robosquawker_Update, 530) /* rac1.moby.robosquawker.update */
-S41_POINT(Moby_FighterJet69_Update, 531) /* rac1.moby.fighter_jet_69.update */
-S41_POINT(Moby_Rocket82_Update, 532) /* rac1.moby.homing_rocket82.update */
-S41_POINT(Moby_Mine83_Update, 533) /* rac1.moby.moby83.update */
-S41_POINT(Moby_BlargSpaceFighter_Update, 534) /* rac1.moby.blarg_space_fighter.update */
-S41_POINT(Moby_BlargSpaceFighter111_Update, 535) /* rac1.moby.blarg_fighter111.update */
-S41_POINT(Moby_Class127_Update, 536) /* rac1.moby.rotating_door.update */
-S41_POINT(Moby_ForcefieldTower_Update, 537) /* rac1.moby.forcefield_tower.update */
-S41_POINT(Moby_Asteroid212_Update, 538) /* rac1.moby.drifting_blob.update */
-S41_POINT(Moby_Ammocrate224_Update, 539) /* rac1.moby.ship_pickup.update */
-S41_POINT(Moby_Class231_Update, 540) /* rac1.moby.switch.update */
-S41_POINT(Moby_Rocket295_Update, 541) /* rac1.moby.rocket295.update */
-S41_POINT(Moby_Class352_Update, 542) /* rac1.moby.fade_in_hold_out.update */
-S41_POINT(Moby_QwarksStarfighterPart_Update, 543) /* rac1.moby.qwark_starfighter_part.update */
-S41_POINT(Moby_QwarksStarfighterPart389_Update, 544) /* rac1.moby.starfighter_part.update */
-S41_POINT(Moby_Forcefield_Update, 545) /* rac1.moby.gem_lock_pickup.update */
-S41_POINT(Moby_PurpleShip533_Update, 546) /* rac1.moby.purple_ship_533.update */
-S41_POINT(Moby_Class558_Update, 547) /* rac1.moby.help_volume.update */
-S41_POINT(Moby_Class667_Update, 548) /* rac1.moby.moby_state_relay.update */
-S41_POINT(Moby_Class674_Update, 549) /* rac1.moby.controlled_gate.update */
-S41_POINT(Moby_Class1238_Update, 550) /* rac1.moby.projectile_l13.update */
-S41_POINT(Moby_PoisonVessel_Update, 551) /* rac1.moby.moby1261.update */
-S41_POINT(Moby_BlargSpaceCommando1262_Update, 552) /* rac1.moby.blarg_space_commando.update */
-S41_POINT(Moby_Class1263_Update, 553) /* rac1.moby.bobbing_lights.update */
-S41_POINT(Moby_Class1270_Update, 554) /* rac1.moby.lift1270.update */
-S41_POINT(Moby_Class1271_Update, 555) /* rac1.moby.class_1271.update */
-S41_POINT(Moby_Class1353_Update, 556) /* rac1.moby.moby1353.update */
-S41_POINT(Moby_Class1403_Update, 557) /* rac1.moby.class_1403.update */
-S41_POINT(Moby_Class1558_Update, 558) /* rac1.moby.sparks_trigger_l13.update */
-S41_POINT(Moby_Class1577_Update, 559) /* rac1.moby.watch_mobys.update */
-S41_POINT(Moby_Class1632_Update, 560) /* rac1.moby.moby1632.update */
-S41_POINT(Moby_Class1634_Update, 561) /* rac1.moby.moby1634.update */
-S41_POINT(Moby_BlargShip1805_Update, 562) /* rac1.moby.moby1805.update */
-S41_POINT(Moby_Platform903_Update, 563) /* rac1.moby.keyframe_platform.update */
-S41_POINT(Moby_BlargHeavyInterceptor_Update, 564) /* rac1.moby.moby8.update */
-S41_POINT(Moby_Plasmabot_Update, 565) /* rac1.moby.plasmabot.update */
-S41_POINT(Moby_MachinegunTurret30_Update, 566) /* rac1.moby.machinegun_turret_30.update */
-S41_POINT(Moby_Minibomber_Update, 567) /* rac1.moby.minibomber.update */
-S41_POINT(Moby_Class81_Update, 568) /* rac1.moby.moby81.update */
-S41_POINT(Moby_Plasmabot211_Update, 569) /* rac1.moby.moby211.update */
-S41_POINT(Moby_PlasmabotHatch_Update, 570) /* rac1.moby.moby250.update */
-S41_POINT(Moby_Platform309_Update, 571) /* rac1.moby.moby309.update */
-S41_POINT(Moby_Class325_Update, 572) /* rac1.moby.debris_particle.update */
-S41_POINT(Moby_Class386_Update, 573) /* rac1.moby.gem_lock_sentry.update */
-S41_POINT(Moby_Class403_Update, 574) /* rac1.moby.race_debris.update */
-S41_POINT(Moby_Shuttle557_Update, 575) /* rac1.moby.path_lift.update */
-S41_POINT(Moby_Class610_Update, 576) /* rac1.moby.moby610.update */
-S41_POINT(Moby_Mine643_Update, 577) /* rac1.moby.mine_l14.update */
-S41_POINT(Moby_Class681_Update, 578) /* rac1.moby.sweeping_bolt.update */
-S41_POINT(Moby_Class684_Update, 579) /* rac1.moby.class_684.update */
-S41_POINT(Moby_Elevator685_Update, 580) /* rac1.moby.moby685.update */
-S41_POINT(Moby_Taxi712_Update, 581) /* rac1.moby.taxi.update */
-S41_POINT(Moby_QwarkOltanis_Update, 582) /* rac1.moby.moby851.update */
-S41_POINT(Moby_Jet_Update, 583) /* rac1.moby.moby908.update */
-S41_POINT(Moby_Jet921_Update, 584) /* rac1.moby.oltanis_jet.update */
-S41_POINT(Moby_Rocket922_Update, 585) /* rac1.moby.flyer.update */
-S41_POINT(Moby_BoltThief923_Update, 586) /* rac1.moby.bolt_thief.update */
-S41_POINT(Moby_Sam_Update, 587) /* rac1.moby.moby924.update */
-S41_POINT(Moby_Mine933_Update, 588) /* rac1.moby.floating_mine.update */
-S41_POINT(Moby_Class1193_Update, 589) /* rac1.moby.bouncing_spark.update */
-S41_POINT(Moby_Class1224_Update, 590) /* rac1.moby.moby1224.update */
-S41_POINT(Moby_Class1331_Update, 591) /* rac1.moby.moby1331.update */
-S41_POINT(Moby_Class1352_Update, 592) /* rac1.moby.triggered_unlock.update */
-S41_POINT(Moby_Morphoray1354_Update, 593) /* rac1.moby.collectible_pickup.update */
-S41_POINT(Moby_Class1395_Update, 594) /* rac1.moby.moby1395.update */
-S41_POINT(Moby_Class1397_Update, 595) /* rac1.moby.moby1397.update */
-S41_POINT(Moby_Button1416_Update, 596) /* rac1.moby.step_on_switch.update */
-S41_POINT(Moby_BlargHeavyInterceptor1417_Update, 597) /* rac1.moby.blarg_interceptor.update */
-S41_POINT(Moby_Class1418_Update, 598) /* rac1.moby.queue_effect_draw.update */
-S41_POINT(Moby_Class1559_Update, 599) /* rac1.moby.skill_point.update */
-S41_POINT(Moby_Sentrybot_Update, 600) /* rac1.moby.sentrybot.update */
-S41_POINT(Moby_Rocket49_Update, 601) /* rac1.moby.projectile.update */
-S41_POINT(Moby_Class67_Update, 602) /* rac1.moby.moby67.update */
-S41_POINT(Moby_Class256_Update, 603) /* rac1.moby.class_256.update */
-S41_POINT(Moby_Class1427_Update, 604) /* rac1.moby.scale_fade_and_delete.update */
-S41_POINT(Moby_Class1523_Update, 605) /* rac1.moby.moby1523.update */
-S41_POINT(Moby_Mine77_Update, 606) /* rac1.moby.moby77.update */
-S41_POINT(Moby_Class78_Update, 607) /* rac1.moby.moby78.update */
-S41_POINT(Moby_Gate92_Update, 608) /* rac1.moby.sliding_gate.update */
-S41_POINT(Moby_Gate93_Update, 609) /* rac1.moby.clip_volume_door.update */
-S41_POINT(Moby_Spiderbot_Update, 610) /* rac1.moby.spiderbot.update */
-S41_POINT(Moby_Class148_Update, 611) /* rac1.moby.class_148.update */
-S41_POINT(Moby_Class154_Update, 612) /* rac1.moby.hit_reaction_effect_alt.update */
-S41_POINT(Moby_Door196_Update, 613) /* rac1.moby.moving_moby.update */
-S41_POINT(Moby_ConstructionArm_Update, 614) /* rac1.moby.construction_arm.update */
-S41_POINT(Moby_Helicopter233_Update, 615) /* rac1.moby.helicopter.update */
-S41_POINT(Moby_SentrybotAlarm_Update, 616) /* rac1.moby.sentrybot_alarm.update */
-S41_POINT(Moby_UltramechUnlimited_Update, 617) /* rac1.moby.ultramech.update */
-S41_POINT(Moby_Class655_Update, 618) /* rac1.moby.class_655.update */
-S41_POINT(Moby_Class934_Update, 619) /* rac1.moby.moby934.update */
-S41_POINT(Moby_Class937_Update, 620) /* rac1.moby.class_937.update */
-S41_POINT(Moby_UnderwaterRing_Update, 621) /* rac1.moby.underwater_ring.update */
-S41_POINT(Moby_ConveyorBelt1250_Update, 622) /* rac1.moby.side_drift.update */
-S41_POINT(Moby_PoisonVessel1257_Update, 623) /* rac1.moby.poison_vessel.update */
-S41_POINT(Moby_BoltGrabber_Update, 624) /* rac1.moby.moby1388.update */
-S41_POINT(Moby_Class1394_Update, 625) /* rac1.moby.moby1257_spawner.update */
-S41_POINT(Moby_Class1405_Update, 626) /* rac1.moby.ripple_strips_moby.update */
-S41_POINT(Moby_Class1419_Update, 627) /* rac1.moby.moby1419.update */
-S41_POINT(Moby_Class1425_Update, 628) /* rac1.moby.class_1425.update */
-S41_POINT(Moby_Codebot_Update, 629) /* rac1.moby.moby1428.update */
-S41_POINT(Moby_CodebotSlot_Update, 630) /* rac1.moby.codebot_slot.update */
-S41_POINT(Moby_UltramechScientist_Update, 631) /* rac1.moby.ultramech_scientist.update */
-S41_POINT(Moby_GiantClankPad_Update, 632) /* rac1.moby.giant_clank_pad.update */
-S41_POINT(Moby_Class1469_Update, 633) /* rac1.moby.moby1469.update */
-S41_POINT(Moby_Class1560_Update, 634) /* rac1.moby.boss_slot_effect.update */
-S41_POINT(Moby_Rocket50_Update, 635) /* rac1.moby.homing_projectile.update */
-S41_POINT(Moby_Rocket1475_Update, 636) /* rac1.moby.homing_spark_1475.update */
-S41_POINT(Moby_Class257_Update, 637) /* rac1.moby.moby257.update */
-S41_POINT(Moby_Bomb281_Update, 638) /* rac1.moby.thrown_bomb.update */
-S41_POINT(Moby_Rocket470_Update, 639) /* rac1.moby.moby470.update */
-S41_POINT(Moby_ConveyorBelt471_Update, 640) /* rac1.moby.moby471.update */
-S41_POINT(Moby_TestDummy_Update, 641) /* rac1.moby.test_dummy.update */
-S41_POINT(Moby_WallButton_Update, 642) /* rac1.moby.moby546.update */
-S41_POINT(Moby_Class552_Update, 643) /* rac1.moby.moby552.update */
-S41_POINT(Moby_TestDummyOnHoverboard_Update, 644) /* rac1.moby.hoverboard_racer.update */
-S41_POINT(Moby_BlargEliteCommando_Update, 645) /* rac1.moby.floating_enemy.update */
-S41_POINT(Moby_Door647_Update, 646) /* rac1.moby.moby647.update */
-S41_POINT(Moby_TestDummyDoor_Update, 647) /* rac1.moby.moby650.update */
-S41_POINT(Moby_Class654_Update, 648) /* rac1.moby.moby654.update */
-S41_POINT(Moby_Class800_Update, 649) /* rac1.moby.moby800.update */
-S41_POINT(Moby_ArmedTransport_Update, 650) /* rac1.moby.armed_transport.update */
-S41_POINT(Moby_HelpDeskLady_Update, 651) /* rac1.moby.watcher.update */
-S41_POINT(Moby_Class1387_Update, 652) /* rac1.moby.moby1387.update */
-S41_POINT(Moby_BoltThief1401_Update, 653) /* rac1.moby.crate_platform.update */
-S41_POINT(Moby_Taxi1410_Update, 654) /* rac1.moby.path_pickup.update */
-S41_POINT(Moby_GrindrailGate_Update, 655) /* rac1.moby.moby1439.update */
-S41_POINT(Moby_GrindrailGate1441_Update, 656) /* rac1.moby.moby1441.update */
-S41_POINT(Moby_GrindrailButton_Update, 657) /* rac1.moby.moby1442.update */
-S41_POINT(Moby_GrindrailBarrier_Update, 658) /* rac1.moby.ring_effect.update */
-S41_POINT(Moby_Chomper_Update, 659) /* rac1.moby.wandering_helper.update */
-S41_POINT(Moby_GadgetronCeo_Update, 660) /* rac1.moby.challenge_npc.update */
-S41_POINT(Moby_Class1561_Update, 661) /* rac1.moby.banner_trigger.update */
-S41_POINT(Moby_Class1667_Update, 662) /* rac1.moby.path_walker.update */
-S41_POINT(Moby_Class1812_Update, 663) /* rac1.moby.spark_ring_emitter.update */
-S41_POINT(Moby_Elevator1826_Update, 664) /* rac1.moby.elevator_platform.update */
-S41_POINT(Moby_GadgetronSign_Update, 665) /* rac1.moby.spinning_object.update */
-S41_POINT(Moby_Class1923_Update, 666) /* rac1.moby.target_activator.update */
-S41_POINT(Moby_Class1943_Update, 667) /* rac1.moby.env_map_a.update */
-S41_POINT(Moby_Class1947_Update, 668) /* rac1.moby.class_1947.update */
-S41_POINT(Moby_Class1948_Update, 669) /* rac1.moby.env_map_b.update */
-S41_POINT(Moby_Class1907_Update, 670) /* rac1.moby.class_1907.update */
-S41_POINT(Moby_Class1953_Update, 671) /* rac1.moby.env_map_c.update */
-S41_POINT(Moby_Class99_Update, 672) /* rac1.moby.moby99.update */
-S41_POINT(Moby_DreksFleetTurret_Update, 673) /* rac1.moby.fleet_turret.update */
-S41_POINT(Moby_Class669_Update, 674) /* rac1.moby.moby669.update */
-S41_POINT(Moby_Class835_Update, 675) /* rac1.moby.moby835.update */
-S41_POINT(Moby_Door1359_Update, 676) /* rac1.moby.stops_platform.update */
-S41_POINT(Moby_Class1368_Update, 677) /* rac1.moby.moby1368.update */
-S41_POINT(Moby_FighterJet1379_Update, 678) /* rac1.moby.fighter_jet_1379.update */
-S41_POINT(Moby_MagnetElevator_Update, 679) /* rac1.moby.moby1380.update */
-S41_POINT(Moby_RobotDog1382_Update, 680) /* rac1.moby.moby1382.update */
-S41_POINT(Moby_Shuttle1448_Update, 681) /* rac1.moby.moby1448.update */
-S41_POINT(Moby_Class1470_Update, 682) /* rac1.moby.moby1470.update */
-S41_POINT(Moby_Class1562_Update, 683) /* rac1.moby.moby750_spark_trigger.update */
-S41_POINT(Moby_Class1772_Update, 684) /* rac1.moby.fleet_reflection.update */
-S41_POINT(Moby_BlargShip1843_Update, 685) /* rac1.moby.moby1843.update */
-S41_POINT(Moby_Class1873_Update, 686) /* rac1.moby.moby1873.update */
-S41_POINT(Moby_Class1876_Update, 687) /* rac1.moby.moby1876.update */
-S41_POINT(Moby_Rocket41_Update, 688) /* rac1.moby.moby41.update */
-S41_POINT(Moby_Rocket564_Update, 689) /* rac1.moby.moby564.update */
-S41_POINT(Moby_Mine568_Update, 690) /* rac1.moby.moby568.update */
-S41_POINT(Moby_Class582_Update, 691) /* rac1.moby.path_junction.update */
-S41_POINT(Moby_ThrusterPackLockGreen_Update, 692) /* rac1.moby.energy_field_emitter.update */
-S41_POINT(Moby_ThrusterPackLockRed_Update, 693) /* rac1.moby.timed_lift.update */
-S41_POINT(Moby_FloatingPlatform587_Update, 694) /* rac1.moby.sinking_platform.update */
-S41_POINT(Moby_Class624_Update, 695) /* rac1.moby.falling_fireball.update */
-S41_POINT(Moby_Class628_Update, 696) /* rac1.moby.moby628.update */
-S41_POINT(Moby_Class644_Update, 697) /* rac1.moby.vendor_moby.update */
-S41_POINT(Moby_Class885_Update, 698) /* rac1.moby.hit_trigger.update */
-S41_POINT(Moby_Class983_Update, 699) /* rac1.moby.homing_spark_983.update */
-S41_POINT(Moby_DrekFightMissile_Update, 700) /* rac1.moby.moby1355.update */
-S41_POINT(Moby_Class1381_Update, 701) /* rac1.moby.moby1381.update */
-S41_POINT(Moby_Class1392_Update, 702) /* rac1.moby.moby1392.update */
-S41_POINT(Moby_Class1402_Update, 703) /* rac1.moby.moby1402.update */
-S41_POINT(Moby_DrekFinalBossRobot_Update, 704) /* rac1.moby.final_boss.update */
-S41_POINT(Moby_Class1432_Update, 705) /* rac1.moby.class_1432.update */
-S41_POINT(Moby_DeplanetizerGun_Update, 706) /* rac1.moby.moby1434.update */
-S41_POINT(Moby_RocketTank_Update, 707) /* rac1.moby.moby1454.update */
-S41_POINT(Moby_Class1563_Update, 708) /* rac1.moby.moby1563.update */
-S41_POINT(Moby_DeplanetizerGun1568_Update, 709) /* rac1.moby.moby1568.update */
-S41_POINT(Moby_Class1584_Update, 710) /* rac1.moby.moby1584.update */
-S41_POINT(Moby_Class1799_Update, 711) /* rac1.moby.moby1799.update */
-S41_POINT(Moby_Gadgebot1906_Update, 712) /* rac1.moby.moby1906.update */
+S42_POINT(Damage_BuildHit, 61) /* rac1.omni.damage.build_hit */
+S43_POINT(Damage_HitVictim, 62) /* rac1.omni.damage.hit_victim */
+S44_POINT(Wrench_SwingSweep, 63) /* rac1.omni.wrench.swing */
+S1_POINT(Wrench_ThrowRelease, 64) /* rac1.omni.wrench.throw */
+S41_POINT(Wrench_Update, 65) /* rac1.moby.wrench.update */
+S41_POINT(Weapon_SuckCannon_Update, 66) /* rac1.moby.suck_cannon.update */
+S41_POINT(Weapon_BombGlove_Update, 67) /* rac1.moby.moby192.update */
+S41_POINT(Weapon_Devastator_Update, 68) /* rac1.omni.weapon.devastator.update */
+S41_POINT(Weapon_Visibomb_Update, 69) /* rac1.moby.moby163.update */
+S41_POINT(Weapon_Taunter_Update, 70) /* rac1.moby.moby175.update */
+S41_POINT(Weapon_Blaster_Update, 71) /* rac1.omni.weapon.blaster.update */
+S41_POINT(Weapon_Pyrocitor_Update, 72) /* rac1.moby.pyrocitor.update */
+S41_POINT(Weapon_MineGlove_Update, 73) /* rac1.moby.mine_glove.update */
+S41_POINT(Weapon_Walloper_Update, 74) /* rac1.moby.moby180.update */
+S41_POINT(Weapon_TeslaClaw_Update, 75) /* rac1.omni.weapon.tesla_claw.update */
+S41_POINT(Weapon_GloveOfDoom_Update, 76) /* rac1.moby.carrier.update */
+S41_POINT(Weapon_MorphORay_Update, 77) /* rac1.moby.morphoray.update */
+S41_POINT(Weapon_Ryno_Update, 78) /* rac1.moby.ryno.update */
+S41_POINT(Weapon_Decoy_Update, 79) /* rac1.moby.decoy_glove.update */
+S41_POINT(Ammo_Pickup, 80) /* rac1.moby.ammo_pickup.update */
+S13_POINT(Ammo_Add, 81) /* rac1.omni.ammo.add */
+S45_POINT(Hero_ItemRequestApply, 82) /* rac1.omni.weapon.select */
+S46_POINT(Damage_Resolve, 83) /* rac1.omni.damage.resolve */
+S47_POINT(Pyrocitor_FlameCreate, 84) /* rac1.omni.weapon.flame.create */
+S48_POINT(Weapon_BombGlove_Fire, 85) /* rac1.omni.weapon.bomb_glove.fire */
+S49_POINT(Weapon_MineGlove_Fire, 86) /* rac1.omni.weapon.mine_glove.fire */
+S50_POINT(Weapon_GloveOfDoom_Fire, 87) /* rac1.omni.weapon.glove_of_doom.fire */
+S51_POINT(Weapon_Devastator_Fire, 88) /* rac1.omni.weapon.devastator.fire */
+S52_POINT(Weapon_Visibomb_Fire, 89) /* rac1.omni.weapon.visibomb.fire */
+S53_POINT(Weapon_Blaster_Fire, 90) /* rac1.omni.weapon.blaster.fire */
+S54_POINT(moby_create, 91) /* rac1.omni.moby.create */
+S41_POINT(projectile_bomb_update, 92) /* rac1.moby.hero_bomb.update */
+S41_POINT(projectile_mine_update, 93) /* rac1.moby.mine.update */
+S41_POINT(projectile_blaster_shot_update, 94) /* rac1.moby.moby305.update */
+S41_POINT(projectile_ryno_rocket_update, 95) /* rac1.moby.rocket_steer.update */
+S41_POINT(projectile_doom_agent_update, 96) /* rac1.moby.doom_bot.update */
+S41_POINT(projectile_doom_capsule_update, 97) /* rac1.moby.bomb_230.update */
+S41_POINT(projectile_visibomb_update, 98) /* rac1.moby.visibomb_missile.update */
+S41_POINT(projectile_devastator_rocket_update, 99) /* rac1.moby.missile.update */
+S55_POINT(collide_segment, 100) /* rac1.omni.collide.segment */
+S56_POINT(collide_sphere_mobys, 101) /* rac1.omni.collide.sphere_mobys */
+S57_POINT(blast_apply, 102) /* rac1.omni.blast.apply */
+S1_POINT(HeroItems_Attach, 103) /* rac1.omni.hero.items_attach */
+S58_POINT(Ammo_Collect, 104) /* rac1.omni.ammo.collect */
+S59_POINT(Hud_HealthDraw, 105) /* rac1.omni.hud.health_draw */
+S1_POINT(Vendor_DrawIconStrip, 106) /* rac1.vendor.icon_strip.draw */
+S1_POINT(Vendor_DrawDetails, 107) /* rac1.vendor.draw_details */
+S60_POINT(UI_IconFrame, 108) /* rac1.ui.icon_frame */
+S61_POINT(NPC_TryDialog, 109) /* rac1.npc.try_dialog */
+S62_POINT(UI_DrawSprite, 110) /* rac1.ui.sprite.draw */
+S63_POINT(Pickup_StartScene, 111) /* rac1.pickup.start_scene */
+S64_POINT(GoldCase_StartDemo, 112) /* rac1.gold_case.start_demo */
+S65_POINT(Hero_EnterMoveState, 113) /* rac1.player.enter_move_state */
+S10_POINT(Hero_ResolveGravityMode, 114) /* rac1.player.resolve_gravity_mode */
+S1_POINT(Hero_UpdateEquippedItems, 115) /* rac1.player.update_equipped_items */
+S66_POINT(Hero_SteerPlanarVelocity, 116) /* rac1.player.steer_planar_velocity */
+S1_POINT(Hero_UpdateMovement, 117) /* rac1.player.update_movement */
+S67_POINT(FX_DrawWorldQuad, 118) /* rac1.fx.world_quad.draw */
+S68_POINT(FX_ThrusterFlame_Draw, 119) /* rac1.fx.thruster_flame.draw */
+S69_POINT(FX_SpawnBurst, 120) /* rac1.fx.burst.spawn */
+S41_POINT(Moby_GoldWeaponCase_Update, 121) /* rac1.moby.item_offer.update */
+S70_POINT(Weapon_Ryno_Fire, 122) /* rac1.omni.weapon.ryno.fire */
+S41_POINT(moby_delete, 123) /* rac1.omni.moby.delete */
+S1_POINT(Moby_Class1750_Update, 124) /* rac1.moby.class_1750.update */
+S41_POINT(Moby_Class676_Update, 125) /* rac1.moby.class_676.update */
+S41_POINT(Moby_Class482_Update, 126) /* rac1.moby.class_482.update */
+S41_POINT(Moby_Class809_Update, 127) /* rac1.moby.texture_scroll.update */
+S41_POINT(Moby_CameraObject_Update, 128) /* rac1.moby.camera_object.update */
+S41_POINT(Moby_Vendor_Update, 129) /* rac1.moby.light_beam.update */
+S41_POINT(Moby_Bolt_Update, 130) /* rac1.moby.bolt.update */
+S41_POINT(Moby_Class112_Update, 131) /* rac1.moby.spin_fade_out.update */
+S41_POINT(Moby_Class122_Update, 132) /* rac1.moby.falling_spark.update */
+S41_POINT(Moby_NanotechCrateFragment_Update, 133) /* rac1.moby.debris_bounce.update */
+S41_POINT(Moby_Class166_Update, 134) /* rac1.moby.moby166.update */
+S41_POINT(Moby_Class167_Update, 135) /* rac1.moby.moby167.update */
+S41_POINT(Moby_Class179_Update, 136) /* rac1.moby.moby179.update */
+S41_POINT(Moby_Trespasser_Update, 137) /* rac1.moby.moby188.update */
+S41_POINT(Moby_Decoy_Update, 138) /* rac1.moby.thrown_object.update */
+S41_POINT(Moby_SwingshotHook_Update, 139) /* rac1.moby.moby209.update */
+S41_POINT(Moby_MorphorayChicken_Update, 140) /* rac1.moby.morphoray_chicken.update */
+S41_POINT(Moby_Class428_Update, 141) /* rac1.moby.moby428.update */
+S41_POINT(Moby_Drone_Update, 142) /* rac1.moby.drone.update */
+S41_POINT(Moby_BoltCrate_Update, 143) /* rac1.moby.crate.update */
+S41_POINT(Moby_VeldinShip_Update, 144) /* rac1.moby.veldin_ship.update */
+S41_POINT(Moby_MetalDetector_Update, 145) /* rac1.moby.target_tracker.update */
+S41_POINT(Moby_Helipack_Update, 146) /* rac1.moby.clank_pack.update */
+S41_POINT(Moby_Class639_Update, 147) /* rac1.moby.moby639.update */
+S41_POINT(Moby_HornyToad_Update, 148) /* rac1.moby.horny_toad.update */
+S41_POINT(Moby_Infobot_Update, 149) /* rac1.moby.infobot.update */
+S41_POINT(Moby_ParticleSpawnerSmokeFire_Update, 150) /* rac1.moby.particle_field.update */
+S41_POINT(Moby_Class775_Update, 151) /* rac1.moby.grow_and_fade_out.update */
+S41_POINT(Moby_Class804_Update, 152) /* rac1.moby.trail_moby.update */
+S41_POINT(Moby_NanotechBall_Update, 153) /* rac1.moby.nanotech_ball.update */
+S41_POINT(Moby_ClankCutsceneTrigger_Update, 154) /* rac1.moby.moby834.update */
+S41_POINT(Moby_RedOrb_Update, 155) /* rac1.moby.pulsing_color_moby.update */
+S41_POINT(Moby_Class1138_Update, 156) /* rac1.moby.quad_moby.update */
+S41_POINT(Moby_VendorOrb_Update, 157) /* rac1.moby.moby1143.update */
+S41_POINT(Moby_Hydrodisplacer_Update, 158) /* rac1.moby.hydrodisplacer_pad.update */
+S41_POINT(Moby_PilotsHelmet_Update, 159) /* rac1.moby.moby1290.update */
+S41_POINT(Moby_Class1413_Update, 160) /* rac1.moby.moby1413.update */
+S41_POINT(Moby_VeldinRobotEnemy_Update, 161) /* rac1.moby.vendor.update */
+S41_POINT(Moby_Class1471_Update, 162) /* rac1.moby.beam_slot_manager.update */
+S41_POINT(Moby_Class1545_Update, 163) /* rac1.moby.moby1545.update */
+S41_POINT(Moby_Pterodactyl_Update, 164) /* rac1.moby.path_follow_moby.update */
+S41_POINT(Moby_BombthrowerGrass_Update, 165) /* rac1.moby.grass.update */
+S41_POINT(Moby_Hoverboard_Update, 166) /* rac1.moby.fx_group.update */
+S41_POINT(Moby_NovalisElevator_Update, 167) /* rac1.moby.path_platform.update */
+S41_POINT(Moby_Class27_Update, 168) /* rac1.moby.particle_emitter.update */
+S41_POINT(Moby_Class156_Update, 169) /* rac1.moby.moby156.update */
+S41_POINT(Moby_BoltCrank_Update, 170) /* rac1.moby.bolt_crank.update */
+S41_POINT(Moby_SandMouse_Update, 171) /* rac1.moby.sand_mouse.update */
+S41_POINT(Moby_Birdbot_Update, 172) /* rac1.moby.birdbot.update */
+S41_POINT(Moby_Class567_Update, 173) /* rac1.moby.burning_debris.update */
+S41_POINT(Moby_LargeAmoeboid_Update, 174) /* rac1.moby.amoeboid.update */
+S41_POINT(Moby_Peckbot_Update, 175) /* rac1.moby.peckbot.update */
+S41_POINT(Moby_SandmouseHouse_Update, 176) /* rac1.moby.moby604.update */
+S41_POINT(Moby_Class605_Update, 177) /* rac1.moby.moby605.update */
+S41_POINT(Moby_WaterCurrent_Update, 178) /* rac1.moby.path_carrier.update */
+S41_POINT(Moby_CaveDoor_Update, 179) /* rac1.moby.crank_rotator.update */
+S41_POINT(Moby_FighterJet_Update, 180) /* rac1.moby.tethered_mine.update */
+S41_POINT(Moby_DoorHalf_Update, 181) /* rac1.moby.crank_slider.update */
+S41_POINT(Moby_StationaryShip_Update, 182) /* rac1.moby.rider_carrier.update */
+S41_POINT(Moby_Class845_Update, 183) /* rac1.moby.class_845.update */
+S41_POINT(Moby_Class678_Update, 184) /* rac1.moby.scrolling_layers2.update */
+S41_POINT(Moby_Class679_Update, 185) /* rac1.moby.grind_rail.update */
+S41_POINT(Moby_Class686_Update, 186) /* rac1.moby.flying_burst.update */
+S41_POINT(Moby_BomberJet_Update, 187) /* rac1.moby.gunship.update */
+S41_POINT(Moby_WaterLily_Update, 188) /* rac1.moby.hover_enemy.update */
+S41_POINT(Moby_Rock_Update, 189) /* rac1.moby.debris_moby.update */
+S41_POINT(Moby_Class700_Update, 190) /* rac1.moby.steam_vent.update */
+S41_POINT(Moby_FallingRock_Update, 191) /* rac1.moby.collapsing_platform.update */
+S41_POINT(Moby_PistonPlatform_Update, 192) /* rac1.moby.lift_move.update */
+S41_POINT(Moby_RockFormation_Update, 193) /* rac1.moby.breakable_rock.update */
+S41_POINT(Moby_Fan_Update, 194) /* rac1.moby.oscillating_spinner.update */
+S41_POINT(Moby_BridgePiece1_Update, 195) /* rac1.moby.projectile_breakable.update */
+S41_POINT(Moby_Class722_Update, 196) /* rac1.moby.falling_drop.update */
+S41_POINT(Moby_DestroyableCaveWall_Update, 197) /* rac1.moby.breakable_wall.update */
+S41_POINT(Moby_AgnoggShipFront_Update, 198) /* rac1.moby.agnogg_ship.update */
+S41_POINT(Moby_Class737_Update, 199) /* rac1.moby.cutscene_trigger.update */
+S41_POINT(Moby_BridgeHalf_Update, 200) /* rac1.moby.hinged_bridge.update */
+S41_POINT(Moby_Class751_Update, 201) /* rac1.moby.water_surface_fx.update */
+S41_POINT(Moby_GreenMushroom_Update, 202) /* rac1.moby.breakable_pot.update */
+S41_POINT(Moby_Class761_Update, 203) /* rac1.moby.pulsing_mesh.update */
+S41_POINT(Moby_DoorLeft_Update, 204) /* rac1.moby.sliding_door.update */
+S41_POINT(Moby_ThePlumber_Update, 205) /* rac1.moby.talking_npc.update */
+S41_POINT(Moby_Pipe_Update, 206) /* rac1.moby.moby778.update */
+S41_POINT(Moby_Class779_Update, 207) /* rac1.moby.smoke_emitter.update */
+S41_POINT(Moby_Class787_Update, 208) /* rac1.moby.falling_chunk.update */
+S41_POINT(Moby_SpawnPoint_Update, 209) /* rac1.moby.checkpoint_trigger.update */
+S41_POINT(Moby_Beehive_Update, 210) /* rac1.moby.enemy_spawner.update */
+S41_POINT(Moby_Class832_Update, 211) /* rac1.moby.rc_range_limiter.update */
+S41_POINT(Moby_MushroomUnderside_Update, 212) /* rac1.moby.moby1042.update */
+S41_POINT(Moby_GoldBolt_Update, 213) /* rac1.moby.gold_bolt.update */
+S41_POINT(Moby_Teleporter_Update, 214) /* rac1.moby.teleporter_pad.update */
+S41_POINT(Moby_Class1225_Update, 215) /* rac1.moby.moby1225.update */
+S41_POINT(Moby_Class1341_Update, 216) /* rac1.moby.help_hint_director.update */
+S41_POINT(Moby_Class1504_Update, 217) /* rac1.moby.wandering_light.update */
+S41_POINT(Moby_Class1510_Update, 218) /* rac1.moby.moby1510.update */
+S41_POINT(Moby_Class1546_Update, 219) /* rac1.moby.moby1546.update */
+S41_POINT(Moby_Class1633_Update, 220) /* rac1.moby.class_1633.update */
+S41_POINT(Moby_TallShroom_Update, 221) /* rac1.moby.moby1813.update */
+S41_POINT(Moby_Sandmouse_Update, 222) /* rac1.moby.mouse_critter.update */
+S41_POINT(Moby_Class1848_Update, 223) /* rac1.moby.moby1848.update */
+S41_POINT(Moby_TrackdriveLeft_Update, 224) /* rac1.moby.trackdrive_left.update */
+S41_POINT(Moby_SandShark_Update, 225) /* rac1.moby.sand_shark.update */
+S41_POINT(Moby_Constructorbot_Update, 226) /* rac1.moby.moby612.update */
+S41_POINT(Moby_TresspasserPad_Update, 227) /* rac1.moby.trespasser_puzzle.update */
+S41_POINT(Moby_Elevator_Update, 228) /* rac1.moby.elevator_651.update */
+S41_POINT(Moby_ConveyorBelt_Update, 229) /* rac1.moby.pusher.update */
+S41_POINT(Moby_Bulldozer_Update, 230) /* rac1.moby.moby656.update */
+S41_POINT(Moby_SandSharkNest_Update, 231) /* rac1.moby.sand_shark_nest.update */
+S41_POINT(Moby_GrabCrane_Update, 232) /* rac1.moby.moby675.update */
+S41_POINT(Moby_Platform_Update, 233) /* rac1.moby.rotate_platform.update */
+S41_POINT(Moby_TransportPod_Update, 234) /* rac1.moby.moby713.update */
+S41_POINT(Moby_Crane_Update, 235) /* rac1.moby.moby732.update */
+S41_POINT(Moby_RocketLauncher_Update, 236) /* rac1.moby.rocket_launcher.update */
+S41_POINT(Moby_RocketDoor1_Update, 237) /* rac1.moby.rocket_door1.update */
+S41_POINT(Moby_TresspasserDoor1_Update, 238) /* rac1.moby.moby743.update */
+S41_POINT(Moby_TresspasserDoor2_Update, 239) /* rac1.moby.moby744.update */
+S41_POINT(Moby_SandsharkEgg_Update, 240) /* rac1.moby.moby755.update */
+S41_POINT(Moby_SwingshotVersatarget_Update, 241) /* rac1.moby.hideable_flower.update */
+S41_POINT(Moby_Rocks_Update, 242) /* rac1.moby.moby762.update */
+S41_POINT(Moby_SkidsAgent_Update, 243) /* rac1.moby.skids_agent.update */
+S41_POINT(Moby_SkidMcmarx_Update, 244) /* rac1.moby.skid_mc_marx_aridia.update */
+S41_POINT(Moby_LiftcarPlatform_Update, 245) /* rac1.moby.driver_lift.update */
+S41_POINT(Moby_OceanAridia_Update, 246) /* rac1.moby.moby854.update */
+S41_POINT(Moby_Tresspasser_Update, 247) /* rac1.moby.moby1005.update */
+S41_POINT(Moby_Constructorbot1208_Update, 248) /* rac1.moby.shard_debris.update */
+S41_POINT(Moby_BackgroundShip1_Update, 249) /* rac1.moby.background_ship.update */
+S41_POINT(Moby_BackgroundShip2_Update, 250) /* rac1.moby.ship_path.update */
+S41_POINT(Moby_Class1324_Update, 251) /* rac1.moby.tutorial_hint.update */
+S41_POINT(Moby_Class1479_Update, 252) /* rac1.moby.moby1479.update */
+S41_POINT(Moby_WhiteFlower_Update, 253) /* rac1.moby.break_on_hit_l02.update */
+S41_POINT(Moby_MetropolisTrainLocomotive_Update, 254) /* rac1.moby.metropolis_train.update */
+S41_POINT(Moby_MovingPlatformSmall_Update, 255) /* rac1.moby.moving_platform.update */
+S41_POINT(Moby_MetropolisTrainCarriage_Update, 256) /* rac1.moby.metropolis_train_carriage.update */
+S41_POINT(Moby_RedShip1_Update, 257) /* rac1.moby.train_car.update */
+S41_POINT(Moby_Class235_Update, 258) /* rac1.moby.parent_follow_fade.update */
+S41_POINT(Moby_Spawner_Update, 259) /* rac1.moby.child_spawner.update */
+S41_POINT(Moby_Bomb545_Update, 260) /* rac1.moby.moby545.update */
+S41_POINT(Moby_RobotDog_Update, 261) /* rac1.moby.moby573.update */
+S41_POINT(Moby_Class574_Update, 262) /* rac1.moby.moby574.update */
+S41_POINT(Moby_MineLayer_Update, 263) /* rac1.moby.trooper.update */
+S41_POINT(Moby_Mine627_Update, 264) /* rac1.moby.kerwan_mine.update */
+S41_POINT(Moby_BlargHelicopter_Update, 265) /* rac1.moby.helicopter_gunship.update */
+S41_POINT(Moby_Taxi_Update, 266) /* rac1.moby.rail_taxi.update */
+S41_POINT(Moby_Statue_Update, 267) /* rac1.moby.moby817.update */
+S41_POINT(Moby_RoboShackSign_Update, 268) /* rac1.moby.spinner.update */
+S41_POINT(Moby_Class833_Update, 269) /* rac1.moby.kerwan_homing_rocket.update */
+S41_POINT(Moby_Class848_Update, 270) /* rac1.moby.moby848.update */
+S41_POINT(Moby_Helga_Update, 271) /* rac1.moby.quest_giver.update */
+S41_POINT(Moby_Class898_Update, 272) /* rac1.moby.rail_moby.update */
+S41_POINT(Moby_Class899_Update, 273) /* rac1.moby.rail_spawner.update */
+S41_POINT(Moby_BigAl_Update, 274) /* rac1.moby.guide.update */
+S41_POINT(Moby_RobotQwark_Update, 275) /* rac1.moby.moby914.update */
+S41_POINT(Moby_Fred1_Update, 276) /* rac1.moby.fred_1.update */
+S41_POINT(Moby_QwarkUmbris_Update, 277) /* rac1.moby.qwark_watch.update */
+S41_POINT(Moby_Class994_Update, 278) /* rac1.moby.ambient_stream_l03.update */
+S41_POINT(Moby_Gate_Update, 279) /* rac1.moby.rise_when_collected.update */
+S41_POINT(Moby_Taxi1012_Update, 280) /* rac1.moby.rail_lift.update */
+S41_POINT(Moby_Class1221_Update, 281) /* rac1.moby.falling_moby.update */
+S41_POINT(Moby_Class1342_Update, 282) /* rac1.moby.tutorial_hint_trigger.update */
+S41_POINT(Moby_Class1548_Update, 283) /* rac1.moby.cutscene_beams.update */
+S41_POINT(Moby_Class86_Update, 284) /* rac1.moby.swarm.update */
+S41_POINT(Moby_Class161_Update, 285) /* rac1.moby.class_161.update */
+S41_POINT(Moby_Class184_Update, 286) /* rac1.moby.moby184_shot.update */
+S41_POINT(Moby_BigAxebot_Update, 287) /* rac1.moby.big_axebot.update */
+S41_POINT(Moby_CircularSawEnemy_Update, 288) /* rac1.moby.circular_saw.update */
+S41_POINT(Moby_BlargTrooper_Update, 289) /* rac1.moby.blarg_trooper.update */
+S41_POINT(Moby_EudoraBridge_Update, 290) /* rac1.moby.switch_follower.update */
+S41_POINT(Moby_PlatformBooster_Update, 291) /* rac1.moby.lever_door.update */
+S41_POINT(Moby_SnowPlow_Update, 292) /* rac1.moby.path_vehicle.update */
+S41_POINT(Moby_FloatingPlatform_Update, 293) /* rac1.moby.floating_platform_481.update */
+S41_POINT(Moby_TransportShip_Update, 294) /* rac1.moby.delete_moby.update */
+S41_POINT(Moby_WoodcutBot_Update, 295) /* rac1.moby.wb_moby.update */
+S41_POINT(Moby_Class584_Update, 296) /* rac1.moby.moby584.update */
+S41_POINT(Moby_Class617_Update, 297) /* rac1.moby.path_keyframe_blend.update */
+S41_POINT(Moby_Leaf_Update, 298) /* rac1.moby.drift_spark_moby.update */
+S41_POINT(Moby_UpperDoor_Update, 299) /* rac1.moby.collectable.update */
+S41_POINT(Moby_SuckCannon_Update, 300) /* rac1.moby.warp_portal.update */
+S41_POINT(Moby_Lieutenant_Update, 301) /* rac1.moby.unlock_planet_pad.update */
+S41_POINT(Moby_Class1343_Update, 302) /* rac1.moby.moby1343.update */
+S41_POINT(Moby_Class1516_Update, 303) /* rac1.moby.bouncing_debris.update */
+S41_POINT(Moby_Class1549_Update, 304) /* rac1.moby.sparks_trigger_l04.update */
+S41_POINT(Moby_Sharkigator_Update, 305) /* rac1.moby.sharkigator_35.update */
+S41_POINT(Moby_SceneryShip_Update, 306) /* rac1.moby.scenery_ship.update */
+S41_POINT(Moby_Amoeboid_Update, 307) /* rac1.moby.grazing_critter.update */
+S41_POINT(Moby_Class258_Update, 308) /* rac1.moby.moby258.update */
+S41_POINT(Moby_HydrodisplacerFaucet_Update, 309) /* rac1.moby.moby341.update */
+S41_POINT(Moby_Hoverboard439_Update, 310) /* rac1.moby.hoverboard.update */
+S41_POINT(Moby_Extermibot_Update, 311) /* rac1.moby.extermibot.update */
+S41_POINT(Moby_Extermitank_Update, 312) /* rac1.moby.extermitank.update */
+S41_POINT(Moby_SkidMcmarx717_Update, 313) /* rac1.moby.skid_mc_marx.update */
+S41_POINT(Moby_FloatingPlatform810_Update, 314) /* rac1.moby.floating_platform_810.update */
+S41_POINT(Moby_Box_Update, 315) /* rac1.moby.moby812.update */
+S41_POINT(Moby_Lamp_Update, 316) /* rac1.moby.moby823.update */
+S41_POINT(Moby_FloorButton_Update, 317) /* rac1.moby.floor_button.update */
+S41_POINT(Moby_Water_Update, 318) /* rac1.moby.water_surface.update */
+S41_POINT(Moby_ElectricGate_Update, 319) /* rac1.moby.electric_gate.update */
+S41_POINT(Moby_Class841_Update, 320) /* rac1.moby.fog_zone.update */
+S41_POINT(Moby_Class843_Update, 321) /* rac1.moby.pose_slide_out.update */
+S41_POINT(Moby_DrainCover_Update, 322) /* rac1.moby.drain_cover.update */
+S41_POINT(Moby_PipeMountedGrating_Update, 323) /* rac1.moby.pipe_mounted_grating.update */
+S41_POINT(Moby_Class852_Update, 324) /* rac1.moby.gate_rise.update */
+S41_POINT(Moby_Class855_Update, 325) /* rac1.moby.emitter_l05.update */
+S41_POINT(Moby_ElevatorWithButton_Update, 326) /* rac1.moby.lift_l05.update */
+S41_POINT(Moby_OceanRilgar_Update, 327) /* rac1.moby.pulsing_marker.update */
+S41_POINT(Moby_Class893_Update, 328) /* rac1.moby.class_893.update */
+S41_POINT(Moby_Class895_Update, 329) /* rac1.moby.triggered_rotor.update */
+S41_POINT(Moby_HoverboardGirl_Update, 330) /* rac1.moby.hoverboard_girl.update */
+S41_POINT(Moby_QwarksBouncer_Update, 331) /* rac1.moby.bouncer.update */
+S41_POINT(Moby_ShadySalesman_Update, 332) /* rac1.moby.shady_salesman.update */
+S41_POINT(Moby_BlargGun_Update, 333) /* rac1.moby.blarg_gun.update */
+S41_POINT(Moby_Class982_Update, 334) /* rac1.moby.water_plane_marker.update */
+S41_POINT(Moby_Television_Update, 335) /* rac1.moby.bobbing_moby_l05.update */
+S41_POINT(Moby_Taxi998_Update, 336) /* rac1.moby.pickup_l05.update */
+S41_POINT(Moby_QwarksTrailer_Update, 337) /* rac1.moby.qwarks_trailer.update */
+S41_POINT(Moby_HoverboardRing_Update, 338) /* rac1.moby.moby1139.update */
+S41_POINT(Moby_Class1347_Update, 339) /* rac1.moby.challenge.update */
+S41_POINT(Moby_Lamp1511_Update, 340) /* rac1.moby.mine_moby.update */
+S41_POINT(Moby_Class1550_Update, 341) /* rac1.moby.moby1550.update */
+S41_POINT(Moby_HangarDoor_Update, 342) /* rac1.moby.orbiting_platform.update */
+S41_POINT(Moby_GadgebotSpawnContainer_Update, 343) /* rac1.moby.moby302.update */
+S41_POINT(Moby_GadgebotSpawnPad_Update, 344) /* rac1.moby.moby303.update */
+S41_POINT(Moby_Class367_Update, 345) /* rac1.moby.moby367.update */
+S41_POINT(Moby_Frog_Update, 346) /* rac1.moby.frog.update */
+S41_POINT(Moby_Gadgebot_Update, 347) /* rac1.moby.gadgebot.update */
+S41_POINT(Moby_ToxicGasVent_Update, 348) /* rac1.moby.swinging_hazard.update */
+S41_POINT(Moby_Class1021_Update, 349) /* rac1.moby.door_ring.update */
+S41_POINT(Moby_Class1028_Update, 350) /* rac1.moby.drawbridge.update */
+S41_POINT(Moby_Class1035_Update, 351) /* rac1.moby.class_1035.update */
+S41_POINT(Moby_EnergySphereHolder_Update, 352) /* rac1.moby.collectible_spawner.update */
+S41_POINT(Moby_Class1039_Update, 353) /* rac1.moby.trigger_lists.update */
+S41_POINT(Moby_EnergySphere_Update, 354) /* rac1.moby.moby1040.update */
+S41_POINT(Moby_AlienSnapper_Update, 355) /* rac1.moby.moby1048.update */
+S41_POINT(Moby_AlienQueen_Update, 356) /* rac1.moby.alien_queen.update */
+S41_POINT(Moby_Class1054_Update, 357) /* rac1.moby.moby1054.update */
+S41_POINT(Moby_Class1061_Update, 358) /* rac1.moby.callable_lift.update */
+S41_POINT(Moby_Class1062_Update, 359) /* rac1.moby.class_1062.update */
+S41_POINT(Moby_Class1066_Update, 360) /* rac1.moby.launch_trigger.update */
+S41_POINT(Moby_BlargSpaceCommando_Update, 361) /* rac1.moby.moby1068.update */
+S41_POINT(Moby_Class1083_Update, 362) /* rac1.moby.camera_takeover_trigger.update */
+S41_POINT(Moby_Class1085_Update, 363) /* rac1.moby.spinning_debris.update */
+S41_POINT(Moby_Class1091_Update, 364) /* rac1.moby.bobbing_moby.update */
+S41_POINT(Moby_Fred_Update, 365) /* rac1.moby.moby1105.update */
+S41_POINT(Moby_Class1108_Update, 366) /* rac1.moby.moby1108.update */
+S41_POINT(Moby_Shuttle_Update, 367) /* rac1.moby.shuttle.update */
+S41_POINT(Moby_RedButton_Update, 368) /* rac1.moby.red_button.update */
+S41_POINT(Moby_Class1123_Update, 369) /* rac1.moby.moby1123.update */
+S41_POINT(Moby_BotDoorLock_Update, 370) /* rac1.moby.moby1302.update */
+S41_POINT(Moby_Class1348_Update, 371) /* rac1.moby.class_1348.update */
+S41_POINT(Moby_Class1512_Update, 372) /* rac1.moby.spark_emitter.update */
+S41_POINT(Moby_Class1551_Update, 373) /* rac1.moby.sparks_trigger_l06.update */
+S41_POINT(Moby_Mushroom_Update, 374) /* rac1.moby.spawn_child_and_delete.update */
+S41_POINT(Moby_Class1660_Update, 375) /* rac1.moby.break_on_hit_blarg.update */
+S41_POINT(Moby_Class1898_Update, 376) /* rac1.moby.moby1898.update */
+S41_POINT(Moby_TaxiPlatform_Update, 377) /* rac1.moby.taxi_platform_38.update */
+S41_POINT(Moby_TaxiPlatform1474_Update, 378) /* rac1.moby.taxi_platform_1474.update */
+S41_POINT(Moby_Class436_Update, 379) /* rac1.moby.moby436.update */
+S41_POINT(Moby_Class317_Update, 380) /* rac1.moby.ambient_stream_l07.update */
+S41_POINT(Moby_PurpleShip_Update, 381) /* rac1.moby.purple_ship_529.update */
+S41_POINT(Moby_BoltcratePossiblyForMetalDetector_Update, 382) /* rac1.moby.path_train.update */
+S41_POINT(Moby_Class880_Update, 383) /* rac1.moby.bolt_projectile.update */
+S41_POINT(Moby_Bomb882_Update, 384) /* rac1.moby.gravity_debris.update */
+S41_POINT(Moby_TimedActivationPads_Update, 385) /* rac1.moby.timed_pad.update */
+S41_POINT(Moby_Water902_Update, 386) /* rac1.moby.water_plate.update */
+S41_POINT(Moby_Class1013_Update, 387) /* rac1.moby.target_driven_slider.update */
+S41_POINT(Moby_OceanUmbris_Update, 388) /* rac1.moby.audio_stream_trigger.update */
+S41_POINT(Moby_Bombomatic_Update, 389) /* rac1.moby.lobber_enemy.update */
+S41_POINT(Moby_Class1046_Update, 390) /* rac1.moby.shockwave.update */
+S41_POINT(Moby_Class1049_Update, 391) /* rac1.moby.lobbed_bomb.update */
+S41_POINT(Moby_Sharkigator1059_Update, 392) /* rac1.moby.sharkigator_1059.update */
+S41_POINT(Moby_Door_Update, 393) /* rac1.moby.door.update */
+S41_POINT(Moby_Class1069_Update, 394) /* rac1.moby.moby1069.update */
+S41_POINT(Moby_Class1080_Update, 395) /* rac1.moby.falling_leaf.update */
+S41_POINT(Moby_Snagglebeast_Update, 396) /* rac1.moby.snagglebeast.update */
+S41_POINT(Moby_Mine1112_Update, 397) /* rac1.moby.swooper.update */
+S41_POINT(Moby_Class1113_Update, 398) /* rac1.moby.breakable_prop.update */
+S41_POINT(Moby_MachinegunTurret_Update, 399) /* rac1.moby.machinegun_turret_1126.update */
+S41_POINT(Moby_Class1128_Update, 400) /* rac1.moby.moving_moby_l07.update */
+S41_POINT(Moby_Bridge_Update, 401) /* rac1.moby.bridge.update */
+S41_POINT(Moby_Class1133_Update, 402) /* rac1.moby.moby1133.update */
+S41_POINT(Moby_Class1142_Update, 403) /* rac1.moby.moby1142.update */
+S41_POINT(Moby_Class1552_Update, 404) /* rac1.moby.spark_burst_spawner.update */
+S41_POINT(Moby_Class1789_Update, 405) /* rac1.moby.moby1789.update */
+S41_POINT(Moby_Class152_Update, 406) /* rac1.moby.moby152.update */
+S41_POINT(Moby_Bomb248_Update, 407) /* rac1.moby.bomb_248.update */
+S41_POINT(Moby_Scoutbot_Update, 408) /* rac1.moby.scoutbot.update */
+S41_POINT(Moby_BomberTank_Update, 409) /* rac1.moby.bomber_tank.update */
+S41_POINT(Moby_Class327_Update, 410) /* rac1.moby.moby327.update */
+S41_POINT(Moby_BlargBombthrower_Update, 411) /* rac1.moby.blarg_bomb_thrower.update */
+S41_POINT(Moby_Shuttle424_Update, 412) /* rac1.moby.route_platform.update */
+S41_POINT(Moby_Bomb425_Update, 413) /* rac1.moby.moby425.update */
+S41_POINT(Moby_Rocket435_Update, 414) /* rac1.moby.guided_rocket.update */
+S41_POINT(Moby_Class438_Update, 415) /* rac1.moby.moby438.update */
+S41_POINT(Moby_Class440_Update, 416) /* rac1.moby.cannon.update */
+S41_POINT(Moby_Class441_Update, 417) /* rac1.moby.falling_debris.update */
+S41_POINT(Moby_Class444_Update, 418) /* rac1.moby.moby444.update */
+S41_POINT(Moby_BoltThief_Update, 419) /* rac1.moby.batalia_bolt_thief.update */
+S41_POINT(Moby_Rocket458_Update, 420) /* rac1.moby.moby458.update */
+S41_POINT(Moby_Shrub_Update, 421) /* rac1.moby.moby462.update */
+S41_POINT(Moby_Class463_Update, 422) /* rac1.moby.swarm_leader.update */
+S41_POINT(Moby_Class467_Update, 423) /* rac1.moby.group_clear.update */
+S41_POINT(Moby_Class468_Update, 424) /* rac1.moby.gate_swing.update */
+S41_POINT(Moby_Class600_Update, 425) /* rac1.moby.moby600.update */
+S41_POINT(Moby_Class621_Update, 426) /* rac1.moby.moby621.update */
+S41_POINT(Moby_Class648_Update, 427) /* rac1.moby.moby648.update */
+S41_POINT(Moby_Class671_Update, 428) /* rac1.moby.flicker_light.update */
+S41_POINT(Moby_BlargParatrooper_Update, 429) /* rac1.moby.paratrooper.update */
+S41_POINT(Moby_Commando_Update, 430) /* rac1.moby.commando.update */
+S41_POINT(Moby_BataliaDeserter_Update, 431) /* rac1.moby.deserter.update */
+S41_POINT(Moby_ThePlumberBatalia_Update, 432) /* rac1.moby.moby1283.update */
+S41_POINT(Moby_Class1292_Update, 433) /* rac1.moby.fire_bolt.update */
+S41_POINT(Moby_Class1349_Update, 434) /* rac1.moby.moby1349.update */
+S41_POINT(Moby_Class1400_Update, 435) /* rac1.moby.moby1400.update */
+S41_POINT(Moby_Class1553_Update, 436) /* rac1.moby.moby1553.update */
+S41_POINT(Moby_Class1629_Update, 437) /* rac1.moby.moby1629.update */
+S41_POINT(Moby_Class1641_Update, 438) /* rac1.moby.moby1641.update */
+S41_POINT(Moby_Class1649_Update, 439) /* rac1.moby.moby1649.update */
+S41_POINT(Moby_AirshipPart_Update, 440) /* rac1.moby.airship_part.update */
+S41_POINT(Moby_Seeker_Update, 441) /* rac1.moby.moby52.update */
+S41_POINT(Moby_Class193_Update, 442) /* rac1.moby.ground_enemy.update */
+S41_POINT(Moby_Asteroid_Update, 443) /* rac1.moby.asteroid_belt.update */
+S41_POINT(Moby_Display_Update, 444) /* rac1.moby.breakable_stack.update */
+S41_POINT(Moby_Class279_Update, 445) /* rac1.moby.moby279.update */
+S41_POINT(Moby_Class313_Update, 446) /* rac1.moby.tumbling_debris.update */
+S41_POINT(Moby_Class320_Update, 447) /* rac1.moby.heavy_tumbling_debris.update */
+S41_POINT(Moby_Class417_Update, 448) /* rac1.moby.moby417.update */
+S41_POINT(Moby_Platform664_Update, 449) /* rac1.moby.moby664.update */
+S41_POINT(Moby_Class1000_Update, 450) /* rac1.moby.moby1000.update */
+S41_POINT(Moby_Elevator1150_Update, 451) /* rac1.moby.path_platform_l09.update */
+S41_POINT(Moby_RefuelingStation_Update, 452) /* rac1.moby.pressure_plate.update */
+S41_POINT(Moby_AirshipPart1181_Update, 453) /* rac1.moby.airship_chain_link.update */
+S41_POINT(Moby_Turret_Update, 454) /* rac1.moby.mountable_turret.update */
+S41_POINT(Moby_Class1206_Update, 455) /* rac1.moby.moby1206.update */
+S41_POINT(Moby_Class1258_Update, 456) /* rac1.moby.enemy_shot.update */
+S41_POINT(Moby_Barrier_Update, 457) /* rac1.moby.barrier.update */
+S41_POINT(Moby_Class1293_Update, 458) /* rac1.moby.linked_riser.update */
+S41_POINT(Moby_Shuttle1766_Update, 459) /* rac1.moby.moby1766.update */
+S41_POINT(Moby_Spawner1885_Update, 460) /* rac1.moby.moby1885.update */
+S41_POINT(Moby_SpawnerEgg_Update, 461) /* rac1.moby.moby1886.update */
+S41_POINT(Moby_Platform1033_Update, 462) /* rac1.moby.moby1033.update */
+S41_POINT(Moby_Platform1117_Update, 463) /* rac1.moby.bobbing_platform.update */
+S41_POINT(Moby_Magnetboots_Update, 464) /* rac1.moby.spinning_pickup.update */
+S41_POINT(Moby_Class22_Update, 465) /* rac1.moby.moby22.update */
+S41_POINT(Moby_GadgebotTelepotPad_Update, 466) /* rac1.moby.near_hero_sparkle.update */
+S41_POINT(Moby_Class702_Update, 467) /* rac1.moby.moby702.update */
+S41_POINT(Moby_Class794_Update, 468) /* rac1.moby.moby794.update */
+S41_POINT(Moby_Rocket819_Update, 469) /* rac1.moby.moby819.update */
+S41_POINT(Moby_Class859_Update, 470) /* rac1.moby.moby859.update */
+S41_POINT(Moby_Bomb938_Update, 471) /* rac1.moby.moby938.update */
+S41_POINT(Moby_BombthrowerGrass939_Update, 472) /* rac1.moby.timed_shooter.update */
+S41_POINT(Moby_Class947_Update, 473) /* rac1.moby.electric_spark.update */
+S41_POINT(Moby_LabDoor_Update, 474) /* rac1.moby.height_glide.update */
+S41_POINT(Moby_Button_Update, 475) /* rac1.moby.moby1031.update */
+S41_POINT(Moby_Class1047_Update, 476) /* rac1.moby.moby1047.update */
+S41_POINT(Moby_Class1067_Update, 477) /* rac1.moby.sound_prop.update */
+S41_POINT(Moby_Class1090_Update, 478) /* rac1.moby.moby1090.update */
+S41_POINT(Moby_BlockCave_Update, 479) /* rac1.moby.collectible_trigger.update */
+S41_POINT(Moby_Screamer_Update, 480) /* rac1.moby.moby1196.update */
+S41_POINT(Moby_Class1199_Update, 481) /* rac1.moby.moby1199.update */
+S41_POINT(Moby_ToxicCrab_Update, 482) /* rac1.moby.toxic_crab.update */
+S41_POINT(Moby_BlargShip_Update, 483) /* rac1.moby.blarg_ship.update */
+S41_POINT(Moby_Class1240_Update, 484) /* rac1.moby.exhaust_vent.update */
+S41_POINT(Moby_NanotechUpgradeVendor_Update, 485) /* rac1.moby.nanotech_vendor.update */
+S41_POINT(Moby_Class1344_Update, 486) /* rac1.moby.moby1344.update */
+S41_POINT(Moby_Gun_Update, 487) /* rac1.moby.linked_turret.update */
+S41_POINT(Moby_Class1378_Update, 488) /* rac1.moby.moby1378.update */
+S41_POINT(Moby_Gate1_Update, 489) /* rac1.moby.swing_door.update */
+S41_POINT(Moby_Gate2_Update, 490) /* rac1.moby.moby1424.update */
+S41_POINT(Moby_Class1544_Update, 491) /* rac1.moby.effect_emitter.update */
+S41_POINT(Moby_Class1555_Update, 492) /* rac1.moby.moby1555.update */
+S41_POINT(Moby_Class1855_Update, 493) /* rac1.moby.moby1855.update */
+S41_POINT(Moby_Class1856_Update, 494) /* rac1.moby.moby1856.update */
+S41_POINT(Moby_Class23_Update, 495) /* rac1.moby.pickup.update */
+S41_POINT(Moby_Class37_Update, 496) /* rac1.moby.moby37.update */
+S41_POINT(Moby_Class65_Update, 497) /* rac1.moby.moby65.update */
+S41_POINT(Moby_Bob_Update, 498) /* rac1.moby.moby90.update */
+S41_POINT(Moby_ResortOwner_Update, 499) /* rac1.moby.moby114.update */
+S41_POINT(Moby_FredPokitaru_Update, 500) /* rac1.moby.pokitaru_vendor.update */
+S41_POINT(Moby_Teleporter318_Update, 501) /* rac1.moby.moby318.update */
+S41_POINT(Moby_Class361_Update, 502) /* rac1.moby.moby361.update */
+S41_POINT(Moby_Class1009_Update, 503) /* rac1.moby.class_1009.update */
+S41_POINT(Moby_Class1017_Update, 504) /* rac1.moby.fireball.update */
+S41_POINT(Moby_Rocket1034_Update, 505) /* rac1.moby.moby1034.update */
+S41_POINT(Moby_PokitaruBoat_Update, 506) /* rac1.moby.pokitaru_boat.update */
+S41_POINT(Moby_OceanPokitaru_Update, 507) /* rac1.moby.ocean.update */
+S41_POINT(Moby_Class1156_Update, 508) /* rac1.moby.cutscene_controller.update */
+S41_POINT(Moby_Class1157_Update, 509) /* rac1.moby.moby1157.update */
+S41_POINT(Moby_Class1158_Update, 510) /* rac1.moby.moby1158.update */
+S41_POINT(Moby_Class1159_Update, 511) /* rac1.moby.moby1159.update */
+S41_POINT(Moby_SeesawPlatform_Update, 512) /* rac1.moby.moby1178.update */
+S41_POINT(Moby_ThrusterPackLock_Update, 513) /* rac1.moby.moby1179.update */
+S41_POINT(Moby_Class1180_Update, 514) /* rac1.moby.moby1180.update */
+S41_POINT(Moby_Ammocrate_Update, 515) /* rac1.moby.ship_collider.update */
+S41_POINT(Moby_Class1219_Update, 516) /* rac1.moby.moby1219.update */
+S41_POINT(Moby_Psytcopus_Update, 517) /* rac1.moby.psytcopus.update */
+S41_POINT(Moby_JetFighter_Update, 518) /* rac1.moby.jet_fighter.update */
+S41_POINT(Moby_Puffoid_Update, 519) /* rac1.moby.moby1246.update */
+S41_POINT(Moby_Class1248_Update, 520) /* rac1.moby.gate.update */
+S41_POINT(Moby_OilTankerFront_Update, 521) /* rac1.moby.moby1264.update */
+S41_POINT(Moby_Class1265_Update, 522) /* rac1.moby.bubbling_vent.update */
+S41_POINT(Moby_EnergySphere1297_Update, 523) /* rac1.moby.moby1297.update */
+S41_POINT(Moby_BlargShip1319_Update, 524) /* rac1.moby.flying_craft.update */
+S41_POINT(Moby_Class1350_Update, 525) /* rac1.moby.moby1350.update */
+S41_POINT(Moby_Class1524_Update, 526) /* rac1.moby.bubble.update */
+S41_POINT(Moby_Class1903_Update, 527) /* rac1.moby.pokitaru_surface_near.update */
+S41_POINT(Moby_Class1919_Update, 528) /* rac1.moby.pokitaru_surface_far.update */
+S41_POINT(Moby_Class19_Update, 529) /* rac1.moby.moby19.update */
+S41_POINT(Moby_Class238_Update, 530) /* rac1.moby.hoven_troll.update */
+S41_POINT(Moby_Platform240_Update, 531) /* rac1.moby.hoven_platform.update */
+S41_POINT(Moby_Miner_Update, 532) /* rac1.moby.miner.update */
+S41_POINT(Moby_Class293_Update, 533) /* rac1.moby.moby293.update */
+S41_POINT(Moby_BlargTrooper294_Update, 534) /* rac1.moby.moby294.update */
+S41_POINT(Moby_BlargHelicopter326_Update, 535) /* rac1.moby.moby326.update */
+S41_POINT(Moby_Edwina_Update, 536) /* rac1.moby.edwina.update */
+S41_POINT(Moby_Helicopter_Update, 537) /* rac1.moby.moby336.update */
+S41_POINT(Moby_CraneArm_Update, 538) /* rac1.moby.moby339.update */
+S41_POINT(Moby_WaterReservoir_Update, 539) /* rac1.moby.water_reservoir.update */
+S41_POINT(Moby_Rocket409_Update, 540) /* rac1.moby.hoven_shot.update */
+S41_POINT(Moby_Class422_Update, 541) /* rac1.moby.hoven_challenge.update */
+S41_POINT(Moby_Class1259_Update, 542) /* rac1.moby.moby1259.update */
+S41_POINT(Moby_HovenTurret_Update, 543) /* rac1.moby.moby1267.update */
+S41_POINT(Moby_Mine1269_Update, 544) /* rac1.moby.hoven_homing_mine.update */
+S41_POINT(Moby_PlanetbusterMaximusPart_Update, 545) /* rac1.moby.planetbuster_part.update */
+S41_POINT(Moby_HomingMineSpawner_Update, 546) /* rac1.moby.door_switch.update */
+S41_POINT(Moby_Class1345_Update, 547) /* rac1.moby.moby1345.update */
+S41_POINT(Moby_BlargCommander_Update, 548) /* rac1.moby.blarg_commander.update */
+S41_POINT(Moby_Class1404_Update, 549) /* rac1.moby.cutscene_volume_trigger.update */
+S41_POINT(Moby_Class1557_Update, 550) /* rac1.moby.class_1557.update */
+S41_POINT(Moby_Class1901_Update, 551) /* rac1.moby.moby1901.update */
+S41_POINT(Moby_Class6_Update, 552) /* rac1.moby.clip_volume_trigger.update */
+S41_POINT(Moby_Elevator21_Update, 553) /* rac1.moby.elevator_21.update */
+S41_POINT(Moby_BlargTurret_Update, 554) /* rac1.moby.blarg_turret.update */
+S41_POINT(Moby_BlargGunner_Update, 555) /* rac1.moby.gem_lock_turret.update */
+S41_POINT(Moby_Robosquawker_Update, 556) /* rac1.moby.robosquawker.update */
+S41_POINT(Moby_FighterJet69_Update, 557) /* rac1.moby.fighter_jet_69.update */
+S41_POINT(Moby_Rocket82_Update, 558) /* rac1.moby.homing_rocket82.update */
+S41_POINT(Moby_Mine83_Update, 559) /* rac1.moby.moby83.update */
+S41_POINT(Moby_BlargSpaceFighter_Update, 560) /* rac1.moby.blarg_space_fighter.update */
+S41_POINT(Moby_BlargSpaceFighter111_Update, 561) /* rac1.moby.blarg_fighter111.update */
+S41_POINT(Moby_Class127_Update, 562) /* rac1.moby.rotating_door.update */
+S41_POINT(Moby_ForcefieldTower_Update, 563) /* rac1.moby.forcefield_tower.update */
+S41_POINT(Moby_Asteroid212_Update, 564) /* rac1.moby.drifting_blob.update */
+S41_POINT(Moby_Ammocrate224_Update, 565) /* rac1.moby.ship_pickup.update */
+S41_POINT(Moby_Class231_Update, 566) /* rac1.moby.switch.update */
+S41_POINT(Moby_Rocket295_Update, 567) /* rac1.moby.rocket295.update */
+S41_POINT(Moby_Class352_Update, 568) /* rac1.moby.fade_in_hold_out.update */
+S41_POINT(Moby_QwarksStarfighterPart_Update, 569) /* rac1.moby.qwark_starfighter_part.update */
+S41_POINT(Moby_QwarksStarfighterPart389_Update, 570) /* rac1.moby.starfighter_part.update */
+S41_POINT(Moby_Forcefield_Update, 571) /* rac1.moby.gem_lock_pickup.update */
+S41_POINT(Moby_PurpleShip533_Update, 572) /* rac1.moby.purple_ship_533.update */
+S41_POINT(Moby_Class558_Update, 573) /* rac1.moby.help_volume.update */
+S41_POINT(Moby_Class667_Update, 574) /* rac1.moby.moby_state_relay.update */
+S41_POINT(Moby_Class674_Update, 575) /* rac1.moby.controlled_gate.update */
+S41_POINT(Moby_Class1238_Update, 576) /* rac1.moby.projectile_l13.update */
+S41_POINT(Moby_PoisonVessel_Update, 577) /* rac1.moby.moby1261.update */
+S41_POINT(Moby_BlargSpaceCommando1262_Update, 578) /* rac1.moby.blarg_space_commando.update */
+S41_POINT(Moby_Class1263_Update, 579) /* rac1.moby.bobbing_lights.update */
+S41_POINT(Moby_Class1270_Update, 580) /* rac1.moby.lift1270.update */
+S41_POINT(Moby_Class1271_Update, 581) /* rac1.moby.class_1271.update */
+S41_POINT(Moby_Class1353_Update, 582) /* rac1.moby.moby1353.update */
+S41_POINT(Moby_Class1403_Update, 583) /* rac1.moby.class_1403.update */
+S41_POINT(Moby_Class1558_Update, 584) /* rac1.moby.sparks_trigger_l13.update */
+S41_POINT(Moby_Class1577_Update, 585) /* rac1.moby.watch_mobys.update */
+S41_POINT(Moby_Class1632_Update, 586) /* rac1.moby.moby1632.update */
+S41_POINT(Moby_Class1634_Update, 587) /* rac1.moby.moby1634.update */
+S41_POINT(Moby_BlargShip1805_Update, 588) /* rac1.moby.moby1805.update */
+S41_POINT(Moby_Platform903_Update, 589) /* rac1.moby.keyframe_platform.update */
+S41_POINT(Moby_BlargHeavyInterceptor_Update, 590) /* rac1.moby.moby8.update */
+S41_POINT(Moby_Plasmabot_Update, 591) /* rac1.moby.plasmabot.update */
+S41_POINT(Moby_MachinegunTurret30_Update, 592) /* rac1.moby.machinegun_turret_30.update */
+S41_POINT(Moby_Minibomber_Update, 593) /* rac1.moby.minibomber.update */
+S41_POINT(Moby_Class81_Update, 594) /* rac1.moby.moby81.update */
+S41_POINT(Moby_Plasmabot211_Update, 595) /* rac1.moby.moby211.update */
+S41_POINT(Moby_PlasmabotHatch_Update, 596) /* rac1.moby.moby250.update */
+S41_POINT(Moby_Platform309_Update, 597) /* rac1.moby.moby309.update */
+S41_POINT(Moby_Class325_Update, 598) /* rac1.moby.debris_particle.update */
+S41_POINT(Moby_Class386_Update, 599) /* rac1.moby.gem_lock_sentry.update */
+S41_POINT(Moby_Class403_Update, 600) /* rac1.moby.race_debris.update */
+S41_POINT(Moby_Shuttle557_Update, 601) /* rac1.moby.path_lift.update */
+S41_POINT(Moby_Class610_Update, 602) /* rac1.moby.moby610.update */
+S41_POINT(Moby_Mine643_Update, 603) /* rac1.moby.mine_l14.update */
+S41_POINT(Moby_Class681_Update, 604) /* rac1.moby.sweeping_bolt.update */
+S41_POINT(Moby_Class684_Update, 605) /* rac1.moby.class_684.update */
+S41_POINT(Moby_Elevator685_Update, 606) /* rac1.moby.moby685.update */
+S41_POINT(Moby_Taxi712_Update, 607) /* rac1.moby.taxi.update */
+S41_POINT(Moby_QwarkOltanis_Update, 608) /* rac1.moby.moby851.update */
+S41_POINT(Moby_Jet_Update, 609) /* rac1.moby.moby908.update */
+S41_POINT(Moby_Jet921_Update, 610) /* rac1.moby.oltanis_jet.update */
+S41_POINT(Moby_Rocket922_Update, 611) /* rac1.moby.flyer.update */
+S41_POINT(Moby_BoltThief923_Update, 612) /* rac1.moby.bolt_thief.update */
+S41_POINT(Moby_Sam_Update, 613) /* rac1.moby.moby924.update */
+S41_POINT(Moby_Mine933_Update, 614) /* rac1.moby.floating_mine.update */
+S41_POINT(Moby_Class1193_Update, 615) /* rac1.moby.bouncing_spark.update */
+S41_POINT(Moby_Class1224_Update, 616) /* rac1.moby.moby1224.update */
+S41_POINT(Moby_Class1331_Update, 617) /* rac1.moby.moby1331.update */
+S41_POINT(Moby_Class1352_Update, 618) /* rac1.moby.triggered_unlock.update */
+S41_POINT(Moby_Morphoray1354_Update, 619) /* rac1.moby.collectible_pickup.update */
+S41_POINT(Moby_Class1395_Update, 620) /* rac1.moby.moby1395.update */
+S41_POINT(Moby_Class1397_Update, 621) /* rac1.moby.moby1397.update */
+S41_POINT(Moby_Button1416_Update, 622) /* rac1.moby.step_on_switch.update */
+S41_POINT(Moby_BlargHeavyInterceptor1417_Update, 623) /* rac1.moby.blarg_interceptor.update */
+S41_POINT(Moby_Class1418_Update, 624) /* rac1.moby.queue_effect_draw.update */
+S41_POINT(Moby_Class1559_Update, 625) /* rac1.moby.skill_point.update */
+S41_POINT(Moby_Sentrybot_Update, 626) /* rac1.moby.sentrybot.update */
+S41_POINT(Moby_Rocket49_Update, 627) /* rac1.moby.projectile.update */
+S41_POINT(Moby_Class67_Update, 628) /* rac1.moby.moby67.update */
+S41_POINT(Moby_Class256_Update, 629) /* rac1.moby.class_256.update */
+S41_POINT(Moby_Class1427_Update, 630) /* rac1.moby.scale_fade_and_delete.update */
+S41_POINT(Moby_Class1523_Update, 631) /* rac1.moby.moby1523.update */
+S41_POINT(Moby_Mine77_Update, 632) /* rac1.moby.moby77.update */
+S41_POINT(Moby_Class78_Update, 633) /* rac1.moby.moby78.update */
+S41_POINT(Moby_Gate92_Update, 634) /* rac1.moby.sliding_gate.update */
+S41_POINT(Moby_Gate93_Update, 635) /* rac1.moby.clip_volume_door.update */
+S41_POINT(Moby_Spiderbot_Update, 636) /* rac1.moby.spiderbot.update */
+S41_POINT(Moby_Class148_Update, 637) /* rac1.moby.class_148.update */
+S41_POINT(Moby_Class154_Update, 638) /* rac1.moby.hit_reaction_effect_alt.update */
+S41_POINT(Moby_Door196_Update, 639) /* rac1.moby.moving_moby.update */
+S41_POINT(Moby_ConstructionArm_Update, 640) /* rac1.moby.construction_arm.update */
+S41_POINT(Moby_Helicopter233_Update, 641) /* rac1.moby.helicopter.update */
+S41_POINT(Moby_SentrybotAlarm_Update, 642) /* rac1.moby.sentrybot_alarm.update */
+S41_POINT(Moby_UltramechUnlimited_Update, 643) /* rac1.moby.ultramech.update */
+S41_POINT(Moby_Class655_Update, 644) /* rac1.moby.class_655.update */
+S41_POINT(Moby_Class934_Update, 645) /* rac1.moby.moby934.update */
+S41_POINT(Moby_Class937_Update, 646) /* rac1.moby.class_937.update */
+S41_POINT(Moby_UnderwaterRing_Update, 647) /* rac1.moby.underwater_ring.update */
+S41_POINT(Moby_ConveyorBelt1250_Update, 648) /* rac1.moby.side_drift.update */
+S41_POINT(Moby_PoisonVessel1257_Update, 649) /* rac1.moby.poison_vessel.update */
+S41_POINT(Moby_BoltGrabber_Update, 650) /* rac1.moby.moby1388.update */
+S41_POINT(Moby_Class1394_Update, 651) /* rac1.moby.moby1257_spawner.update */
+S41_POINT(Moby_Class1405_Update, 652) /* rac1.moby.ripple_strips_moby.update */
+S41_POINT(Moby_Class1419_Update, 653) /* rac1.moby.moby1419.update */
+S41_POINT(Moby_Class1425_Update, 654) /* rac1.moby.class_1425.update */
+S41_POINT(Moby_Codebot_Update, 655) /* rac1.moby.moby1428.update */
+S41_POINT(Moby_CodebotSlot_Update, 656) /* rac1.moby.codebot_slot.update */
+S41_POINT(Moby_UltramechScientist_Update, 657) /* rac1.moby.ultramech_scientist.update */
+S41_POINT(Moby_GiantClankPad_Update, 658) /* rac1.moby.giant_clank_pad.update */
+S41_POINT(Moby_Class1469_Update, 659) /* rac1.moby.moby1469.update */
+S41_POINT(Moby_Class1560_Update, 660) /* rac1.moby.boss_slot_effect.update */
+S41_POINT(Moby_Rocket50_Update, 661) /* rac1.moby.homing_projectile.update */
+S41_POINT(Moby_Rocket1475_Update, 662) /* rac1.moby.homing_spark_1475.update */
+S41_POINT(Moby_Class257_Update, 663) /* rac1.moby.moby257.update */
+S41_POINT(Moby_Bomb281_Update, 664) /* rac1.moby.thrown_bomb.update */
+S41_POINT(Moby_Rocket470_Update, 665) /* rac1.moby.moby470.update */
+S41_POINT(Moby_ConveyorBelt471_Update, 666) /* rac1.moby.moby471.update */
+S41_POINT(Moby_TestDummy_Update, 667) /* rac1.moby.test_dummy.update */
+S41_POINT(Moby_WallButton_Update, 668) /* rac1.moby.moby546.update */
+S41_POINT(Moby_Class552_Update, 669) /* rac1.moby.moby552.update */
+S41_POINT(Moby_TestDummyOnHoverboard_Update, 670) /* rac1.moby.hoverboard_racer.update */
+S41_POINT(Moby_BlargEliteCommando_Update, 671) /* rac1.moby.floating_enemy.update */
+S41_POINT(Moby_Door647_Update, 672) /* rac1.moby.moby647.update */
+S41_POINT(Moby_TestDummyDoor_Update, 673) /* rac1.moby.moby650.update */
+S41_POINT(Moby_Class654_Update, 674) /* rac1.moby.moby654.update */
+S41_POINT(Moby_Class800_Update, 675) /* rac1.moby.moby800.update */
+S41_POINT(Moby_ArmedTransport_Update, 676) /* rac1.moby.armed_transport.update */
+S41_POINT(Moby_HelpDeskLady_Update, 677) /* rac1.moby.watcher.update */
+S41_POINT(Moby_Class1387_Update, 678) /* rac1.moby.moby1387.update */
+S41_POINT(Moby_BoltThief1401_Update, 679) /* rac1.moby.crate_platform.update */
+S41_POINT(Moby_Taxi1410_Update, 680) /* rac1.moby.path_pickup.update */
+S41_POINT(Moby_GrindrailGate_Update, 681) /* rac1.moby.moby1439.update */
+S41_POINT(Moby_GrindrailGate1441_Update, 682) /* rac1.moby.moby1441.update */
+S41_POINT(Moby_GrindrailButton_Update, 683) /* rac1.moby.moby1442.update */
+S41_POINT(Moby_GrindrailBarrier_Update, 684) /* rac1.moby.ring_effect.update */
+S41_POINT(Moby_Chomper_Update, 685) /* rac1.moby.wandering_helper.update */
+S41_POINT(Moby_GadgetronCeo_Update, 686) /* rac1.moby.challenge_npc.update */
+S41_POINT(Moby_Class1561_Update, 687) /* rac1.moby.banner_trigger.update */
+S41_POINT(Moby_Class1667_Update, 688) /* rac1.moby.path_walker.update */
+S41_POINT(Moby_Class1812_Update, 689) /* rac1.moby.spark_ring_emitter.update */
+S41_POINT(Moby_Elevator1826_Update, 690) /* rac1.moby.elevator_platform.update */
+S41_POINT(Moby_GadgetronSign_Update, 691) /* rac1.moby.spinning_object.update */
+S41_POINT(Moby_Class1923_Update, 692) /* rac1.moby.target_activator.update */
+S41_POINT(Moby_Class1943_Update, 693) /* rac1.moby.env_map_a.update */
+S41_POINT(Moby_Class1947_Update, 694) /* rac1.moby.class_1947.update */
+S41_POINT(Moby_Class1948_Update, 695) /* rac1.moby.env_map_b.update */
+S41_POINT(Moby_Class1907_Update, 696) /* rac1.moby.class_1907.update */
+S41_POINT(Moby_Class1953_Update, 697) /* rac1.moby.env_map_c.update */
+S41_POINT(Moby_Class99_Update, 698) /* rac1.moby.moby99.update */
+S41_POINT(Moby_DreksFleetTurret_Update, 699) /* rac1.moby.fleet_turret.update */
+S41_POINT(Moby_Class669_Update, 700) /* rac1.moby.moby669.update */
+S41_POINT(Moby_Class835_Update, 701) /* rac1.moby.moby835.update */
+S41_POINT(Moby_Door1359_Update, 702) /* rac1.moby.stops_platform.update */
+S41_POINT(Moby_Class1368_Update, 703) /* rac1.moby.moby1368.update */
+S41_POINT(Moby_FighterJet1379_Update, 704) /* rac1.moby.fighter_jet_1379.update */
+S41_POINT(Moby_MagnetElevator_Update, 705) /* rac1.moby.moby1380.update */
+S41_POINT(Moby_RobotDog1382_Update, 706) /* rac1.moby.moby1382.update */
+S41_POINT(Moby_Shuttle1448_Update, 707) /* rac1.moby.moby1448.update */
+S41_POINT(Moby_Class1470_Update, 708) /* rac1.moby.moby1470.update */
+S41_POINT(Moby_Class1562_Update, 709) /* rac1.moby.moby750_spark_trigger.update */
+S41_POINT(Moby_Class1772_Update, 710) /* rac1.moby.fleet_reflection.update */
+S41_POINT(Moby_BlargShip1843_Update, 711) /* rac1.moby.moby1843.update */
+S41_POINT(Moby_Class1873_Update, 712) /* rac1.moby.moby1873.update */
+S41_POINT(Moby_Class1876_Update, 713) /* rac1.moby.moby1876.update */
+S41_POINT(Moby_Rocket41_Update, 714) /* rac1.moby.moby41.update */
+S41_POINT(Moby_Rocket564_Update, 715) /* rac1.moby.moby564.update */
+S41_POINT(Moby_Mine568_Update, 716) /* rac1.moby.moby568.update */
+S41_POINT(Moby_Class582_Update, 717) /* rac1.moby.path_junction.update */
+S41_POINT(Moby_ThrusterPackLockGreen_Update, 718) /* rac1.moby.energy_field_emitter.update */
+S41_POINT(Moby_ThrusterPackLockRed_Update, 719) /* rac1.moby.timed_lift.update */
+S41_POINT(Moby_FloatingPlatform587_Update, 720) /* rac1.moby.sinking_platform.update */
+S41_POINT(Moby_Class624_Update, 721) /* rac1.moby.falling_fireball.update */
+S41_POINT(Moby_Class628_Update, 722) /* rac1.moby.moby628.update */
+S41_POINT(Moby_Class644_Update, 723) /* rac1.moby.vendor_moby.update */
+S41_POINT(Moby_Class885_Update, 724) /* rac1.moby.hit_trigger.update */
+S41_POINT(Moby_Class983_Update, 725) /* rac1.moby.homing_spark_983.update */
+S41_POINT(Moby_DrekFightMissile_Update, 726) /* rac1.moby.moby1355.update */
+S41_POINT(Moby_Class1381_Update, 727) /* rac1.moby.moby1381.update */
+S41_POINT(Moby_Class1392_Update, 728) /* rac1.moby.moby1392.update */
+S41_POINT(Moby_Class1402_Update, 729) /* rac1.moby.moby1402.update */
+S41_POINT(Moby_DrekFinalBossRobot_Update, 730) /* rac1.moby.final_boss.update */
+S41_POINT(Moby_Class1432_Update, 731) /* rac1.moby.class_1432.update */
+S41_POINT(Moby_DeplanetizerGun_Update, 732) /* rac1.moby.moby1434.update */
+S41_POINT(Moby_RocketTank_Update, 733) /* rac1.moby.moby1454.update */
+S41_POINT(Moby_Class1563_Update, 734) /* rac1.moby.moby1563.update */
+S41_POINT(Moby_DeplanetizerGun1568_Update, 735) /* rac1.moby.moby1568.update */
+S41_POINT(Moby_Class1584_Update, 736) /* rac1.moby.moby1584.update */
+S41_POINT(Moby_Class1799_Update, 737) /* rac1.moby.moby1799.update */
+S41_POINT(Moby_Gadgebot1906_Update, 738) /* rac1.moby.moby1906.update */
 
-static const openrac_script_point k_points[713] = {
+static const openrac_script_point k_points[739] = {
     {"rac1.pad.process_report", "void(u32,u32,i32)", 3, k_S0_kinds, k_S0_names, OPENRAC_SV_VOID, k_Pad_ProcessReport_links, k_Pad_ProcessReport_thunks, S0_call},
     {"rac1.player.update_motion_input", "void()", 0, k_S1_kinds, k_S1_names, OPENRAC_SV_VOID, k_Hero_UpdateMotionInput_links, k_Hero_UpdateMotionInput_thunks, S1_call},
     {"rac1.player.turn_to_heading", "void(i32,f32,f32,f32)", 4, k_S2_kinds, k_S2_names, OPENRAC_SV_VOID, k_Hero_TurnToHeading_links, k_Hero_TurnToHeading_thunks, S2_call},
@@ -1798,21 +2239,69 @@ static const openrac_script_point k_points[713] = {
     {"rac1.text.msg_string", "i32(i32)", 1, k_S40_kinds, k_S40_names, OPENRAC_SV_I32, k_msg_string_links, k_msg_string_thunks, S40_call},
     {"rac1.vendor.open_menu", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Vendor_OpenMenu_links, k_Vendor_OpenMenu_thunks, S41_call},
     {"rac1.gold_bolt.count_unspent", "i32()", 0, k_S10_kinds, k_S10_names, OPENRAC_SV_I32, k_GoldBolts_CountUnspent_links, k_GoldBolts_CountUnspent_thunks, S10_call},
+    {"rac1.omni.damage.build_hit", "void(u32,u32,u32,f32,u32)", 5, k_S42_kinds, k_S42_names, OPENRAC_SV_VOID, k_Damage_BuildHit_links, k_Damage_BuildHit_thunks, S42_call},
+    {"rac1.omni.damage.hit_victim", "void(u32,u32)", 2, k_S43_kinds, k_S43_names, OPENRAC_SV_VOID, k_Damage_HitVictim_links, k_Damage_HitVictim_thunks, S43_call},
+    {"rac1.omni.wrench.swing", "u32(u32,u32,u32,u32,u32,u32,i32)", 7, k_S44_kinds, k_S44_names, OPENRAC_SV_U32, k_Wrench_SwingSweep_links, k_Wrench_SwingSweep_thunks, S44_call},
+    {"rac1.omni.wrench.throw", "void()", 0, k_S1_kinds, k_S1_names, OPENRAC_SV_VOID, k_Wrench_ThrowRelease_links, k_Wrench_ThrowRelease_thunks, S1_call},
+    {"rac1.moby.wrench.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Wrench_Update_links, k_Wrench_Update_thunks, S41_call},
+    {"rac1.moby.suck_cannon.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Weapon_SuckCannon_Update_links, k_Weapon_SuckCannon_Update_thunks, S41_call},
+    {"rac1.moby.moby192.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Weapon_BombGlove_Update_links, k_Weapon_BombGlove_Update_thunks, S41_call},
+    {"rac1.omni.weapon.devastator.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Weapon_Devastator_Update_links, k_Weapon_Devastator_Update_thunks, S41_call},
+    {"rac1.moby.moby163.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Weapon_Visibomb_Update_links, k_Weapon_Visibomb_Update_thunks, S41_call},
+    {"rac1.moby.moby175.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Weapon_Taunter_Update_links, k_Weapon_Taunter_Update_thunks, S41_call},
+    {"rac1.omni.weapon.blaster.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Weapon_Blaster_Update_links, k_Weapon_Blaster_Update_thunks, S41_call},
+    {"rac1.moby.pyrocitor.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Weapon_Pyrocitor_Update_links, k_Weapon_Pyrocitor_Update_thunks, S41_call},
+    {"rac1.moby.mine_glove.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Weapon_MineGlove_Update_links, k_Weapon_MineGlove_Update_thunks, S41_call},
+    {"rac1.moby.moby180.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Weapon_Walloper_Update_links, k_Weapon_Walloper_Update_thunks, S41_call},
+    {"rac1.omni.weapon.tesla_claw.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Weapon_TeslaClaw_Update_links, k_Weapon_TeslaClaw_Update_thunks, S41_call},
+    {"rac1.moby.carrier.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Weapon_GloveOfDoom_Update_links, k_Weapon_GloveOfDoom_Update_thunks, S41_call},
+    {"rac1.moby.morphoray.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Weapon_MorphORay_Update_links, k_Weapon_MorphORay_Update_thunks, S41_call},
+    {"rac1.moby.ryno.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Weapon_Ryno_Update_links, k_Weapon_Ryno_Update_thunks, S41_call},
+    {"rac1.moby.decoy_glove.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Weapon_Decoy_Update_links, k_Weapon_Decoy_Update_thunks, S41_call},
+    {"rac1.moby.ammo_pickup.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Ammo_Pickup_links, k_Ammo_Pickup_thunks, S41_call},
+    {"rac1.omni.ammo.add", "i32(i32,i32)", 2, k_S13_kinds, k_S13_names, OPENRAC_SV_I32, k_Ammo_Add_links, k_Ammo_Add_thunks, S13_call},
+    {"rac1.omni.weapon.select", "void(u32)", 1, k_S45_kinds, k_S45_names, OPENRAC_SV_VOID, k_Hero_ItemRequestApply_links, k_Hero_ItemRequestApply_thunks, S45_call},
+    {"rac1.omni.damage.resolve", "u32(u32,u32,u32,u32,u32,u32,u32,u32)", 8, k_S46_kinds, k_S46_names, OPENRAC_SV_U32, k_Damage_Resolve_links, k_Damage_Resolve_thunks, S46_call},
+    {"rac1.omni.weapon.flame.create", "u32(u32,u32,u8,f32)", 4, k_S47_kinds, k_S47_names, OPENRAC_SV_U32, k_Pyrocitor_FlameCreate_links, k_Pyrocitor_FlameCreate_thunks, S47_call},
+    {"rac1.omni.weapon.bomb_glove.fire", "void(u32,u32,u32)", 3, k_S48_kinds, k_S48_names, OPENRAC_SV_VOID, k_Weapon_BombGlove_Fire_links, k_Weapon_BombGlove_Fire_thunks, S48_call},
+    {"rac1.omni.weapon.mine_glove.fire", "void(u32,u32,u32)", 3, k_S49_kinds, k_S49_names, OPENRAC_SV_VOID, k_Weapon_MineGlove_Fire_links, k_Weapon_MineGlove_Fire_thunks, S49_call},
+    {"rac1.omni.weapon.glove_of_doom.fire", "void(u32,u32,u32)", 3, k_S50_kinds, k_S50_names, OPENRAC_SV_VOID, k_Weapon_GloveOfDoom_Fire_links, k_Weapon_GloveOfDoom_Fire_thunks, S50_call},
+    {"rac1.omni.weapon.devastator.fire", "u32(u32,u32,u32,f32,f32,f32,f32,f32)", 8, k_S51_kinds, k_S51_names, OPENRAC_SV_U32, k_Weapon_Devastator_Fire_links, k_Weapon_Devastator_Fire_thunks, S51_call},
+    {"rac1.omni.weapon.visibomb.fire", "u32(u32,u32,f32,f32)", 4, k_S52_kinds, k_S52_names, OPENRAC_SV_U32, k_Weapon_Visibomb_Fire_links, k_Weapon_Visibomb_Fire_thunks, S52_call},
+    {"rac1.omni.weapon.blaster.fire", "u32(u32,u32,u32,f32,f32,f32,f32)", 7, k_S53_kinds, k_S53_names, OPENRAC_SV_U32, k_Weapon_Blaster_Fire_links, k_Weapon_Blaster_Fire_thunks, S53_call},
+    {"rac1.omni.moby.create", "u32(u32)", 1, k_S54_kinds, k_S54_names, OPENRAC_SV_U32, k_moby_create_links, k_moby_create_thunks, S54_call},
+    {"rac1.moby.hero_bomb.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_projectile_bomb_update_links, k_projectile_bomb_update_thunks, S41_call},
+    {"rac1.moby.mine.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_projectile_mine_update_links, k_projectile_mine_update_thunks, S41_call},
+    {"rac1.moby.moby305.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_projectile_blaster_shot_update_links, k_projectile_blaster_shot_update_thunks, S41_call},
+    {"rac1.moby.rocket_steer.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_projectile_ryno_rocket_update_links, k_projectile_ryno_rocket_update_thunks, S41_call},
+    {"rac1.moby.doom_bot.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_projectile_doom_agent_update_links, k_projectile_doom_agent_update_thunks, S41_call},
+    {"rac1.moby.bomb_230.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_projectile_doom_capsule_update_links, k_projectile_doom_capsule_update_thunks, S41_call},
+    {"rac1.moby.visibomb_missile.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_projectile_visibomb_update_links, k_projectile_visibomb_update_thunks, S41_call},
+    {"rac1.moby.missile.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_projectile_devastator_rocket_update_links, k_projectile_devastator_rocket_update_thunks, S41_call},
+    {"rac1.omni.collide.segment", "u32(u32,u32,u32,u32,u32)", 5, k_S55_kinds, k_S55_names, OPENRAC_SV_U32, k_collide_segment_links, k_collide_segment_thunks, S55_call},
+    {"rac1.omni.collide.sphere_mobys", "u32(f32,u32,u32,u32,u32)", 5, k_S56_kinds, k_S56_names, OPENRAC_SV_U32, k_collide_sphere_mobys_links, k_collide_sphere_mobys_thunks, S56_call},
+    {"rac1.omni.blast.apply", "void(u32,u32,u32,u32,u32,u32,u32,u32,f32,f32,f32)", 11, k_S57_kinds, k_S57_names, OPENRAC_SV_VOID, k_blast_apply_links, k_blast_apply_thunks, S57_call},
+    {"rac1.omni.hero.items_attach", "void()", 0, k_S1_kinds, k_S1_names, OPENRAC_SV_VOID, k_HeroItems_Attach_links, k_HeroItems_Attach_thunks, S1_call},
+    {"rac1.omni.ammo.collect", "u32(u32)", 1, k_S58_kinds, k_S58_names, OPENRAC_SV_U32, k_Ammo_Collect_links, k_Ammo_Collect_thunks, S58_call},
+    {"rac1.omni.hud.health_draw", "u32(u32)", 1, k_S59_kinds, k_S59_names, OPENRAC_SV_U32, k_Hud_HealthDraw_links, k_Hud_HealthDraw_thunks, S59_call},
     {"rac1.vendor.icon_strip.draw", "void()", 0, k_S1_kinds, k_S1_names, OPENRAC_SV_VOID, k_Vendor_DrawIconStrip_links, k_Vendor_DrawIconStrip_thunks, S1_call},
     {"rac1.vendor.draw_details", "void()", 0, k_S1_kinds, k_S1_names, OPENRAC_SV_VOID, k_Vendor_DrawDetails_links, k_Vendor_DrawDetails_thunks, S1_call},
-    {"rac1.ui.icon_frame", "i32(i32,i32)", 2, k_S42_kinds, k_S42_names, OPENRAC_SV_I32, k_UI_IconFrame_links, k_UI_IconFrame_thunks, S42_call},
-    {"rac1.npc.try_dialog", "i32(u32,u32)", 2, k_S43_kinds, k_S43_names, OPENRAC_SV_I32, k_NPC_TryDialog_links, k_NPC_TryDialog_thunks, S43_call},
-    {"rac1.ui.sprite.draw", "void(i32,i32,i32,i32,i32,i32)", 6, k_S44_kinds, k_S44_names, OPENRAC_SV_VOID, k_UI_DrawSprite_links, k_UI_DrawSprite_thunks, S44_call},
-    {"rac1.pickup.start_scene", "void(i32)", 1, k_S45_kinds, k_S45_names, OPENRAC_SV_VOID, k_Pickup_StartScene_links, k_Pickup_StartScene_thunks, S45_call},
-    {"rac1.gold_case.start_demo", "void(u32,i32)", 2, k_S46_kinds, k_S46_names, OPENRAC_SV_VOID, k_GoldCase_StartDemo_links, k_GoldCase_StartDemo_thunks, S46_call},
-    {"rac1.player.enter_move_state", "i32(i32,i32)", 2, k_S47_kinds, k_S47_names, OPENRAC_SV_I32, k_Hero_EnterMoveState_links, k_Hero_EnterMoveState_thunks, S47_call},
+    {"rac1.ui.icon_frame", "i32(i32,i32)", 2, k_S60_kinds, k_S60_names, OPENRAC_SV_I32, k_UI_IconFrame_links, k_UI_IconFrame_thunks, S60_call},
+    {"rac1.npc.try_dialog", "i32(u32,u32)", 2, k_S61_kinds, k_S61_names, OPENRAC_SV_I32, k_NPC_TryDialog_links, k_NPC_TryDialog_thunks, S61_call},
+    {"rac1.ui.sprite.draw", "void(i32,i32,i32,i32,i32,i32)", 6, k_S62_kinds, k_S62_names, OPENRAC_SV_VOID, k_UI_DrawSprite_links, k_UI_DrawSprite_thunks, S62_call},
+    {"rac1.pickup.start_scene", "void(i32)", 1, k_S63_kinds, k_S63_names, OPENRAC_SV_VOID, k_Pickup_StartScene_links, k_Pickup_StartScene_thunks, S63_call},
+    {"rac1.gold_case.start_demo", "void(u32,i32)", 2, k_S64_kinds, k_S64_names, OPENRAC_SV_VOID, k_GoldCase_StartDemo_links, k_GoldCase_StartDemo_thunks, S64_call},
+    {"rac1.player.enter_move_state", "i32(i32,i32)", 2, k_S65_kinds, k_S65_names, OPENRAC_SV_I32, k_Hero_EnterMoveState_links, k_Hero_EnterMoveState_thunks, S65_call},
     {"rac1.player.resolve_gravity_mode", "i32()", 0, k_S10_kinds, k_S10_names, OPENRAC_SV_I32, k_Hero_ResolveGravityMode_links, k_Hero_ResolveGravityMode_thunks, S10_call},
     {"rac1.player.update_equipped_items", "void()", 0, k_S1_kinds, k_S1_names, OPENRAC_SV_VOID, k_Hero_UpdateEquippedItems_links, k_Hero_UpdateEquippedItems_thunks, S1_call},
-    {"rac1.player.steer_planar_velocity", "void(f32)", 1, k_S48_kinds, k_S48_names, OPENRAC_SV_VOID, k_Hero_SteerPlanarVelocity_links, k_Hero_SteerPlanarVelocity_thunks, S48_call},
+    {"rac1.player.steer_planar_velocity", "void(f32)", 1, k_S66_kinds, k_S66_names, OPENRAC_SV_VOID, k_Hero_SteerPlanarVelocity_links, k_Hero_SteerPlanarVelocity_thunks, S66_call},
     {"rac1.player.update_movement", "void()", 0, k_S1_kinds, k_S1_names, OPENRAC_SV_VOID, k_Hero_UpdateMovement_links, k_Hero_UpdateMovement_thunks, S1_call},
-    {"rac1.fx.world_quad.draw", "void(u32,u32,i32)", 3, k_S49_kinds, k_S49_names, OPENRAC_SV_VOID, k_FX_DrawWorldQuad_links, k_FX_DrawWorldQuad_thunks, S49_call},
-    {"rac1.fx.thruster_flame.draw", "void(u32)", 1, k_S50_kinds, k_S50_names, OPENRAC_SV_VOID, k_FX_ThrusterFlame_Draw_links, k_FX_ThrusterFlame_Draw_thunks, S50_call},
-    {"rac1.fx.burst.spawn", "u32(u32,u32,i32,i32,i32,i32,f32)", 7, k_S51_kinds, k_S51_names, OPENRAC_SV_U32, k_FX_SpawnBurst_links, k_FX_SpawnBurst_thunks, S51_call},
+    {"rac1.fx.world_quad.draw", "void(u32,u32,i32)", 3, k_S67_kinds, k_S67_names, OPENRAC_SV_VOID, k_FX_DrawWorldQuad_links, k_FX_DrawWorldQuad_thunks, S67_call},
+    {"rac1.fx.thruster_flame.draw", "void(u32)", 1, k_S68_kinds, k_S68_names, OPENRAC_SV_VOID, k_FX_ThrusterFlame_Draw_links, k_FX_ThrusterFlame_Draw_thunks, S68_call},
+    {"rac1.fx.burst.spawn", "u32(u32,u32,i32,i32,i32,i32,f32)", 7, k_S69_kinds, k_S69_names, OPENRAC_SV_U32, k_FX_SpawnBurst_links, k_FX_SpawnBurst_thunks, S69_call},
+    {"rac1.moby.item_offer.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_GoldWeaponCase_Update_links, k_Moby_GoldWeaponCase_Update_thunks, S41_call},
+    {"rac1.omni.weapon.ryno.fire", "u32(u32,u32,u32,f32,f32,f32)", 6, k_S70_kinds, k_S70_names, OPENRAC_SV_U32, k_Weapon_Ryno_Fire_links, k_Weapon_Ryno_Fire_thunks, S70_call},
+    {"rac1.omni.moby.delete", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_moby_delete_links, k_moby_delete_thunks, S41_call},
     {"rac1.moby.class_1750.update", "void()", 0, k_S1_kinds, k_S1_names, OPENRAC_SV_VOID, k_Moby_Class1750_Update_links, k_Moby_Class1750_Update_thunks, S1_call},
     {"rac1.moby.class_676.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Class676_Update_links, k_Moby_Class676_Update_thunks, S41_call},
     {"rac1.moby.class_482.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Class482_Update_links, k_Moby_Class482_Update_thunks, S41_call},
@@ -1820,40 +2309,20 @@ static const openrac_script_point k_points[713] = {
     {"rac1.moby.camera_object.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_CameraObject_Update_links, k_Moby_CameraObject_Update_thunks, S41_call},
     {"rac1.moby.light_beam.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Vendor_Update_links, k_Moby_Vendor_Update_thunks, S41_call},
     {"rac1.moby.bolt.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Bolt_Update_links, k_Moby_Bolt_Update_thunks, S41_call},
-    {"rac1.moby.wrench.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Wrench_Update_links, k_Moby_Wrench_Update_thunks, S41_call},
-    {"rac1.moby.mine.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Mine_Update_links, k_Moby_Mine_Update_thunks, S41_call},
     {"rac1.moby.spin_fade_out.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Class112_Update_links, k_Moby_Class112_Update_thunks, S41_call},
-    {"rac1.moby.hero_bomb.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Class121_Update_links, k_Moby_Class121_Update_thunks, S41_call},
     {"rac1.moby.falling_spark.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Class122_Update_links, k_Moby_Class122_Update_thunks, S41_call},
     {"rac1.moby.debris_bounce.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_NanotechCrateFragment_Update_links, k_Moby_NanotechCrateFragment_Update_thunks, S41_call},
-    {"rac1.moby.missile.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_GoldDevastatorMissile_Update_links, k_Moby_GoldDevastatorMissile_Update_thunks, S41_call},
-    {"rac1.moby.moby163.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Visibomb_Update_links, k_Moby_Visibomb_Update_thunks, S41_call},
     {"rac1.moby.moby166.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Class166_Update_links, k_Moby_Class166_Update_thunks, S41_call},
     {"rac1.moby.moby167.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Class167_Update_links, k_Moby_Class167_Update_thunks, S41_call},
-    {"rac1.moby.visibomb_missile.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_VisibombMissile_Update_links, k_Moby_VisibombMissile_Update_thunks, S41_call},
-    {"rac1.moby.moby175.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Taunter_Update_links, k_Moby_Taunter_Update_thunks, S41_call},
-    {"rac1.moby.pyrocitor.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Pyrocitor_Update_links, k_Moby_Pyrocitor_Update_thunks, S41_call},
     {"rac1.moby.moby179.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Class179_Update_links, k_Moby_Class179_Update_thunks, S41_call},
-    {"rac1.moby.moby180.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Walloper_Update_links, k_Moby_Walloper_Update_thunks, S41_call},
-    {"rac1.moby.morphoray.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Morphoray_Update_links, k_Moby_Morphoray_Update_thunks, S41_call},
-    {"rac1.moby.doom_bot.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_DoomBot_Update_links, k_Moby_DoomBot_Update_thunks, S41_call},
     {"rac1.moby.moby188.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Trespasser_Update_links, k_Moby_Trespasser_Update_thunks, S41_call},
-    {"rac1.moby.mine_glove.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_MineGlove_Update_links, k_Moby_MineGlove_Update_thunks, S41_call},
-    {"rac1.moby.moby192.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_BombGlove_Update_links, k_Moby_BombGlove_Update_thunks, S41_call},
     {"rac1.moby.thrown_object.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Decoy_Update_links, k_Moby_Decoy_Update_thunks, S41_call},
-    {"rac1.moby.ammo_pickup.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_DevestatorAmmo_Update_links, k_Moby_DevestatorAmmo_Update_thunks, S41_call},
     {"rac1.moby.moby209.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_SwingshotHook_Update_links, k_Moby_SwingshotHook_Update_thunks, S41_call},
-    {"rac1.moby.carrier.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_GloveOfDoom_Update_links, k_Moby_GloveOfDoom_Update_thunks, S41_call},
-    {"rac1.moby.bomb_230.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Bomb_Update_links, k_Moby_Bomb_Update_thunks, S41_call},
     {"rac1.moby.morphoray_chicken.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_MorphorayChicken_Update_links, k_Moby_MorphorayChicken_Update_thunks, S41_call},
-    {"rac1.moby.moby305.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Class305_Update_links, k_Moby_Class305_Update_thunks, S41_call},
     {"rac1.moby.moby428.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Class428_Update_links, k_Moby_Class428_Update_thunks, S41_call},
-    {"rac1.moby.ryno.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Ryno_Update_links, k_Moby_Ryno_Update_thunks, S41_call},
-    {"rac1.moby.rocket_steer.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Rocket_Update_links, k_Moby_Rocket_Update_thunks, S41_call},
     {"rac1.moby.drone.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Drone_Update_links, k_Moby_Drone_Update_thunks, S41_call},
     {"rac1.moby.crate.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_BoltCrate_Update_links, k_Moby_BoltCrate_Update_thunks, S41_call},
     {"rac1.moby.veldin_ship.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_VeldinShip_Update_links, k_Moby_VeldinShip_Update_thunks, S41_call},
-    {"rac1.moby.decoy_glove.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_DecoyGlove_Update_links, k_Moby_DecoyGlove_Update_thunks, S41_call},
     {"rac1.moby.target_tracker.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_MetalDetector_Update_links, k_Moby_MetalDetector_Update_thunks, S41_call},
     {"rac1.moby.clank_pack.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Helipack_Update_links, k_Moby_Helipack_Update_thunks, S41_call},
     {"rac1.moby.moby639.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Class639_Update_links, k_Moby_Class639_Update_thunks, S41_call},
@@ -1864,7 +2333,6 @@ static const openrac_script_point k_points[713] = {
     {"rac1.moby.trail_moby.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Class804_Update_links, k_Moby_Class804_Update_thunks, S41_call},
     {"rac1.moby.nanotech_ball.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_NanotechBall_Update_links, k_Moby_NanotechBall_Update_thunks, S41_call},
     {"rac1.moby.moby834.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_ClankCutsceneTrigger_Update_links, k_Moby_ClankCutsceneTrigger_Update_thunks, S41_call},
-    {"rac1.moby.suck_cannon.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Suckcannon_Update_links, k_Moby_Suckcannon_Update_thunks, S41_call},
     {"rac1.moby.pulsing_color_moby.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_RedOrb_Update_links, k_Moby_RedOrb_Update_thunks, S41_call},
     {"rac1.moby.quad_moby.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Class1138_Update_links, k_Moby_Class1138_Update_thunks, S41_call},
     {"rac1.moby.moby1143.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_VendorOrb_Update_links, k_Moby_VendorOrb_Update_thunks, S41_call},
@@ -1881,7 +2349,6 @@ static const openrac_script_point k_points[713] = {
     {"rac1.moby.particle_emitter.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Class27_Update_links, k_Moby_Class27_Update_thunks, S41_call},
     {"rac1.moby.moby156.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Class156_Update_links, k_Moby_Class156_Update_thunks, S41_call},
     {"rac1.moby.bolt_crank.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_BoltCrank_Update_links, k_Moby_BoltCrank_Update_thunks, S41_call},
-    {"rac1.moby.item_offer.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_GoldWeaponCase_Update_links, k_Moby_GoldWeaponCase_Update_thunks, S41_call},
     {"rac1.moby.sand_mouse.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_SandMouse_Update_links, k_Moby_SandMouse_Update_thunks, S41_call},
     {"rac1.moby.birdbot.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Birdbot_Update_links, k_Moby_Birdbot_Update_thunks, S41_call},
     {"rac1.moby.burning_debris.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Class567_Update_links, k_Moby_Class567_Update_thunks, S41_call},
@@ -2452,9 +2919,15 @@ static const openrac_script_point k_points[713] = {
     {"rac1.moby.moby1906.update", "void(u32)", 1, k_S41_kinds, k_S41_names, OPENRAC_SV_VOID, k_Moby_Gadgebot1906_Update_links, k_Moby_Gadgebot1906_Update_thunks, S41_call},
 };
 
-static const openrac_script_alias k_aliases[2199] = {
+static const openrac_script_alias k_aliases[2326] = {
+    {"Ammo_Add", "rac1.omni.ammo.add"},
     {"Ammo_ChooseDrop", "rac1.ammo.choose_drop"},
+    {"Ammo_Collect", "rac1.omni.ammo.collect"},
+    {"Ammo_Pickup", "rac1.moby.ammo_pickup.update"},
     {"Ammo_SpawnDrop", "rac1.ammo.spawn_drop"},
+    {"Damage_BuildHit", "rac1.omni.damage.build_hit"},
+    {"Damage_HitVictim", "rac1.omni.damage.hit_victim"},
+    {"Damage_Resolve", "rac1.omni.damage.resolve"},
     {"FUN_001fce28", "rac1.freeze.update"},
     {"FUN_001fdd10", "rac1.text.msg_string"},
     {"FUN_001ff960", "rac1.ui.icon_frame"},
@@ -2465,6 +2938,8 @@ static const openrac_script_alias k_aliases[2199] = {
     {"FUN_0020abb0", "rac1.save.serialize"},
     {"FUN_0020af20", "rac1.save.restore_data"},
     {"FUN_0020b178", "rac1.save.request_autosave"},
+    {"FUN_0020c4f8", "rac1.omni.moby.create"},
+    {"FUN_0020c828", "rac1.omni.moby.delete"},
     {"FUN_00215248", "rac1.gold_bolt.count_unspent"},
     {"FUN_00215290", "rac1.gold_bolt.count_collected"},
     {"FUN_00215420", "rac1.moby.class_1750.update"},
@@ -2489,33 +2964,46 @@ static const openrac_script_alias k_aliases[2199] = {
     {"FUN_002389e0", "rac1.vendor.draw_details"},
     {"FUN_0023a2c0", "rac1.moby.quad_moby.update"},
     {"FUN_0023ab78", "rac1.moby.class_676.update"},
+    {"FUN_L00_001efc70", "rac1.omni.collide.segment"},
+    {"FUN_L00_001f2868", "rac1.omni.collide.sphere_mobys"},
     {"FUN_L00_001f8ec8", "rac1.freeze.draw"},
     {"FUN_L00_00203908", "rac1.help.request"},
     {"FUN_L00_002050c0", "rac1.player.take_damage"},
     {"FUN_L00_002070d0", "rac1.player.update"},
+    {"FUN_L00_0020f580", "rac1.omni.hero.items_attach"},
+    {"FUN_L00_0020fea0", "rac1.omni.weapon.select"},
     {"FUN_L00_00210928", "rac1.player.update_equipped_items"},
     {"FUN_L00_00211670", "rac1.player.update_motion_input"},
     {"FUN_L00_00211e30", "rac1.player.turn_to_heading"},
     {"FUN_L00_00212088", "rac1.player.approach_speed"},
     {"FUN_L00_002120d8", "rac1.player.set_planar_velocity"},
     {"FUN_L00_00213e68", "rac1.player.steer_planar_velocity"},
+    {"FUN_L00_00217658", "rac1.omni.wrench.throw"},
     {"FUN_L00_00217970", "rac1.player.update_movement"},
     {"FUN_L00_002223f8", "rac1.player.enter_move_state"},
     {"FUN_L00_00232670", "rac1.player.advance_animation"},
     {"FUN_L00_00233440", "rac1.player.resolve_gravity_mode"},
     {"FUN_L00_00233db8", "rac1.weapon.take_ammo"},
+    {"FUN_L00_00233e40", "rac1.omni.ammo.add"},
     {"FUN_L00_002371e0", "rac1.moby.class_482.update"},
     {"FUN_L00_00237ae8", "rac1.hud.quick_select.init"},
     {"FUN_L00_00237ba0", "rac1.hud.quick_select.update"},
     {"FUN_L00_002382a0", "rac1.hud.quick_select.draw"},
+    {"FUN_L00_00239810", "rac1.omni.hud.health_draw"},
     {"FUN_L00_0023d198", "rac1.vendor.init_level_stock"},
     {"FUN_L00_00241940", "rac1.level.load_gameplay"},
     {"FUN_L00_00257218", "rac1.ammo.choose_drop"},
     {"FUN_L00_00257470", "rac1.moby.record_death"},
+    {"FUN_L00_00259888", "rac1.omni.damage.build_hit"},
+    {"FUN_L00_00259a88", "rac1.omni.damage.hit_victim"},
+    {"FUN_L00_00259d08", "rac1.omni.wrench.swing"},
     {"FUN_L00_0025a420", "rac1.combat.get_hit"},
+    {"FUN_L00_0025a478", "rac1.omni.damage.resolve"},
+    {"FUN_L00_0025a9f8", "rac1.omni.blast.apply"},
     {"FUN_L00_002607d0", "rac1.planet.unlock"},
     {"FUN_L00_00260860", "rac1.item.give"},
     {"FUN_L00_00266448", "rac1.npc.try_dialog"},
+    {"FUN_L00_0026b230", "rac1.omni.weapon.flame.create"},
     {"FUN_L00_0026cbb0", "rac1.fx.burst.spawn"},
     {"FUN_L00_0028e9c8", "rac1.ship.init_transition"},
     {"FUN_L00_0028ed58", "rac1.ship.travel_to"},
@@ -2531,21 +3019,28 @@ static const openrac_script_alias k_aliases[2199] = {
     {"FUN_L00_002a5dd8", "rac1.moby.bolt.update"},
     {"FUN_L00_002a6b70", "rac1.moby.collect_bolt"},
     {"FUN_L00_002a84c8", "rac1.moby.wrench.update"},
+    {"FUN_L00_002aa008", "rac1.omni.weapon.mine_glove.fire"},
     {"FUN_L00_002aa670", "rac1.moby.mine.update"},
     {"FUN_L00_002acad8", "rac1.moby.spin_fade_out.update"},
+    {"FUN_L00_002acfd8", "rac1.omni.weapon.bomb_glove.fire"},
     {"FUN_L00_002adb30", "rac1.moby.hero_bomb.update"},
     {"FUN_L00_002af5b8", "rac1.moby.falling_spark.update"},
     {"FUN_L00_002afa48", "rac1.moby.debris_bounce.update"},
+    {"FUN_L00_002afc70", "rac1.omni.weapon.devastator.fire"},
     {"FUN_L00_002affa8", "rac1.weapon.gold_devastator.pick_target"},
     {"FUN_L00_002b03a0", "rac1.moby.missile.update"},
+    {"FUN_L00_002b2100", "rac1.omni.weapon.devastator.update"},
     {"FUN_L00_002b3058", "rac1.moby.moby163.update"},
     {"FUN_L00_002b3458", "rac1.moby.moby166.update"},
     {"FUN_L00_002b3628", "rac1.fx.thruster_flame.draw"},
     {"FUN_L00_002b4198", "rac1.moby.moby167.update"},
     {"FUN_L00_002b46a8", "rac1.weapon.blaster.pick_target"},
+    {"FUN_L00_002b49a8", "rac1.omni.weapon.blaster.update"},
+    {"FUN_L00_002b58d8", "rac1.omni.weapon.visibomb.fire"},
     {"FUN_L00_002b6140", "rac1.moby.visibomb_missile.update"},
     {"FUN_L00_002b6f10", "rac1.moby.moby175.update"},
     {"FUN_L00_002b77f0", "rac1.moby.pyrocitor.update"},
+    {"FUN_L00_002b87e0", "rac1.omni.weapon.tesla_claw.update"},
     {"FUN_L00_002bb400", "rac1.moby.moby179.update"},
     {"FUN_L00_002bb558", "rac1.moby.moby180.update"},
     {"FUN_L00_002bc7e8", "rac1.moby.morphoray.update"},
@@ -2556,14 +3051,18 @@ static const openrac_script_alias k_aliases[2199] = {
     {"FUN_L00_002c4380", "rac1.moby.thrown_object.update"},
     {"FUN_L00_002c52a8", "rac1.ammo.spawn_drop"},
     {"FUN_L00_002c53c0", "rac1.moby.ammo_pickup.update"},
+    {"FUN_L00_002c5be8", "rac1.omni.ammo.collect"},
     {"FUN_L00_002c7070", "rac1.moby.moby209.update"},
     {"FUN_L00_002c7a58", "rac1.moby.carrier.update"},
+    {"FUN_L00_002c82f0", "rac1.omni.weapon.glove_of_doom.fire"},
     {"FUN_L00_002c89e8", "rac1.moby.bomb_230.update"},
     {"FUN_L00_002c97e0", "rac1.moby.morphoray_chicken.update"},
+    {"FUN_L00_002caf70", "rac1.omni.weapon.blaster.fire"},
     {"FUN_L00_002cb418", "rac1.moby.moby305.update"},
     {"FUN_L00_002cc210", "rac1.moby.moby428.update"},
     {"FUN_L00_002cc360", "rac1.weapon.ryno.pick_target"},
     {"FUN_L00_002cc608", "rac1.moby.ryno.update"},
+    {"FUN_L00_002ccee0", "rac1.omni.weapon.ryno.fire"},
     {"FUN_L00_002cd1f0", "rac1.moby.rocket_steer.update"},
     {"FUN_L00_002cdf28", "rac1.weapon.drone.pick_target"},
     {"FUN_L00_002ce358", "rac1.moby.drone.update"},
@@ -3206,9 +3705,11 @@ static const openrac_script_alias k_aliases[2199] = {
     {"GoldBolts_CountUnspent", "rac1.gold_bolt.count_unspent"},
     {"GoldCase_StartDemo", "rac1.gold_case.start_demo"},
     {"Help_Request", "rac1.help.request"},
+    {"HeroItems_Attach", "rac1.omni.hero.items_attach"},
     {"Hero_AdvanceAnimation", "rac1.player.advance_animation"},
     {"Hero_ApproachSpeed", "rac1.player.approach_speed"},
     {"Hero_EnterMoveState", "rac1.player.enter_move_state"},
+    {"Hero_ItemRequestApply", "rac1.omni.weapon.select"},
     {"Hero_ResolveGravityMode", "rac1.player.resolve_gravity_mode"},
     {"Hero_SetPlanarVelocity", "rac1.player.set_planar_velocity"},
     {"Hero_SteerPlanarVelocity", "rac1.player.steer_planar_velocity"},
@@ -3218,6 +3719,7 @@ static const openrac_script_alias k_aliases[2199] = {
     {"Hero_UpdateEquippedItems", "rac1.player.update_equipped_items"},
     {"Hero_UpdateMotionInput", "rac1.player.update_motion_input"},
     {"Hero_UpdateMovement", "rac1.player.update_movement"},
+    {"Hud_HealthDraw", "rac1.omni.hud.health_draw"},
     {"Hud_QuickSelect_Draw", "rac1.hud.quick_select.draw"},
     {"Hud_QuickSelect_Init", "rac1.hud.quick_select.init"},
     {"Hud_QuickSelect_Update", "rac1.hud.quick_select.update"},
@@ -3882,6 +4384,7 @@ static const openrac_script_alias k_aliases[2199] = {
     {"Pad_ProcessReport", "rac1.pad.process_report"},
     {"Pickup_StartScene", "rac1.pickup.start_scene"},
     {"Planet_Unlock", "rac1.planet.unlock"},
+    {"Pyrocitor_FlameCreate", "rac1.omni.weapon.flame.create"},
     {"Save_NewGame", "rac1.save.new_game"},
     {"Save_NewGamePlus", "rac1.save.new_game_plus"},
     {"Save_Prepare", "rac1.save.prepare"},
@@ -3902,11 +4405,38 @@ static const openrac_script_alias k_aliases[2199] = {
     {"Vendor_InitializeSelected", "rac1.vendor.initialize_selected"},
     {"Vendor_MenuUpdate", "rac1.vendor.menu_update"},
     {"Vendor_OpenMenu", "rac1.vendor.open_menu"},
+    {"Weapon_Blaster_Fire", "rac1.omni.weapon.blaster.fire"},
     {"Weapon_Blaster_PickTarget", "rac1.weapon.blaster.pick_target"},
+    {"Weapon_Blaster_Update", "rac1.omni.weapon.blaster.update"},
+    {"Weapon_BombGlove_Fire", "rac1.omni.weapon.bomb_glove.fire"},
+    {"Weapon_BombGlove_Update", "rac1.moby.moby192.update"},
+    {"Weapon_Decoy_Update", "rac1.moby.decoy_glove.update"},
+    {"Weapon_Devastator_Fire", "rac1.omni.weapon.devastator.fire"},
+    {"Weapon_Devastator_Update", "rac1.omni.weapon.devastator.update"},
     {"Weapon_Drone_PickTarget", "rac1.weapon.drone.pick_target"},
+    {"Weapon_GloveOfDoom_Fire", "rac1.omni.weapon.glove_of_doom.fire"},
+    {"Weapon_GloveOfDoom_Update", "rac1.moby.carrier.update"},
     {"Weapon_GoldDevastator_PickTarget", "rac1.weapon.gold_devastator.pick_target"},
+    {"Weapon_MineGlove_Fire", "rac1.omni.weapon.mine_glove.fire"},
+    {"Weapon_MineGlove_Update", "rac1.moby.mine_glove.update"},
+    {"Weapon_MorphORay_Update", "rac1.moby.morphoray.update"},
+    {"Weapon_Pyrocitor_Update", "rac1.moby.pyrocitor.update"},
+    {"Weapon_Ryno_Fire", "rac1.omni.weapon.ryno.fire"},
     {"Weapon_Ryno_PickTarget", "rac1.weapon.ryno.pick_target"},
+    {"Weapon_Ryno_Update", "rac1.moby.ryno.update"},
+    {"Weapon_SuckCannon_Update", "rac1.moby.suck_cannon.update"},
     {"Weapon_TakeAmmo", "rac1.weapon.take_ammo"},
+    {"Weapon_Taunter_Update", "rac1.moby.moby175.update"},
+    {"Weapon_TeslaClaw_Update", "rac1.omni.weapon.tesla_claw.update"},
+    {"Weapon_Visibomb_Fire", "rac1.omni.weapon.visibomb.fire"},
+    {"Weapon_Visibomb_Update", "rac1.moby.moby163.update"},
+    {"Weapon_Walloper_Update", "rac1.moby.moby180.update"},
+    {"Wrench_SwingSweep", "rac1.omni.wrench.swing"},
+    {"Wrench_ThrowRelease", "rac1.omni.wrench.throw"},
+    {"Wrench_Update", "rac1.moby.wrench.update"},
+    {"blast_apply", "rac1.omni.blast.apply"},
+    {"collide_segment", "rac1.omni.collide.segment"},
+    {"collide_sphere_mobys", "rac1.omni.collide.sphere_mobys"},
     {"func_001FD3E8", "rac1.freeze.update"},
     {"func_001FE540", "rac1.text.msg_string"},
     {"func_00200198", "rac1.ui.icon_frame"},
@@ -3917,6 +4447,7 @@ static const openrac_script_alias k_aliases[2199] = {
     {"func_0020BA00", "rac1.save.serialize"},
     {"func_0020BD70", "rac1.save.restore_data"},
     {"func_0020BFC8", "rac1.save.request_autosave"},
+    {"func_0020D678", "rac1.omni.moby.delete"},
     {"func_00216098", "rac1.gold_bolt.count_unspent"},
     {"func_002160E0", "rac1.gold_bolt.count_collected"},
     {"func_00216270", "rac1.moby.class_1750.update"},
@@ -3940,35 +4471,49 @@ static const openrac_script_alias k_aliases[2199] = {
     {"func_00239A00", "rac1.vendor.icon_strip.draw"},
     {"func_00239CF8", "rac1.vendor.draw_details"},
     {"func_0023BF48", "rac1.moby.class_676.update"},
+    {"func_L00_001EFBF0", "rac1.omni.collide.segment"},
+    {"func_L00_001F2BE8", "rac1.omni.collide.sphere_mobys"},
     {"func_L00_001F9248", "rac1.freeze.draw"},
     {"func_L00_001FD1D8", "rac1.fx.world_quad.draw"},
     {"func_L00_001FD228", "rac1.fx.world_quad.draw"},
     {"func_L00_00203F20", "rac1.help.request"},
     {"func_L00_002056D8", "rac1.player.take_damage"},
     {"func_L00_002076E8", "rac1.player.update"},
+    {"func_L00_0020FC18", "rac1.omni.hero.items_attach"},
+    {"func_L00_00210558", "rac1.omni.weapon.select"},
     {"func_L00_00210FE0", "rac1.player.update_equipped_items"},
     {"func_L00_00211D28", "rac1.player.update_motion_input"},
     {"func_L00_002124E8", "rac1.player.turn_to_heading"},
     {"func_L00_00212740", "rac1.player.approach_speed"},
     {"func_L00_00212790", "rac1.player.set_planar_velocity"},
     {"func_L00_00214520", "rac1.player.steer_planar_velocity"},
+    {"func_L00_00217DE0", "rac1.omni.wrench.throw"},
     {"func_L00_002180F8", "rac1.player.update_movement"},
     {"func_L00_00222B80", "rac1.player.enter_move_state"},
     {"func_L00_00232EF0", "rac1.player.advance_animation"},
     {"func_L00_00233CC0", "rac1.player.resolve_gravity_mode"},
     {"func_L00_00234638", "rac1.weapon.take_ammo"},
+    {"func_L00_002346C0", "rac1.omni.ammo.add"},
     {"func_L00_00237B70", "rac1.moby.class_482.update"},
     {"func_L00_00238478", "rac1.hud.quick_select.init"},
     {"func_L00_00238530", "rac1.hud.quick_select.update"},
     {"func_L00_00238C30", "rac1.hud.quick_select.draw"},
+    {"func_L00_0023A1A0", "rac1.omni.hud.health_draw"},
     {"func_L00_0023DB30", "rac1.vendor.init_level_stock"},
     {"func_L00_002422D8", "rac1.level.load_gameplay"},
+    {"func_L00_0024F870", "rac1.omni.moby.create"},
     {"func_L00_00258250", "rac1.ammo.choose_drop"},
     {"func_L00_002584A8", "rac1.moby.record_death"},
+    {"func_L00_0025A8C0", "rac1.omni.damage.build_hit"},
+    {"func_L00_0025AAC0", "rac1.omni.damage.hit_victim"},
+    {"func_L00_0025AD60", "rac1.omni.wrench.swing"},
     {"func_L00_0025B478", "rac1.combat.get_hit"},
+    {"func_L00_0025B4D0", "rac1.omni.damage.resolve"},
+    {"func_L00_0025BA50", "rac1.omni.blast.apply"},
     {"func_L00_00261848", "rac1.planet.unlock"},
     {"func_L00_002618D8", "rac1.item.give"},
     {"func_L00_00267290", "rac1.npc.try_dialog"},
+    {"func_L00_0026C0D0", "rac1.omni.weapon.flame.create"},
     {"func_L00_0026DA50", "rac1.fx.burst.spawn"},
     {"func_L00_0028FCA0", "rac1.ship.init_transition"},
     {"func_L00_00290030", "rac1.ship.travel_to"},
@@ -3984,21 +4529,28 @@ static const openrac_script_alias k_aliases[2199] = {
     {"func_L00_002A7078", "rac1.moby.bolt.update"},
     {"func_L00_002A7E10", "rac1.moby.collect_bolt"},
     {"func_L00_002A9768", "rac1.moby.wrench.update"},
+    {"func_L00_002AB2A8", "rac1.omni.weapon.mine_glove.fire"},
     {"func_L00_002AB910", "rac1.moby.mine.update"},
     {"func_L00_002ADD78", "rac1.moby.spin_fade_out.update"},
+    {"func_L00_002AE278", "rac1.omni.weapon.bomb_glove.fire"},
     {"func_L00_002AEDD0", "rac1.moby.hero_bomb.update"},
     {"func_L00_002B08A0", "rac1.moby.falling_spark.update"},
     {"func_L00_002B0D30", "rac1.moby.debris_bounce.update"},
+    {"func_L00_002B0F58", "rac1.omni.weapon.devastator.fire"},
     {"func_L00_002B1290", "rac1.weapon.gold_devastator.pick_target"},
     {"func_L00_002B1688", "rac1.moby.missile.update"},
+    {"func_L00_002B33E8", "rac1.omni.weapon.devastator.update"},
     {"func_L00_002B4340", "rac1.moby.moby163.update"},
     {"func_L00_002B4748", "rac1.moby.moby166.update"},
     {"func_L00_002B4918", "rac1.fx.thruster_flame.draw"},
     {"func_L00_002B5488", "rac1.moby.moby167.update"},
     {"func_L00_002B5998", "rac1.weapon.blaster.pick_target"},
+    {"func_L00_002B5C98", "rac1.omni.weapon.blaster.update"},
+    {"func_L00_002B6BC8", "rac1.omni.weapon.visibomb.fire"},
     {"func_L00_002B7430", "rac1.moby.visibomb_missile.update"},
     {"func_L00_002B8208", "rac1.moby.moby175.update"},
     {"func_L00_002B8AE8", "rac1.moby.pyrocitor.update"},
+    {"func_L00_002B9AD8", "rac1.omni.weapon.tesla_claw.update"},
     {"func_L00_002BC708", "rac1.moby.moby179.update"},
     {"func_L00_002BC860", "rac1.moby.moby180.update"},
     {"func_L00_002BDAF0", "rac1.moby.morphoray.update"},
@@ -4009,14 +4561,18 @@ static const openrac_script_alias k_aliases[2199] = {
     {"func_L00_002C5688", "rac1.moby.thrown_object.update"},
     {"func_L00_002C6608", "rac1.ammo.spawn_drop"},
     {"func_L00_002C6720", "rac1.moby.ammo_pickup.update"},
+    {"func_L00_002C6F48", "rac1.omni.ammo.collect"},
     {"func_L00_002C83D0", "rac1.moby.moby209.update"},
     {"func_L00_002C8DB8", "rac1.moby.carrier.update"},
+    {"func_L00_002C96D0", "rac1.omni.weapon.glove_of_doom.fire"},
     {"func_L00_002C9DC8", "rac1.moby.bomb_230.update"},
     {"func_L00_002CABC0", "rac1.moby.morphoray_chicken.update"},
+    {"func_L00_002CC3C0", "rac1.omni.weapon.blaster.fire"},
     {"func_L00_002CC868", "rac1.moby.moby305.update"},
     {"func_L00_002CD660", "rac1.moby.moby428.update"},
     {"func_L00_002CD7B0", "rac1.weapon.ryno.pick_target"},
     {"func_L00_002CDAB8", "rac1.moby.ryno.update"},
+    {"func_L00_002CE390", "rac1.omni.weapon.ryno.fire"},
     {"func_L00_002CE6A0", "rac1.moby.rocket_steer.update"},
     {"func_L00_002CF3D8", "rac1.weapon.drone.pick_target"},
     {"func_L00_002CF808", "rac1.moby.drone.update"},
@@ -4650,7 +5206,45 @@ static const openrac_script_alias k_aliases[2199] = {
     {"func_L18_002FBB88", "rac1.moby.moby1584.update"},
     {"func_L18_002FC188", "rac1.moby.moby1799.update"},
     {"func_L18_002FD058", "rac1.moby.moby1906.update"},
+    {"moby_create", "rac1.omni.moby.create"},
+    {"moby_delete", "rac1.omni.moby.delete"},
     {"msg_string", "rac1.text.msg_string"},
+    {"projectile_blaster_shot_update", "rac1.moby.moby305.update"},
+    {"projectile_bomb_update", "rac1.moby.hero_bomb.update"},
+    {"projectile_devastator_rocket_update", "rac1.moby.missile.update"},
+    {"projectile_doom_agent_update", "rac1.moby.doom_bot.update"},
+    {"projectile_doom_capsule_update", "rac1.moby.bomb_230.update"},
+    {"projectile_mine_update", "rac1.moby.mine.update"},
+    {"projectile_ryno_rocket_update", "rac1.moby.rocket_steer.update"},
+    {"projectile_visibomb_update", "rac1.moby.visibomb_missile.update"},
+    {"rac1.gold_bolt.count_spare", "rac1.gold_bolt.count_unspent"},
+    {"rac1.omni.ammo.pickup", "rac1.moby.ammo_pickup.update"},
+    {"rac1.omni.goldcase.update", "rac1.moby.item_offer.update"},
+    {"rac1.omni.projectile.blaster_shot.update", "rac1.moby.moby305.update"},
+    {"rac1.omni.projectile.bomb.update", "rac1.moby.hero_bomb.update"},
+    {"rac1.omni.projectile.devastator_rocket.update", "rac1.moby.missile.update"},
+    {"rac1.omni.projectile.doom_agent.update", "rac1.moby.doom_bot.update"},
+    {"rac1.omni.projectile.doom_capsule.update", "rac1.moby.bomb_230.update"},
+    {"rac1.omni.projectile.mine.update", "rac1.moby.mine.update"},
+    {"rac1.omni.projectile.ryno_rocket.update", "rac1.moby.rocket_steer.update"},
+    {"rac1.omni.projectile.visibomb.update", "rac1.moby.visibomb_missile.update"},
+    {"rac1.omni.vendor.buy", "rac1.vendor.menu_update"},
+    {"rac1.omni.vendor.open", "rac1.vendor.open_menu"},
+    {"rac1.omni.weapon.blaster.aim_search", "rac1.weapon.blaster.pick_target"},
+    {"rac1.omni.weapon.bomb_glove.update", "rac1.moby.moby192.update"},
+    {"rac1.omni.weapon.decoy.update", "rac1.moby.decoy_glove.update"},
+    {"rac1.omni.weapon.devastator.retarget", "rac1.weapon.gold_devastator.pick_target"},
+    {"rac1.omni.weapon.glove_of_doom.update", "rac1.moby.carrier.update"},
+    {"rac1.omni.weapon.mine_glove.update", "rac1.moby.mine_glove.update"},
+    {"rac1.omni.weapon.morph_o_ray.update", "rac1.moby.morphoray.update"},
+    {"rac1.omni.weapon.pyrocitor.update", "rac1.moby.pyrocitor.update"},
+    {"rac1.omni.weapon.quick_select", "rac1.hud.quick_select.update"},
+    {"rac1.omni.weapon.ryno.update", "rac1.moby.ryno.update"},
+    {"rac1.omni.weapon.suck_cannon.update", "rac1.moby.suck_cannon.update"},
+    {"rac1.omni.weapon.taunter.update", "rac1.moby.moby175.update"},
+    {"rac1.omni.weapon.visibomb.update", "rac1.moby.moby163.update"},
+    {"rac1.omni.weapon.walloper.update", "rac1.moby.moby180.update"},
+    {"rac1.omni.wrench.update", "rac1.moby.wrench.update"},
     {"rac1.vendor.draw_icons", "rac1.vendor.icon_strip.draw"},
 };
 
@@ -4662,7 +5256,88 @@ static const uint32_t k_field_3[] = {0x0013F4E8u, 0x0013F3E8u}; /* hero.facing *
 static const uint32_t k_field_4[] = {0x0013F5D0u, 0x0013F4D0u}; /* hero.move_yaw */
 static const uint32_t k_field_5[] = {0x001414D4u, 0x001413D4u}; /* hero.state */
 static const uint32_t k_field_6[] = {0x0015EE98u, 0x0015ED98u}; /* bolts */
-static const openrac_script_field k_fields[7] = {
+static const uint32_t k_field_7[] = {0x0013D5C8u, 0x0013D4C8u}; /* omni.weapon.wrench.have */
+static const uint32_t k_field_8[] = {0x0013D5C9u, 0x0013D4C9u}; /* omni.weapon.suck_cannon.have */
+static const uint32_t k_field_9[] = {0x0013D54Cu, 0x0013D44Cu}; /* omni.weapon.suck_cannon.ammo */
+static const uint32_t k_field_10[] = {0x0013E629u, 0x0013E529u}; /* omni.weapon.suck_cannon.gold */
+static const uint32_t k_field_11[] = {0x0013D5CAu, 0x0013D4CAu}; /* omni.weapon.bomb_glove.have */
+static const uint32_t k_field_12[] = {0x0013D550u, 0x0013D450u}; /* omni.weapon.bomb_glove.ammo */
+static const uint32_t k_field_13[] = {0x0013E62Au, 0x0013E52Au}; /* omni.weapon.bomb_glove.gold */
+static const uint32_t k_field_14[] = {0x0013D5CBu, 0x0013D4CBu}; /* omni.weapon.devastator.have */
+static const uint32_t k_field_15[] = {0x0013D554u, 0x0013D454u}; /* omni.weapon.devastator.ammo */
+static const uint32_t k_field_16[] = {0x0013E62Bu, 0x0013E52Bu}; /* omni.weapon.devastator.gold */
+static const uint32_t k_field_17[] = {0x0013D5CDu, 0x0013D4CDu}; /* omni.weapon.visibomb.have */
+static const uint32_t k_field_18[] = {0x0013D55Cu, 0x0013D45Cu}; /* omni.weapon.visibomb.ammo */
+static const uint32_t k_field_19[] = {0x0013E62Du, 0x0013E52Du}; /* omni.weapon.visibomb.gold */
+static const uint32_t k_field_20[] = {0x0013D5CEu, 0x0013D4CEu}; /* omni.weapon.taunter.have */
+static const uint32_t k_field_21[] = {0x0013D560u, 0x0013D460u}; /* omni.weapon.taunter.ammo */
+static const uint32_t k_field_22[] = {0x0013E62Eu, 0x0013E52Eu}; /* omni.weapon.taunter.gold */
+static const uint32_t k_field_23[] = {0x0013D5CFu, 0x0013D4CFu}; /* omni.weapon.blaster.have */
+static const uint32_t k_field_24[] = {0x0013D564u, 0x0013D464u}; /* omni.weapon.blaster.ammo */
+static const uint32_t k_field_25[] = {0x0013E62Fu, 0x0013E52Fu}; /* omni.weapon.blaster.gold */
+static const uint32_t k_field_26[] = {0x0013D5D0u, 0x0013D4D0u}; /* omni.weapon.pyrocitor.have */
+static const uint32_t k_field_27[] = {0x0013D568u, 0x0013D468u}; /* omni.weapon.pyrocitor.ammo */
+static const uint32_t k_field_28[] = {0x0013E630u, 0x0013E530u}; /* omni.weapon.pyrocitor.gold */
+static const uint32_t k_field_29[] = {0x0013D5D1u, 0x0013D4D1u}; /* omni.weapon.mine_glove.have */
+static const uint32_t k_field_30[] = {0x0013D56Cu, 0x0013D46Cu}; /* omni.weapon.mine_glove.ammo */
+static const uint32_t k_field_31[] = {0x0013E631u, 0x0013E531u}; /* omni.weapon.mine_glove.gold */
+static const uint32_t k_field_32[] = {0x0013D5D2u, 0x0013D4D2u}; /* omni.weapon.walloper.have */
+static const uint32_t k_field_33[] = {0x0013D570u, 0x0013D470u}; /* omni.weapon.walloper.ammo */
+static const uint32_t k_field_34[] = {0x0013E632u, 0x0013E532u}; /* omni.weapon.walloper.gold */
+static const uint32_t k_field_35[] = {0x0013D5D3u, 0x0013D4D3u}; /* omni.weapon.tesla_claw.have */
+static const uint32_t k_field_36[] = {0x0013D574u, 0x0013D474u}; /* omni.weapon.tesla_claw.ammo */
+static const uint32_t k_field_37[] = {0x0013E633u, 0x0013E533u}; /* omni.weapon.tesla_claw.gold */
+static const uint32_t k_field_38[] = {0x0013D5D4u, 0x0013D4D4u}; /* omni.weapon.glove_of_doom.have */
+static const uint32_t k_field_39[] = {0x0013D578u, 0x0013D478u}; /* omni.weapon.glove_of_doom.ammo */
+static const uint32_t k_field_40[] = {0x0013E634u, 0x0013E534u}; /* omni.weapon.glove_of_doom.gold */
+static const uint32_t k_field_41[] = {0x0013D5D5u, 0x0013D4D5u}; /* omni.weapon.morph_o_ray.have */
+static const uint32_t k_field_42[] = {0x0013D57Cu, 0x0013D47Cu}; /* omni.weapon.morph_o_ray.ammo */
+static const uint32_t k_field_43[] = {0x0013E635u, 0x0013E535u}; /* omni.weapon.morph_o_ray.gold */
+static const uint32_t k_field_44[] = {0x0013D5D7u, 0x0013D4D7u}; /* omni.weapon.ryno.have */
+static const uint32_t k_field_45[] = {0x0013D584u, 0x0013D484u}; /* omni.weapon.ryno.ammo */
+static const uint32_t k_field_46[] = {0x0013E637u, 0x0013E537u}; /* omni.weapon.ryno.gold */
+static const uint32_t k_field_47[] = {0x0013D5D8u, 0x0013D4D8u}; /* omni.weapon.drone_device.have */
+static const uint32_t k_field_48[] = {0x0013D588u, 0x0013D488u}; /* omni.weapon.drone_device.ammo */
+static const uint32_t k_field_49[] = {0x0013E638u, 0x0013E538u}; /* omni.weapon.drone_device.gold */
+static const uint32_t k_field_50[] = {0x0013D5D9u, 0x0013D4D9u}; /* omni.weapon.decoy.have */
+static const uint32_t k_field_51[] = {0x0013D58Cu, 0x0013D48Cu}; /* omni.weapon.decoy.ammo */
+static const uint32_t k_field_52[] = {0x0013E639u, 0x0013E539u}; /* omni.weapon.decoy.gold */
+static const uint32_t k_field_53[] = {0x00140508u, 0x00140408u}; /* omni.weapon.equipped */
+static const uint32_t k_field_54[] = {0x00141FA0u, 0x00141EA0u}; /* omni.weapon.quick_select */
+static const uint32_t k_field_55[] = {0x401C41AEu, 0x401C41AEu}; /* omni.weapon.bomb_glove.max_ammo */
+static const uint32_t k_field_56[] = {0x401C41C6u, 0x401C41C6u}; /* omni.weapon.devastator.max_ammo */
+static const uint32_t k_field_57[] = {0x401C41F6u, 0x401C41F6u}; /* omni.weapon.visibomb.max_ammo */
+static const uint32_t k_field_58[] = {0x401C4226u, 0x401C4226u}; /* omni.weapon.blaster.max_ammo */
+static const uint32_t k_field_59[] = {0x401C423Eu, 0x401C423Eu}; /* omni.weapon.pyrocitor.max_ammo */
+static const uint32_t k_field_60[] = {0x401C4256u, 0x401C4256u}; /* omni.weapon.mine_glove.max_ammo */
+static const uint32_t k_field_61[] = {0x401C4286u, 0x401C4286u}; /* omni.weapon.tesla_claw.max_ammo */
+static const uint32_t k_field_62[] = {0x401C429Eu, 0x401C429Eu}; /* omni.weapon.glove_of_doom.max_ammo */
+static const uint32_t k_field_63[] = {0x401C42E6u, 0x401C42E6u}; /* omni.weapon.ryno.max_ammo */
+static const uint32_t k_field_64[] = {0x401C42FEu, 0x401C42FEu}; /* omni.weapon.drone_device.max_ammo */
+static const uint32_t k_field_65[] = {0x401C4316u, 0x401C4316u}; /* omni.weapon.decoy.max_ammo */
+static const uint32_t k_field_66[] = {0x401B9E10u, 0x401B9E10u}; /* omni.menu.weapons_page.highlight_class */
+static const uint32_t k_field_67[] = {0x4017DC58u, 0x4017DC58u}; /* omni.hud.ammo_box.max */
+static const uint32_t k_field_68[] = {0x4017DC78u, 0x4017DC78u}; /* omni.hud.ammo_box.def_max */
+static const uint32_t k_field_69[] = {0x4017DC70u, 0x4017DC70u}; /* omni.hud.ammo_box.id */
+static const uint32_t k_field_70[] = {0x401C419Cu, 0x401C419Cu}; /* omni.weapon.suck_cannon.gold_price */
+static const uint32_t k_field_71[] = {0x401C41B4u, 0x401C41B4u}; /* omni.weapon.bomb_glove.gold_price */
+static const uint32_t k_field_72[] = {0x401C41CCu, 0x401C41CCu}; /* omni.weapon.devastator.gold_price */
+static const uint32_t k_field_73[] = {0x401C422Cu, 0x401C422Cu}; /* omni.weapon.blaster.gold_price */
+static const uint32_t k_field_74[] = {0x401C4244u, 0x401C4244u}; /* omni.weapon.pyrocitor.gold_price */
+static const uint32_t k_field_75[] = {0x401C425Cu, 0x401C425Cu}; /* omni.weapon.mine_glove.gold_price */
+static const uint32_t k_field_76[] = {0x401C428Cu, 0x401C428Cu}; /* omni.weapon.tesla_claw.gold_price */
+static const uint32_t k_field_77[] = {0x401C42A4u, 0x401C42A4u}; /* omni.weapon.glove_of_doom.gold_price */
+static const uint32_t k_field_78[] = {0x401C42BCu, 0x401C42BCu}; /* omni.weapon.morph_o_ray.gold_price */
+static const uint32_t k_field_79[] = {0x401C431Cu, 0x401C431Cu}; /* omni.weapon.decoy.gold_price */
+static const uint32_t k_field_80[] = {0x0015EF20u, 0x0015EE20u}; /* omni.challenge */
+static const uint32_t k_field_81[] = {0x001404E0u, 0x001403E0u}; /* omni.hero.held_moby */
+static const uint32_t k_field_82[] = {0x001414D0u, 0x001413D0u}; /* omni.hero.moby */
+static const uint32_t k_field_83[] = {0x001416F8u, 0x001415F8u}; /* omni.hero.health */
+static const uint32_t k_field_84[] = {0x0015EEA0u, 0x0015EDA0u}; /* omni.hero.max_health */
+static const uint32_t k_field_85[] = {0x0013FF40u, 0x0013FE40u}; /* omni.hero.right_hand.x */
+static const uint32_t k_field_86[] = {0x0013FF44u, 0x0013FE44u}; /* omni.hero.right_hand.y */
+static const uint32_t k_field_87[] = {0x0013FF48u, 0x0013FE48u}; /* omni.hero.right_hand.z */
+static const openrac_script_field k_fields[88] = {
     {"hero.position.x", OPENRAC_SV_F32, 0, k_field_0},
     {"hero.position.y", OPENRAC_SV_F32, 0, k_field_1},
     {"hero.position.z", OPENRAC_SV_F32, 0, k_field_2},
@@ -4670,6 +5345,87 @@ static const openrac_script_field k_fields[7] = {
     {"hero.move_yaw", OPENRAC_SV_F32, 0, k_field_4},
     {"hero.state", OPENRAC_SV_I32, 1, k_field_5},
     {"bolts", OPENRAC_SV_I32, 0, k_field_6},
+    {"omni.weapon.wrench.have", OPENRAC_SV_U8, 0, k_field_7},
+    {"omni.weapon.suck_cannon.have", OPENRAC_SV_U8, 0, k_field_8},
+    {"omni.weapon.suck_cannon.ammo", OPENRAC_SV_I32, 0, k_field_9},
+    {"omni.weapon.suck_cannon.gold", OPENRAC_SV_U8, 0, k_field_10},
+    {"omni.weapon.bomb_glove.have", OPENRAC_SV_U8, 0, k_field_11},
+    {"omni.weapon.bomb_glove.ammo", OPENRAC_SV_I32, 0, k_field_12},
+    {"omni.weapon.bomb_glove.gold", OPENRAC_SV_U8, 0, k_field_13},
+    {"omni.weapon.devastator.have", OPENRAC_SV_U8, 0, k_field_14},
+    {"omni.weapon.devastator.ammo", OPENRAC_SV_I32, 0, k_field_15},
+    {"omni.weapon.devastator.gold", OPENRAC_SV_U8, 0, k_field_16},
+    {"omni.weapon.visibomb.have", OPENRAC_SV_U8, 0, k_field_17},
+    {"omni.weapon.visibomb.ammo", OPENRAC_SV_I32, 0, k_field_18},
+    {"omni.weapon.visibomb.gold", OPENRAC_SV_U8, 0, k_field_19},
+    {"omni.weapon.taunter.have", OPENRAC_SV_U8, 0, k_field_20},
+    {"omni.weapon.taunter.ammo", OPENRAC_SV_I32, 0, k_field_21},
+    {"omni.weapon.taunter.gold", OPENRAC_SV_U8, 0, k_field_22},
+    {"omni.weapon.blaster.have", OPENRAC_SV_U8, 0, k_field_23},
+    {"omni.weapon.blaster.ammo", OPENRAC_SV_I32, 0, k_field_24},
+    {"omni.weapon.blaster.gold", OPENRAC_SV_U8, 0, k_field_25},
+    {"omni.weapon.pyrocitor.have", OPENRAC_SV_U8, 0, k_field_26},
+    {"omni.weapon.pyrocitor.ammo", OPENRAC_SV_I32, 0, k_field_27},
+    {"omni.weapon.pyrocitor.gold", OPENRAC_SV_U8, 0, k_field_28},
+    {"omni.weapon.mine_glove.have", OPENRAC_SV_U8, 0, k_field_29},
+    {"omni.weapon.mine_glove.ammo", OPENRAC_SV_I32, 0, k_field_30},
+    {"omni.weapon.mine_glove.gold", OPENRAC_SV_U8, 0, k_field_31},
+    {"omni.weapon.walloper.have", OPENRAC_SV_U8, 0, k_field_32},
+    {"omni.weapon.walloper.ammo", OPENRAC_SV_I32, 0, k_field_33},
+    {"omni.weapon.walloper.gold", OPENRAC_SV_U8, 0, k_field_34},
+    {"omni.weapon.tesla_claw.have", OPENRAC_SV_U8, 0, k_field_35},
+    {"omni.weapon.tesla_claw.ammo", OPENRAC_SV_I32, 0, k_field_36},
+    {"omni.weapon.tesla_claw.gold", OPENRAC_SV_U8, 0, k_field_37},
+    {"omni.weapon.glove_of_doom.have", OPENRAC_SV_U8, 0, k_field_38},
+    {"omni.weapon.glove_of_doom.ammo", OPENRAC_SV_I32, 0, k_field_39},
+    {"omni.weapon.glove_of_doom.gold", OPENRAC_SV_U8, 0, k_field_40},
+    {"omni.weapon.morph_o_ray.have", OPENRAC_SV_U8, 0, k_field_41},
+    {"omni.weapon.morph_o_ray.ammo", OPENRAC_SV_I32, 0, k_field_42},
+    {"omni.weapon.morph_o_ray.gold", OPENRAC_SV_U8, 0, k_field_43},
+    {"omni.weapon.ryno.have", OPENRAC_SV_U8, 0, k_field_44},
+    {"omni.weapon.ryno.ammo", OPENRAC_SV_I32, 0, k_field_45},
+    {"omni.weapon.ryno.gold", OPENRAC_SV_U8, 0, k_field_46},
+    {"omni.weapon.drone_device.have", OPENRAC_SV_U8, 0, k_field_47},
+    {"omni.weapon.drone_device.ammo", OPENRAC_SV_I32, 0, k_field_48},
+    {"omni.weapon.drone_device.gold", OPENRAC_SV_U8, 0, k_field_49},
+    {"omni.weapon.decoy.have", OPENRAC_SV_U8, 0, k_field_50},
+    {"omni.weapon.decoy.ammo", OPENRAC_SV_I32, 0, k_field_51},
+    {"omni.weapon.decoy.gold", OPENRAC_SV_U8, 0, k_field_52},
+    {"omni.weapon.equipped", OPENRAC_SV_I32, 0, k_field_53},
+    {"omni.weapon.quick_select", OPENRAC_SV_I32, 0, k_field_54},
+    {"omni.weapon.bomb_glove.max_ammo", OPENRAC_SV_U16, 0, k_field_55},
+    {"omni.weapon.devastator.max_ammo", OPENRAC_SV_U16, 0, k_field_56},
+    {"omni.weapon.visibomb.max_ammo", OPENRAC_SV_U16, 0, k_field_57},
+    {"omni.weapon.blaster.max_ammo", OPENRAC_SV_U16, 0, k_field_58},
+    {"omni.weapon.pyrocitor.max_ammo", OPENRAC_SV_U16, 0, k_field_59},
+    {"omni.weapon.mine_glove.max_ammo", OPENRAC_SV_U16, 0, k_field_60},
+    {"omni.weapon.tesla_claw.max_ammo", OPENRAC_SV_U16, 0, k_field_61},
+    {"omni.weapon.glove_of_doom.max_ammo", OPENRAC_SV_U16, 0, k_field_62},
+    {"omni.weapon.ryno.max_ammo", OPENRAC_SV_U16, 0, k_field_63},
+    {"omni.weapon.drone_device.max_ammo", OPENRAC_SV_U16, 0, k_field_64},
+    {"omni.weapon.decoy.max_ammo", OPENRAC_SV_U16, 0, k_field_65},
+    {"omni.menu.weapons_page.highlight_class", OPENRAC_SV_U32, 0, k_field_66},
+    {"omni.hud.ammo_box.max", OPENRAC_SV_U32, 0, k_field_67},
+    {"omni.hud.ammo_box.def_max", OPENRAC_SV_U32, 0, k_field_68},
+    {"omni.hud.ammo_box.id", OPENRAC_SV_U32, 0, k_field_69},
+    {"omni.weapon.suck_cannon.gold_price", OPENRAC_SV_U16, 0, k_field_70},
+    {"omni.weapon.bomb_glove.gold_price", OPENRAC_SV_U16, 0, k_field_71},
+    {"omni.weapon.devastator.gold_price", OPENRAC_SV_U16, 0, k_field_72},
+    {"omni.weapon.blaster.gold_price", OPENRAC_SV_U16, 0, k_field_73},
+    {"omni.weapon.pyrocitor.gold_price", OPENRAC_SV_U16, 0, k_field_74},
+    {"omni.weapon.mine_glove.gold_price", OPENRAC_SV_U16, 0, k_field_75},
+    {"omni.weapon.tesla_claw.gold_price", OPENRAC_SV_U16, 0, k_field_76},
+    {"omni.weapon.glove_of_doom.gold_price", OPENRAC_SV_U16, 0, k_field_77},
+    {"omni.weapon.morph_o_ray.gold_price", OPENRAC_SV_U16, 0, k_field_78},
+    {"omni.weapon.decoy.gold_price", OPENRAC_SV_U16, 0, k_field_79},
+    {"omni.challenge", OPENRAC_SV_I32, 0, k_field_80},
+    {"omni.hero.held_moby", OPENRAC_SV_U32, 0, k_field_81},
+    {"omni.hero.moby", OPENRAC_SV_U32, 0, k_field_82},
+    {"omni.hero.health", OPENRAC_SV_I32, 0, k_field_83},
+    {"omni.hero.max_health", OPENRAC_SV_I32, 0, k_field_84},
+    {"omni.hero.right_hand.x", OPENRAC_SV_F32, 0, k_field_85},
+    {"omni.hero.right_hand.y", OPENRAC_SV_F32, 0, k_field_86},
+    {"omni.hero.right_hand.z", OPENRAC_SV_F32, 0, k_field_87},
 };
 
 static const openrac_script_pvar k_class_0_pvars[8] = {
@@ -8714,8 +9470,8 @@ static const openrac_script_class k_classes[224] = {
 };
 static const openrac_script_moby k_moby = {0xA6u, OPENRAC_SV_I16, 0x78u, 224, k_classes};
 static const openrac_script_binding k_binding = {
-    "rac1", 2, k_discs, 713, k_points, 7, k_fields, &k_moby,
-    2199, k_aliases,
+    "rac1", 2, k_discs, 739, k_points, 88, k_fields, &k_moby,
+    2326, k_aliases,
 };
 
 const openrac_script_binding* openrac_game_script_binding(void) {

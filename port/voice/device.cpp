@@ -231,8 +231,9 @@ CaptureLease::CaptureLease() {
 #ifdef _WIN32
     lock_ = CreateMutexW(nullptr, FALSE, L"Local\\OpenRACVoiceCapture");
     owned_ = lock_ && GetLastError() != ERROR_ALREADY_EXISTS;
-#elif defined(__ANDROID__) || defined(__ENVIRONMENT_IPHONE_OS_VERSION_MIN_REQUIRED__)
-    owned_ = true;  // Mobile activities have a single game process.
+#elif defined(__ANDROID__) || defined(__ENVIRONMENT_IPHONE_OS_VERSION_MIN_REQUIRED__) || \
+    defined(OPENRAC_SWITCH2)
+    owned_ = true;  // Mobile activities and the Switch 2 have a single game process.
 #else
     const auto path = "/tmp/openrac-voice-" + std::to_string(getuid()) + ".lock";
     lock_ = ::open(path.c_str(), O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600);

@@ -221,7 +221,7 @@ void on_stuck(int) {
 // Starts the watch over the blanks, once, from the game's thread. A pause (F5) holds the game
 // inside a blank, which looks the same: the switch is for scripted runs.
 void watch_blanks() {
-#if !defined(_WIN32)
+#if !defined(_WIN32) && !defined(OPENRAC_SWITCH2)  // the watch is a signal to the game's thread: Horizon has none
     g_stuck.game_thread = pthread_self();
     // SIGUSR2 runs on_stuck on the game's thread; on the alternate stack, which a spin may need.
     struct sigaction action{};

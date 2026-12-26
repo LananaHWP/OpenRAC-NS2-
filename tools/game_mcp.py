@@ -5,7 +5,7 @@ place the hero, travel, start scenes and move the camera. OpenRAC Editor's own s
 level; this one shows it in the game. The port is driven through its --control channel
 (port/game/common/program/control.h). Commands and tools: docs/port/GAME_MCP.md.
 
-    claude mcp add openrac-game -- python3 tools/game_mcp.py \\
+    python3 tools/game_mcp.py \\        (registered with an MCP client as a local stdio server)
         --game port/build/release/openrac-rac1-pal --data <data> --levels <levels>
 
 Python's standard library only.

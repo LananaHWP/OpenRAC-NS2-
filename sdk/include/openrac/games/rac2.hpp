@@ -75,6 +75,14 @@ struct Hero_NanotechSteps {
     using fn = int32_t (*)(uint32_t, uint32_t, uint32_t);
 };
 
+// Sets up the health meter's experience bar, shown while the most health is under 80.
+struct Hud_HealthMeter_Experience {
+    static constexpr const char* id = "rac2.hud.health_meter.experience";
+    static constexpr const char* name = "Hud_HealthMeter_Experience";
+    static constexpr const char* signature = "void(u32)";
+    using fn = void (*)(uint32_t);
+};
+
 // Gives the player item id (GiveInventoryItem): nothing when it is owned already; else sets its owned and new bytes, its starting ammo, adds it to the vendor's list and the quick select. The NPCs, pickups, arena prizes, the vendor's purchases and the start's items go through it; a few places set the owned bytes themselves (Endako's packs and Grindboots, Aranos Prison's Qwark Statuette). Rac1's GiveItem.
 struct Item_Give {
     static constexpr const char* id = "rac2.item.give";
@@ -339,7 +347,7 @@ struct PlatinumBolts_CountTotal {
     using fn = int32_t (*)();
 };
 
-// Recounts nanotech and weapon collection progress from inventory; mods can separate pickup flags from received ownership.
+// Recounts nanotech and weapon collection progress from inventory; mods can separate pickup flags from received ownership. It works out the most health too (4, the nanotech steps and the boosts): RAC3-style health changes what it comes to.
 struct Hero_UpdateCollectionProgress {
     static constexpr const char* id = "rac2.hero.update_collection_progress";
     static constexpr const char* name = "Hero_UpdateCollectionProgress";
@@ -579,6 +587,9 @@ namespace hooks {
         using update_collection_progress = rac2::Hero_UpdateCollectionProgress;
     }  // namespace hero
     namespace hud {
+        namespace health_meter {
+            using experience = rac2::Hud_HealthMeter_Experience;
+        }  // namespace health_meter
         namespace quick_select {
             using draw = rac2::Hud_QuickSelect_Draw;
             using init = rac2::Hud_QuickSelect_Init;

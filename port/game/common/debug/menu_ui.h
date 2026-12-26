@@ -151,6 +151,15 @@ void game_backdrop(const ImGuiViewport* viewport, const Shown& shown, float ease
 SDL_GamepadType pad_type();
 std::string pad_name(SDL_GamepadType type, SDL_GamepadButton button);
 
+// The pad buttons that confirm and go back in the menus: a Nintendo pad's A (the button on the right) confirms and its B goes back.
+#if defined(OPENRAC_SWITCH2)
+inline constexpr SDL_GamepadButton kPadConfirm = SDL_GAMEPAD_BUTTON_EAST;
+inline constexpr SDL_GamepadButton kPadBack = SDL_GAMEPAD_BUTTON_SOUTH;
+#else
+inline constexpr SDL_GamepadButton kPadConfirm = SDL_GAMEPAD_BUTTON_SOUTH;
+inline constexpr SDL_GamepadButton kPadBack = SDL_GAMEPAD_BUTTON_EAST;
+#endif
+
 // A pad's make, as it names the buttons SDL gives no label: Sony's, Nintendo's, or Xbox's names
 // for any other pad.
 enum class PadMake : std::uint8_t {

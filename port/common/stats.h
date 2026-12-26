@@ -262,6 +262,10 @@ struct FrameContext {
 [[nodiscard]] FrameContext take_frame();
 // Makes `context`'s frame the one this thread records, with its counters, and empties `context`.
 void restore_frame(FrameContext& context);
+// Closes `context`'s frame, which no thread will finish (its render was dropped), and empties
+// `context`. The GPU times it waited for will not come: it waits for none. Its slot of the history
+// ring is free again; left open, the slot stopped every frame after the ring came round to it.
+void drop_frame(FrameContext& context);
 
 // Records into a frame taken with take_frame for as long as it lives, on the thread that makes it,
 // then hands the frame back to `context` and restores what the thread recorded before.

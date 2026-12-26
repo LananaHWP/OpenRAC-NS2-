@@ -8,6 +8,11 @@
 #define OPENRAC_MP_FRONT_H
 
 #include <stdint.h>
+#if defined(OPENRAC_SWITCH2)
+/* The console's C library names `quad` as a type (sys/types.h); the shapes' member keeps its name. */
+#include <sys/types.h>
+#undef quad
+#endif
 
 #include "mpui/front/contract.h"
 #include "openrac/ui_item.h"

@@ -11,6 +11,10 @@
 #include <cstddef>
 #include <cstdlib>
 
+#if defined(OPENRAC_SWITCH2)
+extern "C" void openrac_switch2_load_env(void);
+#endif
+
 namespace openrac::env {
 namespace {
 
@@ -734,6 +738,10 @@ constexpr std::array<Variable, kVariableCount> kVariables = {{
     {Var::VkRingTrimOff, "OPENRAC_VK_RING_TRIM_OFF",
      Kind::Flag, Truth::Set, "off",
      "reference: keep Vulkan upload ring chunks for the life of the device"},
+    {Var::VkStaticMemory, "OPENRAC_VK_STATIC_MEMORY",
+     Kind::Text, Truth::NotAFlag, "staged on Switch 2, else coherent",
+     "static buffers' memory: coherent (mapped, host-coherent), cached (mapped, host-cached, "
+     "flushed) or staged (device-only, filled by a GPU copy)"},
     {Var::VkSurfaceScratchOff, "OPENRAC_VK_SURFACE_SCRATCH_OFF",
      Kind::Flag, Truth::Set, "off",
      "reference: use owned depth and refraction targets instead of Vulkan scratch"},
@@ -809,6 +817,9 @@ using Snapshot = std::array<StoredValue, kVariableCount>;
 
 // Reads every variable of the table from the environment.
 Snapshot read_environment() {
+#if defined(OPENRAC_SWITCH2)
+    openrac_switch2_load_env();  // the console has no shell: sdmc:/switch/openrac/env.txt
+#endif
     Snapshot values;
 
     // Each row is read once, here, and never again.

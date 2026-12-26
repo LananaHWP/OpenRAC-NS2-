@@ -24,14 +24,34 @@ std::string hook_signature_form(std::string signature) {
     return signature;
 }
 
+// Whether a hook point whose signature is `slot` takes a replacement of the signature `asked`: the
+// same, or the same parameters where the point's C is declared void (the decompilation's is, where
+// the retail function returned something the callers never read) and the replacement returns a
+// value: the caller drops the value. The omni extension's hook points need it (Arsenal Mastery).
+bool hook_signature_accepted(const std::string& slot, const std::string& asked) {
+    const std::string a = hook_signature_form(slot);
+    const std::string b = hook_signature_form(asked);
+
+    if (a == b) {
+        return true;
+    }
+
+    const size_t pa = a.find('(');
+    const size_t pb = b.find('(');
+
+    return pa != std::string::npos && pb != std::string::npos && a.compare(0, pa, "void") == 0
+           && b.compare(0, pb, "void") != 0
+           && a.compare(pa, std::string::npos, b, pb, std::string::npos) == 0;
+}
+
 // Fails `mod`'s load when `signature` is not the hook point `p`'s, i32 and u32 alike, saying
 // why. Returns whether it did.
 bool refuse_signature(
     openrac_mod& mod, const HookPoint& p, const char* name, const char* signature
 ) {
-    // A missing signature never matches; else the two compare in one spelling.
-    if (signature != nullptr
-        && hook_signature_form(p.signature) == hook_signature_form(signature)) {
+    // A missing signature never matches; else the two compare in one spelling, or the point's C
+    // is declared void and the replacement returns a value over the same parameters.
+    if (signature != nullptr && hook_signature_accepted(p.signature, signature)) {
         return false;
     }
 
@@ -156,6 +176,11 @@ const HookPoint* find_hook_point(const char* name) {
     }
 
     return nullptr;
+}
+
+// Whether the running game has a hook point of this id or alias (the omni table's has_hook).
+bool api_hook_exists(const char* name) {
+    return find_hook_point(name) != nullptr;
 }
 
 // A hook point's entry (1.21): found as api_hook finds it, by its id or any alias, and its

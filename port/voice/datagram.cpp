@@ -12,6 +12,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #else
+#include <arpa/inet.h>
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <poll.h>
@@ -21,6 +22,10 @@
 
 #include <mbedtls/chachapoly.h>
 #include <mbedtls/platform_util.h>
+
+#if defined(OPENRAC_SWITCH2)
+extern "C" void openrac_switch2_net_init(void);  // platform_switch2/compat.c
+#endif
 
 namespace openrac::voice {
 namespace {
@@ -186,6 +191,9 @@ void Socket::close() {
 
 bool Socket::connect_peer(const openrac_peer& peer, std::uint16_t port) {
     close();
+#if defined(OPENRAC_SWITCH2)
+    openrac_switch2_net_init();
+#endif
     const auto fd = ::socket(peer.ipv6 ? AF_INET6 : AF_INET, SOCK_DGRAM, 0);
     handle_ = static_cast<std::uintptr_t>(fd);
     if (handle_ == UINTPTR_MAX) {

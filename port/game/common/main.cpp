@@ -88,10 +88,15 @@
 #include "polaris/assets/textures/pack_pictures.h"
 #include "polaris/assets/textures/pcsx2_pack.h"
 #include "polaris/assets/textures/texture_pack.h"
+#include "polaris/assets/textures/button_glyphs.h"
 #include "polaris/core/settings/enhanced_rendering.h"
 #include "polaris/enhanced/renderer/fur.h"
 #include "polaris/enhanced/viewer/probe_lighting.h"
 #include "polaris/features/scene/moby_pose.h"
+#if defined(OPENRAC_SWITCH2)
+#include "../../platform_switch2/trace.h"
+extern "C" void openrac_switch2_load_env(void);
+#endif
 #include "settings.h"
 #endif
 #if defined(OPENRAC_IOS)
@@ -370,6 +375,9 @@ void (*openrac_game_skip)(void) = nullptr;
 int (*openrac_game_flight)(void) = nullptr;
 int (*openrac_game_loading_draws_world)(void) = nullptr;
 int (*openrac_game_mode)(uint32_t* mode) = nullptr;
+int (*openrac_game_moby_query)(const openrac_moby_query* query, uint32_t* out, uint32_t capacity) = nullptr;
+int (*openrac_game_moby_valid)(uint32_t moby) = nullptr;
+int (*openrac_game_moby_enemy)(uint32_t moby) = nullptr;
 int (*openrac_game_touch)(const char** context, const char* hints[OPENRAC_TOUCH_HINTS_MAX]) =
     nullptr;
 int (*openrac_game_hero_position)(float xyz[3]) = nullptr;
@@ -1155,6 +1163,28 @@ void set_game_folders(const fs::path& iso) {
 }
 
 #ifdef OPENRAC_FRONTEND
+#if defined(OPENRAC_SWITCH2)
+namespace {
+// Whether a menu is up now (the game's own context, openrac_game_touch: the title's menus, the pause menu and its map, a dialogue, a vendor): there the pad's A
+// confirms and B goes back, the way a Nintendo pad is used, so the foot and the right button trade places (platform/input.h) and so do the pictures
+// of the two in the game's text (button_glyphs.h). Settings: game_menu_swap_ab = 0 keeps the game's own (Cross, the foot, confirms).
+bool in_a_menu() {
+    static const bool wanted = settings::game_option("game_menu_swap_ab", 1) != 0;
+    bool menu = false;
+    if (wanted && openrac_game_touch != nullptr) {
+        const char* context = nullptr;
+        const char* hints[OPENRAC_TOUCH_HINTS_MAX] = {};
+        if (openrac_game_touch(&context, hints) >= 0 && context != nullptr) {
+            menu = std::strcmp(context, "front_end") == 0 || std::strcmp(context, "menu") == 0 || std::strcmp(context, "map") == 0
+                   || std::strcmp(context, "dialog") == 0 || std::strcmp(context, "vendor") == 0;
+        }
+    }
+    renderer::button_glyphs::set_menu_context(menu);
+    return menu;
+}
+}  // namespace
+#endif
+
 // Reads the settings for a run with a window: the launcher's HDR over the file's, the game's
 // language, the detailed log, enhanced rendering and what comes with it.
 void load_settings() {
@@ -1192,6 +1222,19 @@ void load_settings() {
         log::set_level(log::Level::Verbose);
         log::info("the settings ask for the detailed log (verbose_log = 1)");
     }
+
+    // The button pictures in the game's text: 0 the PlayStation's (the game's own), 1 letters (A B X Y), 2 the Switch's layout, 3 the
+    // make of the controller in use (frontend/input.cpp). The console's default is its own pad; elsewhere the game's own
+    // (settings.ini: game_button_glyphs).
+#if defined(OPENRAC_SWITCH2)
+    constexpr int kDefaultGlyphs = 2;
+#else
+    constexpr int kDefaultGlyphs = 0;
+#endif
+    renderer::button_glyphs::set_style(settings::game_option("game_button_glyphs", kDefaultGlyphs));
+#if defined(OPENRAC_SWITCH2)
+    platform::set_menu_context_query(in_a_menu);
+#endif
 }
 
 // Chooses enhanced rendering now, before the window makes its first shader, with the fur view and
@@ -1488,6 +1531,11 @@ int main(int argc, char** argv) {
     argc = static_cast<int>(ios_argv.size());
     ios_argv.push_back(nullptr);
     argv = ios_argv.data();
+#endif
+#if defined(OPENRAC_SWITCH2)
+    openrac_switch2_trace("main: start, argc %d", argc);
+    openrac_switch2_load_env();  // sdmc:/switch/openrac/env.txt (also read, earlier, by common/env.cpp)
+    openrac_switch2_mount_paks();  // levels and custom maps read out of their archives
 #endif
     profiling::thread_name("Game");
 #if defined(_WIN32)

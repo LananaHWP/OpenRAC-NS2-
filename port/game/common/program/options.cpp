@@ -6,6 +6,7 @@
 
 #include "program/options.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
@@ -13,6 +14,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <vector>
 
 #include "common/env.h"
 #include "common/json.h"
@@ -65,6 +67,12 @@ fs::path data_home() {
 
         base = fs::path(profile.value_or(".")) / "AppData/Local/openrac";
     }
+#elif defined(OPENRAC_SWITCH2)
+#ifndef OPENRAC_S2_HOME
+#define OPENRAC_S2_HOME "sdmc:/switch/openrac"
+#endif
+    // Everything of the program's lives on the SD card: saves, settings, controls, mods' files, the logs and the game's data.
+    fs::path base = OPENRAC_S2_HOME;  // sdmc:/switch/<OPENRAC_SWITCH2_HOME> (cmake/OpenracSwitch2.cmake)
 #else
     fs::path base;
 
@@ -136,10 +144,82 @@ void move_old_data_home(const fs::path& base) {
 }
 #endif
 
+#if defined(OPENRAC_SWITCH2)
+// On the console the three games' cards are one card, as on a PS2: every game keeps its card at
+// sdmc:/openrac-memcard/<serial>, side by side, so Going Commando finds Ratchet & Clank's saves
+// for the Barlow vendor and Up Your Arsenal finds both (the card library lists the other serials'
+// folders, read only: game/common/lib/mc.c). The cards the games kept in their own folders before
+// this (switch/<the game's folder>/data/memcard/<serial>, each with its second card's .slot2) move
+// over: whichever game starts first moves every card it finds in any of the three folders, and
+// never replaces a card that is already in the shared folder.
+fs::path switch2_shared_card() {
+    static const char* const homes[] = {"openrac", "openrac-rac2", "openrac-rac3"};
+    const fs::path shared_root = fs::path("sdmc:/openrac-memcard");
+    std::error_code error;
+
+    fs::create_directories(shared_root, error);
+
+    // The old card folder of each game's home, and its own, which a build with another home name keeps its cards in.
+    std::vector<fs::path> old_roots;
+
+    old_roots.push_back(data_home() / "memcard");
+
+    for (const char* home : homes) {
+        const fs::path root = fs::path("sdmc:/switch") / home / "data" / "memcard";
+
+        // The program's own folder is listed once.
+        if (std::none_of(old_roots.begin(), old_roots.end(), [&](const fs::path& r) { return r == root; })) {
+            old_roots.push_back(root);
+        }
+    }
+
+    for (const fs::path& root : old_roots) {
+        // A home that has no card folder has nothing to move.
+        if (!fs::is_directory(root, error)) {
+            continue;
+        }
+
+        std::vector<fs::path> found;
+
+        // The listing is taken first: folders are moved out of it below.
+        for (const fs::directory_entry& entry : fs::directory_iterator(root, error)) {
+            // Only folders are cards (a serial, or a serial with .slot2).
+            if (entry.is_directory(error)) {
+                found.push_back(entry.path());
+            }
+        }
+
+        for (const fs::path& from : found) {
+            const fs::path to = shared_root / from.filename();
+
+            // A card that is already in the shared folder is not replaced.
+            if (fs::exists(to, error)) {
+                continue;
+            }
+
+            fs::rename(from, to, error);
+
+            // A move that failed leaves the card where it was, so the next start tries it again: said, so the saves are not thought lost.
+            if (error) {
+                log::warn("the card in {} could not be moved to {}: {}", from.string(), to.string(), error.message());
+            } else {
+                log::info("the card in {} is now in {}", from.string(), to.string());
+            }
+        }
+    }
+
+    return shared_root / openrac_game.serial;
+}
+#endif
+
 // Where the first memory card lives unless --cards says otherwise: the folder
 // the launcher's save manager reads and backs up: <data home>/openrac/memcard/<serial>.
 fs::path default_cards() {
+#if defined(OPENRAC_SWITCH2)
+    return switch2_shared_card();
+#else
     return data_home() / "memcard" / openrac_game.serial;
+#endif
 }
 
 // The player's settings unless --settings says otherwise: <data home>/openrac/settings/<id>.ini.
@@ -413,11 +493,16 @@ void find_data(Options& o) {
     if (const std::optional<std::string_view> data = env::value(env::Var::Data)) {
         o.data = *data;
     } else {
+#if defined(OPENRAC_SWITCH2)
+        // A launch from the home menu passes no arguments: the data folder is where the setup put it.
+        o.data = data_home() / "data";
+#else
         // Nothing names a data folder, so there is nothing to run.
         usage(
             std::string("no data folder: pass --data, the folder the extractor wrote for ")
             + openrac_game.game
         );
+#endif
     }
 }
 

@@ -42,10 +42,27 @@ endif()
 # OPENRAC_STATIC_SDL (the `standalone` preset): never the system's, so that the program an
 # installer carries needs no SDL on the player's machine.
 option(OPENRAC_STATIC_SDL "Build SDL3 into the programs even when the system has one" OFF)
-if(NOT OPENRAC_STATIC_SDL)
+if(NOT OPENRAC_STATIC_SDL AND NOT OPENRAC_SWITCH2)
   find_package(SDL3 CONFIG QUIET)
 endif()
-if(SDL3_FOUND)
+if(OPENRAC_SWITCH2)
+  # Nintendo Switch 2: SDL3 has no Horizon backend. SDL3's headers (types, enums, the API as declared) are used as they are, and
+  # platform_switch2/sdl3_shim.cpp provides the functions the port calls, on libounce (window and OpenGL through EGL, pad, audout).
+  FetchContent_Declare(SDL3
+    GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+    GIT_TAG release-3.4.18
+    GIT_SHALLOW TRUE
+  )
+  FetchContent_GetProperties(SDL3)
+  if(NOT sdl3_POPULATED)
+    FetchContent_Populate(SDL3)
+  endif()
+  add_library(openrac_sdl3_shim STATIC "${CMAKE_CURRENT_LIST_DIR}/../platform_switch2/sdl3_shim.cpp")
+  target_include_directories(openrac_sdl3_shim SYSTEM PUBLIC "${sdl3_SOURCE_DIR}/include")
+  target_link_libraries(openrac_sdl3_shim PUBLIC EGL vulkan nx)
+  add_library(openrac_sdl3 INTERFACE)
+  target_link_libraries(openrac_sdl3 INTERFACE openrac_sdl3_shim)
+elseif(SDL3_FOUND)
   message(STATUS "SDL3: system (${SDL3_VERSION})")
 else()
   # Desktop: SDL 3.4, whose HIDAPI drivers read the Steam Controllers (the 2015 one and the 2026
@@ -204,6 +221,11 @@ if(NOT TARGET openrac_thorvg)
   target_include_directories(openrac_thorvg SYSTEM PUBLIC "${thorvg_SOURCE_DIR}/inc")
   target_include_directories(openrac_thorvg PRIVATE ${tvg_includes})
   target_compile_definitions(openrac_thorvg PUBLIC TVG_STATIC)
+  if(OPENRAC_SWITCH2)
+    # ThorVG defines the global operator new and delete (tvgInitializer.cpp, tvgAllocator.h, over malloc and free); devkitA64's static
+    # libstdc++ has its own, which the linker reaches first. They are the same two calls: the first definition may stand.
+    target_link_options(openrac_thorvg INTERFACE -Wl,--allow-multiple-definition)
+  endif()
   if(WIN32)
     target_compile_definitions(openrac_thorvg PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
   endif()
@@ -356,15 +378,27 @@ if(NOT TARGET openrac_vulkan)
   FetchContent_MakeAvailable(glslang)
   set(BUILD_SHARED_LIBS ${openrac_shared_libs})
 
-  add_library(openrac_vulkan STATIC "${volk_SOURCE_DIR}/volk.c")
+  if(OPENRAC_SWITCH2)
+    # No loader on Horizon: OunceVK's libvulkan is linked in and its functions are called directly (platform_switch2/vulkan_static/volk.h).
+    add_library(openrac_vulkan STATIC "${CMAKE_CURRENT_LIST_DIR}/../platform_switch2/vulkan_static/extension_stubs.c")
+  else()
+    add_library(openrac_vulkan STATIC "${volk_SOURCE_DIR}/volk.c")
+  endif()
   target_sources(openrac_vulkan PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/../polaris/backends/vulkan/commands/native_command_encoder.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../polaris/backends/vulkan/commands/graph_queue.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../polaris/backends/vulkan/graph/graph_state_translation.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../polaris/backends/vulkan/graph/graph_buffer_execution.cpp")
-  target_include_directories(openrac_vulkan SYSTEM PUBLIC
-    "${vulkan_headers_SOURCE_DIR}/include" "${volk_SOURCE_DIR}" "${vma_SOURCE_DIR}/include")
-  target_compile_definitions(openrac_vulkan PUBLIC VK_NO_PROTOTYPES)
+  if(OPENRAC_SWITCH2)
+    target_include_directories(openrac_vulkan SYSTEM PUBLIC
+      "${CMAKE_CURRENT_LIST_DIR}/../platform_switch2/vulkan_static"
+      "${vulkan_headers_SOURCE_DIR}/include" "${vma_SOURCE_DIR}/include")
+    target_link_libraries(openrac_vulkan PUBLIC vulkan)
+  else()
+    target_include_directories(openrac_vulkan SYSTEM PUBLIC
+      "${vulkan_headers_SOURCE_DIR}/include" "${volk_SOURCE_DIR}" "${vma_SOURCE_DIR}/include")
+    target_compile_definitions(openrac_vulkan PUBLIC VK_NO_PROTOTYPES)
+  endif()
   if(ANDROID)
     target_compile_definitions(openrac_vulkan PUBLIC VK_USE_PLATFORM_ANDROID_KHR)
   endif()

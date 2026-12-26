@@ -14,6 +14,7 @@ type HookPoint =
     | "rac2.level.load"
     | "rac2.player.approach_speed"
     | "rac2.player.nanotech_steps"
+    | "rac2.hud.health_meter.experience"
     | "rac2.item.give"
     | "rac2.item.equip"
     | "rac2.weapon.level_up"
@@ -87,6 +88,7 @@ type HookPoint =
     | "Hero_TakeDamage"
     | "Hero_Update"
     | "Hero_UpdateCollectionProgress"
+    | "Hud_HealthMeter_Experience"
     | "Hud_QuickSelect_Draw"
     | "Hud_QuickSelect_Init"
     | "Hud_QuickSelect_Update"
@@ -161,6 +163,8 @@ type Level_LoadFn = (load: number, resume: number) -> number
 type Hero_ApproachSpeedFn = (up: number, down: number) -> ()
 -- rac2.player.nanotech_steps (Hero_NanotechSteps) i32(u32,u32,u32): Adds the nanotech levels' steps of health to *count; the recount of the most health each tick adds the boosts after it (the HUD's experience bar calls it too, ignoring count).
 type Hero_NanotechStepsFn = (a0: number, a1: number, count: number) -> number
+-- rac2.hud.health_meter.experience (Hud_HealthMeter_Experience) void(u32): Sets up the health meter's experience bar, shown while the most health is under 80.
+type Hud_HealthMeter_ExperienceFn = (meter: number) -> ()
 -- rac2.item.give (Item_Give) void(i32): Gives the player item id (GiveInventoryItem): nothing when it is owned already; else sets its owned and new bytes, its starting ammo, adds it to the vendor's list and the quick select. The NPCs, pickups, arena prizes, the vendor's purchases and the start's items go through it; a few places set the owned bytes themselves (Endako's packs and Grindboots, Aranos Prison's Qwark Statuette). Rac1's GiveItem.
 type Item_GiveFn = (id: number) -> ()
 -- rac2.item.equip (Item_Equip) i32(i32): Puts item id in the hero's hand, or on him for the boots, helmets and packs (by the state of its record in the item table): a request his update carries out; 1 when one was made. Most givers call it right after Item_Give with the same id (Todano's Sheepinator, the Tractor Beam, the Thermanator, the Swingshot, the Mapper, ...), the vendor after a purchase; a mod that gives another item in a giver's place hands it this one's too.
@@ -227,7 +231,7 @@ type Vendor_PreviewFn = () -> ()
 type Hero_UpdateFn = () -> ()
 -- rac2.collectibles.platinum_count (PlatinumBolts_CountTotal) i32(): Counts the platinum bolts recorded in the save. A replacement can return received currency independently of physical pickups.
 type PlatinumBolts_CountTotalFn = () -> number
--- rac2.hero.update_collection_progress (Hero_UpdateCollectionProgress) void(): Recounts nanotech and weapon collection progress from inventory; mods can separate pickup flags from received ownership.
+-- rac2.hero.update_collection_progress (Hero_UpdateCollectionProgress) void(): Recounts nanotech and weapon collection progress from inventory; mods can separate pickup flags from received ownership. It works out the most health too (4, the nanotech steps and the boosts): RAC3-style health changes what it comes to.
 type Hero_UpdateCollectionProgressFn = () -> ()
 -- rac2.save.serialize (Save_Serialize) void(u32): Serializes live game state to the save packet at output. Inventory substitutions made by a mod must be restored before calling the original.
 type Save_SerializeFn = (output: number) -> ()

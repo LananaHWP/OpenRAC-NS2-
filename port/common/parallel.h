@@ -23,4 +23,9 @@ void for_each(std::size_t count, const std::function<void(std::size_t)>& body);
 // game's and the render thread's own), 0 on two threads or fewer.
 std::size_t workers();
 
+// Returns the machine's hardware threads: std::thread::hardware_concurrency(), or where that says 0
+// (the Switch 2's C++ library knows no count) the processors sysconf gives the program; 0 when
+// neither knows.
+unsigned hardware_threads();
+
 }  // namespace openrac::parallel

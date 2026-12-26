@@ -10,6 +10,7 @@
 
 #include "game/common/frontend/game_image_sources.h"
 #include "openrac/guest.h"
+#include "polaris/assets/textures/button_glyphs.h"
 #include "polaris/assets/textures/interface_run.h"
 #include "polaris/assets/textures/texture.h"
 #include "polaris/assets/textures/texture_pool.h"
@@ -275,7 +276,15 @@ std::uint64_t ui_image_hash(
         renderer::hash_bytes(palette.data(), palette.size()),
     };
 
-    return renderer::hash_bytes(reinterpret_cast<const std::uint8_t*>(parts.data()), sizeof(parts));
+    std::uint64_t hash =
+        renderer::hash_bytes(reinterpret_cast<const std::uint8_t*>(parts.data()), sizeof(parts));
+
+    // The button pictures of a font sheet depend on the menu context (polaris/assets/textures/button_glyphs.h): the same bytes, two pictures.
+    if ((image.width == 256 && image.height == 128) || (image.width == 64 && image.height == 64)) {
+        hash ^= renderer::button_glyphs::variant() * 0x9E3779B97F4A7C15ull;
+    }
+
+    return hash;
 }
 
 bool UiImageCache::keep_decoded(
@@ -297,6 +306,8 @@ bool UiImageCache::keep_decoded(
     rgba->width = decoded.width;
     rgba->height = decoded.height;
     rgba->pixels = std::move(decoded.rgba);
+    // The button pictures of the game's text, when this is a font sheet (any other picture is left alone).
+    renderer::button_glyphs::patch(*rgba);
     // For a PCSX2-format pack's names: the indices and the palette in index order.
     std::shared_ptr<renderer::UiIndexed> indexed;
 

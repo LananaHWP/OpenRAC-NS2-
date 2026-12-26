@@ -18,6 +18,10 @@
 
 #include "common/joining_thread.h"
 
+#if defined(OPENRAC_SWITCH2)
+#include <unistd.h>
+#endif
+
 namespace openrac::parallel {
 
 namespace {
@@ -51,7 +55,9 @@ public:
     Pool() {
         // Two hardware threads are left to the game's and the render thread; up to 3 of the rest
         // become workers.
-        const unsigned threads = std::thread::hardware_concurrency();
+        // On the Switch 2 the C++ library counts none: without the count, the pool had no workers
+        // and every parallel job (the mobys' poses) ran on the game's thread alone.
+        const unsigned threads = hardware_threads();
         const std::size_t count = threads > 2 ? std::min<std::size_t>(threads - 2, 3) : 0;
 
         // Each worker runs work() on its own thread until the pool goes.
@@ -216,6 +222,21 @@ Pool& pool() {
 
 void for_each(std::size_t count, const std::function<void(std::size_t)>& body) {
     pool().run(count, body);
+}
+
+unsigned hardware_threads() {
+    const unsigned threads = std::thread::hardware_concurrency();
+
+#if defined(OPENRAC_SWITCH2)
+    // Horizon's C++ library gives 0; the compat layer's sysconf gives the cores a program may use.
+    if (threads == 0) {
+        const long cores = sysconf(_SC_NPROCESSORS_ONLN);
+
+        return cores > 0 ? static_cast<unsigned>(cores) : 0u;
+    }
+#endif
+
+    return threads;
 }
 
 std::size_t workers() {

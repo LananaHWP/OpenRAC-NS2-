@@ -10,8 +10,10 @@ It needs only Python's standard library and a built port.
 
 ## Connect
 
+Register it with your MCP client as a local (stdio) server named `openrac-game` that runs:
+
 ```sh
-claude mcp add openrac-game -- python3 tools/game_mcp.py \
+python3 tools/game_mcp.py \
   --game port/build/release/openrac-rac1-pal --data <game data> --levels <levels>
 ```
 

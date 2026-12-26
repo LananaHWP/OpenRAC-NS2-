@@ -25,7 +25,11 @@ struct Options {
     fs::path cards;          // The memory card folder (--cards, or the launcher's memcard folder).
     long frames = -1;        // The frames to run before the program ends; -1 runs on (--frames).
     bool keep_going = true;  // False stops at the first function without C (--stop-on-missing).
+#if defined(OPENRAC_SWITCH2)
+    bool window = true;  // the console passes no arguments
+#else
     bool window = false;     // True when the game is shown in a window (--window).
+#endif
     bool skip_movies = false;         // development probes; not movie-playback validation
     bool unlock_all_weapons = false;  // True gives the hero every weapon (program/tools.cpp).
     bool unlock_all_gadgets = false;  // True gives the hero every gadget (program/tools.cpp).

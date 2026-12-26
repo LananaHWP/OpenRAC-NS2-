@@ -30,6 +30,9 @@
 #include "common/log.h"
 #include "common/precise_wait.h"
 #include "common/stats.h"
+#if defined(OPENRAC_SWITCH2)
+#include "../../../platform_switch2/trace.h"
+#endif
 #include "mods.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
@@ -959,6 +962,10 @@ int end_game_tick(bool recorded_movie) {
     after_wait();
 #endif
     g_tick_resumed = std::chrono::steady_clock::now();
+#if defined(OPENRAC_SWITCH2)
+    // The profiler samples the thread the game ticks on, once profile_on.txt asks for it.
+    openrac_switch2_profile_here();
+#endif
     crash::breadcrumb(
         crash::BreadcrumbThread::Main, "game tick resumed", g_frame, crash::BreadcrumbValue::Tick
     );
@@ -967,3 +974,10 @@ int end_game_tick(bool recorded_movie) {
 }
 
 }  // namespace openrac::program
+
+#if defined(OPENRAC_SWITCH2)
+// The game's frame counter, for the freeze finder's dump (platform_switch2/compat.c): a game that still ticks moves it on.
+extern "C" long openrac_switch2_game_frame(void) {
+    return openrac::program::g_frame;
+}
+#endif

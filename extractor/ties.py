@@ -60,7 +60,7 @@ def tie_mesh(data: bytes, remap: bytes, name: str, fmt: games.Format = games.RAC
     conflicting writes raise instead of being guessed.
     """
     header = span(data, 0, 0x70)
-    if not 0 <= lod <= 2 or (lod and fmt not in (games.RAC1, games.RAC2)):
+    if not 0 <= lod <= 2 or (lod and fmt not in (games.RAC1, games.RAC2, games.RAC3)):
         raise FormatError("unsupported tie LOD")
     packet_table, = unpack("<I", header, lod * 4)
     scale, = unpack("<f", header, 0x40)

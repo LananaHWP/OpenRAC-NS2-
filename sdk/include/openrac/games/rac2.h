@@ -282,6 +282,12 @@ typedef void (*openrac_rac2_Moby_Update)(uint32_t moby);
 /* Hook points added since this header was last written by hand, from the binding table.
  * As the others: on a port that lacks one, openrac_api.hook returns OPENRAC_HOOK_UNKNOWN. */
 
+/* Hud_HealthMeter_Experience: Sets up the health meter's experience bar, shown while the most
+ * health is under 80. */
+#define OPENRAC_RAC2_HOOK_Hud_HealthMeter_Experience "Hud_HealthMeter_Experience"
+#define OPENRAC_RAC2_SIG_Hud_HealthMeter_Experience "void(u32)"
+typedef void (*openrac_rac2_Hud_HealthMeter_Experience)(uint32_t meter);
+
 /* Moby_NanotechBall_Update: The nanotech orb's update (class 0x326, the orb in a nanotech
  * crate): flies its pieces to the hero, who gains health as each lands (+0x24CC of the hero, at
  * most his max health), 1 a piece or 4 for the special orb. Rac1's nanotech_ball update. */
@@ -345,7 +351,9 @@ typedef void (*openrac_rac2_Hero_Update)(void);
 typedef int32_t (*openrac_rac2_PlatinumBolts_CountTotal)(void);
 
 /* Hero_UpdateCollectionProgress: Recounts nanotech and weapon collection progress from
- * inventory; mods can separate pickup flags from received ownership. */
+ * inventory; mods can separate pickup flags from received ownership. It works out the most
+ * health too (4, the nanotech steps and the boosts): RAC3-style health changes what it comes
+ * to. */
 #define OPENRAC_RAC2_HOOK_Hero_UpdateCollectionProgress "Hero_UpdateCollectionProgress"
 #define OPENRAC_RAC2_SIG_Hero_UpdateCollectionProgress "void()"
 typedef void (*openrac_rac2_Hero_UpdateCollectionProgress)(void);

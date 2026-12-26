@@ -4,6 +4,9 @@
 // The log's writer (log.h): the level, the session's file and its rotation, the recent lines, the
 // header and the home folder that tidy() hides. One lock guards the file and what is kept.
 
+#if defined(OPENRAC_SWITCH2)
+#include "../platform_switch2/trace.h"
+#endif
 #include "log.h"
 
 #include <algorithm>
@@ -229,6 +232,11 @@ void rotate(const fs::path& dir, const std::string& name, int keep) {
 }
 
 bool open_session(const fs::path& dir, const std::string& name, int keep) {
+#if defined(OPENRAC_SWITCH2)
+    if (openrac_switch2_debug() == 0) {
+        return true;  // no debug.txt: no log file is made
+    }
+#endif
     const std::scoped_lock hold(g_log.lock);
 
     // The old file is closed before the renames move it along.
@@ -292,6 +300,17 @@ void write(Level level, std::string_view message) {
     line += message;
     line = tidy(line);
     g_log.recent.push(line);
+#if defined(OPENRAC_SWITCH2)
+    {
+        // Into the boot trace too (platform_switch2/trace.h): the program's own log opens late and can be lost in a crash. Every warning
+        // and error, and the first 300 other lines.
+        static int traced;
+        if (level >= Level::Warn || traced < 300) {
+            traced += level >= Level::Warn ? 0 : 1;
+            openrac_switch2_trace("%s", line.c_str());
+        }
+    }
+#endif
 
     // Past the file's size limit only warnings and errors go in; the rest stays on stderr.
     if (g_log.written >= kSessionFileLimit && level < Level::Warn) {
