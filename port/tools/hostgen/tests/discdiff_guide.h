@@ -245,6 +245,12 @@ struct Guide {
         const bool mapped =
             at < kRam || at - kScratchpad < kScratchpadBytes || at - kHardware < kHardwareBytes;
 
+#ifdef DISCDIFF_LINKED
+        if (access && code != 0x2F && code != 0x33) {
+            addresses.at(base);
+        }
+#endif
+
         if (!logging || !access || code == 0x2F || code == 0x33) {
             return;
         }

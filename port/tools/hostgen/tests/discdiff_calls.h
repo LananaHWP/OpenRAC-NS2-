@@ -147,6 +147,24 @@ bool above = false;
 uint32_t below(uint32_t a) {
     return above && a - kAbove < kRam ? a - kAbove : a;
 }
+
+/** Which of the tested function's words the disc's code takes for an address: it loads or stores there, or hands it to
+ * a function that takes a pointer. A count or a hash that happens to look like one stays what it is. */
+struct Addresses {
+    const uint32_t* args = nullptr;
+    bool taken[64] = {};
+
+    void start(const uint32_t* of) {
+        args = of;
+        std::fill(std::begin(taken), std::end(taken), false);
+    }
+
+    void at(uint32_t base) {
+        for (size_t i = 0; above && i < std::size(taken) && KINDS[i] != '\0'; ++i) {
+            taken[i] |= base - args[i] < 0x200u;
+        }
+    }
+} addresses;
 #endif
 
 /** Whether an address is in the tested code's own frame, which each side lays out its own way. */
