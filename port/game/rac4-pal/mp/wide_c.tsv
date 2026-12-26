@@ -6,6 +6,7 @@ func_0015F2A8	bound	record + 10
 func_00511E28	bound	left = 9
 func_L01_003D8C08	bound	remaining = 9
 func_L00_0059A318	bound	9
+func_L00_005D6558	bound	j = 9
 func_L41_0062A0F0	bound	9
 func_0015A1A0	not bound	D_001721E0.connection_stage >= 10
 func_0015A8E0	not bound	*D_001721E0 >= 10
@@ -68,3 +69,11 @@ func_L41_00446B00	value TINT	team << 11
 func_L01_00594638	not bound	j == 10
 func_L01_00594638	not bound	j > 10
 func_L00_005F3970	not bound	p->idle_frames < 10
+func_004B92B8	value SAVED_PAD	character @ D_00171DD0[layout][character]
+func_004B93C0	value SAVED_PAD	character @ D_00171E00[D_00171250[character]][character] #2
+func_004B94C8	value SAVED_PAD	character @ D_00171DB8.a[D_00171250[character]][character] #2
+func_00546F00	value START_TURN	hero->player_index @ hero->player_index * 6.28318548
+func_L00_00703198	value OWN_SLOT	i
+func_L00_007031C0	value OWN_SLOT	arg1
+func_L00_007031F0	value OWN_SLOT	arg1
+func_00528578	bound	hero->team != 10

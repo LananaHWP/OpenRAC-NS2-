@@ -108,6 +108,18 @@
    4,
    6
   ],
+  "HERO_SHIELDS": [
+   14
+  ],
+  "SHOT_NORMALS": [
+   14
+  ],
+  "SHOT_COUNT": [
+   2,
+   4,
+   6,
+   41
+  ],
   "COLOR_BEAM": [
    5,
    7,
