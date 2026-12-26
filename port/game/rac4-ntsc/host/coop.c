@@ -1311,6 +1311,10 @@ int rac4_coop_motor(int pad) {
     return pad == s.own ? 0 : -1;
 }
 
+int rac4_coop_skin(int seat) {
+    return s.phase != OFF && seat >= 0 && seat < COOP_SEATS ? s.skin[seat] : -1;
+}
+
 uint32_t rac4_coop_ms(void) {
     /* A tick is 1/60 s: 50 ms are three. */
     return 1u + (uint32_t)((uint64_t)s.step.tick * 50u / 3u);

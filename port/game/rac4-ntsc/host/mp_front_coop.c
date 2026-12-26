@@ -197,7 +197,7 @@ static void fill_missions(openrac_front_coop* coop, int chosen, int is_new, int 
 
 /* The colour of a seat's HUD in the campaign (0x00498950, coop_menu.c), a team's number: red, blue, then
  * the next two. */
-static const int SEAT_TEAM[COOP_ROOM_SEATS] = {1, 0, 2, 3};
+static const int SEAT_TEAM[COOP_ROOM_SEATS] = {1, 0, 2, 4};
 
 static void fill_person(openrac_front_state* state, const struct coop_room* room, int seat) {
     const struct coop_room_seat* at = &room->seat[seat];
