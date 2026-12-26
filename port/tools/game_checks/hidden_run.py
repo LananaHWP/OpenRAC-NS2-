@@ -27,6 +27,7 @@ import argparse
 import ipaddress
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -84,16 +85,30 @@ def desktop_env() -> dict[str, str]:
     return {k: os.environ.get(k, v) for k, v in found.items()}
 
 
+def ps(*options: str) -> str:
+    """What ps prints with these options."""
+    listed = subprocess.run(["ps", *options], capture_output=True, check=False).stdout
+    return listed.decode(errors="replace")
+
+
+def mac_player() -> int | None:
+    """someone_plays() without /proc (macOS), where ps shows the environment of the user's own
+    programs. A game's file is openrac-rac..., or Ratchet... in its application bundle."""
+    for line in ps("-axo", "pid=,comm=").splitlines():
+        pid, _, path = line.strip().partition(" ")
+        name = Path(path.strip()).name
+        if not name.startswith("openrac-rac") and not (name.startswith("Ratchet") and ".app/Contents/MacOS/" in path):
+            continue
+        command = ps("-Eww", "-o", "command=", "-p", pid)
+        if command and " OPENRAC_HIDDEN=" not in command:
+            return int(pid)
+    return None
+
+
 def someone_plays(proc: Path = Path("/proc")) -> int | None:
-    """The process number of a game open without OPENRAC_HIDDEN, or None. Without /proc (macOS) any
-    game counts, since its environment cannot be read."""
+    """The process number of a game open without OPENRAC_HIDDEN, or None."""
     if not proc.is_dir():
-        listed = subprocess.run(["ps", "-axo", "pid=,comm="], capture_output=True, text=True, check=False).stdout
-        for line in listed.splitlines():
-            pid, _, name = line.strip().partition(" ")
-            if Path(name.strip()).name.startswith("openrac-rac"):
-                return int(pid)
-        return None
+        return mac_player()
     for folder in proc.iterdir():
         if not folder.name.isdigit():
             continue
