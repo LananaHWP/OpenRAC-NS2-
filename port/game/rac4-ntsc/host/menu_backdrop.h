@@ -5,6 +5,13 @@
 #ifndef OPENRAC_RAC4_MENU_BACKDROP_H
 #define OPENRAC_RAC4_MENU_BACKDROP_H
 
+#include "openrac/ui.h"
+
+/* Keeps the three-player panel and its image for the next GAME SCORE. */
+void rac4_menu_keep_panel(const openrac_ui_quad* panel);
+/* Draws the panel and extends its dark sides across the empty quarter (ui2d.c). */
+void rac4_draw_panel(const openrac_ui_quad* panel);
+
 /* The frame about to be drawn is one of the menus: once it is cleared the picture is drawn, before
  * the page. `score`: the page is GAME SCORE. */
 void rac4_menu_backdrop_next(int score);

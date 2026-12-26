@@ -87,6 +87,9 @@ void openrac_world_quad_draw(openrac_world_quad* quad, int found) {
     out->flags = found == OPENRAC_STRIP_IMAGE     ? OPENRAC_QUAD_IMAGE
                  : found == OPENRAC_STRIP_PICTURE ? OPENRAC_QUAD_FRAME_COPY
                                                   : 0u;
+    out->flags |= quad->fogged && openrac_strip_state_fog_now(out->fog, &out->fog_colour)
+                      ? OPENRAC_QUAD_FOG
+                      : 0u;
     out->texture = quad->settings.texture;
     openrac_game_effect_quad(out);
 }

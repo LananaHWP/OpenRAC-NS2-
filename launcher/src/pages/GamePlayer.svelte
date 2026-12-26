@@ -45,6 +45,7 @@
     playerVersion,
     updateStep,
   } from "$lib/player.svelte";
+  import { deadlockedSaves } from "$lib/saves";
   import { fitName } from "$lib/sideList.svelte";
   import { themeStyle } from "$lib/themes";
 
@@ -372,8 +373,8 @@
           <div class="below" in:fly|global={arrive(90)}>
             <GameTiles version={v} program={choice ? programOf(v.key) : null} bind:tab={tile} />
           </div>
-        {:else if portReady}
-          <!-- Not set up yet, but playable: the saves alone. -->
+        {:else if portReady || deadlockedSaves(v.serial)}
+          <!-- The save editor works before setup, even on a disc still waiting for Play. -->
           <div class="below" in:fly|global={arrive(90)}>
             <SaveManagerBlock version={v} />
           </div>

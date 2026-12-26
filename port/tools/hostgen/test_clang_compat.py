@@ -126,6 +126,12 @@ class Vu0InlineAssemblyAsC(unittest.TestCase):
         other = '__asm__("abs.s %0, %1" : "=j"(f) : "j"(g));'
         self.assertEqual(prep.vu0_register_operands(other), other)
 
+    def test_an_operand_handed_to_a_macro_with_the_statement(self):
+        import prep
+
+        self.assertEqual(prep.gcc_only_constraints('#define turn(a) chain(a, "=h"(vf15)) /* asm */ x("h"(1))'),
+                         '#define turn(a) chain(a, "=m"(vf15)) /* asm */ x("h"(1))')
+
     def test_a_statement_clang_refuses_becomes_the_stub_call_on_its_lines(self):
         lines = ["void f(void *d, void *a) {", "    int x;",
                  '    __asm__("mfhi %0"', '            : "=h"(x) : "m"(*(int *)a));',

@@ -142,6 +142,36 @@ openrac_host_fn openrac_guest_function(gaddr address) {
     return (openrac_host_fn)test_sound_callback;
 }
 
+/* A local game has no hero of its own computer. */
+int rac4_coop_own(void) {
+    fprintf(stderr, "a local game asked for this computer's hero\n");
+    exit(1);
+}
+
+/* A local game asks for no level's data either. */
+gaddr openrac_relocate_level_data(int from, gaddr a) {
+    (void)from;
+    return a;
+}
+
+/* Only a sound measured for one hero sets its volume this way: see func_004E0248 below. */
+void openrac_sound_heard(uint32_t sound, int32_t volume) {
+    (void)sound;
+    (void)volume;
+    fprintf(stderr, "a sound's volume was set for one hero in a local game\n");
+    exit(1);
+}
+
+/* How loud a listener hears a sound: only a game online asks for its own hero's share. */
+int func_004E0248(gaddr slot, gaddr place, gaddr listener, int a3) {
+    (void)slot;
+    (void)place;
+    (void)listener;
+    (void)a3;
+    fprintf(stderr, "a sound was measured for one hero in a local game\n");
+    exit(1);
+}
+
 /* Records a sound command and returns a handle for the two commands that give one. */
 uint32_t openrac_sound_command(uint32_t command, const void* data, uint32_t size) {
     CHECK(

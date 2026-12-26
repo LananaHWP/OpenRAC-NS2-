@@ -44,11 +44,13 @@ Frame frame(Ui& ui, std::string_view title) {
     band(paint, px(kLeft, kBandTop, right, kBandBottom));
     Frame out = places(paint.picture().w);
     out.foot = foot.foot;
-    out.status = strip.inset(10.0f, 0.0f);
-    out.status.y = strip.bottom() - 20.0f;
-    out.status.h = 18.0f;
+    out.status = strip.inset(8.0f, 0.0f);
 
     return out;
+}
+
+void draw_server_status(Front& front, const Area& area) {
+    draw_server_line(front, area);
 }
 
 Area popup(Ui& ui, const Area& box, std::string_view title) {
@@ -162,6 +164,7 @@ constinit const Look kDeadlocked{
     .box = recess,
     .heading = heading,
     .scroll_bar = scroll_bar,
+    .status = draw_server_status,
     .online = draw_online_page,
     .create = draw_create_page,
     .staging = draw_staging_page,

@@ -28,12 +28,10 @@
 #include "game/common/guest_read.h"
 #include "game/common/moby_proc.h"
 #include "game/common/scenery_sway.h"
+#include "game/rac4-ntsc/host/loading_scene.h"
 #include "openrac/guest.h"
 #include "polaris/core/math.h"
 #include "polaris/features/scene/level.h"
-
-// The pack of the loading screen that plays (host/tools.c).
-extern "C" int rac4_loading_scene(void);
 
 namespace openrac::game::rac4 {
 namespace {
@@ -127,9 +125,9 @@ constexpr std::uint32_t kMobyClass = 0xBC;
 constexpr int kHeroClass = 9207;
 constexpr int kHeroLookClasses = 6000;
 constexpr int kHeroLooks = 17;
-constexpr int kBangleClasses = 100000;
+constexpr int kBangleClasses = 100'000;
 constexpr int kBangles = 15;
-constexpr int kMissionClasses = 1000000;
+constexpr int kMissionClasses = 1'000'000;
 constexpr int kMissions = 64;
 
 // Returns the loaded program's address for the main program's `address`.

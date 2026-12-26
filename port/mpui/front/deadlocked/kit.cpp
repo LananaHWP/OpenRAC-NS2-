@@ -156,6 +156,24 @@ void selected(Painter& paint, const Area& row, float strength) {
     openrac_steel_selected(&pen, &box, strength);
 }
 
+void draw_server_line(Front& front, Area line) {
+    const openrac_front_state& state = front.state();
+    const openrac_front_link& link = state.link;
+    Painter& paint = front.paint();
+    paint.dot(
+        {line.x + 5.0f, line.middle_y()}, 3.5f, link.ping >= 0 ? theme::kFriend : theme::kWarning
+    );
+    line.cut_left(16.0f);
+    front.ui().ping(line.cut_right(52.0f), link.ping);
+
+    // The microphone lights while the player is heard.
+    if (state.talking != 0) {
+        paint.icon(Icon::TALKING, line.cut_right(20.0f), 12.0f, theme::kFriend);
+    }
+
+    paint.text(line, link.server, kBodyText, theme::kGold);
+}
+
 bool draw_button(Front& front, const Area& area, std::string_view label, bool enabled) {
     recess(front.paint(), area);
     return front.ui().command(rows_of(area).inset(0.0f, -1.0f), label, enabled);

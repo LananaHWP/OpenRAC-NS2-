@@ -256,6 +256,7 @@ def vu0_register_clobbers(text: str) -> str:
 
 _ANY_ASM = re.compile(r"\b(?:__asm__|__asm|asm)\b(?:\s*(?:__volatile__|volatile))*\s*\(")
 _GCC_ONLY = re.compile(r'"([=+]?)(&?)[jhla]"')
+_GIVEN_OPERAND = re.compile(r'(?<=, )"([=+]?)(&?)[jhla]"(?=\()')
 _PINNED = re.compile(r'(?m)^(?P<lead>[ \t]*)register[ \t]+(?P<type>\w+)[ \t]+(?P<name>\w+)[ \t]*__asm__\("(?P<reg>\$0|vf\d+|accum|hi|lo)"\);')
 _FLOAT_TIES = (("angle", "openrac_ti"), ("w", "int"))
 # What $0 and $vf0 hold.
@@ -358,7 +359,8 @@ def gcc_only_constraints(text: str) -> str:
         out += [text[last:m.start()], stmt[:at], fixed]
         last = end
     out.append(text[last:])
-    return "".join(out)
+    # An operand handed to a macro that has the statement (L02_004CA368.c's turn_joint_chain).
+    return _GIVEN_OPERAND.sub(lambda c: f'"{c[1]}{"m" if c[1] else "r"}"' + " " * len(c[2]), "".join(out))
 
 
 def _skip_literal(text: str, i: int) -> int:

@@ -261,7 +261,7 @@ openrac_add_test(mpui_words LIBS openrac_words)
 openrac_add_test(mpui_description LIBS openrac_mpui)
 openrac_add_test(mpui_front LIBS openrac_mpui)
 # Deadlocked's online screens drawn to picture files, without the game (tools/mpui_shots).
-add_executable(mpui_shots EXCLUDE_FROM_ALL tools/mpui_shots/mpui_shots.cpp
+add_executable(mpui_shots EXCLUDE_FROM_ALL tools/mpui_shots/main.cpp
   game/common/lib/mp_front.cpp game/common/lib/mp_front_demo.c game/common/lib/mp_front_settings.c
   game/common/lib/mp_filter_rows.c game/common/lib/mp_text.c
   game/rac4-ntsc/host/mp_front_campaign.c game/rac4-ntsc/host/mp_front_create.c
@@ -611,6 +611,7 @@ openrac_add_c_test(rac4_coop_tether NO_FP_CONTRACT DISCARD_UNUSED
 openrac_add_c_test(rac4_coop_heroes NO_FP_CONTRACT DISCARD_UNUSED
   SOURCES tests/rac4_coop_heroes_test.c game/rac4-ntsc/host/coop_heroes.c
           game/rac4-ntsc/host/coop_place.c game/rac4-ntsc/host/coop_menu.c
+          game/rac4-ntsc/host/coop_rules.c
   INCLUDES . runtime/include game/common/include game/rac4-ntsc/host)
 # Deadlocked's scripted runs: the log of its interface and the levels asked for.
 openrac_add_c_test(rac4_walk
@@ -634,6 +635,7 @@ openrac_add_c_test(rac4_skin_model NO_STRICT_ALIASING WRAPV
 openrac_add_c_test(rac4_ui2d NO_FP_CONTRACT MATH
   SOURCES tests/rac4_ui2d_test.c game/rac4-ntsc/host/draw_state.c game/rac4-ntsc/host/hud.c
           game/rac4-ntsc/host/letterbox.c game/rac4-ntsc/host/screen.c
+          game/rac4-ntsc/host/menu_backdrop.c
           game/rac4-ntsc/host/textures.c game/rac4-ntsc/host/ui2d.c
           game/rac4-ntsc/host/key_caps.c game/rac4-ntsc/host/menu_font.c game/common/lib/menu_texts.c
           game/common/lib/picture_sides.c
@@ -963,6 +965,8 @@ openrac_add_c_test(mp_server NO_STRICT_ALIASING
 openrac_add_c_test(rac4_coop_step SOURCES tests/rac4_coop_step_test.c game/rac4-ntsc/host/coop_step.c
   INCLUDES .)
 openrac_add_c_test(rac4_coop_pack SOURCES tests/rac4_coop_pack_test.c game/rac4-ntsc/host/coop_pack.c
+  INCLUDES .)
+openrac_add_c_test(rac4_coop_card SOURCES tests/rac4_coop_card_test.c game/rac4-ntsc/host/coop_card.c
   INCLUDES .)
 openrac_add_c_test(rac4_coop_pipe SOURCES tests/rac4_coop_pipe_test.c game/rac4-ntsc/host/coop_pipe.c
   INCLUDES .)

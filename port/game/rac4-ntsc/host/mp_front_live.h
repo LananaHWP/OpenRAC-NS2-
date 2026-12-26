@@ -23,6 +23,10 @@ void rac4_front_close(void);
 /* They begin with the co-op games the next time they open (title_coop.c). */
 void rac4_front_want_coop(void);
 
+/* The last part of the picture room holds the three-player panel, a 256 by 128 indexed image
+ * and its palette (measured in both releases, menu file loaded by func_L00_00593EC8). */
+#define RAC4_PANEL_BYTES (256u * 128u + 256u * 4u)
+
 /* mp_front_pictures.c */
 int rac4_front_picture(int id, openrac_game_ui_image* out);
 /* Forgets the pictures held, when another program came over the one they were read for. */

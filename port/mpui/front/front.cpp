@@ -346,6 +346,10 @@ void Front::draw_status(const Area& area) {
     if (link.server[0] == 0 || screen() == OPENRAC_FRONT_ONLINE) {
         return;
     }
+    if (look().status != nullptr) {
+        look().status(*this, area);
+        return;
+    }
 
     const float talk = m_state->talking != 0 ? kMicrophone : 0.0f;
     const float wide =

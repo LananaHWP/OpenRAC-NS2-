@@ -77,6 +77,8 @@ void draw_shown(Painter& paint, int id, const Area& area, float shape, bool whol
 
 // The message box, `head` and `foot` its bands, in units.
 void message(Painter& paint, const Area& box, float head, float foot);
+// Prints the server on a page's strip, as ONLINE PLAY has it: its light, its name and its ping.
+void draw_server_line(Front& front, Area line);
 // The selected row.
 void selected(Painter& paint, const Area& row, float strength);
 
