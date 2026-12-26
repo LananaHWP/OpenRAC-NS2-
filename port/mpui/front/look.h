@@ -61,6 +61,7 @@ struct Look {
     float shadow_across = 0.25f;
     float slide = 1.0f;  // How much of the way up a screen comes in from below.
     float row_side = 0.5f;  // Beside an invited friend's row, in pads.
+    float row_mark = 0.0f;  // What a chosen row's own mark takes at its right end.
     float bar = 3.0f;    // The width of a list's scroll bar.
     bool clear_keys = false;  // A popup moves up while the on-screen keys are out.
     bool rules = true;   // A line under every row, a colon after the name of an option.

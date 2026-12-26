@@ -17,6 +17,7 @@
  */
 #include <stdint.h>
 
+#include "coop.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
 #include "render.h"
@@ -25,6 +26,8 @@
 #define WIDE_CAMERA OPENRAC_DATA(0x00229A80u)
 #define WIDE_VIEW OPENRAC_DATA(0x00237240u)
 #define WIDE_PICTURE rac4_view_wider()
+#define WIDE_OPENED rac4_view_opened()
+#define WIDE_FIX_ON(flag) (*(flag) != 0 || rac4_coop_on())
 #include "../../common/lib/wide_view_lists.h"
 
 gaddr rac4_draw_owner;

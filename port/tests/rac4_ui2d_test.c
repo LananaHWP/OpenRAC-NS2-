@@ -1438,14 +1438,33 @@ static void test_letterbox(void) {
     framed_now = 0;
 }
 
-/* A weapon's upgrade: the black that clears its frame left out, its fade kept, the sides covered. */
+/* A weapon's upgrade: the black that clears its frame left out, its fade kept, its backdrop wide. */
 void func_L00_0067FAE0(void);
 void func_L00_005AF6F8(void);
-static int upgrade_layers = 0x70, upgrade_fade;
+static int upgrade_fade;
+static float upgrade_away = 10.0f, upgrade_half = 7.0f;
+
+/* A quad square before the camera, which looks along x with its left along y. */
+static void upgrade_quad(void) {
+    const gaddr record = 0x00722000u;
+
+    memset(G(record), 0, 0x90);
+    memset(G(0x00229BC0u), 0, 0x50);
+    GREF(float, 0x00229BC0u) = 100.0f;
+    GREF(float, 0x00229BE0u) = GREF(float, 0x00229BF4u) = GREF(float, 0x00229C08u) = 1.0f;
+
+    for (gaddr i = 0; i < 4; ++i) {
+        GREF(float, record + 16u * i) = 100.0f + upgrade_away;
+        GREF(float, record + 16u * i + 4u) = i < 2 ? upgrade_half : -upgrade_half;
+        GREF(float, record + 16u * i + 8u) = (i & 1) != 0 ? upgrade_half : -upgrade_half;
+    }
+
+    func_0044DB58(0, record, 0, 0);
+}
 
 void func_L00_0067FAE0__game(void) {
     func_00449BF8(0, 0, 0, 0x80);
-    GREF(int32_t, 0x00222188u) = upgrade_layers;
+    upgrade_quad();
 
     if (upgrade_fade != 0) {
         func_00449BF8(0, 0, 0, upgrade_fade);
@@ -1471,14 +1490,22 @@ static void test_upgrade(void) {
     func_00449BF8(0, 0, 0, 0x80);
     CHECK(fills == fills_before + 2);
 
-    /* At 16:9 an eighth of the window is covered on each side, not while the level is drawn. */
+    /* At 16:9 the backdrop reaches a third further to each side, its height the same. */
+    CHECK(NEAR(world_quad.corner[0][1], 7.0f));
     wider_now = 4.0f / 3.0f;
     func_L00_0067FAE0();
-    CHECK(bar_count == bars_before + 2 && !wide_now);
-    CHECK(NEAR(bars[bars_before & 1][2], 64.0f) && NEAR(bars[(bars_before + 1) & 1][0], 448.0f));
-    upgrade_layers = 0x100FF;
+    CHECK(NEAR(world_quad.corner[0][1], 28.0f / 3.0f) && NEAR(world_quad.corner[3][1], -28.0f / 3.0f));
+    CHECK(NEAR(world_quad.corner[1][2], 7.0f) && NEAR(world_quad.corner[1][0], 110.0f));
+    /* The noise is large enough; outside the upgrade nothing is widened. */
+    upgrade_away = 0.5f;
+    upgrade_half = 1.0f;
     func_L00_0067FAE0();
-    CHECK(bar_count == bars_before + 2);
+    CHECK(NEAR(world_quad.corner[0][1], 1.0f));
+    upgrade_away = 10.0f;
+    upgrade_half = 7.0f;
+    upgrade_quad();
+    CHECK(NEAR(world_quad.corner[0][1], 7.0f));
+    CHECK(bar_count == bars_before);
     wider_now = 1.0f;
 }
 
@@ -1535,6 +1562,10 @@ void rac4_menu_log_glyph(void) {}
 void rac4_menu_cleared(void);
 
 void rac4_menu_cleared(void) {}
+
+void rac4_menu_covered(void);
+
+void rac4_menu_covered(void) {}
 
 void rac4_menu_log_left_out(uint64_t texture, float x, float y);
 

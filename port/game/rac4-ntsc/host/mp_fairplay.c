@@ -284,7 +284,7 @@ void rac4_mp_fairplay_tick(void) {
     struct mp_client* c = rac4_mp_client();
     const int64_t now = openrac_net_ms();
 
-    if (!match || !c || c->phase != MP_READY || !c->room.in || !c->room.started
+    if (!match || !c || c->phase != MP_READY || !c->room.in || c->room.campaign || !c->room.started
         || GREF(int32_t, CURRENT_LEVEL) == 0 || !rac4_in_level()
         || !RAC4_HERE(gaddr, NET_SETTINGS)) {
         return;

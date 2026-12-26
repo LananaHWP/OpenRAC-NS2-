@@ -4,7 +4,8 @@
  * What stands behind the multiplayer menus, over the whole window, however wide. The disc has nothing
  * there: 0x00707C28 sets the clear colour to black, and 0x00707F28 clears the frame and draws the
  * page's panel alone. So this is the port's addition, one for the disc's own pages and for the online
- * screens. s_look is the one place that says which; OPENRAC_RAC4_BACKDROP tries another. */
+ * screens, and behind a match that waits for its players. s_look is the one place that says which;
+ * OPENRAC_RAC4_BACKDROP tries another. */
 #include "menu_backdrop.h"
 
 #include <stdlib.h>
@@ -28,7 +29,11 @@ static int s_score_on_match = 1;
 
 #define BACKDROP 0x52340013u
 #define LAST_VIEW 0x52340014u
-#define PLAIN 0x80808080u
+#define PLAIN 0x80u
+/* A match that waits for its players (MODE_ASSEMBLE) is black for some seconds, then says so on black.
+ * The menus' picture comes up behind that; not in the moment it takes when all are there. */
+#define WAIT_BLACK 60 /* frames */
+#define WAIT_RISE 60
 #define DARKENED 0x80383838u
 
 #define ARENA_MAP 0
@@ -164,7 +169,8 @@ static void read_look(void) {
     s_score_on_match = strstr(v, "match") != NULL;
 }
 
-static void draw_backdrop(int score) {
+/* `level`: how bright, 0x80 for as it is. */
+static void draw_backdrop(int score, uint32_t level) {
     static int asked;
 
     if (!asked) {
@@ -184,7 +190,12 @@ static void draw_backdrop(int score) {
     }
 
     if (s_ready == 2) {
-        openrac_frame_picture(BACKDROP, NULL, PLAIN, OPENRAC_BLEND_OPAQUE | OPENRAC_PICTURE_WHOLE);
+        openrac_frame_picture(
+            BACKDROP,
+            NULL,
+            0x80000000u | level * 0x010101u,
+            OPENRAC_BLEND_OPAQUE | OPENRAC_PICTURE_WHOLE
+        );
     }
 
     /* Before the first level there is no match to look back at. */
@@ -209,9 +220,23 @@ void rac4_menu_backdrop_next(int score) {
     s_score = score;
 }
 
+static int s_waited; /* frames the match has waited for its players, black */
+
 void rac4_menu_cleared(void) {
+    if (GREF(int32_t, GAME_MODE) != MODE_ASSEMBLE) {
+        s_waited = 0;
+    }
+
     if (s_due) {
         s_due = 0;
-        draw_backdrop(s_score);
+        draw_backdrop(s_score, PLAIN);
+    }
+}
+
+void rac4_menu_covered(void) {
+    if (GREF(int32_t, GAME_MODE) == MODE_ASSEMBLE && ++s_waited > WAIT_BLACK) {
+        const int up = s_waited - WAIT_BLACK;
+
+        draw_backdrop(0, up < WAIT_RISE ? PLAIN * (uint32_t)up / WAIT_RISE : PLAIN);
     }
 }

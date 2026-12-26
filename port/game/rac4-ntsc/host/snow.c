@@ -456,7 +456,7 @@ void func_L00_005E1E20(void) {
 
     read_weather(&s, snow);
 
-    const float opened = *fix ? openrac_game_view_opened() : 1.0f;
+    const float opened = *fix ? rac4_view_opened() : 1.0f;
     const float near_distance = word(context + VIEW_NEAR);
     const float far_distance = word(snow + SNOW_TANGENTS + 12u);
 

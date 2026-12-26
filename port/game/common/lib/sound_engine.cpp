@@ -226,6 +226,24 @@ struct SoundSnapshotBank {
     std::uint32_t size;        // The bytes of the bank's file that follow.
 };
 
+// One bank in the handles two programs share (openrac_sound_handles_save): its file told by its sum.
+struct SoundHandlesBank {
+    audio::BankHandle handle;  // The handle the game holds for the bank.
+    std::uint32_t size;        // The bytes of the bank's file.
+    std::uint64_t sum;         // Their checksum.
+};
+
+// The checksum (FNV-1a) of a bank's file.
+std::uint64_t sum_of_bank(std::span<const std::uint8_t> file) {
+    std::uint64_t sum = 0xCBF29CE484222325u;
+
+    for (const std::uint8_t byte : file) {
+        sum = (sum ^ byte) * 0x100000001B3u;
+    }
+
+    return sum;
+}
+
 // ---- VAG streams ----
 
 // A track read from the disc and decoded on a thread of its own; `ready` (or `failed`) is set
@@ -1057,6 +1075,103 @@ int openrac_sound_snapshot_load(const void* input, size_t size) {
     } catch (const std::exception&) {
         return -1;
     }
+}
+
+size_t openrac_sound_handles_save(void* output, size_t capacity) {
+    std::lock_guard lock(g_lock);
+    const std::size_t size =
+        sizeof(SoundSnapshotHeader) + 4 + g_bank_files.size() * sizeof(SoundHandlesBank);
+
+    if (output == nullptr || capacity < size) {
+        return 0;
+    }
+
+    auto* bytes = static_cast<std::uint8_t*>(output);
+    SoundSnapshotHeader header{};
+
+    std::memcpy(header.magic, "ORACSND1", sizeof(header.magic));
+    header.version = 1;
+    header.bank_count = static_cast<std::uint32_t>(g_bank_files.size());
+    header.next_bank = player().next_bank_handle();
+    header.next_sound = player().next_sound_handle();
+    header.master = g_master;
+    header.used = static_cast<std::uint32_t>(size);
+    std::memcpy(bytes, &header, sizeof(header));
+    std::memcpy(bytes + sizeof(header), &g_next_stream, 4);
+    bytes += sizeof(header) + 4;
+
+    for (const auto& [handle, file] : g_bank_files) {
+        const SoundHandlesBank bank{
+            handle, static_cast<std::uint32_t>(file.size()), sum_of_bank(file)
+        };
+
+        std::memcpy(bytes, &bank, sizeof(bank));
+        bytes += sizeof(bank);
+    }
+
+    return size;
+}
+
+int openrac_sound_handles_load(const void* input, size_t size) {
+    const auto* bytes = static_cast<const std::uint8_t*>(input);
+    SoundSnapshotHeader header{};
+    std::uint32_t next_stream = 0;
+
+    if (input == nullptr || size < sizeof(header) + 4) {
+        return -1;
+    }
+
+    std::memcpy(&header, bytes, sizeof(header));
+    std::memcpy(&next_stream, bytes + sizeof(header), 4);
+
+    if (header.used != size || next_stream == 0
+        || size != sizeof(header) + 4 + std::size_t{header.bank_count} * sizeof(SoundHandlesBank)) {
+        return -1;
+    }
+
+    // This program's own banks under those handles, as the snapshot they would make.
+    std::vector<std::uint8_t> snapshot(sizeof(header));
+
+    {
+        std::lock_guard lock(g_lock);
+
+        for (std::uint32_t i = 0; i < header.bank_count; ++i) {
+            SoundHandlesBank bank{};
+
+            std::memcpy(&bank, bytes + sizeof(header) + 4 + i * sizeof(bank), sizeof(bank));
+
+            const auto here = std::ranges::find_if(g_bank_files, [&](const auto& entry) {
+                return entry.second.size() == bank.size && sum_of_bank(entry.second) == bank.sum;
+            });
+
+            if (here == g_bank_files.end()) {
+                return -1;
+            }
+
+            const SoundSnapshotBank record{bank.handle, bank.size};
+            const auto* head = reinterpret_cast<const std::uint8_t*>(&record);
+
+            snapshot.insert(snapshot.end(), head, head + sizeof(record));
+            snapshot.insert(snapshot.end(), here->second.begin(), here->second.end());
+        }
+    }
+
+    if (snapshot.size() > OPENRAC_SOUND_SNAPSHOT_SIZE) {
+        return -1;
+    }
+
+    header.used = static_cast<std::uint32_t>(snapshot.size());
+    std::memcpy(snapshot.data(), &header, sizeof(header));
+    snapshot.resize(OPENRAC_SOUND_SNAPSHOT_SIZE);
+
+    if (openrac_sound_snapshot_load(snapshot.data(), snapshot.size()) != 0) {
+        return -1;
+    }
+
+    std::lock_guard lock(g_lock);
+
+    g_next_stream = next_stream;
+    return 0;
 }
 
 uint32_t openrac_sound_play(
