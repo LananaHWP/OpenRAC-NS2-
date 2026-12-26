@@ -66,6 +66,7 @@ static struct {
 
 void rac4_mp_integrity_reset(void) {
     memset(&integrity, 0, sizeof integrity);
+    rac4_mp_fairplay_start(0);
 }
 
 static void add(uint8_t* data, size_t* n, const void* from, size_t size) {
@@ -123,6 +124,7 @@ void rac4_mp_integrity_receive(openrac_net_reader r) {
         integrity.match = (uint32_t)openrac_net_read_i32(&r);
         integrity.activity = integrity.match && r.n && openrac_net_read_u8(&r);
         memset(integrity.player, 0, sizeof integrity.player);
+        rac4_mp_fairplay_start(integrity.match);
         return;
     }
 

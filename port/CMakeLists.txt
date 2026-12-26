@@ -942,6 +942,7 @@ openrac_add_c_test(rac4_mp_net NO_STRICT_ALIASING
 # What the game tells a server of its matches: digests, the host's report, the launcher's line.
 openrac_add_c_test(rac4_mp_trust NO_STRICT_ALIASING
   SOURCES tests/rac4_mp_trust_test.c game/rac4-ntsc/host/mp_integrity.c
+          game/rac4-ntsc/host/mp_fairplay.c
           game/rac4-ntsc/host/mp_report.c game/rac4-ntsc/host/mp_presence.c
           game/rac4-ntsc/host/mp_wide.c game/rac4-ntsc/host/mp_ids.c game/common/net/frame.c
           runtime/ps2float.cpp common/ps2_float.cpp

@@ -100,6 +100,7 @@ int func_00548620(
     if (!local) {
         if (data != 0) {
             time = time == -1 || (int64_t)time - now > MOST_AHEAD ? now : time - EARLY_MS;
+            rac4_mp_fairplay_shot(source, kind, item, time);
         }
 
         return func_00548620__game(queue, kind, pad, local, time, source, item, slot, moby, data);
