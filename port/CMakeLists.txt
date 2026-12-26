@@ -940,6 +940,8 @@ openrac_add_c_test(rac4_mp_front NO_STRICT_ALIASING
   SOURCES tests/rac4_mp_front_test.c game/rac4-ntsc/host/mp_front_state.c
   game/rac4-ntsc/host/mp_front_drive.c game/rac4-ntsc/host/mp_front_servers.c
   game/rac4-ntsc/host/mp_front_link.c game/rac4-ntsc/host/mp_front_person.c
+  game/rac4-ntsc/host/mp_front_coop.c game/rac4-ntsc/host/mp_front_campaign.c
+  game/rac4-ntsc/host/coop_online.c game/rac4-ntsc/host/coop_room.c
   game/common/lib/mp_server.c game/common/lib/mp_staff.c game/common/lib/mp_listing.c
   game/common/lib/mp_ladder.c
   game/rac4-ntsc/host/mp_wide.c game/rac4-ntsc/host/mp_ids.c

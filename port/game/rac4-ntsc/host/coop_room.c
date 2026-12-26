@@ -209,7 +209,7 @@ static int is_open(const struct coop_room* r) {
     return own >= 0 && own < COOP_ROOM_SEATS;
 }
 
-static unsigned seats_taken(const struct coop_room* r) {
+unsigned coop_room_seated(const struct coop_room* r) {
     unsigned seats = 0;
 
     for (int n = 0; n < COOP_ROOM_SEATS; n++) {
@@ -265,7 +265,11 @@ static void begin(struct coop_room* r, unsigned seats) {
     r->players = seats;
     r->starts = 0;
     r->playing = r->start = 1;
-    r->seat[r->own].ready = 0;
+
+    /* It counted for this game only. */
+    for (int n = 0; n < COOP_ROOM_SEATS; n++) {
+        r->seat[n].ready = 0;
+    }
 }
 
 /* The count is over: the host says who plays, and the others begin with that. */
@@ -472,7 +476,7 @@ int coop_room_start(struct coop_room* r, int64_t now) {
     }
 
     r->starts = now + COOP_ROOM_SECONDS * 1000;
-    r->players = seats_taken(r);
+    r->players = coop_room_seated(r);
     say_start(r, EVERYBODY, r->players, COOP_ROOM_SECONDS);
 
     return 1;

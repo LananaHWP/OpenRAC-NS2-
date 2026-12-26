@@ -102,6 +102,8 @@ void coop_room_ended(struct coop_room* r);
 
 /* The seats whose players are linked, a bit each. */
 unsigned coop_room_here(const struct coop_room* r);
+/* The seats that somebody has, away or not. */
+unsigned coop_room_seated(const struct coop_room* r);
 /* The next message for the game: its size, 0 for none. `bytes` has room for MP_COOP_STATE_MOST. */
 size_t coop_room_receive(struct coop_room* r, int* from, int* channel, uint8_t* bytes);
 

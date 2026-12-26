@@ -8,15 +8,16 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "coop_online.h"
 #include "mp_front_live.h"
 #include "mp_match.h"
 #include "mp_net.h"
-#include "rac4_version.h"
 #include "openrac/host_env.h"
 #include "openrac/mp_hub.h"
 #include "openrac/mp_server.h"
 #include "openrac/net_wire.h"
 #include "openrac/player_login.h"
+#include "rac4_version.h"
 
 #define HUB_ADDRESS "hub.openrac.dev:7177"
 /* A result as a server signs it: a name and a version, ids, a hash, then the signature. */
@@ -33,6 +34,7 @@ static struct {
     struct rac4_front_listed games[MP_GAMES];
     int game_count;
     int listed; /* a list with rules came since the login */
+    int campaigns; /* the list asked for is of the co-op games */
 } g_link;
 
 /* ---- The link the shared files speak over ---- */
@@ -68,8 +70,10 @@ static void follow_client(void) {
 
     if (c->room.in) {
         link->in_room = 1;
+        link->family = c->room.campaign ? MP_COOP_FAMILY : MP_FAMILY;
         /* Only the host's client knows by itself; the others see it in the settings. */
-        link->match_started = c->room.started || rac4_mp_match_phase() == MATCH_PLAYING;
+        link->match_started = c->room.started || rac4_mp_match_phase() == MATCH_PLAYING
+                              || (c->room.campaign && rac4_coop_room()->playing);
         link->host = c->room.host;
         link->code = c->room.code;
     }
@@ -115,7 +119,9 @@ static void read_games(openrac_net_reader r) {
         }
 
         /* A room whose host has not described its game yet is not shown. */
-        const int whole = mp_advert_read(&game->advert, r.p, size);
+        row.campaign = mp_coop_advert_read(&row.plays, r.p, size);
+
+        const int whole = row.campaign || mp_advert_read(&game->advert, r.p, size);
 
         r.p += size;
         r.n -= size;
@@ -136,24 +142,36 @@ static void read_games(openrac_net_reader r) {
     }
 }
 
-void rac4_front_ask_games(void) {
+int rac4_front_in_coop(void) {
+    const int screen = openrac_front_screen();
+
+    return screen >= OPENRAC_FRONT_COOP && screen <= OPENRAC_FRONT_COOP_STAGING;
+}
+
+int rac4_front_ask_games(void) {
     struct mp_client* c = rac4_mp_client();
+    const int campaigns = c != NULL && c->campaigns && rac4_front_in_coop();
     uint8_t rest[64];
     size_t at = 0;
 
     if (c == NULL || openrac_server_locked() != OPENRAC_LOCK_OPEN) {
-        return;
+        return 0;
     }
 
     if (!(c->offer & OFFER_FILTERS)) {
-        mp_client_list(c);
-        return;
+        return mp_client_list(c);
+    }
+
+    /* The server keeps the two kinds of game apart, and so does the list. */
+    if (campaigns != g_link.campaigns) {
+        g_link.campaigns = campaigns;
+        g_link.listed = g_link.game_count = 0;
     }
 
     openrac_net_put_u8(rest, &at, RAC4_FRONT_POLICY);
-    openrac_net_put_text(rest, &at, MP_FAMILY);
-    openrac_net_put_u8(rest, &at, rac4_front_seats());
-    mp_client_list2(c, rest, at);
+    openrac_net_put_text(rest, &at, campaigns ? MP_COOP_FAMILY : MP_FAMILY);
+    openrac_net_put_u8(rest, &at, campaigns ? 1 : rac4_front_seats());
+    return mp_client_list2(c, rest, at);
 }
 
 const struct rac4_front_listed* rac4_front_listed(int* count) {
@@ -258,6 +276,8 @@ void rac4_front_link_opening(void) {
     }
 
     g_link.ready = g_link.index = g_link.listed = g_link.game_count = 0;
+    g_link.campaigns = 0;
+    rac4_coop_online_open();
     memset(&g_link.link, 0, sizeof g_link.link);
     follow_client();
     openrac_server_use(&g_link.link);
