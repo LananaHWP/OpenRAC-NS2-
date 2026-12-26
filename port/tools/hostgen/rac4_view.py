@@ -64,6 +64,8 @@ CORRECTED = {
     "src/overlays/shared/L00_0061E508.c": (("func_L00_0062C970(); ", "func_L00_0062C970(u32, s32); "),
                                            ("func_L00_0061E508(void)", "func_L00_0061E508(u32 value, s32 time)"),
                                            ("    func_L00_0062C970();", "    func_L00_0062C970(value, time);")),
+    # The object whose scale it gives, at PAL's address: func_L01_003CCFF0's twin reads level 1's 0x00220B70.
+    "src/overlays/shared/L02_003DF9B8.c": (("D_L01_00220C80", "D_L01_00220B70"),),
 }
 _PAL_DATA = re.compile(r"\b(D_[0-9A-F]{8})__pal\b")
 VERSIONS = ("us", "pal")
