@@ -917,7 +917,10 @@ private:
     );
     std::array<MovedScenery, kSceneryLayers.size()> m_moved;  // One per scenery layer.
     std::vector<int> m_mod_hidden_ties;  // GameScenery::mod_hidden_ties, sorted
-    std::vector<std::uint8_t> m_tie_front_only;  // GameScenery::tie_front_only as last taken
+    std::vector<std::uint8_t> m_tie_near_faces;         // GameScenery::tie_near_faces
+    std::vector<std::array<float, 4>> m_tie_spheres;    // GameScenery::tie_spheres
+    // Per tie, nonzero where the last chosen view leaves out its back faces; empty: none.
+    std::vector<std::uint8_t> m_tie_front_only;
     std::size_t m_moved_count = 0;       // instances moved now, over both layers
     // GameScenery::sway as move_scenery last took it, and how many instances sway now.
     std::array<std::vector<std::array<float, 2>>, kSceneryLayers.size()> m_sway;
@@ -939,6 +942,10 @@ private:
 
     // Gives the ties their records' occlusion words (GameScenery::tie_occlusion) when they differ.
     void apply_tie_occlusion(const std::vector<std::uint16_t>& words);
+
+    // Finds the ties whose back faces the game leaves out for a camera at `eye` with matrix `view`
+    // (m_tie_front_only); returns whether they changed.
+    bool choose_near_ties(const renderer::Vec3& eye, const renderer::Mat4& view);
     // The first time scenery layer `k` is moved: checks the game's matrices `now` are its loaded
     // instances' (nine in ten), and sizes its moved state.
     void check_scenery_order(std::size_t k, const std::vector<std::array<float, 12>>& now);

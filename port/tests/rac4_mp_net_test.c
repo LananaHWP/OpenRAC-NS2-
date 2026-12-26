@@ -1137,7 +1137,13 @@ void func_L00_006BD738(gaddr hero, gaddr shove) {
     narrow.pushed++;
 }
 
+int func_00512748(gaddr hero, int more);
 gaddr func_0053CA80(void);
+
+int func_00512748__game(gaddr hero, int more) {
+    (void)hero, (void)more;
+    return 7; /* a colour */
+}
 
 gaddr func_0053CA80__game(void) {
     const gaddr event = GREF(gaddr, 0x00220D88u);
@@ -1426,6 +1432,23 @@ static void test_team_of_slot(void) {
     CHECK(func_0015F2F8(MODE_DEATHMATCH, 1, -1, 2) == 0);
     CHECK(func_0015F2F8(MODE_DEATHMATCH, 1, 5, 3) == 5);
     CHECK(func_0015F2F8(MODE_DEATHMATCH, 0, -1, 17) == 17);
+}
+
+static void test_points(void) {
+    enum {
+        HERO = 0x00350000
+    };
+
+    GREF(gaddr, 0x0021DFF0u) = RULES;
+    GREF(int32_t, 0x0021EDD4u) = 1;
+    GREF(int32_t, HERO + 0x2F10) = 17;
+    mp_wide_open(10);
+    GREF(uint8_t, RULES + 0x32) = 1;
+    CHECK(func_00512748(HERO, 0) == 7);
+    mp_wide_open(24);
+    CHECK(func_00512748(HERO, 0) == 17);
+    GREF(uint8_t, RULES + 0x32) = 0;
+    CHECK(func_00512748(HERO, 0) == 7);
 }
 
 static void test_room(void) {
@@ -1721,6 +1744,7 @@ int main(void) {
     test_team_of_slot();
     test_teams_of_24(1);
     test_teams_of_24(0);
+    test_points();
     test_room();
     free(openrac_guest_base);
     printf("rac4_mp_net: ok\n");
