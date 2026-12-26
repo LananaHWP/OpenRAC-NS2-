@@ -262,6 +262,10 @@ std::chrono::steady_clock::duration slip() {
 
 // How far the scene is from the last tick's to the kept one's at that refresh.
 float alpha_at(std::chrono::steady_clock::time_point display) {
+    if (pacing.split.two_ticks()) {
+        return pacing.split.alpha(display);
+    }
+
     return tick_alpha(display, pacing.tick, pacing.period, lag_ticks());
 }
 
@@ -1313,6 +1317,11 @@ bool interpolating() {
         return false;
     }
 
+    // Even at exactly 60 Hz the middle blank splits a 30 Hz picture into two samples.
+    if (pacing.split.two_ticks()) {
+        return true;
+    }
+
     // The player's vsync, not the swap's: the swap itself follows this answer (wanted_swap).
     const double rate = frame_pacing::limit(
         requested_cap(s),
@@ -1334,7 +1343,9 @@ bool wants_between() {
     // A skipped capture keeps the last complete picture for pause, but cannot interpolate a new tick.
     // Without a camera, only for a game whose menus are 2D alone (profile.h): there is nothing to
     // move between the ticks, and the frames are the tick's picture shown at the player's rate.
-    return interpolating() && g->kept->frame + 1 == g->index && g->kept->has_state
+    const unsigned age = pacing.split.continuing() ? 2u : 1u;
+
+    return interpolating() && g->kept->frame + age == g->index && g->kept->has_state
            && (g->kept->has_camera || g->render.profile->frames_between_without_camera());
 }
 

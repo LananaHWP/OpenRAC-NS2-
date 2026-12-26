@@ -48,6 +48,7 @@
 #include "polaris/core/settings/atmosphere_settings.h"
 #include "polaris/features/scene/camera_walls.h"
 #include "polaris/features/scene/level.h"
+#include "polaris/features/scene/level_load.h"
 #include "polaris/features/scene/mesh_winding.h"
 #include "polaris/features/scene/moby_pose.h"
 #include "polaris/features/scene/moby_shadow.h"
@@ -933,8 +934,8 @@ void put_chunk(std::string& out, std::string_view type, std::string_view data) {
 
 // An indexed 32 x 16 PNG as the editor writes them: every index 0, unfiltered rows in a stored
 // deflate block, a palette of 256 entries with tRNS. Returns the palette as pcsx2_picture reads
-// it.
-std::array<std::uint32_t, 256> write_indexed_png(const fs::path& path) {
+// it. `stored`, when given, is the alpha the game stores, the same for every entry.
+std::array<std::uint32_t, 256> write_indexed_png(const fs::path& path, int stored = -1) {
     std::string png = "\x89PNG\r\n\x1a\n";
     std::string header;
     std::string rgb;
@@ -980,6 +981,12 @@ std::array<std::uint32_t, 256> write_indexed_png(const fs::path& path) {
     put_chunk(png, "IHDR", header);
     put_chunk(png, "PLTE", rgb);
     put_chunk(png, "tRNS", alpha);
+
+    // As an export that kept it.
+    if (stored >= 0) {
+        put_chunk(png, "orAC", std::string(256, static_cast<char>(stored)));
+    }
+
     put_chunk(png, "IDAT", zlib);
     put_chunk(png, "IEND", "");
     write_text(path, png);
@@ -1090,6 +1097,34 @@ void test_level_packs() {
     fs::remove_all(own);
     fs::remove_all(pcsx2);
     pin("level packs", text, kLevelPacksPin);
+}
+
+// A texture whose stored alpha goes above 0x80 has it kept as a map, for a load that asks for it.
+void test_glow_maps() {
+    const fs::path dir = fresh_folder("glow");
+    scene::LevelData level;
+
+    write_indexed_png(dir / "plain.png");
+    write_indexed_png(dir / "full.png", 0x80);
+    write_indexed_png(dir / "lit.png", 0xFF);
+    level.dir = dir;
+    CHECK(scene::image_index(dir / "lit.png", level) == 0);
+    CHECK(level.image_glow.size() == 1 && level.image_glow[0].width == 0);
+
+    level = {};
+    level.dir = dir;
+    level.glow_marks = true;
+    // An image from elsewhere has no place in the list: the next still has its own.
+    level.images.emplace_back(1, 1);
+    level.image_paths.emplace_back("generated");
+    CHECK(scene::image_index(dir / "plain.png", level) == 1);
+    CHECK(scene::image_index(dir / "full.png", level) == 2);
+    CHECK(scene::image_index(dir / "lit.png", level) == 3);
+    CHECK(level.image_glow.size() == 4);
+    CHECK(level.image_glow[1].width == 0 && level.image_glow[2].width == 0);
+    CHECK(level.image_glow[3].width == 32 && level.image_glow[3].height == 16);
+    CHECK(level.image_glow[3].texel(31, 15) == 0xFFFFFFFFu);
+    fs::remove_all(dir);
 }
 
 // ---- The loader's classes, placements, mod streams and emission edits (load_level) ----
@@ -2750,6 +2785,7 @@ int run_tests() {
     test_atmosphere_and_lights();
     test_level_materials();
     test_level_packs();
+    test_glow_maps();
     test_level_placements();
     test_player_paints();
     test_skinned_preview();

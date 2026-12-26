@@ -9,6 +9,7 @@
 
 #include "mp_chat.h"
 #include "mp_layout.h"
+#include "mp_log.h"
 #include "mp_match.h"
 #include "mp_net.h"
 #include "mp_probe.h"
@@ -362,6 +363,16 @@ static size_t udp_receive(void* user, uint8_t* body, size_t capacity) {
                                         : 0;
 }
 
+static int input_send(void* user, const uint8_t* body, size_t size) {
+    (void)user;
+    return openrac_online.input_send && openrac_online.input_send(body, size);
+}
+
+static size_t input_receive(void* user, uint8_t* body, size_t capacity) {
+    (void)user;
+    return openrac_online.input_receive ? openrac_online.input_receive(body, capacity) : 0;
+}
+
 static int packet(void* user, int kind, openrac_net_reader body) {
     (void)user;
 
@@ -417,7 +428,7 @@ static const struct mp_events events = {
     .object = object,
     .rules = rules,
     .packet = packet,
-    .datagrams = {udp_setup, udp_send, udp_receive},
+    .datagrams = {udp_setup, udp_send, udp_receive, input_send, input_receive},
 };
 
 /* ---- The players' movement ---- */
@@ -548,6 +559,7 @@ void rac4_mp_pump(void) {
 int func_0015ADA8(void) {
     rac4_mp_probe();
     rac4_mp_pump();
+    rac4_mp_log_changes();
 
     /* A match that goes on alone keeps its rows until its map is left. */
     if (in_match()) {

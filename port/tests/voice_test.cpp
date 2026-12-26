@@ -65,6 +65,9 @@ void wire() {
     CHECK(!receiver.open(bytes, plain, decoded));
     CHECK(receiver.open(sender.seal(Kind::State, payload, second), plain, decoded));
     CHECK(decoded.sequence == 1 && decoded.kind == Kind::State);
+    // Each kind counts for itself, the newest one too.
+    CHECK(receiver.open(sender.seal(Kind::Input, payload, second), plain, decoded));
+    CHECK(decoded.sequence == 1 && decoded.kind == Kind::Input);
     totals.record(decoded);
     CHECK(totals.received == 3 && totals.expected == 3);
     CHECK(!receiver.open(Bytes(packet), plain, decoded));

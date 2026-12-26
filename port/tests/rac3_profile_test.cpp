@@ -473,6 +473,8 @@ void draws_multiplayer_heroes_in_their_skin_and_team() {
 
 // Runs the tests in order; returns 1 when a check failed.
 int main() {
+    CHECK(openrac::host::game_profile("rac3-pal").interpolates_split_screen());
+    CHECK(openrac::host::game_profile("rac3-ntsc").interpolates_split_screen());
     reads_each_programs_camera_and_view();
     reads_the_moby_table();
     culls_past_the_cap();

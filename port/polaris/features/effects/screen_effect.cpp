@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -30,6 +31,13 @@ constexpr int kResample = 2;  // one bilinear read: a size from the next
 constexpr int kAdd = 3;       // the frame with the blurred copy added
 constexpr int kMix = 4;       // the frame mixed toward the blurred copy
 constexpr int kLayer = 5;     // one distance layer of that mix, blended over the target
+constexpr int kWeighed = 6;   // the frame, each pixel times its alpha
+constexpr int kAddOnly = 7;   // the blurred copy alone, for a blend that adds it
+constexpr int kFill = 8;      // the strength in every channel
+
+// A MarkedGlow's copy of a whole 4:3 picture, in pixels each way (Deadlocked's 0x004FA100).
+constexpr float kMarkedSize = 256.0f;
+constexpr float kPictureAspect = 4.0f / 3.0f;
 
 // The game's units: a colour or alpha of 0x80 is 1.0.
 constexpr float kUnit = 128.0f;
@@ -156,37 +164,89 @@ void ScreenEffects::release_pictures() {
     m_veil.release();
     m_veil_image.reset();
 
+    // The steps down to a MarkedGlow's first level.
+    for (Level& level : m_halves) {
+        level.release();
+    }
+
+    m_halves.clear();
+
     // Every size gives back both of its buffers and starts again from the first.
     for (Level& level : m_levels) {
-        level.buffers[0].release();
-        level.buffers[1].release();
-        level.current = 0;
+        level.release();
     }
 }
 
+void ScreenEffects::Level::release() {
+    buffers[0].release();
+    buffers[1].release();
+    current = 0;
+}
+
+bool ScreenEffects::Level::size(int w, int h, std::string& error) {
+    // It is made again only when the size changes.
+    if (width() == w && height() == h) {
+        return true;
+    }
+
+    // It has two buffers, so each pass reads one and writes the other.
+    for (FrameBuffer& buffer : buffers) {
+        // Without every size the blur has no place to go.
+        if (!buffer.create_colour(w, h, error)) {
+            return false;
+        }
+    }
+
+    current = 0;
+
+    return true;
+}
+
 bool ScreenEffects::size_levels(int width, int height, std::string& error) {
-    int w = width;
-    int h = height;
+    int w = std::max(1, width);
+    int h = std::max(1, height);
 
     // Each size is half the one before it, down to one pixel.
     for (Level& level : m_levels) {
+        // The effect needs all of them.
+        if (!level.size(w, h, error)) {
+            return false;
+        }
+
         w = std::max(1, w / 2);
         h = std::max(1, h / 2);
+    }
 
-        // Each size is made again only when the target's changes.
-        if (level.width() == w && level.height() == h) {
-            continue;
+    return true;
+}
+
+bool ScreenEffects::size_halves(int width, int height, std::string& error) {
+    int w = width / 2;
+    int h = height / 2;
+    std::size_t count = 0;
+
+    // One bilinear read halves a picture without leaving pixels out: a small light must not come
+    // and go as it moves over them.
+    while (w > m_levels[0].width() && h > m_levels[0].height()) {
+        // The first of its place.
+        if (count == m_halves.size()) {
+            m_halves.emplace_back();
         }
 
-        // A size has two buffers, so each pass reads one and writes the other.
-        for (FrameBuffer& buffer : level.buffers) {
-            // Without every size the blur has no place to go.
-            if (!buffer.create_colour(w, h, error)) {
-                return false;
-            }
+        // The effect needs all of them.
+        if (!m_halves[count].size(w, h, error)) {
+            return false;
         }
 
-        level.current = 0;
+        ++count;
+        w /= 2;
+        h /= 2;
+    }
+
+    // Fewer for a smaller target.
+    while (m_halves.size() > count) {
+        m_halves.back().release();
+        m_halves.pop_back();
     }
 
     return true;
@@ -230,7 +290,93 @@ bool ScreenEffects::copy_target(const RenderTarget& target, unsigned readable, s
         return false;
     }
 
-    return size_levels(target.width, target.height, error);
+    // Most effects work at a half, a quarter and an eighth of the target.
+    if (m_effect.kind != ScreenEffectKind::MarkedGlow) {
+        return size_levels(target.width / 2, target.height / 2, error);
+    }
+
+    // The game's own size, whatever the target's, so that the glow is as wide on the screen; a
+    // window wider than its picture takes more of it across.
+    const float aspect = static_cast<float>(target.width) / static_cast<float>(target.height);
+    const float lines = std::min(kMarkedSize * m_effect.share, static_cast<float>(target.height));
+    const float columns =
+        std::min(lines * aspect / kPictureAspect, static_cast<float>(target.width));
+
+    return size_levels(
+               static_cast<int>(std::lround(columns)), static_cast<int>(std::lround(lines)), error
+           )
+           && size_halves(target.width, target.height, error);
+}
+
+void ScreenEffects::fill_alpha(const RenderTarget& target, float value) {
+    const PassConstants constants{.strength = value, .mode = kFill};
+    const std::array textures{0u, 0u};
+
+    const gpu::Draw draw{
+        .program = &m_program,
+        .constants = gpu::constants_of(constants),
+        .textures = textures,
+        .channels = gpu::kAlpha,
+    };
+
+    gpu::draw_pass({.name = "glow marks", .target = target}, {&draw, 1});
+}
+
+bool ScreenEffects::begin_marks(
+    const RenderTarget& target, gpu::AllocationRetry::Clock::time_point now
+) {
+    // Without a glow to come nothing would take the marks out of the picture's alpha again.
+    if (m_failed || target.width <= 0 || target.height <= 0 || !m_retry.due(now) || !build(false)) {
+        return false;
+    }
+
+    fill_alpha(target, 0.0f);
+
+    return true;
+}
+
+void ScreenEffects::draw_marked_glow(const RenderTarget& target) {
+    auto& [whole, half, quarter] = m_levels;
+
+    pass(
+        kWeighed,
+        m_frame.id(),
+        target.width,
+        target.height,
+        m_halves.empty() ? whole : m_halves.front()
+    );
+
+    // Halved again and again towards the game's size.
+    for (std::size_t i = 1; i < m_halves.size(); ++i) {
+        resample(m_halves[i - 1], m_halves[i]);
+    }
+
+    // The last step, to the size itself.
+    if (!m_halves.empty()) {
+        resample(m_halves.back(), whole);
+    }
+
+    resample(whole, half);
+    blur(half, kQuarterBlurs);
+    resample(half, quarter);
+    blur(quarter, kEighthBlurs);
+    resample(quarter, half);
+    resample(half, whole);
+    blur(whole, kHalfBlursAfter);
+
+    // Added to the picture as it is, so that a multisampled one keeps its samples; its alpha,
+    // which held the marks, is whole again.
+    const PassConstants constants = constants_for(m_effect, kAddOnly);
+    const std::array textures{whole.texture(), whole.texture()};
+
+    const gpu::Draw draw{
+        .program = &m_program,
+        .constants = gpu::constants_of(constants),
+        .textures = textures,
+        .blend = {.target = gpu::Factor::One},
+    };
+
+    gpu::draw_pass({.name = "screen effect", .target = target}, {&draw, 1});
 }
 
 void ScreenEffects::pass(int mode, unsigned source, int width, int height, Level& into) {
@@ -329,6 +475,12 @@ void ScreenEffects::mix_by_distance(const RenderTarget& target) {
 }
 
 void ScreenEffects::draw_effect(const ScreenEffect& effect, const RenderTarget& target) {
+    // The glow by the pixels' marks.
+    if (effect.kind == ScreenEffectKind::MarkedGlow) {
+        draw_marked_glow(target);
+        return;
+    }
+
     auto& [half, quarter, eighth] = m_levels;
 
     // The glow: its pixels shrunk and blurred down to an eighth, made large again and added.
@@ -467,11 +619,18 @@ void ScreenEffects::apply(
 
     std::string error;
 
+    m_effect = effect;
+
     // Without all of its pictures the effect is left out, and the memory of the others given back.
     const bool ready = atmosphere ? prepare_atmosphere(effect, target, readable, error)
                                   : copy_target(target, readable, error);
     if (!ready) {
         release_pictures();
+
+        // The marks are taken out of the picture's alpha.
+        if (effect.kind == ScreenEffectKind::MarkedGlow) {
+            fill_alpha(target, 1.0f);
+        }
 
         // One line for the whole stretch without the effects.
         if (m_retry.refused(now)) {
@@ -494,7 +653,6 @@ void ScreenEffects::apply(
         return;
     }
 
-    m_effect = effect;
     draw_effect(effect, target);
 }
 
