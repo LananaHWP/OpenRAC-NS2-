@@ -118,6 +118,30 @@ static void colour(openrac_ui_quad* quad, uint32_t rgba) {
     }
 }
 
+/* Checks that the four corners run left to right, then top to bottom. */
+static int upright(const float x[4], const float y[4]) {
+    return x[0] == x[2] && x[1] == x[3] && y[0] == y[1] && y[2] == y[3] && x[0] < x[3]
+           && y[0] < y[3];
+}
+
+/* Replaces a button drawn as an upright sprite, including a print under a mask. */
+static int sprite_key(const openrac_ui_quad* quad, uint64_t texture) {
+    const float* x = quad->x;
+    const float* y = quad->y;
+    const float* u = quad->u;
+    const float* v = quad->v;
+
+    /* Only a rectangle of the font's 8-bit icon picture can be a button. */
+    if (quad->image.bits != 8 || !upright(x, y) || !upright(u, v)) {
+        return 0;
+    }
+
+    const float cell[4] = {u[0], v[0], u[3], v[3]};
+    const float rect[4] = {x[0], y[0], x[3], y[3]};
+
+    return rac4_key_cap(texture, cell, rect, quad->rgba[0] >> 24);
+}
+
 /* Draws `quad`, whose texels are the frame's own, `width` by `height` of them: the frame drawn so far
  * kept, and put back over the quad, so that the texels the quad asks for lie on its corners, cut to
  * it. Upright quads only: a turned one is left out. */
@@ -126,8 +150,8 @@ static void draw_frame(const openrac_ui_quad* quad, float width, float height) {
     const float* y = quad->y;
     const float across = quad->u[3] - quad->u[0], down = quad->v[3] - quad->v[0];
 
-    if (x[0] != x[2] || x[1] != x[3] || y[0] != y[1] || y[2] != y[3] || x[3] <= x[0] || y[3] <= y[0]
-        || across <= 0.0f || down <= 0.0f) {
+    /* A frame needs an upright rectangle and a positive scale on each axis. */
+    if (!upright(x, y) || across <= 0.0f || down <= 0.0f) {
         return;
     }
 
@@ -240,6 +264,11 @@ static void draw(openrac_ui_quad* quad, uint64_t texture) {
         draw_frame(quad, width, height);
         return;
     } else if (rac4_texture_image(texture, &quad->image)) {
+        /* A replacement takes the sprite's final position, including any HUD shift. */
+        if (sprite_key(quad, texture)) {
+            return;
+        }
+
         quad->flags |= rac4_quad_flags(1);
     } else {
         rac4_menu_log_left_out(texture, quad->x[0], quad->y[0]);
@@ -468,7 +497,8 @@ static void draw_cell(
 
         openrac_menu_text_glyph(icon ? u : -1, v, glyph.rect);
 
-        if (icon && rac4_key_cap(u, v, glyph.rect, rgba[0] >> 24)) {
+        /* Keep the original button's hit box even when the player sees a key. */
+        if (icon && rac4_key_cap(texture, glyph.cell, glyph.rect, rgba[0] >> 24)) {
             return;
         }
 
