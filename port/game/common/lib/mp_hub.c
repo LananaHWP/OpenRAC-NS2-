@@ -15,7 +15,11 @@
 #include "openrac/net_wire.h"
 #include "openrac/player_login.h"
 
-#ifndef _WIN32
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#else
 #include <pthread.h>
 #endif
 
@@ -43,7 +47,13 @@ typedef struct {
     atomic_int state;
 } connecting;
 
-enum phase { GREETING, OFFER, CHALLENGE, PROOF, IN };
+enum phase {
+    GREETING,
+    OFFER,
+    CHALLENGE,
+    PROOF,
+    SIGNED_IN
+};
 
 static struct {
     enum openrac_hub_state state;
@@ -403,7 +413,7 @@ static int on_logged_in(reader r) {
         return 0;
     }
 
-    hub.phase = IN;
+    hub.phase = SIGNED_IN;
     hub.state = OPENRAC_HUB_READY;
     hub.tries = 0;
     /* It sends every server again, and says nothing about those that left meanwhile. */
@@ -443,7 +453,7 @@ static void on_frame(int packet, reader r) {
             break;
         }
         case PACKET_SERVERS:
-            if (hub.phase == IN) {
+            if (hub.phase == SIGNED_IN) {
                 on_servers(r);
             }
 
@@ -457,7 +467,7 @@ static void on_frame(int packet, reader r) {
 
             break;
         case PACKET_STATS:
-            if (hub.phase == IN) {
+            if (hub.phase == SIGNED_IN) {
                 openrac_ladder_packet(r);
             }
 
@@ -471,7 +481,7 @@ static void on_frame(int packet, reader r) {
                 openrac_net_read_text(&r, hub.words, sizeof hub.words);
             }
 
-            if (hub.phase == IN) {
+            if (hub.phase == SIGNED_IN) {
                 openrac_ladder_refused();
             } else {
                 refused(reason);
@@ -599,7 +609,7 @@ void openrac_hub_tick(void) {
         return;
     }
 
-    if ((hub.phase != IN && now - hub.opened > SIGN_IN_MS) || now - hub.heard > SILENT_MS) {
+    if ((hub.phase != SIGNED_IN && now - hub.opened > SIGN_IN_MS) || now - hub.heard > SILENT_MS) {
         lost();
         return;
     }

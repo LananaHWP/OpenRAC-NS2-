@@ -10,7 +10,11 @@
 #include "openrac/net_frame.h"
 #include "openrac/net_wire.h"
 
-#ifndef _WIN32
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#else
 #include <pthread.h>
 #include <time.h>
 #endif

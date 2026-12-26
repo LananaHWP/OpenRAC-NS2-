@@ -7,6 +7,12 @@
 #include <string.h>
 #include <time.h>
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#endif
+
 #include "openrac/net_frame.h"
 
 int64_t openrac_net_ms(void) {

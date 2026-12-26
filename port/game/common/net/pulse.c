@@ -7,14 +7,28 @@
 #include "openrac/net_frame.h"
 #include "openrac/net_wire.h"
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#else
 #include <time.h>
+#endif
 
 /* The worker's frame: a length of 9, PACKET_TIME and a zero time. */
 #define PULSE_BYTES 13
 
+#ifdef _WIN32
+_Static_assert(sizeof(HANDLE) == sizeof(void*), "openrac_net_pulse keeps a HANDLE as a pointer");
+_Static_assert(sizeof(SRWLOCK) == sizeof(void*), "openrac_net_pulse keeps an SRWLOCK as a pointer");
+_Static_assert(
+    _Alignof(SRWLOCK) == _Alignof(void*), "openrac_net_pulse aligns an SRWLOCK as a pointer"
+);
+#endif
+
 void openrac_net_pulse_lock(openrac_net_pulse* pulse) {
 #ifdef _WIN32
-    AcquireSRWLockExclusive(&pulse->lock);
+    AcquireSRWLockExclusive((SRWLOCK*)&pulse->lock);
 #else
     pthread_mutex_lock(&pulse->lock);
 #endif
@@ -22,7 +36,7 @@ void openrac_net_pulse_lock(openrac_net_pulse* pulse) {
 
 void openrac_net_pulse_unlock(openrac_net_pulse* pulse) {
 #ifdef _WIN32
-    ReleaseSRWLockExclusive(&pulse->lock);
+    ReleaseSRWLockExclusive((SRWLOCK*)&pulse->lock);
 #else
     pthread_mutex_unlock(&pulse->lock);
 #endif

@@ -12,9 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#ifdef _WIN32
-#include <windows.h>
-#else
+#ifndef _WIN32
 #include <pthread.h>
 #endif
 
@@ -101,15 +99,17 @@ int openrac_net_clock_reply_smooth(
 
 /* The worker that sends PACKET_TIME while the game's thread is in a load. The server gives up on a
  * client that asked to resume after 5 s of silence, so the worker must run before any load of a
- * room. It shares the stream under a lock, and writes only between whole foreground batches. */
+ * room. It shares the stream under a lock, and writes only between whole foreground batches.
+ * <windows.h> stays out of this header: its names (send, IN, POINTS) are also the game's. pulse.c
+ * checks that its HANDLE and SRWLOCK fit the two pointers. */
 typedef struct {
     int running, active, stop, busy, failed;
     int64_t last;
     size_t pending;
     openrac_transport* stream;
 #ifdef _WIN32
-    HANDLE thread;
-    SRWLOCK lock;
+    void* thread; /* a HANDLE */
+    void* lock;   /* an SRWLOCK */
 #else
     pthread_t thread;
     pthread_mutex_t lock;
@@ -117,7 +117,7 @@ typedef struct {
 } openrac_net_pulse;
 
 #ifdef _WIN32
-#define OPENRAC_NET_PULSE_INIT {.lock = SRWLOCK_INIT}
+#define OPENRAC_NET_PULSE_INIT {.lock = NULL}
 #else
 #define OPENRAC_NET_PULSE_INIT {.lock = PTHREAD_MUTEX_INITIALIZER}
 #endif

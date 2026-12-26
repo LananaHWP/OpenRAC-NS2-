@@ -671,11 +671,11 @@ bool waited(const Run& r) {
     return true;
 }
 
-// The distance from the moby `m` to the point `near`, in the game's units.
-double distance_to(const openrac_game_moby_state& m, const float near[3]) {
-    const double dx = m.position[0] - near[0];
-    const double dy = m.position[1] - near[1];
-    const double dz = m.position[2] - near[2];
+// The distance from the moby `m` to the point `place`, in the game's units.
+double distance_to(const openrac_game_moby_state& m, const float place[3]) {
+    const double dx = m.position[0] - place[0];
+    const double dy = m.position[1] - place[1];
+    const double dz = m.position[2] - place[2];
 
     return std::sqrt(dx * dx + dy * dy + dz * dz);
 }
@@ -697,7 +697,7 @@ std::string moby_json(const openrac_game_moby_state& m, bool by_place, double di
 
 // One moby's answer, and its distance from the place asked about (0 when none was).
 struct MobyRow {
-    double distance;   // The distance from `near`, in the game's units.
+    double distance;   // The distance from `place`, in the game's units.
     std::string text;  // The moby as a JSON object.
 };
 
@@ -713,8 +713,8 @@ std::string mobys(const Value& c) {
     std::vector<openrac_game_moby_state> all(4096);
 
     all.resize(static_cast<std::size_t>(play()->mobys(all.data(), 4096)));
-    float near[3];
-    const bool by_place = c["near"].vec3(near);
+    float place[3];
+    const bool by_place = c["near"].vec3(place);
     const double radius = c["radius"].num(0.0);
     const int only = static_cast<int>(c["class"].num(-1));
     const std::size_t limit = static_cast<std::size_t>(c["limit"].num(100));
@@ -728,7 +728,7 @@ std::string mobys(const Value& c) {
         }
 
         // Near a place, the distance decides the order, and a radius leaves out the mobys past it.
-        const double distance = by_place ? distance_to(m, near) : 0.0;
+        const double distance = by_place ? distance_to(m, place) : 0.0;
 
         // No radius, or 0, keeps the mobys at any distance.
         if (by_place && radius > 0.0 && distance > radius) {

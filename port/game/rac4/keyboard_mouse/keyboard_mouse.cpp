@@ -363,7 +363,7 @@ int direction_key(Action action, Context where) {
         return binds[0];
     }
 
-    const auto* const key = std::ranges::find_if(binds, order_key);
+    const auto key = std::ranges::find_if(binds, order_key);
 
     return key != binds.end() ? *key : OPENRAC_BIND_NONE;
 }
