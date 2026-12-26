@@ -483,7 +483,8 @@ static int still_in(void) {
 static void show_others(unsigned waiting) {
     const unsigned here = s.link->here(), seated = s.link->seated();
 
-    rac4_coop.active = s.phase == RUNNING;
+    /* Over the game itself: the pages and scenes are the same for all. */
+    rac4_coop.active = s.phase == RUNNING && GREF(int32_t, GAME_MODE) == MODE_PLAY;
     rac4_coop.own = s.own;
     rac4_coop.waiting = waiting;
     rac4_coop.lost = !(here >> s.own & 1u);
