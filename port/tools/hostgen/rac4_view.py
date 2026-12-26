@@ -47,6 +47,9 @@ _TICKS = ((re.compile(r"\bs32 (?=func_0012E370\()"), "s64 "),
           (re.compile(r"\bs32 (?=(\w+);\s*\1 = func_0012E370\()"), "s64 "))
 # Faults of single files the match cannot show: what the file has and what the disc does.
 CORRECTED = {
+    # Word 84 passes the blast draw callback in $a1. The same address in the main image
+    # is a two-argument mover, so an unqualified name takes its level copy instead.
+    "src/overlays/shared/L01_0041F948.c": (("func_00421B00", "func_L01_00421B00"),),
     # The word at 0x0021F1F0 is 0x461C4000; the match leaves the contents of the constants' pool out.
     "src/game/0046FD40.c": (("vu0_load_pair(set->fA0, 0)", "vu0_load_pair(set->fA0, 10000.0f)"),),
     # The second set of $vf15, which its comment says leaves no code: each turn changes the register, so the disc's
