@@ -12,16 +12,18 @@
  * It writes to stderr each change of the link and the match, and twice a second in a match where this
  * console sees every player: "mp-probe see t=MS slot=N client=N state=N x y z hp=N", with the health
  * this console sees. */
+#include "mp_probe.h"
+
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "mp_front.h"
+#include "mp_front_live.h"
 #include "mp_layout.h"
 #include "mp_match.h"
 #include "mp_net.h"
-#include "mp_probe.h"
 #include "mp_results.h"
 #include "mp_wide.h"
 #include "openrac/game_host.h"
@@ -129,10 +131,7 @@ static void get_ready(const struct mp_client* c) {
     for (int i = 0; s && i < mp_wide_slots(); i++) {
         if (GREF(uint8_t, mp_wide_at(WIDE_GS_CLIENTS, i)) == mp_client_index(c)) {
             fprintf(
-                stderr,
-                "mp-probe slot=%d team=%d\n",
-                i,
-                GREF(uint8_t, mp_wide_at(WIDE_GS_TEAMS, i))
+                stderr, "mp-probe slot=%d team=%d\n", i, GREF(uint8_t, mp_wide_at(WIDE_GS_TEAMS, i))
             );
             probe.ready |= rac4_mp_match_change(
                 i,
@@ -196,7 +195,8 @@ static void look(const struct mp_client* c) {
         probe.traffic = now + TRAFFIC_MS;
         fprintf(
             stderr,
-            "mp-probe traffic t=%lld stream %llu %llu datagrams %llu %llu packets %u %u wanted %08x\n",
+            "mp-probe traffic t=%lld stream %llu %llu datagrams %llu %llu packets %u %u wanted "
+            "%08x\n",
             (long long)now,
             (unsigned long long)t->stream_out,
             (unsigned long long)t->stream_in,
@@ -260,7 +260,8 @@ static void tell_results(void) {
 
         fprintf(
             stderr,
-            "mp-probe result slot=%d %s kills=%d deaths=%d team=%d won=%d score=%d suicides=%d captures=%d "
+            "mp-probe result slot=%d %s kills=%d deaths=%d team=%d won=%d score=%d suicides=%d "
+            "captures=%d "
             "hill=%d\n",
             p->slot,
             p->name,
@@ -333,6 +334,7 @@ void rac4_mp_probe(void) {
     probe.next = now + ASK_MS;
 
     if (!probe.opened) {
+        rac4_front_link_opening(); /* the menus' part of the link: the pings among it */
         probe.opened = rac4_mp_open(probe.address, probe.name, 1);
         fprintf(stderr, "mp-probe open %s: %d\n", probe.address, probe.opened);
     } else if (phase == MP_READY && match == MATCH_NONE) {
@@ -345,7 +347,9 @@ void rac4_mp_probe(void) {
         }
     } else if (match == MATCH_STAGING && !probe.ready) {
         get_ready(c);
-    } else if (match == MATCH_STAGING && probe.host && count >= probe.players && slots() >= probe.players) {
+    } else if (
+        match == MATCH_STAGING && probe.host && count >= probe.players && slots() >= probe.players
+    ) {
         fprintf(stderr, "mp-probe start %d\n", rac4_mp_match_start());
     }
 }
