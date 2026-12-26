@@ -68,6 +68,12 @@ void func_0044B800(gaddr points, gaddr colours, unsigned long long texture);
 void func_0045EE90(
     float x, float y, float w, float h, float angle, int tw, int th, unsigned long long texture
 );
+void func_L00_005B1D30(
+    float x, float y, float width, float height, float angle, int columns, int rows,
+    long long texture, long long z, int rgba, unsigned char flip_u, unsigned char flip_v,
+    float pivot_u, float pivot_v
+);
+void func_L00_005B2130(gaddr corners, gaddr uv, gaddr colours, long long texture, int clamp);
 void func_004EE5C0(gaddr shape, unsigned rgba, int lines);
 void func_004E7990(int name, unsigned long long word, int unused);
 void func_004E7A70(int x0, int x1, int y0, int y1);
@@ -334,11 +340,11 @@ void openrac_game_image_keep(gaddr data, uint32_t bytes) {
 
 /* The game's own routines the replacements run or call. */
 float func_00453928(float angle) {
-    return sinf(angle);
+    return cosf(angle);
 }
 
 float func_00453940(float angle) {
-    return cosf(angle);
+    return sinf(angle);
 }
 
 /* The interface's part of the screen: all of it. */
@@ -831,12 +837,47 @@ static void test_interface(void) {
     CHECK(whole_scissors >= 1);
 }
 
-/* A turned sprite with no turn: its sides along x and y about its centre. */
+/* A turned sprite with no turn and after a quarter turn. */
 static void test_turned(void) {
     func_0045EE90(160.0f, 320.0f, 32.0f, 64.0f, 0.0f, 64, 32, PAGE);
+    CHECK(NEAR(quad.x[0], 11.5f) && NEAR(quad.y[0], 23.5f));
+    CHECK(NEAR(quad.x[3], 7.5f) && NEAR(quad.y[3], 15.5f));
+    func_0045EE90(160.0f, 320.0f, 32.0f, 64.0f, 1.5707963f, 64, 32, PAGE);
     CHECK(NEAR(quad.x[0], 10.0f + 4.0f - 0.5f) && NEAR(quad.y[0], 20.0f - 2.0f - 0.5f));
     CHECK(NEAR(quad.x[3], 10.0f - 4.0f - 0.5f) && NEAR(quad.y[3], 20.0f + 2.0f - 0.5f));
     CHECK(quad.u[0] == 64.0f && quad.v[0] == 0.0f && quad.u[3] == 0.0f && quad.v[3] == 32.0f);
+}
+
+static void test_reticle(void) {
+    const int before = quads;
+    const gaddr xy = 0x00700000u, uv = xy + 32u, colours = uv + 16u;
+
+    usual();
+    GREF(uint8_t, 0x00239540u) = 1;
+    cached_texture = 0;
+    func_L00_005B1D30(100, 80, 32, 16, 0, 63, 31, PAGE, 0xFFFFF3, 0x60223344, 1, 0, 0, 0);
+    CHECK(quads == before + 1 && cached_texture == PAGE && quad.rgba[0] == 0x60223344);
+    CHECK(quad.x[0] == 67.5f && quad.y[0] == 95.5f && quad.x[3] == 99.5f && quad.y[3] == 79.5f);
+    CHECK(quad.u[0] == 63 && quad.u[3] == 1 && quad.v[0] == 1 && quad.v[3] == 31);
+    func_L00_005B1D30(100, 80, 32, 16, 1.5707963f, 63, 31, PAGE, 0xFFFFF3, 0, 0, 1, 0.5f, 0.5f);
+    CHECK(quads == before + 2 && quad.x[0] == 107.5f && quad.y[0] == 95.5f);
+    CHECK(quad.x[3] == 91.5f && quad.y[3] == 63.5f);
+    CHECK(quad.u[0] == 1 && quad.u[3] == 63 && quad.v[0] == 31 && quad.v[3] == 1);
+
+    for (gaddr i = 0; i < 4; ++i) {
+        GREF(uint64_t, xy + 8u * i) = 0xFFFFF000000000ull | ((0x7300u + i) << 16) | (0x7100u + i);
+        GREF(uint32_t, uv + 4u * i) = ((64u + i) << 16) | (8u + i);
+        GREF(uint32_t, colours + 4u * i) = 0x80112230u + i;
+    }
+    cached_texture = 0;
+    func_L00_005B2130(xy, uv, colours, PAGE, 0);
+    CHECK(quads == before + 3 && quad.flags == OPENRAC_UI_REPEAT && cached_texture == PAGE);
+    CHECK(quad.x[0] == 16.0f && quad.y[3] == 3.0f / 16.0f);
+    CHECK(quad.u[2] == 10.0f / 16.0f && quad.v[3] == 67.0f / 16.0f);
+    CHECK(quad.rgba[2] == 0x80112232u && quad.rgba[3] == 0x80112233u);
+    func_L00_005B2130(xy, uv, colours, PAGE, 1);
+    CHECK(quads == before + 4 && quad.flags == 0 && openrac_ui_state_now()->wrap == 5);
+    GREF(uint8_t, 0x00239540u) = 0;
 }
 
 /* A sprite file's shape: one quad of four numbered points of the scratchpad, then its outline. */
@@ -1227,6 +1268,7 @@ int main(void) {
     test_boxes();
     test_interface();
     test_turned();
+    test_reticle();
     test_shapes();
     test_frame();
     test_environment();

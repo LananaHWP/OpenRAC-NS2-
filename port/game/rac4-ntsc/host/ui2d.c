@@ -38,6 +38,7 @@
 float func_00453928(float angle);
 float func_00453940(float angle);
 void func_0044DE80(int list, int name, unsigned long long word, int always);
+void func_004E7990(int name, unsigned long long word, int unused);
 /* The view's part of the screen the interface draws in, in pixels: left, right, top, bottom. */
 void func_00501E20(gaddr left, gaddr right, gaddr top, gaddr bottom);
 /* View `view`'s rectangle on the screen, in pixels: left, top, right, bottom. */
@@ -604,6 +605,61 @@ void func_0045EE90(
 
     colour(&quad, TURNED_COLOUR);
     draw(&quad, texture);
+}
+
+/* Level 0's 0x005B1D30, shared by the levels. The target markers turn about a point given as
+ * fractions of their width and height. Their first texel is 1 on each axis, even when mirrored. */
+void func_L00_005B1D30(
+    float x, float y, float width, float height, float angle, int columns, int rows,
+    long long texture, long long z, int rgba, unsigned char flip_u, unsigned char flip_v,
+    float pivot_u, float pivot_v
+) {
+    const float c = func_00453928(angle), s = func_00453940(angle);
+    const float across_x = width * c, across_y = -width * s;
+    const float down_x = height * s, down_y = height * c;
+    openrac_ui_quad quad = {0};
+
+    (void)z; /* The 2D layer draws in call order. */
+    for (int i = 0; i < 4; ++i) {
+        const int right = i & 1, above = i >> 1;
+        const float u = right ? pivot_u : -(1.0f - pivot_u);
+        const float v = above ? -pivot_v : 1.0f - pivot_v;
+        const float px = x + across_x * u + down_x * v;
+        const float py = y + across_y * u + down_y * v;
+
+        rac4_from_chip(
+            openrac_ps2_ftoi(px * 16.0f) + rac4_offset_x() - 8,
+            openrac_ps2_ftoi(py * 16.0f) + rac4_offset_y() - 8,
+            &quad.x[i],
+            &quad.y[i]
+        );
+        quad.u[i] = right != (flip_u != 0) ? (float)columns : 1.0f;
+        quad.v[i] = above != (flip_v != 0) ? (float)rows : 1.0f;
+    }
+
+    colour(&quad, (uint32_t)rgba);
+    draw(&quad, (uint64_t)texture);
+    sprite_texture((uint64_t)texture);
+}
+
+/* Level 0's 0x005B2130. The game lays out the health arcs a segment at a time, the track
+ * before the remaining health. Each triangle takes the colour of its last vertex. */
+void func_L00_005B2130(gaddr corners, gaddr uv, gaddr colours, long long texture, int clamp) {
+    openrac_ui_quad quad = {0};
+
+    for (gaddr i = 0; i < 4; ++i) {
+        const uint32_t xy = GREF(uint32_t, corners + 8u * i);
+        const uint32_t st = GREF(uint32_t, uv + 4u * i);
+
+        rac4_from_chip((int)(xy & 0xFFFFu), (int)(xy >> 16), &quad.x[i], &quad.y[i]);
+        quad.u[i] = (float)(st & 0x3FFFu) / 16.0f;
+        quad.v[i] = (float)((st >> 16) & 0x3FFFu) / 16.0f;
+        quad.rgba[i] = GREF(uint32_t, colours + 4u * i);
+    }
+
+    func_004E7990(8, clamp ? 5 : 0, 0);
+    draw(&quad, (uint64_t)texture);
+    sprite_texture((uint64_t)texture);
 }
 
 /* The sprite files' shapes (0x004EE5C0): a list of points by their numbers, which 0x004EE370 and its
