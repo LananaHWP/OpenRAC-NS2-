@@ -22,11 +22,13 @@ int rac4_views_drawing(void);
 void rac4_view_interface(int on);
 
 /* The HUD of one of two views side by side. It is laid out in the upper half of the view, of a match in a
- * quarter's layout, of co-op in the game's own of a view as wide as the screen. */
+ * quarter's layout, of co-op in the game's own of a view as wide as the screen. A view of three or four
+ * heroes in the campaign has that one too, in its quarter. */
 typedef struct {
     openrac_ui_split_view view; /* where the shared 2D takes it; the corners go out `side`, or in */
     int coop;
     int narrow; /* co-op's three parts do not fit beside each other */
+    int quarter; /* one of three or four views */
 } rac4_hud_beside;
 
 /* Returns 0 for any other view, with `hud` as it was. */
