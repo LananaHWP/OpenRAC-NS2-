@@ -1,0 +1,107 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 the OpenRAC contributors */
+/* Counts the players inside the area, plays their sounds and blends the colour of the area from their teams. Its
+ * lists of them have a room of 24 in them (mp/wide.json). */
+void func_L41_00444890(Moby *moby) {
+    s32 counts[24];
+    f32 times[24];
+    vu0_q offset;
+    Vars *vars = moby->fAC;
+    s32 total = 0;
+    s32 teams = 0;
+    s32 only;
+    s32 i;
+    s32 index;
+    s32 color;
+    s32 inside;
+    s32 *colors;
+    Player *player;
+    Player **players;
+
+    func_00453608(counts, 0, sizeof(counts));
+    func_00453608(times, 0, sizeof(times));
+    for (player = D_00344C38[0], i = 0; i < 10; i++, player = D_00344C38[i]) {
+        if (player != 0 && !(player->f2E20 <= 0.0f) && player->f25CC != 0x39 && player->f25CC != 0x68
+            && player->f25CC != 0x6A && player->f25CC != 0x76 && player->f25CC != 0x7A && player->f25CC != 0x7B
+            && player->f25CC != 0x7E && player->f25CC != 0x7F && player->f25CC != 0x94 && player->f25CC != 0x99
+            && func_0053F550(player) == 0 && player->f2EF4 == 0 && !isRiding(player)
+            && func_L41_004447E8(player) != 0) {
+            inside = func_00472518(&player->fA0, vars->f50.f30, &offset) != 0;
+            if (inside && vars->f50.f2E != 0 && lengthSquaredXY(offset) > 1.0f) {
+                inside = 0;
+            }
+            if (inside && moby->f20 == 4) {
+                total++;
+                times[i] = 0.016666668f;
+                if (counts[player->f2F14] == 0) {
+                    teams++;
+                }
+                counts[player->f2F14]++;
+            }
+        }
+    }
+    only = isLone(D_0021DFF0, total, teams);
+    if (D_0021DFF0->f2D != 0 || only) {
+        players = D_00344C38;
+        for (i = 0, player = players[i]; i < 10; i++, player = players[i]) {
+            if (player != 0) {
+                index = player->f2F10;
+                if (D_0021DFF0->f2E != 0 && times[index] > 0.0f) {
+                    if (player->f408 < 2) {
+                        s32 level = D_0021DFF0->f2E / 25;
+
+                        player->f408 = 2;
+                        player->f2FB4 = level < 5 ? level : 4;
+                    }
+                }
+                if (player->f266D != 0) {
+                    if (times[index] > 0.0f) {
+                        if (func_L41_00625CA8(index) <= 0 && D_0036D600.f64 == 0
+                            && func_L41_00443B58(moby, index) == 0) {
+                            func_L41_00443BA0(moby, index, D_00172160.f218);
+                        }
+                        playSound(moby, vars, player, 4);
+                        if (!only) {
+                            func_L00_005C98F0(0x29AE, 0x325, 0x708, 2);
+                        }
+                    } else {
+                        noteAway(moby, index);
+                        playSound(moby, vars, player, 5);
+                    }
+                }
+            }
+        }
+    } else {
+        Player *other;
+        s32 index;
+
+        player = D_00347AA0;
+        for (i = 0, other = player; i < *D_0021DDA4; i++, other = &player[i]) {
+            index = other->f2F10;
+            if (func_L41_00625CA8(index) > 0 && func_L41_00443C18(moby, index) == 0) {
+                func_L41_00443C60(moby, index, D_00172160.f218);
+            }
+            playSound(moby, vars, other, 5);
+        }
+        /* FAKEMATCH: a dead store, no code: it is the base's last mention, so that cse2 keeps the base and its two copies apart. */
+        other = player;
+    }
+    colors = D_00398098;
+    color = colors[10];
+    if (teams != 0 && (D_0021DFF0->f2D != 0 || only)) {
+        s32 team;
+
+        for (team = 0; team < 10; team++) {
+            if (counts[team] > 0) {
+                f32 share = 1.0f / (f32)teams;
+
+                color = func_00453C68(color, colors[team], share);
+                if (teams == 1) {
+                    vars->f50.f2C = team;
+                }
+            }
+        }
+    }
+    vars->f50.f1C = color | 0x1F000000;
+    vars->f50.f18 = func_00453C68(vars->f50.f18, vars->f50.f1C, 0.05f);
+}
