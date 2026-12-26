@@ -105,7 +105,7 @@ class Rac4(unittest.TestCase):
         self.assertEqual(out, [str(v) for v in (*signed, (1 << (key[0] & 63)) >> 32)])
 
     def test_a_doubles_bits_where_the_other_side_of_a_call_has_an_integer(self):
-        out = self.run_program({
+        files = {
             "00400000.c": "double func_00400000(double a, double b) { return a / b; }\n",
             "00400100.c": "u64 func_00400100(u64 a) { return a + (1ULL << 52); }\n",
             "main.c": """
@@ -121,8 +121,10 @@ class Rac4(unittest.TestCase):
                     test_print_float((f32)func_00400100(1.5));
                     return 0;
                 }
-            """})
-        self.assertEqual(out, ["1.500", "3.000"])
+            """}
+        self.assertEqual(self.run_program(files, config={"double_bits": True}), ["1.500", "3.000"])
+        # Without the key a number is converted, as in the C of the other games.
+        self.assertNotEqual(self.run_program(files), ["1.500", "3.000"])
 
     def test_a_function_declared_by_a_datums_name_is_the_function_there(self):
         out = self.run_program({

@@ -55,6 +55,7 @@
   ],
   "vu0_state": "program",
   "mask_shifts": true,
+  "double_bits": true,
   "other_spelling_answers": true,
   "host_functions": [
     "func_0012D580",
@@ -178,6 +179,7 @@
     "never_run": "tables/never_run.tsv",
     "retail": {
       "image": "baserom/SCUS_974.65.iso",
+      "required": true,
       "levels": [
         0,
         1,
@@ -394,6 +396,9 @@
     }
   },
   "headers": "headers",
+  "result_allow": "checks/result_allow.tsv",
+  "assembly_allow": "checks/assembly_allow.tsv",
+  "stub_allow": "checks/stub_allow.tsv",
   "overrides": "hand/overrides.tsv",
   "own_units": "hand/units.tsv",
   "hand": "hand/hand.tsv",

@@ -952,6 +952,29 @@ static void test_teams_of_24(int teams) {
     }
 }
 
+/* The host's last scores come after the kills that wait; the ones during the match change nothing. */
+static int kills_counted, scores_taken;
+
+void func_00543338(void) {
+    kills_counted++;
+}
+
+void func_L00_006F7E18__game(gaddr message) {
+    CHECK(kills_counted == (GREF(uint8_t, message + 0xC) == 0x82));
+    scores_taken++;
+}
+
+void func_L00_006F7E18(gaddr message);
+
+static void test_last_scores(void) {
+    memset(G(REQUEST), 0, 0x10);
+    GREF(uint8_t, REQUEST + 0xC) = 0x40;
+    func_L00_006F7E18(REQUEST);
+    GREF(uint8_t, REQUEST + 0xC) = 0x82;
+    func_L00_006F7E18(REQUEST);
+    CHECK(scores_taken == 2);
+}
+
 /* Without a wish: the smaller of the first two teams, his own place left out; no teams, his slot. */
 static void test_team_of_slot(void) {
     GREF(gaddr, NET_SETTINGS) = 0;
@@ -1134,6 +1157,7 @@ int main(void) {
     test_results();
     test_wide();
     test_numbers();
+    test_last_scores();
     test_team_of_slot();
     test_teams_of_24(1);
     test_teams_of_24(0);

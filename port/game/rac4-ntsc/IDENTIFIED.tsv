@@ -388,3 +388,4 @@ code	func_L00_00717B50	0x00717B50	skin_preview_open	starts a page's skin preview
 code	func_L00_00717EC8	0x00717EC8	skin_preview_read	reads the previewed skins' packs from the disc and makes their models
 data	D_00223240	0x00223240	skin_previews	the skin (-1 for none) of each of four previews, then their teams and how many are used
 data	D_L00_004D75E8	0x004D75E8	skin_preview_classes	the moby class each skin is previewed as
+code	func_L00_0071BA48	0x0071BA48	menu_page_select_row	moves a menu page's frame of the selected row, or hides it for -1
