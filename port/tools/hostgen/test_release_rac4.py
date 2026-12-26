@@ -13,6 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import rac4_pal60  # noqa: E402
+import rac4_view  # noqa: E402
 import release  # noqa: E402
 import release_host  # noqa: E402
 import release_rac4 as rac4  # noqa: E402
@@ -115,6 +116,16 @@ class Generator(unittest.TestCase):
                     self.assertEqual(pals[key], value)
         for flag in set(ours["asm"]) - set(own["asm"]):
             self.assertIn(flag, pals["asm"])
+
+    def test_globals_named_by_pals_address_come_back_to_it(self):
+        """rac4_view's US_DATA gives four files' globals NTSC-U's addresses; PAL's names give PAL's back."""
+        table = release.Release.load(rac4.RELEASE / "release/release_names.json")
+        for name, us in rac4_view.US_DATA.items():
+            level = "src/levels/00_multiplayer_menu/L00_00727530.c" if name == "D_00220F98" else "src/game/0054B938.c"
+            # func_0048A9A8's serial number: the C says D_0021EC9C, PAL's code reads $gp - 0x6624, 0x0021F3DC, in
+            # the main program and in the front end's.
+            want = "D_0021F3DC" if name == "D_0021EC9C" else name
+            self.assertEqual(table.text(f"D_{us:08X}", level), want)
 
     def test_the_committed_files_name_what_they_rest_on(self):
         facts = json.loads((rac4.RELEASE / "release/release.json").read_text(encoding="utf-8"))

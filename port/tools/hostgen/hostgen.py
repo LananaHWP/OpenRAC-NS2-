@@ -356,6 +356,7 @@ def read_long_long_128(source: Path, cfg: dict) -> dict[str, tuple[str, ...]]:
     build directory first, build-sn/core/00125630.o for src/core/00125630.c) first, the compiler
     third. rac1-pal: SN's GCC 2.95.3, which built the game, has a 128-bit long long; Sony's 2.9-ee
     built the libraries config/core_text.objects marks ee29 (libmpeg's 64-bit `long long v[2]`).
+    "except_units" leaves out units by name (rac4: the one that Sony's compiler built).
     Or {"units": {UNIT: [NAME, ...]}}: those units alone, each with the typedefs of `long long` it
     uses, where few do (rac3's levels copy quadwords through common.h's u64). Each unit -> those."""
     spec = cfg.get("long_long_128")
@@ -364,6 +365,7 @@ def read_long_long_128(source: Path, cfg: dict) -> dict[str, tuple[str, ...]]:
     if "units" in spec:
         return {unit: tuple(names) for unit, names in spec["units"].items()}
     others: set[str] = set()
+    apart = set(spec.get("except_units", []))
     table = source / spec.get("except_objects", "")
     if spec.get("except_objects") and table.is_file():
         compilers = set(spec.get("except_compilers", []))
@@ -378,7 +380,7 @@ def read_long_long_128(source: Path, cfg: dict) -> dict[str, tuple[str, ...]]:
             rel = p.relative_to(source).as_posix()
             if left_out_by(cfg, rel) or other_levels_unit(rel, cfg):
                 continue
-            if any(rel == f"{s.rstrip('/')}/{o}" for s in cfg["sources"] for o in others):
+            if rel in apart or any(rel == f"{s.rstrip('/')}/{o}" for s in cfg["sources"] for o in others):
                 continue
             units.add(rel)
     return dict.fromkeys(sorted(units), ())
@@ -3146,6 +3148,15 @@ def uncalled_statics(reports: list[UnitReport]) -> set[str]:
 GAME_TABLE = "a table of the game, by its address"
 
 
+def assembly_fallbacks(summary: dict, allow: dict[str, str]) -> tuple[list[str], list[str]]:
+    """hostgen.json "assembly_named": every function translated from the disc's code instead of from C, and those with
+    no row in "assembly_allow", reached or not. assembly_guard passes one that nothing reaches; a game whose
+    decompilation is whole has none, and one that appears says that its C is no longer read (four of Deadlocked's
+    network functions, when another Clang spelled a typedef another way)."""
+    fallen = sorted(summary.get("from_assembly", {}))
+    return fallen, [name for name in fallen if name not in allow]
+
+
 def stub_guard(summary: dict, allow: dict[str, str], callers_left_out: dict[str, str] | None = None,
                unit_of: dict[str, str] | None = None, uncalled: set[str] | None = None) -> dict:
     """The stubs that code the port runs calls, for a game whose port translates the disc's assembly
@@ -3633,6 +3644,15 @@ def translate(args: argparse.Namespace, cfg: dict, source: Path, address_view: b
                   "it C (hand/hand.tsv, or a host row) or a row with the reason in hostgen.json \"data_allow\"",
                   file=sys.stderr)
         return 1
+    if cfg.get("assembly_named"):
+        # Before the stamp too, and without --quiet: no function falls back to the disc's code unseen.
+        fallen, unallowed = assembly_fallbacks(summary, read_assembly_allow(args.game.parent, cfg))
+        print(f"hostgen: {len(fallen)} functions run as the disc's code{': ' if fallen else ''}{', '.join(fallen)}",
+              file=sys.stderr)
+        if unallowed:
+            print(f"hostgen: error: {', '.join(unallowed)}: translated from the disc's code instead of C, without a row "
+                  "in hostgen.json \"assembly_allow\"", file=sys.stderr)
+            return 1
     if cfg.get("assembly_allow") and summary["assembly_allow_unused"]:
         # A row that allows nothing any more: the table stays true, so it goes with the change.
         for name in summary["assembly_allow_unused"]:

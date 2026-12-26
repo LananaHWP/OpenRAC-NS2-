@@ -25,6 +25,8 @@ void rac4_front_close(void);
 int rac4_front_picture(int id, openrac_game_ui_image* out);
 /* Forgets the pictures held, when another program came over the one they were read for. */
 void rac4_front_pictures_reset(void);
+/* The picture behind a menu, over the whole window; before anything else of the frame is drawn. */
+void rac4_front_backdrop(void);
 
 /* mp_front_servers.c */
 

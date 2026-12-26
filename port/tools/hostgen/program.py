@@ -1509,7 +1509,10 @@ def register_records(ast: dict):
             for c in d.get("inner", ()):
                 owned = c.get("ownedTagDecl")
                 if owned and owned.get("id") in records:
-                    records[d["name"]] = records[owned["id"]]
+                    whole = records[owned["id"]]
+                    records[d["name"]] = whole
+                    # Clang 23 spells another typedef's desugared type by this one's name ("struct NetAddressWords").
+                    records.setdefault(f"{whole.get('tagUsed')} {d['name']}", whole)
 
     def fields(d: dict) -> list[ctype.Type] | None:
         out = []

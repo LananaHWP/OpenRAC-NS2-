@@ -54,7 +54,7 @@ void func_0015C2D8__game(gaddr event);
 unsigned long long func_0012E370(void);
 unsigned long long func_0012FEB0(unsigned long long cycles, unsigned long long by);
 void func_0015B960(void);
-int func_0015F2F8(int mode, int teams, int wanted, int slot);
+int func_0015F2F8__game(int mode, int teams, int wanted, int slot);
 int func_0015F368(int account);
 int func_01E9E270(int flags, int connection, int to, int channel, int size, gaddr body);
 int func_01EC96C0(int to, int id);
@@ -188,6 +188,27 @@ static enum rac4_mp_join_answer answer(int client, const uint8_t* asks) {
     }
 
     return is_there(client) ? JOIN_ACCEPTED : JOIN_ALREADY_THERE;
+}
+
+/* 0x0015F2F8: the team of a player who takes `slot`, out of the one he wants. The disc's lobby always
+ * wants one; the port's leaves it to the game with -1, which puts him with the fewer of the first two. */
+int func_0015F2F8(int mode, int teams, int wanted, int slot) {
+    int in[2] = {0, 0};
+
+    if (!teams || wanted >= 0) {
+        return func_0015F2F8__game(mode, teams, wanted, slot);
+    }
+
+    /* A room that is being made has no settings yet, and nobody in it. */
+    for (int i = 0; settings() && i < mp_wide_slots(); i++) {
+        const int team = AT(uint8_t, GS_TEAMS, i);
+
+        if (i != slot && team < 2 && AT(uint8_t, GS_CLIENTS, i) != 0xFF) {
+            in[team]++;
+        }
+    }
+
+    return in[1] < in[0];
 }
 
 /* Gives a free slot to player `n` of the request. */

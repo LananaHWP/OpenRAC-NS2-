@@ -6,11 +6,18 @@
  *   host ADDRESS NAME PLAYERS MAP MODE    makes a room and starts once PLAYERS are in it and ready
  *   join ADDRESS NAME                     enters the first room listed
  *
+ * With OPENRAC_RAC4_MP_DUEL=KILLS the match ends after that many kills, and every console but the host's
+ * puts its hero right behind the host's, facing him, every two seconds: a script only has to fire.
+ *
  * It writes to stderr each change of the link and the match, and twice a second in a match where this
- * console sees every player: "mp-probe see t=MS slot=N client=N state=N x y z". */
+ * console sees every player: "mp-probe see t=MS slot=N client=N state=N x y z hp=N", with the health
+ * this console sees. */
+#include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
+#include "mp_front.h"
 #include "mp_layout.h"
 #include "mp_match.h"
 #include "mp_net.h"
@@ -22,14 +29,21 @@
 #include "rac4_game.h"
 
 #define LOOK_MS 50  /* game_checks/rac4/online.py measures from these */
-#define ASK_MS 2500 /* between two lists, or two tries */
+#define ASK_MS 1500 /* between two lists, or two tries */
+#define DUEL_MS 2000
+#define DUEL_DISTANCE 3.0f
+#define DUEL_LIFT 0.2f
+
+/* hero_teleport: the place, the rotation, and what starts again there. */
+void func_0051FDC0(gaddr hero, gaddr place, gaddr rotation, int, int, int, int, int);
 
 static struct {
     int asked, playing; /* the variable was read, and is set */
     int host, players, map, mode;
     char address[262], name[17];
     int opened, ready, phase, match, count;
-    int64_t next, look;
+    int duel; /* the kills it lasts, 0 without one */
+    int64_t next, look, move;
 } probe;
 
 static int accept_all(void* user, const char* key, const char* policy) {
@@ -60,6 +74,9 @@ static int read_variable(void) {
         &probe.mode
     );
 
+    const char* duel = openrac_env_string("OPENRAC_RAC4_MP_DUEL");
+
+    probe.duel = duel ? atoi(duel) : 0;
     probe.host = strcmp(role, "host") == 0;
     rac4_mp_rules(accept_all, NULL);
 
@@ -77,6 +94,11 @@ static void make_room(void) {
     };
 
     rac4_mp_match_rules(probe.mode, game.rules);
+
+    if (probe.duel) {
+        game.rules[RULE_KILLS] = (uint8_t)probe.duel;
+    }
+
     fprintf(stderr, "mp-probe create %d\n", rac4_mp_match_create(&game, &player));
 }
 
@@ -97,6 +119,12 @@ static void get_ready(const struct mp_client* c) {
 
     for (int i = 0; s && i < mp_wide_slots(); i++) {
         if (GREF(uint8_t, mp_wide_at(WIDE_GS_CLIENTS, i)) == mp_client_index(c)) {
+            fprintf(
+                stderr,
+                "mp-probe slot=%d team=%d\n",
+                i,
+                GREF(uint8_t, mp_wide_at(WIDE_GS_TEAMS, i))
+            );
             probe.ready |= rac4_mp_match_change(
                 i,
                 GREF(uint8_t, mp_wide_at(WIDE_GS_TEAMS, i)),
@@ -105,6 +133,43 @@ static void get_ready(const struct mp_client* c) {
             );
         }
     }
+}
+
+static void duel(const struct mp_client* c) {
+    static gaddr place;
+    const int64_t now = mp_client_time(c);
+    gaddr mine = 0, his = 0;
+
+    if (!probe.duel || !rac4_in_level() || mp_client_host(c) == mp_client_index(c)
+        || now < probe.move) {
+        return;
+    }
+
+    probe.move = now + DUEL_MS;
+
+    for (int i = 0; i < mp_wide_slots(); i++) {
+        const gaddr hero = mp_hero(i);
+
+        if (hero && GREF(float, hero + HERO_HEALTH) > 0) {
+            mine = c->slot_client[i] == mp_client_index(c) ? hero : mine;
+            his = c->slot_client[i] == mp_client_host(c) ? hero : his;
+        }
+    }
+
+    if (!mine || !his) {
+        return;
+    }
+
+    place = place ? place : openrac_guest_static(32);
+
+    const float yaw = GREF(float, mine + HERO_ROTATION + 8);
+
+    memcpy(G(place), G(his + HERO_POSITION), 16);
+    memcpy(G(place + 16), G(mine + HERO_ROTATION), 16);
+    GREF(float, place) -= DUEL_DISTANCE * cosf(yaw);
+    GREF(float, place + 4) -= DUEL_DISTANCE * sinf(yaw);
+    GREF(float, place + 8) += DUEL_LIFT;
+    func_0051FDC0(mine, place, place + 16, 0, 1, 1, 0, 1);
 }
 
 static void look(const struct mp_client* c) {
@@ -124,14 +189,15 @@ static void look(const struct mp_client* c) {
 
             fprintf(
                 stderr,
-                "mp-probe see t=%lld slot=%d client=%d state=%d %.2f %.2f %.2f\n",
+                "mp-probe see t=%lld slot=%d client=%d state=%d %.2f %.2f %.2f hp=%.0f\n",
                 (long long)now,
                 i,
                 c->slot_client[i],
                 GREF(int32_t, hero + HERO_STATE),
                 place[0],
                 place[1],
-                place[2]
+                place[2],
+                GREF(float, hero + HERO_HEALTH)
             );
         }
     }
@@ -198,6 +264,7 @@ void rac4_mp_probe(void) {
     }
 
     if (match == MATCH_PLAYING && c) {
+        duel(c);
         look(c);
     }
 

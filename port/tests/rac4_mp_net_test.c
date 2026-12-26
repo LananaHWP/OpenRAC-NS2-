@@ -287,6 +287,10 @@ openrac_host_fn openrac_guest_function(gaddr address) {
     return NULL;
 }
 
+void func_0051FDC0(gaddr hero, gaddr place, gaddr rotation, int a, int b, int c, int d, int e) {
+    (void)hero, (void)place, (void)rotation, (void)a, (void)b, (void)c, (void)d, (void)e;
+}
+
 int func_0015ADA8__game(void) {
     return game.updates++;
 }
@@ -885,8 +889,8 @@ void func_0015B960(void) {
     changes++;
 }
 
-int func_0015F2F8(int mode, int teams, int wanted, int slot) {
-    CHECK(mode == MODE_DEATHMATCH);
+int func_0015F2F8__game(int mode, int teams, int wanted, int slot) {
+    CHECK(mode == MODE_DEATHMATCH && (!teams || wanted >= 0));
     return teams ? wanted : slot;
 }
 
@@ -920,6 +924,25 @@ static void leaves(int client) {
     GREF(int32_t, REQUEST) = 1;
     GREF(int32_t, REQUEST + 8) = client;
     func_0015C2D8(REQUEST);
+}
+
+int func_0015F2F8(int mode, int teams, int wanted, int slot);
+
+/* Without a wish: the smaller of the first two teams, his own place left out; no teams, his slot. */
+static void test_team_of_slot(void) {
+    GREF(gaddr, NET_SETTINGS) = 0;
+    CHECK(func_0015F2F8(MODE_DEATHMATCH, 1, -1, 0) == 0);
+    GREF(gaddr, NET_SETTINGS) = SETUP;
+
+    for (int i = 0; i < 24; i++) {
+        GREF(uint8_t, mp_wide_at(WIDE_GS_CLIENTS, i)) = i < 3 ? (uint8_t)i : 0xFF;
+        GREF(uint8_t, mp_wide_at(WIDE_GS_TEAMS, i)) = i == 1;
+    }
+
+    CHECK(func_0015F2F8(MODE_DEATHMATCH, 1, -1, 3) == 1);
+    CHECK(func_0015F2F8(MODE_DEATHMATCH, 1, -1, 2) == 0);
+    CHECK(func_0015F2F8(MODE_DEATHMATCH, 1, 5, 3) == 5);
+    CHECK(func_0015F2F8(MODE_DEATHMATCH, 0, -1, 17) == 17);
 }
 
 static void test_room(void) {
@@ -1086,6 +1109,7 @@ int main(void) {
     test_results();
     test_wide();
     test_numbers();
+    test_team_of_slot();
     test_room();
     free(openrac_guest_base);
     printf("rac4_mp_net: ok\n");

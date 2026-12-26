@@ -593,6 +593,8 @@ struct TickSwitches {
     // OPENRAC_UNCAPPED: no wait for the next frame's time (the game then runs as fast as the
     // machine allows: a measure, not a way to play, since the game's tick is its frame).
     bool uncapped;
+    // OPENRAC_UNCAPPED_UNTIL=FRAME: as uncapped, before that frame of the run.
+    std::int64_t uncapped_until;
     // OPENRAC_WATCH=ADDRESS:COUNT[:i|d|l|h],...: COUNT floats (or words, with i) from each ADDRESS,
     // each frame, in the log. d: words of an executable's global, at the loaded level's copy of it.
     // l: words of a level 0 global (D_L00_), at the loaded level's copy of it (OPENRAC_LDATA).
@@ -611,6 +613,7 @@ const TickSwitches& tick_switches() {
     static const TickSwitches switches{
         stats::probe("OPENRAC_FPS", "the ticks per second over each 300 ticks, in the log"),
         env::flag(env::Var::Uncapped) || moby_states::requested() || control::requested(),
+        env::integer(env::Var::UncappedUntil, 0),
         env_string(env::Var::Watch),
         env_string(env::Var::Guard),
         stats::probe("OPENRAC_HITCH", "each tick that took over 1.25 tick times, in the log"),
@@ -890,7 +893,7 @@ bool run_debug_switches(std::chrono::steady_clock::time_point now) {
     log_hitch(switches.hitch, now);
     log_fps(switches.fps, now);
 
-    return switches.uncapped;
+    return switches.uncapped || static_cast<std::int64_t>(g_frame) < switches.uncapped_until;
 }
 
 // Tells the stats the game's code goes on when end_game_tick returns, however it returns.
