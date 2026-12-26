@@ -183,6 +183,12 @@
    ]
   },
   {
+   "why": "The title screen's card read (004A3180) polls this function. On a read error (+0x1D4), PAL clears 64 bytes before returning the first word. NTSC-U's 00469280 returns the stale word.",
+   "functions": [
+    "func_00469B10"
+   ]
+  },
+  {
    "why": "A second start after the first notices sets a word of PAL's own (0x0021DD08), which its boot (0x00438470, 0x00438C68) reads.",
    "functions": [
     "func_00157C58"

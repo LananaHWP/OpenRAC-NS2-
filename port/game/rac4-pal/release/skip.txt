@@ -12,6 +12,7 @@ src/game/00453EB0.c
 src/game/004599F8.c
 src/game/0045DEF0.c
 src/game/0045FA18.c
+src/game/00469280.c
 src/game/00469968.c
 src/game/00470878.c
 src/game/00470BF0.c
@@ -863,7 +864,6 @@ src/pal/game/00466B58.c
 src/pal/game/00469508.c
 src/pal/game/00469620.c
 src/pal/game/004699A8.c
-src/pal/game/00469B10.c
 src/pal/game/00469B80.c
 src/pal/game/00469D70.c
 src/pal/game/00469ED0.c
