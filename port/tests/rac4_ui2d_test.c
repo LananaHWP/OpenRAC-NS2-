@@ -484,6 +484,10 @@ int func_00449298__game(int data, int kind) {
 
 void func_00448788__game(void) {}
 
+void func_0044CFE8__game(gaddr a) {
+    (void)a;
+}
+
 void func_0044D1B8__game(gaddr a) {
     (void)a;
 }
@@ -511,29 +515,8 @@ int rac4_views_drawing(void) {
     return views_drawing;
 }
 
-/* This fixture exercises the stacked and quarter layouts. */
-int rac4_views_beside(void) {
-    return 0;
-}
-
 float rac4_view_below_hud(void) {
     return 0.0f;
-}
-
-int rac4_view_covers(float rect[4]) {
-    (void)rect;
-    return 0;
-}
-
-static int wide_held;
-
-void rac4_wide_holds(int on) {
-    wide_held = on;
-    openrac_frame_wide(on);
-}
-
-void rac4_wide(int on) {
-    openrac_frame_wide(on || wide_held);
 }
 
 void rac4_view_interface(int on) {
@@ -846,6 +829,16 @@ static void test_boxes(void) {
     CHECK(quads == before + 1 && quad.flags == (OPENRAC_UI_FLAT | OPENRAC_UI_ADD));
     CHECK(NEAR(quad.x[1], 49.5f) && NEAR(quad.y[2], 19.5f));
     CHECK(quads_wide == 0);
+
+    /* An alpha over 0x80 brightens a mixed colour as the console's sum does; an added one stays. */
+    func_004E7990(0x42, 0x8000000044ull, 0);
+    func_00449E98(10, 20, 30, 50, 0xB4787878u);
+    CHECK(quad.rgba[0] == 0x80A8A8A8u);
+    func_00449E98(10, 20, 30, 50, 0xFFFF8010u);
+    CHECK(quad.rgba[3] == 0x80FFFF1Fu);
+    func_004E7990(0x42, 0x8000000048ull, 0);
+    func_00449E98(10, 20, 30, 50, 0xB4787878u);
+    CHECK(quad.rgba[0] == 0xB4787878u);
 
     /* A line from side to side, and a corner of the screen drawn to its middle, reach the window's. */
     func_00449E98(207, 208, 0, 512, 0x80000000u);
@@ -1322,6 +1315,50 @@ static void test_letterbox(void) {
     framed_now = 0;
 }
 
+/* A weapon's upgrade: the black that clears its frame left out, its fade kept, the sides covered. */
+void func_L00_0067FAE0(void);
+void func_L00_005AF6F8(void);
+static int upgrade_layers = 0x70, upgrade_fade;
+
+void func_L00_0067FAE0__game(void) {
+    func_00449BF8(0, 0, 0, 0x80);
+    GREF(int32_t, 0x00222188u) = upgrade_layers;
+
+    if (upgrade_fade != 0) {
+        func_00449BF8(0, 0, 0, upgrade_fade);
+    }
+}
+void func_L00_005AF6F8__game(void) {
+    func_00449BF8(0, 0, 0, 0x80);
+}
+
+static void test_upgrade(void) {
+    const int fills_before = fills, bars_before = bar_count;
+
+    /* At 4:3 nothing is laid over the weapon. */
+    func_L00_0067FAE0();
+    func_L00_005AF6F8();
+    CHECK(fills == fills_before && bar_count == bars_before);
+
+    /* The fade, full too, is drawn; so is the same cover outside the upgrade. */
+    upgrade_fade = 0x80;
+    func_L00_0067FAE0();
+    CHECK(fills == fills_before + 1 && fill_colour == 0x80000000u);
+    upgrade_fade = 0;
+    func_00449BF8(0, 0, 0, 0x80);
+    CHECK(fills == fills_before + 2);
+
+    /* At 16:9 an eighth of the window is covered on each side, not while the level is drawn. */
+    wider_now = 4.0f / 3.0f;
+    func_L00_0067FAE0();
+    CHECK(bar_count == bars_before + 2 && !wide_now);
+    CHECK(NEAR(bars[bars_before & 1][2], 64.0f) && NEAR(bars[(bars_before + 1) & 1][0], 448.0f));
+    upgrade_layers = 0x100FF;
+    func_L00_0067FAE0();
+    CHECK(bar_count == bars_before + 2);
+    wider_now = 1.0f;
+}
+
 /* The glow: the game's strength, and the room it takes in the console's memory for its time. */
 static void test_glow(void) {
     GREF(int32_t, 0x002209D0u) = 0x60;
@@ -1403,6 +1440,7 @@ int main(void) {
     test_world_quads();
     test_hud();
     test_letterbox();
+    test_upgrade();
     test_glow();
     test_sides();
     free(memory);
