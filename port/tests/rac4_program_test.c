@@ -99,8 +99,9 @@ int func_001579A0__game(void) {
     return entry;
 }
 
-void func_0045CA60(int level, int save, int mission) {
-    CHECK(save == 0 && mission == -1);
+/* The developer start leaves the mission choice to the level switch. */
+void rac4_request_level(int level, int mission) {
+    CHECK(mission == -1);
     asked = level;
 }
 

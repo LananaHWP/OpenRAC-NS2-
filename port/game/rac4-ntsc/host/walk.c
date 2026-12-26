@@ -14,7 +14,7 @@
  *   The mission is its place in the level's own list of challenges, from 0 (not its number in the
  *   level's file, which is what extractor/missions.py counts); one past the list is not started.
  *
- * Development only: nothing reads or asks for either otherwise. */
+ * Developer starts use the same path between multiplayer maps. */
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -25,6 +25,8 @@
 #include "openrac/guest.h"
 #include "openrac/host_env.h"
 #include "rac4_game.h"
+#include "rac4_version.h"
+#include "skin_model.h"
 
 void func_0045CA60(int level, int save, int mission); /* level_change_request */
 void func_0046A290(int mission);                      /* the level played starts another mission */
@@ -55,6 +57,12 @@ static unsigned s_glyphs, s_left_out;
 
 static next_level s_next[NEXT_MAX];
 static int s_next_count, s_next_done;
+
+/* A map requested while playing another, held on the game thread until level zero is ready. */
+static int s_lobby_map;
+
+/* Runs the earlier hooks before reading the script on the game thread. */
+static void on_frame(unsigned frame);
 
 /* The frame hook another part set before this one, which runs first. */
 static void (*s_previous)(unsigned frame);
@@ -158,9 +166,50 @@ static void log_frame(unsigned frame) {
     s_texts[0] = '\0';
 }
 
-/* Sends the game to the levels asked for, each once at its frame. A mission of the level played
- * starts in it, as the game's list of missions starts one. */
+/* Adds the frame hook once, including when the developer menu asks for the first map change. */
+static void follow_frames(void) {
+    static int installed;
+
+    /* Other features may have chained another hook after this one. */
+    if (!installed) {
+        installed = 1;
+        s_previous = openrac_game_on_frame;
+        openrac_game_on_frame = on_frame;
+    }
+}
+
+void rac4_request_level(int level, int mission) {
+    /* There is no map-to-map rule. The default flight waits for a lap that never advances
+     * in multiplayer (seen in game code: func_004F3DA8, func_004F5B50, func_004F4D28). */
+    if (level >= MATCH_OVERLAY && openrac_game_loaded_overlay() == MATCH_OVERLAY) {
+        s_lobby_map = level;
+        follow_frames();
+        func_0045CA60(0, 0, -1);
+        return;
+    }
+
+    func_0045CA60(level, 0, mission);
+}
+
+/* Sends each scripted request once when due, completing a trip through the lobby first. */
 static void go_next(unsigned frame) {
+    /* The menu owns the second request only once its pack is ready (seen in game code:
+     * func_L00_00707778). The level number alone changes during the first load. */
+    if (s_lobby_map != 0) {
+        /* The first hop must have finished and the menu must still be open. */
+        if (openrac_game_loaded_overlay() == 0 && GREF(int32_t, CURRENT_LEVEL) == 0
+            && !RAC4_HERE(int32_t, CHANGE_PENDING) && GREF(uint8_t, RAC4_LOBBY_DATA)) {
+            const int map = s_lobby_map;
+
+            s_lobby_map = 0;
+            rac4_skin_leave();
+            func_0045CA60(map, 0, -1);
+        }
+
+        return;
+    }
+
+    /* Keep a due request while an earlier one is loading. */
     if (s_next_done >= s_next_count || frame < s_next[s_next_done].frame
         || RAC4_HERE(int32_t, CHANGE_PENDING) != 0) {
         return;
@@ -181,10 +230,11 @@ static void go_next(unsigned frame) {
         return;
     }
 
+    /* The mission list can switch missions without reloading the level. */
     if (rac4_in_level() && GREF(int32_t, CURRENT_LEVEL) == next.level && next.mission >= 0) {
         func_0046A290(next.mission);
     } else {
-        func_0045CA60(next.level, 0, next.mission);
+        rac4_request_level(next.level, next.mission);
     }
 
     fprintf(
@@ -242,7 +292,7 @@ static void read_next(const char* text) {
     }
 }
 
-/* From the startup (entry.c). Without the variables nothing is set. */
+/* Installs the scripted requests and menu log selected at startup. */
 void rac4_walk_install(void) {
     const char* log = openrac_env_string("OPENRAC_RAC4_MENU_LOG");
     const char* next = openrac_env_string("OPENRAC_RAC4_NEXT");
@@ -258,8 +308,8 @@ void rac4_walk_install(void) {
         s_next[s_next_count++] = (next_level){DIRECT_FRAME, openrac_game_start_level, -1};
     }
 
+    /* Ordinary starts have no script to follow. */
     if (s_log != NULL || s_next_count > 0) {
-        s_previous = openrac_game_on_frame;
-        openrac_game_on_frame = on_frame;
+        follow_frames();
     }
 }
