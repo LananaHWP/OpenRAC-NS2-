@@ -50,6 +50,12 @@ void func_004553D8__game(
     float x, float y, float scale_x, float scale_y, float shadow_x, float shadow_y
 );
 
+/* What the scripted runs read (walk.c). */
+void rac4_menu_log_text(float x, float y, gaddr text, int length);
+void rac4_menu_log_text_end(void);
+void rac4_menu_log_glyph(void);
+void rac4_menu_log_left_out(uint64_t texture, float x, float y);
+
 /* How many prints are running: what the clamped sprites draw in one is text. */
 static int s_prints;
 
@@ -142,6 +148,7 @@ static void draw(openrac_ui_quad* quad, uint64_t texture) {
     } else if (rac4_texture_image(texture, &quad->image)) {
         quad->flags |= rac4_quad_flags(1);
     } else {
+        rac4_menu_log_left_out(texture, quad->x[0], quad->y[0]);
         return;
     }
 
@@ -331,6 +338,7 @@ static void draw_cell(
 
         memcpy(glyph.rgba, rgba, sizeof glyph.rgba);
         rac4_ui_install();
+        rac4_menu_log_glyph();
         openrac_ui_draw_glyph(&glyph);
     }
 }
@@ -404,8 +412,6 @@ int func_0044A7D0(
     return 1;
 }
 
-void rac4_menu_log_text(float x, float y, gaddr text, int length); /* walk.c */
-
 /* A print of `text` starts, and ends: what is drawn in between is text, kept for the mouse too. */
 static void print_begin(gaddr text, int length) {
     ++s_prints;
@@ -413,6 +419,7 @@ static void print_begin(gaddr text, int length) {
 }
 
 static void print_end(void) {
+    rac4_menu_log_text_end();
     openrac_menu_text_end();
     --s_prints;
 }

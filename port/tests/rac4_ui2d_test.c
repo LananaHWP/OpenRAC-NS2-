@@ -1135,6 +1135,14 @@ void rac4_menu_log_text(float x, float y, gaddr text, int length);
 void rac4_menu_log_text(float x, float y, gaddr text, int length) {
     (void)x, (void)y, (void)text, (void)length;
 }
+void rac4_menu_log_text_end(void);
+void rac4_menu_log_text_end(void) {}
+void rac4_menu_log_glyph(void);
+void rac4_menu_log_glyph(void) {}
+void rac4_menu_log_left_out(uint64_t texture, float x, float y);
+void rac4_menu_log_left_out(uint64_t texture, float x, float y) {
+    (void)texture, (void)x, (void)y;
+}
 
 int main(void) {
     /* The console's memory and its scratchpad, at their own addresses from one base. */
