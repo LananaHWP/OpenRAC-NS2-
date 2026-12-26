@@ -357,6 +357,30 @@ def name_definitions(table: dict, kept: dict[tuple[str, str], str]) -> None:
         table["units"].setdefault(file, {})[name] = new
 
 
+def name_headers(view: Path, table: dict, kept: dict[tuple[str, str], str]) -> None:
+    """Give the inline functions of include/pal's headers the names measured for the C that includes them.
+
+    A field of such a call is in the file that includes the header, and so is its row (menu_descriptor.h's
+    func_L00_0071ADF0 in L00_00742590.c). Where the files kept do not agree, it stays.
+    """
+    include = view / "include"
+    found: dict[tuple[str, str], set[str]] = defaultdict(set)
+    for file in sorted({file for file, _ in kept if own_tree(file)}):
+        text = (view / file).read_text(encoding="utf-8", errors="surrogateescape")
+        for m in release.INCLUDE.finditer(text):
+            header = include / m[2]
+            if not own_tree(f"include/{m[2]}") or not header.is_file():
+                continue
+            words = set(re.findall(r"\w+", release_hand.strip_comments(header.read_text(
+                encoding="utf-8", errors="surrogateescape"))))
+            for word, new in table["units"].get(file, {}).items():
+                if word in words:
+                    found[f"include/{m[2]}", word].add(new)
+    for (header, word), new in sorted(found.items()):
+        if len(new) == 1:
+            table["units"].setdefault(header, {})[word] = min(new)
+
+
 def not_misnamed(us: Disc, measured: list[list[str]], misnamed: list[list[str]]) -> list[list[str]]:
     """The measured names without those of calls the primary corrects by a row (tables/misnamed_calls.tsv): PAL gets its
     row of them (copy_tables_rac4.py), which calls the copy at that place with the copy's own result. The family's
@@ -803,6 +827,7 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
         table = names_table(view, names, gone, empty, not_misnamed(us, rows(RELEASE / "release/measured_names.tsv"),
                                                                    rows(PRIMARY / cfg["misnamed_calls"])), own)
         name_definitions(table, kept)
+        name_headers(view, table, kept)
         # A call whose disc calls another copy of equal code than the callee's twin: release.json "calls".
         files = us.files()
         for caller, callees in facts.get("calls", {}).items():
