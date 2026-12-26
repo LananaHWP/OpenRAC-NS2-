@@ -1306,6 +1306,16 @@ static void test_atmosphere(void) {
     const float right[4] = {256, 0, 640, 416};
     const float lower[4] = {-128, 208, 640, 416};
 
+    /* A weather volume uses only its own copy, even if other images have the same shape. */
+    openrac_game_ui_image image = {0};
+    const uint64_t copy = 0x620010000ull | 0x3BE0u;
+
+    GREF(uint32_t, 0x00223084u) = 0x3BE000u;
+    CHECK(rac4_strip_image(copy, &image) == OPENRAC_STRIP_PICTURE);
+    CHECK(rac4_strip_image(copy + 1u, &image) != OPENRAC_STRIP_PICTURE);
+    GREF(uint32_t, 0x00223084u) = 0;
+    CHECK(rac4_strip_image(copy, &image) != OPENRAC_STRIP_PICTURE);
+
     GREF(gaddr, 0x002202F8u) = weather;
     GREF(uint32_t, weather + 0x50u) = 2;
     GREF(uint8_t, weather + 0x68u) = 2;
