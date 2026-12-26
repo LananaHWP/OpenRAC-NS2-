@@ -1,0 +1,68 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (c) 2026 the OpenRAC contributors
+ *
+ * Campaign seats 2 and 3. Like rac3-pal/host/mp_wide.c, leave the original rows in place.
+ * The campaign transfers translated statics and their site map on join, but skips ordinary
+ * host statics. Resolve the site again even on restore into a different allocator history. */
+#include "coop_store.h"
+
+#include <string.h>
+
+#include "rac4_game.h"
+
+enum {
+    HISTORY = 1,
+};
+
+static int seats(void) {
+    const gaddr count = GREF(gaddr, 0x0021DDA4u);
+    if (!count || count > GUEST_RAM_SIZE - 4 || (count & 3)) {
+        return 0;
+    }
+    const int n = GREF(int, count);
+    return (n == 3 || n == 4) && !RAC4_HERE(int, MULTIPLAYER) && RAC4_HERE(int, COOPERATIVE) == 1
+               ? n
+               : 0;
+}
+
+/* High word identifies the table. The low word is the guest owner, zero for global tables. */
+static gaddr extra(unsigned table, gaddr owner, unsigned bytes) {
+    int fresh;
+    const uint64_t key = UINT64_C(0x5243340000000000) | ((uint64_t)table << 32) | owner;
+    const gaddr at = openrac_guest_static_site(bytes, key, &fresh);
+    if (fresh) {
+        memset(G(at), 0, bytes);
+    }
+    return at;
+}
+
+static gaddr row(gaddr base, int slot, unsigned stride, unsigned table) {
+    if ((unsigned)slot < 2 || !seats()) {
+        return base + (unsigned)slot * stride;
+    }
+    if ((unsigned)slot >= (unsigned)seats()) {
+        return 0;
+    }
+    return extra(table, 0, 2 * stride) + (unsigned)(slot - 2) * stride;
+}
+
+gaddr game_coop_history(gaddr base, int slot) {
+    return row(base, slot, 0x110, HISTORY);
+}
+
+gaddr rac4_coop_history(int slot) {
+    return game_coop_history(OPENRAC_DATA(0x00242080u), slot);
+}
+
+void rac4_coop_store_install(void) {
+    if (seats()) {
+        (void)rac4_coop_history(2);
+    }
+}
+
+/* The two checkpoint records are discarded together on level initialization. */
+void game_coop_level(void) {
+    if (seats()) {
+        memset(G(rac4_coop_history(2)), 0, 0x220);
+    }
+}

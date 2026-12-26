@@ -597,6 +597,9 @@ openrac_add_c_test(rac4_play MATH
           game/rac4-ntsc/host/mod_calls.c
           runtime/ps2float.cpp common/ps2_float.cpp
   INCLUDES . runtime/include game/common/include)
+openrac_add_c_test(rac4_coop_store
+  SOURCES tests/rac4_coop_store_test.c game/rac4-ntsc/host/coop_store.c
+  INCLUDES . runtime/include game/common/include game/rac4-ntsc/host)
 # Deadlocked's scripted runs: the log of its interface and the levels asked for.
 openrac_add_c_test(rac4_walk
   SOURCES tests/rac4_walk_test.c game/rac4-ntsc/host/walk.c

@@ -1,0 +1,16 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (c) 2026 the OpenRAC contributors */
+#ifndef OPENRAC_RAC4_COOP_STORE_H
+#define OPENRAC_RAC4_COOP_STORE_H
+
+#include "openrac/guest.h"
+
+/* Call at campaign setup. Every lookup also works after a guest snapshot changes the site map. */
+void rac4_coop_store_install(void);
+gaddr rac4_coop_history(int slot);
+
+/* Addressless imports in libraries.tsv. The caller supplies the relocated disc address. */
+gaddr game_coop_history(gaddr base, int slot);
+void game_coop_level(void);
+
+#endif

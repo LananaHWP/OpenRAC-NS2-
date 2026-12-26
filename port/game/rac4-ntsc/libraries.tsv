@@ -523,3 +523,7 @@ func_004970F8	hud	HudSetUp	wrap	two views side by side: the option is read when 
 func_00497810	hud	HudLayout	wrap	a player's HUD layout; of two side by side a quarter's (host/views.c)	int (unsigned int)
 func_00497848	hud	HudLayoutWith	wrap	the same for the number given with the layout (host/views.c)	int (unsigned int)
 func_00497880	hud	HudViewPlace	wrap	the same for where the view starts (host/views.c)	void (int, gaddr, gaddr)
+
+# Campaign-only imports from rac4_campaign.py. No guest code addresses. host/coop_store.c.
+coop_history	campaign	coopHistory	host	One hero's ring, after level relocation	void *(void *, int)
+coop_level	campaign	coopLevel	host	Discard the previous level's extra rows	void (void)
