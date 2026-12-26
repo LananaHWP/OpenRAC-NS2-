@@ -219,7 +219,10 @@ impl SaveFile {
             return Err("this slot is empty or has an unknown planet".into());
         }
         let options = global.get(38);
-        if word(options, 8) > 1 || [5, 6, 0xb3].iter().any(|&i| options[i] > 1) {
+        if word(options, 8) > 1
+            || [5, 6, 0xb3].iter().any(|&i| options[i] > 1)
+            || Rac4Options::read(options).volumes.iter().any(|&v| v > 1024)
+        {
             return Err("unrecognized game options".into());
         }
         let inventory = global.get(7008);
@@ -333,8 +336,8 @@ impl SaveFile {
         }
         // First-win medal rewards (+0x24 of the mission table). Kind 2 has no campaign reward.
         for (i, limit) in [2, 0, 4, 2, 2].into_iter().enumerate() {
-            if want.medals[i] != old.medals[i] && want.medals[i] > limit {
-                return Err("too many medals".into());
+            if want.medals[i] != old.medals[i] && (limit == 0 || want.medals[i] > limit) {
+                return Err("check the medal counts".into());
             }
         }
         p[0x21..0x26].copy_from_slice(&want.medals);

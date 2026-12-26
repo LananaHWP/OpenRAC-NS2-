@@ -198,12 +198,15 @@ impl Rac4Inventory {
     }
 }
 
-/// Refuse a level outside the range before converting the signed halfword for the page.
+/// Check the signed halfword before narrowing it and the mod IDs before indexing their tables.
 pub(super) fn check_levels(data: &[u8], challenge: bool) -> Result<(), String> {
     for g in GUNS {
         let level = half(data, g.at()) as i16;
         if !(-1..=if challenge { 98 } else { 9 }).contains(&level) {
             return Err("unknown weapon level".into());
+        }
+        if data[g.at() + 12] > 8 || (0..10).any(|k| data[g.at() + 20 + k * 4] > 8) {
+            return Err("unknown weapon mod".into());
         }
     }
     Ok(())

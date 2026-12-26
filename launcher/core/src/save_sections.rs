@@ -49,7 +49,7 @@ impl Section {
         let size = u32_at(bytes, 0).ok_or("a section is cut short")? as usize;
         let stored = u32_at(bytes, 4).ok_or("a section is cut short")?;
         let data = &bytes[8..];
-        if size != data.len() || size % 4 != 0 {
+        if size != data.len() || !size.is_multiple_of(4) {
             return Err("the section size does not match the save table".into());
         }
         if stored == 0 || crc16(data) as u32 != stored {

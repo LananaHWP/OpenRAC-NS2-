@@ -85,9 +85,52 @@ fn bad_crc_in_either_section_or_an_unknown_layout_is_refused() {
     let mut bad = sample(US, 1);
     bad.global.chunks[1].id = 0;
     assert!(SaveFile::parse(US, &bad.to_bytes()).is_err());
+    let mut bad = sample(US, 1);
+    bad.global.get_mut(7008)[0xa44 + 2 * 0x44] = 9;
+    assert!(SaveFile::parse(US, &bad.to_bytes()).is_err());
+    let mut bad = sample(US, 1);
+    bad.global.get_mut(38)[8] = 2;
+    assert!(SaveFile::parse(US, &bad.to_bytes()).is_err());
     for id in [0, 3, 23, 41] {
         assert!(SaveFile::parse(US, &sample(US, id).to_bytes()).is_err());
     }
+}
+
+#[test]
+fn changing_bolts_leaves_even_nonstandard_medals_alone() {
+    let mut file = sample(US, 1);
+    file.global.get_mut(39)[0x21..0x26].copy_from_slice(&[60, 31, 17, 9, 3]);
+    let before = file.to_bytes();
+    let mut want = file.fields(&planets());
+    want.bolts = 500;
+    file.apply(&want).unwrap();
+    let after = file.to_bytes();
+    assert_eq!(&before[..12], &after[..12]);
+    assert_eq!(&before[14..36], &after[14..36]);
+    assert_eq!(&before[38..], &after[38..]);
+    want.medals[1] = 0;
+    assert!(file.apply(&want).is_err());
+}
+
+#[test]
+fn every_gun_accepts_its_campaign_rewards_and_challenge_cap() {
+    let mut file = sample(PAL, 2);
+    let mut want = file.fields(&planets());
+    let descriptions = weapons::descriptions(file.global.get(7008));
+    for (gun, info) in want.inventory.weapons.iter_mut().zip(descriptions) {
+        gun.level = 10;
+        gun.alpha = info.rewards;
+    }
+    file.apply(&want).unwrap();
+    assert_eq!(file.fields(&planets()), want);
+    file.global.get_mut(39)[0x26] = 1;
+    for gun in &mut want.inventory.weapons {
+        gun.level = 99;
+    }
+    file.apply(&want).unwrap();
+    let loaded = SaveFile::parse(PAL, &file.to_bytes()).unwrap();
+    assert_eq!(loaded.fields(&planets()), want);
+    assert_eq!(word(loaded.global.get(7008), 0xa34 + 2 * 0x44), 8200 + 333 * 89 + 10012);
 }
 
 #[test]
@@ -187,6 +230,31 @@ fn invalid_requests_never_reach_the_card() {
         invalid_edit(&mut want);
         assert!(file.apply(&want).is_err());
     }
+}
+
+#[test]
+fn a_failed_replacement_keeps_the_original_and_its_backup() {
+    let dir = tempfile::tempdir().unwrap();
+    let card = dir.path();
+    let folder = "BESCES-53285RATCHET";
+    fs::create_dir(card.join(folder)).unwrap();
+    let bytes = sample(PAL, 1).to_bytes();
+    let path = card.join(folder).join("save0.bin");
+    fs::write(&path, &bytes).unwrap();
+    let v = read_save(card, PAL, 0, false).unwrap();
+    let mut want = v.fields;
+    want.bolts = 123;
+    let busy = card.join(format!(".editing_{folder}_save0.bin"));
+    fs::write(&busy, b"in progress").unwrap();
+    assert!(write_save(card, PAL, 0, false, &v.fingerprint, &want, || Ok(None)).is_err());
+    assert_eq!(fs::read(busy).unwrap(), b"in progress");
+    assert_eq!(fs::read(path).unwrap(), bytes);
+    let backup = fs::read_dir(card)
+        .unwrap()
+        .flatten()
+        .find(|e| saves::is_backup_name(&e.file_name().to_string_lossy()))
+        .unwrap();
+    assert_eq!(fs::read(backup.path().join(folder).join("save0.bin")).unwrap(), bytes);
 }
 
 #[test]
