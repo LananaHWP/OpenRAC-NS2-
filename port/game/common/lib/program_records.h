@@ -25,7 +25,10 @@ gaddr openrac_program_entry(gaddr records);
 
 /* Up Your Arsenal packs the next header after the payload. Deadlocked's copy (0x00157738)
  * advances by whole words. Both the disc reader and the in-memory reader use this spacing. */
-enum openrac_record_layout { OPENRAC_RECORD_PACKED, OPENRAC_RECORD_WORDS };
+enum openrac_record_layout {
+    OPENRAC_RECORD_PACKED,
+    OPENRAC_RECORD_WORDS
+};
 
 static inline uint32_t openrac_record_padding(enum openrac_record_layout layout, uint32_t size) {
     return layout == OPENRAC_RECORD_WORDS ? (0u - size) & 3u : 0u;
