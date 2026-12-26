@@ -2658,8 +2658,26 @@ void test_the_coop_campaign() {
     const openrac_front_command join = session.find(OPENRAC_FRONT_DO_COOP_JOIN);
     CHECK(join.key == 0 && std::string_view(join.text) == "K7RQ");
 
+    // Up and down stay among the options and their button, round and round; HOST GAME comes first.
     session.open(OPENRAC_FRONT_COOP_HOST);
     settle(session);
+
+    for (const std::uint32_t way : {PRESS_DOWN, PRESS_UP}) {
+        for (int round = 0; round < 2; ++round) {
+            for (int n = 0; n < state.coop.option_count; ++n) {
+                session.press(way);
+                session.drop();
+                session.press(PRESS_RIGHT);
+                CHECK(session.find(OPENRAC_FRONT_DO_COOP_STEP).kind == OPENRAC_FRONT_DO_COOP_STEP);
+            }
+
+            session.press(way);
+            session.drop();
+            session.press(PRESS_ACCEPT);
+            CHECK(session.find(OPENRAC_FRONT_DO_COOP_HOST).kind == OPENRAC_FRONT_DO_COOP_HOST);
+        }
+    }
+
     session.drop();
     session.press(PRESS_CIRCLE);
     CHECK(session.find(OPENRAC_FRONT_DO_COOP_HOST).kind == OPENRAC_FRONT_DO_COOP_HOST);

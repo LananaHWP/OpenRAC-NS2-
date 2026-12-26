@@ -60,6 +60,9 @@
 /* The words of a date: the second, minute, hour, day, month from 0 and year from 1900. */
 #define DATE_WORDS 6
 #define DIFFICULTY 0x0021DF64u
+/* What the campaign's two heroes wear (player_one_skin, player_two_skin). */
+#define FIRST_SKIN 0x00171B52u
+#define SECOND_SKIN 0x00171B74u
 /* 1 while the loop of several views does the second of its two ticks (0x005962F8 of level 0). */
 #define SECOND_TICK (0x00172160u + 0x1680u)
 /* The page level 0's menus begin with: 2 is the network's. */
@@ -80,6 +83,7 @@
 
 void func_0045CA60(int level, int save, int mission); /* level_change_request */
 void func_004660F8(gaddr save);                       /* a whole save is unpacked */
+void func_004661D8(void);                             /* the disc's save of a new game is unpacked */
 void func_004B7A68__game(int yes);
 int func_00498950(int player); /* the colour of his HUD */
 int func_00505B20(void);       /* the player whose menu is open */
@@ -125,9 +129,11 @@ static struct {
     struct coop_pad now[COOP_SEATS];
     int difficulty;
     int level, mission; /* to ask the game for, 0 for none */
-    int save;           /* the host's: the saved game it begins with, -1 for a new one */
-    int end;            /* enum rac4_coop_end, while LEAVING */
-    uint32_t meet;      /* a meeting at this tick or after, COOP_NO_END for none */
+    int dressed;        /* the skins the room had are to be put on */
+    int skin[COOP_SEATS];
+    int save;      /* the host's: the saved game it begins with, -1 for a new one */
+    int end;       /* enum rac4_coop_end, while LEAVING */
+    uint32_t meet; /* a meeting at this tick or after, COOP_NO_END for none */
 
     /* The memory's sums: this round's, and for the host each round's here and there: whichever comes
      * first waits for the other. */
@@ -158,7 +164,10 @@ static struct {
     int again;                /* guest at a meeting: its run is another, the sums go once more */
     uint32_t at_run;          /* where the host met last (SAY_AT) */
     int at_level;
-    int alone;        /* this player's link is gone for good: he plays on with nobody */
+    int alone;                 /* this player's link is gone for good: he plays on with nobody */
+    int answered;              /* the seat that pressed Cross last */
+    int quitter;               /* whose pause menu is to be closed, -1 for none */
+    unsigned down[COOP_SEATS]; /* the buttons of the last tick */
     int hush;         /* his pad rests until its buttons are up: the last press was an answer */
     unsigned pressed; /* his pad's buttons at the last tick, 1 for down */
     int64_t told_at;  /* the wait that stands on the screen */
@@ -383,6 +392,9 @@ static void end_as(int end) {
         s.now[i] = coop_pad_rest();
     }
 
+    /* The title's own campaign begins without what was won here. */
+    RAC4_HERE(uint8_t, TITLE_RESETS) = 1;
+
     if (RAC4_HERE(int32_t, CHANGE_PENDING) == 0) {
         RAC4_HERE(int32_t, MENUS_BEGIN) = BEGIN_NETWORK;
         rac4_start_level(0);
@@ -406,26 +418,22 @@ static struct {
     void (*original)(int level, int save, int mission);
 } s_request;
 
-/* The menus are asked for: that is the quit of the one player whose menu it was, who alone goes there. */
+/* The menus are asked for: this player quits. */
 static void request_level(int level, int save, int mission) {
     if (s.phase != RUNNING || level > 0) {
         s_request.original(level, save, mission);
         return;
     }
 
-    const int who = func_00505B20();
-
-    fprintf(stderr, "[info] rac4: co-op: seat %d quits\n", who);
-
-    if (who == s.own || seat_count() < 2) {
-        end_as(RAC4_COOP_LEFT_BY_CHOICE);
-    }
+    end_as(RAC4_COOP_LEFT_BY_CHOICE);
 }
 
 /* 0x004B7A68, the answer to "quit?": it takes every hero's menu apart and asks for the title. When it was
- * another's, the game goes on here, and close_menu closes the menu he left. */
+ * another's, the game goes on here, and follow_menu closes the menu he left. */
 void func_004B7A68(int yes) {
-    if (yes != 0 && s.phase == RUNNING && seat_count() > 1 && func_00505B20() != s.own) {
+    if (yes != 0 && s.phase == RUNNING && seat_count() > 1 && s.answered != s.own) {
+        fprintf(stderr, "[info] rac4: co-op: seat %d quits\n", s.answered);
+        s.quitter = s.answered;
         return;
     }
 
@@ -1000,6 +1008,7 @@ static void meet(uint32_t tick) {
 
 /* The buttons a question reads (a pad's bits are 0 while they are down). */
 #define PAD_START 0x0008u
+#define PAD_TRIANGLE 0x1000u
 #define PAD_UP 0x0010u
 #define PAD_DOWN 0x0040u
 #define PAD_CROSS 0x4000u
@@ -1024,7 +1033,9 @@ static struct coop_pad own_pad(void) {
         s.hush = 0;
     }
 
-    rac4_coop_mouse_pad(&pad);
+    if (coop_step_wants(&s.step)) {
+        rac4_coop_mouse_pad(&pad);
+    }
 
     return s.hush ? coop_pad_rest() : pad;
 }
@@ -1105,20 +1116,25 @@ static void sum_memory(void) {
     say(s.host, message, sizeof message);
 }
 
-/* A menu whose player is gone would stand for ever: his pad closes it, the same in every game. */
-static void close_menu(void) {
+/* The pause menu hears every hero's pad, so it is the last to press who answered. When he quits, the menu
+ * he leaves behind is closed by his pad, the same in every game. */
+static void follow_menu(void) {
     const uint32_t tick = s.step.tick - 1;
-    const int mode = GREF(int32_t, GAME_MODE);
 
-    if ((mode != MODE_PAUSE && mode != MODE_OVERLAY) || tick % 60 >= 6) {
-        return;
+    for (int i = 0; i < COOP_SEATS; i++) {
+        const unsigned down = ~(unsigned)s.now[i].buttons;
+
+        if ((down & ~s.down[i] & PAD_CROSS) != 0) {
+            s.answered = i;
+        }
+
+        s.down[i] = down;
     }
 
-    const int who = func_00505B20();
-
-    if (who >= 0 && who < COOP_SEATS && tick >= s.step.seat[who].until) {
-        s.now[who].buttons &=
-            (uint16_t)~(mode == MODE_PAUSE || tick / 60 % 2 == 0 ? PAD_START : PAD_CROSS);
+    if (GREF(int32_t, GAME_MODE) != MODE_PAUSE) {
+        s.quitter = -1;
+    } else if (s.quitter >= 0 && tick >= s.step.seat[s.quitter].until && tick % 40 < 6) {
+        s.now[s.quitter].buttons &= (uint16_t)~(tick / 40 % 2 == 0 ? PAD_START : PAD_TRIANGLE);
     }
 }
 
@@ -1166,7 +1182,7 @@ static void run_tick(void) {
     sum_memory();
     coop_step_take(&s.step, s.now);
     rac4_coop_mouse_tick(s.step.tick - 1, s.own, s.now);
-    close_menu();
+    follow_menu();
 
     if (s.step.tick % 600 == 0) {
         fprintf(
@@ -1305,17 +1321,28 @@ static void go_to_level(void) {
     s.loads = rac4_program_loads();
     s.link->loads(1);
 
+    /* The multiplayer menus' program loads a map as online games do, and would wait for its players. */
+    RAC4_HERE(int32_t, MULTIPLAYER) = 0;
+
     if (s.save >= 0 && s.own == s.host && !load_save(s.save)) {
         fprintf(stderr, "[error] rac4: co-op: the saved game %d cannot be read\n", s.save);
         s.phase = RUNNING;
         end_as(RAC4_COOP_NOT_ALIKE);
         return;
     }
+    if (s.dressed && s.save < 0) {
+        /* A new campaign: nothing of one played before it. The game keeps its settings through this. */
+        func_004661D8();
+    }
+
+    /* What the first two wear; the others wear the second's. */
+    for (int i = 0; s.dressed && i < 2; i++) {
+        GREF(uint16_t, i == 0 ? FIRST_SKIN : SECOND_SKIN) = (uint16_t)s.skin[i];
+    }
 
     s.save = -1;
+    s.dressed = 0;
     RAC4_HERE(int32_t, DIFFICULTY) = s.difficulty;
-    /* The multiplayer menus' program loads a map as online games do, and would wait for its players. */
-    RAC4_HERE(int32_t, MULTIPLAYER) = 0;
     func_0045CA60(s.level, 0, s.mission);
     s.level = 0;
 }
@@ -1339,6 +1366,9 @@ static void begin(const struct coop_link* link, const struct rac4_coop_plan* pla
     s.level = plan->level;
     s.mission = plan->mission;
     s.save = plan->slot;
+    s.quitter = -1;
+    s.dressed = 1;
+    memcpy(s.skin, plan->skin, sizeof s.skin);
     s.difficulty = plan->difficulty;
     s.delay = FIRST_DELAY;
     s.meet = COOP_NO_END;
@@ -1460,7 +1490,7 @@ void rac4_coop_install(void) {
     }
 
     s_test = 1;
-    s.save = -1;
+    s.save = s.quitter = -1;
     rac4_coop_mouse_reset();
     s.link = coop_link_test(port, s.own, s_plan.seats, ms, lost);
 

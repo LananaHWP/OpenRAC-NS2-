@@ -449,9 +449,10 @@ data	D_003DA650	0x003DA650	moby_blend_rows	MobyProc's settings, six rows: +0x20 
 code	func_L01_00524DD0	0x00524DD0	any_input	whether a player presses a button (Start not counted) or moves a stick by more than 0.1
 code	func_L01_00524D18	0x00524D18	scene_camera_leave	ends the camera a scene leaves behind (kind 0x17) at the first input: until then its last view stays, without the HUD, as at the start of levels 4 and 5
 code	func_0043AF40	0x0043AF40	camera_choose	picks a player's camera of 48 by each kind's own test and its priority, then runs it; the kind the hero wants is at hero +0x2DDC
-code	func_L01_004D9BD0	0x004D9BD0	vehicle_arrival	the light a vehicle comes in with: brightens, rises, stands, fades (class 0x276E)
-code	func_L01_004DA300	0x004DA300	vehicle_arrival_disc	its disc: a fan of 17 points, opaque with alpha 0xFF for the screen glow
-code	func_L01_004DA638	0x004DA638	vehicle_arrival_column	its column: a ring of 17 pairs and a cap, opaque with alpha 0xFF for the screen glow
+code	func_L01_004D9BD0	0x004D9BD0	vehicle_arrival	the light a vehicle comes in with: brightens, rises, stands, fades (class 0x276E); the vehicle is there from its third state (moby +0x20) on
+code	func_L01_004DA300	0x004DA300	vehicle_arrival_disc	its disc: a fan of 17 points, opaque with alpha 0xFF for the screen glow (the port draws a light see-through field: host/render.c)
+code	func_L01_004DA638	0x004DA638	vehicle_arrival_column	its column: a ring of 17 pairs and a cap, opaque with alpha 0xFF for the screen glow (a light see-through field in the port)
+code	func_L01_004DBF40	0x004DBF40	vehicle_pad_draw_rings	the light of a vehicle pad (class 0x1981): three rings that rise, strength at its variables +0x50: 1 empty, 0.1 under a vehicle, 0.5 while it repairs one, 0 while one comes in
 data	-	0x003D7770	effect_blends	fifteen settings of the effects by number, 0x30 bytes each: +0x10 blend word, +0x20 tests (4 = opaque, alpha at least 0x60)
 data	-	0x0021EC30	effect_blends_marked	which of the first five settings set bit 0 of 0x002209B8
 code	func_L01_003CC6D0	0x003CC6D0	weather_zone_update	sets the active weather on changing zones unless a cheat overrides it
@@ -488,7 +489,7 @@ code	func_0054C250	0x0054C250	online_loading_screen_update	times the multiplayer
 code	func_004660F8	0x004660F8	save_unpack	a whole save (func_00468A78 packs it) copied back: the global table, then fifteen levels; only when its sizes are the tables' own
 code	func_00468E58	0x00468E58	save_unpack_section	one section of a save into its table's places, by the chunks' ids; counts what is unknown, short or missing
 code	func_004B7A68	0x004B7A68	quit_answered	the pause menu's "quit?": with yes every hero's menu is taken apart, one player is left and the title is asked for
-code	func_00505B20	0x00505B20	menu_player	the player whose menu is open
+code	func_00505B20	0x00505B20	menu_player	the player of the open menu in a match, whose menus are each player's own (the campaign's pause menu hears all)
 code	func_00454350	0x00454350	font_set	the font to print with: its page record, glyphs and kerning at 0x0021DE88, its number at 0x0021DEC4
 code	func_004E0248	0x004E0248	sound_share	how much of a sound a listener hears, in 1024ths: from the sound's record, its place and the listener's camera
 data	-	0x0021DA30	video_memory_next	the next free video memory of the frame, in bytes; func_00449120 and func_00449298 take from it
@@ -520,3 +521,7 @@ code	func_004636C8	0x004636C8	level_read_program	step 0 reserves the largest mis
 code	func_00464AF8	0x00464AF8	card_set_state	stores the next card callback index, 2 for a successful load and 22 for a read error
 code	func_00465788	0x00465788	card_load_end	reports 2 or 22 when the card job finishes
 code	func_004CB378	0x004CB378	menu_resume_save	requests the saved level in solo or co-op unless the card reported 22
+code	func_004661D8	0x004661D8	save_unpack_new_game	reads the disc's save of a new game and unpacks it, all but the settings (D_001711D0, D_00171D38); no slot is saved to any more
+data	D_0021F660	0x0021F660	title_resets	the title's first page (func_004A1E70) calls func_004661D8 when it opens next
+code	func_L01_00522F20	0x00522F20	scene_camera_update	a level scene's fades, path and states 1 to 5; ends black unless its record has +0xB3 and +0xB4 set
+code	func_L01_00538260	0x00538260	view_fade_from_black	sets a player's black weight (0x00222A50 of level 1) to 1 and lets it fall over a number of ticks

@@ -51,6 +51,11 @@ float apart(float a0, float a1, float b0, float b1) {
     return std::max({0.0f, b0 - a1, a0 - b1});
 }
 
+// Whether two controls stand over each other, by more than their edges.
+bool same_column(const Area& a, const Area& b) {
+    return std::min(a.right(), b.right()) - std::max(a.x, b.x) > std::min(a.w, b.w) * 0.25f;
+}
+
 }  // namespace
 
 Id make_id(std::string_view name, std::uint64_t key) {
@@ -312,7 +317,9 @@ const Ui::Entry* Ui::nearest(const LayerState& layer, const Area& from, std::uin
                                     : apart(from.y, from.bottom(), to.y, to.bottom());
         const float middles = upright ? std::abs(to.middle_x() - from.middle_x())
                                       : std::abs(to.middle_y() - from.middle_y());
-        const float score = gap + aside * 3.0f + (aside > 0.0f ? 40.0f : 0.0f) + middles * 0.05f;
+        const float leaving = upright && look().columns && !same_column(from, to) ? 1e6f : 0.0f;
+        const float score =
+            gap + aside * 3.0f + (aside > 0.0f ? 40.0f : 0.0f) + middles * 0.05f + leaving;
 
         if (score < best_score) {
             best_score = score;
@@ -363,12 +370,15 @@ void Ui::navigate(LayerState& layer, std::uint32_t press) {
         const bool down = (press & PRESS_DOWN) != 0;
 
         for (const Entry& entry : layer.entries) {
-            const bool same_column =
-                apart(from.area.x, from.area.right(), entry.area.x, entry.area.right()) <= 0.0f;
+            const bool below =
+                look().columns
+                    ? same_column(from.area, entry.area)
+                    : apart(from.area.x, from.area.right(), entry.area.x, entry.area.right())
+                          <= 0.0f;
             const bool further =
                 to == nullptr || (down ? entry.area.y < to->area.y : entry.area.y > to->area.y);
 
-            if (entry.enabled && same_column && further && entry.id != from.id) {
+            if (entry.enabled && below && further && entry.id != from.id) {
                 to = &entry;
             }
         }

@@ -322,6 +322,11 @@ void openrac_frame_screen(float width, float height) {
     CHECK(width == 512.0f && height == 416.0f);
 }
 
+/* No campaign online here. */
+int rac4_coop_on(void) {
+    return 0;
+}
+
 void openrac_frame_begin(void) {}
 
 void openrac_frame_end(void) {
@@ -1815,6 +1820,36 @@ void rac4_menu_log_left_out(uint64_t texture, float x, float y) {
     (void)texture, (void)x, (void)y;
 }
 
+/* The effects' round light ends in black at its picture's edge and keeps its middle's level; asking
+ * for it again changes no more, and another palette there is left alone. */
+static void test_light_edge(void) {
+    const gaddr record = 0x00237D40u + 16u * 0x2Cu, palette = 0x00400000u + 64u * 0x100u;
+    const uint8_t levels[8] = {171, 86, 172, 87, 2, 29, 30, 193};
+    const uint8_t cleared[8] = {167, 67, 168, 68, 0, 0, 1, 193};
+
+    GREF(gaddr, 0x0022120Cu) = 0x00400000u;
+    GREF(uint16_t, record + 8u) = 0x120;
+    GREF(uint16_t, record + 10u) = 0x100;
+
+    for (int i = 0; i < 8; ++i) {
+        GREF(uint32_t, palette + 4u * (gaddr)i) = 0x80000000u | levels[i] * 0x010101u;
+    }
+
+    for (int times = 0; times < 2; ++times) {
+        (void)func_00448F98(0x2C);
+
+        for (int i = 0; i < 8; ++i) {
+            CHECK(
+                GREF(uint32_t, palette + 4u * (gaddr)i) == (0x80000000u | cleared[i] * 0x010101u)
+            );
+        }
+    }
+
+    GREF(uint32_t, palette) = 0x80404040u;
+    (void)func_00448F98(0x2C);
+    CHECK(GREF(uint32_t, palette) == 0x80404040u);
+}
+
 int main(void) {
     /* The console's memory and its scratchpad, at their own addresses from one base. */
     memory = calloc(1, 0x70004000u);
@@ -1839,6 +1874,7 @@ int main(void) {
     test_hud();
     test_letterbox();
     test_upgrade();
+    test_light_edge();
     test_glow();
     test_split_glow();
     test_atmosphere();

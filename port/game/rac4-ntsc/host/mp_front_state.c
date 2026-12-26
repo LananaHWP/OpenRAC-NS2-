@@ -583,8 +583,24 @@ static void fill_link(openrac_front_state* state, const struct mp_client* c) {
             snprintf(link->server, sizeof link->server, "%s", server->name);
             snprintf(link->region, sizeof link->region, "%s", server->region);
             link->players = server->players;
+            link->games = server->games;
         }
     }
+
+    /* The list on the screen is newer than what the server said of itself. */
+    int count, open = 0, inside = c->room.in ? 0 : 1;
+    const struct rac4_front_listed* rows = rac4_front_listed(&count);
+
+    for (int n = 0; n < count; n++) {
+        inside += rows[n].game.players;
+        open += rows[n].campaign != 0;
+    }
+
+    /* Over the campaigns stand the campaigns he may join, as many as the list below has. */
+    link->games = openrac_front_screen() == OPENRAC_FRONT_COOP ? open
+                  : link->games > count                        ? link->games
+                                                               : count;
+    link->players = link->players > inside ? link->players : inside;
 }
 
 void rac4_front_live(openrac_front_state* state) {

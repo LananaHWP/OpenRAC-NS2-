@@ -10,6 +10,7 @@
 
 #include "game/common/profile.h"
 #include "game/rac4-ntsc/host/loading_scene.h"
+#include "game/rac4-ntsc/host/render.h"
 #include "openrac/guest.h"
 #include "polaris/features/scene/level.h"
 #include "tests/check.h"
@@ -35,6 +36,11 @@ gaddr openrac_relocate_level_data(int /*from*/, gaddr address) {
 
 int rac4_loading_scene(void) {
     return g_loading_scene;
+}
+
+// No vehicle comes in.
+int rac4_arrival_fade(const std::uint8_t* /*record*/) {
+    return 0x80;
 }
 }
 

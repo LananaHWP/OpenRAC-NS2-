@@ -19,12 +19,14 @@ const struct coop_link* coop_link_test(int port, int seat, int seats, int ms, in
 #include <fcntl.h>
 #include <netinet/tcp.h>
 #include <poll.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
 #include "coop_step.h"
+#include "openrac/host_env.h"
 #include "openrac/net_frame.h"
 
 #define WIRE_HEAD 7u
@@ -161,14 +163,42 @@ static void call_host(int port) {
 
 static int s_port;
 
+/* OPENRAC_RAC4_COOP_BAD=FROM:FOR:MS:LOST: for FOR seconds, FROM seconds after the first message, the line has
+ * MS and LOST. */
+static void bad_time(int* ms, int* lost) {
+    static int from, seconds, bad_ms, bad_lost, asked;
+    static int64_t first;
+
+    if (!asked) {
+        const char* text = openrac_env_string("OPENRAC_RAC4_COOP_BAD");
+
+        asked = 1;
+        first = openrac_net_ms();
+
+        if (text != NULL) {
+            sscanf(text, "%d:%d:%d:%d", &from, &seconds, &bad_ms, &bad_lost);
+        }
+    }
+
+    const int64_t at = openrac_net_ms() - first;
+
+    if (seconds > 0 && at >= from * 1000LL && at < (from + seconds) * 1000LL) {
+        *ms = bad_ms;
+        *lost = bad_lost;
+    }
+}
+
 /* Keeps a whole message for its time. */
 static void keep(const uint8_t* m, size_t size) {
     struct late* late = &l.late[l.end % KEPT];
+    int ms = l.ms, lost = l.lost;
+
+    bad_time(&ms, &lost);
 
     if (m[6] == COOP_INPUT) {
         l.random = l.random * 1103515245u + 12345u;
 
-        if ((int)((l.random >> 16) % 100u) < l.lost) {
+        if ((int)((l.random >> 16) % 100u) < lost) {
             return;
         }
     }
@@ -177,7 +207,7 @@ static void keep(const uint8_t* m, size_t size) {
         abort(); /* the test's own fault */
     }
 
-    *late = (struct late){openrac_net_ms() + l.ms, m[4], m[5], m[6], size, malloc(size + 1)};
+    *late = (struct late){openrac_net_ms() + ms, m[4], m[5], m[6], size, malloc(size + 1)};
     memcpy(late->bytes, m + WIRE_HEAD, size);
     l.end++;
 }
@@ -299,7 +329,8 @@ static void link_loads(int on) {
 }
 
 const struct coop_link* coop_link_test(int port, int seat, int seats, int ms, int lost) {
-    static const struct coop_link link = {link_send, link_receive, link_wait, link_here, link_seated, link_loads};
+    static const struct coop_link link =
+        {link_send, link_receive, link_wait, link_here, link_seated, link_loads};
 
     l.seat = seat;
     l.seats = seats;

@@ -732,7 +732,7 @@ static void fill_coop(openrac_front_state* state, const char* wanted) {
         state->match.team_play = 0;
 
         for (int n = 0; n < state->people_count; n++) {
-            people[n].team = n;
+            people[n].team = n < 2 ? 1 - n : n; /* the colours of the campaign's HUDs */
             state->match.ready += (people[n].flags & OPENRAC_FRONT_READY) != 0;
         }
 
