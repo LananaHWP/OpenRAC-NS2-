@@ -4,20 +4,49 @@
 // Implements raster_pass.h with the colour executor.
 #include "polaris/core/frame/raster_pass.h"
 
+#include <functional>
+#include <set>
 #include <stdexcept>
+#include <string>
 
+#include "common/log.h"
 #include "polaris/core/frame/colour_graph_backend.h"
 #include "polaris/core/frame/surface_chain.h"
 #include "polaris/core/renderer.h"
 #include "polaris/gpu/device.h"
 
 namespace openrac::renderer {
+namespace {
+
+// Logs, once for each pass, that `name` is left out: its caller should have found out itself that it
+// has nothing to draw. The render thread's alone.
+void report_empty(std::string_view name) {
+    static std::set<std::string, std::less<>> reported;
+
+    // Said before.
+    if (reported.contains(name)) {
+        return;
+    }
+
+    reported.emplace(name);
+    log::error("The pass \"{}\" has an empty vertex or index buffer and is left out", name);
+}
+
+}  // namespace
+
 void raster_pass(
     std::string_view name,
     const RenderTarget& target,
     RasterInputs inputs,
     const std::function<void()>& record
 ) {
+    // A pass without its vertices draws nothing: the picture goes on without it, rather than the
+    // game ending over it.
+    if (gpu::limits().ordered_passes && !backend::raster_geometry_filled(inputs)) {
+        report_empty(name);
+        return;
+    }
+
     // End deferred work before borrowing the callback's prepared state.
     const auto setup = [&] {
         const auto drawn = colour_pass(
