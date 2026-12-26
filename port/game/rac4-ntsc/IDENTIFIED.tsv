@@ -474,3 +474,12 @@ code	func_004A6AD8	0x004A6AD8	quick_select_update	tap to switch, hold for the wh
 code	func_0053B578	0x0053B578	hero_check_attack	Circle also accepts R1 in lock-strafe and first person, wrench throw checks aim
 code	func_L05_00466298	0x00466298	hovership_steer	left stick moves, right stick turns, Square or R2 climbs, Cross or L2 descends
 code	func_L00_00593EC8	0x00593EC8	split_frame_load	reads the two-player panels or three-player emblem into the split frame's picture buffer
+code	func_0053F6B0	0x0053F6B0	hero_bike_return	co-op: a hero whose bike (class 0x2054) is lost gets a free one at his place; the hidden one first, else the farthest from the partner
+code	func_L01_005D7518	0x005D7518	hud_objective_counter	shows an objective's count and total on one hero's HUD (index); L01_005E6178 draws it
+code	func_L01_005D74F0	0x005D74F0	hud_objective_clock	shows an objective's clock on one hero's HUD (index)
+code	func_L06_0049AFE8	0x0049AFE8	volume_pull_partner	a volume that brings the hero who stands outside to the one inside
+code	func_L06_004BF208	0x004BF208	volume_push_partner	the same the other way: the hero inside goes to the one outside
+code	func_L05_004D21E8	0x004D21E8	cathedral_target_partner	the object of level 25 that hunts the second hero in co-op
+code	func_L15_004DD590	0x004DD590	boss_target_heroes	the last boss chooses whom he hunts: vars +0x280 his target, +0x284 the other
+data	D_003092A0	0x003092A0	hud_dpad_rows	the D-pad cross of the campaign's HUD, two rows of 0x64; three and four heroes read coop_store's
+data	D_003091A0	0x003091A0	hud_bolts_rows	the bolts panel, two rows of 0x50; as above

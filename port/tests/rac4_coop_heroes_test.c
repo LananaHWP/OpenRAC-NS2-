@@ -309,6 +309,43 @@ static void colors(void) {
     CHECK(func_00498950(2) == 0 && func_00498950(3) == 1);
 }
 
+/* The levels' rules for the second hero. */
+static void rules(void) {
+    const gaddr vars = 0x500000, moby = 0x510000;
+
+    start(35, 2);
+    CHECK(!game_coop_extra_up() && game_coop_slot_of(0x600200) == 1 && game_coop_hunted() == 1);
+    CHECK(!game_coop_boss(vars) && GREF(gaddr, vars + 0x280u) == 0);
+
+    start(35, 4);
+    for (int slot = 0; slot < 4; slot++) {
+        const gaddr his = 0x600000u + 0x100u * (gaddr)slot;
+
+        GREF(gaddr, rac4_coop_hero(slot) + HERO_MOBY) = his;
+        GREF(float, his + 0x10u) = 10.0f * (float)slot;
+    }
+
+    CHECK(game_coop_slot_of(0x600200) == 2 && game_coop_slot_of(0x600300) == 3);
+    CHECK(game_coop_slot_of(0x600100) == 1 && game_coop_slot_of(0x700000) == 1);
+    CHECK(game_coop_slot_in(1, 0) == 1 && game_coop_slot_in(2, 0) == 0 && game_coop_slot_in(8, 1) == 3);
+
+    /* One of two as near: the later. */
+    GREF(float, moby + 0x10u) = 15.0f;
+    CHECK(game_coop_nearest(moby) == 2);
+
+    /* The boss: in turn, and past those who are down. */
+    CHECK(game_coop_boss(vars) && GREF(gaddr, vars + 0x280u) == rac4_coop_hero(0));
+    CHECK(GREF(gaddr, vars + 0x284u) == rac4_coop_hero(1) && GREF(gaddr, vars + 0x1C8u) == 0x600100);
+    GREF(float, rac4_coop_hero(1) + HERO_HEALTH) = 0.0f;
+    CHECK(game_coop_boss(vars) && GREF(gaddr, vars + 0x280u) == rac4_coop_hero(2));
+    CHECK(game_coop_nearest(moby) == 2 && game_coop_extra_up());
+    GREF(float, rac4_coop_hero(2) + HERO_HEALTH) = GREF(float, rac4_coop_hero(3) + HERO_HEALTH) = 0.0f;
+    CHECK(!game_coop_extra_up() && game_coop_boss(vars));
+    CHECK(GREF(gaddr, vars + 0x280u) == rac4_coop_hero(0) && GREF(gaddr, vars + 0x284u) == 0);
+    GREF(float, rac4_coop_hero(3) + HERO_HEALTH) = 5.0f;
+    CHECK(game_coop_hunted() == 3);
+}
+
 int main(void) {
     openrac_guest_base = calloc(1, GUEST_RAM_SIZE);
     CHECK(openrac_guest_base);
@@ -317,6 +354,7 @@ int main(void) {
     lose();
     menus();
     colors();
+    rules();
     free(openrac_guest_base);
     puts("rac4 coop heroes: how many, the places, the level's loss and the menus");
     return 0;
