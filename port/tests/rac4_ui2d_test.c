@@ -117,6 +117,18 @@ gaddr rac4_draw_owner;
 gaddr rac4_draw_callback;
 unsigned rac4_draw_ordinal;
 int rac4_in_world_quad;
+int rac4_in_corner_quad;
+
+void func_0044DAB0__game(gaddr arrays, int flags) {
+    (void)arrays;
+    (void)flags;
+}
+
+void func_L01_0054FF10__game(gaddr arrays, gaddr matrix, int flags) {
+    (void)arrays;
+    (void)matrix;
+    (void)flags;
+}
 
 static uint8_t* memory;
 uint8_t* openrac_guest_base;

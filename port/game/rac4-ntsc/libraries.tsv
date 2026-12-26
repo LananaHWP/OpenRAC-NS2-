@@ -193,6 +193,8 @@ func_L00_005AF6F8	draw	MobyScreenFrame	wrap	a moby's own screen, game mode 7: th
 func_004DCCB8	draw	ResetViewAlpha	host	the view's alpha set to full, its colour kept (host/screen.c); rac3 func_003D13E8	void (void)
 func_004E7E58	draw	LoadPicture	host	a 32-bit picture put in video memory: drawn at once when it goes into the frame, else kept against its handle (host/screen.c); rac3 func_003A9BE8	unsigned long long (unsigned int, int, int, int)
 func_0044DB58	draw	DrawWorldQuad	wrap	the world's quad (heat and lenses show the frame behind them): handed to the window (host/world_quad.c); rac3 func_L01_00407E28	void (unsigned int, unsigned int, unsigned int, int)
+func_0044DAB0	draw	DrawCornerQuad	wrap	the world's quad without a matrix: a scene's monitors and an arena's screens, drawn after the strips (host/world_quad.c)	void (unsigned int, int)
+func_L01_0054FF10	draw	DrawCornerQuadMoved	wrap	the same, its corners moved by a matrix first (host/world_quad.c)	void (unsigned int, unsigned int, int)
 func_00497AE0	draw	FillBar	wrap	a bar filled over its track; the menus' sliders are kept for the mouse (host/menu_font.c)	void (unsigned int, unsigned int, unsigned int, float, float)
 func_004F3800	draw	ChangePass	wrap	a pass of the change of levels: the campaign's flight is held as long as the console reads, and Start skips it (host/loading.c); rac3 func_003BCE00	int (int)
 func_005002A8	draw	DrawInterfacePage	wrap	the interface's page, the HUD's slots of which go to a wide picture's edges (host/hud.c); rac3 func_L01_00478B10	void (unsigned int)
