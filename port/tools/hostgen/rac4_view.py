@@ -30,10 +30,14 @@ view, and every tool that reads the decompilation itself, is made from that.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from functools import cache
@@ -95,6 +99,7 @@ FILE_NAMES = "config/file_names.tsv"  # key, the path by address, the path now
 # The tables of the names, and a generated list of them that no C includes: not in the checkout by address.
 NAMES = ("config/names.tsv", "config/pal/names.tsv", "include/bytematch_names.h")
 NAMES_TOOL = "tools/names.py"
+COPIED = ("src", "include", "config")  # what has names in it; the rest is linked to
 # Tables of library functions: the path, and the columns of the name and the address. The C calls and defines these
 # functions by their names (`powf`, src/libm's `floorf`) and by their addresses (`func_001359A8`): ALIASES makes one
 # function of each.
@@ -156,7 +161,7 @@ def _write_by_address(source: Path, out: Path) -> None:
         for top in sorted(source.iterdir()):
             if top.name.startswith("."):
                 continue
-            if top.is_symlink() or top.is_dir() and top.name not in ("src", "include", "config"):
+            if top.is_symlink() or top.is_dir() and top.name not in COPIED:
                 (out / top.name).symlink_to(top.resolve(), target_is_directory=top.is_dir())
                 continue
             for path in sorted(top.rglob("*")) if top.is_dir() else [top]:
@@ -183,9 +188,37 @@ def by_address(source: Path) -> Iterator[Path]:
     if not has_names(source):
         yield source
         return
-    with tempfile.TemporaryDirectory(prefix="rac4-addresses-") as directory:
-        _write_by_address(source.resolve(), Path(directory) / "decomp")
-        yield Path(directory) / "decomp"
+    yield _kept(source.resolve())
+
+
+KEPT = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "openrac/rac4-addresses"
+
+
+def _kept(source: Path) -> Path:
+    """The checkout SOURCE by address, written once for each state of its files (half a minute's work) and kept under
+    KEPT. One that no tool opened for a day goes when the next is written. Its files are not to be changed."""
+    state = hashlib.sha256(str(source).encode())
+    for path in (Path(__file__), source, *sorted(p for p in source.iterdir() if not p.name.startswith("."))):
+        inside = sorted(path.rglob("*")) if path.name in COPIED and path.is_dir() else []
+        for file in (path, *inside):
+            info = file.stat()
+            state.update(f"{file}\0{file.is_dir() or (info.st_size, info.st_mtime_ns)}\n".encode())
+    state.update(str((source / NAMES_TOOL).stat().st_mtime_ns).encode())
+    out = KEPT / state.hexdigest()[:24]
+    if not out.is_dir():
+        KEPT.mkdir(parents=True, exist_ok=True)
+        for old in KEPT.iterdir():
+            if old.stat().st_mtime < time.time() - 86400:
+                shutil.rmtree(old, ignore_errors=True)
+        with tempfile.TemporaryDirectory(prefix="new-", dir=KEPT) as directory:
+            _write_by_address(source, Path(directory) / "decomp")
+            try:
+                (Path(directory) / "decomp").rename(out)
+            except OSError:  # another tool wrote the same one meanwhile
+                if not out.is_dir():
+                    raise
+    os.utime(out)
+    return out
 
 
 def own_name(text: str) -> str:
@@ -200,15 +233,17 @@ def viewed(file: str) -> str:
 
 
 @cache
-def _present(source: Path) -> tuple[dict[str, str], dict[str, str]]:
-    """Each file of the view -> the checkout's, and each address's name -> its readable one."""
+def _present(source: Path, written: tuple[int, ...]) -> tuple[dict[str, str], dict[str, str]]:
+    """Each file of the view -> the checkout's, and each address's name -> its readable one. WRITTEN: when the tables
+    were, so that a checkout that changes is read again."""
     names = _rows(source / NAMES[0]) if has_names(source) else []
     return {there: now for now, there in present_paths(source).items()}, {row[0]: row[1] for row in names}
 
 
 def spelled_now(source: Path, file: str, name: str) -> tuple[Path, str]:
     """Where the checkout SOURCE has FILE of the view, and how that C spells the function NAME of the view."""
-    files_, names = _present(source)
+    tables = (source / table for table in (NAMES[0], FILE_NAMES))
+    files_, names = _present(source, tuple(t.stat().st_mtime_ns if t.is_file() else 0 for t in tables))
     name = name.replace(f"func_L{FRONT_END}_", "func_FB_")
     return source / files_.get(file, file), names.get(name, name)
 

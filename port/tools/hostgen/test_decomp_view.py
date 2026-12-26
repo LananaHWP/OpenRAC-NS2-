@@ -190,7 +190,7 @@ class DeadlockedView(unittest.TestCase):
 
     def test_a_checkout_with_names_gives_the_view_of_its_addresses(self):
         """rac4_view.by_address: the paths and names the port's tables have, whatever the decompilation calls them now."""
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(rac4_view, "KEPT", Path(tmp) / "kept"):
             source = Path(tmp) / "pin"
             named = {
                 "src/overlays/shared/hud/hud_draw.c": '#include "names/shared.h"\nvoid hud_draw(void) {}\n',
@@ -247,6 +247,14 @@ for path in (top / "src").rglob("*.c"):
                 self.assertIn("void func_L99_00437C30(void) { func_L00_00500000(); }",
                               (view / "src/levels/99_front_end/L99_00437C30.c").read_text())
             self.assertIn("hud_draw", (source / "src/overlays/shared/hud/hud_draw.c").read_text())
+            # Written once; again when a file has changed, and the names of that moment are the ones read.
+            with rac4_view.by_address(source) as again:
+                self.assertEqual(again, plain)
+            (source / "config/names.tsv").write_text("func_FB_00437C30\tfrontend_main_loop\n")
+            with rac4_view.by_address(source) as again:
+                self.assertNotEqual(again, plain)
+            self.assertEqual(rac4_view.spelled_now(source, "src/levels/99_front_end/L99_00437C30.c", "func_L99_00437C30")[1],
+                             "frontend_main_loop")
 
     def test_a_library_function_is_one_function_by_either_name(self):
         with tempfile.TemporaryDirectory() as tmp:
