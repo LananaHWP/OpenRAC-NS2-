@@ -552,6 +552,7 @@ int rac4_front_demo(openrac_front_state* state) {
     const int shown = openrac_front_demo(&GAME, openrac_env_string("OPENRAC_RAC4_FRONT_DEMO"), state);
 
     state->modes = rac4_front_modes(&state->mode_count);
+    state->map_plan = rac4_front_plan(state->map_picture);
 
     return shown;
 }

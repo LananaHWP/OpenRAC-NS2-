@@ -78,6 +78,10 @@ struct GameState {
     float focal_x = 0.0f;
     float focal_y = 0.0f;
 
+    // For the camera of models drawn over the finished 2D (GameProfile::model_window): how far their
+    // centre is from the picture's, right and down, as shares of half its sides.
+    std::optional<std::array<float, 2>> picture_shift;
+
     // The live mobys, in the order the game's table holds them.
     std::vector<LiveMoby> mobys;
     std::vector<renderer::Vec3> nanotech_orbs;  // The bobbing centres of R&C1's nanotech clusters.
@@ -331,6 +335,16 @@ public:
     // list of its own (a menu's or a shop's, openrac_game_mobys_drawn): the 2D before it goes under
     // them. Going Commando's Ship Shack draws its ship there, over its grid panel.
     [[nodiscard]] virtual bool own_mobys_split_the_2d() const { return false; }
+
+    // For a moby the game is drawing with a camera of its own: where its window's centre is from the
+    // picture's (GameState::picture_shift) when it is one of the models a menu draws over all of its
+    // 2D (Deadlocked's skins in EDIT PROFILE). It is then drawn at its place in the 2D path, with a
+    // world in the frame or without one. None for every other moby.
+    [[nodiscard]] virtual std::optional<std::array<float, 2>> model_window(
+        std::span<const std::uint8_t> /*ram*/, std::uint32_t /*moby*/
+    ) const {
+        return std::nullopt;
+    }
 
     // Whether a moby drawn with a camera of its own while the 2D path's frame is a buffer narrower
     // than the picture goes into that texture whatever its field of view (frontend/frame.cpp's

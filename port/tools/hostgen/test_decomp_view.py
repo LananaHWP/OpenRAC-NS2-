@@ -213,6 +213,19 @@ class DeadlockedView(unittest.TestCase):
         self.assertEqual(rac4_view.us_data("src/game/a.c", given), "u16 D_0021F35C = 0;\nchar *p = D_00222090;\n")
         self.assertEqual(rac4_view.us_data("src/pal/game/a.c", given), given)
 
+    def test_the_timers_ticks_are_whole(self):
+        given = ("extern s32 func_0012E370(void);\nextern long func_0012FEB0(s32, long);\nvoid f(s32 a) {\n    s32 t;\n"
+                 "    t = func_0012E370();\n    g = (s32)func_0012FEB0(t, 0x24000);\n}\n")
+        self.assertEqual(rac4_view.whole_ticks(given), given.replace("s32 func_0012E370", "s64 func_0012E370")
+                         .replace("(s32, long)", "(s64, long)").replace("s32 t;", "s64 t;"))
+        self.assertEqual(rac4_view.whole_ticks("long func_0012FEB0(s32, long);"), "long func_0012FEB0(s32, long);")
+
+    def test_code_called_by_a_globals_name_is_the_function(self):
+        given = ("extern void D_001294F0(void *);\nextern int D_00194E30(void);\nvoid f(void) {\n"
+                 "    D_001294F0(0);\n    g(&D_00194E30);\n    D_00200000(1);\n}\n")
+        self.assertEqual(rac4_view.called_data(given, {(-1, 0x1294F0), (-1, 0x194E30)}),
+                         given.replace("D_001294F0", "func_001294F0"))
+
     def test_a_function_past_a_remnant_has_its_own_name(self):
         # Level 0's func_L00_00608F70 is what the linker left of a dropped function; the callback is behind it.
         code = {(0, 0x608F78), (0, 0x6091A8), (-1, 0x4C1FA8), (0, 0x672068)}
@@ -222,6 +235,8 @@ class DeadlockedView(unittest.TestCase):
         self.assertIn("extern void func_L00_00608F78();\n", made)
         self.assertIn("p[0] = (void *)((char *)func_L00_00608F78 + 0);\np[1] = (void *)func_L00_006091A8;", made)
         self.assertIn("(u32)&func_004C1FA8 + 0)", rac4_view.past_remnants("((u32)&func_004C1FA0 + 8)", code))
+        self.assertIn("((u32)(&func_004C1FA8)) + 0;", rac4_view.past_remnants("((u32)(&func_004C1FA0)) + 8;", code))
+        self.assertIn("((u32) (&func_004C1FA8)) + 0;", rac4_view.past_remnants("((u32) (&func_004C1FA0)) + 8;", code))
         # Inside a function, and past one with no function there.
         for same in ("(u8 *)func_L00_00672068 + 0x148", "(u8 *)func_L00_00608F70 + 4", "func_L01_00608F70 + 8"):
             self.assertEqual(rac4_view.past_remnants(same, code), same)

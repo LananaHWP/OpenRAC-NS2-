@@ -1,0 +1,28 @@
+# rac4-ntsc's rows in PAL's names, and release/release.json's. Written by port/tools/hostgen/release_rac4.py; do not edit.
+# name	reason
+D_00152E58	never called, only its address is handed on, and the function table answers that: code at 0x00152E58
+D_003D70D8	never called, only its address is handed on, and the function table answers that: code at 0x003D70D8
+D_003FF8A0	never called, only its address is handed on, and the function table answers that: code at 0x003FF8A0
+D_003FFA40	never called, only its address is handed on, and the function table answers that: code at 0x003FFA40
+D_0046E8A0	never called, only its address is handed on, and the function table answers that: code at 0x0046E8A0
+D_004B7B48	never called, only its address is handed on, and the function table answers that: code at 0x004B7B48
+D_004B81D8	never called, only its address is handed on, and the function table answers that: code at 0x004B81D8
+D_004B8448	never called, only its address is handed on, and the function table answers that: code at 0x004B8448
+D_004B84A8	never called, only its address is handed on, and the function table answers that: code at 0x004B84A8
+D_004B8500	never called, only its address is handed on, and the function table answers that: code at 0x004B8500
+D_004B8558	never called, only its address is handed on, and the function table answers that: code at 0x004B8558
+D_004F8CA8	never called, only its address is handed on, and the function table answers that: code at 0x004F8CA8
+D_004F9700	never called, only its address is handed on, and the function table answers that: code at 0x004F9700
+D_004F9718	never called, only its address is handed on, and the function table answers that: code at 0x004F9718
+D_004FBDD8	never called, only its address is handed on, and the function table answers that: code at 0x004FBDD8
+D_004FCF58	never called, only its address is handed on, and the function table answers that: code at 0x004FCF58
+D_005005B0	never called, only its address is handed on, and the function table answers that: code at 0x005005B0
+D_00500B30	never called, only its address is handed on, and the function table answers that: code at 0x00500B30
+D_00507158	never called, only its address is handed on, and the function table answers that: code at 0x00507158
+D_00509420	never called, only its address is handed on, and the function table answers that: code at 0x00509420
+D_005453C0	never called, only its address is handed on, and the function table answers that: code at 0x005453C0
+D_00545E88	never called, only its address is handed on, and the function table answers that: code at 0x00545E88
+D_L41_003BD380	never called, only its address is handed on, and the function table answers that: code at 0x003BD380
+abs	Clang's own: written as the operation, not as a call
+fabsf	Clang's own: written as the operation, not as a call
+func_0021DB1C	no code on the disc: the memory there is empty when func_0012FEA8 would call it

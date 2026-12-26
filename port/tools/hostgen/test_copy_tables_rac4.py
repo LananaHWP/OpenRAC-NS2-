@@ -136,6 +136,43 @@ class CopyTables(unittest.TestCase):
         self.assertEqual(tables.callees(0x1000, (jal(0x2000), j(0x1008), j(0x3000), JR_RA)), [0x2000, 0x3000])
 
 
+class Folds(unittest.TestCase):
+    def test_a_small_reader_is_told_apart_by_its_field(self):
+        # func_L00_00540E68: lw $v0, 0($a0) in level 0 and lw $v0, 0x2F14($a0) in the others.
+        self.assertEqual(tables.fields((0x8C822F14, JR_RA)), (0x2F14,))
+        self.assertEqual(tables.fields((0x8F822F14, JR_RA)), ())  # off $gp: an address
+        self.assertEqual(tables.fields((*load(0x21E500), JR_RA)), ())
+
+    def test_a_global_below_the_moving_range_that_a_copy_does_not_share_is_listed(self):
+        # func_L00_005D72D0 sets 0x0021DADC, below what moves; its copy in level 1 sets another. One all share is not.
+        def listed(first, second):
+            copies = [(1, 0x500000, (*load(first), JR_RA, NOP)), (2, 0x600000, (*load(second), JR_RA, NOP))]
+            programs = mock.Mock(table=[("func_L01_00500000", 80, [(1, 0x500000), (2, 0x600000)])], copies=lambda *_: copies)
+            return tables.data(programs, 0x21E180, 0x780000, GP)
+        self.assertEqual(listed(0x21DADC, 0x21E660), [("func_L01_00500000", 0x21DADC)])
+        self.assertEqual(listed(0x21DADC, 0x21DADC), [])
+
+    def test_a_larger_function_named_for_its_fields_is_parted_by_them(self):
+        # func_L00_00687A30 sets slots 97 and 127 of the callbacks, its copy in level 1 slots 1 and 2.
+        def setter(first, second):
+            return (*(NOP,) * 6, 0xAC430000 | first, JR_RA, 0xAC440000 | second)
+        name, places = "func_L00_00687A30", [(0, 0x687A30), (1, 0x52E4C8), (2, 0x5F3320)]
+        programs = object.__new__(tables.Programs)
+        programs.table, programs.names = [(name, 36, places)], dict.fromkeys(places, name)
+        copies = {0: setter(0x1FC, 0x184), 1: setter(8, 4), 2: setter(0x1FC, 0x184)}
+        programs.copies = lambda _name, _size, where: [(level, at, copies[level]) for level, at in where]
+        self.assertEqual(programs.split(), [(name, "func_L01_0052E4C8", [(1, 0x52E4C8)])])
+
+    def test_a_call_some_copy_makes_to_another_function_is_listed(self):
+        # The caller calls a function with two places in level 1 twice; level 2's copy calls another the second time.
+        copies = [(1, 0x500000, (jal(0x501000), NOP, jal(0x501100), NOP)),
+                  (2, 0x600000, (jal(0x601000), NOP, jal(0x602000), NOP))]
+        programs = mock.Mock(table=[("func_L01_00500000", 16, [])], copies=lambda *_: copies)
+        family = {"func_L01_00501000": {(1, 0x501000), (1, 0x501100), (2, 0x601000)}}
+        self.assertEqual(tables.folded(programs, family),
+                         [("func_L01_00500000", "func_L01_00501000", 1, 1, 0x500000, 16, 0x501100, 0)])
+
+
 class FakeAddresses:
     """Every address of level 1 moves by 0x100 in the release, every other by 0x200."""
 

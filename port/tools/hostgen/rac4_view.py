@@ -30,7 +30,7 @@ _OWN = re.compile(r"\b(func|D)_FB_(?=[0-9A-F]{8})")
 # A function of the resident program (below 0x00200000) called by a level's name for it: there is one, which no level
 # replaces (L00_007182D0.c's func_L00_0015DB80 is 0x0015DB80, the placement new).
 _RESIDENT = re.compile(r"\bfunc_L\d\d_(?=00[01][0-9A-F]{5}\b)")
-_PAST = re.compile(r"\b(?P<name>func_(?P<prefix>L(?P<level>\d\d)_)?(?P<at>[0-9A-F]{8}))(?P<close>\)?)"
+_PAST = re.compile(r"\b(?P<name>func_(?P<prefix>L(?P<level>\d\d)_)?(?P<at>[0-9A-F]{8}))(?P<close>\)*)"
                    r"\s*\+\s*(?P<past>0x[0-9A-Fa-f]+|\d+)\b")
 # Globals a file both releases share names by PAL's address (`D_0021EC9C__pal`), where US's address for the name is
 # another global: US's address, read in the disc's code of the function that uses it. The decompilation's match leaves
@@ -39,6 +39,12 @@ US_DATA = {"D_0021EC9C": 0x0021F35C,  # func_0048A9A8's serial number
            **{f"D_{at:08X}": at - 0xA0 for at in range(0x00220A60, 0x00220A70, 4)},  # func_004FA100's colour
            "D_00220F98": 0x00220ED0,  # func_L00_00727530's empty text
            **{f"D_{at:08X}": at - 0x100 for at in range(0x00222188, 0x002221D0, 8)}}  # func_0054B938's texts
+# The console's timer in ticks (func_0012E370) fills 32 bits in 15 seconds. The disc's code divides all of it into
+# milliseconds; where the C calls the result an s32, which changes no instruction, an online menu's time runs backwards
+# from then on.
+_TICKS = ((re.compile(r"\bs32 (?=func_0012E370\()"), "s64 "),
+          (re.compile(r"(?<=\bfunc_0012FEB0\()s32(?=,)"), "s64"),
+          (re.compile(r"\bs32 (?=(\w+);\s*\1 = func_0012E370\()"), "s64 "))
 _PAL_DATA = re.compile(r"\b(D_[0-9A-F]{8})__pal\b")
 VERSIONS = ("us", "pal")
 CATALOGUE = "config/{}/functions.tsv"
@@ -197,6 +203,17 @@ def past_remnants(text: str, functions: set[tuple[int, int]]) -> str:
     return out
 
 
+_CALLED_DATUM = re.compile(r"(?m)^(?!extern\b).*?(?<![\w&])D_(?P<at>[0-9A-F]{8})\(")
+
+
+def called_data(text: str, functions: set[tuple[int, int]]) -> str:
+    """TEXT with the function's name where it calls code of the main image by a global's (001399E0.c's D_001294F0):
+    no function has that name, so the call did nothing."""
+    for at in {m["at"] for m in _CALLED_DATUM.finditer(text) if (-1, int(m["at"], 16)) in functions}:
+        text = re.sub(rf"\bD_{at}\b", f"func_{at}", text)
+    return text
+
+
 def us_data(path: str, text: str) -> str:
     """TEXT of a file at PATH with US's addresses for the globals it names by PAL's (US_DATA)."""
     if path.startswith(("src/pal/", "include/pal/")):
@@ -204,6 +221,14 @@ def us_data(path: str, text: str) -> str:
     for name in sorted({name for name in _PAL_DATA.findall(text) if name not in US_DATA}):
         print(f"rac4_view: {path} names {name}__pal, whose US address is not in US_DATA: PAL's is taken", file=sys.stderr)
     return _PAL_DATA.sub(lambda m: f"D_{US_DATA[m[1]]:08X}" if m[1] in US_DATA else m[0], text)
+
+
+def whole_ticks(text: str) -> str:
+    """TEXT with the timer's ticks in 64 bits wherever they are taken (_TICKS)."""
+    if "func_0012E370" in text:
+        for narrow, wide in _TICKS:
+            text = narrow.sub(wide, text)
+    return text
 
 
 def export(source: Path, folder: Path) -> None:
@@ -216,6 +241,8 @@ def export(source: Path, folder: Path) -> None:
             text = own_name(given) if "_FB_" in given else given
             text = us_data(path.relative_to(source).as_posix(), _RESIDENT.sub("func_", text))
             text = types_apart(text, functions)
+            text = whole_ticks(text)
+            text = called_data(text, code)
             text = past_remnants(text, code) if path.relative_to(source).parts[:2] != ("src", "pal") else text
             text = called_by_address(path.relative_to(source).as_posix(), text, functions)
             if text != given:

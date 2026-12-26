@@ -45,7 +45,7 @@ import ctype
 import patched_c
 import wide_c
 from program import level_unit as program_level_unit  # noqa: E402
-from program import BUILTINS, SDA_VIEW, UNIT_LEVEL, Program, call_copy as program_call_copy, call_copy_by_registers, call_copy_expr, canon, cname, foreign_level, has_body, record_sizes, register_records, symbol_of
+from program import BUILTINS, QUADS, SDA_VIEW, UNIT_LEVEL, Program, call_copy as program_call_copy, call_copy_by_registers, call_copy_expr, canon, cname, foreign_level, has_body, record_sizes, register_records, symbol_of
 
 VA_NAMES = {"va_list", "__builtin_va_list", "__gnuc_va_list"}
 # The EE's float operations in software (openrac/ps2float.h), by C operator: the functions
@@ -193,6 +193,8 @@ class FnReport:
     status: str                  # "translated", "stub"
     reason: str = ""
     passthrough: int = 0         # arguments passed through from the caller's registers
+    # The same by call: "CALLEE i1", the callee's second integer register (f0: its first float one).
+    handed_on: list = field(default_factory=list)
     zero_args: list = field(default_factory=list)  # calls short of arguments the caller had none for
     # Computed gotos through a table hostgen.json "jump_tables" does not name yet (jumptables.py reads them):
     # {"table", "labels": [[label, what follows it first], ...]} in the function's source order.
@@ -3873,6 +3875,15 @@ class Unit:
                     calls[sym] = k + 1
                     if family_k is not None:
                         k = family_k
+                    row = self.program.folded_rows.get((self.fn.code, sym if family_k is None else parent, k))
+                    if row is not None:
+                        # Some copy of this function calls another function at that place (folded_calls.tsv).
+                        self.fn.uses_self = True
+                        by_kind = self._call_by_kind(call_copy_expr(row), args, wide_ret or result_t, forwarded=True)
+                        if by_kind is None:
+                            raise Unsupported(f"a call to {sym}, which another level's copy makes to another function, "
+                                              "with arguments that do not fit the registers (folded_calls)")
+                        return by_kind
                     own_size = getattr(self.program, "sizes", {}).get(self.fn.code) or 0
                     copies = self._copies_in_one_program()
                     own = self._own_address()
@@ -4119,7 +4130,7 @@ class Unit:
             # On the console the caller read a register the callee did not set.
             self._zeroed_result(sym)
             return f"({text}, ({self.host(ctype.strip_quals(result_t))})0)"
-        if {ret_cls, result_cls} in ({"double", "int"}, {"double", "ptr"}):
+        if self._keeps_bits(ret_cls, result_cls):
             text = self._double_bits(text, result_cls == "double")
         if result_cls == "ptr":
             return f"(gaddr)({text})"
@@ -4506,7 +4517,7 @@ class Unit:
             # On the console the caller read a register the callee did not set.
             self._zeroed_result(sym)
             return f"({text}, ({self.host(ctype.strip_quals(result_t))})0)"
-        if {ret_cls, result_cls} in ({"double", "int"}, {"double", "ptr"}):
+        if self._keeps_bits(ret_cls, result_cls):
             text = self._double_bits(text, result_cls == "double")
         if result_cls == "ptr":
             return f"(gaddr)({text})"
@@ -4515,6 +4526,11 @@ class Unit:
         if sym in getattr(self.program, "returns_64", ()) and result_cls == "int":
             return f"((long long)({text}))"  # all 64 bits, as the register holds them
         return f"(({self.host(ctype.strip_quals(result_t))})({text}))"
+
+    def _keeps_bits(self, one: str, other: str) -> bool:
+        """Whether a value given as ONE class and read as OTHER keeps a double's bits (hostgen.json "double_bits")."""
+        return (getattr(self.program, "double_bits", False)
+                and {one, other} in ({"double", "int"}, {"double", "ptr"}))
 
     @staticmethod
     def _double_bits(v: str, to_double: bool) -> str:
@@ -4667,6 +4683,7 @@ class Unit:
                 # The callee reads a register the call did not set: on the
                 # console it still held the caller's own argument.
                 self.fn.report.passthrough += 1
+                self.fn.report.handed_on.append(f"{sym} {'f' if pc == 'f' else 'i'}{k}")
                 if regs[k] in self.fn.record_params:
                     # The caller's own argument was a record: as for a record passed
                     # where a scalar is taken, the register held its first eight bytes.
@@ -4761,7 +4778,7 @@ class Unit:
             raise Unsupported("a va_list passed as a game pointer, or the other way round")
         if c in ("rec", "valist"):
             return self.rv(a)
-        if self.fn is not None and self.fn.wide_params and self._wide(p):
+        if self.fn is not None and self.fn.wide_params and (self._wide(p) or self.canon(p) in QUADS):
             # A parameter of the function's own that it only passes on (widen_forwarded): all 64 bits, unchanged,
             # whatever casts the C puts around it.
             n = a
@@ -4771,7 +4788,7 @@ class Unit:
             if ref.get("id") in self.fn.wide_params and ref.get("id") in self.fn.host:
                 return self._cast_to(self.fn.host[ref["id"]], p)
         v = self.rv(a)
-        if {c, self.cls(self.ty(a))} in ({"double", "int"}, {"double", "ptr"}):
+        if self._keeps_bits(c, self.cls(self.ty(a))):
             return self._cast_to(self._double_bits(v, c == "double"), p)
         if (self._wide(p) and self.cls(self.ty(a)) in ("int", "ptr") and not self._wide(self.ty(a))
                 and not self._names_a_variable(a) and not self._wide_call(a)):

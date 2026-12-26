@@ -23,6 +23,7 @@
 #include <string>
 #include <vector>
 
+#include "mpui/steel.h"
 #include "mpui/words.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
@@ -60,9 +61,56 @@ std::map<std::pair<int, int>, Place> g_glyphs;
 std::map<std::array<int, 3>, float> g_kerning;
 std::map<std::pair<int, int>, std::string> g_texts;
 std::map<std::uint32_t, std::vector<std::uint8_t>> g_kept;
+openrac_front_shape g_shapes[OPENRAC_STEEL_SHAPES];
 float g_wider = 1.0f;
 int g_wide = 0;
 std::vector<float> g_picture;  // Red, green and blue, 0 to 1.
+
+// Reads a shape of the frame: its lines become quads one pixel wide, as in host/mp_steel.c.
+void read_shape(std::istream& in) {
+    int number = 0, lines = 0, points = 0, parts = 0;
+    in >> number >> lines >> points >> parts;
+    std::vector<float> x(static_cast<std::size_t>(points)), y(x);
+
+    for (std::size_t n = 0; n < x.size(); ++n) {
+        in >> x[n] >> y[n];
+    }
+
+    openrac_front_shape& out = g_shapes[number];
+    out.quads = parts;
+
+    for (int part = 0; part < parts; ++part) {
+        float px[4], py[4];
+
+        if (lines != 0) {
+            std::size_t a = 0, b = 0;
+            in >> a >> b;
+            const float dx = x[b] - x[a], dy = y[b] - y[a];
+            const float length = std::max(std::hypot(dx, dy), 0.001f);
+
+            for (int k = 0; k < 4; ++k) {
+                const float side = (k & 1) != 0 ? -0.5f : 0.5f;
+                px[k] = (k < 2 ? x[a] : x[b]) - dy / length * side;
+                py[k] = (k < 2 ? y[a] : y[b]) + dx / length * side;
+            }
+        } else {
+            for (int k = 0; k < 4; ++k) {
+                std::size_t at = 0;
+                in >> at;
+                px[k] = x[at];
+                py[k] = y[at];
+            }
+        }
+        for (int k = 0; k < 4; ++k) {
+            const int corner = 4 * part + k;
+            out.x[corner] = px[k] / 512.0f;
+            out.y[corner] = py[k] / 416.0f;
+            out.quad[part][k] = static_cast<std::uint8_t>(corner);
+        }
+    }
+
+    out.corners = 4 * parts;
+}
 
 void read_pack(const std::string& folder) {
     std::ifstream index(folder + "/index.txt");
@@ -109,6 +157,8 @@ void read_pack(const std::string& folder) {
                 text += static_cast<char>(std::stoi(hex.substr(n, 2), nullptr, 16));
             }
             g_texts[{language, id}] = text;
+        } else if (what == "shape") {
+            read_shape(in);
         }
     }
 }
@@ -264,6 +314,16 @@ float kerning(int font, std::uint32_t code, std::uint32_t next) {
     return found == g_kerning.end() ? 0.0f : found->second;
 }
 
+int shape(int number, float, openrac_front_shape* out) {
+    if (number < 0 || number >= OPENRAC_STEEL_SHAPES || g_shapes[number].quads == 0) {
+        return 0;
+    }
+
+    *out = g_shapes[number];
+
+    return 1;
+}
+
 int page(int font, int number, openrac_game_ui_image* out) {
     return named_image("page " + std::to_string(font) + " " + std::to_string(number), out);
 }
@@ -272,8 +332,8 @@ int picture(int id, openrac_game_ui_image* out) {
     return named_image("picture " + std::to_string(id), out);
 }
 
-const openrac_front_host HOST = {
-    glyph, kerning, page, picture, nullptr, nullptr, OPENRAC_FRONT_LOOK_DEADLOCKED
+openrac_front_host g_host = {
+    glyph, kerning, page, picture, shape, nullptr, OPENRAC_FRONT_LOOK_DEADLOCKED, 0.0f
 };
 
 // The menus' own red page behind everything, as the title menu has it.
@@ -405,7 +465,14 @@ int main(int count, char** values) {
            "rows":[["Skrunch","12"],["Scorpio","9"]],"action":"server:who"},
           {"kind":"button","label":"FIND GAME","action":"game:find"}]}]})";
 
-    openrac_front_install(&HOST);
+    // Up Your Arsenal's look with these fonts: a change of the shared pages must leave it alone.
+    if (std::getenv("MPUI_SHOTS_LOOK") != nullptr) {
+        g_host.look = std::atoi(std::getenv("MPUI_SHOTS_LOOK"));
+        g_host.shape = nullptr;
+        g_host.wide = 1.35f;
+    }
+
+    openrac_front_install(&g_host);
     if (std::string_view(values[3]) == "page") {
         openrac_front_describe(kPage.data(), kPage.size());
     }
@@ -418,6 +485,10 @@ int main(int count, char** values) {
     for (std::size_t n = 0; n < frames; ++n) {
         if (rac4_front_demo(&state) == 0) {
             return 1;
+        }
+
+        if (g_host.look == OPENRAC_FRONT_LOOK_UP_YOUR_ARSENAL) {
+            state.map_plan = 0;
         }
 
         openrac_front_input input{};

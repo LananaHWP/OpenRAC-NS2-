@@ -6,13 +6,12 @@
  * game's own kill and departure lines, and the game's own panels: its pause
  * menu's frame for Players, its network-error box for notices and the
  * composer. */
-#include "mp_match_hud.h"
-
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "mp_card.h"
+#include "mp_match_draw.h"
 #include "mp_talk.h"
 #include "mp_text.h"
 #include "mpui/words.h"
@@ -28,15 +27,7 @@
 #define SELECTED v->in->selected
 #define FOCUS v->in->focus
 
-typedef struct {
-    const MpHud* game;
-    const mp_hud_game* in;
-    struct openrac_chat_editor* edit;
-    struct openrac_chat_hit* hits;
-    int local, views;
-    mp_hud_view at;
-    float w, h, scale;
-} View;
+typedef MpView View;
 
 static int setting(const char* name, int initial, int lo, int hi) {
     const int v = openrac_game_option(name, initial);
@@ -48,7 +39,7 @@ static void convert(char out[129], const char* utf8) {
 }
 
 /* Writes the text `english` in the game's language, in the bytes of its font. */
-static const char* caption(char out[129], const char* english) {
+const char* mp_draw_say(char out[129], const char* english) {
     convert(out, openrac_say(english));
     return out;
 }
@@ -56,7 +47,7 @@ static const char* caption(char out[129], const char* english) {
 /* FontPrint uses the selected font's kerning. Keep the natural height when
  * a long localised caption must fit a key or the right edge of a view. The
  * text's middle lies at `y`. */
-static float hud_label(
+float mp_draw_label(
     const View* v,
     const char* text,
     float x,
@@ -78,25 +69,31 @@ static float hud_label(
     const float width = (float)v->game->width((int)str, (int)n, scale);
     const float sx = width > limit ? scale * limit / width : scale;
     const float used = fminf(width, limit);
-    const unsigned shadow = colour & 0xFF000000u;
+    /* The game centres a line by its tallest letter. A game's own look has the lines of a list on
+     * one height instead, a capital's middle at `y`, and its menus' shadow. */
+    const int menu = v->in->look != NULL;
+    const float away = menu ? 2 * v->scale : 1;
+    const unsigned shadow = (menu ? colour >> 1 & 0x7F000000u : colour & 0xFF000000u);
     v->game->print(
-        centre ? x : x + used * 0.5f,
-        y,
+        menu     ? (centre ? x - used * 0.5f : x)
+        : centre ? x
+                 : x + used * 0.5f,
+        menu ? y - 7 * scale : y,
         sx,
         scale * 1.0769231f,
         (int)colour,
         (int)str,
         (int)n,
-        4, /* centred both ways */
+        menu ? 0 : 4,
         1,
         shadow,
-        1,
-        1
+        away,
+        away
     );
     return used;
 }
 
-static void strip(const View* v, float x, float y, float w, float h, unsigned colour) {
+void mp_draw_strip(const View* v, float x, float y, float w, float h, unsigned colour) {
     v->game->box(
         (int)(y - h * 0.5f), (int)(y + h * 0.5f), (int)(x - w * 0.5f), (int)(x + w * 0.5f), colour
     );
@@ -121,24 +118,47 @@ static float panel_y(const View* v, float part) {
 }
 
 /* Publish the same geometry SDL will test. */
-static void hit(const View* v, int action, float x, float y, float w, float h) {
+void mp_draw_hit(const View* v, int action, float x, float y, float w, float h) {
     v->hits[action] = (struct openrac_chat_hit){picture_x(v, x),
                                                 picture_y(v, y),
                                                 w * v->at.shrink / (2 * v->at.screen_w),
                                                 h * v->at.shrink / (2 * v->at.screen_h)};
 }
 
+/* The row the cursor is on. */
+static void focus(const View* v, float x, float y, float w, float h) {
+    const mp_match_look* look = v->in->look;
+    if (look && look->selected) {
+        look->selected(v, x - w / 2, y - h / 2, x + w / 2, y + h / 2);
+    } else {
+        mp_draw_strip(v, x, y, w, h, FOCUS);
+    }
+}
+
 static void button(
     const View* v, int action, const char* text, float x, float y, float w, float h, int selected
 ) {
-    hit(v, action, x, y, w, h);
+    mp_draw_hit(v, action, x, y, w, h);
     if (selected) {
-        strip(v, x, y, w - 1, h - 1, FOCUS);
+        focus(v, x, y, w - 1, h - 1);
     }
-    hud_label(v, text, x, y, w - 4, 0.68f * v->scale, selected ? SELECTED : GOLD, 1);
+    mp_draw_label(v, text, x, y, w - 4, 0.68f * v->scale, selected ? SELECTED : GOLD, 1);
 }
 
-/* FontPrint as the game's own lines call it: left-aligned from the top, with
+/* A team's colour for text over the picture. The game's own is dark on grass and dirt: a third
+ * brighter, then part of the way to white, which the darkest two need to be read at all. */
+uint32_t mp_draw_team_text(const View* v, int team) {
+    const uint32_t ink = (uint32_t)v->game->team(team);
+    uint32_t light = ink & 0xFF000000u;
+    for (int shift = 0; shift < 24; shift += 8) {
+        const uint32_t part = (ink >> shift & 255) * 4 / 3;
+        const uint32_t bright = part < 255 ? part : 255;
+        light |= (bright + (255 - bright) * 3 / 8) << shift;
+    }
+    return light;
+}
+
+/* FontPrint as the game's own lines call it: left-aligned from the top, over
  * the game's shadow. A row wider than `limit` is narrowed to fit. */
 static float line_print(
     const View* v, const char* text, float x, float y, float limit, float scale, uint32_t colour
@@ -152,7 +172,7 @@ static float line_print(
     const float width = (float)v->game->width((int)str, (int)n, scale);
     const float sx = width > limit ? scale * limit / width : scale;
     v->game
-        ->print(x, y, sx, scale, (int)colour, (int)str, (int)n, 0, 0, colour & 0xFF000000u, 0, 0);
+        ->print(x, y, sx, scale, (int)colour, (int)str, (int)n, 0, 1, colour & 0xFF000000u, 1, 1);
     return fminf(width, limit);
 }
 
@@ -185,7 +205,7 @@ static float card_badges(
         used += step;
     }
     if (*marks.label) {
-        used += hud_label(v, marks.label, x + used, y, label_width, size / 24, ink, 0);
+        used += mp_draw_label(v, marks.label, x + used, y, label_width, size / 24, ink, 0);
     }
     /* The pictures fill their cells: keep the text clear of the last one. */
     return used + 2 + size * 0.25f;
@@ -255,15 +275,33 @@ static void marked_label(
     float size,
     unsigned ink
 ) {
-    const float used = hud_label(v, text, x, y, limit, size, ink, 1);
+    const float used = mp_draw_label(v, text, x, y, limit, size, ink, 1);
     accents(v, text, marks, x - used / 2, y - 7 * size, limit, size, ink);
+}
+
+float mp_draw_words(
+    const View* v,
+    const char* utf8,
+    float x,
+    float y,
+    float limit,
+    float scale,
+    uint32_t colour,
+    int centre
+) {
+    char text[129];
+    uint8_t marks[129];
+    mp_text_marked(text, marks, sizeof text, utf8, openrac_online.hud.glyphs);
+    const float used = mp_draw_label(v, text, x, y, limit, scale, colour, centre);
+    accents(v, text, marks, centre ? x - used / 2 : x, y - 7 * scale, limit, scale, colour);
+    return used;
 }
 
 static void feed_background(
     const View* v, float left, float width, float y, float pitch, unsigned alpha
 ) {
     if (alpha) {
-        strip(v, left + width / 2, y + pitch / 2, width, pitch, (alpha << 24) | 0x140C08u);
+        mp_draw_strip(v, left + width / 2, y + pitch / 2, width, pitch, (alpha << 24) | 0x140C08u);
     }
 }
 
@@ -309,16 +347,27 @@ static float sender_label(
     }
     const int team = (unsigned)line->team < MPUI_TEAMS;
     const unsigned ink = team ? (unsigned)v->game->team(line->team) : GOLD;
-    const unsigned name_ink = (ink & 0xFFFFFF) | (((ink >> 24) * fade / 256) << 24);
+    const unsigned mark_ink = (ink & 0xFFFFFF) | (((ink >> 24) * fade / 256) << 24);
+    const unsigned name_ink =
+        ((team ? mp_draw_team_text(v, line->team) : GOLD) & 0xFFFFFF) | (mark_ink & 0xFF000000u);
     const float mid = y + f->pitch * 0.45f;
     float x = f->left;
-    if (team) {
-        team_badge(v, line->team, x + f->pitch / 2, mid, f->pitch, name_ink);
+    const int plain = v->in->look && v->in->look->plain_names;
+    if (team && !plain) {
+        team_badge(v, line->team, x + f->pitch / 2, mid, f->pitch, mark_ink);
         x += f->pitch;
     }
-    x += card_badges(
-        v, &line->card, x, mid, f->pitch, f->width * 0.14f, (GOLD & 0xFFFFFFu) | ((fade / 2) << 24)
-    );
+    if (!plain) {
+        x += card_badges(
+            v,
+            &line->card,
+            x,
+            mid,
+            f->pitch,
+            f->width * 0.14f,
+            (GOLD & 0xFFFFFFu) | ((fade / 2) << 24)
+        );
+    }
     char prefix[192] = {0};
     uint8_t marks[192] = {0};
     if (line->channel == 2) {
@@ -352,9 +401,11 @@ static float message(
     int starts[129] = {0}, rows = 0;
     const int n = (int)strlen(body);
     const float continuation = f->width - 8;
+    const int plain = v->in->look && v->in->look->plain_names;
     while (starts[rows] < n && rows < 128) {
         const int at = starts[rows];
-        const float width = !rows && line->sender ? f->width * 0.46f : continuation;
+        const float width =
+            !rows && line->sender ? f->width * (plain ? 0.62f : 0.46f) : continuation;
         const int fit = fit_run(v, body + at, width, f->scale);
         ++rows;
         starts[rows] = !fit || y - rows * f->pitch < f->top ? n : at + fit;
@@ -380,7 +431,7 @@ static float message(
 }
 
 /* The game owns the kills below the feed and the ammo above it. History scrolls by message. */
-static void feed(const View* v, float last, float top) {
+void mp_draw_feed(const View* v, float last, float top) {
     struct openrac_chat_editor* c = v->edit;
     const int only = openrac_game_option("game_quick_only", 0);
     const int duration = setting("game_chat_seconds", 8, 2, 30) * 1000;
@@ -465,10 +516,8 @@ static void keyboard(const View* v, float y, float pitch) {
     }
 }
 
-/* The lobby's own screen of phrases is not here. Give the eight saved commands the same
- * single selection and gold rows in the map's HUD. */
-static void commands(const View* v, float y, float pitch) {
-    static const char* const directions[] =
+const char* mp_draw_phrase(const View* v, int row, char direction[129]) {
+    static const char* const DIRECTIONS[] =
         {"compass|N",
          "compass|NE",
          "compass|E",
@@ -477,28 +526,39 @@ static void commands(const View* v, float y, float pitch) {
          "compass|SW",
          "compass|W",
          "compass|NW"};
+    const int id = v->edit->order[row];
+    if ((unsigned)id >= 8) {
+        return NULL;
+    }
+    mp_draw_say(direction, DIRECTIONS[row]);
+    const char* phrase = openrac_online.hud.phrases[id];
+    if (!*phrase || openrac_game_option("game_quick_only", 0)) {
+        phrase = openrac_online.quick[id];
+    }
+    return phrase;
+}
+
+/* The lobby's own screen of phrases is not here. Give the eight saved commands the same
+ * single selection and gold rows in the map's HUD. */
+static void commands(const View* v, float y, float pitch) {
     const struct openrac_chat_editor* c = v->edit;
     for (int i = 0; i < 8; i++) {
         char item[144];
         uint8_t marks[144] = {0};
-        const int id = c->order[i];
-        if ((unsigned)id >= 8) {
+        char direction[129];
+        const char* phrase = mp_draw_phrase(v, i, direction);
+        if (!phrase) {
             continue;
         }
-        const char* phrase = openrac_online.hud.phrases[id];
-        if (!*phrase || openrac_game_option("game_quick_only", 0)) {
-            phrase = openrac_online.quick[id];
-        }
-        char direction[129];
-        const int start = snprintf(item, sizeof item, "%s   ", caption(direction, directions[i]));
+        const int start = snprintf(item, sizeof item, "%s   ", direction);
         mp_text_marked(
             item + start, marks + start, sizeof item - start, phrase, openrac_online.hud.glyphs
         );
         const float x = v->w * (i % 2 ? .7f : .3f), cy = y + i / 2 * pitch;
         const float width = v->w * .39f;
-        hit(v, i, x, cy, width, pitch);
+        mp_draw_hit(v, i, x, cy, width, pitch);
         if (c->choice == i) {
-            strip(v, x, cy, width - 1, pitch - 1, FOCUS);
+            focus(v, x, cy, width - 1, pitch - 1);
         }
         marked_label(
             v, item, marks, x, cy, width - 4, .68f * v->scale, c->choice == i ? SELECTED : GOLD
@@ -524,6 +584,7 @@ static void commands(const View* v, float y, float pitch) {
  * Leave room above the frame for the public card. */
 static void roster(const View* v) {
     const struct openrac_chat_editor* c = v->edit;
+    const mp_match_look* look = v->in->look;
     const struct openrac_chat_member* player = mp_card_player(c->player);
     if (player && player->account != c->account) {
         player = NULL;
@@ -535,21 +596,30 @@ static void roster(const View* v) {
         const int more = openrac_online.count > 1;
         snprintf(title, sizeof title, more ? "\x14  %s  \x15" : "%s", name);
         if ((unsigned)player->team < MPUI_TEAMS) {
-            title_colour = (unsigned)v->game->team(player->team);
+            title_colour = mp_draw_team_text(v, player->team);
         }
         const float cy = panel_y(v, .22f);
-        team_badge(v, player->team, v->w * .43f, cy, 20 * v->scale, title_colour);
-        card_badges(v, &player->card, v->w * .46f, cy, 20 * v->scale, v->w * .16f, GOLD);
+        if (!look || !look->plain_names) {
+            team_badge(
+                v,
+                player->team,
+                v->w * .43f,
+                cy,
+                20 * v->scale,
+                (unsigned)player->team < MPUI_TEAMS ? (unsigned)v->game->team(player->team) : GOLD
+            );
+            card_badges(v, &player->card, v->w * .46f, cy, 20 * v->scale, v->w * .16f, GOLD);
+        }
     } else {
-        caption(title, "Player left");
+        mp_draw_say(title, "Player left");
     }
     char text[129];
     snprintf(
-        rows[0], 64, "%s", caption(text, player && player->muted ? "UNMUTE CHAT" : "MUTE CHAT")
+        rows[0], 64, "%s", mp_draw_say(text, player && player->muted ? "UNMUTE CHAT" : "MUTE CHAT")
     );
     const int voice_muted = openrac_roster_row(player, OPENRAC_ROSTER_MUTE_VOICE)
                             && openrac_online.voice_mute(player, 0);
-    snprintf(rows[1], 64, "%s", caption(text, voice_muted ? "UNMUTE VOICE" : "MUTE VOICE"));
+    snprintf(rows[1], 64, "%s", mp_draw_say(text, voice_muted ? "UNMUTE VOICE" : "MUTE VOICE"));
     snprintf(rows[2], 64, "%s", mp_hud_caption(v->game, 0x1398, "CANCEL"));
     const char* const texts[MP_PANEL_ROWS] = {rows[0], rows[1], rows[2]};
     static const int actions[MP_PANEL_ROWS] =
@@ -558,26 +628,32 @@ static void roster(const View* v) {
         colours[i] = !openrac_roster_row(player, i) ? v->in->disabled
                      : i == c->choice               ? v->in->selected
                                                     : v->in->normal;
-        hit(v,
+        mp_draw_hit(
+            v,
             actions[i],
             MP_PANEL_X * v->w,
             panel_y(v, v->in->highlight_y(i, v->views)),
             MP_PANEL_W * v->w,
-            panel_h(v, v->in->highlight_h(v->views)));
+            panel_h(v, v->in->highlight_h(v->views))
+        );
     }
     if (openrac_online.count > 1) {
-        hit(v,
+        mp_draw_hit(
+            v,
             OPENRAC_CHAT_OLDER,
             0.31f * v->w,
             panel_y(v, v->in->title_y()),
             0.1f * v->w,
-            panel_h(v, v->in->highlight_h(v->views)));
-        hit(v,
+            panel_h(v, v->in->highlight_h(v->views))
+        );
+        mp_draw_hit(
+            v,
             OPENRAC_CHAT_NEWER,
             0.69f * v->w,
             panel_y(v, v->in->title_y()),
             0.1f * v->w,
-            panel_h(v, v->in->highlight_h(v->views)));
+            panel_h(v, v->in->highlight_h(v->views))
+        );
     }
     if (v->in->players
         && v->in->players(v->local, title, title_colour, texts, colours, c->choice)) {
@@ -585,43 +661,44 @@ static void roster(const View* v) {
     }
 
     /* No GUI to reach: the same places in the network-error box's frame. */
-    v->in->box(
-        v->game,
-        (int)panel_y(v, 0.37f),
-        (int)panel_y(v, 0.632f),
-        (int)(v->w * 0.27f),
-        (int)(v->w * 0.73f)
-    );
-    hud_label(
+    const float panel_top = panel_y(v, 0.37f), panel_bottom = panel_y(v, 0.632f);
+    if (look && look->panel) {
+        look->panel(v, v->w * 0.27f, panel_top, v->w * 0.73f, panel_bottom);
+    } else {
+        v->in->box(
+            v->game, (int)panel_top, (int)panel_bottom, (int)(v->w * 0.27f), (int)(v->w * 0.73f)
+        );
+    }
+    mp_draw_label(
         v, title, v->w / 2, panel_y(v, v->in->title_y()), v->w * 0.42f, v->scale, title_colour, 1
     );
     for (int i = 0; i < MP_PANEL_ROWS; ++i) {
         const float y = panel_y(v, v->in->row_y(i));
         if (i == c->choice) {
-            strip(
+            focus(
                 v,
                 MP_PANEL_X * v->w,
                 panel_y(v, v->in->highlight_y(i, v->views)),
                 MP_PANEL_W * v->w,
-                panel_h(v, v->in->highlight_h(v->views)),
-                FOCUS
+                panel_h(v, v->in->highlight_h(v->views))
             );
         }
-        hud_label(v, texts[i], v->w / 2, y, v->w * 0.42f, v->scale, colours[i], 1);
+        mp_draw_label(v, texts[i], v->w / 2, y, v->w * 0.42f, v->scale, colours[i], 1);
     }
 }
 
 /* Match hud_label's centred, width-limited run. A UTF-8 character can
  * disappear or become a two-byte disc glyph. Measure converted prefixes
  * with the map's font so pointers and the pad share one insertion point. */
-static void draft_selection(const View* v, const char* draft, float y, float pitch) {
+void mp_draw_caret(
+    const View* v, const char* draft, float mid, float y, float limit, float pitch, float scale
+) {
     struct openrac_chat_editor* c = v->edit;
-    const float scale = 0.72f * v->scale;
     GFRAME(str, 144);
     memcpy(G(str), draft, strlen(draft) + 1);
     const float width = *draft ? (float)v->game->width((int)str, (int)strlen(draft), scale) : 0;
-    const float used = fminf(width, v->w * 0.76f);
-    const float left = (v->w - used) * 0.5f;
+    const float used = fminf(width, limit);
+    const float left = mid - used * 0.5f;
     float places[129];
     c->edit_y = picture_y(v, y);
     c->edit_half_h = pitch * 0.5f * v->at.shrink / v->at.screen_h;
@@ -644,9 +721,9 @@ static void draft_selection(const View* v, const char* draft, float y, float pit
     if (width > 0 && c->caret >= 0 && c->caret <= 128 && c->anchor >= 0 && c->anchor <= 128) {
         const float x = places[c->caret], anchor = places[c->anchor];
         if (x != anchor) {
-            strip(v, (x + anchor) * 0.5f, y, fabsf(x - anchor), pitch - 2, FOCUS);
+            mp_draw_strip(v, (x + anchor) * 0.5f, y, fabsf(x - anchor), pitch - 2, FOCUS);
         }
-        strip(v, x, y, 2, pitch * 0.8f, GOLD);
+        mp_draw_strip(v, x, y, 2, pitch * 0.8f, GOLD);
     }
 }
 
@@ -657,6 +734,10 @@ static void composer(const View* v) {
     const struct openrac_chat_editor* c = v->edit;
     if (c->player) {
         roster(v);
+        return;
+    }
+    if (v->in->look && v->in->look->composer) {
+        v->in->look->composer(v);
         return;
     }
     const float mid = v->w * 0.5f;
@@ -708,7 +789,7 @@ static void composer(const View* v) {
             0
         );
     }
-    feed(v, bar - pitch / 2 - 2, top + pitch + 2);
+    mp_draw_feed(v, bar - pitch / 2 - 2, top + pitch + 2);
     v->in->box(
         v->game,
         (int)(bar - pitch * 0.45f),
@@ -720,7 +801,7 @@ static void composer(const View* v) {
     uint8_t marks[129];
     mp_text_marked(draft, marks, sizeof draft, c->text, openrac_online.hud.glyphs);
     if (!c->quick && !c->rejected) {
-        draft_selection(v, draft, bar, pitch);
+        mp_draw_caret(v, draft, mid, bar, v->w * .76f, pitch, .72f * v->scale);
     }
     const char* text = c->rejected ? mp_hud_caption(v->game, 0x130C, "Not sent")
                        : c->quick  ? mp_hud_caption(v->game, 0xFD3, "Message List")
@@ -729,7 +810,7 @@ static void composer(const View* v) {
     if (text == draft) {
         marked_label(v, draft, marks, mid, bar, v->w * .76f, .72f * v->scale, WHITE);
     } else {
-        hud_label(
+        mp_draw_label(
             v, text, mid, bar, v->w * .76f, .72f * v->scale, c->rejected ? 0x806060FF : WHITE, 1
         );
     }
@@ -744,7 +825,9 @@ static void composer(const View* v) {
                          : input == 2 ? "B Choose    L stick Channel    A Close"
                                       : "A Choose    L stick Channel    B Close";
     char shown[129];
-    hud_label(v, caption(shown, prompt), mid, v->h * .956f, v->w * .8f, .72f * v->scale, GOLD, 1);
+    mp_draw_label(
+        v, mp_draw_say(shown, prompt), mid, v->h * .956f, v->w * .8f, .72f * v->scale, GOLD, 1
+    );
     if (c->quick) {
         commands(v, start, pitch);
     } else {
@@ -755,10 +838,10 @@ static void composer(const View* v) {
 /* A sliver stays visible on an empty meter. The bar tracks the decoded peak of this player. */
 static void level_bar(const View* v, float x, float y, float width, float level, unsigned ink) {
     const float h = 2;
-    strip(v, x + width / 2, y, width, h, 0x500C0806u);
+    mp_draw_strip(v, x + width / 2, y, width, h, 0x500C0806u);
     const float fill = width * sqrtf(fminf(1, fmaxf(0, level)));
     if (fill >= 1) {
-        strip(v, x + fill / 2, y, fill, h, ink);
+        mp_draw_strip(v, x + fill / 2, y, fill, h, ink);
     }
 }
 
@@ -777,7 +860,7 @@ static void radio(const View* v) {
         button(
             v,
             OPENRAC_CHAT_TALK,
-            caption(text, hud->held ? "Talking" : "Hold to talk"),
+            mp_draw_say(text, hud->held ? "Talking" : "Hold to talk"),
             cx,
             cy,
             78 * s,
@@ -802,6 +885,25 @@ static void radio(const View* v) {
         return;
     }
 
+    if (v->in->look && v->in->look->voices) {
+        MpVoice rows[MP_VOICE_ROWS];
+        int count = 0;
+        for (int i = 0; i < openrac_online.count && count < MP_VOICE_ROWS; ++i) {
+            const struct openrac_chat_member* p = openrac_online.members + i;
+            const int waiting = p->session == openrac_online.session && hud->waiting;
+            if (p->speaking || waiting) {
+                rows[count++] = (MpVoice){p->name,
+                                          (unsigned)p->team < MPUI_TEAMS ? p->team : -1,
+                                          waiting,
+                                          waiting ? 0 : hud->levels[i]};
+            }
+        }
+        if (count) {
+            v->in->look->voices(v, rows, count);
+        }
+        return;
+    }
+
     int shown = 0;
     for (int i = 0; i < openrac_online.count && shown < 5; ++i) {
         const struct openrac_chat_member* p = openrac_online.members + i;
@@ -812,7 +914,7 @@ static void radio(const View* v) {
         const unsigned ink = waiting                          ? v->in->disabled
                              : (unsigned)p->team < MPUI_TEAMS ? (unsigned)v->game->team(p->team)
                                                               : WHITE;
-        strip(v, x + w / 2, y, w, pitch - 1, 0x580E0B09u);
+        mp_draw_strip(v, x + w / 2, y, w, pitch - 1, 0x580E0B09u);
         badge(v, MPUI_TALKING, x + 9 * s, y, 16 * s, waiting ? ink : GOLD);
         float next = x + 18 * s;
         if ((unsigned)p->team < MPUI_TEAMS) {
@@ -824,15 +926,19 @@ static void radio(const View* v) {
         if (waiting) {
             const float width = fminf(42 * s, available * .45f);
             char text[129];
-            hud_label(
-                v, caption(text, "Waiting"), next + available - width, y, width, .6f * s, ink, 0
+            mp_draw_label(
+                v, mp_draw_say(text, "Waiting"), next + available - width, y, width, .6f * s, ink, 0
             );
             available -= width + 1;
         }
         char name[129];
         uint8_t marks[129];
         mp_text_marked(name, marks, sizeof name, p->name, hud->glyphs);
-        marked_label(v, name, marks, next + available / 2, y - 2 * s, available, .72f * s, ink);
+        const unsigned name_ink =
+            !waiting && (unsigned)p->team < MPUI_TEAMS ? mp_draw_team_text(v, p->team) : ink;
+        marked_label(
+            v, name, marks, next + available / 2, y - 2 * s, available, .72f * s, name_ink
+        );
         level_bar(v, next, y + 6 * s, available, waiting ? 0 : hud->levels[i], ink);
         y += pitch;
         ++shown;
@@ -840,7 +946,7 @@ static void radio(const View* v) {
 }
 
 /* Voice absent, muted and currently speaking are distinct even without team colour. */
-static int player_voice(const struct openrac_chat_member* p) {
+int mp_draw_voice(const struct openrac_chat_member* p) {
     if (!p || p->voice != 2) {
         return MPUI_MIC_OFF;
     }
@@ -859,7 +965,9 @@ static void strength(const View* v, float x, float y, float pitch, int ms) {
     const int bars = mpui_signal(ms);
     for (int i = 0; i < 4; ++i) {
         const float h = pitch * (0.17f + i * 0.13f);
-        strip(v, x + (i - 1.5f) * 4, y + pitch * .28f - h / 2, 3, h, i < bars ? GOLD : 0x45433D34u);
+        mp_draw_strip(
+            v, x + (i - 1.5f) * 4, y + pitch * .28f - h / 2, 3, h, i < bars ? GOLD : 0x45433D34u
+        );
     }
 }
 
@@ -878,9 +986,9 @@ static void points(
 ) {
     char number[16];
     amount(number, sizeof number, score.score, b->clocks & 1u);
-    hud_label(v, number, v->w * .57f, y, v->w * .10f, scale, ink, 1);
+    mp_draw_label(v, number, v->w * .57f, y, v->w * .10f, scale, ink, 1);
     amount(number, sizeof number, score.deaths, b->clocks & 2u);
-    hud_label(v, number, v->w * .70f, y, v->w * .11f, scale, ink, 1);
+    mp_draw_label(v, number, v->w * .70f, y, v->w * .11f, scale, ink, 1);
 }
 
 static void player_row(const View* v, const MpBoard* b, int i, float y, float pitch) {
@@ -892,7 +1000,7 @@ static void player_row(const View* v, const MpBoard* b, int i, float y, float pi
     const float scale = fminf(1, pitch / 20);
     const unsigned ink = own ? WHITE : GOLD;
     if (own || (i & 1)) {
-        strip(v, v->w / 2, y, v->w * .82f, pitch - 1, own ? FOCUS : 0x200C0B08u);
+        mp_draw_strip(v, v->w / 2, y, v->w * .82f, pitch - 1, own ? FOCUS : 0x200C0B08u);
     }
     if (own) {
         badge(v, MPUI_SELF, v->w * .11f, y, icon, GOLD);
@@ -911,11 +1019,11 @@ static void player_row(const View* v, const MpBoard* b, int i, float y, float pi
     uint8_t marks[129];
     mp_text_marked(name, marks, sizeof name, source, openrac_online.hud.glyphs);
     const float limit = v->w * .50f - x;
-    hud_label(v, *name ? name : "?", x, y, limit, scale, ink, 0);
+    mp_draw_label(v, *name ? name : "?", x, y, limit, scale, ink, 0);
     accents(v, name, marks, x, y - 7 * scale, limit, scale, ink);
     points(v, b, score, y, scale, ink);
     strength(v, v->w * .80f, y, pitch, p ? p->ping_ms_plus_one - 1 : -1);
-    badge(v, player_voice(p), v->w * .87f, y, icon, p && p->speaking ? WHITE : GOLD);
+    badge(v, mp_draw_voice(p), v->w * .87f, y, icon, p && p->speaking ? WHITE : GOLD);
 }
 
 static void scoreboard(const View* v, const MpBoard* b) {
@@ -927,30 +1035,30 @@ static void scoreboard(const View* v, const MpBoard* b) {
     float y = top + pitch / 2;
     v->in
         ->box(v->game, (int)top - 4, (int)(v->h - top) + 4, (int)(v->w * .08f), (int)(v->w * .92f));
-    strip(v, v->w / 2, v->h / 2, v->w * .83f, pitch * (rows + 1), 0x60130E0Au);
+    mp_draw_strip(v, v->w / 2, v->h / 2, v->w * .83f, pitch * (rows + 1), 0x60130E0Au);
     const char* names = mp_hud_caption(v->game, 0x1332, "Player");
-    hud_label(v, names, v->w * .14f, y, v->w * .21f, scale, WHITE, 0);
+    mp_draw_label(v, names, v->w * .14f, y, v->w * .21f, scale, WHITE, 0);
     if (b->pages > 1) {
         char turn[160], text[129];
         const char* input = openrac_online.input == 5   ? "Swipe"
                             : openrac_online.input == 4 ? "PgUp / PgDn"
                                                         : "L1 / R1";
-        snprintf(turn, sizeof turn, "%s   %u/%u", caption(text, input), b->page + 1, b->pages);
-        hud_label(v, turn, v->w * .42f, y, v->w * .17f, scale, GOLD, 1);
+        snprintf(turn, sizeof turn, "%s   %u/%u", mp_draw_say(text, input), b->page + 1, b->pages);
+        mp_draw_label(v, turn, v->w * .42f, y, v->w * .17f, scale, GOLD, 1);
     }
     char head[129];
-    caption(head, b->heads[0] ? b->heads[0] : b->flags ? "Captures" : "Score");
-    hud_label(v, head, v->w * .57f, y, v->w * .11f, scale, WHITE, 1);
-    caption(head, b->heads[1] ? b->heads[1] : b->flags ? "Returns" : "Deaths");
-    hud_label(v, head, v->w * .70f, y, v->w * .11f, scale, WHITE, 1);
-    hud_label(v, caption(head, "Ping"), v->w * .80f, y, v->w * .07f, scale, WHITE, 1);
+    mp_draw_say(head, b->heads[0] ? b->heads[0] : b->flags ? "Captures" : "Score");
+    mp_draw_label(v, head, v->w * .57f, y, v->w * .11f, scale, WHITE, 1);
+    mp_draw_say(head, b->heads[1] ? b->heads[1] : b->flags ? "Returns" : "Deaths");
+    mp_draw_label(v, head, v->w * .70f, y, v->w * .11f, scale, WHITE, 1);
+    mp_draw_label(v, mp_draw_say(head, "Ping"), v->w * .80f, y, v->w * .07f, scale, WHITE, 1);
     badge(v, MPUI_MIC, v->w * .87f, y, pitch * .86f, WHITE);
     for (int g = 0; g < page->group_count; ++g) {
         if (b->teams) {
             const mpui_score team = page->groups[g];
             const unsigned colour = (unsigned)v->game->team(team.team);
             y += pitch;
-            strip(v, v->w / 2, y, v->w * .82f, pitch - 1, 0x500D0A08u);
+            mp_draw_strip(v, v->w / 2, y, v->w * .82f, pitch - 1, 0x500D0A08u);
             team_badge(v, team.team, v->w * .11f, y, pitch * .96f, colour);
             char number[12], text[64], name[129];
             if (v->in->team_name) {
@@ -962,8 +1070,9 @@ static void scoreboard(const View* v, const MpBoard* b) {
                 );
                 convert(name, text);
             }
-            hud_label(v, name, v->w * .14f, y, v->w * .28f, scale, colour, 0);
-            points(v, b, team, y, scale, colour);
+            const unsigned ink = mp_draw_team_text(v, team.team);
+            mp_draw_label(v, name, v->w * .14f, y, v->w * .28f, scale, ink, 0);
+            points(v, b, team, y, scale, ink);
         }
         for (int j = 0; j < page->length[g]; ++j) {
             y += pitch;
@@ -1000,7 +1109,7 @@ static void notice(const View* v) {
     const float hx = v->w * 0.15f, line = split ? 11 : 14;
     const float scale = split ? 0.55f : 0.72f;
     char text[129], lines[4][129];
-    caption(text, hud->warning);
+    mp_draw_say(text, hud->warning);
 
     /* Break at spaces to the box's width, as its layout box does. */
     GFRAME(str, 136);
@@ -1033,7 +1142,7 @@ static void notice(const View* v) {
     v->in->box(v->game, (int)(cy - hy), (int)(cy + hy), (int)(cx - hx), (int)(cx + hx));
     for (int i = 0; i < count; ++i) {
         const float y = cy + (i - (count - 1) * 0.5f) * line;
-        hud_label(v, lines[i], cx, y, 2 * hx - line, scale, GOLD, 1);
+        mp_draw_label(v, lines[i], cx, y, 2 * hx - line, scale, GOLD, 1);
     }
 }
 
@@ -1081,7 +1190,11 @@ static void draw_view(int local, const MpHud* game, const mp_hud_game* in) {
     const int saved = game->font_now();
     game->font(1);
     if (scores) {
-        scoreboard(&v, &board);
+        if (in->look && in->look->scores) {
+            in->look->scores(&v, &board);
+        } else {
+            scoreboard(&v, &board);
+        }
         game->font(saved);
         return;
     }
@@ -1098,7 +1211,7 @@ static void draw_view(int local, const MpHud* game, const mp_hud_game* in) {
         const int chat = openrac_game_option("game_chat", 1)
                          && (openrac_online.extended || !openrac_game_option("game_quick_only", 0));
         if (chat) {
-            feed(&v, in->feed_bottom(&v.at), v.h * 0.18f);
+            mp_draw_feed(&v, in->feed_bottom(&v.at), v.h * 0.18f);
         }
         if (hud->touch && (chat || openrac_online.count)) {
             button(

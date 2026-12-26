@@ -10,11 +10,13 @@ setup splits off the disc (baserom/us, or baserom/pal for a game of that "releas
 - variant_callees.tsv, the wrappers whose copies call different functions (variant_callees.py says
   what its columns are): what the split leaves, none;
 - call_copies.tsv, the longer functions' calls that differ (copycalls.py, call_copies_rac3.py);
+- folded_calls.tsv, the calls to a function at several places of one program that some copy of the caller makes
+  to another function (folded);
 - data_copies.tsv, the level globals that do not pair with one address of another level, and the
   globals of the functions that have only one copy's C (borrowed).
 
 First of all it writes split_places.tsv: each wrapper (64 bytes or less) whose copies call different
-functions is as many functions as it has callees, so the places that reach another callee than the
+functions, or read different fields of an argument, is as many functions as it has callees, so the places that reach another callee than the
 name's own go to a variant named after the first of them, as Up Your Arsenal's table does by hand.
 The other tables are made with the places split.
 
@@ -44,6 +46,24 @@ from variant_callees import HEADER as VARIANT_HEADER, MAX_WRAPPER, level_program
 NAME = "port/tools/hostgen/copy_tables_rac4.py"
 MAIN = -1
 LOW, NET = {"us": 0x21E180, "pal": 0x21E200}, 0x1E9A000  # the core below and the network code above are the same in every program
+
+
+def fields(code: tuple[int, ...]) -> tuple[int, ...]:
+    """The offsets a small function's loads and stores add to a pointer, which the fingerprint leaves out as if they
+    were addresses: func_L00_00540E68 reads the first word of its argument in level 0 and the hero's team, at +0x2F14,
+    in the others. Empty for a function that forms an address (lui); what $gp gives is one."""
+    if any(w >> 26 == 0x0F for w in code):
+        return ()
+    memory = {0x1A, 0x1B, 0x1E, 0x1F, *range(0x20, 0x30), 0x31, 0x36, 0x37, 0x39, 0x3E, 0x3F}
+    return tuple(w & 0xFFFF for w in code if w >> 26 in memory and w >> 21 & 31 not in (28, 29))
+
+
+# Functions the catalogue folds although the fields they reach differ, too large or with too many addresses for
+# split() to tell by itself: every load, store and step whose base is no address half in its code was compared over all
+# copies. The two callbacks func_L00_00687A30 sets are slots 1 and 2 in level 1 and 97 and 127 in the others;
+# func_L00_0069C148 reads +0x1C in level 0 and +0x14 in the others; func_L00_006F0C48 looks through records of 0x340
+# bytes in level 0 and of 8 in the others. The value says which words differ.
+OTHER_FIELDS = {"func_L00_00687A30": (6, 8), "func_L00_0069C148": (35,), "func_L00_006F0C48": (13,)}
 
 
 def callees(at: int, code: tuple[int, ...]) -> list[int]:
@@ -95,18 +115,23 @@ class Programs:
         return name if code is None else "?" + " ".join(f"{masked(w):08X}" for w in code)
 
     def split(self) -> list[tuple[str, str, list[tuple[int, int]]]]:
-        """Splits each wrapper by what its copies call: (function, variant, places) of each variant. A split
+        """Splits each wrapper by what its copies call and the fields they reach: (function, variant, places) of
+        each variant. A split
         can part the copies of a wrapper that calls it, so it goes on until none is left to part."""
         found: dict[str, tuple[str, list]] = {}
         origin: dict[str, str] = {}
         while True:
             parted = {}
             for name, size, places in self.table:
-                if not 8 <= size <= MAX_WRAPPER:
+                apart = OTHER_FIELDS.get(name, ())
+                if not 8 <= size <= MAX_WRAPPER and not apart:
                     continue
                 groups: dict[tuple, list] = {}
                 for program, at, code in self.copies(name, size, places):
-                    called = tuple(self.callee(program, t) for t in callees(at, code))
+                    if apart:
+                        called = tuple(code[i] & 0xFFFF for i in apart)
+                    else:
+                        called = *(self.callee(program, t) for t in callees(at, code)), *fields(code)
                     groups.setdefault(called, []).append((program, at))
                 if len(groups) < 2:
                     continue
@@ -185,6 +210,43 @@ def tables(programs: Programs) -> tuple[list[str], list[str]]:
     return variants, rows
 
 
+def folded(programs: Programs, families: dict[str, set[tuple[int, int]]]) -> list[tuple]:
+    """folded_calls.tsv's rows: (caller, function, k, home, canon, size, own, exe), a call to a function the
+    catalogue has at several places of one program (FAMILIES: its places, its variants' among them) that some copy
+    of the caller makes to another function altogether, or not as its k-th. By the k-th such call of the copy that
+    runs, the port took a neighbour of the right one: func_L01_004DABD0 calls func_L00_0061E5D0 twice, and level
+    41's copy calls func_L00_005C07A8 there. HOME is the copy whose C it is; the row says where its call goes."""
+    member: dict[tuple[int, int], list[str]] = {}
+    for name, places in families.items():
+        for place in places:
+            member.setdefault(place, []).append(name)
+    out = []
+    for name, size, places in programs.table:
+        copies = programs.copies(name, size, places) if size >= 8 else []
+        if len(copies) < 2:
+            continue
+        own = int(name[6:8]) if name.startswith("func_L") else None
+        home = next((c for c in copies if c[0] == own), copies[0])
+        main = next((c for c in copies if c[0] == MAIN), None)
+
+        def called(copy: tuple[int, int, tuple[int, ...]], i: int) -> tuple[int, int] | None:
+            target = jal_target(copy[2][i]) if i < len(copy[2]) else None
+            return None if target is None else (copy[0], target)
+
+        counts: Counter = Counter()
+        for i in range(len(home[2])):
+            place = called(home, i)
+            for function in member.get(place, ()):
+                k = counts[function]
+                counts[function] += 1
+                there = families[function]
+                if all(called(c, i) in there and sum(called(c, j) in there for j in range(i)) == k for c in copies):
+                    continue
+                exe = called(main, i) if main else None
+                out.append((name, function, k, *home[:2], size, place[1], exe[1] if exe else 0))
+    return sorted(out)
+
+
 def data(programs: Programs, low: int, high: int, gp: int) -> list[tuple[str, int]]:
     """data_copies.tsv (call_copies_rac3.py data_rows): a level function and a global it forms that
     pairs with two addresses of another level, or that a small accessor forms."""
@@ -202,6 +264,11 @@ def data(programs: Programs, low: int, high: int, gp: int) -> list[tuple[str, in
         for level, code in codes.items():
             mine = formed(code, gp) if level != home else {}
             for i, address in canon.items():
+                # A global below the moving range is where the executable has it, in every program: a copy that
+                # forms another there is another accessor of the same shape (func_L00_005D72D0 sets 0x0021DADC, its
+                # copy in level 1 0x0021E660).
+                if 0x00100000 <= address < low and mine.get(i, address) != address and codes[home][i] >> 26 != 0x0F:
+                    out.add((name, address))
                 if low <= address < high and i in mine:
                     pairs.setdefault((home, level, address), set()).add(mine[i])
                     users.setdefault((home, address), set()).add(name)
@@ -443,6 +510,14 @@ def main() -> int:
     folder.mkdir(exist_ok=True)
     split = programs.split()
     variants, copies = tables(programs)
+    families = {name: set(places) | ({(MAIN, int(name[5:], 16))} if re.fullmatch(r"func_[0-9A-F]{8}", name) else set())
+                for name, _, places in programs.table}
+    parted = {name for name, *_ in split}
+    for name, _, places in split:
+        families.setdefault(name, set()).update(places)
+    several = {name: places for name, places in families.items()
+               if name in parted or len({level for level, _ in places}) < len(places)}
+    folds = folded(programs, several)
     moved = (*config["relocate"], int(config["asm"]["gp"], 0))
     globals_ = data(programs, *moved)
     borrowed_ = set(borrowed(programs, args.source, *moved))
@@ -462,6 +537,9 @@ def main() -> int:
                                                 + "".join(row + "\n" for row in variants))
     (folder / "call_copies.tsv").write_text(f"# caller\tcallee\thome\tcanon\tsize\town\texe\twords -- {NAME}\n"
                                             + "".join(row + "\n" for row in copies))
+    (folder / "folded_calls.tsv").write_text(f"# caller\tfunction\tk\thome\tcanon\tsize\town\texe -- {NAME}\n" + "".join(
+        f"{name}\t{function}\t{k}\t{home}\t{canon:08X}\t{size}\t{own:08X}\t{exe:08X}\n"
+        for name, function, k, home, canon, size, own, exe in folds))
     (folder / "data_copies.tsv").write_text(f"# Written by {NAME} from the level programs; do not edit.\n"
                                             + "".join(f"{name}\t{address:08X}\n" for name, address in globals_)
                                             + "".join(f"{name}\t{address:08X}\t{home}\t{own:08X}\n"

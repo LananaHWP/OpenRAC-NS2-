@@ -83,7 +83,7 @@ enum {
     BLEND_TAKE = 0x42   /* Cd - Cs As */
 };
 
-int rac4_panel_quad(gaddr positions, gaddr colours, gaddr coordinates) {
+int rac4_corner_quad(gaddr positions, gaddr colours, gaddr coordinates) {
     openrac_world_quad quad;
     int found = OPENRAC_STRIP_NO_IMAGE;
 
@@ -92,9 +92,13 @@ int rac4_panel_quad(gaddr positions, gaddr colours, gaddr coordinates) {
 
     const int lines = quad.settings.blend == BLEND_LINES;
 
-    /* Neither a panel nor the lines over one. */
-    if (!lines && !rac4_texture_panel(quad.settings.texture)) {
-        return 0;
+    /* Not a panel: a picture of the game's. */
+    if (!rac4_texture_panel(quad.settings.texture)) {
+        found = rac4_strip_image(quad.settings.texture, &quad.quad.image);
+
+        if (found != OPENRAC_STRIP_IMAGE) {
+            return 0;
+        }
     }
 
     memcpy(quad.quad.corner, G(positions), sizeof quad.quad.corner);
@@ -102,14 +106,8 @@ int rac4_panel_quad(gaddr positions, gaddr colours, gaddr coordinates) {
     memcpy(quad.quad.st, G(coordinates), sizeof quad.quad.st);
     name_quad(&quad.quad);
 
-    /* The lines have a picture of the game's: Cd is lifted first, then the picture taken from it. */
-    if (lines) {
-        found = rac4_strip_image(quad.settings.texture, &quad.quad.image);
-
-        if (found != OPENRAC_STRIP_IMAGE) {
-            return 0;
-        }
-
+    /* The lines over a monitor: Cd is lifted first, then their picture taken from it. */
+    if (lines && found == OPENRAC_STRIP_IMAGE) {
         quad.settings.blend = BLEND_LIFT;
         openrac_world_quad_draw(&quad, found);
         quad.settings.blend = BLEND_TAKE;

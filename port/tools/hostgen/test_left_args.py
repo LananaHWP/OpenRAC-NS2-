@@ -4,6 +4,8 @@
 
     python3 -m unittest discover -s port/tools/hostgen -p test_left_args.py
 """
+import contextlib
+import io
 import json
 import struct
 import tempfile
@@ -55,6 +57,19 @@ class LeftTest(unittest.TestCase):
 
 
 class ScanTest(unittest.TestCase):
+    def test_a_level_files_bare_name_is_its_levels_function(self):
+        # Deadlocked's message box: func_L00_0072A150 hands its caller's text on, and its caller says func_0072A150.
+        with tempfile.TemporaryDirectory() as d:
+            config = Path(d) / "config/us"
+            config.mkdir(parents=True)
+            (config / "functions.tsv").write_text(
+                "func_L00_0072A150\tlevel\t40\t0\t0\t1\t00:0072A150\nfunc_0045E038\tmain\t80\t0\t0\t1\t00:005C9F50\n")
+            found = left_args.scan({
+                "overlays/l00/L00_0072A150.c": "void func_L00_0072A150(T *t) { t->c->set(t); }\n",
+                "overlays/l00/L00_00719A28.c": "extern void func_0072A150(void *, s32);\nextern s32 func_0045E038(s32);\n",
+            }, left_args.level_names(Path(d), "us"))
+        self.assertEqual({k: v["passes"] for k, v in found.items()}, {"func_L00_0072A150": (2, 0)})
+
     def test_callers_are_matched_to_the_definition(self):
         found = left_args.scan({
             "a.c": "typedef struct T T;\nvoid func_00100000(T *t, f32 o) {\n    t->c->draw(t, o);\n}\n"
@@ -92,6 +107,13 @@ class MainTest(unittest.TestCase):
             self.assertEqual(left_args.main([temp, "--game", str(game), "--check"]), 1)
             self.assertEqual(left_args.main([temp, "--game", str(game), "--apply", "--check"]), 0)
             self.assertEqual(json.loads(game.read_text())["extra_params"], {"func_00100000": ["int"]})
+            # A release's file has the release's names, and is written by its generator only.
+            game.write_text('{"extra_params": {"func_00100040": ["int"]}}')
+            (game.parent / "release").mkdir()
+            (game.parent / "release/release_names.json").write_text('{"names": {"func_00100000": "func_00100040"}}')
+            self.assertEqual(left_args.main([temp, "--game", str(game), "--check"]), 0)
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                left_args.main([temp, "--game", str(game), "--apply"])
 
 
 if __name__ == "__main__":

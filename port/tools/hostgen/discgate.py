@@ -69,6 +69,7 @@ REPLACED = ("openrac_guest_frame", "openrac_guest_static_site", "openrac_guest_s
             "openrac_guest_call_regs", "openrac_guest_reach_first")
 # The resident VU0 programs as the game's packet carries them: their address, where the packet has them, bytes.
 MICRO = (0xB10, 0x0010F1F0, 148 * 8)
+ADDRESSED = (0x09, 0x0F, *range(0x18, 0x40))  # the instructions whose lower half can be an address's: addiu, lui, loads, stores
 CONSTANTS = (".lit", "core.lit", "core.rdata", ".vutext")  # sections no code writes
 C_FLAGS = ("-std=gnu11", "-O1", "-w", "-fno-strict-aliasing", "-fwrapv", "-fsigned-char", "-ffp-contract=off", "-fPIC",
            "-DOPENRAC_HAS_DISC=1", "-fno-math-errno")
@@ -423,6 +424,43 @@ def stub(symbol: str, game: Game, at: int) -> tuple[str, str]:
     return f'{{0x{at:X}u, "{kinds}", \'{result}\'}}', " ".join(body) + " }"
 
 
+def jal_of(word: int) -> int | None:
+    """The address a jal or a j goes to."""
+    return (word & 0x3FFFFFF) << 2 if word >> 26 in (2, 3) else None
+
+
+def same_code(game: Game, overlay: int, ours: int, theirs: int, depth: int = 3) -> bool:
+    """Whether the main image's function at OURS and a level's code at THEIRS are the same but for addresses, and so
+    are the functions the two call."""
+    if ours == theirs:
+        return True
+    size = game.sizes.get((MAIN, ours))
+    if size is None or depth == 0:
+        return False
+    for a, b in zip(game.words(MAIN, ours, size // 4), game.words(overlay, theirs, size // 4)):
+        if (called := jal_of(a)) is not None and a >> 26 == b >> 26:
+            if not (game.folded.get((MAIN, called), {}).get(overlay) == jal_of(b)
+                    or same_code(game, overlay, called, jal_of(b), depth - 1)):
+                return False
+        elif a >> 16 != b >> 16 and a >> 26 != 0x0F or a != b and a >> 26 not in ADDRESSED:
+            return False
+    return True
+
+
+def copies_called(game: Game, name: str, place: Place) -> dict[int, int]:
+    """Of a function run in a level, the main image's functions its original calls -> where the level's copy calls
+    the same code. The catalogue folds small wrappers with others of the same shape, so it does not say."""
+    home = game.places.get(name, {}).get(MAIN)
+    if place.overlay == MAIN or home is None:
+        return {}
+    out = {}
+    for a, b in zip(game.words(MAIN, home, place.size // 4), game.words(place.overlay, place.address, place.size // 4)):
+        ours, theirs = jal_of(a), jal_of(b)
+        if ours is not None and theirs is not None and ours not in out and same_code(game, place.overlay, ours, theirs):
+            out[ours] = theirs
+    return out
+
+
 def copies_memory(symbol: str, game: Game, at: int) -> str | None:
     """The body of a stub for memcpy, memmove or memset, which does it."""
     kinds, result = game.signature(symbol)
@@ -473,8 +511,10 @@ def build_case(game: Game, name: str, unit: Path, place: Place, known: set[str])
     wanted = {line.split()[-1] for line in shell(["nm", "-u", f"{source}.o"]).splitlines() if line.split()} - known
     callees, bodies, called = [], [], set()
     calls = {(w & 0x3FFFFFF) << 2 for w in game.words(place.overlay, place.address, place.size // 4) if w >> 26 in (2, 3)}
+    copies = copies_called(game, name, place)
     for s in sorted(wanted):
         if (at := game.address_in(s, place.overlay)) is not None:
+            at = copies.get(at, at)
             if at not in calls and (body := copies_memory(s, game, at)):
                 bodies.append(body)  # the original compiler wrote it out
                 continue

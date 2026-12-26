@@ -934,6 +934,20 @@ class Translate(unittest.TestCase):
         self.assertEqual(out, ["3", exact, exact, tenth, "16777215"])
         self.assertEqual(self.run_program(files, host_c=mode)[0], "2")
 
+    def test_a_typedef_of_a_nameless_records_typedef_is_that_record(self):
+        # `typedef NetAddressWords Id;`: Clang 21 gives "NetAddressWords" as Id's type, Clang 23 "struct
+        # NetAddressWords". Read as no record there, four of Deadlocked's network functions fell to their assembly.
+        integer = {"desugaredQualType": "int", "qualType": "s32"}
+        record = {"kind": "RecordDecl", "id": "1", "tagUsed": "struct", "completeDefinition": True,
+                  "inner": [{"kind": "FieldDecl", "name": n, "type": integer} for n in ("f0", "f4")]}
+        named = {"kind": "TypedefDecl", "name": "NetAddressWords", "type": {"qualType": "struct NetAddressWords"},
+                 "inner": [{"kind": "ElaboratedType", "ownedTagDecl": {"id": "1"}}]}
+        for spelled in ("NetAddressWords", "struct NetAddressWords"):
+            other = {"kind": "TypedefDecl", "name": "Id",
+                     "type": {"desugaredQualType": spelled, "qualType": "NetAddressWords"}}
+            register = program_module.register_records({"inner": [record, named, other]})
+            self.assertEqual(register(ctype.Base("Id")), "unsigned long long")
+
     def test_records_in_the_argument_registers_and_results_by_value(self):
         # hostgen.json "records_in_registers": Deadlocked's network library passes its addresses, eight bytes, by
         # value (func_01EA8BA0), and gives them back so (func_01EA48D8) or, bigger ones, in the caller's place
@@ -1084,6 +1098,28 @@ class Translate(unittest.TestCase):
         """})
         self.assertEqual(out, ["-1", "4660", "-1", "4660", "0", "22136"])
         self.assertIn("middle: parameter 2 (unsigned long long)", self.last_report["params_widened"])
+
+    def test_a_parameter_only_passed_on_to_a_vector_is_a_vector(self):
+        # Deadlocked's func_L01_005AB208(s32, s32) hands its callers' vector on to func_0047F8A0: the robots of
+        # level 1 went to x, 0, 0 (hostgen.json "quad_registers").
+        files = {"a.c": """
+            typedef int quad __attribute__((mode(TI)));
+            int callee(int a, quad v, int mode) { int *w = (int *)&v; test_print(w[0]); test_print(w[1]); test_print(w[3]); return a + mode; }
+        """, "b.c": """
+            extern int callee(int, int, int);
+            int middle(int a, int v) { return callee(a, v, 0); }
+        """, "c.c": """
+            typedef int quad __attribute__((mode(TI)));
+            extern int middle(int, quad);
+            int test_main(void) {
+                quad q; int *w = (int *)&q;
+                w[0] = 5; w[1] = 6; w[2] = 7; w[3] = 8;
+                test_print(middle(1, q));
+                return 0;
+            }
+        """}
+        self.assertEqual(self.run_program(files, config={"quad_registers": True}), ["5", "6", "8", "1"])
+        self.assertRegex(" ".join(self.last_report["params_widened"]), r"middle: parameter 2 \((unsigned )?__int128\)")
 
     def test_a_widened_parameter_is_whole_in_64_bit_casts_and_its_low_half_in_arithmetic(self):
         # DrawFramedText's `s32 color` (rac1): `(s32)color >> 24` is a sra of the register's low half,
@@ -4528,6 +4564,36 @@ class Places(unittest.TestCase):
                                        "--out", str(out), "--jobs", "1", "--quiet"]), 0)
         return out
 
+    def test_a_call_whose_target_differs_by_level_is_looked_up_by_the_level(self):
+        # Deadlocked: 425 calls in code several levels share go to another function in some level than
+        # in the one the C was read from. The nearest place gave levels 1 and up their neighbour's
+        # function; folded_calls.tsv says which calls these are, and the loaded level's own copy of the
+        # caller says what it calls.
+        source = ("void func_L00_00320000(int a) {}\n"
+                  "void func_L00_00300000(int a) { func_L00_00320000(a); func_L00_00320000(a + 1); }\n")
+        places = ("func_L00_00300000\tshared\t104\tfp\t2\t00:00300000,01:00310000\n"
+                  "func_L00_00320000\tshared\t40\tfp2\t3\t00:00320000,01:00330000,01:00330040\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            table = Path(tmp) / "folded_calls.tsv"
+            table.write_text("func_L00_00300000\tfunc_L00_00320000\t1\t0\t00300000\t104\t00320000\t00320000\n")
+            text = (self.generate(Path(tmp), source, places, {"relocate": [0x1A7C80, 0x500000],
+                                                              "folded_calls": table.name}) / "a.c").read_text()
+        # The first call has no row and stays the nearest place; the second is looked up.
+        self.assertEqual(text.count("openrac_call_in_copy("), 1)
+        self.assertRegex(text, r"openrac_folded_call\((?s:.*)openrac_call_in_copy\(0, 0x00300000u, 104u, openrac_self_, ")
+
+    def test_such_a_call_that_no_lookup_can_make_is_refused(self):
+        source = ("void func_L00_00320000(int a, ...) {}\n"
+                  "void func_L00_00300000(void) { func_L00_00320000(1, 2, 3, 4, 5, 6, 7, 8, 9); }\n")
+        places = ("func_L00_00300000\tshared\t104\tfp\t2\t00:00300000,01:00310000\n"
+                  "func_L00_00320000\tshared\t40\tfp2\t3\t00:00320000,01:00330000,01:00330040\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            table = Path(tmp) / "folded_calls.tsv"
+            table.write_text("func_L00_00300000\tfunc_L00_00320000\t0\t0\t00300000\t104\t00320000\t00320000\n")
+            out = self.generate(Path(tmp), source, places, {"relocate": [0x1A7C80, 0x500000], "folded_calls": table.name})
+            report = json.loads((out / "report.json").read_text())
+        self.assertIn("do not fit the registers (folded_calls)", report["stubbed"]["func_L00_00300000"])
+
     def test_the_address_of_one_place_of_a_folded_wrapper_is_that_place(self):
         # rac1's Suck Cannon passes func_L00_00238128, the second of the five level 0 wrappers the
         # catalogue folds into func_L00_00237B70, as a HUD callback: each wrapper calls another
@@ -5508,6 +5574,8 @@ class Preparation(unittest.TestCase):
                    "long_long_128": {"except_objects": "config/objects", "except_compilers": ["ee29"]}}
             self.assertEqual(hostgen.read_long_long_128(root, cfg), {"src/core/a.c": (), "src/game/b.c": ()})
             self.assertEqual(hostgen.read_long_long_128(root, {"sources": ["src"], "skip": []}), {})
+            cfg["long_long_128"] = {"except_units": ["src/game/b.c"]}
+            self.assertEqual(hostgen.read_long_long_128(root, cfg), {"src/core/a.c": (), "src/core/lib.c": ()})
             cfg["long_long_128"] = {"units": {"src/game/b.c": ["u64"]}}
             self.assertEqual(hostgen.read_long_long_128(root, cfg), {"src/game/b.c": ("u64",)})
 
@@ -7801,6 +7869,12 @@ class AssemblyGuard(unittest.TestCase):
         got = hostgen.assembly_guard(self.summary(), {})
         self.assertEqual(got["assembly_reached"], {"func_A": ["func_X"], "func_E": [], "func_F": ["func_X"]})
         self.assertEqual(got["assembly_unallowed"], ["func_A", "func_F"])
+
+    def test_no_function_falls_back_to_the_discs_code_unnamed(self):
+        # hostgen.json "assembly_named": func_E too, which nothing reaches and assembly_guard passes.
+        self.assertEqual(hostgen.assembly_fallbacks(self.summary(), {}), (["func_E", "func_F"], ["func_E", "func_F"]))
+        self.assertEqual(hostgen.assembly_fallbacks(self.summary(), {"func_F": "why"}), (["func_E", "func_F"], ["func_E"]))
+        self.assertEqual(hostgen.assembly_fallbacks({}, {}), ([], []))
 
     def test_an_allowed_row_stands_and_an_unused_one_is_said(self):
         got = hostgen.assembly_guard(self.summary(), {"func_A": "why", "func_Z": "why"})

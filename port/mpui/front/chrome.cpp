@@ -220,7 +220,11 @@ constexpr Look kUpYourArsenal{
 constinit Colours g_colours = kUpYourArsenal.colours;
 
 Area draw_box(Ui& ui, const Area& area) {
-    ui.paint().outline(area, theme::kLine);
+    if (look().box != nullptr) {
+        look().box(ui.paint(), area);
+    } else {
+        ui.paint().outline(area, theme::kLine);
+    }
 
     return area.inset(theme::kPad * 0.75f, theme::kPad * 0.6f);
 }
@@ -232,7 +236,11 @@ Area draw_text_box(Ui& ui, const Area& area) {
 CommandBox::CommandBox(Ui& ui, const Area& area, int count)
     : m_left(area),
       m_high(area.h / static_cast<float>(count)) {
-    ui.paint().outline(area, theme::kLine);
+    if (look().box != nullptr) {
+        look().box(ui.paint(), area);
+    } else {
+        ui.paint().outline(area, theme::kLine);
+    }
 }
 
 float CommandBox::height(int count) {
@@ -243,6 +251,10 @@ Area draw_heading(Ui& ui, Area area, std::string_view label, std::string_view co
     Painter& paint = ui.paint();
     const Area line = area.cut_top(theme::kRow);
     Area words = line.inset(theme::kPad * 0.5f, 0.0f);
+
+    if (look().heading != nullptr) {
+        look().heading(paint, line);
+    }
 
     if (!count.empty()) {
         const TextStyle small{Font::PLAIN, theme::kSmall};

@@ -8,7 +8,7 @@
 #include <cmath>
 #include <string>
 
-#include "mpui/front/common.h"
+#include "mpui/front/screens/parts.h"
 
 namespace openrac::mpui::front {
 namespace {
@@ -77,38 +77,9 @@ void draw_game(Front& front, Area area) {
         minutes_text(match.minutes) + (match.rules[0] != 0 ? ", " : "") + match.rules;
     paint.wrapped(box, rules, kSmallText, theme::kMuted, 15.0f);
 
-    // The host starts; everyone else says they are ready.
-    const bool ready = has(state.me, OPENRAC_FRONT_READY);
-
-    if (match.host != 0) {
-        ui.focus_first(make_id(say("START GAME")));
-
-        if (ui.command(commands.row(), say("START GAME"), match.can_start != 0)) {
-            front.send(OPENRAC_FRONT_DO_START);
-        }
-    } else {
-        const char* label = say(ready ? "NOT READY" : "READY");
-
-        ui.focus_first(make_id(label));
-
-        if (ui.command(
-                commands.row(), label, match.can_ready != 0, ready ? theme::kGold : theme::kFriend
-            )) {
-            front.send(OPENRAC_FRONT_DO_READY);
-        }
-    }
-
-    if (ui.command(commands.row(), say("INVITE PLAYER"), state.social != 0)) {
-        front.show(Popup::INVITE);
-    }
-
-    if (ui.command(commands.row(), match.team_play != 0 ? say("TEAM AND SKIN") : say("SKIN"))) {
-        front.memory().person_seat = 0;
-        front.show(Popup::PICKER);
-    }
-
-    if (ui.command(commands.row(), say("LEAVE GAME"))) {
-        front.back();
+    for (const RoomCommand command :
+         {RoomCommand::GO, RoomCommand::INVITE, RoomCommand::SKIN, RoomCommand::LEAVE}) {
+        draw_room_command(front, command, commands.row());
     }
 }
 
@@ -204,16 +175,14 @@ void draw_footer(Front& front, Area line) {
     if (match.countdown >= 0) {
         const float pulse =
             0.7f + 0.3f * static_cast<float>(std::cos(std::fmod(ui.time(), 1.0) * 6.2832));
-        const std::string text = match.countdown > 0
-                                     ? say("STARTS IN {0}", std::to_string(match.countdown))
-                                     : std::string(say("STARTING"));
+        const std::string text = countdown_text(match);
         paint.fill(line, theme::kBar.faded(0.4f * pulse));
         paint.text(line, text, kHeadingText, theme::kBright, Align::CENTRE);
         return;
     }
 
-    const std::string ready = say("READY {0}", of_text(match.ready, match.players));
-    const bool all = match.players > 0 && match.ready >= match.players;
+    const std::string ready = ready_text(match);
+    const bool all = everyone_ready(match);
 
     line.cut_left(
         paint.text(line.inset(3.0f, 0.0f), ready, kHeadingText, all ? theme::kFriend : theme::kGold)
@@ -257,20 +226,145 @@ void draw_footer(Front& front, Area line) {
         return;
     }
 
-    if (!map_wait.empty()) {
-        paint.text(line.inset(3.0f, 0.0f), map_wait, kSmallText, theme::kWarning, Align::RIGHT);
-        return;
-    }
-
-    // What the room waits for.
-    const char* wait = match.players < 2 ? say("Waiting for players")
-                       : !all            ? say("Waiting for everyone to be ready")
-                       : match.host != 0 ? say("Everyone is ready")
-                                         : say("Waiting for the host to start");
-    paint.text(line.inset(3.0f, 0.0f), wait, kSmallText, theme::kMuted, Align::RIGHT);
+    bool map = false;
+    const std::string wait = room_wait_text(match, map);
+    paint.text(
+        line.inset(3.0f, 0.0f),
+        wait,
+        kSmallText,
+        map ? theme::kWarning : theme::kMuted,
+        Align::RIGHT
+    );
 }
 
 }  // namespace
+
+void draw_room_command(Front& front, RoomCommand command, const Area& row) {
+    const openrac_front_state& state = front.state();
+    const openrac_front_match& match = state.match;
+    Ui& ui = front.ui();
+
+    switch (command) {
+        case RoomCommand::GO: {
+            const bool ready = has(state.me, OPENRAC_FRONT_READY);
+            const char* label = match.host != 0 ? say("START GAME")
+                                : ready         ? say("NOT READY")
+                                                : say("READY");
+            ui.focus_first(make_id(label));
+
+            if (match.host != 0) {
+                if (ui.command(row, label, match.can_start != 0)) {
+                    front.send(OPENRAC_FRONT_DO_START);
+                }
+            } else if (ui.command(
+                           row, label, match.can_ready != 0, ready ? theme::kGold : theme::kFriend
+                       )) {
+                front.send(OPENRAC_FRONT_DO_READY);
+            }
+            break;
+        }
+        case RoomCommand::INVITE:
+            if (ui.command(row, say("INVITE PLAYER"), state.social != 0)) {
+                front.show(Popup::INVITE);
+            }
+            break;
+        case RoomCommand::SKIN:
+            if (ui.command(row, match.team_play != 0 ? say("TEAM AND SKIN") : say("SKIN"))) {
+                front.memory().person_seat = 0;
+                front.show(Popup::PICKER);
+            }
+            break;
+        case RoomCommand::LEAVE:
+            if (ui.command(row, say("LEAVE GAME"))) {
+                front.back();
+            }
+            break;
+    }
+}
+
+void choose_seat(Front& front, int index) {
+    const openrac_front_state& state = front.state();
+
+    if (index >= state.people_count) {
+        front.show(Popup::INVITE);
+    } else if (has(state.people[index], OPENRAC_FRONT_SELF)) {
+        front.memory().person_seat = has(state.people[index], OPENRAC_FRONT_SECOND_SEAT) ? 1 : 0;
+        front.show(Popup::PICKER);
+    } else {
+        front.show_person(state.people[index]);
+    }
+}
+
+std::string countdown_text(const openrac_front_match& match) {
+    return match.countdown < 0   ? std::string()
+           : match.countdown > 0 ? say("STARTS IN {0}", std::to_string(match.countdown))
+                                 : std::string(say("STARTING"));
+}
+
+std::string ready_text(const openrac_front_match& match) {
+    return say("READY {0}", of_text(match.ready, match.players));
+}
+
+bool everyone_ready(const openrac_front_match& match) {
+    return match.players > 0 && match.ready >= match.players;
+}
+
+std::string room_wait_text(const openrac_front_match& match, bool& map) {
+    std::string wait = map_wait_text(match);
+    map = !wait.empty();
+
+    return map                      ? wait
+           : match.players < 2      ? say("Waiting for players")
+           : !everyone_ready(match) ? say("Waiting for everyone to be ready")
+           : match.host != 0        ? say("Everyone is ready")
+                                    : say("Waiting for the host to start");
+}
+
+void take_room_presses(Front& front, const openrac_front_person* selected, bool chat_here) {
+    const openrac_front_state& state = front.state();
+    const openrac_front_match& match = state.match;
+    Ui& ui = front.ui();
+    const bool ready = has(state.me, OPENRAC_FRONT_READY);
+
+    if (ui.take(PRESS_CIRCLE) && match.can_ready != 0) {
+        ui.sound(SOUND_SELECT);
+        front.send(OPENRAC_FRONT_DO_READY);
+    }
+
+    if (ui.take(PRESS_START) && match.host != 0) {
+        ui.sound(match.can_start != 0 ? SOUND_SELECT : SOUND_DENIED);
+
+        if (match.can_start != 0) {
+            front.send(OPENRAC_FRONT_DO_START);
+        }
+    }
+
+    if (ui.take(PRESS_SQUARE)) {
+        front.show(Popup::QUICK);
+    }
+
+    if (ui.take(PRESS_CHAT)) {
+        if (chat_here) {
+            ui.focus(make_id("room entry"));
+            ui.edit("room entry");
+        } else {
+            show_chat(front);
+        }
+    }
+
+    const char* choose = selected == nullptr                  ? say("SELECT")
+                         : has(*selected, OPENRAC_FRONT_SELF) ? say("EDIT")
+                                                              : say("OPEN CARD");
+    // At 4:3 the longer words do not fit beside QUICK CHAT.
+    const char* unready = front.wide() ? "NOT READY" : "UNREADY";
+
+    ui.hints(
+        {{PRESS_ACCEPT, choose},
+         {PRESS_CIRCLE, say(ready ? unready : "READY"), match.can_ready != 0},
+         {PRESS_SQUARE, say("QUICK CHAT")},
+         {PRESS_BACK, say("LEAVE")}}
+    );
+}
 
 void draw_staging(Front& front, Area body) {
     const openrac_front_state& state = front.state();
@@ -366,59 +460,10 @@ void draw_staging(Front& front, Area body) {
                                                : nullptr;
 
     if (result.chosen >= 0) {
-        if (result.chosen >= state.people_count) {
-            front.show(Popup::INVITE);
-        } else if (has(state.people[result.chosen], OPENRAC_FRONT_SELF)) {
-            front.memory().person_seat =
-                has(state.people[result.chosen], OPENRAC_FRONT_SECOND_SEAT) ? 1 : 0;
-            front.show(Popup::PICKER);
-        } else {
-            front.show_person(state.people[result.chosen]);
-        }
+        choose_seat(front, result.chosen);
     }
 
-    // ---- The room's commands ----
-
-    const bool ready = has(state.me, OPENRAC_FRONT_READY);
-
-    if (ui.take(PRESS_CIRCLE) && match.can_ready != 0) {
-        ui.sound(SOUND_SELECT);
-        front.send(OPENRAC_FRONT_DO_READY);
-    }
-
-    if (ui.take(PRESS_START) && match.host != 0) {
-        ui.sound(match.can_start != 0 ? SOUND_SELECT : SOUND_DENIED);
-
-        if (match.can_start != 0) {
-            front.send(OPENRAC_FRONT_DO_START);
-        }
-    }
-
-    if (ui.take(PRESS_SQUARE)) {
-        front.show(Popup::QUICK);
-    }
-
-    if (ui.take(PRESS_CHAT)) {
-        if (wide) {
-            ui.focus(make_id("room entry"));
-            ui.edit("room entry");
-        } else {
-            show_chat(front);
-        }
-    }
-
-    const char* choose = selected == nullptr                  ? say("SELECT")
-                         : has(*selected, OPENRAC_FRONT_SELF) ? say("EDIT")
-                                                              : say("OPEN CARD");
-    // At 4:3 the longer words do not fit beside QUICK CHAT.
-    const char* unready = wide ? "NOT READY" : "UNREADY";
-
-    ui.hints(
-        {{PRESS_ACCEPT, choose},
-         {PRESS_CIRCLE, say(ready ? unready : "READY"), match.can_ready != 0},
-         {PRESS_SQUARE, say("QUICK CHAT")},
-         {PRESS_BACK, say("LEAVE")}}
-    );
+    take_room_presses(front, selected, wide);
 }
 
 void draw_picker_popup(Front& front) {

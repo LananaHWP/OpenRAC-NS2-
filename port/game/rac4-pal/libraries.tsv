@@ -11,6 +11,7 @@
 func_0011A2DC	libc	memcmp	host	config/libc.tsv
 func_0011A8A0	libc	strcmp	host	config/libc.tsv
 func_0011AE00	libc	strncmp	host	config/libc.tsv
+strcpy	libc	strcpy	host	net/01EECD38.c names it; the compiler wrote the copy out there, so the disc has no such function
 func_00131968	vu	sceGsResetPath	host	retail resets VIF/GIF paths and sends setup packets; no asynchronous GPU paths in the native port
 func_00131A08	vu	sceGsSyncPath	host	retail polls DMA/VIF path status; host submissions are synchronous
 func_0012D420	kernel	DIntr	host	retail reads COP0 Status.EIE and disables interrupts; native guest callbacks run at defined points
@@ -462,6 +463,7 @@ func_00474D60	combat	NetHitQueue	wrap	online the shooter's console decides about
 func_00474E58	combat	NetHitAdd	wrap	the same for a hit in pieces; rac3 func_L39_005B60C8
 func_00518C90	combat	NetHitAttacker	wrap	a claimed hit keeps its weapon (host/mp_hits.c); rac3 func_L39_00626998
 # Rooms of more than ten players, and of more than 16, whose numbers do not fit in four bits (host/mp_wide.h).
+func_0015F308	online	TeamOfSlot	wrap	a player who wants no team joins the smaller of the first two (host/mp_wide_room.c)	int (int, int, int, int)
 func_00160078	online	RoomJoinRequest	wrap	a player asks for a slot: the game's own answer has ten rows on its stack (host/mp_wide_room.c); rac3 func_001970F8	int (int, int, int, unsigned int)
 func_0015C2E8	online	ConsoleCameOrLeft	wrap	frees a leaver's slots and kept places, for any width (host/mp_wide_room.c)	void (unsigned int)
 func_0015C6F8	online	ObjectId	wrap	the id of a player or a shot has its creator's fifth bit (host/mp_wide_ids.c); rac3 func_00197498	int (int)
@@ -480,6 +482,7 @@ func_0012D058	kernel	_InitTLB	host	on a 32 MB console the library writes the TLB
 func_L00_0071D280	menu	MenuChangePage	wrap	mp_menu_change_page: the port's online screens in place of the network setup (host/mp_front.c)	void (unsigned int)
 func_L00_0071C758	menu	MenuUpdate	wrap	mp_menu_manager_update: stands still while the online screens are up (host/mp_front.c)	void (unsigned int)
 func_L00_0070BCE8	menu	MenuDrawFrame	wrap	mp_menu_draw_frame: the picture behind the menus, then the online screens (host/mp_front.c)	void (void)
+func_L00_006FBA70	online	TakeScores	wrap	the host's scores: before the last ones the kills that wait are counted (host/mp_results.c)	void (unsigned int)
 func_0054DE28	menu	LoadingScreenDraw	wrap	loading_screen_draw: a match of the port's own menus keeps its map's picture (host/mp_front.c)	void (void)
 func_0054E1C8	menu	LoadingScreenDrawBars	wrap	the bars above and below the loading texts, drawn last: the port's page in their place (host/mp_front.c)	void (void)
 # What a player sees during an online match (rac4/m3).

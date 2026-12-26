@@ -356,6 +356,7 @@ def read_long_long_128(source: Path, cfg: dict) -> dict[str, tuple[str, ...]]:
     build directory first, build-sn/core/00125630.o for src/core/00125630.c) first, the compiler
     third. rac1-pal: SN's GCC 2.95.3, which built the game, has a 128-bit long long; Sony's 2.9-ee
     built the libraries config/core_text.objects marks ee29 (libmpeg's 64-bit `long long v[2]`).
+    "except_units" leaves out units by name (rac4: the one that Sony's compiler built).
     Or {"units": {UNIT: [NAME, ...]}}: those units alone, each with the typedefs of `long long` it
     uses, where few do (rac3's levels copy quadwords through common.h's u64). Each unit -> those."""
     spec = cfg.get("long_long_128")
@@ -364,6 +365,7 @@ def read_long_long_128(source: Path, cfg: dict) -> dict[str, tuple[str, ...]]:
     if "units" in spec:
         return {unit: tuple(names) for unit, names in spec["units"].items()}
     others: set[str] = set()
+    apart = set(spec.get("except_units", []))
     table = source / spec.get("except_objects", "")
     if spec.get("except_objects") and table.is_file():
         compilers = set(spec.get("except_compilers", []))
@@ -378,7 +380,7 @@ def read_long_long_128(source: Path, cfg: dict) -> dict[str, tuple[str, ...]]:
             rel = p.relative_to(source).as_posix()
             if left_out_by(cfg, rel) or other_levels_unit(rel, cfg):
                 continue
-            if any(rel == f"{s.rstrip('/')}/{o}" for s in cfg["sources"] for o in others):
+            if rel in apart or any(rel == f"{s.rstrip('/')}/{o}" for s in cfg["sources"] for o in others):
                 continue
             units.add(rel)
     return dict.fromkeys(sorted(units), ())
@@ -1112,6 +1114,7 @@ def write_report(out: Path, reports: list[UnitReport], program: Program, extra: 
         "functions_without_c_asm": sum(1 for f in no_c if f.asm),
         "functions_without_c_other_spelling": sum(1 for f in no_c if program.canonical(f.symbol) != f.symbol),
         "arguments_passed_through": sum(f.passthrough for f in fns),
+        "arguments_handed_on": {f.name: f.handed_on for f in fns if f.handed_on},
         "arguments_filled_with_zero": {f.name: f.zero_args for f in fns if f.zero_args},
         "computed_gotos": {f.name: f.computed_gotos for f in fns if getattr(f, "computed_gotos", None)},
         "call_site_mismatches": {f.name: sorted(set(f.mismatches)) for f in fns if f.mismatches},
@@ -1471,7 +1474,7 @@ def inputs_digest(source: Path, config: Path, cfg: dict, options: list[str], cac
         paths += sorted(shared.glob("*.c"))
     if (cfg.get("asm") or {}).get("wide_c"):
         paths.append(config.parent / cfg["asm"]["wide_c"])
-    for key in ("libraries", "hand", "assembly_allow", "stub_allow", "result_allow", "data_allow", "overrides", "own_units", "unit_data", "split_places", "call_copies", "misnamed_calls", "data_copies", "level_twins", "folded_wrappers", "play_queries"):
+    for key in ("libraries", "hand", "assembly_allow", "stub_allow", "result_allow", "data_allow", "overrides", "own_units", "unit_data", "split_places", "call_copies", "folded_calls", "misnamed_calls", "data_copies", "level_twins", "folded_wrappers", "play_queries"):
         if cfg.get(key):
             paths.append(config.parent / cfg[key])
     if cfg.get("drafts"):
@@ -2410,6 +2413,11 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
         read_call_copies(args.game.parent / cfg["call_copies"], program,
                          args.game.parent / cfg["misnamed_calls"] if cfg.get("misnamed_calls") else None)
     program.call_copies_same_shape = cfg.get("call_copies_same_shape", False)
+    if cfg.get("folded_calls"):
+        rows = [line.split("\t") for line in (args.game.parent / cfg["folded_calls"]).read_text().splitlines()
+                if line and not line.startswith("#")]
+        program.folded_rows = {(caller, function, int(k)): (int(home), int(canon, 16), int(size), int(own, 16), int(exe, 16))
+                               for caller, function, k, home, canon, size, own, exe in rows}
     if cfg.get("data_copies"):
         rows = [line.split("\t") for line in (args.game.parent / cfg["data_copies"]).read_text().splitlines()
                 if line and not line.startswith("#")]
@@ -2567,6 +2575,8 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
     program.other_spelling_answers = bool(cfg.get("other_spelling_answers"))
     # hostgen.json "mask_shifts": a shift's count that is no constant is cut to five or six bits, as the EE's (lower.py).
     program.mask_shifts = bool(cfg.get("mask_shifts"))
+    # hostgen.json "double_bits": a double where the other side of a call has an integer keeps its bits (lower.py).
+    program.double_bits = bool(cfg.get("double_bits"))
     program.vu0_programs = {int(k, 0): v for k, v in cfg.get("asm", {}).get("vu0_programs", {}).items()}
     # Locals that receive a "returns_64" call's result but which the original keeps in a stack slot across calls,
     # where its 32-bit store and load leave the low half sign-extended (hostgen.json "spilled_locals": function ->
@@ -3141,6 +3151,15 @@ def uncalled_statics(reports: list[UnitReport]) -> set[str]:
 GAME_TABLE = "a table of the game, by its address"
 
 
+def assembly_fallbacks(summary: dict, allow: dict[str, str]) -> tuple[list[str], list[str]]:
+    """hostgen.json "assembly_named": every function translated from the disc's code instead of from C, and those with
+    no row in "assembly_allow", reached or not. assembly_guard passes one that nothing reaches; a game whose
+    decompilation is whole has none, and one that appears says that its C is no longer read (four of Deadlocked's
+    network functions, when another Clang spelled a typedef another way)."""
+    fallen = sorted(summary.get("from_assembly", {}))
+    return fallen, [name for name in fallen if name not in allow]
+
+
 def stub_guard(summary: dict, allow: dict[str, str], callers_left_out: dict[str, str] | None = None,
                unit_of: dict[str, str] | None = None, uncalled: set[str] | None = None) -> dict:
     """The stubs that code the port runs calls, for a game whose port translates the disc's assembly
@@ -3628,6 +3647,15 @@ def translate(args: argparse.Namespace, cfg: dict, source: Path, address_view: b
                   "it C (hand/hand.tsv, or a host row) or a row with the reason in hostgen.json \"data_allow\"",
                   file=sys.stderr)
         return 1
+    if cfg.get("assembly_named"):
+        # Before the stamp too, and without --quiet: no function falls back to the disc's code unseen.
+        fallen, unallowed = assembly_fallbacks(summary, read_assembly_allow(args.game.parent, cfg))
+        print(f"hostgen: {len(fallen)} functions run as the disc's code{': ' if fallen else ''}{', '.join(fallen)}",
+              file=sys.stderr)
+        if unallowed:
+            print(f"hostgen: error: {', '.join(unallowed)}: translated from the disc's code instead of C, without a row "
+                  "in hostgen.json \"assembly_allow\"", file=sys.stderr)
+            return 1
     if cfg.get("assembly_allow") and summary["assembly_allow_unused"]:
         # A row that allows nothing any more: the table stays true, so it goes with the change.
         for name in summary["assembly_allow_unused"]:
