@@ -362,6 +362,7 @@ static int fill_results(openrac_front_state* state) {
 
     state->results = g_results;
     state->result_count = count;
+    state->result_last = rac4_mp_match_phase() == MATCH_NONE;
     state->result_heads[0] = openrac_say("SCORE");
     state->result_heads[1] = openrac_say("column|KILLS");
     state->result_heads[2] = openrac_say("column|DEATHS");
@@ -542,16 +543,16 @@ static void fill_news(openrac_front_state* state) {
 /* ---- All of it ---- */
 
 static int stage_of(const struct mp_client* c) {
+    /* First of all, whether he played to the end, left early or his link was cut. */
+    if (rac4_mp_match_played(0)) {
+        return OPENRAC_FRONT_STAGE_RESULTS;
+    }
     if (c == NULL || c->phase != MP_READY) {
         /* A seat asked back keeps its room on show. */
         if (c == NULL || c->resume.until == 0) {
             return OPENRAC_FRONT_STAGE_MENU;
         }
     }
-    if (rac4_mp_match_played(0)) {
-        return OPENRAC_FRONT_STAGE_RESULTS;
-    }
-
     if (rac4_coop_room()->in) {
         return OPENRAC_FRONT_STAGE_ROOM;
     }
@@ -628,6 +629,12 @@ void rac4_front_live(openrac_front_state* state) {
     fill_lines(state);
     state->stage = stage_of(c);
 
+    /* A match without any goes on to what comes after them. */
+    if (state->stage == OPENRAC_FRONT_STAGE_RESULTS && fill_results(state) == 0) {
+        rac4_front_results_seen();
+        state->stage = stage_of(c);
+    }
+
     for (int n = 0; n < MP_SKINS; n++) {
         g_skins[n] = rac4_front_skin_name(n);
         g_skin_ids[n] = n;
@@ -656,9 +663,6 @@ void rac4_front_live(openrac_front_state* state) {
     }
     if (c != NULL && c->phase == MP_READY && state->people_count == 0) {
         fill_rooms(state);
-    }
-    if (state->stage == OPENRAC_FRONT_STAGE_RESULTS && fill_results(state) == 0) {
-        state->stage = OPENRAC_FRONT_STAGE_MENU;
     }
     if (openrac_front_screen() == OPENRAC_FRONT_CREATE) {
         rac4_front_fill_create(state);

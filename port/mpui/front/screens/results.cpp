@@ -193,7 +193,9 @@ void draw_results(Front& front, Area body) {
             state.results[lines[static_cast<std::size_t>(result.chosen)].result].person
         );
     }
-    if (ui.take(PRESS_CIRCLE) || ui.take(PRESS_START)) {
+    const bool again = state.result_last == 0;
+
+    if (again && (ui.take(PRESS_CIRCLE) || ui.take(PRESS_START))) {
         ui.sound(SOUND_SELECT);
         front.send(OPENRAC_FRONT_DO_READY);
     }
@@ -203,7 +205,7 @@ void draw_results(Front& front, Area body) {
 
     ui.hints(
         {{PRESS_ACCEPT, say("CARD"), result.cursor >= 0},
-         {PRESS_CIRCLE, say("PLAY AGAIN")},
+         {PRESS_CIRCLE, say("PLAY AGAIN"), again},
          {PRESS_SQUARE, say("CHAT")},
          {PRESS_BACK, say("LEAVE")}}
     );

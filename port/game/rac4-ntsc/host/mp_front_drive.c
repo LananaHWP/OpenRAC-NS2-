@@ -868,6 +868,18 @@ static void toggle_ready(void) {
     change(1, -1, -1, ready);
 }
 
+/* From the results back to the room, ready for the next match. Without a room it is the menu. */
+static void play_again(void) {
+    const gaddr s = RAC4_HERE(gaddr, NET_SETTINGS);
+    const int slot = rac4_front_own_slot(rac4_mp_client(), 0);
+
+    rac4_front_results_seen();
+
+    if (s != 0 && slot >= 0 && GREF(uint8_t, mp_wide_at(WIDE_GS_STATES, slot)) != SLOT_READY) {
+        toggle_ready();
+    }
+}
+
 static void cancel(void) {
     g_drive.quick = 0;
     g_drive.notice.id = 0;
@@ -979,7 +991,12 @@ static int server_command(const openrac_front_command* command) {
 static int room_command(const openrac_front_command* command) {
     switch (command->kind) {
         case OPENRAC_FRONT_DO_READY:
-            toggle_ready();
+            if (rac4_mp_match_played(0)) {
+                play_again();
+            } else {
+                toggle_ready();
+            }
+
             return 1;
         case OPENRAC_FRONT_DO_START:
             rac4_mp_match_start();
