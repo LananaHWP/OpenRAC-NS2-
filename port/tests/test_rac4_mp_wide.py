@@ -40,6 +40,12 @@ class Rooms(unittest.TestCase):
                         and (j <= limit("j > 10") or j == 15)]
             self.assertEqual(eligible, [2, 3, 4, 5, 6, 7, 8, 9, 15])
 
+    def test_request_timer(self):
+        name = "func_L00_005F0F58"
+        self.assertIn("bound", WIDE["functions"][name].split("; "))
+        self.assertNotIn([name, "not bound", "i < 10"], EDITS)
+        self.assertIn([name, "not bound", "p->fC < 10"], EDITS)
+
     def test_new_match(self):
         # The record reset counts down from the last index, outside a for initializer.
         self.assertIn(["func_0015E718", "bound", "i = 9"], EDITS)
