@@ -138,6 +138,8 @@ void rac4_play_install(void) {}
 void rac4_tools_install(void) {}
 void rac4_camera_latch_install(void) {}
 void rac4_walk_install(void) {}
+void rac4_text_check_install(void) {}
+void rac4_players_install(void) {}
 void rac4_options_install(void) {
     options_installed = 1;
 }

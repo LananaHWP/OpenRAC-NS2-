@@ -120,8 +120,8 @@ inline constexpr std::uint32_t kUiItemAdd = 256;
 
 // UiItem::flags: its shape alone (the texels with any alpha), kept in the target's depth and not
 // seen; drawn only outside the shapes kept since the depth's last clear.
-inline constexpr std::uint32_t kUiItemShape = 512;
-inline constexpr std::uint32_t kUiItemOutside = 1024;
+inline constexpr std::uint32_t kUiItemShape = 1024;
+inline constexpr std::uint32_t kUiItemOutside = 512;
 
 // UiItem::flags: its placement is one element, every item of which goes `side` across (signed).
 inline constexpr std::uint32_t kUiItemWhole = 2048;

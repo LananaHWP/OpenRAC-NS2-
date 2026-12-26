@@ -19,6 +19,7 @@
 #include "openrac/ui.h"
 
 void func_L00_005AEA40(int layout);
+void func_004970F8(int again);
 
 uint8_t* openrac_guest_base;
 uint32_t openrac_guest_ram_size = 0x02000000u;
@@ -96,7 +97,30 @@ void openrac_ui_view(const openrac_ui_split_view* v) {
     }
 }
 
+void openrac_frame_wide(int on) {
+    (void)on;
+}
+
 void func_00447988(void) {}
+
+/* The game's HUD: no layout of its own is asked for. */
+void func_004970F8__game(int again) {
+    (void)again;
+}
+
+int func_00497810__game(unsigned player) {
+    (void)player;
+    return 0;
+}
+
+int func_00497848__game(unsigned player) {
+    (void)player;
+    return 0;
+}
+
+void func_00497880__game(int player, gaddr x, gaddr y) {
+    (void)player, (void)x, (void)y;
+}
 
 gaddr func_00448A20(int layout) {
     return ROWS + 0x28u * (gaddr)layout;
@@ -199,16 +223,23 @@ static void picture(int players, int first, float w, int side) {
     beside = side;
     GREF(int32_t, SPLIT) = players - 1;
     CHECK(!rac4_views_drawing());
+    /* The option counts from the HUD's layout on. */
+    func_004970F8(0);
 
     for (int i = 0; i < players; ++i) {
         func_L00_005AEA40(first + i);
         CHECK(rac4_views_drawing() && begun == i + 1 && ended == i && view == i && over_set);
         check_points();
 
-        /* The interface: the game's part of its own screen. */
+        /* The interface: the game's part of its own screen, of two tall views the upper half. */
+        const int half = players == 2 && side;
+
         rac4_view_interface(1);
         CHECK(rect_is(
-            (int)((share.x1 - share.x0)), (int)((share.y1 - share.y0)), (int)share.x0, (int)share.y0
+            (int)(share.x1 - share.x0),
+            (int)(share.y1 - share.y0) >> half,
+            (int)share.x0,
+            (int)share.y0
         ));
         rac4_view_interface(0);
         CHECK(over_set && !turned(208, 209, 0, 512));

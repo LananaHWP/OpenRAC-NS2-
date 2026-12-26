@@ -94,6 +94,11 @@ void openrac_game_set_motors(int port, int small, int large) {
     motor_large = large;
 }
 
+/* No probe plays a script (host/mp_probe_script.c). */
+void rac4_mp_probe_pad(uint8_t packet[32]) {
+    (void)packet;
+}
+
 /* Takes the report after the mods with no change. */
 void openrac_game_pad_after_mods(int port, uint8_t* report, int size) {
     (void)port;

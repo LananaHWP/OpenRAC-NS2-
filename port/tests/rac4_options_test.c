@@ -96,6 +96,19 @@ int func_00505238(int element, gaddr text) {
     text_of[slot(element)] = text;
     return 1;
 }
+/* An element's colour, its shadow's, and where that lies. */
+int func_00505328(int element, unsigned colour) {
+    (void)slot(element), (void)colour;
+    return 1;
+}
+int func_005049B8(int element, unsigned colour) {
+    (void)slot(element), (void)colour;
+    return 1;
+}
+int func_005048B8(int element, float x, float y) {
+    (void)slot(element), (void)x, (void)y;
+    return 1;
+}
 int func_00505DD0(unsigned int group, int element) {
     CHECK(group == GROUP);
     (void)slot(element);

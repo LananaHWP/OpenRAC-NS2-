@@ -85,6 +85,16 @@ void func_0046A290(int mission) {
     swapped = mission;
 }
 
+/* Each level's row of the game's list of missions, and how many it has: eight. */
+int func_0054AAD8(int level) {
+    return level;
+}
+
+int func_0054AA58(int set) {
+    CHECK(rac4_level_known(set));
+    return 8;
+}
+
 static void earlier_hook(unsigned frame) {
     first_hook = frame;
 }

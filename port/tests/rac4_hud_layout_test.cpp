@@ -409,6 +409,22 @@ void rac4_screen_size(int* width, int* height) {
 
 void rac4_view_interface(int) {}
 
+// No two views stand side by side (host/views.c).
+int rac4_beside_hud(void* /*hud*/) {
+    return 0;
+}
+
+int rac4_views_beside() {
+    return 0;
+}
+
+void rac4_wide_holds(int) {}
+
+// A player's HUD layout: 4 is that of a quarter, which three and four players have.
+int func_00497810(unsigned /*player*/) {
+    return GREF(std::int32_t, kSplit) >= 2 ? 4 : 0;
+}
+
 void openrac_frame_wide(int) {}
 
 void openrac_frame_screen(float, float) {}
@@ -631,7 +647,10 @@ bool holds(const Group& group, int split, float wider, bool edges) {
     const float side = edges ? static_cast<float>(static_cast<int>(256.0f * (wider - 1.0f))) : 0.0f;
     // A view's middle goes out as the picture grows, and the way out in it is its share.
     const float middle = viewed ? ((left + right) / 2 - 0.5f) * kWidth * (wider - 1.0f) : 0.0f;
-    const float expected = middle + group.toward * side * (viewed ? right - left : 1.0f);
+    // In a quarter's layout the health is the right corner's.
+    const bool corner = group.slot == 8 && split >= 2;
+    const float toward = corner ? 1.0f : group.toward;
+    const float expected = middle + toward * side * (viewed ? right - left : 1.0f);
     std::string fault;
 
     if (before.empty() || before.size() != after.size()) {

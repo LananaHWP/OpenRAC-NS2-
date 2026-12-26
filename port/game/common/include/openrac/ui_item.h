@@ -63,9 +63,9 @@ typedef struct openrac_game_ui_image {
 /* A stencil for the quads after it: the quad's shape alone is kept (its texels with any alpha, or
  * all of a flat one), nothing of it is seen. The target's depth holds the shapes, until its next
  * clear (openrac_frame_clear). */
-#define OPENRAC_UI_SHAPE 512u
+#define OPENRAC_UI_SHAPE 1024u
 /* Drawn only where no such shape is. */
-#define OPENRAC_UI_OUTSIDE 1024u
+#define OPENRAC_UI_OUTSIDE 512u
 /* Its placement is one element whatever its items overlap: every item of it goes `side` pixels
  * across, below 0 to the left (openrac_ui_place_whole). */
 #define OPENRAC_UI_WHOLE 2048u
