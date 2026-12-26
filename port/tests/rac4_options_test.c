@@ -45,7 +45,9 @@ static void check(int ok, int line) {
 /* The page: what each element shows and whether it is there. The group's number is 0x120000. */
 #define GROUP 0x00120000
 static gaddr text_of[0x100];
-static int shown_of[0x100], colour_of[0x100];
+static int shown_of[0x100];
+static unsigned colour_of[0x100], shadow_of[0x100];
+static float shadow_x[0x100], shadow_y[0x100];
 static int button, player, closed, highlights;
 
 /* The game's rows (0x003D9528) and records. */
@@ -97,6 +99,19 @@ int func_00505238(int element, gaddr text) {
     text_of[slot(element)] = text;
     return 1;
 }
+int func_00505328(int element, unsigned colour) {
+    colour_of[slot(element)] = colour;
+    return 1;
+}
+int func_005049B8(int element, unsigned colour) {
+    shadow_of[slot(element)] = colour;
+    return 1;
+}
+int func_005048B8(int element, float x, float y) {
+    shadow_x[slot(element)] = x;
+    shadow_y[slot(element)] = y;
+    return 1;
+}
 int func_00505DD0(unsigned int group, int element) {
     CHECK(group == GROUP);
     (void)slot(element);
@@ -105,7 +120,7 @@ int func_00505DD0(unsigned int group, int element) {
 int func_00506860(int element, int text, int colour, float x, float y, float w, float h) {
     CHECK(x > 0.9f && y > 0.3f && y < 0.75f && w == h);
     text_of[slot(element)] = (gaddr)text;
-    colour_of[slot(element)] = colour;
+    colour_of[slot(element)] = (unsigned)colour;
     shown_of[slot(element)] = 1;
     return 1;
 }
@@ -238,6 +253,10 @@ int main(void) {
     CHECK(strcmp(shown_text(0x25), "VIDEO") == 0 && strcmp(shown_text(0x17), "") == 0);
     CHECK(GREF(int32_t, TABLE + 6 * 20) == 0);
     CHECK(shown_of[0x18] && !shown_of[0x82]);
+    for (int i = 0x80; i < 0x88; ++i) {
+        CHECK(shadow_of[i] == 0x40000000u);
+        CHECK(shadow_x[i] == 2.0f / 512.0f && shadow_y[i] == 2.0f / 384.0f);
+    }
 
     /* Cross on it: the port's rows on the eight bars, the sliders away. */
     GREF(int32_t, RECORD_ROW) = 5;
@@ -246,6 +265,7 @@ int main(void) {
     press(0);
     CHECK(strcmp(shown_text(0x2B), "ROW 0") == 0 && strcmp(shown_text(0x80), "VALUE 0") == 0);
     CHECK(strcmp(shown_text(0x23), "ROW 7") == 0);
+    CHECK(colour_of[0x2B] == 0x80D0D0D0u && colour_of[0x80] == colour_of[0x2B]);
     /* An accented letter is this font's: 0x80 and its number. */
     CHECK(strcmp(shown_text(0x28), "R\x80\x14SOLUTION") == 0);
 
@@ -254,6 +274,8 @@ int main(void) {
         press(6);
     }
     CHECK(GREF(int32_t, RECORD_ROW) == 7 && strcmp(shown_text(0x23), "ROW 8") == 0);
+    CHECK(colour_of[0x2B] == 0x80808080u && colour_of[0x80] == colour_of[0x2B]);
+    CHECK(colour_of[0x23] == 0x80D0D0D0u && colour_of[0x87] == colour_of[0x23]);
     press(7);
     CHECK(stepped_row == 8 && stepped_by == -1);
     press(8);
@@ -288,6 +310,7 @@ int main(void) {
     CHECK(GREF(int32_t, RECORD_ROW) == 5 && strcmp(shown_text(0x25), "VIDEO") == 0);
     CHECK(shown_of[0x18] && shown_of[0x22] && !shown_of[0x80]);
     CHECK(strcmp(shown_text(0x2B), "2347") == 0);
+    CHECK(colour_of[0x24] == 0x80404040u);
 
     /* The levels' own copy of the row opens it too. Start closes every page. */
     func_L00_006421B8(1);
