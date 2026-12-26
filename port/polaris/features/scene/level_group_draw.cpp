@@ -770,7 +770,9 @@ void LevelScene::bind_run_emission(
 
     const auto at = program.uniforms(kRunEmissionUniforms);
 
-    program.set(at[0], m.emission[0], m.emission[1], m.emission[2]);
+    const float glow = m_lamp_glow ? 1.0f : 0.0f;
+
+    program.set(at[0], m.emission[0] * glow, m.emission[1] * glow, m.emission[2] * glow);
     program.set(at[1], m.emission_vertex_colour ? 1 : 0);
     program.set(at[2], m.diffuse_scale);
     program.set(at[3], m.emission_contrast);

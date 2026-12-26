@@ -54,6 +54,11 @@ bool SceneRenderState::bounced_light_available() const {
 
 namespace {
 
+// Whether the level gets the looks made for baked light: colour correction and the lamps' glow.
+bool authored_look(const SceneRenderState& owner) {
+    return owner.bounced_light_available() || !owner.profile->keeps_unbaked_colours();
+}
+
 // Creates or resets temporal history for the submitted graphics settings.
 bool prepare_temporal(SceneFrame& frame) {
     SceneRenderState& owner = frame.owner;
@@ -299,8 +304,13 @@ void set_shadow_inputs(
     input.shadow_filter = graphics.shadow_filter;
     input.early_lighting_quality = graphics.early_lighting_quality;
     input.volumetric_quality = graphics.volumetric_quality;
-    input.sun_pixel_shadow = enhanced && graphics.enhanced_shadows
-                             && owner.scene.sun_shadow_enabled() && scene.has_camera
+
+    // Without them the game's own shadows are drawn, as in the standard picture.
+    const bool pixel_shadows =
+        enhanced && graphics.enhanced_shadows
+        && (owner.bounced_light_available() || !owner.profile->keeps_unbaked_shadows(scene.level));
+
+    input.sun_pixel_shadow = pixel_shadows && owner.scene.sun_shadow_enabled() && scene.has_camera
                              && openrac_game_has_level(scene.level);
     input.shadow_cascades = input.sun_pixel_shadow ? graphics.shadow_cascades(&owner.level)
                                                    : renderer::DirectionalShadowCascades{};
@@ -315,8 +325,7 @@ void set_shadow_inputs(
     const auto cloud_tick =
         scene.state.sky_tick ? std::uint64_t(*scene.state.sky_tick) : scene.frame;
     input.cloud_seconds = static_cast<double>(cloud_tick) / program::tick_rate();
-    input.hero_pixel_shadow = enhanced && graphics.enhanced_shadows
-                              && owner.scene.hero_shadow_enabled()
+    input.hero_pixel_shadow = pixel_shadows && owner.scene.hero_shadow_enabled()
                               && (input.space_shadows || scene.hero_airborne.has_value())
                               && scene.has_camera && openrac_game_has_level(scene.level);
     input.hero_airborne = scene.hero_airborne.value_or(false);
@@ -372,6 +381,8 @@ void set_lighting(SceneFrame& frame) {
     renderer::render_opt::set_effects_detail(
         enhanced ? graphics.effects_detail : renderer::render_opt::EffectsDetail::High
     );
+
+    owner.scene.set_lamp_glow(authored_look(owner));
 
     // Material overrides follow enhanced graphics.
     if (auto* lighting = owner.scene.level_lighting()) {
@@ -772,7 +783,7 @@ ColourFinish colour_finish(const SceneFrame& frame, bool enhanced) {
         enhanced && scene.has_camera && !input.keep_colour && (scene.draws & 0x1Fu) != 0;
     const bool bloom_colour =
         enhanced_world_colour && graphics.bloom.enabled && graphics.bloom.strength > 0.0f;
-    const bool grade_colour = enhanced_world_colour && graphics.agx_preview;
+    const bool grade_colour = enhanced_world_colour && graphics.agx_preview && authored_look(owner);
     const bool finish_world_colour = bloom_colour || grade_colour;
 
     ColourFinish finish{finish_world_colour, {}};

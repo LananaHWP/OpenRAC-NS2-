@@ -224,6 +224,16 @@ public:
         return {};
     }
 
+    // Whether a level without a lighting bake keeps the game's own shadows in enhanced graphics:
+    // where it lies mostly in shade, which its colours hold already, the sun's shadow maps would
+    // darken it a second time.
+    [[nodiscard]] virtual bool keeps_unbaked_shadows(int /*level*/) const { return false; }
+
+    // Whether a level without a lighting bake keeps the game's own colours, as the Classic preset
+    // does: no colour correction, which darkens them, and no glow added to its lamps, which are as
+    // bright as the game drew them already.
+    [[nodiscard]] virtual bool keeps_unbaked_colours() const { return false; }
+
     // Hull first, followed by its attached meshes. Zero addresses denote absent parts.
     [[nodiscard]] virtual std::array<std::uint32_t, 14> space_shadow_parts(
         std::span<const std::uint8_t>, const GameState&

@@ -346,6 +346,9 @@ public:
         m_gameplay_rim_lift = {enabled ? exponent : 1.0f, max_gain};
     }
 
+    // Whether lamps and screens add their authored glow to the picture.
+    void set_lamp_glow(bool glow) { m_lamp_glow = glow; }
+
     // Sets the normal and view biases of the probe lookups, in scene units.
     void set_probe_bias(float normal, float view) {
         // Without registered lighting there are no probe lookups to bias.
@@ -1153,6 +1156,7 @@ private:
     // The rim light's strength and falloff, and its lift's exponent and largest gain.
     std::array<float, 2> m_gameplay_rim{0.30f, 6.46f};
     std::array<float, 2> m_gameplay_rim_lift{0.09f, 7.1f};
+    bool m_lamp_glow = true;                    // Lamps and screens add their authored glow.
     std::unique_ptr<LevelLighting> m_lighting;  // The probe and early lighting; null: none.
     // Whether the hook supported early lighting when the shaders were built.
     bool m_early_capable = false;
