@@ -143,6 +143,7 @@
    "is": "0x01000000",
    "why": "A bit, no address."
   },
+  "0x01000193": {"is": "0x01000193", "why": "The factor of a check sum, no address."},
   "0x01FFFFFF": {
    "is": "0x01FFFFFF",
    "why": "A mask of the machine's memory, no address."

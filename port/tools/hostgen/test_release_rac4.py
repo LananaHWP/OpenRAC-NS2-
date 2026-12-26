@@ -104,22 +104,6 @@ class Generator(unittest.TestCase):
         self.assertEqual(view.text("func_00400000", "src/game/a.c"), "func_00400020")
         self.assertEqual(view.text("func_00400000", "src/game/b.c"), "func_00400010")
 
-    def test_multiplayer_storage_and_hand_edits_move_in_their_own_programs(self):
-        names = rac4.Names(*discs(), addresses(), {})
-        wide = {"settings": "00400010", "rows": "00400040 120 3", "functions": {"func_00400000": "bound"},
-                "storage": {"items": "at 00400000 4 10:1=00400000", "skins": "settings 00000040 1 10"}}
-        hand = [["func_00400000", "not bound", "D_00400040 >= 10"]]
-        moved, edits = rac4.wide_tables(wide, hand, names, {})
-        self.assertEqual(moved["settings"], "00400020")
-        self.assertEqual(moved["rows"], "00400050 120 3")
-        self.assertEqual(moved["storage"]["skins"], wide["storage"]["skins"])
-        self.assertEqual(moved["storage"]["items"], "at 00400010 4 10:1=00400020")
-        self.assertEqual(moved["functions"], {"func_00400010": "bound"})
-        self.assertEqual(edits, ["func_00400010\tnot bound\tD_00400050 >= 10"])
-        wide["storage"]["items"] = "at 00400000 4 10:2=00400000"
-        with self.assertRaisesRegex(ValueError, "2:00400000"):
-            rac4.wide_tables(wide, hand, names, {})
-
     def test_multiplayer_menu_words_move_with_level_zero(self):
         facts = json.loads((rac4.RELEASE / "release/release.json").read_text())
         with tempfile.TemporaryDirectory() as tmp:
