@@ -1123,6 +1123,44 @@ gaddr func_0053CA80__game(void) {
     return event;
 }
 
+/* The event lookup compiled with native links, with the payload at the game's +0xC. */
+typedef int32_t s32;
+typedef uint32_t u32;
+typedef uint8_t u8;
+typedef struct Type1 {
+    u32 f0;
+    s32 f4, f8;
+    u8 padC[0x49], f55, pad56[2];
+    struct Type1* f58;
+} Type1;
+static Type1* D_00220D8C;
+#include "../game/rac4-ntsc/hand/game_53C9F0.c"
+
+static void test_teleports(void) {
+    s32 pad = 123, other = 456;
+    Type1 entries[24] = {0};
+
+    for (s32 i = 0; i < 24; i++) {
+        /* Even when a lower slot is waiting on this same pad and category. */
+        CHECK(!func_0053C9F0(&pad, 0x100 + i, 0));
+        entries[i].f0 = (32u << 4) | (i % 10);
+        entries[i].f8 = pad;
+        memcpy(entries[i].padC, &i, sizeof i);
+        entries[i].f58 = D_00220D8C;
+        D_00220D8C = &entries[i];
+    }
+    for (int i = 0; i < 24; i++) {
+        CHECK(func_0053C9F0(&pad, 0x100 + i, 0) == &entries[i]);
+        CHECK(!func_0053C9F0(&other, 0x100 + i, 0));
+    }
+    entries[10].f55 = 1;
+    CHECK(func_0053C9F0(&pad, 0, 0) == &entries[20]);
+    CHECK(func_0053C9F0(&pad, 0, 1) == &entries[10]);
+    entries[20].f0 = 0;
+    CHECK(!func_0053C9F0(&pad, 0x100 + 20, 0));
+    D_00220D8C = NULL;
+}
+
 static void test_events(void) {
     const gaddr first = 0x00354260u;
     for (int width = 10; width <= 24; width += 14) {
@@ -1647,6 +1685,7 @@ int main(void) {
     test_wide();
     test_numbers();
     test_events();
+    test_teleports();
     test_last_scores();
     test_team_of_slot();
     test_teams_of_24(1);

@@ -217,7 +217,7 @@ uint32_t rac4_mp_wide_address(uint32_t address, int table) {
         return address < MP_ROOM_MAX ? color_of(address) : address;
     }
 
-    /* These two scans clear their arrays on entry and finish before calling out. */
+    /* The match and menu scans clear their arrays on entry and finish before calling out. */
     if (table == WIDE_TEAM_COUNTS || table == WIDE_TEAM_SEEN) {
         static gaddr counts;
         if (!counts) {

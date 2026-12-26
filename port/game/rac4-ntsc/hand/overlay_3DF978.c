@@ -22,8 +22,8 @@ void func_L41_003DF978(Moby *moby) {
         vars->f40 = 0;
         vars->team = 10;
         for (i = 0; i < 10; i++) {
-            (i / 10 == 0 ? vars : (Vars *)(0x50780000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->timer[i % 10] = 0;
-            (i / 10 == 0 ? vars : (Vars *)(0x50780000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->target[i % 10] = -1;
+            (i / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->timer[i % 10] = 0;
+            (i / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->target[i % 10] = -1;
         }
         if (D_0021E694 == 1) {
             moby->flags.part.color = (moby->flags.part.color & 0xD7FF) | 0xD000;
@@ -90,7 +90,7 @@ void func_L41_003DF978(Moby *moby) {
                                 if (part != -1) {
                                     vu0_q place;
 
-                                    if (func_L00_006EBFC0(moby, player->index % 10) != 0) {
+                                    if (func_L00_006EBFC0(moby, 0x100 + player->index) != 0) {
                                         break;
                                     }
                                     if (player->state == 0x66) {
