@@ -192,7 +192,7 @@ static void picture_sides(uint64_t texture) {
     openrac_game_ui_image image;
 
     if (rac4_texture_image(texture, &image) && image.bits == 32) {
-        openrac_picture_sides(
+        openrac_picture_sides_joined(
             RAC4_PICTURE_SIDES, G(image.pixels & 0x01FFFFFFu), image.width, image.height
         );
     }

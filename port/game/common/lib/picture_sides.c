@@ -139,3 +139,102 @@ void openrac_picture_sides(uint32_t id, const uint8_t* rgba, int width, int heig
     openrac_frame_picture_set(id, s_backdrop, width / BACKDROP_SHRINK, s_backdrop_rows);
     openrac_frame_picture(id, NULL, 0x80808080u, OPENRAC_BLEND_OPAQUE | OPENRAC_PICTURE_WHOLE);
 }
+
+/* ---- Sides that go on from the picture ---- */
+
+/* How far from the picture's edge, in its pixels, the sides are sharp no more, and what light of 256
+ * is left at the edge of a window twice as wide as the picture. */
+#define SEAM_SOFT 56
+#define SEAM_FAR_LIGHT 112
+/* The widest and tallest: 32:9 round a 4:3 picture of 512 by 512. */
+#define SEAM_WIDTH_MOST 1408
+#define SEAM_HEIGHT_MOST 512
+
+/* The sides made last: their picture's id and hash, and their width. */
+static uint32_t s_seam_id, s_seam_hash;
+static int s_seam_width;
+static uint8_t s_seam[SEAM_WIDTH_MOST * SEAM_HEIGHT_MOST * 4];
+
+/* Channel `c` of the backdrop, `across` squares wide and `rows` high, at (x, y) of its picture,
+ * between its squares. */
+static int soft_at(int across, int rows, int x, int y, int c) {
+    int sx = x - BACKDROP_SHRINK / 2, sy = y - BACKDROP_SHRINK / 2;
+
+    sx = sx < 0 ? 0 : sx;
+    sy = sy < 0 ? 0 : sy;
+
+    const int x0 = sx / BACKDROP_SHRINK, y0 = sy / BACKDROP_SHRINK;
+    const int x1 = x0 + 1 < across ? x0 + 1 : x0, y1 = y0 + 1 < rows ? y0 + 1 : y0;
+    const int fx = sx % BACKDROP_SHRINK, fy = sy % BACKDROP_SHRINK;
+    const uint8_t* const top = s_backdrop + (size_t)y0 * (size_t)across * 4u + c;
+    const uint8_t* const low = s_backdrop + (size_t)y1 * (size_t)across * 4u + c;
+    const int a = top[x0 * 4] * (BACKDROP_SHRINK - fx) + top[x1 * 4] * fx;
+    const int b = low[x0 * 4] * (BACKDROP_SHRINK - fx) + low[x1 * 4] * fx;
+
+    return (a * (BACKDROP_SHRINK - fy) + b * fy) / (BACKDROP_SHRINK * BACKDROP_SHRINK);
+}
+
+/* The window's whole width of pixels round the picture: past each edge the picture mirrored, softer
+ * and darker the further out. */
+static void make_seam(const uint8_t* from, int width, int height, int whole) {
+    const int rows = make_backdrop(from, width, height), across = width / BACKDROP_SHRINK;
+    const int left = (whole - width) / 2;
+
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < whole; ++x) {
+            uint8_t* const to = s_seam + ((size_t)y * (size_t)whole + (size_t)x) * 4u;
+            const int past = x < left ? left - x : x - (left + width - 1);
+
+            /* The picture itself is drawn over this, but its edge is filtered with it. */
+            if (past <= 0) {
+                memcpy(to, from + ((size_t)y * (size_t)width + (size_t)(x - left)) * 4u, 3);
+                to[3] = 0x80;
+                continue;
+            }
+
+            int at = x < left ? past - 1 : width - past;
+
+            at = at < 0 ? 0 : at >= width ? width - 1 : at;
+
+            const uint8_t* const p = from + ((size_t)y * (size_t)width + (size_t)at) * 4u;
+            const int soft = past < SEAM_SOFT ? past * 256 / SEAM_SOFT : 256;
+            const int dark = past * (256 - SEAM_FAR_LIGHT) / (width / 2);
+            const int light = dark < 256 - SEAM_FAR_LIGHT ? 256 - dark : SEAM_FAR_LIGHT;
+
+            for (int c = 0; c < 3; ++c) {
+                const int blurred = soft_at(across, rows, at, y, c) * 256 / BACKDROP_LIGHT;
+
+                to[c] = (uint8_t)((p[c] * (256 - soft) + blurred * soft) / 256 * light / 256);
+            }
+
+            to[3] = 0x80;
+        }
+    }
+}
+
+void openrac_picture_sides_joined(uint32_t id, const uint8_t* rgba, int width, int height) {
+    const int whole = (int)((float)width * openrac_game_picture_wider() + 0.5f);
+
+    if (whole <= width) {
+        return;
+    }
+    if (whole > SEAM_WIDTH_MOST || width < BACKDROP_SHRINK || width > 512
+        || width % BACKDROP_SHRINK != 0 || height <= 0 || height > SEAM_HEIGHT_MOST) {
+        openrac_picture_sides(id, rgba, width, height);
+        return;
+    }
+
+    const uint32_t hash = picture_hash(rgba, (uint32_t)width * (uint32_t)height * 4u);
+
+    if (s_seam_width != whole || s_seam_id != id || s_seam_hash != hash) {
+        make_seam(rgba, width, height, whole);
+        s_seam_width = whole;
+        s_seam_id = id;
+        s_seam_hash = hash;
+        /* The backdrop's place was used. */
+        s_backdrop_rows = 0;
+        openrac_frame_picture_set(id, s_seam, whole, height);
+    }
+
+    openrac_frame_picture(id, NULL, 0x80808080u, OPENRAC_BLEND_OPAQUE | OPENRAC_PICTURE_WHOLE);
+}
