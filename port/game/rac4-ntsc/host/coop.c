@@ -1023,6 +1023,9 @@ void rac4_coop_install(void) {
     openrac_game_on_frame = on_frame;
     s.meet = COOP_NO_END;
 
+    /* room: a test plays through a server, and counts its blanks. */
+    s_test = test != NULL && strcmp(test, "room") == 0;
+
     /* PORT:SEAT:SEATS:LEVEL:MISSION:DELAY[:MS:LOST] */
     if (test == NULL
         || sscanf(
