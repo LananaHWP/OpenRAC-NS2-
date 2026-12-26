@@ -1658,6 +1658,8 @@ static void test_score_panel(float wider, int parts) {
     const gaddr corners = 0x400000u;
     const gaddr pixels = 0x500000u;
     const gaddr palette = 0x600000u;
+    /* The panel is a 256 by 128 indexed image (measured from the split frame image header). */
+    const uint64_t panel = (PAGE & ~(0xFFull << 26)) | (8ull << 26) | (7ull << 30);
 
     ++programs;
     wider_now = wider;
@@ -1669,10 +1671,15 @@ static void test_score_panel(float wider, int parts) {
     GREF(uint8_t, pixels) = 7;
     GREF(uint8_t, palette) = 9;
     rac4_wide_holds(1);
-    func_0044B278(corners, corners + sizeof points, PAGE);
+    func_0044B278(corners, corners + sizeof points, panel);
     rac4_wide_holds(0);
 
     const openrac_ui_quad live = quad;
+
+    /* The emblem covers half a console screen, with the extra width going to its sides. */
+    CHECK(live.image.width == 256 && live.image.height == 128);
+    CHECK(NEAR(live.x[3] - live.x[0], 256.0f / wider));
+
     ++programs;
     GREF(int32_t, 0x0021EDC8u) = 0;
     GREF(uint8_t, pixels) = 0;
@@ -1730,8 +1737,11 @@ int main(void) {
     test_split_glow();
     test_atmosphere();
     test_sides();
+    /* Widths relative to 4:3, with two extra edge strips on each wider display. */
     test_score_panel(1.0f, 1);
-    test_score_panel(4.0f / 3.0f, 3);
+    test_score_panel(16.0f / 12.0f, 3);
+    test_score_panel(21.0f / 12.0f, 3);
+    test_score_panel(32.0f / 12.0f, 3);
     free(memory);
     return 0;
 }

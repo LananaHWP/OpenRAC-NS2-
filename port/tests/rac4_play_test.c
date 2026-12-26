@@ -509,6 +509,7 @@ static void test_load_destination(void) {
         LOADED = 2,
         READ_ERROR = 0x16
     };
+
     /* The story and co-op tables skip the same three planets (seen in game code: func_00159AB0). */
     const int missing[] = {3, 9, 12, 23, 29, 32};
 
@@ -536,8 +537,12 @@ static void test_load_destination(void) {
     func_00464AF8(LOADED);
     CHECK(card_state == LOADED);
 
-    /* A card event outside the load flow keeps its meaning, even in the menus. */
+    /* A zero-filled destination cannot resume the campaign in the multiplayer menu. */
     GREF(int32_t, CURRENT_LEVEL) = 0;
+    func_00464AF8(LOADED);
+    CHECK(card_state == READ_ERROR);
+
+    /* A card event outside the load flow keeps its meaning, even in the menus. */
     func_00464AF8(1);
     CHECK(card_state == 1);
 }
