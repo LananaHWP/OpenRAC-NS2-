@@ -56,6 +56,14 @@ CORRECTED = {
     # The callee gives an s32 (func_0045D7B0's code), left in $v0; func_L01_00507260 reads it.
     "src/overlays/shared/L00_005C98F0.c": (("extern void func_L00_005C9638(", "extern s32 func_L00_005C9638("),
                                            ("        func_L00_005C9638(", "        return func_L00_005C9638(")),
+    # Two calls passed on with their caller's arguments still in their registers: a player's number (func_00534D70 and
+    # others give it), and a message with its seconds (func_L00_006E8DC8).
+    "src/game/00496E38.c": (("s32 func_004AB120();", "s64 func_004AB120(s32);"),
+                            ("void func_00496E38(void)", "s64 func_00496E38(s32 player)"),
+                            ("    func_004AB120();", "    return func_004AB120(player);")),
+    "src/overlays/shared/L00_0061E508.c": (("func_L00_0062C970(); ", "func_L00_0062C970(u32, s32); "),
+                                           ("func_L00_0061E508(void)", "func_L00_0061E508(u32 value, s32 time)"),
+                                           ("    func_L00_0062C970();", "    func_L00_0062C970(value, time);")),
 }
 _PAL_DATA = re.compile(r"\b(D_[0-9A-F]{8})__pal\b")
 VERSIONS = ("us", "pal")
