@@ -103,6 +103,10 @@ VkShaderModule module_of(Program& program, const std::vector<std::uint32_t>& cod
         return VK_NULL_HANDLE;
     }
 
+    if (g->molten_vk) {
+        g->shared_variants.add(module, code);
+    }
+
     return module;
 }
 
