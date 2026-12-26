@@ -6,6 +6,7 @@ from unittest import mock
 
 import deadlocked
 import moby_class
+import palettes_left_out
 from formats import Texture
 from level import HERO_TEXTURES, Level, hero_look_texture
 from moby_class import HERO_LOOK_CLASSES, moby_classes
@@ -71,6 +72,11 @@ class DeadlockedTests(unittest.TestCase):
         with mock.patch.object(moby_class, "class_palettes", return_value=other):
             classes = moby_classes(found)
         self.assertEqual([classes[n].palettes for n in (9207, HERO_LOOK_CLASSES + 1)], [other, other])
+
+    def test_a_palette_left_out_is_named(self):
+        disc = {9207: {1}, 8199: {1, 2, 3}, 9400: {1}}
+        self.assertEqual(palettes_left_out.left_out(disc, {9207: {1}, 8199: {2}}), {8199: [1, 3], 9400: [1]})
+        self.assertEqual(palettes_left_out.left_out(disc, disc), {})
 
 
 if __name__ == "__main__":
