@@ -8,6 +8,10 @@
 /* The relocated ring used by placement, including after a guest snapshot. */
 gaddr rac4_coop_history(int slot);
 
+/* The port's places for the weapons' sound banks beside the disc's three (coop_banks.c), 0x10 bytes each. */
+#define COOP_BANKS 4
+gaddr rac4_coop_banks(void);
+
 /* Addressless imports in libraries.tsv. The caller supplies the relocated disc address. */
 gaddr game_coop_history(gaddr base, int slot);
 void game_coop_prepare(void);

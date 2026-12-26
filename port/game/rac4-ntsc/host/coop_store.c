@@ -16,7 +16,7 @@
 
 enum {
     HISTORY = 1, WEAPON, START, STATS, COMPARE, BACKUP, KILLS, RESULTS, PAD_ROWS, BOLT_ROWS,
-    PREVIOUS, RATIO, TURRETS, BAG, HELD, PICKUP,
+    PREVIOUS, RATIO, TURRETS, BAG, HELD, PICKUP, BANKS,
 };
 
 /* These ids and sizes are part of the snapshot. Global pairs precede the per-object pairs. */
@@ -37,6 +37,7 @@ static const uint16_t bytes[] = {
     [BAG] = 0x80,
     [HELD] = 8,
     [PICKUP] = 8,
+    [BANKS] = COOP_BANKS * 0x10,
 };
 
 static int seats(void) {
@@ -100,6 +101,11 @@ void game_coop_prepare(void) {
     for (unsigned table = HISTORY; table <= BOLT_ROWS; ++table) {
         (void)extra(table, 0);
     }
+    (void)extra(BANKS, 0);
+}
+
+gaddr rac4_coop_banks(void) {
+    return extra(BANKS, 0);
 }
 
 /* The two checkpoint records are discarded together on level initialization. */
