@@ -33,6 +33,9 @@ struct GameDistanceTies {
 struct SceneryLayout {
     std::uint32_t tie_cap_after = 0x48;   // the ties' cap (GameProfile::tie_cap_after_records)
     std::uint32_t terrain_before = 0x44;  // the terrain (GameProfile::terrain_before_tie_records)
+    // The table of the ties' classes (GameProfile::tie_class_table); 0: neither the ties'
+    // occlusion words nor their near faces are read.
+    std::uint32_t tie_classes = 0;
 };
 
 // Reads records on the capture thread; `words` names matrix and record-pointer globals from

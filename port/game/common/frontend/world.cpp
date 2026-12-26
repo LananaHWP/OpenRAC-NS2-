@@ -287,8 +287,7 @@ LevelSources level_sources(int wanted) {
     sources.glow_marks = g->render.profile->marked_glow();
 
     // The profile prepares the geometry for the enhanced renderer, or for all.
-    if (renderer::enhanced_rendering_available()
-        || g->render.profile->prepares_every_renderer()) {
+    if (renderer::enhanced_rendering_available() || g->render.profile->prepares_every_renderer()) {
         sources.prepare_geometry = g->render.profile->level_geometry_preparer();
     }
 
@@ -683,7 +682,8 @@ void use_level(int number) {
                             && !g->render.profile->level_is_menus(number);
     const bool read = read_level(wanted, sources, error);
 
-    // No scenery expected and none found: the 2D path alone, with nothing to report.
+    // No scenery expected and none found: the 2D path and what the game hands over in commands, with
+    // nothing to report.
     if (!has_levels && !read) {
         crash::level_breadcrumb("level scenery unavailable", wanted);
         log::info(
@@ -692,6 +692,18 @@ void use_level(int number) {
         run_graphics([&] {
             auto hud = std::make_unique<renderer::DirectRenderer>("hud", renderer::Bucket::Hud);
             g->render.renderer->add(std::make_unique<renderer::DirectBackground>(*hud), error);
+
+            // A world handed over in commands is strips, which the effects draw.
+            if (g->render.profile->world_in_commands()
+                && g->render.renderer->add(
+                       std::make_unique<renderer::EffectRenderer>(
+                           "world strips", renderer::EffectPart::All, renderer::Bucket::Particles
+                       ),
+                       error
+                   ) == nullptr) {
+                log::error("the world's strips are not drawn: {}", error);
+            }
+
             g->render.renderer->add(std::move(hud), error);
 
             // A new renderer is set up once its renderers are in.

@@ -28,12 +28,11 @@
 #include "game/common/guest_read.h"
 #include "game/common/moby_proc.h"
 #include "game/common/scenery_sway.h"
+#include "game/rac4-ntsc/host/loading_scene.h"
+#include "game/rac4-ntsc/host/render.h"
 #include "openrac/guest.h"
 #include "polaris/core/math.h"
 #include "polaris/features/scene/level.h"
-
-// The pack of the loading screen that plays (host/tools.c).
-extern "C" int rac4_loading_scene(void);
 
 namespace openrac::game::rac4 {
 namespace {
@@ -127,9 +126,9 @@ constexpr std::uint32_t kMobyClass = 0xBC;
 constexpr int kHeroClass = 9207;
 constexpr int kHeroLookClasses = 6000;
 constexpr int kHeroLooks = 17;
-constexpr int kBangleClasses = 100000;
+constexpr int kBangleClasses = 100'000;
 constexpr int kBangles = 15;
-constexpr int kMissionClasses = 1000000;
+constexpr int kMissionClasses = 1'000'000;
 constexpr int kMissions = 64;
 
 // Returns the loaded program's address for the main program's `address`.
@@ -595,11 +594,14 @@ public:
     }
 
     // MobyProc's instructions are Up Your Arsenal's: undrawn past its draw distance (+0x32, at most
-    // the cap), faded over the last 16 units (0x00470FB8 to 0x00471100).
+    // the cap), faded over the last 16 units (0x00470FB8 to 0x00471100). A vehicle fades in with its light.
     std::optional<std::uint8_t> moby_distance_fade(
         const std::uint8_t* moby, const host::GameState& state
     ) const override {
-        return host::moby_proc_distance_fade(moby, state);
+        const std::optional<std::uint8_t> fade = host::moby_proc_distance_fade(moby, state);
+        const int arrival = rac4_arrival_fade(moby);
+
+        return fade && arrival < *fade ? static_cast<std::uint8_t>(arrival) : fade;
     }
 
     // A menu's models (the skins, the weapons) are drawn over what it drew before them, and one drawn
@@ -685,8 +687,9 @@ public:
 
     [[nodiscard]] std::optional<std::uint32_t> freeze_mode() const override { return 4; }
 
-    // Every 2D writer of the game records its shapes (host/ui2d.c); none leaves packets in the list.
-    [[nodiscard]] bool world_without_list_is_whole() const override { return true; }
+    // Every 2D writer and world strip of the game is recorded (host/ui2d.c, host/render.c); none
+    // leaves packets in the list.
+    [[nodiscard]] bool world_in_commands() const override { return true; }
 
     // The world of the loading screen that plays, a pack of its own on the disc (level_change_begin,
     // 0x004F3DA8, picks it by the trip): exported as levels 95 to 97 (extractor/level.py,
@@ -739,6 +742,10 @@ public:
     [[nodiscard]] std::uint32_t tie_cap_after_records() const override { return 0x50; }
 
     [[nodiscard]] std::uint32_t terrain_before_tie_records() const override { return 0x48; }
+
+    // TieProc's classes (level 0's 0x006707F0 and 0x00671770). Sarathos's first camera stands
+    // inside a rock, which shows nothing from within: only its back faces are there.
+    [[nodiscard]] std::uint32_t tie_class_table() const override { return kTieClasses; }
 
     [[nodiscard]] std::array<std::vector<std::array<float, 2>>, 2> scenery_sway(
         std::span<const std::uint8_t> ram, int level

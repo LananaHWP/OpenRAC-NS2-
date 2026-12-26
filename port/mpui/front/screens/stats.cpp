@@ -103,6 +103,7 @@ void draw_record(Front& front, Area body, int page) {
     const Area box = draw_box(ui, body);
     ListSpec spec;
     spec.name = "facts";
+    spec.still = look().row_mark > 0.0f;
     spec.count = static_cast<int>(lines.size());
     spec.heading = [&lines](int n) {
         return lines[static_cast<std::size_t>(n)].heading;
@@ -171,7 +172,8 @@ void draw_ranking(Front& front, Area body) {
         table.cut_top(4.0f);
     }
 
-    Area head = Area{table.x, table.y, table.w, theme::kRow}.inset(theme::kPad * 0.5f, 0.0f);
+    Area head = Area{table.x, table.y, table.w, theme::kRow}
+                    .inset(theme::kPad * 0.5f + look().row_mark, 0.0f);
     const Area rows = draw_heading(ui, table, "");
     constexpr float kPlace = 46.0f;
     constexpr float kScore = 92.0f;
@@ -219,6 +221,7 @@ void draw_ranking(Front& front, Area body) {
             paint.text(line.cut_right(record), rank.record, kBodyText, theme::kMuted, Align::RIGHT);
             line.cut_right(20.0f);
             paint.text(line.cut_right(clan), rank.clan, kBodyText, theme::kMuted);
+            line.cut_right(theme::kPad);
         }
 
         paint.text(line, rank.name, kBodyText, name_colour(rank.flags, row.item.focused));
@@ -249,7 +252,20 @@ void draw_stats(Front& front, Area body) {
     memory.stat_tab =
         std::min(ui.tabs(top, tabs, memory.stat_tab), static_cast<int>(tabs.size()) - 1);
 
-    if (memory.stat_tab == static_cast<int>(tabs.size()) - 1) {
+    const bool ranking = memory.stat_tab == static_cast<int>(tabs.size()) - 1;
+
+    // Whose record it is. The ranking needs the whole width for its columns.
+    if (look().side_player != nullptr && front.wide() && !ranking) {
+        const openrac_front_person& me = state.me;
+        const std::string rank = has(me, OPENRAC_FRONT_GUEST)
+                                     ? std::string(say("Guest, not ranked"))
+                                 : me.rank > 0 ? say("Rank {0}", std::to_string(me.rank))
+                                               : std::string(say("Not ranked yet"));
+        look().side_player(front, body.cut_right(190.0f), me, rank);
+        body.cut_right(theme::kGap);
+    }
+
+    if (ranking) {
         draw_ranking(front, body);
     } else {
         draw_record(front, body, memory.stat_tab);
@@ -267,8 +283,19 @@ void draw_settings(Front& front, Area body) {
         state.setting_pages, state.setting_pages + state.setting_page_count
     );
     memory.setting_tab = ui.tabs(top, tabs, memory.setting_tab);
-    const Area help = draw_text_box(ui, body.cut_bottom(46.0f));
-    body.cut_bottom(theme::kGap);
+    Area help;
+
+    // What an option does stands under the rows, or beside them under the page's picture.
+    if (look().side_art != nullptr) {
+        Area side = body.cut_right(front.wide() ? 256.0f : 176.0f);
+        body.cut_right(theme::kGap);
+        look().side_art(front, side, OPENRAC_FRONT_SETTINGS, 100.0f);
+        help = draw_text_box(ui, side);
+    } else {
+        help = draw_text_box(ui, body.cut_bottom(46.0f));
+        body.cut_bottom(theme::kGap);
+    }
+
     const OptionsResult result = draw_options(
         front,
         draw_box(ui, body),

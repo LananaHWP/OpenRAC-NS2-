@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "../game/rac4-ntsc/host/rac4_game.h"
+#include "../game/rac4-ntsc/host/rac4_version.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
 
@@ -30,6 +31,7 @@ int openrac_game_start_level = -1;
 static int asked_level = -1, asked_mission = -1, asked_count;
 static int swapped = -1;
 static int in_level;
+static int overlay = FRONTBIN_OVERLAY;
 static unsigned first_hook;
 
 #define CHECK(value) check((value), __LINE__)
@@ -50,7 +52,7 @@ gaddr openrac_relocate_data(gaddr address) {
 }
 
 int openrac_game_loaded_overlay(void) {
-    return in_level ? 1 : FRONTBIN_OVERLAY;
+    return overlay;
 }
 
 uint32_t rac4_program_loads(void) {
@@ -58,7 +60,7 @@ uint32_t rac4_program_loads(void) {
 }
 
 int rac4_level_known(int level) {
-    return level == 1 || level == 4;
+    return level == 1 || level == 4 || level == 42 || level == 44 || level == 62;
 }
 
 /* Two mission sets here, indexed by row rather than level. */
@@ -81,7 +83,10 @@ const char* openrac_env_string(const char* name) {
         return LOG;
     }
 
-    return strcmp(name, "OPENRAC_RAC4_NEXT") == 0 ? "60:1,200:1:7,250:4:3,300:4:2,400:77" : NULL;
+    /* Two map changes, the second to a split-screen map, then an unknown level. */
+    return strcmp(name, "OPENRAC_RAC4_NEXT") == 0
+               ? "60:1,200:1:7,250:4:3,300:4:2,600:42,820:44,1800:62,2100:77"
+               : NULL;
 }
 
 /* The game's own requests. */
@@ -98,6 +103,42 @@ void func_0046A290(int mission) {
 
 static void earlier_hook(unsigned frame) {
     first_hook = frame;
+}
+
+/* No menu skins remain when the script leaves the lobby. */
+void rac4_skin_leave(void) {}
+
+/* A map change returns through the multiplayer menu and waits for its own program and data. */
+static void test_map_change(unsigned frame, int from, int to) {
+    const int before = asked_count;
+
+    /* All maps use the same program (seen in game code: func_001579A0). */
+    overlay = 41;
+    in_level = 1;
+    GREF(int32_t, CURRENT_LEVEL) = from;
+    openrac_game_on_frame(frame);
+    CHECK(asked_level == 0 && asked_count == before + 1);
+
+    /* The level number changes before the program does. */
+    GREF(int32_t, CURRENT_LEVEL) = 0;
+    GREF(int32_t, CHANGE_PENDING) = 1;
+    openrac_game_on_frame(++frame);
+    GREF(int32_t, CHANGE_PENDING) = 0;
+    GREF(uint8_t, RAC4_LOBBY_DATA) = 1;
+    openrac_game_on_frame(++frame);
+    CHECK(asked_count == before + 1);
+
+    /* The menu still needs to load its lobby data (seen in game code: func_L00_00707778). */
+    overlay = 0;
+    in_level = 0;
+    GREF(uint8_t, RAC4_LOBBY_DATA) = 0;
+    openrac_game_on_frame(++frame);
+    CHECK(asked_count == before + 1);
+    GREF(uint8_t, RAC4_LOBBY_DATA) = 1;
+    openrac_game_on_frame(++frame);
+    CHECK(asked_count == before + 2 && asked_level == to && asked_mission == -1);
+    openrac_game_on_frame(++frame);
+    CHECK(asked_count == before + 2);
 }
 
 int main(void) {
@@ -142,6 +183,13 @@ int main(void) {
     CHECK(asked_count == 2 && asked_level == 4 && asked_mission == 2);
     openrac_game_on_frame(500);
     CHECK(asked_count == 2);
+
+    openrac_game_on_frame(600);
+    CHECK(asked_count == 3 && asked_level == 42 && asked_mission == -1);
+    test_map_change(820, 42, 44);
+    test_map_change(1800, 44, 62);
+    openrac_game_on_frame(2100);
+    CHECK(asked_count == 7);
 
     FILE* log = fopen(LOG, "r");
 

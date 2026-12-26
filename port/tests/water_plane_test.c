@@ -66,7 +66,8 @@ static void begin(void) {
 static void take(const openrac_strip* strip) {
     const int surface = strips++ & 1;
 
-    CHECK(begun == 1 && strip->count == 130 && (strip->flags & OPENRAC_STRIP_LIQUID) != 0);
+    /* Two rows of 65 points across the view and 12 past either side. */
+    CHECK(begun == 1 && strip->count == 2 * (65 + 2 * 12) && (strip->flags & OPENRAC_STRIP_LIQUID) != 0);
     CHECK(settings[0x47] == (surface ? 0x5000Bu : 0x51001u));
     CHECK(settings[0x42] == ((uint64_t)(surface ? 0x40 : 0x20) << 32 | 0x64u));
     plains += strip->plain;

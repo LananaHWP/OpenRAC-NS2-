@@ -7,6 +7,8 @@
  * server for anything; mp_front_drive.c does. */
 #include <ctype.h>
 
+#include "../../common/lib/mp_rules.h"
+#include "../../common/lib/mp_text.h"
 #include "mp_admin.h"
 #include "mp_card.h"
 #include "mp_connection.h"
@@ -19,9 +21,7 @@
 #include "mp_menus.h"
 #include "mp_net_internal.h"
 #include "mp_rooms.h"
-#include "../../common/lib/mp_rules.h"
 #include "mp_servers.h"
-#include "../../common/lib/mp_text.h"
 #include "mpui/words.h"
 #include "openrac/game_host.h"
 #include "openrac/social.h"

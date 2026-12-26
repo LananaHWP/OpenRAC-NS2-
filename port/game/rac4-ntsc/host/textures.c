@@ -13,6 +13,8 @@
  */
 #include "textures.h"
 
+#include <string.h>
+
 #include "../../common/lib/effect_texture.h"
 #include "../../common/lib/strip_state.h"
 #include "draw_state.h"
@@ -152,7 +154,7 @@ int rac4_texture_image(uint64_t texture, openrac_game_ui_image* out) {
     out->width = (uint16_t)(1u << width_log2);
     out->height = (uint16_t)(1u << height_log2);
     out->bits = !indexed ? 32 : kind == KIND_4 ? 4 : 8;
-    out->swizzled = out->bits != 8 ? 0 : OPENRAC_UI_IMAGE_PALETTE_ORDER;
+    out->swizzled = out->bits != 8 ? 0 : OPENRAC_UI_SWIZZLED_PALETTE;
     out->reserved[0] = out->reserved[1] = 0;
 
     if (s_rows[picture_place(texture)] != 0) {
@@ -160,7 +162,7 @@ int rac4_texture_image(uint64_t texture, openrac_game_ui_image* out) {
     }
 
     if (indexed && (pixels & 1u) != 0) {
-        out->swizzled |= OPENRAC_UI_IMAGE_TILED;
+        out->swizzled |= (OPENRAC_UI_SWIZZLED_PIXELS | OPENRAC_UI_SWIZZLED_UPRIGHT);
     }
 
     return 1;
@@ -172,6 +174,32 @@ unsigned long long func_00464778__game(gaddr picture);
 int func_00449120__game(int data, int width_log2, int height_log2, int kind);
 int func_00449298__game(int data, int kind);
 
+/* The round light most effects add to the picture. On the disc its edge texels are not black (up to
+ * 29 of 193), so each distant light stands in a faint square. Our choice, not the console's: the
+ * edge's level is taken from the whole light, and what is left stretched so that its middle stays as
+ * bright. All its texels are grey, and its palette is its own. */
+enum { LIGHT = 0x2C, LIGHT_EDGE = 29, LIGHT_MIDDLE = 193, PALETTE_COLOURS = 256 };
+
+/* Changes the light's palette once after each load: the colours the disc has first tell that it is
+ * still the disc's. */
+static void clear_light_edge(gaddr palette) {
+    static const uint32_t disc[4] = {0x80ABABABu, 0x80565656u, 0x80ACACACu, 0x80575757u};
+
+    if (palette > openrac_guest_ram_size - 4u * PALETTE_COLOURS
+        || memcmp(G(palette), disc, sizeof disc) != 0) {
+        return;
+    }
+
+    for (gaddr at = palette; at < palette + 4u * PALETTE_COLOURS; at += 4u) {
+        const uint32_t colour = GREF(uint32_t, at), level = colour & 0xFFu;
+        const uint32_t above = level > LIGHT_EDGE ? level - LIGHT_EDGE : 0u;
+        const uint32_t middle = LIGHT_MIDDLE - LIGHT_EDGE;
+        const uint32_t grey = (above * LIGHT_MIDDLE + middle / 2u) / middle;
+
+        GREF(uint32_t, at) = (colour & 0xFF000000u) | grey * 0x010101u;
+    }
+}
+
 /* 0x00448F98: an effect texture's handle by its number. A negative one is a buffer of the frame's. */
 unsigned long long func_00448F98(int number) {
     const unsigned long long texture = func_00448F98__game(number);
@@ -179,12 +207,17 @@ unsigned long long func_00448F98(int number) {
     if (number >= 0) {
         const gaddr entry = OPENRAC_DATA(EFFECT_TEXTURES) + 16u * (gaddr)number;
         const gaddr data = RAC4_WORD(gaddr, EFFECT_DATA);
+        const gaddr palette = data + 64u * GREF(uint16_t, entry + 10u);
+
+        if (number == LIGHT) {
+            clear_light_edge(palette);
+        }
 
         /* The game sends these texels as they lie, in its own order. */
         rac4_texture_place_tiled(
             picture_place(texture), data + 64u * GREF(uint16_t, entry + 8u)
         );
-        rac4_texture_place(palette_place(texture), data + 64u * GREF(uint16_t, entry + 10u));
+        rac4_texture_place(palette_place(texture), palette);
     }
 
     return texture;

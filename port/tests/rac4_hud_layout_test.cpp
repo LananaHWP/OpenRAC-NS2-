@@ -96,6 +96,7 @@ std::vector<FrameSplice> g_splices;
 float g_wider = 1.0f;
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 bool g_edges = true;
+bool g_online = false;  // Co-op online: several heroes, one view a player.
 
 int slot_of(const Part& part) {
     return part.slot >= 0 ? part.slot : g_group->slot;
@@ -414,6 +415,8 @@ void rac4_screen_size(int* width, int* height) {
 
 void rac4_view_interface(int) {}
 
+void rac4_view_lines(int) {}
+
 // The game's layouts, without the port's side-by-side option (rac4_views_test.c).
 int rac4_views_beside(void) {
     return 0;
@@ -421,6 +424,10 @@ int rac4_views_beside(void) {
 
 int rac4_beside_hud(rac4_hud_beside*) {
     return 0;
+}
+
+int rac4_coop_on(void) {
+    return g_online ? 1 : 0;
 }
 
 int func_00497810(unsigned player) {
@@ -839,6 +846,24 @@ int main() {
         }
     }
 
+    // Online co-op has several heroes, but the arena's counters and the boss's bar stand at the right as with
+    // one: they are no bars between views.
+    g_online = true;
+
+    for (const Group& group : groups(0)) {
+        if (group.player != kShared || (group.slot != 0x05 && group.slot != 0x0A)) {
+            continue;
+        }
+
+        for (const int split : {1, 2, 3}) {
+            for (const float shape : {4.0f / 3.0f, 16.0f / 9.0f, 21.0f / 9.0f, 32.0f / 9.0f}) {
+                ++laid_out;
+                failed += holds(group, split, shape * 0.75f, true) ? 0 : 1;
+            }
+        }
+    }
+
+    g_online = false;
     std::printf("%d layouts, %d failed\n", laid_out, failed);
     CHECK(laid_out > 1000);
     CHECK(failed == 0);

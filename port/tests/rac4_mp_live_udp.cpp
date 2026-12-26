@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 
+#include "common/env.h"
 #include "openrac/game_host.h"
 #include "openrac/host_env.h"
 #include "openrac/player_login.h"
@@ -16,7 +17,7 @@
 #include "voice/transport.h"
 
 namespace {
-    std::optional<openrac::voice::Transport> udp;
+std::optional<openrac::voice::Transport> udp;
 }
 
 extern "C" {
@@ -52,9 +53,9 @@ size_t live_input_receive(void*, uint8_t* body, size_t capacity) {
 
 // What the runtime and the launcher give the client.
 namespace openrac::program {
-    std::filesystem::path data_home() {
-        return openrac_env_string("OPENRAC_LIVE_HOME");
-    }
+std::filesystem::path data_home() {
+    return openrac_env_string("OPENRAC_LIVE_HOME");
+}
 }  // namespace openrac::program
 
 extern "C" {
@@ -64,8 +65,19 @@ const char* openrac_build_commit(void) {
     return "live";
 }
 
+// Reads the same snapshot as the game while the test supplies its own build name.
 const char* openrac_env_string(const char* name) {
-    return std::getenv(name);
+    const auto var = openrac::env::find(name);
+
+    // The test treats an unknown option like an unset one.
+    if (!var) {
+        return nullptr;
+    }
+
+    const auto value = openrac::env::value(*var);
+
+    // A present but empty string still turns on a switch that checks for presence.
+    return value ? value->data() : nullptr;
 }
 
 openrac_online_mod openrac_game_online_mod(unsigned) {
@@ -76,8 +88,8 @@ openrac_online_mod openrac_game_online_mod(unsigned) {
 openrac_login_result openrac_player_answer(
     int hub, const char* challenge, size_t length, char* answer, size_t capacity
 ) {
-    const char* guest = std::getenv("OPENRAC_LIVE_GUEST");
-    const char* sign = std::getenv("OPENRAC_LIVE_SIGN");
+    const char* guest = openrac_env_string("OPENRAC_LIVE_GUEST");
+    const char* sign = openrac_env_string("OPENRAC_LIVE_SIGN");
 
     if (guest) {
         std::snprintf(answer, capacity, "%s", guest);
@@ -88,9 +100,10 @@ openrac_login_result openrac_player_answer(
     answer[0] = 0;
 
     // A challenge has letters, digits, colons and hyphens alone: nothing for the shell to read.
-    if (sign && words.find_first_not_of(
-                    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-"
-                ) == std::string::npos) {
+    if (sign
+        && words.find_first_not_of(
+               "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-"
+           ) == std::string::npos) {
         const auto command = std::string(sign) + (hub ? " hub " : " game ") + words;
 
         if (FILE* from = popen(command.c_str(), "r")) {

@@ -936,11 +936,17 @@ fn clock_text(clock: &[u8]) -> Option<String> {
 /// to make a new one. The file is read back before the rename and removed on any failure, so
 /// nothing of the editor's is left in or beside the folder.
 pub fn replace_save(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    use std::io::Write;
+
     let folder = path.parent().ok_or("the save has no folder")?;
     let beside = folder.parent().ok_or("the save's folder has no card around it")?;
     let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let tmp = beside.join(format!(".editing_{}_{}", name(folder), name(path)));
-    let done = fs::write(&tmp, bytes)
+    // Never overwrite a competing writer's file or follow a link in its place.
+    let mut file = fs::File::create_new(&tmp).map_err(|e| format!("could not start the save: {e}"))?;
+    let written = file.write_all(bytes).and_then(|()| file.sync_all());
+    drop(file);
+    let done = written
         .map_err(|e| format!("could not write the save: {e}"))
         .and_then(|()| match fs::read(&tmp) {
             Ok(back) if back == bytes => Ok(()),

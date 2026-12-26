@@ -121,6 +121,10 @@ struct EffectQuad {
     // A sky sprite (a star or glow of the sky): drawn among the sky's shells, by the sky's own
     // effect part (EffectPart::Sky), not with the world's effects.
     bool sky = false;
+    // The game's fog, as an EffectStrip's.
+    bool fogged = false;
+    std::array<float, 4> fog{};
+    std::uint32_t fog_colour = 0;
     // The one view of a split screen it is drawn in, plus one; 0 for every view. Each player's view
     // has its own of the same id, turned to its camera.
     std::uint32_t view = 0;
@@ -167,6 +171,8 @@ struct EffectStrip {
     bool fogged = false;
     std::array<float, 4> fog{};    // Slope, offset, lower and upper clamp.
     std::uint32_t fog_colour = 0;  // Display bytes, red low.
+    // F is the offset plus the slope over the depth in world units, cut to 0 to 255 at each pixel.
+    bool fog_inverse = false;
     // Drawn with the liquids, before the shrubs and the mobys: a liquid, or a strip the game sent
     // before those. Writes the depth where `state` says.
     bool before_mobys = false;
@@ -176,6 +182,8 @@ struct EffectStrip {
     bool untextured = false;    // No texture is sampled.
     // The one view of a split screen it is drawn in, plus one; 0 for every view.
     std::uint32_t view = 0;
+    // A textured strip's pixels take the alpha test of `state`; without it they are all drawn.
+    bool tested = false;
     // The strip samples a snapshot of the target taken before the pass's first such strip, its ST
     // the place in the game's picture (Up Your Arsenal's heat haze).
     bool frame_copy = false;
@@ -544,7 +552,7 @@ public:
 // The frame's renderers, run in order over one target, and the texture pool they share.
 class Renderer {
 public:
-    Renderer() = default;
+    Renderer();
     ~Renderer();
     Renderer(const Renderer&) = delete;
     Renderer& operator=(const Renderer&) = delete;

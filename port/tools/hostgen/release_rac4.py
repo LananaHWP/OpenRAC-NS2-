@@ -22,6 +22,7 @@ It writes, in port/game/rac4-pal:
   NTSC-U's, is dropped). "gone": definitions that are not this disc's code, or that src/ has already. A
   name PAL has nothing for gets release.DEAD's mark, so what reads it is a stub in hostgen's report;
 - release/skip.txt: the files with nothing left in them;
+- headers/: the maths library declarations in PAL names;
 - hostgen.json, libraries.tsv, hand/names.tsv, hand/overrides.tsv: rac4-ntsc's, in PAL's names;
 - tables/ps2_float.tsv: which functions compute with floats; tables/never_run.tsv: which without C nothing reaches;
 - checks/*.tsv: what hostgen's guards let pass (assembly_allow, stub_allow, result_allow);
@@ -36,6 +37,7 @@ from __future__ import annotations
 
 import argparse
 import bisect
+import itertools
 import json
 import re
 import sys
@@ -95,6 +97,10 @@ class Disc:
                 # (By the place: the map gives a few of the menus' functions frontbin's name alone.)
                 self.c[moved.get(file, viewed(file)), rac4_view.own_name(name)] = (
                     self.name_at(*place) or rac4_view.own_name(names), place)
+
+    def files(self) -> dict[str, str]:
+        """The file of each function's C."""
+        return {name: file for file, name in self.c}
 
     def name_at(self, program: int, address: int) -> str | None:
         """The function at ADDRESS of a program: the core's and the network code's are the main program's in each."""
@@ -351,6 +357,15 @@ def name_definitions(table: dict, kept: dict[tuple[str, str], str]) -> None:
         table["units"].setdefault(file, {})[name] = new
 
 
+def not_misnamed(us: Disc, measured: list[list[str]], misnamed: list[list[str]]) -> list[list[str]]:
+    """The measured names without those of calls the primary corrects by a row (tables/misnamed_calls.tsv): PAL gets its
+    row of them (copy_tables_rac4.py), which calls the copy at that place with the copy's own result. The family's
+    name, which a measured name is, can have C without one (func_L00_005C8380, a wrapper, for func_L41_00540020)."""
+    files = us.files()
+    said = {(files[row[0]], row[1]) for row in misnamed if row[0] in files}
+    return [row for row in measured if (viewed(row[0]), rac4_view.own_name(row[1])) not in said]
+
+
 def names_table(view: Path, names: Names, gone: dict, empty: list[str], measured: list[list[str]], cfg: dict) -> dict:
     """The release table (release.Release) of the decompilation's names."""
     table = release.Release({"gone": sorted(gone), "gone_in": {k: sorted(v) for k, v in sorted(gone.items())}})
@@ -409,6 +424,24 @@ def carried(value, names: Names, report: dict, where: str):
     return one(value) if isinstance(value, str) else value
 
 
+def guard_names(names: Names, table: dict):
+    """What a guard's row says of a function or datum -> PAL's names of it. A copy a row gives by its level (func_L05_00472810
+    of a shared function) stays that level's, as hostgen reports it; a bare name that levels' files say is each one's."""
+    def said(word: str) -> list[str]:
+        if not NAME.fullmatch(word):
+            return [word]
+        kind, level, digits = NAME.fullmatch(word).groups()
+        if level and kind == "func" and word not in names.us.places and word not in names.twins:
+            family = names.us.name_at(int(level), int(digits, 16))
+            new = family and names.function(family)
+            at = next((at for program, at in names.pal.places.get(new, ()) if program == int(level)), None)
+            if at is not None:
+                return [spelled(kind, int(level), at)]
+        found = [t[word] for t in (table["names"], *table["names_in"].values()) if word in t]
+        return sorted(set(found)) if kind != "func" and found else [names.word(word, MAIN)]
+    return said
+
+
 def guard_rows(table: str, said) -> list[str]:
     """A guard's table (checks/*.tsv: names, then the reason) in the names SAID gives, without the names PAL has nothing for."""
     out = []
@@ -417,14 +450,17 @@ def guard_rows(table: str, said) -> list[str]:
             if line.count("\t"):
                 out.append(line)
             continue
-        *symbols, reason = line.split("\t")
-        new = [said(s) for s in symbols]
-        if not line or any(f"_{release.DEAD}_" in s for s in new):
+        if not line:
             continue
-        reason = re.sub(r"\b(?:func|D)_(?:L\d\d_)?[0-9A-F]{8}\b", lambda m: said(m[0]), reason)
-        for old, now in zip(symbols, new):
-            reason = reason.replace(f"0x{old[-8:]}", f"0x{now[-8:]}")
-        out.append("\t".join([*new, reason]))
+        *symbols, reason = line.split("\t")
+        reason = re.sub(r"\b(?:func|D)_(?:L\d\d_)?[0-9A-F]{8}\b", lambda m: said(m[0])[0], reason)
+        for new in itertools.product(*map(said, symbols)):
+            if any(f"_{release.DEAD}_" in s for s in new):
+                continue
+            why = reason
+            for old, now in zip(symbols, new):
+                why = why.replace(f"0x{old[-8:]}", f"0x{now[-8:]}")
+            out.append("\t".join([*new, why]))
     return out
 
 
@@ -729,6 +765,16 @@ def own_c_rows(table: str, names: Names, report: dict, file: str, parted: dict[s
     return [f"{symbol}\t{rest}" for symbol, rest in out.items()]
 
 
+def library_headers(names: dict[str, str]) -> dict[str, str]:
+    """Carry the maths headers into the PAL tree with the main program's symbol names."""
+    headers = {}
+    for path in sorted((PRIMARY / "headers").rglob("*.h")):
+        rel = path.relative_to(PRIMARY).as_posix()
+        body = NAME.sub(lambda match: names.get(match[0], match[0]), path.read_text(encoding="utf-8"))
+        headers[rel] = f"// Generated from rac4-ntsc/{rel}. Do not edit.\n" + body
+    return headers
+
+
 def generate(source: Path) -> tuple[dict[str, str], dict]:
     """Every file of rac4-pal this writes, by its path there, and the report."""
     facts = json.loads((RELEASE / "release/release.json").read_text(encoding="utf-8"))
@@ -751,8 +797,14 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
         # PAL's own C of which nothing was decided: no NTSC-U function is its twin.
         report["pal_c"] = {"no twin": sorted({n for k, n in kept.items() if own_tree(k[0])} - set(own_c))}
         edits = unit_edits(facts, kept)
-        table = names_table(view, names, gone, empty, rows(RELEASE / "release/measured_names.tsv"), own)
+        table = names_table(view, names, gone, empty, not_misnamed(us, rows(RELEASE / "release/measured_names.tsv"),
+                                                                   rows(PRIMARY / cfg["misnamed_calls"])), own)
         name_definitions(table, kept)
+        # A call whose disc calls another copy of equal code than the callee's twin: release.json "calls".
+        files = us.files()
+        for caller, callees in facts.get("calls", {}).items():
+            for callee, row in callees.items() if isinstance(callees, dict) else ():
+                table["units"].setdefault(files[caller], {})[callee] = row["is"]
     table["edits"] = edits
     report["at_60"] = len(ours)
     report["marked"] = table.pop("marked")
@@ -827,7 +879,7 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
 
     # What the guards let pass (checks/): the primary's rows in PAL's names, with the addresses its reasons give.
     checks = {file: text([f"# rac4-ntsc's rows in PAL's names, and release/release.json's. Written by {ME}; do not edit.",
-                          *guard_rows((PRIMARY / file).read_text(encoding="utf-8"), said), *facts.get(key, [])])
+                          *guard_rows((PRIMARY / file).read_text(encoding="utf-8"), guard_names(names, table)), *facts.get(key, [])])
               for key in ("assembly_allow", "stub_allow", "result_allow") if (file := cfg.get(key))}
 
     # Rooms of 24 (host/mp_wide.c): the tables with a row for each player, and where the C counts them.
@@ -839,6 +891,7 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
 
     out = {
         **tables,
+        **library_headers(table["names"]),
         **checks,
         **wide,
         "release/release_names.json": json.dumps(table, indent=0) + "\n",

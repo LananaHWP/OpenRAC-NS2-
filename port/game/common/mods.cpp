@@ -2193,6 +2193,17 @@ bool load_built_in(const BuiltIn& b, std::unique_ptr<openrac_mod>& out, std::str
         return false;  // not for this disc: nothing to say
     }
 
+    // Apply the game's labels once, before the Controls tab takes pointers into the manifest.
+    for (const SettingText& row : b.setting_text) {
+        const auto setting = std::ranges::find(manifest.settings, row.key, &Setting::key);
+
+        // A removed setting has no row to relabel.
+        if (setting != manifest.settings.end()) {
+            setting->name = row.name;
+            setting->description = row.description;
+        }
+    }
+
     auto mod = std::make_unique<openrac_mod>();
 
     mod->id = manifest.id;

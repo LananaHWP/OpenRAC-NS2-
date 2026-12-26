@@ -42,9 +42,9 @@ int openrac_rac4_menu_sliders(openrac_rac4_menu_slider out[OPENRAC_RAC4_SLIDERS_
  * two lines of capitals ("W", "NUM\n4"); an empty one, or null `labels`, leaves the game's icon. */
 void openrac_rac4_key_icons(const char* const labels[RAC4_ICONS]);
 
-/* ui2d.c: draws the key of the icon at the cell (u, v) of the font's icon picture over `rect`, as
- * strong as `alpha` (0x80 full). 0 when there is none, and the game's icon is drawn. */
-int rac4_key_cap(int u, int v, const float rect[4], uint32_t alpha);
+/* Draws the key over `rect` when `cell` is a whole button on the current font's `texture`.
+ * Returns 0 to keep the game's picture. Both rectangles are left, top, right, bottom. */
+int rac4_key_cap(uint64_t texture, const float cell[4], const float rect[4], uint32_t alpha);
 
 #ifdef __cplusplus
 }

@@ -421,7 +421,8 @@ std::optional<Item> enhanced_quality_item(Id id, std::uint8_t /*where*/) {
             it.on = set.reflection_probes && it.enabled;
             return it;
         case Id::ModernWater:
-            it.shown = enhanced_on();
+            // Deadlocked's levels have no modern water: the game's own is all there is.
+            it.shown = enhanced_on() && !std::string_view(openrac_game.id).starts_with("rac4-");
             it.on = set.modern_water;
             return it;
         case Id::ShadowQuality: {

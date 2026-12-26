@@ -1,8 +1,8 @@
 {
 "about": "PAL's view of rac4-decomp. Written by port/tools/hostgen/release_rac4.py; do not edit.",
 "evidence": {
-"function: at most of its places": 133,
-"function: at the same places": 17000,
+"function: at most of its places": 185,
+"function: at the same places": 16948,
 "function: by hand (release.json twins)": 7
 },
 "names": {
@@ -11938,8 +11938,8 @@
 "func_L00_00651088": "func_L00_00654378",
 "func_L00_00651348": "func_L00_00654638",
 "func_L00_00651378": "func_L00_00654668",
-"func_L00_006514C8": "func_L00_00654870",
-"func_L00_00651558": "func_L00_00654900",
+"func_L00_006514C8": "func_L00_006547B8",
+"func_L00_00651558": "func_L00_00654848",
 "func_L00_00651580": "func_L00_00654870",
 "func_L00_00651610": "func_L00_00654900",
 "func_L00_006525F0": "func_L00_00655950",
@@ -11972,15 +11972,15 @@
 "func_L00_00657D40": "func_L00_0065B0A8",
 "func_L00_00657D68": "func_L00_0065B0D0",
 "func_L00_00657FC8": "func_L00_0065B330",
-"func_L00_00658420": "func_L00_0065B7A8",
+"func_L00_00658420": "func_L00_0065B788",
 "func_L00_00658440": "func_L00_0065B7A8",
-"func_L00_006586B0": "func_L00_0065BA78",
-"func_L00_006586D0": "func_L00_0065BA78",
-"func_L00_006586F0": "func_L00_0065BA78",
+"func_L00_006586B0": "func_L00_0065BA18",
+"func_L00_006586D0": "func_L00_0065BA38",
+"func_L00_006586F0": "func_L00_0065BA58",
 "func_L00_00658710": "func_L00_0065BA78",
-"func_L00_006587F8": "func_L00_0065BBC8",
-"func_L00_00658818": "func_L00_0065BBC8",
-"func_L00_00658838": "func_L00_0065BBC8",
+"func_L00_006587F8": "func_L00_0065BB60",
+"func_L00_00658818": "func_L00_0065BB80",
+"func_L00_00658838": "func_L00_0065BBA0",
 "func_L00_00658860": "func_L00_0065BBC8",
 "func_L00_00658CF8": "func_L00_0065C060",
 "func_L00_00659348": "func_L00_0065C720",
@@ -14897,8 +14897,8 @@
 "func_L01_0043A5A8": "func_L01_0043B560",
 "func_L01_0043A6F8": "func_L01_0043B6B8",
 "func_L01_0043A8C8": "func_L01_0043B898",
-"func_L01_0043A9A0": "func_L01_00493410",
-"func_L01_0043AA40": "func_L01_004934B0",
+"func_L01_0043A9A0": "func_L01_0043B970",
+"func_L01_0043AA40": "func_L01_0043BA18",
 "func_L01_0043AB40": "func_L01_0043BB18",
 "func_L01_0043AC90": "func_L01_0043BC68",
 "func_L01_0043AE40": "func_L01_0043BE18",
@@ -17145,8 +17145,8 @@
 "func_L01_005DAF90": "func_L01_005DFB08",
 "func_L01_005DAFE8": "func_0049B418",
 "func_L01_005DB060": "func_L01_005DFBD8",
-"func_L01_005E38A8": "func_L00_006D72A8",
-"func_L01_005E38B8": "func_L00_006F2EF0",
+"func_L01_005E38A8": "func_L00_006AE3A0",
+"func_L01_005E38B8": "func_L00_006AE3C0",
 "func_L01_005E5AD8": "func_L01_005EA690",
 "func_L01_005E5BC0": "func_L01_005EA778",
 "func_L01_005E5E50": "func_L01_005EAA08",
@@ -17543,7 +17543,7 @@
 "func_L04_00570E50": "func_L04_00574DC0",
 "func_L04_005B06F0": "func_L04_005B4B98",
 "func_L04_005E2A10": "func_L00_0069A9A8",
-"func_L04_006028D8": "func_L00_00699630",
+"func_L04_006028D8": "func_L04_00607248",
 "func_L04_0063FC80": "func_00527718",
 "func_L04_0065F480": "func_L04_00664250",
 "func_L04_00661558": "func_L04_00666330",
@@ -23098,7 +23098,8 @@
 "func_L00_00733B40": "func_L00_00726378"
 },
 "src/levels/01_dreadzone_station/L01_006BD448.c": {
-"func_L00_00680CC0": "func_L00_0065BB60"
+"func_L00_00680CC0": "func_L00_0065BB60",
+"func_L00_006587F8": "func_L00_0065BB60"
 },
 "src/levels/02_catacrom_graveyard/L02_004FA1A0.c": {
 "func_L00_007122A8": "func_L00_006AD710"
@@ -23188,7 +23189,8 @@
 "func_L00_00658420": "func_L00_006263E8"
 },
 "src/levels/shared/L01_0047DE90.c": {
-"func_L00_00520F68": "func_L00_00508378"
+"func_L00_00520F68": "func_L00_00508378",
+"func_L00_00507EA8": "func_L00_00508378"
 },
 "src/levels/shared/L01_00491A88.c": {
 "func_L00_0061E6E0": "func_L00_00621708"
@@ -23227,10 +23229,12 @@
 "func_L00_005EAB50": "func_L01_00589E38"
 },
 "src/levels/shared/L01_005C9898.c": {
-"func_L00_005E4298": "func_L00_005083A8"
+"func_L00_005E4298": "func_L00_005083A8",
+"func_L00_00508570": "func_L00_005083A8"
 },
 "src/levels/shared/L01_005CF8B8.c": {
-"func_L00_005E4298": "func_00491450"
+"func_L00_005E4298": "func_00491450",
+"func_L00_00508570": "func_L00_005083A8"
 },
 "src/levels/shared/L01_005E6630.c": {
 "func_L00_0061E740": "func_L00_00621768"
@@ -23239,7 +23243,8 @@
 "func_L00_00678CC0": "func_L01_00638150"
 },
 "src/levels/shared/L02_00493F80.c": {
-"func_L00_006EA9C0": "func_L00_006D7268"
+"func_L00_006EA9C0": "func_L00_006D7268",
+"func_L00_006AB580": "func_L00_006D7268"
 },
 "src/levels/shared/L05_004DFC38.c": {
 "func_L01_00490398": "func_L05_004E17E0"
@@ -30171,8 +30176,90 @@
 "src/levels/shared/L00_0062A8B0.c": {
 "func_L00_0062A8B0": "func_L00_0062DAE0"
 },
+"src/levels/shared/L00_006514C8.c": {
+"func_L00_006514C8": "func_L00_00654870"
+},
+"src/levels/shared/L00_00651558.c": {
+"func_L00_00651558": "func_L00_00654900"
+},
+"src/levels/shared/L00_00658420.c": {
+"func_L00_00658420": "func_L00_0065B7A8"
+},
+"src/levels/shared/L00_006586B0.c": {
+"func_L00_006586B0": "func_L00_0065BA78"
+},
+"src/levels/shared/L00_006586D0.c": {
+"func_L00_006586D0": "func_L00_0065BA78"
+},
+"src/levels/shared/L00_006586F0.c": {
+"func_L00_006586F0": "func_L00_0065BA78"
+},
+"src/levels/shared/L00_006587F8.c": {
+"func_L00_006587F8": "func_L00_0065BBC8"
+},
+"src/levels/shared/L00_00658818.c": {
+"func_L00_00658818": "func_L00_0065BBC8"
+},
+"src/levels/shared/L00_00658838.c": {
+"func_L00_00658838": "func_L00_0065BBC8"
+},
 "src/levels/shared/L00_00680CC0.c": {
 "func_L00_00680CC0": "func_L00_00684430"
+},
+"src/levels/shared/L01_0043A9A0.c": {
+"func_L01_0043A9A0": "func_L01_00493410"
+},
+"src/levels/shared/L01_0043AA40.c": {
+"func_L01_0043AA40": "func_L01_004934B0"
+},
+"src/levels/shared/L01_005E38A8.c": {
+"func_L01_005E38A8": "func_L00_006D72A8"
+},
+"src/levels/shared/L01_005E38B8.c": {
+"func_L01_005E38B8": "func_L00_006F2EF0"
+},
+"src/levels/shared/L04_006028D8.c": {
+"func_L04_006028D8": "func_L00_00699630"
+},
+"src/levels/shared/L01_003C9930.c": {
+"func_L00_00710BD8": "func_L00_00714A30"
+},
+"src/levels/shared/L01_004436F8.c": {
+"func_L00_005DEE50": "func_L00_005DD368"
+},
+"src/levels/shared/L01_004D9120.c": {
+"func_L00_00710BD8": "func_L00_00714A30"
+},
+"src/levels/shared/L01_004E4308.c": {
+"func_L00_00710BD8": "func_L00_00714A30"
+},
+"src/levels/shared/L01_0052CE98.c": {
+"func_L00_00710950": "func_L00_00714930"
+},
+"src/levels/shared/L01_005A1B38.c": {
+"func_L00_00710C10": "func_L00_00714A58",
+"func_L00_00710C08": "func_L00_00714A50"
+},
+"src/levels/shared/L01_005CDFC0.c": {
+"func_L00_00508570": "func_L00_005083A8"
+},
+"src/levels/shared/L01_006B31B0.c": {
+"func_L00_00710C10": "func_L00_00714A58"
+},
+"src/levels/shared/L01_006B3270.c": {
+"func_L00_00710C08": "func_L00_00714A50"
+},
+"src/levels/shared/L02_004C8918.c": {
+"func_L00_0063D200": "func_L00_0064F368"
+},
+"src/levels/shared/L04_00570E50.c": {
+"func_L00_00508570": "func_L00_005083A8"
+},
+"src/levels/05_dark_cathedral/L05_004D06D8.c": {
+"func_L00_00680460": "func_L00_00685AC8"
+},
+"src/levels/07_valix_lighthouse/L07_0053F738.c": {
+"func_L00_00507EA8": "func_L00_00508378"
 }
 },
 "own": [

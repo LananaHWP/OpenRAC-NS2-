@@ -55,7 +55,7 @@ typedef struct openrac_front_host {
     int (*shape)(int id, float pose, openrac_front_shape* out);
     /* Lets what is drawn next reach the sides of a window wider than the game's picture. */
     void (*spread)(int on);
-    int look; /* enum openrac_front_look */
+    int look;   /* enum openrac_front_look */
     float wide; /* how much wider than its glyphs font 0 is drawn, 0 for as they are */
     /* Draws the player's skin `skin` in 3D in the colour of `team`, fitted into `area` (left, top,
      * right, bottom in the game's screen), over what is drawn and under what comes next. NULL for a

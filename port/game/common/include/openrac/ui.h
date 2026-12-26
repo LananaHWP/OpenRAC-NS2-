@@ -89,6 +89,11 @@ void openrac_ui_scissor(const float* rect);
  * inside a placement belongs to it. */
 void openrac_ui_place_begin(int side);
 void openrac_ui_place_end(void);
+/* What the layer draws from openrac_ui_line_begin to openrac_ui_line_end is one line of text: in a
+ * placement its words and icons, which do not overlap, stay together. A line begun inside another
+ * belongs to it. */
+void openrac_ui_line_begin(void);
+void openrac_ui_line_end(void);
 /* As openrac_ui_place_begin, for one element whose side the caller knows: everything drawn up to
  * openrac_ui_place_end goes the same way, `toward` (-1 the left edge, 0 the middle, 1 the right one,
  * and between) times `side`, or times the view's own in a split-screen view. A box, the words of its

@@ -419,7 +419,8 @@ public:
             return false;
         }
 
-        const float place[4] = {to_x(area.x), to_y(area.y), to_x(area.right()), to_y(area.bottom())};
+        const float place[4] =
+            {to_x(area.x), to_y(area.y), to_x(area.right()), to_y(area.bottom())};
         g_host->hero(slot, skin, team, place);
 
         return true;
@@ -507,12 +508,16 @@ private:
     void draw_mark(const Letter& letter, const Area& cell, float size, Colour colour) {
         const float s = size / 17.0f;
         const float middle = cell.middle_x();
-        // Deadlocked's font gives every letter a cell as high as a capital's: a small one starts
-        // lower in it.
+        // Deadlocked's font gives every letter a cell with room for a capital's accent: a capital
+        // starts lower in it, and a small letter lower still.
         const bool small = letter.code >= 'a' && letter.code <= 'z' && letter.code != 'd'
                            && letter.code != 'l' && letter.code != 't' && letter.code != 'i';
         const bool tall = g_host->look == OPENRAC_FRONT_LOOK_DEADLOCKED;
-        const float top = cell.y + (small && tall ? 0.24f * cell.h : 0.0f) - 1.2f * s;
+        const float top = cell.y
+                          + (!tall   ? 0.0f
+                             : small ? 0.44f * cell.h
+                                     : 0.22f * cell.h)
+                          - 1.2f * s;
         const float bottom = cell.bottom() - 0.6f * s;
         const float thick = 1.5f * s;
         const auto stroke = [&](Point a, Point b) {
@@ -636,8 +641,10 @@ extern "C" {
 
 void openrac_front_install(const openrac_front_host* host) {
     g_host = host;
-    use_look(host != nullptr && host->look == OPENRAC_FRONT_LOOK_DEADLOCKED ? kDeadlocked
-                                                                           : kUpYourArsenal);
+    use_look(
+        host != nullptr && host->look == OPENRAC_FRONT_LOOK_DEADLOCKED ? kDeadlocked
+                                                                       : kUpYourArsenal
+    );
 }
 
 void openrac_front_program_changed(void) {

@@ -261,7 +261,8 @@ struct Guide {
 #ifdef DISCDIFF_LINKED
         // lwc1, lqc2 and lq: numbers whose square is under the smallest there is. What a vector of those comes to is
         // the console's rounding alone, and random memory has many (addresses, counts).
-        if ((code == 0x31 || code == 0x36 || code == 0x1E) && tiny.size() < 400 && !is_constant(at)) {
+        if ((code == 0x31 || code == 0x36 || code == 0x1E) && tiny.size() < 400
+            && !is_constant(at)) {
             const uint32_t first = code == 0x31 ? at & ~3u : at & ~15u;
 
             for (uint32_t w = first; w < first + (code == 0x31 ? 4 : 16) && w < kStackLow; w += 4) {

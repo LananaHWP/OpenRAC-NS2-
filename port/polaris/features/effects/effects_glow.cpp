@@ -59,7 +59,7 @@ bool EffectRenderer::build_glow_shader() {
     // Without it the effects add no glow.
     if (!m_glow_shader
              .build("effect glow marks", shaders::effect_vert, shaders::effect_glow_frag, error)) {
-        log::warn("Effects add no glow: {}", error);
+        log::warn("effects add no glow: {}", error);
         m_glow_shader.release();
         return false;
     }

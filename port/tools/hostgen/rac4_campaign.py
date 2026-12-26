@@ -45,6 +45,12 @@ IMPORTS = {
     "coop_prepare": "void coop_prepare(void)",
     "coop_level": "void coop_level(void)",
     "coop_page_hero": "int coop_page_hero(int)",
+    "coop_extra_up": "int coop_extra_up(void)",
+    "coop_slot_of": "int coop_slot_of(void *)",
+    "coop_slot_in": "int coop_slot_in(int, int)",
+    "coop_hunted": "int coop_hunted(void)",
+    "coop_nearest": "int coop_nearest(void *)",
+    "coop_boss": "int coop_boss(void *)",
     "coop_pad_row": "void *coop_pad_row(void *, int)",
     "coop_bolt_row": "void *coop_bolt_row(void *, int)",
 }
@@ -236,6 +242,95 @@ EDITS = {
          "func_L00_00573220(D_00343E7C[0]);\n"
          "                for (s32 i = 2; i < coop_limit(0); i++) func_L00_00573220(D_00343E7C[i - 1]);"),
     ],
+    # The levels' own rules for the second hero (host/coop_rules.c).
+    "0046B5B8": [
+        ('            table += hero->player_index;', '            table = coop_history(D_00242080, hero->player_index);'),
+    ],
+    "005185D0": [
+        ('            func_00496F10(1, D_00171B40.multiplier_level + 1);', '            for (s32 i = 1; i < coop_limit(2); i++) func_00496F10(i, D_00171B40.multiplier_level + 1);'),
+    ],
+    "L01_004E0558": [
+        ('D_003660F8[1]->health <= 0.0f)', 'D_003660F8[1]->health <= 0.0f && !coop_extra_up())'),
+    ],
+    "L01_004E2FD8": [
+        ('*(f32 *)(D_003660F8[1] + 0x2E20) <= f20)', '*(f32 *)(D_003660F8[1] + 0x2E20) <= f20 && !coop_extra_up())'),
+    ],
+    "L01_00504D48": [
+        ('D_003660F8[1]->health <= 0.0f)', 'D_003660F8[1]->health <= 0.0f && !coop_extra_up())'),
+    ],
+    "L01_00506848": [
+        ('*(f32 *)(D_003660F8[1] + 0x2E20) <= 0.0f)', '*(f32 *)(D_003660F8[1] + 0x2E20) <= 0.0f && !coop_extra_up())'),
+    ],
+    "L01_00509890": [
+        ('*(f32 *)(D_003660F8[1] + 0x2E20) <= 0.0f)', '*(f32 *)(D_003660F8[1] + 0x2E20) <= 0.0f && !coop_extra_up())'),
+    ],
+    "L01_00509E68": [
+        ('*(f32 *)(D_003660F8[1] + 0x2E20) <= 0.0f)', '*(f32 *)(D_003660F8[1] + 0x2E20) <= 0.0f && !coop_extra_up())'),
+    ],
+    "L01_00503A68": [
+        ('D_003660F8[1]', 'D_003660F8[coop_slot_of(vars->target)]', 6),
+    ],
+    "L05_004D21E8": [
+        ('target = D_00363038[1]->moby;', 'target = D_00363038[coop_hunted()]->moby;'),
+    ],
+    "L05_004D6DC0": [
+        ('D_00363038[1]->health <= 0.0f)', 'D_00363038[1]->health <= 0.0f && !coop_extra_up())'),
+    ],
+    "L05_004DA3E0": [
+        ('D_00363038[1]->health <= 0.0f)', 'D_00363038[1]->health <= 0.0f && !coop_extra_up())'),
+    ],
+    "L15_004D74D0": [
+        ('D_00362C38[1]->health <= 0.0f)', 'D_00362C38[1]->health <= 0.0f && !coop_extra_up())'),
+    ],
+    "L15_004DD590": [
+        ('(s32)D_0021E6D8 == 1) {', '(s32)D_0021E6D8 == 1) {\n        if (coop_boss(vars)) return;'),
+    ],
+    "L15_004E3F40": [
+        ('                vars->player = to_first < to_second ? first : second;', '                vars->player = to_first < to_second ? first : second;\n                if (coop_limit(0)) {\n                    vars->player = func_00510BE8(coop_nearest(moby));\n                    vars->target = vars->player->moby;\n                }'),
+    ],
+    "L06_0049AFE8": [
+        ('i < 2', 'i < coop_limit(2)'),
+        ('inside_mask == 3', 'inside_mask == (1 << coop_limit(2)) - 1'),
+        ('        i = inside_mask & 1;\n        inside_mask = 1;', '        i = coop_slot_in(inside_mask, 0);\n        inside_mask = coop_slot_in(inside_mask, 1);'),
+        ('func_00510BE8(inside_mask - i)', 'func_00510BE8(inside_mask)'),
+    ],
+    "L06_004BF208": [
+        ('i < PLAYER_COUNT', 'i < coop_limit(PLAYER_COUNT)'),
+        ('mask == 3', 'mask == (1 << coop_limit(PLAYER_COUNT)) - 1'),
+        ('inside = (mask ^ 1) & 1;', 'inside = coop_slot_in(mask, 1);'),
+        ('last = PLAYER_COUNT - 1;', 'last = coop_slot_in(mask, 0);'),
+        ('func_00510BE8(last - inside)', 'func_00510BE8(last)'),
+    ],
+    "L01_0064EEA8": [
+        ('(*(u16 *)D_00171DE0 == 0 ||', '((*(u16 *)D_00171DE0 == 0 && (coop_limit(0) < 3 || D_00171DE0[2] == 0) && (coop_limit(0) < 4 || D_00171DE0[3] == 0)) ||'),
+        ('func_L01_0064EE58(1) != 0)', 'func_L01_0064EE58(1) != 0\n                    || (coop_limit(0) > 2 && func_L01_0064EE58(2) != 0) || (coop_limit(0) > 3 && func_L01_0064EE58(3) != 0))'),
+    ],
+    "L01_003FFC88": [
+        ('                *(s16 *)(D_003660F8[1] + 0x41C) = 180;', '                for (s32 slot = 1; slot < coop_limit(2); slot++) *(s16 *)(D_003660F8[slot] + 0x41C) = 180;'),
+    ],
+    "L01_00400100": [
+        ('            D_003660F8[1]->damage_boost_timer = 1800;\n            D_003660F8[1]->damage_multiplier = 4.0f;', '            for (s32 slot = 1; slot < coop_limit(2); slot++) {\n                D_003660F8[slot]->damage_boost_timer = 1800;\n                D_003660F8[slot]->damage_multiplier = 4.0f;\n            }'),
+    ],
+    # An objective's counter and clock: shown to the second hero, they are shown to the rest.
+    "L01_005D7518": [
+        ("    return func_L01_005E6178",
+         "    if (a1 == 1) for (s32 i = 2; i < coop_limit(2); i++) func_L01_005E6178(i, a2, a3, a4, -1);\n"
+         "    return func_L01_005E6178"),
+    ],
+    "L01_005D74F0": [
+        ("    func_005E6028(a0, a1, a2, -1);",
+         "    if (a0 == 1) for (s32 i = 2; i < coop_limit(2); i++) func_005E6028(i, a1, a2, -1);\n"
+         "    func_005E6028(a0, a1, a2, -1);"),
+    ],
+    # The bike comes back while any of the others rides.
+    "0053F6B0": [
+        ("        other = other_player(hero);",
+         "        other = other_player(hero);\n"
+         "        for (i = 0; i < coop_limit(0); i++) {\n"
+         "            if (&D_00339500[i] != hero && may_call(hero->last_vehicle_frame, D_00220DD0, D_0021DDB8, &D_00339500[i])) {\n"
+         "                other = &D_00339500[i];\n                break;\n            }\n        }"),
+        ("    Player *other;\n\n    if (D_0021EDD4", "    Player *other;\n    s32 i;\n\n    if (D_0021EDD4"),
+    ],
     # A page that waits for the partner waits for every hero.
     "0049A438": [
         ("func_0049A3A8(context == 0)",
@@ -280,6 +375,7 @@ EDITS = {
     ],
     "004ADDE0": [
         ("&D_3091A0[player]", "(MultiplierHud *)coop_bolt_row(D_3091A0, player)"),
+        ("extern u8 D_0021F710[];", "extern u8 D_0021F710[];\nextern s32 func_0011D920(s8 *player, s8 *count, ...);"),
     ],
     "004ADA00": [
         ("&D_003091A0[func_00505B20()]", "(State *)coop_bolt_row(D_003091A0, func_00505B20())"),
@@ -374,9 +470,12 @@ for unit, index, kind, guards, writes in (
 
 def path_for(name: str) -> str:
     folder = "overlays/shared" if name.startswith("L") else "game"
-    if name in ("L15_004D91F0", "L15_004D97B8"):
+    if name in ("L15_004D91F0", "L15_004D97B8", "L15_004D74D0", "L15_004E3F40"):
         folder = "overlays/l15_control_level"
-    if name in ("L01_00507260", "L01_0050EA18", "L01_0050D520"):
+    if name in ("L05_004D21E8", "L05_004D6DC0", "L05_004DA3E0"):
+        folder = "overlays/l05_dark_cathedral"
+    if name in ("L01_00507260", "L01_0050EA18", "L01_0050D520", "L01_004E0558", "L01_004E2FD8",
+                "L01_00503A68", "L01_00504D48", "L01_00506848", "L01_00509890", "L01_00509E68"):
         folder = "overlays/l01_dreadzone_station"
     return f"src/{folder}/{name}.c"
 

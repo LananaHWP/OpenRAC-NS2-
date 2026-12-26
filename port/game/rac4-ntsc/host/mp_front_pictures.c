@@ -209,7 +209,7 @@ static int read_picture(
                                    .width = (uint16_t)head[0],
                                    .height = (uint16_t)head[1],
                                    .bits = 8,
-                                   .swizzled = OPENRAC_UI_IMAGE_PALETTE_ORDER};
+                                   .swizzled = OPENRAC_UI_SWIZZLED_PALETTE};
 
     return 1;
 }
@@ -320,7 +320,8 @@ int rac4_front_picture(int id, openrac_game_ui_image* out) {
     uint32_t bytes;
     const uint32_t room = openrac_front_image_room(&bytes);
 
-    if (bytes < ROOM_BYTES) {
+    /* The score panel outlives the map that supplied it. */
+    if (bytes < ROOM_BYTES + RAC4_PANEL_BYTES) {
         return 0;
     }
 

@@ -1,6 +1,12 @@
 # Written by port/tools/hostgen/release_rac4.py from port/game/rac4-ntsc/mp/wide_c.tsv, which has the reasons; do not edit.
 func_0015E728	bound	i = 9
 func_005430B0	bound	func_00472E40(10)
+func_0015E7B8	bound	p + 10
+func_0015F2A8	bound	record + 10
+func_00511E28	bound	left = 9
+func_L01_003D8C08	bound	remaining = 9
+func_L00_0059A318	bound	9
+func_L41_0062A0F0	bound	9
 func_0015A1A0	not bound	D_001721E0.connection_stage >= 10
 func_0015A8E0	not bound	*D_001721E0 >= 10
 func_00415F40	not bound	level < 10

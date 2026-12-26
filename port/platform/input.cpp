@@ -476,9 +476,8 @@ void Input::device_sensor(const SDL_Event& event) {
         // The device's gyro is read for the aim, its accelerometer for the way up.
         if (event.sensor.which == SDL_GetSensorID(m_device_gyro)) {
             gyro_sample(d, event.sensor.sensor_timestamp);
-        } else if (
-            m_device_accel != nullptr && event.sensor.which == SDL_GetSensorID(m_device_accel)
-        ) {
+        } else if (m_device_accel != nullptr
+                   && event.sensor.which == SDL_GetSensorID(m_device_accel)) {
             m_gyro.accel({d[0], d[1], d[2]});
         }
     }

@@ -4,6 +4,14 @@
 # Last record in the reset countdown, and the random Juggernaut slot.
 func_0015E718	bound	i = 9
 func_00541B68	bound	func_00472560(10)
+# The end of the players' records, which their pointer goes up to.
+func_0015E7A8	bound	p + 10
+func_0015F298	bound	record + 10
+# Counts down from the last player.
+func_00510D50	bound	left = 9
+func_L01_003D8760	bound	remaining = 9
+func_L00_00599710	bound	9
+func_L41_00625818	bound	9
 # Tens and nines that count something else than players.
 func_0015A170	not bound	D_00172160.connection_stage >= 10
 func_0015A8B0	not bound	*D_00172160 >= 10

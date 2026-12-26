@@ -133,8 +133,8 @@ const char* rac4_front_mode_name(int mode, int team_play) {
     return mode != MODE_DEATHMATCH ? "" : team_play ? "Team Deathmatch" : "Deathmatch";
 }
 
-void rac4_front_planet(openrac_front_planet* out, int level) {
-    snprintf(out->name, sizeof out->name, "Planet %d", level);
+void rac4_front_planet(openrac_front_planet* planet, int level) {
+    snprintf(planet->name, sizeof planet->name, "Planet %d", level);
 }
 
 int rac4_front_map_of(int level) {

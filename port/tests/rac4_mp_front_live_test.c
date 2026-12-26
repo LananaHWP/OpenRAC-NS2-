@@ -52,6 +52,7 @@ size_t live_input_receive(void* user, uint8_t* body, size_t capacity);
 gaddr openrac_relocate_low, openrac_relocate_high;
 struct openrac_online_session openrac_online;
 int openrac_game_language = 1;
+const char* openrac_game_card_dir; /* no card */
 
 gaddr openrac_relocate_data(gaddr address) {
     return address;
@@ -555,7 +556,7 @@ static void talk_out(int packet, const uint8_t* body, size_t size) {
 
 /* OPENRAC_LIVE_LOG=1 writes what the chat does to the program's error log. */
 static int logs(void) {
-    return getenv("OPENRAC_LIVE_LOG") != NULL;
+    return openrac_env_string("OPENRAC_LIVE_LOG") != NULL;
 }
 
 static void write_log(const char* event, int32_t session, int value) {

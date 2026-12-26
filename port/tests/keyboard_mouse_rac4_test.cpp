@@ -6,6 +6,7 @@
 // decides what the keys press; the mouse turns the follow and free-look cameras and a vehicle's gun
 // itself; the number keys take a gun of the Quick Select.
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -22,6 +23,7 @@
 #include "game/rac4-ntsc/host/mouse_cameras.h"
 #include "game/rac4/keyboard_mouse/keyboard_mouse.h"
 #include "game/rac4/keyboard_mouse/places.hpp"
+#include "game/rac4/keyboard_mouse/words.h"
 #include "openrac/game_host.h"
 #include "openrac/openrac_mod.h"
 #include "platform/gyro.h"
@@ -98,6 +100,9 @@ extern "C" {
 openrac_rac4_follow_mouse_fn g_follow_mouse = nullptr;  // the follow camera's hook
 openrac_rac4_free_look_fn g_free_look = nullptr;        // the free-look camera's hook
 openrac_rac4_gun_mouse_fn g_gun_mouse = nullptr;        // a vehicle's gun's hook
+bool g_online = false;                                  // a campaign online is on
+bool g_online_turns = false;                            // a camera there takes the mouse
+std::array<float, 3> g_online_look{};                   // the last turn that went out
 bool g_gun = false;                                     // whether the seat has a gun
 std::int32_t g_in_hand = 2;                             // the item in the hero's hand
 std::vector<std::int32_t> g_equipped;                   // the items asked for
@@ -185,6 +190,20 @@ int openrac_rac4_equip(std::int32_t item) {
     g_equipped.push_back(item);
     return 1;
 }
+
+// A campaign online (coop.h, coop_mouse.h): whether one is on, whether a camera of the player's
+// takes the mouse, and the last turn that went out.
+int rac4_coop_on() {
+    return g_online ? 1 : 0;
+}
+
+int rac4_coop_mouse_turns() {
+    return g_online_turns ? 1 : 0;
+}
+
+void rac4_coop_mouse_look(float left, float down, int levels) {
+    g_online_look = {left, down, static_cast<float>(levels)};
+}
 }
 
 // Where the game is, as touch.c would say.
@@ -217,7 +236,7 @@ constexpr std::uint32_t kFps = 0x00153000u;
 // The host's state as the mod sees it, set and read by the checks.
 // NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables): stubs get no context.
 std::vector<std::uint8_t> g_memory(kMemorySize);
-std::string g_version = "ntsc";   // the game version
+std::string g_version = "ntsc";  // the game version
 std::string g_game = "rac4";     // the game
 openrac_input g_input{};         // this frame's keys and mouse
 openrac_pad_fn g_pad = nullptr;  // the mod's pad callback
@@ -241,7 +260,8 @@ void host_fail(openrac_mod*, const char* reason) {
 int setting_bool(openrac_mod*, const char* key) {
     return std::strcmp(key, "capture_cursor") == 0 || std::strcmp(key, "menu_mouse") == 0
                    || std::strcmp(key, "key_prompts") == 0
-               ? 1 : 0;
+               ? 1
+               : 0;
 }
 
 // Returns 0 for every whole-number setting.
@@ -379,6 +399,8 @@ Report read_pad() {
 
 // USB HID key codes of the keys the checks press.
 constexpr int kKeyC = 6;
+constexpr int kKeyF = 9;
+constexpr int kControlLeft = 224;
 constexpr int kKeyW = 26;
 constexpr int kKeySpace = 44;
 constexpr int kKeyEnter = 40;
@@ -440,8 +462,42 @@ void loading() {
     CHECK(openrac::frontend::g_mouse_turn != nullptr);
 }
 
-// W is the left stick and Space Cross; C crouches, by R2 with lock-strafe and by R1 without, and is
-// Square in a vehicle; in a menu Enter is Cross and the cursor is free.
+// Checks that each key offered by the manifest has one label and help text for Deadlocked.
+void test_controls_text() {
+    // Dodge and Last weapon belong to Going Commando alone.
+    for (const auto& action : kbm::kActions) {
+        const std::string_view key = action.key;
+        const bool offered = key != "dodge" && key != "weapon_last";
+
+        CHECK(
+            std::ranges::count(kbm4::kControls, key, &openrac::mods::SettingText::key) == offered
+        );
+    }
+
+    // Empty help would leave the player guessing which buttons change with the camera.
+    for (const auto& row : kbm4::kControls) {
+        CHECK(!row.name.empty() && !row.description.empty());
+    }
+}
+
+// Checks the shoulder buttons behind the Controls tab's descriptions in each camera mode.
+void test_shoulder_keys() {
+    using kbm::Action;
+    const kbm::ActionSet aim = kbm::bit(Action::FirstPerson);
+    const kbm::ActionSet strafe = kbm::bit(Action::Strafe);
+
+    CHECK(kbm::play_buttons(aim, true) == kbm::kL1);
+    CHECK(kbm::play_buttons(strafe, true) == kbm::kL2);
+    CHECK(kbm::foot_strafe_buttons(aim) == kbm::kL2);
+    CHECK(kbm::foot_strafe_buttons(kbm::bit(Action::Aim)) == kbm::kL2);
+    CHECK(kbm::foot_strafe_buttons(strafe) == 0);
+    CHECK(kbm::foot_strafe_buttons(kbm::bit(Action::R2)) == kbm::kR2);
+    CHECK(kbm4::vehicle_buttons(aim) == kbm::kL1);
+    CHECK(kbm4::vehicle_buttons(strafe) == 0);
+}
+
+// Checks that C opens Quick Select in lock-strafe, crouches in third person and climbs in the
+// Hovership. Enter confirms in a menu and the cursor is free.
 void keys() {
     g_context = "foot";
     tick();
@@ -676,8 +732,12 @@ void menu_pictures() {
     CHECK(load() == 0);
 
     const auto step = [&](float x, float y, bool down, bool now) {
-        const auto left = [](int c) { return 100.0f + 60.0f * static_cast<float>(c); };
-        const auto top = [](int r) { return 100.0f + 60.0f * static_cast<float>(r); };
+        const auto left = [](int c) {
+            return 100.0f + 60.0f * static_cast<float>(c);
+        };
+        const auto top = [](int r) {
+            return 100.0f + 60.0f * static_cast<float>(r);
+        };
 
         g_menu_boxes.clear();
 
@@ -692,8 +752,7 @@ void menu_pictures() {
         const Report r = menu_tick(x, y, down, now);
         std::uint16_t held = 0;
 
-        for (const std::uint16_t b :
-             {kbm::kUp, kbm::kDown, kbm::kLeft, kbm::kRight, kbm::kCross}) {
+        for (const std::uint16_t b : {kbm::kUp, kbm::kDown, kbm::kLeft, kbm::kRight, kbm::kCross}) {
             held = static_cast<std::uint16_t>(held | (r.held(b) ? b : 0));
         }
 
@@ -758,7 +817,7 @@ void menu_slider() {
     g_menu_bar = {};
 }
 
-// The button icons show the player's keys by where the game is, and the game's own on the gamepad.
+// Checks the keys for the current context and the switch back to pad icons.
 void key_icons() {
     g_context = "foot_strafe";
     CHECK(load() == 0);
@@ -766,14 +825,36 @@ void key_icons() {
     read_pad();
     CHECK(g_keys[0x14 - RAC4_FIRST_ICON] == "SPACE" && g_keys[0x15 - RAC4_FIRST_ICON] == "LMB");
     CHECK(g_keys[0x18 - RAC4_FIRST_ICON] == "WASD" && g_keys[0x19 - RAC4_FIRST_ICON] == "MOUSE");
+
+    // The on-foot page button is Square with lock-strafe (seen in game code: func_004A9568).
+    tick();
+    g_input.mouse_held = OPENRAC_MOUSE_RIGHT;
+    g_input.keys[kKeyF] = OPENRAC_KEY_HELD;
+    const auto strafe = read_pad();
+
+    CHECK(strafe.held(kbm::kTriangle) && strafe.held(kbm::kSquare));
+    CHECK(g_keys[0x13 - RAC4_FIRST_ICON] == "F");
+
+    // The other camera uses R1 for the same job.
+    g_context = "foot";
+    tick();
+    g_input.mouse_held = OPENRAC_MOUSE_RIGHT;
+    g_input.keys[kControlLeft] = OPENRAC_KEY_HELD;
+    const auto foot = read_pad();
+
+    CHECK(foot.held(kbm::kTriangle) && foot.held(kbm::kR1));
+    CHECK(g_keys[0x15 - RAC4_FIRST_ICON] == "CTRL");
     g_keyboard_mouse_in_use = false;
     tick();
     read_pad();
+    CHECK(g_keys[0x13 - RAC4_FIRST_ICON].empty());
     CHECK(g_keys[0].empty() && g_keys[0x18 - RAC4_FIRST_ICON].empty());
     g_keyboard_mouse_in_use = true;
 }
 
 int main() {
+    test_controls_text();
+    test_shoulder_keys();
     contexts();
     loading();
     keys();

@@ -38,6 +38,7 @@ unsigned readable(const RenderTarget& target) {
     return target.resolve_framebuffer;
 }
 
+Renderer::Renderer() = default;
 Renderer::~Renderer() = default;
 
 bool Renderer::begin_surface_prepass(RenderState& state) {

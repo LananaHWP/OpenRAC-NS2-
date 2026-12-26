@@ -600,6 +600,8 @@ void LevelScene::flush_run(VisibleLayer& drawn, VisibleStep& step, VisibleGroup&
 
     renderer::gpu::DrawState how = step.how;
 
+    how.cull = group.g.cull;
+
     // The run adds its colour to the picture.
     if (added) {
         how.blend = {Factor::ConstantColour, Factor::One, Factor::Zero, Factor::One};
@@ -826,6 +828,7 @@ void LevelScene::draw_run(
     // back faces before its front faces with the same blend state.
     const bool back_faces_first =
         drawn.draw.input.transparent_back_faces_first && !state.depth_prepass
+        && g.cull == renderer::gpu::Cull::None
         && ((step.translucent && !step.moby_step.depth_write) || glass
             || (step.effects && sorts_moby_effect_faces(step.moby_step, g.blend)));
     const bool repaired = back_faces_first && group.repair;

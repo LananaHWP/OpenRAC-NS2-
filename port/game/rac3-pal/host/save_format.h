@@ -47,9 +47,8 @@
 #define RAC3_SAVE_CHUNK_PROGRESS 39
 
 /* The sizes, for the container the two games share (common/lib/save_sections.h). */
-static const openrac_save_sizes rac3_save_sizes = {
-    RAC3_SAVE_GLOBAL_SIZE, RAC3_SAVE_LEVEL_SIZE, RAC3_SAVE_LEVELS
-};
+static const openrac_save_sizes rac3_save_sizes =
+    {RAC3_SAVE_GLOBAL_SIZE, RAC3_SAVE_LEVEL_SIZE, RAC3_SAVE_LEVELS};
 
 /* Reads the 32-bit word at `at`, which may be unaligned. */
 static inline uint32_t rac3_save_u32(const uint8_t* at) {

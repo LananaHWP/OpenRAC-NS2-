@@ -9,9 +9,16 @@
 #include <vector>
 
 #include "game/common/profile.h"
+#include "game/rac4-ntsc/host/loading_scene.h"
+#include "game/rac4-ntsc/host/render.h"
 #include "openrac/guest.h"
 #include "polaris/features/scene/level.h"
 #include "tests/check.h"
+
+namespace {
+// The loading pack returned to the profile by the test thread.
+int g_loading_scene = 1;
+}  // namespace
 
 // The main program is loaded, whose addresses are its own.
 extern "C" {
@@ -27,11 +34,13 @@ gaddr openrac_relocate_level_data(int /*from*/, gaddr address) {
     return address + 0x100;
 }
 
-// The loading screen a test plays (host/tools.c).
-static int loading_scene = 1;
-
 int rac4_loading_scene(void) {
-    return loading_scene;
+    return g_loading_scene;
+}
+
+// No vehicle comes in.
+int rac4_arrival_fade(const std::uint8_t* /*record*/) {
+    return 0x80;
 }
 }
 
@@ -178,8 +187,8 @@ void names_the_models_drawn() {
     profile().add_moby(ram, kTable, parts);
     CHECK(parts.size() == 3);
     CHECK(parts[0].model_class == 77 && !parts[0].model_only);
-    CHECK(parts[1].model_class == 100000 + 77 * 16 && parts[1].model_only);
-    CHECK(parts[2].model_class == 100000 + 77 * 16 + 2 && parts[2].fallback_class == -1);
+    CHECK(parts[1].model_class == 100'000 + 77 * 16 && parts[1].model_only);
+    CHECK(parts[2].model_class == 100'000 + 77 * 16 + 2 && parts[2].fallback_class == -1);
 
     // Mission 8, and its bangles alone.
     parts.clear();
@@ -187,20 +196,20 @@ void names_the_models_drawn() {
     put(ram, 0x00243470 + 2 * 9, std::int16_t{42});
     put(ram, kTable + 0x74, std::int16_t(-0x8000));
     profile().add_moby(ram, kTable, parts);
-    CHECK(parts.size() == 1 && parts[0].model_class == 9000000 + 100000 + 42 * 16);
-    CHECK(parts.size() == 1 && parts[0].fallback_class == 100000 + 42 * 16);
+    CHECK(parts.size() == 1 && parts[0].model_class == 9'000'000 + 100'000 + 42 * 16);
+    CHECK(parts.size() == 1 && parts[0].fallback_class == 100'000 + 42 * 16);
     parts.clear();
     put(ram, kTable + 0x74, std::int16_t{0});
     profile().add_moby(ram, kTable, parts);
-    CHECK(parts.size() == 1 && parts[0].model_class == 9000042 && parts[0].fallback_class == 42);
+    CHECK(parts.size() == 1 && parts[0].model_class == 9'000'042 && parts[0].fallback_class == 42);
 }
 
 // The three packs a trip shows are the exported levels 95 to 97; any other number stays in them.
 void shows_the_loading_screens_world() {
     CHECK(profile().loading_world() == 95);
-    loading_scene = 3;
+    g_loading_scene = 3;
     CHECK(profile().loading_world() == 97);
-    loading_scene = -1;
+    g_loading_scene = -1;
     CHECK(profile().loading_world() == 95);
 }
 

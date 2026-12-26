@@ -128,6 +128,22 @@ void openrac_game_set_option(const char* key, int value) {
     saved.count++;
 }
 
+/* The picture of a co-op game that stands, which no match draws. */
+void openrac_frame_begin(void) {}
+
+void openrac_frame_end(void) {}
+
+void openrac_frame_snapshot(uint32_t id) {
+    (void)id;
+}
+
+void openrac_frame_picture(uint32_t id, const float* rect, uint32_t rgba, int blend) {
+    (void)id;
+    (void)rect;
+    (void)rgba;
+    (void)blend;
+}
+
 int openrac_frame_strip(const openrac_frame_strip_desc* strip) {
     (void)strip;
     return 0;
@@ -283,7 +299,10 @@ void rac4_screen_size(int* width, int* height) {
 }
 
 int rac4_split_canvas(rac4_view_canvas* out) {
-    *out = canvas;
+    if (canvas.width > 0) {
+        *out = canvas;
+    }
+
     return canvas.width > 0;
 }
 
@@ -1015,6 +1034,58 @@ static void chat(void) {
     end();
 }
 
+/* Opens a message's box, `middle` down its page and `high` high, in parts of it. */
+static void message_box(gaddr box, float middle, float high, float shown) {
+    GREF(float, box) = 0;
+    GREF(float, box + 0x18u) = middle;
+    GREF(float, box + 0x20u) = high;
+    GREF(float, box + 0x28u) = shown;
+}
+
+/* Who left stands over the message's box, with the talk over them, and all of them on the screen. */
+static void departures(void) {
+    const gaddr own = 0x003072A8u, all = 0x003070A8u;
+    const int kills = GREF(int32_t, MATCH_AT + 0x1Cu);
+
+    GREF(int32_t, MATCH_AT + 0x1Cu) = 0;
+
+    for (int split = 0; split < 2; split++) {
+        const float high = split ? 208 : 416, step = split ? 12 : 15;
+
+        if (split) {
+            canvas = (rac4_view_canvas){0, 0, 0, 512, 208, 256, 104, 0, 2};
+        }
+
+        for (int lines = 1; lines <= 9; lines += 2) {
+            GREF(int32_t, 0x00222060u) = lines;
+            message_box(own, 0, 0, 0);
+            memset(&drawn, 0, sizeof drawn);
+            func_005419D0();
+
+            const float free = drawn.last_y, below = (float)(lines - 1) * step + 14;
+
+            CHECK(free + below <= high);
+            CHECK(lines > 3 || free == (split ? 156.0f : 360.0f));
+
+            /* Its box reaches from 0.803 of the page down. */
+            message_box(own, 0.87f, 0.12f, 1);
+            func_005419D0();
+            CHECK(drawn.last_y < free && drawn.last_y + below < 0.803f * high);
+
+            /* The one over both views lies in the lower one. */
+            message_box(own, 0, 0, 0);
+            message_box(all, 0.87f, 0.12f, 1);
+            func_005419D0();
+            CHECK(split ? drawn.last_y == free : drawn.last_y + below < 0.803f * high);
+            message_box(all, 0, 0, 0);
+        }
+    }
+
+    memset(&canvas, 0, sizeof canvas);
+    GREF(int32_t, 0x00222060u) = 0;
+    GREF(int32_t, MATCH_AT + 0x1Cu) = kills;
+}
+
 static void voices(void) {
     CHECK(voice_ticks > 0);
     openrac_net_put_i32(frame, &length, 1);
@@ -1599,6 +1670,7 @@ int main(int argc, char** argv) {
 
     enter(MODE_CONQUEST, 2, 10);
     chat();
+    departures();
     voices();
     pings();
     names();

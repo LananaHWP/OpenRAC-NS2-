@@ -398,6 +398,64 @@ void check_the_stream_gain() {
     openrac_stream_stop(ducked);
 }
 
+// Checks the duckers, which the later games' libraries all have (openrac_sound_set_ducker).
+void check_ducking() {
+    std::vector<std::int16_t> sides(200);
+    std::vector<std::int16_t> second(static_cast<std::size_t>(2) * 24000);
+    const std::uint32_t music = openrac_stream_play(kLoudSector, 0x400, 1, 0, 4);
+
+    // Speech in group 6 turns group 1 down to 0.4, squared, a quarter of a second after it starts.
+    openrac_sound_set_ducker(0, 6, 0x3B, 0x6666, 0x8000, 0x8000);
+    openrac_sound_set_master_volume(6, 0);
+    const std::uint32_t speech = openrac_stream_play(kLoudSector, 0x400, 6, 0, 4);
+
+    openrac_sound_render(second.data(), second.size() / 2);
+    openrac_sound_render(sides.data(), sides.size() / 2);
+    CHECK(std::abs(sides[100] - 1280) < 4 && std::abs(sides[101] + 2560) < 4);
+    openrac_stream_stop(speech);
+    openrac_sound_render(second.data(), second.size() / 2);
+    openrac_sound_render(second.data(), second.size() / 2);
+    openrac_sound_render(sides.data(), sides.size() / 2);
+    CHECK(sides[100] == 8000);
+    // Taken away while the speech goes on: full again at the next step.
+    const std::uint32_t again = openrac_stream_play(kLoudSector, 0x400, 6, 0, 4);
+
+    openrac_sound_render(second.data(), second.size() / 2);
+    openrac_sound_set_ducker(0, -1, 0, 0, 0, 0);
+    openrac_sound_render(second.data(), 1600);
+    openrac_sound_render(sides.data(), sides.size() / 2);
+    CHECK(sides[100] == 8000);
+    openrac_stream_stop(again);
+    openrac_stream_stop(music);
+    openrac_sound_set_master_volume(6, 0x400);
+}
+
+// Checks Deadlocked's build of the library on the streams, with the pack's file (left 8000, right
+// -16000): the pan, music turned down under speech and back, the groups stopped. The volumes stay so
+// for the checks after it, whose streams are whole on both sides (flag 0x20).
+void check_the_2005_volumes() {
+    std::vector<std::int16_t> sides(200);
+
+    openrac_sound_use_2005_volumes();
+    const std::uint32_t music = openrac_stream_play(kLoudSector, 0x400, 1, 0, 4);
+
+    // A pair ahead is as before, each file whole on its side.
+    openrac_sound_render(sides.data(), sides.size() / 2);
+    CHECK(sides[100] == 8000 && sides[101] == -16000);
+    // Turned a quarter to the right: the left file ahead, the right one behind, 3 dB down each.
+    openrac_sound_set_params(music, 7, 0x400, 90, 0, 0);
+    openrac_sound_render(sides.data(), sides.size() / 2);
+    CHECK(std::abs(sides[100] + 5657) < 12 && std::abs(sides[101] + 5657) < 12);
+    openrac_sound_set_params(music, 7, 0x400, -1, 0, 0);
+
+    // The groups of the mask end, the others go on.
+    openrac_sound_stop_groups(1u << 0);
+    CHECK(openrac_stream_live(music));
+    openrac_sound_stop_groups(1u << 1);
+    CHECK(!openrac_stream_live(music));
+    check_ducking();
+}
+
 // Checks that the stereo WAV file in the mods folder plays in place of the stream, its own length
 // and each side its own, also read on its own thread.
 void check_the_stereo_file() {
@@ -494,6 +552,10 @@ void test_a_wav_file_replaces_a_stream(
     use_mods(mods_folder);
     check_the_stereo_file();
     check_a_long_head(wav, file, mods_folder);
+    std::ofstream(file, std::ios::binary) << wav;
+    use_mods(mods_folder);
+    check_ducking();
+    check_the_2005_volumes();
 
     // A file that is no sound: the stream stays its own, at its own length.
     std::ofstream(file, std::ios::binary) << "not a wav";

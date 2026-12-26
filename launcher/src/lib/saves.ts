@@ -2,6 +2,11 @@
 // backup's name in a player's words. No Svelte or Tauri here, so it can be tested.
 import type { SaveBackupInfo, SaveMod, SaveSlotInfo } from "./api";
 
+/** Deadlocked's two campaign layouts (save_edit_rac4::edits_serial). */
+export function deadlockedSaves(serial: string): boolean {
+  return serial === "SCUS_974.65" || serial === "SCES_532.85";
+}
+
 /** The slots' numbers as people count them (1 to 5), in a sentence: "Slots 3 to 5 are empty". */
 export function emptySlots(numbers: number[]): string {
   const n = [...numbers].sort((a, b) => a - b);

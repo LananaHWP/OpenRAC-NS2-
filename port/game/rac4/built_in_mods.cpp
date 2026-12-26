@@ -7,6 +7,7 @@
 #include "game/common/built_in_mods.h"
 
 #include "game/rac4/keyboard_mouse/keyboard_mouse.h"
+#include "game/rac4/keyboard_mouse/words.h"
 
 // The shared manifest's text (generated: openrac_rac4_built_in_manifests.cpp).
 // NOLINTNEXTLINE(readability-identifier-naming): cmake/Games.cmake generates this symbol by name
@@ -18,7 +19,8 @@ std::vector<BuiltIn> built_in_mods() {
     return {
         {reinterpret_cast<const char*>(openrac_keyboard_mouse_manifest),
          keyboard_mouse::query,
-         keyboard_mouse::load}
+         keyboard_mouse::load,
+         kbm4::kControls}
     };
 }
 

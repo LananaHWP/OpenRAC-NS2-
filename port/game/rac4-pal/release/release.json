@@ -58,6 +58,38 @@
   "func_0047F538": {"is": "func_0047FE68", "why": "Sets the wait 0x0021F360; PAL's takes five sixths of it, for 50 Hz. func_0047FE90 is func_0047F548, which sets the next word."},
   "func_004454E0": {"is": "func_00445B08", "why": "The same 13 calls and stores; func_00445BE0 is the function that undoes it, NTSC-U's func_004455A8 (func_L00_005975A8's jal)."}
  },
+ "calls": {
+  "about": "Caller (NTSC-U's name), callee: PAL's name of the function its jal goes to, where that is another of several with equal code than the callee's twin.",
+  "func_L01_003C9930": {"func_L00_00710BD8": {"is": "func_L00_00714A30", "why": "The jal in level_01 goes to 0x0058A048."}},
+  "func_L01_004436F8": {"func_L00_005DEE50": {"is": "func_L00_005DD368", "why": "The jal in level_01 goes to 0x00444808."}},
+  "func_L01_0047DE90": {"func_L00_00507EA8": {"is": "func_L00_00508378", "why": "The jal in level_01 goes to 0x005923B8."}},
+  "func_L01_004D9120": {"func_L00_00710BD8": {"is": "func_L00_00714A30", "why": "The jal in level_01 goes to 0x0058A048."}},
+  "func_L01_004E4308": {"func_L00_00710BD8": {"is": "func_L00_00714A30", "why": "The jal in level_01 goes to 0x0058A048."}},
+  "func_L01_0052CE98": {"func_L00_00710950": {"is": "func_L00_00714930", "why": "The jal in level_01 goes to 0x00531BB0."}},
+  "func_L01_005A1B38": {"func_L00_00710C10": {"is": "func_L00_00714A58", "why": "The jal in level_01 goes to 0x005AC9A0."}, "func_L00_00710C08": {"is": "func_L00_00714A50", "why": "The jal in level_01 goes to 0x005AC998."}},
+  "func_L01_005C9898": {"func_L00_00508570": {"is": "func_L00_005083A8", "why": "The jal in level_01 goes to 0x005C2FC8."}},
+  "func_L01_005CDFC0": {"func_L00_00508570": {"is": "func_L00_005083A8", "why": "The jal in level_01 goes to 0x005C2FC8."}},
+  "func_L01_005CF8B8": {"func_L00_00508570": {"is": "func_L00_005083A8", "why": "The jal in level_01 goes to 0x005C2FC8."}},
+  "func_L01_006B31B0": {"func_L00_00710C10": {"is": "func_L00_00714A58", "why": "The jal in level_01 goes to 0x005AC9A0."}},
+  "func_L01_006B3270": {"func_L00_00710C08": {"is": "func_L00_00714A50", "why": "The jal in level_01 goes to 0x005AC998."}},
+  "func_L01_006BD448": {"func_L00_006587F8": {"is": "func_L00_0065BB60", "why": "The jal in level_01 goes to 0x005DC338."}},
+  "func_L02_00493F80": {"func_L00_006AB580": {"is": "func_L00_006D7268", "why": "The jal in level_02 goes to 0x0053C148."}},
+  "func_L02_004C8918": {"func_L00_0063D200": {"is": "func_L00_0064F368", "why": "The jal in level_02 goes to 0x004C9EA8."}},
+  "func_L04_00570E50": {"func_L00_00508570": {"is": "func_L00_005083A8", "why": "The jal in level_04 goes to 0x00573108."}},
+  "func_L05_004D06D8": {"func_L00_00680460": {"is": "func_L00_00685AC8", "why": "The jal in level_05 goes to 0x004D2CB0."}},
+  "func_L07_0053F738": {"func_L00_00507EA8": {"is": "func_L00_00508378", "why": "The jal in level_07 goes to 0x0052D660."}}
+ },
+ "result_allow": [
+  "func_L01_005DC0F8\tfunc_004ABEA0\ta wrapper, handing up what the call leaves in $v0; none of its callers in the level's program reads it",
+  "func_L02_0058C3D0\tfunc_004ABEA0\ta wrapper, handing up what the call leaves in $v0; none of its callers in the level's program reads it",
+  "func_L05_005B20C0\tfunc_004ABEA0\ta wrapper, handing up what the call leaves in $v0; none of its callers in the level's program reads it",
+  "func_L06_00584158\tfunc_004ABEA0\ta wrapper, handing up what the call leaves in $v0; none of its callers in the level's program reads it",
+  "func_L07_00577130\tfunc_004ABEA0\ta wrapper, handing up what the call leaves in $v0; none of its callers in the level's program reads it",
+  "func_L10_00599470\tfunc_004ABEA0\ta wrapper, handing up what the call leaves in $v0; none of its callers in the level's program reads it",
+  "func_L13_0059FAB8\tfunc_004ABEA0\ta wrapper, handing up what the call leaves in $v0; none of its callers in the level's program reads it",
+  "func_L15_005AA338\tfunc_004ABEA0\ta wrapper, handing up what the call leaves in $v0; none of its callers in the level's program reads it",
+  "func_L41_00543F88\tfunc_004ABEA0\ta wrapper, handing up what the call leaves in $v0; none of its callers in the level's program reads it"
+ ],
  "wide": {
   "about": "Functions of rac4-ntsc's mp/wide.json that no field pairs, PAL's name, the evidence.",
   "func_00437EB0": {"is": "func_00438470", "why": "The title screen's loop, PAL's own C: the same count over D_003367B8's ten heroes."}
@@ -84,6 +116,7 @@
    "is": "00220574",
    "why": "func_L00_006BE570, PAL's twin of func_L00_006BAC80, reads its bytes 2 and 7 in the same places."
   },
+  "level_01:0043A9A0": {"is": "0043B970", "why": "Between 0043A7E0's neighbours and 0043AA40, as in the ten other levels; func_L01_00493410 is a copy of the older code."},
   "level_07:0039D380": {
    "is": "0039D2A0",
    "why": "The pointer level 7 has at 0x00220E34, and PAL's at 0x00220EE4 beside the same words."

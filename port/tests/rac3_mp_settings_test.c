@@ -9,9 +9,9 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "game/common/lib/mp_text.h"
 #include "mp_filters.h"
 #include "mp_front_parts.h"
-#include "game/common/lib/mp_text.h"
 #include "openrac/game_host.h"
 #include "openrac/social.h"
 
