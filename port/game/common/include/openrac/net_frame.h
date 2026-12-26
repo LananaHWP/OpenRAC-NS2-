@@ -94,6 +94,11 @@ struct openrac_net_clock {
 /* Takes a PACKET_TIME reply. Returns 0 for a late echo or one that answers no probe. */
 int openrac_net_clock_reply(struct openrac_net_clock* clock, openrac_net_reader r, int64_t now);
 
+/* Keeps the best RTT of the whole connection and smooths every correction after the first pair. */
+int openrac_net_clock_reply_smooth(
+    struct openrac_net_clock* clock, openrac_net_reader r, int64_t now
+);
+
 /* The worker that sends PACKET_TIME while the game's thread is in a load. The server gives up on a
  * client that asked to resume after 5 s of silence, so the worker must run before any load of a
  * room. It shares the stream under a lock, and writes only between whole foreground batches. */

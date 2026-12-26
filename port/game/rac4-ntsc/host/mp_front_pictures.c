@@ -39,10 +39,10 @@
 #define ART_AT PHOTO_BYTES
 #define ROOM_BYTES (ART_AT + ART_SLOTS * ART_BYTES)
 
-/* The HUD's numbers of the weapons, in the create screen's order (0x004EE678 of level 0). */
-static const int WEAPON_ICONS[RAC4_WEAPONS] = {
-    95549, 95553, 95552, 95554, 95550, 95546, 95547, 95548
-};
+/* The HUD's numbers of the weapons, in the create screen's order (0x004EE678 of level 0, which has them
+ * with 0x10000 for an icon; the HUD's table (0x0045EB08) is searched for the low half alone). */
+static const int WEAPON_ICONS[RAC4_WEAPONS] =
+    {0x753D, 0x7541, 0x7540, 0x7542, 0x753E, 0x753A, 0x753B, 0x753C};
 
 int func_0045EB60(int icon, int frame);
 unsigned long long func_0045EC28(int number);
@@ -110,6 +110,7 @@ int rac4_front_photo_pixels(int map, int side, uint8_t* rgba) {
 
                 rgba[4 * (y * side + x) + k] = (uint8_t)(sum / (by * by));
             }
+
             rgba[4 * (y * side + x) + 3] = 0x80;
         }
     }
@@ -128,8 +129,10 @@ static int read_photo(int map, uint32_t at, openrac_game_ui_image* out) {
     }
 
     openrac_front_hand_over(at, small, sizeof small);
-    *out = (openrac_game_ui_image
-    ){.pixels = at, .width = PHOTO_SIDE, .height = PHOTO_SIDE, .bits = 32};
+    *out = (openrac_game_ui_image){.pixels = at,
+                                   .width = PHOTO_SIDE,
+                                   .height = PHOTO_SIDE,
+                                   .bits = 32};
 
     return 1;
 }
@@ -137,6 +140,7 @@ static int read_photo(int map, uint32_t at, openrac_game_ui_image* out) {
 /* Reads picture `number` of the menus' art to `at`. */
 static int read_art(int number, uint32_t at, openrac_game_ui_image* out) {
     static uint8_t picture[PICTURE_HEADER + ART_BYTES];
+
     const uint64_t file =
         ((uint64_t)GREF(uint32_t, SCREENS_START) + GREF(uint32_t, ART_FILE)) * SECTOR;
     uint32_t place[2] = {0, 0}, packed = 0, head[3] = {0, 0, 0};
@@ -211,6 +215,7 @@ static int art(int id, uint32_t room, openrac_game_ui_image* out) {
             slot = &g_art[n];
             break;
         }
+
         if (g_art[n].used < slot->used) {
             slot = &g_art[n];
         }
@@ -220,7 +225,9 @@ static int art(int id, uint32_t room, openrac_game_ui_image* out) {
         memset(slot, 0, sizeof *slot);
         slot->id = id;
         read_art(
-            id - OPENRAC_FRONT_ART, room + ART_AT + (uint32_t)(slot - g_art) * ART_BYTES, &slot->image
+            id - OPENRAC_FRONT_ART,
+            room + ART_AT + (uint32_t)(slot - g_art) * ART_BYTES,
+            &slot->image
         );
     }
 
@@ -237,14 +244,17 @@ int rac4_front_picture(int id, openrac_game_ui_image* out) {
     if (bytes < ROOM_BYTES) {
         return 0;
     }
+
     if (id >= OPENRAC_FRONT_ART && id < OPENRAC_FRONT_ART + ART_PICTURES) {
         return art(id, room, out);
     }
+
     if (id >= RAC4_FRONT_WEAPON && id < RAC4_FRONT_WEAPON + RAC4_WEAPONS) {
         return rac4_texture_image(
             func_0045EC28(func_0045EB60(WEAPON_ICONS[id - RAC4_FRONT_WEAPON], 0)), out
         );
     }
 
-    return id >= RAC4_FRONT_MAP_PHOTO && id < RAC4_FRONT_MAP_PHOTO + MP_MAPS && photo(id, room, out);
+    return id >= RAC4_FRONT_MAP_PHOTO && id < RAC4_FRONT_MAP_PHOTO + MP_MAPS
+           && photo(id, room, out);
 }

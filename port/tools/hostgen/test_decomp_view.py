@@ -303,6 +303,12 @@ for path in (top / "src").rglob("*.c"):
         for same in ("(u8 *)func_L00_00672068 + 0x148", "(u8 *)func_L00_00608F70 + 4", "func_L01_00608F70 + 8"):
             self.assertEqual(rac4_view.past_remnants(same, code), same)
 
+    def test_the_blast_registers_the_level_draw_callback(self):
+        text = "extern void func_00421B00(void *);\nadd(list, func_00421B00, moby);"
+        self.assertEqual(rac4_view.corrected("src/overlays/shared/L01_0041F948.c", text),
+                         "extern void func_L01_00421B00(void *);\nadd(list, func_L01_00421B00, moby);")
+        self.assertEqual(rac4_view.corrected("src/game/00421B00.c", text), text)
+
     def test_a_listed_fault_is_corrected_and_a_mended_one_is_said(self):
         path, said = "src/game/0046FD40.c", io.StringIO()
         with contextlib.redirect_stderr(said):

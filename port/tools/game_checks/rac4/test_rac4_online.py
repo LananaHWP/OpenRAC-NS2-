@@ -24,7 +24,7 @@ def log(me: int, late: dict[int, int], members: int = 2, phase: int = 6, stuck: 
     for t in range(5000, 15000, 50):
         for client, ms in late.items():
             x, y, z = circle(0 if client == stuck else t - ms)
-            lines.append(f"mp-probe see t={t} slot={client} client={client} state=0 {x:.2f} {y:.2f} {z:.2f}")
+            lines.append(f"mp-probe see t={t} slot={client} client={client} state=0 {x:.2f} {y:.2f} {z:.2f} hp=50")
     return "\n".join(lines)
 
 
@@ -46,6 +46,12 @@ class Numbers(unittest.TestCase):
         staging = [online.View(log(i, {}, phase=4)) for i in range(2)]
         self.assertIn("never in the match", online.judge(staging, False)[1][0])
         self.assertEqual(online.judge(staging, True), ([], []))
+
+    def test_traffic(self):
+        text = ("mp-probe traffic t=1000 stream 100 200 datagrams 1000 3000 packets 10 30 wanted 00000000\n"
+                "mp-probe traffic t=3000 stream 300 600 datagrams 5000 9000 packets 70 90 wanted 00000002\n")
+        self.assertEqual(online.traffic(text), (2.1, 3.2, 30.0, 30.0))
+        self.assertIsNone(online.traffic(text.splitlines()[0]))
 
     def test_an_empty_log(self):
         self.assertEqual(len(online.judge([online.View("")] * 2, False)[1]), 2)

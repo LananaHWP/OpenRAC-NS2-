@@ -144,6 +144,19 @@ HOST_MATH = {
 
 
 
+def folded_row(program, caller: str | None, callee: str, k: int):
+    """folded_calls.tsv's row for CALLER's K-th call to CALLEE. The compiler can make one jal of two calls the C has
+    (func_L01_004DABD0 has three calls to func_L00_0061E5D0 and two jals): past the last row it is the last one's, if
+    every jal has a row and all of them say the same."""
+    rows = program.folded_rows
+    if (row := rows.get((caller, callee, k))) is not None:
+        return row
+    listed = []
+    while (row := rows.get((caller, callee, len(listed)))) is not None:
+        listed.append(row)
+    return listed[-1] if len(set(listed)) == 1 and k >= len(listed) == program.folded_jals.get((caller, callee)) else None
+
+
 def _vu0_register(n: dict) -> int | None:
     """N of `openrac_vu0_register(N)`, prep.py's spelling of a variable the C pins to $vfN (hostgen.json
     "vu0_state"): that register of the program's vector unit, as a quadword."""
@@ -2425,6 +2438,13 @@ class Unit:
             # formation of any place put 0x26B2B8 in entry 5.
             sibling = self.fn is not None and sym in self.fn.sibling_named
             places = self._folded_places(sym) if named == sym and self.fn is not None and not sibling else []
+            # Deadlocked splits wrappers even with just one place per level. The caller's
+            # own instructions then identify the callback unambiguously. Searching by
+            # family first can find a different argument: in level 4 func_L00_00622CE0
+            # forms 0058C7D8 for a1 where level 0's a2 family happens to have its place.
+            if (places and self.program.split_addresses_by_copy and len({o for o, _ in places}) == len(places)
+                    and self._copy_places() is not None):
+                return address
             own_size = getattr(self.program, "sizes", {}).get(self.fn.code) or 0 if places else 0
             if places and own_size:
                 # A name the catalogue folded, whose places in one program are other functions (each
@@ -2473,6 +2493,11 @@ class Unit:
             reached = reached or sym
         if not places:
             raise Unsupported(f"the address of {sym}, which has none")
+        if (places[0][0] >= 0 and getattr(self.program, "other_spelling_answers", False) and self.fn is not None
+                and not LEVEL_NAME.match(self.fn.code) and (at := self.program.executable_place(sym)) is not None):
+            # The executable's function by the name its C has in a level (func_004144E0's is func_L01_003D2688's):
+            # its place in the executable, which every level's program has a copy of.
+            places = [(-1, at), *places]
         if getattr(self.program, "relocate", None) and self.fn is not None                     and not LEVEL_NAME.match(self.fn.code) and places[0][0] < 0:
             return f"OPENRAC_CODE({hexaddr(places[0][1])})"
         # A place split off as a variant of its own (split_places.tsv) is still where this name
@@ -3545,6 +3570,11 @@ class Unit:
         level = None
         if m and len({o for o, _ in self.program.run_places(fn.code)}) > 1:
             level = int(m.group(1))
+        elif (m and fn.static and fn.home is None and getattr(self.program, "level_file_data", False)
+              and fn.name not in self.program.places and (unit := UNIT_LEVEL.search(self.unit)) is not None):
+            # A static helper with a level function's name (func_L01_006B2358_scale): no function of the disc,
+            # its file's level is the one it is written with.
+            level = int(unit.group(1))
         fn.shared_level = level
         return level
 
@@ -3805,9 +3835,12 @@ class Unit:
                         if by_kind is not None:
                             return by_kind
                     named = None
-                elif (call_copy := program_call_copy(self.program, self.fn.code if self.fn else None, sym)) is not None:
+                elif (not (getattr(self.program, "misnamed_guard", False) and self._is_helper(sym))
+                      and (call_copy := program_call_copy(self.program, self.fn.code if self.fn else None, sym))
+                      is not None):
                     # A jal that differs between this function's places (call_copies.tsv): the one
-                    # in the copy that runs.
+                    # in the copy that runs. A static helper is none: with no place of its own, it was
+                    # taken for another level's name of the caller's one listed call.
                     self.fn.report.calls.add(sym)
                     if (self.fn.code, sym) in getattr(self.program, "misnamed_calls", {}):
                         self.fn.report.misnamed.add(sym)
@@ -3883,7 +3916,7 @@ class Unit:
                     calls[sym] = k + 1
                     if family_k is not None:
                         k = family_k
-                    row = self.program.folded_rows.get((self.fn.code, sym if family_k is None else parent, k))
+                    row = folded_row(self.program, self.fn.code, sym if family_k is None else parent, k)
                     if row is not None:
                         # Some copy of this function calls another function at that place (folded_calls.tsv).
                         self.fn.uses_self = True
@@ -4279,6 +4312,11 @@ class Unit:
             return None
         return exe[0], size, levels[0][0], levels[0][1], stub[0]
 
+    def _is_helper(self, sym: str) -> bool:
+        """Whether SYM is a static function of the unit with no place of its own in the catalogue."""
+        self._inline_helpers()
+        return sym in self._placeless
+
     def _inline_helpers(self) -> dict[str, dict]:
         """The unit's static helpers that the console's compiler inlined into their callers and whose
         calls go where the caller's code goes: static definitions with no place of their own in the
@@ -4328,11 +4366,16 @@ class Unit:
                 stack.extend(_inner(n))
             calls[sym] = out
         needed |= {sym for sym, out in calls.items() if any(c not in defs and self._folded_places(c) for c in out)}
+        if getattr(self.program, "misnamed_guard", False):
+            # A call the table corrects, by the caller the helper is part of.
+            corrected = {callee for _, callee in self.program.misnamed_calls}
+            needed |= {sym for sym, out in calls.items() if out & corrected}
         grew = True
         while grew:
             more = {sym for sym, out in calls.items() if sym not in needed and out & needed}
             needed |= more
             grew = bool(more)
+        self._placeless = set(defs)
         self._helpers = {sym: defs[sym] for sym in needed}
         return self._helpers
 

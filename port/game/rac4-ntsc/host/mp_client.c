@@ -124,6 +124,7 @@ static void flush(struct mp_client* c) {
         }
 
         sent += (size_t)n;
+        c->traffic.stream_out += (uint64_t)n;
     }
 
     memmove(c->out, c->out + sent, c->out_len - sent);
@@ -252,6 +253,7 @@ static void link_lost(struct mp_client* c) {
 }
 
 static int connect_now(struct mp_client* c) {
+    memset(&c->traffic, 0, sizeof c->traffic);
     c->stream = openrac_transport_connect(
         c->host,
         c->port,
@@ -1164,6 +1166,9 @@ static void read_samples(struct mp_client* c) {
             return;
         }
 
+        c->traffic.datagrams_in += size;
+        c->traffic.received++;
+
         if (c->state.compact && openrac_net_compact(body, size)) {
             if (!on_compact(c, body, size)) {
                 return;
@@ -1399,6 +1404,17 @@ static size_t pack_compact(struct mp_client* c, uint8_t* out, size_t capacity, i
     );
 }
 
+static int send_datagram(struct mp_client* c, const uint8_t* body, size_t size) {
+    if (!c->events.datagrams.send || !c->events.datagrams.send(c->events.user, body, size)) {
+        return 0;
+    }
+
+    c->traffic.datagrams_out += size;
+    c->traffic.sent++;
+
+    return 1;
+}
+
 /* Sends the newest sample with every one the server has not confirmed, and confirms the others'
  * movement. Without UDP, or without an answer, they all go over TCP once. */
 static int send_repeats(struct mp_client* c, const uint8_t* sample, size_t size) {
@@ -1409,7 +1425,7 @@ static int send_repeats(struct mp_client* c, const uint8_t* sample, size_t size)
 
     const size_t n = c->state.compact ? pack_compact(c, bundle, sizeof bundle, now)
                                       : pack_bundle(c, bundle, sizeof bundle, now);
-    const int udp = c->events.datagrams.send && c->events.datagrams.send(c->events.user, bundle, n);
+    const int udp = send_datagram(c, bundle, n);
     const int answered = udp && !openrac_net_repeat_unanswered(&c->state.repeat, now);
 
     /* Not while both ways carry everything. */
@@ -1448,8 +1464,12 @@ static int send_sample(
         return send_repeats(c, sample, n);
     }
 
-    return (c->events.datagrams.send && c->events.datagrams.send(c->events.user, sample, n))
+    return send_datagram(c, sample, n)
            || send_state_tcp(c, sample, n);
+}
+
+const struct mp_traffic* mp_client_traffic(const struct mp_client* c) {
+    return &c->traffic;
 }
 
 void mp_client_wanted(struct mp_client* c, uint32_t clients) {
@@ -1715,6 +1735,7 @@ static void read_link(struct mp_client* c) {
 
         c->heard = openrac_net_ms();
         c->in_len += (size_t)n;
+        c->traffic.stream_in += (uint64_t)n;
         size_t at = 0;
 
         while (c->stream && c->in_len - at >= 4) {

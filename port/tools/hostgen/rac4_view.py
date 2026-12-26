@@ -64,11 +64,26 @@ _TICKS = ((re.compile(r"\bs32 (?=func_0012E370\()"), "s64 "),
           (re.compile(r"\bs32 (?=(\w+);\s*\1 = func_0012E370\()"), "s64 "))
 # Faults of single files the match cannot show: what the file has and what the disc does.
 CORRECTED = {
+    # Word 84 passes the blast draw callback in $a1. The same address in the main image
+    # is a two-argument mover, so an unqualified name takes its level copy instead.
+    "src/overlays/shared/L01_0041F948.c": (("func_00421B00", "func_L01_00421B00"),),
     # The word at 0x0021F1F0 is 0x461C4000; the match leaves the contents of the constants' pool out.
     "src/game/0046FD40.c": (("vu0_load_pair(set->fA0, 0)", "vu0_load_pair(set->fA0, 10000.0f)"),),
+    # The second set of $vf15, which its comment says leaves no code: each turn changes the register, so the disc's
+    # third and fourth joints go on from there.
+    "src/overlays/shared/L02_004C9E30.c": (("""        vu0_vf15 = word;
+        vu0_turn_axis_held_by(""", "        vu0_turn_axis_held_by("),),
     # The callee gives an s32 (func_0045D7B0's code), left in $v0; func_L01_00507260 reads it.
     "src/overlays/shared/L00_005C98F0.c": (("extern void func_L00_005C9638(", "extern s32 func_L00_005C9638("),
                                            ("        func_L00_005C9638(", "        return func_L00_005C9638(")),
+    # Two calls passed on with their caller's arguments still in their registers: a player's number (func_00534D70 and
+    # others give it), and a message with its seconds (func_L00_006E8DC8).
+    "src/game/00496E38.c": (("s32 func_004AB120();", "s64 func_004AB120(s32);"),
+                            ("void func_00496E38(void)", "s64 func_00496E38(s32 player)"),
+                            ("    func_004AB120();", "    return func_004AB120(player);")),
+    "src/overlays/shared/L00_0061E508.c": (("func_L00_0062C970(); ", "func_L00_0062C970(u32, s32); "),
+                                           ("func_L00_0061E508(void)", "func_L00_0061E508(u32 value, s32 time)"),
+                                           ("    func_L00_0062C970();", "    func_L00_0062C970(value, time);")),
 }
 _PAL_DATA = re.compile(r"\b(D_[0-9A-F]{8})__pal\b")
 VERSIONS = ("us", "pal")

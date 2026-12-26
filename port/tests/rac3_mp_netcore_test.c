@@ -2405,6 +2405,11 @@ static void timing(void) {
     assert(mp_net_clock_reply((reader){response, 16}, 60));
     assert(server_clock.known && server_clock.offset == 30 && GREF(int, latency(1)) == 10);
     assert(GREF(int, latency(1) + 400) == 2);
+    /* Even a faster third reply corrects the established offset by only 1/20 of the gap. */
+    response[7] = server_clock.probe = 70;
+    response[15] = 125;
+    assert(mp_net_clock_reply((reader){response, 16}, 80));
+    assert(server_clock.offset == 31 && server_clock.best_rtt == 10);
     mp_net_party_gone();
     assert(GREF(int, latency(1) + 400) == 0);
 }
