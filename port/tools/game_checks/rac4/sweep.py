@@ -489,10 +489,12 @@ def write_reports(out: Path, exe: Path) -> int:
         fault = faults.setdefault(fault_key(r["outcome"], why, names), {"runs": [], "why": why, "names": names})
         fault["runs"].append(r)
     ranked = sorted(faults.items(), key=lambda f: -len(f[1]["runs"]))
+    for _, fault in ranked:
+        fault["runs"].sort(key=lambda r: r["last"])  # the soonest is the one to repeat
     with (out / "faults.tsv").open("w") as f:
         f.write("runs\tfault\treason\trepeat with\tframe\twhere\tcalls\n")
         for key, fault in ranked:
-            runs = sorted(fault["runs"], key=lambda r: r["last"])
+            runs = fault["runs"]
             where = " ".join(sorted({f"{r['level']}" + (f":{r['mission']}" if r["mission"] >= 0 else "") for r in runs}))
             f.write("\t".join((str(len(runs)), key, fault["why"], runs[0]["case"], str(runs[0]["last"]), where,
                                " < ".join(fault["names"][:12]))) + "\n")

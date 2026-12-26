@@ -156,7 +156,7 @@ class Reports(unittest.TestCase):
         with redirect_stdout(io.StringIO()), \
                 mock.patch.object(sweep.Symbols, "of", return_value=sweep.Symbols(SYMBOLS)):
             self.assertEqual(sweep.write_reports(self.root, Path("openrac-rac4-ntsc")), 1)
-        self.assertIn("    4 safe    . C        C\n", (self.root / "table.txt").read_text())
+        self.assertIn("    4 safe    . C         C\n", (self.root / "table.txt").read_text())
         row = (self.root / "faults.tsv").read_text().splitlines()[1].split("\t")
         self.assertEqual((row[0], row[1], row[3], row[5]), ("2", "crash: leaf < middle", "4:11:safe:1", "4:11 4:2"))
 
