@@ -17,6 +17,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -91,6 +92,13 @@ struct DeveloperMenu {
     std::deque<std::uint32_t> actions;     // Actions the mod has not taken yet, oldest first.
 };
 
+// One game's wording for a setting of a shared built-in. The game owns the strings for its lifetime.
+struct SettingText {
+    std::string_view key;          // The manifest key.
+    std::string_view name;         // The row label.
+    std::string_view description;  // The help shown when the row has focus.
+};
+
 // A mod built into the port (docs/port/MODS.md, "Built-in mods"): its manifest and its two entries,
 // in the program itself. It loads first, with no folder and no library, for the games and discs
 // its manifest names, even in purist mode: to the player it is part of the port, not a mod. Its
@@ -100,6 +108,8 @@ struct BuiltIn {
     std::string_view manifest;             // its openrac-mod.json
     openrac_mod_query_fn query = nullptr;  // Its openrac_mod_query.
     openrac_mod_load_fn load = nullptr;    // Its openrac_mod_load.
+    // Optional row text from the game's constant table. All other settings keep the manifest text.
+    std::span<const SettingText> setting_text{};
 };
 
 // The flag on a joint offset's number that sets the joint's pose (openrac_api.moby_set_joint_poses)

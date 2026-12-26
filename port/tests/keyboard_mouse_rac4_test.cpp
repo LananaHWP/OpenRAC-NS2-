@@ -6,6 +6,7 @@
 // decides what the keys press; the mouse turns the follow and free-look cameras and a vehicle's gun
 // itself; the number keys take a gun of the Quick Select.
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -22,6 +23,7 @@
 #include "game/rac4-ntsc/host/mouse_cameras.h"
 #include "game/rac4/keyboard_mouse/keyboard_mouse.h"
 #include "game/rac4/keyboard_mouse/places.hpp"
+#include "game/rac4/keyboard_mouse/words.h"
 #include "openrac/game_host.h"
 #include "openrac/openrac_mod.h"
 #include "platform/gyro.h"
@@ -442,8 +444,40 @@ void loading() {
     CHECK(openrac::frontend::g_mouse_turn != nullptr);
 }
 
-// W is the left stick and Space Cross; C crouches, by R2 with lock-strafe and by R1 without, and is
-// Square in a vehicle; in a menu Enter is Cross and the cursor is free.
+// Checks that each key offered by the manifest has one label and help text for Deadlocked.
+void test_controls_text() {
+    // Dodge and Last weapon belong to Going Commando alone.
+    for (const auto& action : kbm::kActions) {
+        const std::string_view key = action.key;
+        const bool offered = key != "dodge" && key != "weapon_last";
+
+        CHECK(std::ranges::count(kbm4::kControls, key, &openrac::mods::SettingText::key) == offered);
+    }
+
+    // Empty help would leave the player guessing which buttons change with the camera.
+    for (const auto& row : kbm4::kControls) {
+        CHECK(!row.name.empty() && !row.description.empty());
+    }
+}
+
+// Checks the shoulder buttons behind the Controls tab's descriptions in each camera mode.
+void test_shoulder_keys() {
+    using kbm::Action;
+    const kbm::ActionSet aim = kbm::bit(Action::FirstPerson);
+    const kbm::ActionSet strafe = kbm::bit(Action::Strafe);
+
+    CHECK(kbm::play_buttons(aim, true) == kbm::kL1);
+    CHECK(kbm::play_buttons(strafe, true) == kbm::kL2);
+    CHECK(kbm::foot_strafe_buttons(aim) == kbm::kL2);
+    CHECK(kbm::foot_strafe_buttons(kbm::bit(Action::Aim)) == kbm::kL2);
+    CHECK(kbm::foot_strafe_buttons(strafe) == 0);
+    CHECK(kbm::foot_strafe_buttons(kbm::bit(Action::R2)) == kbm::kR2);
+    CHECK(kbm4::vehicle_buttons(aim) == kbm::kL1);
+    CHECK(kbm4::vehicle_buttons(strafe) == 0);
+}
+
+// Checks that C opens Quick Select in lock-strafe, crouches in third person and climbs in the
+// Hovership. Enter confirms in a menu and the cursor is free.
 void keys() {
     g_context = "foot";
     tick();
@@ -796,6 +830,8 @@ void key_icons() {
 }
 
 int main() {
+    test_controls_text();
+    test_shoulder_keys();
     contexts();
     loading();
     keys();
