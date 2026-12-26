@@ -203,13 +203,27 @@ def present_paths(source: Path) -> dict[str, str]:
     return {**{now: viewed(old) for now, old in first.items()}, **out}
 
 
+def _with_lf(source: Path, out: Path) -> Path:
+    """What by_address reads of the checkout SOURCE, under OUT with LF line ends. Git for Windows checks files out with
+    CRLF, and there the decompilation's tool finds no header of names: it would leave every name in place."""
+    scripts = (source / NAMES_TOOL).parent.glob("*.py")  # (the tool imports the others beside it)
+    for path in (*scripts, *(p for top in COPIED for p in (source / top).rglob("*"))):
+        if path.is_file():
+            copy = out / path.relative_to(source)
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            copy.write_bytes(path.read_bytes().replace(b"\r\n", b"\n"))
+    return out
+
+
 def _write_by_address(source: Path, out: Path) -> None:
     """Write the checkout SOURCE under OUT, a new folder, without its names and their tables. What the C is, the types'
     and fields' names in it included, stays."""
     with tempfile.TemporaryDirectory(prefix="rac4-plain-") as directory:
         plain, moved = Path(directory) / "plain", first_paths(source)
+        crlf = b"\r\n" in (source / NAMES[0]).read_bytes()
+        read = _with_lf(source, Path(directory) / "lf") if crlf else source
         # The decompilation's own tool: only it knows which header a name is of. (-B: the checkout is read-only.)
-        subprocess.run([sys.executable, "-B", str(source / NAMES_TOOL), "--address-view", str(plain)],
+        subprocess.run([sys.executable, "-B", str(read / NAMES_TOOL), "--address-view", str(plain)],
                        check=True, stdout=subprocess.DEVNULL)
         maps = {MAP.format(version) for version in VERSIONS}
         out.mkdir()
@@ -219,8 +233,9 @@ def _write_by_address(source: Path, out: Path) -> None:
             if top.is_symlink() or top.is_dir() and top.name not in COPIED:
                 (out / top.name).symlink_to(top.resolve(), target_is_directory=top.is_dir())
                 continue
-            for path in sorted(top.rglob("*")) if top.is_dir() else [top]:
-                rel = path.relative_to(source).as_posix()
+            base = read if top.is_dir() else source
+            for path in sorted((base / top.name).rglob("*")) if top.is_dir() else [top]:
+                rel = path.relative_to(base).as_posix()
                 if not path.is_file() or rel in (*NAMES, FILE_NAMES) or rel.startswith("include/names/"):
                     continue
                 copy = out / moved.get(rel, rel)

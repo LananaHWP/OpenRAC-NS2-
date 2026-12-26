@@ -280,6 +280,38 @@ for path in (top / "src").rglob("*.c"):
             self.assertEqual(rac4_view.spelled_now(source, "src/levels/99_front_end/L99_00437C30.c", "func_L99_00437C30")[1],
                              "frontend_main_loop")
 
+    def test_a_checkout_with_windows_line_ends_loses_its_names_too(self):
+        """Git for Windows writes CRLF, where the decompilation's tool finds no header of names."""
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(rac4_view, "KEPT", Path(tmp) / "kept"):
+            source = (Path(tmp) / "pin").resolve()
+            for rel, text in {
+                    "src/game/hero_run.c": '#include "names/game.h"\nvoid hero_run(void) {}\n',
+                    "src/overlays/shared/L00_00500000.c": "void func_L00_00500000(void) {}\n",
+                    "include/names/game.h": "#define hero_run func_00300000\n",
+                    "config/names.tsv": "func_00300000\thero_run\n",
+                    "config/file_names.tsv": "key\told_path\tnew_path\n"
+                        "func_00300000\tsrc/game/00300000.c\tsrc/game/hero_run.c\n",
+                    "config/us/map.tsv": "func_00300000\tsrc/game/hero_run.c\tmatch\n",
+                    "config/us/frontend_pairs.tsv": "", "config/us/functions.tsv": "", "config/us/inventory.tsv": "",
+                    # As the decompilation's own: a line of its headers ends with LF.
+                    "tools/layout.py": "HEADER = r'(?m)^#include \"names/[a-z]+[.]h\"\\n'\n",
+                    "tools/names.py": """import re, sys
+from pathlib import Path
+import layout
+top, out = Path(__file__).resolve().parents[1], Path(sys.argv[2])
+for path in (top / "src").rglob("*.c"):
+    text, found = re.subn(layout.HEADER, "", path.read_bytes().decode())
+    copy = out / path.relative_to(top)
+    copy.parent.mkdir(parents=True, exist_ok=True)
+    copy.write_bytes((text.replace("hero_run", "func_00300000") if found else text).encode())
+"""}.items():
+                (source / rel).parent.mkdir(parents=True, exist_ok=True)
+                (source / rel).write_bytes(text.replace("\n", "\r\n").encode())
+            with rac4_view.by_address(source) as plain:
+                self.assertEqual((plain / "src/game/00300000.c").read_bytes(), b"void func_00300000(void) {}\n")
+                self.assertEqual((plain / "config/us/map.tsv").read_bytes(), b"func_00300000\tsrc/game/00300000.c\tmatch\n")
+            self.assertIn(b"\r\n", (source / "src/game/hero_run.c").read_bytes())
+
     def test_a_library_function_is_one_function_by_either_name(self):
         with tempfile.TemporaryDirectory() as tmp:
             source, folder = Path(tmp, "source"), Path(tmp, "view")
