@@ -1063,6 +1063,50 @@ void func_L00_006BD738(gaddr hero, gaddr shove) {
     narrow.pushed++;
 }
 
+gaddr func_0053CA80(void);
+
+gaddr func_0053CA80__game(void) {
+    const gaddr event = GREF(gaddr, 0x00220D88u);
+    CHECK(event != 0);
+    GREF(gaddr, 0x00220D88u) = GREF(gaddr, event + 0x58);
+    GREF(gaddr, event + 0x58) = GREF(gaddr, 0x00220D8Cu);
+    GREF(gaddr, 0x00220D8Cu) = event;
+    return event;
+}
+
+static void test_events(void) {
+    const gaddr first = 0x00354260u;
+    for (int width = 10; width <= 24; width += 14) {
+        mp_wide_open(width);
+        GREF(gaddr, 0x00220D88u) = first;
+        GREF(gaddr, 0x00220D8Cu) = 0;
+        for (unsigned i = 0; i < 256; i++) {
+            const gaddr event = first + i * 0x5C;
+            GREF(gaddr, event + 0x58) = i < 255 ? event + 0x5C : 0;
+        }
+        const unsigned records = width == 10 ? 256 : 768;
+        for (unsigned i = 0; i < records; i++) {
+            const gaddr event = func_0053CA80();
+            CHECK(event && GREF(gaddr, 0x00220D8Cu) == event);
+            GREF(unsigned, event + 8) = i;
+        }
+        CHECK(GREF(gaddr, 0x00220D88u) == 0);
+        if (width == 24) {
+            const gaddr refused = func_0053CA80();
+            CHECK(refused && GREF(int, refused + 0x50) == -1);
+            GREF(unsigned, refused + 8) = 999;
+        }
+        gaddr event = GREF(gaddr, 0x00220D8Cu);
+        for (unsigned i = records; i; i--) {
+            CHECK(event && GREF(unsigned, event + 8) == i - 1);
+            event = GREF(gaddr, event + 0x58);
+        }
+        CHECK(!event);
+        GREF(gaddr, 0x00220D8Cu) = 0;
+    }
+    mp_wide_open(0);
+}
+
 static void test_numbers(void) {
     GREF(int32_t, NET_CONSOLE) = 17;
     GREF(uint8_t, HERO_17 + HERO_SLOT) = 17;
@@ -1519,6 +1563,7 @@ int main(void) {
     test_results();
     test_wide();
     test_numbers();
+    test_events();
     test_last_scores();
     test_team_of_slot();
     test_teams_of_24(1);

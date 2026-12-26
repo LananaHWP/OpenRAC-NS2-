@@ -21,6 +21,8 @@ int func_00511318(int category, int creator, int index);
 int func_00511318__game(int category, int creator, int index);
 gaddr func_0053C920(gaddr id, int kind, int due, int now);
 gaddr func_0053C920__game(gaddr id, int kind, int due, int now);
+gaddr func_0053CA80(void);
+gaddr func_0053CA80__game(void);
 int func_L00_00703320(int connection, int channel, int client, gaddr data);
 int func_L00_00703320__game(int connection, int channel, int client, gaddr data);
 int func_L00_007034B8(int connection, int channel, int client, gaddr data);
@@ -53,6 +55,51 @@ int func_00511318(int category, int creator, int index) {
     const uint32_t id = (uint32_t)func_00511318__game(category, creator, index);
 
     return wide() ? (int)mp_uid_make(id, creator, mp_wide_slots()) : (int)id;
+}
+
+/* 006EBE20 links 256 records. Keep one in reserve for local events (mp_validate.c)
+ * and supply two more batches once per map, as in rac3. */
+#define EVENT_FREE 0x00220D88u
+#define EVENT_NEXT 0x58u
+#define EVENT_BYTES 0x5Cu
+#define MORE_EVENTS (2 * 256)
+
+static void reset_event(gaddr event, gaddr next) {
+    memset(G(event), 0, EVENT_BYTES);
+    memset(G(event + 0xC), 0xCD, 0x40);
+    GREF(int32_t, event + 0x50) = -1;
+    GREF(gaddr, event + EVENT_NEXT) = next;
+}
+
+gaddr func_0053CA80(void) {
+    static gaddr more;
+    static uint32_t supplied;
+
+    if (mp_wide_slots() <= MP_DISC_SLOTS) {
+        return func_0053CA80__game();
+    }
+
+    const gaddr free_list = OPENRAC_DATA(EVENT_FREE);
+    const gaddr head = GREF(gaddr, free_list);
+    if (!head) {
+        /* The writer expects storage even at exhaustion. Leave this one off both lists. */
+        static gaddr spare;
+        spare = spare ? spare : openrac_guest_static(EVENT_BYTES);
+        reset_event(spare, 0);
+        return spare;
+    }
+
+    const gaddr next = GREF(gaddr, head + EVENT_NEXT);
+    if ((!next || !GREF(gaddr, next + EVENT_NEXT)) && (!more || supplied != rac4_program_loads())) {
+        more = more ? more : openrac_guest_static(MORE_EVENTS * EVENT_BYTES);
+        supplied = rac4_program_loads();
+        for (unsigned i = 0; i < MORE_EVENTS; i++) {
+            const gaddr event = more + i * EVENT_BYTES;
+            reset_event(event, i + 1 < MORE_EVENTS ? event + EVENT_BYTES : next);
+        }
+        GREF(gaddr, head + EVENT_NEXT) = more;
+    }
+    return func_0053CA80__game();
 }
 
 /* 0x0053C920: a new event of this console's. */
