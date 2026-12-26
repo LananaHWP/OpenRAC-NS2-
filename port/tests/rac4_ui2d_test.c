@@ -93,6 +93,8 @@ void func_004FAAA8(void);
 void func_0050C2B0(gaddr element, float opacity, int rect, int arg);
 void func_0044DE80(int list, int name, unsigned long long word, int always);
 void func_004597B8(int alternate);
+void func_00459758(void);
+void func_L00_005C50F8(void);
 unsigned long long func_004E7E58(gaddr data, int at, int width, int height);
 unsigned long long func_00448F98(int number);
 unsigned long long func_0045EC28(int number);
@@ -1083,6 +1085,26 @@ static void test_environment(void) {
     func_004597B8(0);
     func_00449E98(10, 20, 30, 50, 0x80202020u);
     CHECK(quad.flags == OPENRAC_UI_FLAT);
+
+    /* The levels and the front end copy from the same texture, set by the display mode. */
+    for (int level = 0; level <= 1; ++level) {
+        const uint64_t source = 0xEA8020000ull + (unsigned)level;
+
+        GREF(uint64_t, 0x0020BCF0u) = source;
+        func_004E7990(0x47, 0x70000, 0);
+        func_004E7990(0x08, 0, 0);
+        func_004E7990(0x14, 0, 0);
+        if (level) {
+            func_L00_005C50F8();
+        } else {
+            func_00459758();
+        }
+
+        const openrac_strip_settings state = openrac_strip_state_now();
+
+        CHECK(state.texture == source && state.tests == 0x31001 && state.clamp == 5);
+        CHECK(state.filter == 0x100000261ull);
+    }
     usual();
 }
 

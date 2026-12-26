@@ -41,6 +41,8 @@
 #define BUFFERS 0x001DFCF0u
 /* The colour the frame is cleared to (0x004594C8). */
 #define CLEAR_COLOUR 0x0020C428u
+/* The texture handle the display setup (0x004588D0) gives the frame copy. */
+#define FRAME_COPY_TEXTURE (0x0020BCB0u + 8u * 8u)
 /* The frames since the program started. */
 #define FRAME_COUNT 0x002211CCu
 /* The six sound groups' volumes the fade turns down (0x004494E8). */
@@ -315,6 +317,12 @@ void func_00459758(void) {
     func_004E7990(0x47, 0x31001, 0);
     func_004E7990(0x08, 0x5, 0);
     func_004E7990(0x14, 0x100000261ull, 0);
+    func_004E7990(6, RAC4_WORD(uint64_t, FRAME_COPY_TEXTURE), 0);
+}
+
+/* The levels point at the same prepared settings through their own entry point. */
+void func_L00_005C50F8(void) {
+    func_00459758();
 }
 
 /* The screen glow, as Up Your Arsenal's (rac3-pal/host/screen.c): each frame that something drew
