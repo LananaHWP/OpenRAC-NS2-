@@ -141,6 +141,7 @@ def chunks(parts: list, start: int):
 
 
 def structures(us, pal, host):
+    addresses = rel.Addresses(rel.rows(TABLES / "addresses.tsv"), {})
     saves = []
     for folder, parts, shift in ((US, us, 0), (PAL, pal, 0x40)):
         records, total = chunks(parts, 0x3D80F0 + shift)
@@ -155,8 +156,24 @@ def structures(us, pal, host):
             a, b = copies.words(us, base + stride * i, stride), copies.words(pal, moved + stride * i, stride)
             require(a and b, f"missing item or mod table at {base:08X}")
             if stride == 0xB0:
+                require(addresses.at(rel.MAIN, a[40]) == b[40], f"item {i}: wrong code pointer")
                 a, b = (row[:40] + row[41:] for row in (a, b))  # +0xA0 is a code pointer
             require(a == b, f"item or mod {base:08X} row {i} differs")
+
+
+def palettes(us, pal, host):
+    """The 41= entries must agree with the host's level-41 bases and the bytes there."""
+    import wide_c
+    rooms = [wide_c.rooms(json.loads((folder / "mp/wide.json").read_text()), {},
+                          wide_c.read_hand(folder / "mp/wide_c.tsv")) for folder in (US, PAL)]
+    for name, row in rooms[0].tables.items():
+        if not name.startswith("COLOR_"):
+            continue
+        a, b = row.at[41], rooms[1].tables[name].at[41]
+        require(translate(host, a) == b, f"{name}: mp_wide.h and wide.json disagree")
+        size = row.stride * rooms[0].players
+        data = copies.words(us, a, size)
+        require(data and data == copies.words(pal, b, size), f"{name}: different colours")
 
 
 def translate(table, address):
@@ -277,6 +294,7 @@ def main(argv=None):
     for a, b in entries.items():
         require(translate(host, a) == b, f"program.c: {a:08X} should be {b:08X}")
     structures(us[rel.MAIN], pal[rel.MAIN], host)
+    palettes(us[41], pal[41], host)
     count = calls(pal, rel.rows(PAL / "tables/call_copies.tsv"), "call_copies", call_sites(source))
     count += calls(pal, rel.rows(PAL / "tables/misnamed_calls.tsv"), "misnamed_calls")
     words = times.words(source)
