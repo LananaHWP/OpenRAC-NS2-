@@ -1130,7 +1130,6 @@ void rac4_front_command(const openrac_front_command* command) {
             break;
         case OPENRAC_FRONT_DO_TALK:
             openrac_online.voice.push = command->value != 0;
-            mp_room_talk(command->value != 0);
             break;
         case OPENRAC_FRONT_DO_SERVER:
             openrac_server_action(command->name, command->value, command->text);

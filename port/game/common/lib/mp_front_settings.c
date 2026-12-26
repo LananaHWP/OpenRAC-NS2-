@@ -669,6 +669,12 @@ static void step_choice(int id, int by) {
 
 int openrac_front_settings_command(const openrac_front_command* command) {
     const int text = command->kind == OPENRAC_FRONT_DO_SETTING_TEXT;
+    if (command->kind == OPENRAC_FRONT_DO_VOICE_ON) {
+        /* As the question said: nothing is sent unless the button is held, in a game too. */
+        openrac_game_set_option("game_voice_push", 1);
+        openrac_game_set_option("game_voice", 1);
+        return 1;
+    }
     if (!text && command->kind != OPENRAC_FRONT_DO_SETTING) {
         return 0;
     }
