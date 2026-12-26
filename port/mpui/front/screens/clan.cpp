@@ -90,7 +90,9 @@ void draw_clan(Front& front, Area body) {
         return;
     }
 
-    Area side = body.cut_right(front.wide() ? 270.0f : 190.0f);
+    // Beside a picture the narrow page gives the names less, so that the places fit.
+    const bool tight = !front.wide() && look().side_art != nullptr;
+    Area side = body.cut_right(front.wide() ? 270.0f : tight ? 190.0f : 200.0f);
     body.cut_right(theme::kGap);
     // Those who were asked and have not answered stand in the list too, and are not counted.
     const auto members =
@@ -119,7 +121,7 @@ void draw_clan(Front& front, Area body) {
         draw_card_icons(front, line.cut_right(36.0f), person, row.item.focused);
         line.cut_right(6.0f);
         paint.text(
-            line.cut_left(line.w * (front.wide() ? 0.5f : 0.42f)),
+            line.cut_left(line.w * (tight ? 0.42f : 0.5f)),
             person.name,
             kBodyText,
             online ? name_colour(person.flags, row.item.focused) : theme::kMuted
