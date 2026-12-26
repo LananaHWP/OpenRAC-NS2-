@@ -24,6 +24,22 @@ PLACES = ("# name\tkind\tsize\tfingerprint\tremnant\tlevels\tplaces\n"
 
 
 class CopyAddresses(unittest.TestCase):
+    def test_a_helper_calling_a_copy_is_lowered_in_its_caller(self):
+        caller, getter = "func_L01_0047FC20", "func_L00_00508518"
+        p = Program()
+        p.misnamed_guard = True
+        p.misnamed_calls = {}
+        p.call_copy_callees = {caller: [(getter, frozenset({263}))]}
+        ref = {"kind": "DeclRefExpr", "referencedDecl": {"kind": "FunctionDecl", "id": "g", "name": getter}}
+        call = {"kind": "CallExpr", "inner": [{"kind": "ImplicitCastExpr", "castKind": "FunctionToPointerDecay",
+                                               "inner": [ref]}]}
+        helper = {"kind": "FunctionDecl", "name": "place_of", "storageClass": "static",
+                  "inner": [{"kind": "CompoundStmt", "inner": [call]}]}
+        function = {"kind": "FunctionDecl", "name": caller, "inner": [{"kind": "CompoundStmt"}]}
+        for defs in ([helper], [helper, function]):
+            unit = lower.Unit(p, "test", {"inner": defs}, lower.UnitReport("test"))
+            self.assertEqual("place_of" in unit._inline_helpers(), function in defs)
+
     def test_a_split_callee_cannot_borrow_the_call_in_the_next_case(self):
         caller, split, other = "func_L01_0047D6D8", "func_L00_006B8FD8", "func_L01_0047D6A8"
         p = Program(places={caller: [(1, 0x47D6D8)], split: [(0, 0x6B8FD8)]})

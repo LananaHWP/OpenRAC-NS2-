@@ -4369,6 +4369,12 @@ class Unit:
         if getattr(self.program, "misnamed_guard", False):
             # A call the table corrects, by the caller the helper is part of.
             corrected = {callee for _, callee in self.program.misnamed_calls}
+            # Ordinary call_copies rows need the caller too. In the bolt crank's
+            # place_of, level 41 would otherwise call a getter with no place there.
+            listed = getattr(self.program, "call_copy_callees", {})
+            for decl in _inner(self.ast):
+                if decl.get("kind") == "FunctionDecl" and has_body(decl):
+                    corrected.update(callee for callee, _ in listed.get(self._defined_symbol(decl), ()))
             needed |= {sym for sym, out in calls.items() if out & corrected}
         grew = True
         while grew:
