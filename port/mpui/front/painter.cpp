@@ -139,6 +139,14 @@ void Painter::fill_across(const Area& area, Colour left, Colour right) {
     fill_corners(area, {left, right, left, right});
 }
 
+void Painter::quad(const Point (&corners)[4], const Colour (&colours)[4]) {
+    const Point points[4] =
+        {place(corners[0]), place(corners[1]), place(corners[2]), place(corners[3])};
+    const Colour shaded[4] =
+        {shade(colours[0]), shade(colours[1]), shade(colours[2]), shade(colours[3])};
+    m_canvas.quad(points, shaded);
+}
+
 void Painter::shape(std::span<const Point> points, Colour colour) {
     const Colour shaded = shade(colour);
     const Colour colours[4] = {shaded, shaded, shaded, shaded};
@@ -240,6 +248,10 @@ void Painter::outline(const Area& area, Colour colour) {
 }
 
 void Painter::rule(const Area& row) {
+    if (!look().rules) {
+        return;
+    }
+
     fill({row.x, row.bottom() - theme::kRule * 0.5f, row.w, theme::kRule}, theme::kLine);
 }
 
@@ -258,14 +270,27 @@ void Painter::dot(Point centre, float radius, Colour colour) {
 }
 
 std::vector<std::string> Painter::wrap(std::string_view text, TextStyle style, float width) const {
-    return wrap_lines(m_canvas, text, style, width);
+    return wrap_lines(m_canvas, text, as_look(style), width);
 }
 
 float second_width(float first, float second, float room) {
     return std::min(second, std::max(room - first, room * 0.5f));
 }
 
+TextStyle Painter::as_look(TextStyle style) {
+    // The small sizes are those below a row's.
+    style.size *= style.size < theme::kBody ? look().small_size : look().text_size;
+
+    return style;
+}
+
 float Painter::text(
+    const Area& area, std::string_view text, TextStyle style, Colour colour, Align align
+) {
+    return print(area, text, as_look(style), colour, align);
+}
+
+float Painter::print(
     const Area& area, std::string_view text, TextStyle style, Colour colour, Align align
 ) {
     // The narrowest a text gets before it prints smaller, and the smallest before it loses its end.
@@ -276,7 +301,7 @@ float Painter::text(
 
     // A text a little too wide is printed narrower, as the game's own menus do.
     if (wide > area.w + 0.5f) {
-        style.across = std::max(area.w / wide, kNarrowest);
+        style.across *= std::max(area.w / wide, kNarrowest);
         wide = m_canvas.text_width(text, style);
     }
 
@@ -310,7 +335,7 @@ float Painter::text(
 
     // The game's text throws its shadow well to the right and a little down.
     const Point under{
-        at.x + style.size * theme::kShadowAcross, at.y + style.size * theme::kShadowDown
+        at.x + style.size * look().shadow_across, at.y + style.size * theme::kShadowDown
     };
     m_canvas.text(place(under), text, style, shade(theme::kShadow.faded(colour.a)));
     m_canvas.text(place(at), text, style, shade(colour));
@@ -328,6 +353,7 @@ float Painter::wrapped(
 ) {
     // A text with too many lines prints smaller, by these steps, until all of them fit.
     constexpr std::array kSteps{0.92f, 0.85f, 0.78f};
+    style = as_look(style);
     const TextStyle full = style;
     const float apart = pitch;
     std::vector<std::string> lines = wrap_lines(m_canvas, text, style, area.w);
@@ -350,7 +376,7 @@ float Painter::wrapped(
             break;
         }
 
-        this->text({area.x, area.y + used, area.w, pitch}, each, style, colour, align);
+        print({area.x, area.y + used, area.w, pitch}, each, style, colour, align);
         used += pitch;
     }
 

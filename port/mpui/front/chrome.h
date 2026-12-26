@@ -19,6 +19,10 @@ struct Frame {
     Area hint_left;  // The three bands of commands.
     Area hint_middle;
     Area hint_right;
+    // A look with one band for all commands gives it here, without the title at its left; the three
+    // above are then not used.
+    Area foot;
+    Area status;  // Where the server's line stands, when not between the commands.
 };
 
 // Returns the frame's places on a picture `width` units wide.

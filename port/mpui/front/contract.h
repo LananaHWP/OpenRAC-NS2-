@@ -56,8 +56,9 @@ enum openrac_front_look {
     OPENRAC_FRONT_LOOK_DEADLOCKED
 };
 
-/* The picture a look puts behind its titles, by the number the binding is asked for it. */
-#define OPENRAC_FRONT_BANNER 0x7E00
+/* The first of the pictures Deadlocked's disc has for its multiplayer menus, in their order there
+ * (mpui/front/deadlocked/kit.h names them). */
+#define OPENRAC_FRONT_ART 0x7E40
 
 /* A player's platform and device, numbered as openrac_player_card's. */
 enum {
