@@ -110,6 +110,8 @@ func_00460180	func_004609C0
 func_00461440	func_00461C80
 func_00464778	func_00464FB8
 func_00464778__game	func_00464FB8__game
+func_00464AF8	func_00465338
+func_00464AF8__game	func_00465338__game
 func_00469C40	func_0046A500
 func_0046A290	func_0046AB50
 func_0046B4E0	func_0046BDA0
