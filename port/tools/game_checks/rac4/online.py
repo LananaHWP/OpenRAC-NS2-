@@ -46,6 +46,9 @@ import hidden_run  # noqa: E402
 
 # The title, then MULTIPLAYER in the main menu.
 MENU = "760:40:4,790:40:4,830:4000:4"
+CROWD = 4  # more consoles than this: all but two of them have a small, plain picture, for the machine's sake
+LIGHT = {"window_size": "320x240", "render_scale": "50", "msaa": "1", "enhanced_graphics": "0", "enhanced_shadows": "0",
+         "bounced_light": "0", "reflection_probes": "0", "modern_water": "0", "texture_pack": "0", "gtao": "0"}
 FAST = 820  # frames: up to here nothing waits, so that the minute of a run goes to the match
 RUN_FROM, RUN_TO, TURN = 1500, 10000, 60  # frames: when the consoles run about, and how long one way
 DUEL_FROM = 1900  # after the map has loaded: before it, a button would be one for the menu
@@ -142,7 +145,7 @@ def play(a: argparse.Namespace, server, links: list) -> list:
                "OPENRAC_RAC4_MP_DUEL": str(a.duel) if a.duel else None, **dict(e.split("=", 1) for e in a.env)}
         results[i] = hidden_run.run(a.exe, a.data, a.levels, folder, press=presses(i, a.duel), frames=100000,
                                     shots=None, every=a.every, start=RUN_FROM, seconds=a.seconds, most=MOST, env=env,
-                                    alone=False)
+                                    alone=False, settings=LIGHT if a.players > CROWD and i > 1 else None)
 
     hidden_run.nobody_plays()
     threads = [threading.Thread(target=one, args=(i,)) for i in range(a.players)]
