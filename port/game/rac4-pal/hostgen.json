@@ -55,6 +55,7 @@
   ],
   "vu0_state": "program",
   "mask_shifts": true,
+  "double_bits": true,
   "other_spelling_answers": true,
   "host_functions": [
     "func_0012D580",
