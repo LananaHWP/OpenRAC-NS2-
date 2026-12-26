@@ -2,7 +2,7 @@
 "about": "PAL's view of rac4-decomp. Written by port/tools/hostgen/release_rac4.py; do not edit.",
 "evidence": {
 "function: at most of its places": 133,
-"function: at the same places": 17005,
+"function: at the same places": 17000,
 "function: by hand (release.json twins)": 7
 },
 "names": {
@@ -10249,7 +10249,7 @@
 "func_L00_00530560": "func_L00_00530A60",
 "func_L00_005305F8": "func_L00_00530AF8",
 "func_L00_00530618": "func_L00_00530B18",
-"func_L00_005306A0": "func_003FCEC0",
+"func_L00_005306A0": "func_L00_00530BA0",
 "func_L00_00530710": "func_L00_00530C10",
 "func_L00_005308E8": "func_003FD108",
 "func_L00_00530968": "func_003FD188",
@@ -17330,7 +17330,7 @@
 "func_L01_006B5028": "func_L01_006BA5F0",
 "func_L01_006B5258": "func_L01_006BA820",
 "func_L01_006B5358": "func_L01_006BA920",
-"func_L01_006BC990": "func_L00_00783210",
+"func_L01_006BC990": "func_L00_00783410",
 "func_L01_006BD448": "func_L01_006C2B70",
 "func_L01_006BDB98": "func_L01_006C32C0",
 "func_L01_006C1020": "func_L01_006C6768",
@@ -20342,7 +20342,7 @@
 "func_0052FF10": "func_L00_00530410",
 "func_0052FFD8": "func_L00_005304D8",
 "func_00530210": "func_L00_00530710",
-"func_005306A0": "func_003FCEC0",
+"func_005306A0": "func_L00_00530BA0",
 "func_005362F8": "func_L00_005367F8",
 "func_00536A10": "func_L00_00536F10",
 "func_00536A58": "func_L00_00536F58",
@@ -30171,6 +30171,57 @@
 "D_0019E558": "D_0019E5D8",
 "D_0019E570": "D_0019E5F0",
 "D_0019E578": "D_0019E5F8"
+},
+"src/game/00415780.c": {
+"func_00415780": "func_00415780"
+},
+"src/game/00436C48.c": {
+"func_00436C48": "func_00437140"
+},
+"src/game/00436C50.c": {
+"func_00436C50": "func_00437140"
+},
+"src/game/00436C58.c": {
+"func_00436C58": "func_00437148"
+},
+"src/levels/00_multiplayer_menu/L00_00574E60.c": {
+"func_L00_00574E60": "func_L00_005755F8"
+},
+"src/levels/00_multiplayer_menu/L00_005752E8.c": {
+"func_L00_005752E8": "func_L00_00575A80"
+},
+"src/levels/shared/L00_0058FCA0.c": {
+"func_L00_0058FCA0": "func_L01_00521440"
+},
+"src/levels/shared/L00_005F4638.c": {
+"func_L00_005F4638": "func_L00_005F7048"
+},
+"src/levels/shared/L00_0062A100.c": {
+"func_L00_0062A100": "func_L00_0062D348"
+},
+"src/levels/shared/L00_0062A878.c": {
+"func_L00_0062A878": "func_L00_0062DAB8"
+},
+"src/levels/shared/L00_0062A888.c": {
+"func_L00_0062A888": "func_L00_0062DAC0"
+},
+"src/levels/shared/L00_0062A890.c": {
+"func_L00_0062A890": "func_L00_0062DAC8"
+},
+"src/levels/shared/L00_0062A898.c": {
+"func_L00_0062A898": "func_L00_0062DAD8"
+},
+"src/levels/shared/L00_0062A8A0.c": {
+"func_L00_0062A8A0": "func_L00_0062DAE8"
+},
+"src/levels/shared/L00_0062A8A8.c": {
+"func_L00_0062A8A8": "func_L00_0062DAE0"
+},
+"src/levels/shared/L00_0062A8B0.c": {
+"func_L00_0062A8B0": "func_L00_0062DAE0"
+},
+"src/levels/shared/L00_00680CC0.c": {
+"func_L00_00680CC0": "func_L00_00684430"
 }
 },
 "own": [
