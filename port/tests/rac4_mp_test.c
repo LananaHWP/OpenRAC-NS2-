@@ -19,6 +19,7 @@ static int64_t now_ms = 1000;
 #include "../game/rac4-ntsc/host/mp_ids.h"
 #include "../game/rac4-ntsc/host/mp_objects.c"
 #undef openrac_net_ms
+#include "coop_room.h"
 #include "openrac/game_host.h"
 #include "openrac/net_timeline.h"
 
@@ -816,6 +817,8 @@ struct console {
     int created, destroyed, messages, moves, last_channel;
     int coop, coop_from, coop_channel;
     size_t coop_size;
+    struct coop_room room;
+    int in_rooms; /* `room` takes the campaign's messages */
     unsigned last_move;
     int loading;
     int fields; /* the updates told of single fields, a bit each */
@@ -891,6 +894,11 @@ static void on_message(void* u, int client, int channel, const uint8_t* body, si
 
 static void on_coop_message(void* u, int client, int channel, const uint8_t* body, size_t size) {
     struct console* c = u;
+
+    if (c->in_rooms) {
+        coop_room_message(&c->room, client, channel, body, size, now_ms);
+        return;
+    }
 
     assert(body[0] == 0x40 && body[size - 1] == 0x41);
     c->coop++;
@@ -1032,6 +1040,10 @@ static void run(int ms) {
                 mp_client_pump(&console[i].client);
                 mp_client_deliver(&console[i].client);
                 mp_objects_send(&console[i].objects);
+            }
+            if (console[i].in_rooms) {
+                coop_room_use(&console[i].room, &console[i].client);
+                coop_room_tick(&console[i].room, now_ms);
             }
         }
     }
@@ -2217,6 +2229,145 @@ static void test_campaign(void) {
     mp_client_close(&b->client);
 }
 
+/* A console with the campaign's room, logged in. */
+static void room_open(int n, const char* name) {
+    struct console* c = &console[n];
+
+    console_init(c);
+    coop_room_init(&c->room);
+    c->in_rooms = 1;
+    assert(mp_client_open(&c->client, "play.example:7200", name, 1));
+}
+
+/* The next start of a console, checked against what the others were told. */
+static struct rac4_coop_plan started(int n) {
+    struct rac4_coop_plan plan;
+
+    assert(coop_room_take_start(&console[n].room, &plan) && console[n].room.playing);
+    assert(!coop_room_take_start(&console[n].room, &plan));
+    assert(plan.own == n);
+
+    return plan;
+}
+
+/* What the host chooses reaches everybody, READY counts for that alone, and all start together. */
+static void test_campaign_room(void) {
+    static const uint8_t everybody[] = {0, 31, 63, 0, 0, 255, 255};
+    struct coop_room *a = &console[0].room, *b = &console[1].room, *c = &console[2].room;
+    struct mp_client* const host = &console[0].client;
+    struct coop_room_plan plan =
+        {.level = 26, .mission = 3, .difficulty = 2, .slot = 1, .access = COOP_ROOM_CODE};
+    const struct mp_coop_advert advert = {.level = 26, .difficulty = 2, .mission = 3};
+    uint8_t rest[64], bytes[MP_COOP_STATE_MOST];
+    size_t size = campaign_head(rest);
+    int from, channel;
+
+    openrac_net_put_u8(rest, &size, 4);
+    openrac_net_put_text(rest, &size, "Shaar");
+    openrac_net_put_bytes(rest, &size, everybody, 5);
+    openrac_net_put_text(rest, &size, "");
+    memset(&server, 0, sizeof server);
+    server.samples = server.campaigns = 1;
+    room_open(0, "Al"), room_open(1, "Bea"), room_open(2, "Cy");
+    run(2000);
+    coop_room_plan_new(a, &plan);
+    assert(mp_client_create_coop(host, &advert, rest, size));
+    run(500);
+    assert(a->in && a->own == 0 && a->host == 0 && a->known && coop_room_can_start(a));
+
+    /* A newcomer learns the plan, and the start waits for him. */
+    coop_room_skin(b, 7);
+    assert(mp_client_invited(&console[1].client));
+    s_join(link_of(&console[1]));
+    run(600);
+    assert(b->own == 1 && b->known && !memcmp(&b->plan, &plan, sizeof plan));
+    assert(a->seat[1].skin == 7 && !coop_room_can_start(a) && !coop_room_start(a, now_ms));
+    coop_room_ready(b, 1);
+    run(500);
+    assert(coop_room_is_ready(a, 1) && coop_room_can_start(a) && !coop_room_can_start(b));
+
+    /* Another choice takes READY back everywhere. A guest has none, nor is a broken one taken. */
+    assert(!coop_room_change(b, &plan));
+    plan.level = 36;
+    assert(!coop_room_change(a, &plan));
+    plan.level = 27, plan.mission = -1;
+    assert(coop_room_change(a, &plan) && !coop_room_can_start(a));
+    run(500);
+    assert(b->plan.level == 27 && b->plan.mission == -1 && !coop_room_is_ready(b, 1));
+    assert(server.advert[1] == 27 && server.advert[3] == 0xFF && server.advert[4] == 0xFF);
+
+    /* Everybody counts, and begins with the same plan. */
+    coop_room_ready(b, 1);
+    run(500);
+    assert(coop_room_start(a, now_ms));
+    run(500);
+    assert(coop_room_countdown(a, now_ms) > 2000 && coop_room_countdown(b, now_ms) > 2000);
+    assert(!coop_room_change(a, &plan));
+    run(3200);
+
+    const struct rac4_coop_plan one = started(0), two = started(1);
+
+    assert(one.level == 27 && one.mission == -1 && one.slot == 1 && one.seats == 3 && !one.host);
+    assert(two.level == 27 && two.mission == -1 && two.slot == 1 && two.seats == 3 && !two.host);
+    assert(two.difficulty == 2 && coop_room_here(a) == 3 && host->room.started);
+
+    /* The game's messages wait for it in their order, and the room's stay out of them. */
+    memset(bytes, 5, sizeof bytes);
+    assert(mp_client_coop_send(host, -1, MP_COOP_INPUT, bytes, 20));
+    assert(mp_client_coop_send(host, 1, MP_COOP_STATE, bytes, 4000));
+    assert(mp_client_coop_send(host, 1, MP_COOP_CONTROL, bytes, 4));
+    run(500);
+    assert(coop_room_receive(b, &from, &channel, bytes) == 20 && !from && channel == 40);
+    assert(coop_room_receive(b, &from, &channel, bytes) == 4000 && !from && channel == 42);
+    assert(coop_room_receive(b, &from, &channel, bytes) == 4 && !from && channel == 41);
+    assert(!coop_room_receive(b, &from, &channel, bytes) && !b->kept && !b->last);
+
+    /* A late one comes straight into the running game. */
+    assert(mp_client_invited(&console[2].client));
+    s_join(link_of(&console[2]));
+    run(800);
+    assert(c->own == 2 && started(2).seats == 7 && a->players == 7 && a->seat[2].playing);
+
+    /* Whose game ended by itself asks to come back with READY. */
+    coop_room_ended(b);
+    run(400);
+    assert(b->in && !b->playing && !a->seat[1].playing);
+    coop_room_ready(b, 1);
+    run(600);
+    assert(started(1).level == 27 && !b->seat[1].ready);
+
+    /* A lost link: the seat is not here until it is back. */
+    console[1].client.stream->broken = 1;
+    run(300);
+    assert(!(coop_room_here(b) & 2u));
+    run(8000);
+    assert(server.resumes == 1 && b->playing && coop_room_here(b) == 7);
+
+    /* The host leaves: the campaign goes on under the next, and the room stays open for more. */
+    assert(mp_client_leave(host));
+    run(600);
+    assert(!a->in && !a->playing && b->host == 1 && c->host == 1 && b->playing);
+    assert(coop_room_here(b) == 6 && c->plan.level == 27);
+    assert(mp_client_invited(host));
+    s_join(link_of(&console[0]));
+    run(800);
+    assert(started(0).seats == 7 && a->host == 1);
+
+    /* After the game the room is there again. Its next host has no saved game of the last. */
+    coop_room_ended(a), coop_room_ended(b), coop_room_ended(c);
+    run(500);
+    assert(!console[1].client.room.started && !coop_room_can_start(b));
+    assert(mp_client_leave(&console[1].client));
+    run(600);
+    assert(!b->in && a->host != 1 && c->host == a->host);
+    assert(a->plan.slot == -1 && c->plan.slot == -1 && a->plan.level == 21 && c->plan.level == 21);
+
+    for (int n = 0; n < CONSOLES; n++) {
+        mp_client_close(&console[n].client);
+        console[n].in_rooms = 0;
+    }
+}
+
 /* A room of 24: the settings of slots 10 to 23 come beside the object, or it is not taken. */
 static void test_wide(void) {
     struct console *a = &console[0], *b = &console[1];
@@ -2366,6 +2517,7 @@ int main(void) {
     test_parts();
     test_wide();
     test_campaign();
+    test_campaign_room();
     test_crowded();
     puts("rac4_mp: ok");
     return 0;
