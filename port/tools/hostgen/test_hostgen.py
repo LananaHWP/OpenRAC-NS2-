@@ -7870,6 +7870,12 @@ class AssemblyGuard(unittest.TestCase):
         self.assertEqual(got["assembly_reached"], {"func_A": ["func_X"], "func_E": [], "func_F": ["func_X"]})
         self.assertEqual(got["assembly_unallowed"], ["func_A", "func_F"])
 
+    def test_no_function_falls_back_to_the_discs_code_unnamed(self):
+        # hostgen.json "assembly_named": func_E too, which nothing reaches and assembly_guard passes.
+        self.assertEqual(hostgen.assembly_fallbacks(self.summary(), {}), (["func_E", "func_F"], ["func_E", "func_F"]))
+        self.assertEqual(hostgen.assembly_fallbacks(self.summary(), {"func_F": "why"}), (["func_E", "func_F"], ["func_E"]))
+        self.assertEqual(hostgen.assembly_fallbacks({}, {}), ([], []))
+
     def test_an_allowed_row_stands_and_an_unused_one_is_said(self):
         got = hostgen.assembly_guard(self.summary(), {"func_A": "why", "func_Z": "why"})
         self.assertEqual(got["assembly_unallowed"], ["func_F"])
