@@ -58,6 +58,10 @@
   "func_0047F538": {"is": "func_0047FE68", "why": "Sets the wait 0x0021F360; PAL's takes five sixths of it, for 50 Hz. func_0047FE90 is func_0047F548, which sets the next word."},
   "func_004454E0": {"is": "func_00445B08", "why": "The same 13 calls and stores; func_00445BE0 is the function that undoes it, NTSC-U's func_004455A8 (func_L00_005975A8's jal)."}
  },
+ "wide": {
+  "about": "Functions of rac4-ntsc's mp/wide.json that no field pairs, PAL's name, the evidence.",
+  "func_00437EB0": {"is": "func_00438470", "why": "The title screen's loop, PAL's own C: the same count over D_003367B8's ten heroes."}
+ },
  "addresses": {
   "about": "PROGRAM:NTSC-U's address, PAL's, the evidence: what no field of a function both discs have proves.",
   "level_02:00220A48": {

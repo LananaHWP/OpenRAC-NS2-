@@ -5,6 +5,7 @@ release_host.py do for them. No disc and no decompilation is needed.
 
 Run with python3 -m unittest discover -s port/tools/hostgen -p test_release_rac4.py."""
 import json
+import re
 import struct
 import sys
 import tempfile
@@ -145,6 +146,35 @@ class Generator(unittest.TestCase):
     def test_keys_are_merged_over_the_primarys(self):
         self.assertEqual(rac4.merge({"a": 1, "b": {"c": 2, "d": 3}, "e": 4}, {"about": "x", "b": {"c": 5}, "e": None}),
                          {"a": 1, "b": {"c": 5, "d": 3}})
+
+    def test_a_table_for_24_players_is_found_in_every_program(self):
+        """A table at one address in two programs of NTSC-U's can be at two on PAL."""
+        table = rac4.Addresses([["main", "00300000", "00310000", "0x0", "9"], ["level_06", "00300000", "00310000", "-0x80", "9"],
+                                ["level_41", "00300000", "00310000", "0x40", "9"]], {},
+                               [["8", "002F0000", "002F0010", "-0x80", "9"], ["8", "00320000", "00320010", "-0x80", "9"]])
+        unplaced = []
+        self.assertEqual(rac4.wide_place("at 00300010 4 10:41=00300100", table, unplaced),
+                         "at 00300010 4 10:6=002FFF90,8=002FFF90,41=00300140")
+        self.assertEqual(unplaced, [0, 1, 2, 4, 5, 7, 10, 11, 13, 14, 15])
+        self.assertEqual(rac4.wide_place("settings 00000124 4 10", table, []), "settings 00000124 4 10")
+        with self.assertRaises(ValueError):
+            rac4.wide_place("at 00300010 4 10:1=00300100", table, [])
+
+    def test_the_rooms_tables_are_where_the_host_c_reads_them(self):
+        """mp_wide.h's addresses in PAL's names (host/rac4_names.tsv) are mp/wide.json's, a map's in the maps' program."""
+        def places(folder):
+            wide = json.loads((folder / "mp/wide.json").read_text(encoding="utf-8"))["storage"]
+            return {name: (m[1], m[2]) for name, place in wide.items()
+                    if (m := re.match(r"at (\w+) \d+ \d+(?:.*\b41=(\w+))?", place))}
+        ours, pals = places(rac4.PRIMARY), places(rac4.RELEASE)
+        header = (rac4.PRIMARY / "host/mp_wide.h").read_text(encoding="utf-8")
+        names = dict(row[:2] for row in rac4.rows(rac4.RELEASE / "host/rac4_names.tsv"))
+        found = 0
+        for name, at in re.findall(r"^    X\((\w+), 0x([0-9A-F]{8})u", header, re.M):
+            k = ours[name].index(at)
+            self.assertEqual(names.get(f"0x{at}", f"0x{at}"), f"0x{pals[name][k]}", name)
+            found += 1
+        self.assertGreater(found, 25)
 
     def test_two_functions_that_are_one_on_pal_are_named_once(self):
         class Names:
