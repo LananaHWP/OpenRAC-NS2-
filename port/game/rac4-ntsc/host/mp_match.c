@@ -12,6 +12,7 @@
 #include "mp_wide.h"
 #include "openrac/net_hits.h"
 #include "rac4_game.h"
+#include "skin_model.h"
 
 /* online_session_state, as online_session_create and 0x0076EDD8 fill it. */
 #define NET_PHASE (NET_STATE + 0x00u) /* 5 library up, 7 connected, 10 in the session */
@@ -230,6 +231,7 @@ static void start_map(void) {
     GREF(gaddr, HERO_PADS) = PAD_RECORDS;
     GREF(gaddr, HERO_PADS + 4u) = locals > 1 ? PAD_RECORDS + PAD_RECORD_BYTES : 0;
     rac4_mp_controls_start(locals);
+    rac4_skin_leave();
     func_0045CA60(level, 0, -1);
     enter(MATCH_PLAYING);
 }
