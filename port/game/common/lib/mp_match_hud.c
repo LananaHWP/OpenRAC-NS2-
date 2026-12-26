@@ -138,7 +138,20 @@ static void button(
     hud_label(v, text, x, y, w - 4, 0.68f * v->scale, selected ? SELECTED : GOLD, 1);
 }
 
-/* FontPrint as the game's own lines call it: left-aligned from the top, with
+/* A team's colour for text over the picture. The game's own is dark on grass and dirt: a third
+ * brighter, then part of the way to white, which the darkest two need to be read at all. */
+static uint32_t team_text(const View* v, int team) {
+    const uint32_t ink = (uint32_t)v->game->team(team);
+    uint32_t light = ink & 0xFF000000u;
+    for (int shift = 0; shift < 24; shift += 8) {
+        const uint32_t part = (ink >> shift & 255) * 4 / 3;
+        const uint32_t bright = part < 255 ? part : 255;
+        light |= (bright + (255 - bright) * 3 / 8) << shift;
+    }
+    return light;
+}
+
+/* FontPrint as the game's own lines call it: left-aligned from the top, over
  * the game's shadow. A row wider than `limit` is narrowed to fit. */
 static float line_print(
     const View* v, const char* text, float x, float y, float limit, float scale, uint32_t colour
@@ -152,7 +165,7 @@ static float line_print(
     const float width = (float)v->game->width((int)str, (int)n, scale);
     const float sx = width > limit ? scale * limit / width : scale;
     v->game
-        ->print(x, y, sx, scale, (int)colour, (int)str, (int)n, 0, 0, colour & 0xFF000000u, 0, 0);
+        ->print(x, y, sx, scale, (int)colour, (int)str, (int)n, 0, 1, colour & 0xFF000000u, 1, 1);
     return fminf(width, limit);
 }
 
@@ -309,11 +322,13 @@ static float sender_label(
     }
     const int team = (unsigned)line->team < MPUI_TEAMS;
     const unsigned ink = team ? (unsigned)v->game->team(line->team) : GOLD;
-    const unsigned name_ink = (ink & 0xFFFFFF) | (((ink >> 24) * fade / 256) << 24);
+    const unsigned mark_ink = (ink & 0xFFFFFF) | (((ink >> 24) * fade / 256) << 24);
+    const unsigned name_ink =
+        ((team ? team_text(v, line->team) : GOLD) & 0xFFFFFF) | (mark_ink & 0xFF000000u);
     const float mid = y + f->pitch * 0.45f;
     float x = f->left;
     if (team) {
-        team_badge(v, line->team, x + f->pitch / 2, mid, f->pitch, name_ink);
+        team_badge(v, line->team, x + f->pitch / 2, mid, f->pitch, mark_ink);
         x += f->pitch;
     }
     x += card_badges(
@@ -535,10 +550,17 @@ static void roster(const View* v) {
         const int more = openrac_online.count > 1;
         snprintf(title, sizeof title, more ? "\x14  %s  \x15" : "%s", name);
         if ((unsigned)player->team < MPUI_TEAMS) {
-            title_colour = (unsigned)v->game->team(player->team);
+            title_colour = team_text(v, player->team);
         }
         const float cy = panel_y(v, .22f);
-        team_badge(v, player->team, v->w * .43f, cy, 20 * v->scale, title_colour);
+        team_badge(
+            v,
+            player->team,
+            v->w * .43f,
+            cy,
+            20 * v->scale,
+            (unsigned)player->team < MPUI_TEAMS ? (unsigned)v->game->team(player->team) : GOLD
+        );
         card_badges(v, &player->card, v->w * .46f, cy, 20 * v->scale, v->w * .16f, GOLD);
     } else {
         caption(title, "Player left");
@@ -832,7 +854,11 @@ static void radio(const View* v) {
         char name[129];
         uint8_t marks[129];
         mp_text_marked(name, marks, sizeof name, p->name, hud->glyphs);
-        marked_label(v, name, marks, next + available / 2, y - 2 * s, available, .72f * s, ink);
+        const unsigned name_ink =
+            !waiting && (unsigned)p->team < MPUI_TEAMS ? team_text(v, p->team) : ink;
+        marked_label(
+            v, name, marks, next + available / 2, y - 2 * s, available, .72f * s, name_ink
+        );
         level_bar(v, next, y + 6 * s, available, waiting ? 0 : hud->levels[i], ink);
         y += pitch;
         ++shown;
@@ -962,8 +988,9 @@ static void scoreboard(const View* v, const MpBoard* b) {
                 );
                 convert(name, text);
             }
-            hud_label(v, name, v->w * .14f, y, v->w * .28f, scale, colour, 0);
-            points(v, b, team, y, scale, colour);
+            const unsigned ink = team_text(v, team.team);
+            hud_label(v, name, v->w * .14f, y, v->w * .28f, scale, ink, 0);
+            points(v, b, team, y, scale, ink);
         }
         for (int j = 0; j < page->length[g]; ++j) {
             y += pitch;
