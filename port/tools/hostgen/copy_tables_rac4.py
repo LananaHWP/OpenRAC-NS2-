@@ -197,12 +197,18 @@ def tables(programs: Programs) -> tuple[list[str], list[str]]:
                          for callee, (program, at) in sorted(called.items())]
             continue
         exe = next((t for program, _, t in targets if program == MAIN), 0)
+        # The C names its callees as its own level's copy does. A small function the catalogue folds has one name at
+        # places that are not one function in all levels: func_L01_0047D7E0's count is func_L00_005DB7B0 in level 1,
+        # and in level 8 that name is another of its calls. So the own level's place is the row, whatever word came first.
+        level = int(name[6:8]) if name.startswith("func_L") else None
         for program, at, t in targets:
             # The main image's own call goes by the first level's copy, whose target the row holds.
             home, place, own = targets[0] if program == MAIN else (program, at, t)
             callee = programs.name(program, t)
             if not callee.startswith("?"):
                 row = found.setdefault((name, callee), (home, place, size, own, exe, []))
+                if program == level != row[0]:
+                    row = found[(name, callee)] = (home, place, size, own, exe, row[5])
                 if i not in row[5]:
                     row[5].append(i)
     rows = [f"{name}\t{callee}\t{home}\t{place:08X}\t{size}\t{own:08X}\t{exe:08X}\t{','.join(map(str, at))}"
