@@ -78,8 +78,8 @@ int rac4_coop_take_answer(void);
 /* How far down the others' panel reaches in a view, in its pixels; 0 while there is none. */
 float rac4_coop_panel_foot(void);
 
-/* TEST ONLY: OPENRAC_RAC4_COOP_DEMO=play, wait, pause, back, lost, alone or gone shows made-up
- * partners. */
+/* TEST ONLY: OPENRAC_RAC4_COOP_DEMO=play, one, two, wait, pause, back, lost, alone or gone shows
+ * made-up partners. */
 void rac4_coop_demo(void);
 
 #endif

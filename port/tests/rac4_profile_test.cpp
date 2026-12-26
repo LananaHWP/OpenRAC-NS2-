@@ -239,6 +239,41 @@ void places_a_menus_model() {
     put(ram, 0x001D3F40, 0);
     CHECK(!profile().model_window(ram, kTable + 0x100));
 }
+
+// The weapon upgrade's frame: its corner pieces get joints of their own and go to a wider picture's
+// sides; a model of another shape stays as it is.
+void widens_the_upgrades_frame() {
+    CHECK(profile().prepares_every_renderer());
+    scene::LevelData level;
+
+    for (const float x : {-24.0f, 0.0f, 15.6f}) {
+        scene::Vertex vertex{};
+
+        vertex.position[0] = x;
+        level.vertices.push_back(vertex);
+    }
+
+    scene::Primitive part;
+
+    level.indices = {0, 1, 2};
+    part.index_count = 3;
+    level.models.emplace_back().primitives.push_back(part);
+    level.moby_classes[0x2715] = {0u, false};
+    profile().level_geometry_preparer()(level);
+    CHECK(level.vertices[0].joints[0] == 1 && level.vertices[0].weights[0] == 1.0f);
+    CHECK(level.vertices[1].joints[0] == 0 && level.vertices[2].joints[0] == 2);
+    CHECK(profile().parts_in_wide_picture(0x2715, 1.0f).empty());
+    CHECK(profile().parts_in_wide_picture(1, 2.0f).empty());
+    const auto parts = profile().parts_in_wide_picture(0x2715, 2.0f);
+
+    CHECK(parts.size() == 3 && parts[0][12] == 0.0f && parts[1][12] == -parts[2][12]);
+    CHECK(parts.size() == 3 && parts[2][12] > 21.0f && parts[2][0] == 1.0f);
+
+    level.vertices[0] = level.vertices[1] = level.vertices[2] = {};
+    level.vertices[2].position[0] = 5.0f;
+    profile().level_geometry_preparer()(level);
+    CHECK(level.vertices[1].weights[0] == 0.0f);
+}
 }  // namespace
 
 // Runs the checks; the exit status is how many failed.
@@ -251,6 +286,7 @@ int main() {
     knows_the_mode_of_the_holograms();
     binds_the_paint_job();
     places_a_menus_model();
+    widens_the_upgrades_frame();
 
     return openrac::test::result();
 }

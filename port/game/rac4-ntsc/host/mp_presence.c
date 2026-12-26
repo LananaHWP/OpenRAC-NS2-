@@ -49,6 +49,18 @@ int rac4_mp_presence(char* out, int size) {
         return 1;
     }
 
+    if (c->room.in && c->room.campaign) {
+        snprintf(
+            out,
+            (size_t)size,
+            "multiplayer stage=%s mode=campaign players=%d max=%d",
+            c->room.started ? "match" : "staging",
+            c->room.count,
+            c->room.capacity
+        );
+        return 1;
+    }
+
     int at = snprintf(out, (size_t)size, "multiplayer stage=%s", stage_name(c));
 
     const gaddr settings = RAC4_HERE(gaddr, NET_SETTINGS);

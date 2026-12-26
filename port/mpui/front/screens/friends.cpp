@@ -278,6 +278,7 @@ void draw_invite_popup(Front& front) {
     const ListResult result = ui.list(area, spec, [&](const ListRow& row) {
         const openrac_front_person& person = *online[static_cast<std::size_t>(row.index)];
         Area line = row.area.inset(theme::kPad * look().row_side, 0.0f);
+        line.cut_right(look().row_mark);
         const bool sent = has(person, OPENRAC_FRONT_INVITED);
 
         if (sent) {

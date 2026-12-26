@@ -147,6 +147,14 @@ size_t openrac_sound_snapshot_size(void);
 int openrac_sound_snapshot_save(void* output, size_t capacity);
 int openrac_sound_snapshot_load(const void* input, size_t size);
 
+/* Two programs that play one game in step (rac4's campaign online) must give the game the same answers
+ * about its sounds. `save` writes the handles in use and the next ones, with a checksum of each loaded
+ * bank; `load` gives this program's own banks those handles. Both programs load it, the one that saved it
+ * too: it stops every sound and stream. `save` returns the size, 0 when `capacity` is too small (4 KB
+ * hold the banks of any level); `load` -1, with nothing changed, when a bank is not loaded here. */
+size_t openrac_sound_handles_save(void* output, size_t capacity);
+int openrac_sound_handles_load(const void* input, size_t size);
+
 #ifdef __cplusplus
 }
 #endif

@@ -344,6 +344,10 @@ public:
     void view_layers(std::uint32_t layers);
     void view_end();
 
+    // While on, what is recorded is dropped, views too: the view of a player at another computer, which
+    // the game draws here like every other. An open view ends at either change.
+    void mute(bool on);
+
     // True while a split-screen view is open.
     [[nodiscard]] bool view_open() const { return m_view_open; }
 
@@ -424,6 +428,8 @@ private:
         std::uint32_t root, std::span<const std::uint32_t> tags, const FrameRecording* pending
     ) const;
     FrameRecording m_open;                       // The recording being made.
+    FrameRecording m_heard;                      // While muted, the one made before and after.
+    bool m_muted = false;                        // See mute().
     std::array<FrameRecording, kKept> m_kept{};  // The closed recordings, by slot.
     std::uint64_t m_serial = 0;                  // The serial of the last closed.
     std::uint32_t m_anchor = 0;                  // The anchor the next commands take.

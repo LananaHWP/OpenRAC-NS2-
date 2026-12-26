@@ -14,6 +14,7 @@
 #include <stdint.h>
 
 #include "game/common/lib/camera_turn.h"
+#include "coop.h"
 #include "mouse_cameras.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
@@ -63,11 +64,32 @@ static void axis_of(unsigned player, float axis[3]) {
     }
 }
 
+/* Sensitivity above 100%: the stick's turn scaled, not the turn the camera keeps while the stick is
+ * centred. */
+static void scale_turn(unsigned player, gaddr x, float speed, gaddr state) {
+    if (speed == 1.0f || locked(state)) {
+        return;
+    }
+
+    const gaddr pad = GREF(gaddr, LEVEL0(CAMERA_PADS) + player * CAMERA_ENTRY + 0x134u);
+
+    /* Only a pad block in memory with its stick moved. */
+    if (pad != 0 && pad < openrac_guest_ram_size - 0x104u && GREF(float, pad + 0x100u) != 0.0f) {
+        GREF(float, x) *= speed;
+    }
+}
+
 /* Reads the sticks for the follow camera; for the first player notes which camera it was, lets the
  * mouse turn it (mouse_cameras.h) and scales the turn by the sensitivity. */
 void func_L00_0058E6A8(gaddr camera, gaddr x, gaddr y) {
     func_L00_0058E6A8__hooked(camera, x, y);
     const unsigned player = GREF(uint32_t, camera + 0x94u);
+
+    /* Online each player's comes with his pad: every computer turns every camera alike. */
+    if (rac4_coop_on()) {
+        scale_turn(player, x, rac4_coop_camera_speed((int)player), GREF(gaddr, camera + 0x70u) + 0x1E0u);
+        return;
+    }
 
     /* The keyboard, the mouse and the latch are the first player's. */
     if (player != 0) {
@@ -86,17 +108,7 @@ void func_L00_0058E6A8(gaddr camera, gaddr x, gaddr y) {
         s_follow_mouse(camera, x, y, up);
     }
 
-    /* Sensitivity above 100%: the stick's turn scaled, not the turn the camera keeps while the
-     * stick is centred. */
-    if (openrac_game_camera_speed != 1.0f && !locked(s_state)) {
-        const gaddr pad = GREF(gaddr, LEVEL0(CAMERA_PADS) + player * CAMERA_ENTRY + 0x134u);
-
-        /* Only a pad block in memory with its stick moved. */
-        if (pad != 0 && pad < openrac_guest_ram_size - 0x104u
-            && GREF(float, pad + 0x100u) != 0.0f) {
-            GREF(float, x) *= openrac_game_camera_speed;
-        }
-    }
+    scale_turn(player, x, openrac_game_camera_speed, s_state);
 }
 
 /* The turn a report byte asks for, as the camera reads it. */
