@@ -36,6 +36,11 @@ enum Cut : std::uint8_t {
     CUT_ALL = 15,
 };
 
+// How much narrower, then smaller, a text prints to fit its place.
+struct Fit {
+    float across = 1.0f, size = 1.0f;
+};
+
 // Draws on one canvas for one frame.
 class Painter {
 public:
@@ -108,6 +113,12 @@ public:
         Colour colour,
         Align align = Align::LEFT
     );
+    // Returns how much narrower and smaller text() prints `text` to fit `room`.
+    Fit fit(std::string_view text, TextStyle style, float room) const;
+    // The same for one of several lines that share a `fit`, so that they stand at one size.
+    float text(
+        const Area& area, std::string_view text, TextStyle style, Colour colour, const Fit& fit
+    );
 
     // Prints `text` on as many lines as it needs, `pitch` apart, from the top of `area`; smaller when
     // they do not all fit, and then as many as do. Returns the height used.
@@ -142,8 +153,12 @@ private:
     // Returns `style` as the game's look prints it.
     static TextStyle as_look(TextStyle style);
 
-    // Prints a line in a style that is the look's already.
+    // These take a style that is the look's already. print_fitted() only shortens a line.
+    Fit fit_of(std::string_view text, TextStyle style, float room) const;
     float print(
+        const Area& area, std::string_view text, TextStyle style, Colour colour, Align align
+    );
+    float print_fitted(
         const Area& area, std::string_view text, TextStyle style, Colour colour, Align align
     );
 

@@ -276,10 +276,33 @@ int rac4_front_next_team(int32_t session) {
     return 0;
 }
 
+/* The room's title. A guest has it from the list, which no longer names a room that plays. */
+static const char* room_title(const struct mp_client* c) {
+    static char title[sizeof c->games[0].advert.name];
+    static char code[sizeof c->room.code];
+
+    if (c->advert.name[0] != 0) {
+        return c->advert.name;
+    }
+
+    for (int n = 0; n < c->game_count; n++) {
+        if (strcmp(c->games[n].code, c->room.code) == 0) {
+            snprintf(title, sizeof title, "%s", c->games[n].advert.name);
+            snprintf(code, sizeof code, "%s", c->room.code);
+        }
+    }
+
+    return strcmp(code, c->room.code) == 0 ? title : "";
+}
+
 static void fill_room(openrac_front_state* state, const struct mp_client* c) {
     const gaddr s = RAC4_HERE(gaddr, NET_SETTINGS);
+    /* The advert is the host's own, a guest has the rules he sent. */
+    const gaddr sent = RAC4_HERE(gaddr, NET_RULES);
     openrac_front_match* match = &state->match;
-    const uint8_t* rules = c->advert.rules;
+    const uint8_t* rules =
+        c->room.host != c->session && sent != 0 ? (const uint8_t*)G(sent) : c->advert.rules;
+    const char* title = room_title(c);
     int before = -1;
 
     if (s == 0) {
@@ -317,9 +340,7 @@ static void fill_room(openrac_front_state* state, const struct mp_client* c) {
         rac4_front_copy(match->host_name, sizeof match->host_name, host->name);
     }
 
-    rac4_front_copy(
-        match->name, sizeof match->name, c->advert.name[0] != 0 ? c->advert.name : match->host_name
-    );
+    rac4_front_copy(match->name, sizeof match->name, title[0] != 0 ? title : match->host_name);
     rac4_front_copy(match->map_name, sizeof match->map_name, rac4_front_map_name(map));
     rac4_front_copy(
         match->mode_name, sizeof match->mode_name, rac4_front_mode_name(mode, match->team_play)
@@ -358,7 +379,7 @@ static void fill_played(openrac_front_state* state, const struct mp_results* res
     );
 
     if (c != NULL && c->room.in) {
-        rac4_front_copy(match->name, sizeof match->name, c->advert.name);
+        rac4_front_copy(match->name, sizeof match->name, room_title(c));
     }
 }
 
@@ -371,17 +392,24 @@ static int fill_results(openrac_front_state* state) {
         openrac_front_result* out = &g_results[n];
 
         *out = (openrac_front_result){.team = results.teams ? p->team : -1, .won = p->won};
-        out->person = (openrac_front_person){.key = 1u + (uint64_t)p->slot,
-                                             .slot = p->slot,
-                                             .ping = -1,
-                                             .platform = OPENRAC_FRONT_NO_CARD,
-                                             .input = OPENRAC_FRONT_OTHER_PAD,
-                                             .team = out->team,
-                                             .volume = 100,
-                                             .games = -1,
-                                             .wins = -1,
-                                             .flags = p->local ? OPENRAC_FRONT_SELF : 0};
+        out->person = (openrac_front_person){
+            .key = 1u + (uint64_t)p->slot,
+            .slot = p->slot,
+            .ping = -1,
+            .platform = OPENRAC_FRONT_NO_CARD,
+            .input = OPENRAC_FRONT_OTHER_PAD,
+            .team = p->team,
+            .volume = 100,
+            .games = -1,
+            .wins = -1,
+            .flags = p->local ? OPENRAC_FRONT_SELF : 0
+        };
         rac4_front_utf8(out->person.name, sizeof out->person.name, (const uint8_t*)p->name);
+
+        /* The room is still there, and with it what the player wore. */
+        if (RAC4_HERE(gaddr, NET_SETTINGS) != 0) {
+            out->person.skin = slot_byte(WIDE_GS_SKINS, p->slot);
+        }
 
         const int timed = results.mode == MODE_KING_OF_THE_HILL || results.mode == MODE_JUGGERNAUT;
         const int cells[] = {p->score, p->kills, p->deaths, p->suicides, p->captures};

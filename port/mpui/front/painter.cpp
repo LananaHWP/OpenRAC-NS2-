@@ -290,26 +290,58 @@ float Painter::text(
     return print(area, text, as_look(style), colour, align);
 }
 
-float Painter::print(
-    const Area& area, std::string_view text, TextStyle style, Colour colour, Align align
+float Painter::text(
+    const Area& area, std::string_view text, TextStyle style, Colour colour, const Fit& fit
 ) {
+    style = as_look(style);
+    style.across *= fit.across;
+    style.size *= fit.size;
+
+    return print_fitted(area, text, style, colour, Align::LEFT);
+}
+
+Fit Painter::fit(std::string_view text, TextStyle style, float room) const {
+    return fit_of(text, as_look(style), room);
+}
+
+Fit Painter::fit_of(std::string_view text, TextStyle style, float room) const {
     // The narrowest a text gets before it prints smaller, and the smallest before it loses its end.
     constexpr float kNarrowest = 0.78f;
     constexpr float kSmallest = 0.8f;
-    std::string cut;
+    const float across = style.across;
+    Fit out;
     float wide = m_canvas.text_width(text, style);
 
     // A text a little too wide is printed narrower, as the game's own menus do.
-    if (wide > area.w + 0.5f) {
-        style.across *= std::max(area.w / wide, kNarrowest);
+    if (wide > room + 0.5f) {
+        out.across = std::max(room / wide, kNarrowest);
+        style.across = across * out.across;
         wide = m_canvas.text_width(text, style);
     }
 
     // Most languages need more room than English: a long word prints smaller rather than cut.
-    if (wide > area.w + 0.5f) {
-        style.size *= std::max(area.w / wide, kSmallest);
-        wide = m_canvas.text_width(text, style);
+    if (wide > room + 0.5f) {
+        out.size = std::max(room / wide, kSmallest);
     }
+
+    return out;
+}
+
+float Painter::print(
+    const Area& area, std::string_view text, TextStyle style, Colour colour, Align align
+) {
+    const Fit fit = fit_of(text, style, area.w);
+    style.across *= fit.across;
+    style.size *= fit.size;
+
+    return print_fitted(area, text, style, colour, align);
+}
+
+float Painter::print_fitted(
+    const Area& area, std::string_view text, TextStyle style, Colour colour, Align align
+) {
+    std::string cut;
+    float wide = m_canvas.text_width(text, style);
 
     // Still too wide: as much as fits before "...".
     if (wide > area.w + 0.5f) {

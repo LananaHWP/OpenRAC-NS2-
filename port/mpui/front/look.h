@@ -66,6 +66,7 @@ struct Look {
     float row_mark = 0.0f;    // What a chosen row's own mark takes at its right end.
     float bar = 3.0f;         // The width of a list's scroll bar.
     bool columns = false;     // Up and down stay in the selection's column while it has more.
+    bool even_names = false;  // The names of the results print at one size, the longest one's.
     bool clear_keys = false;  // A popup moves up while the on-screen keys are out.
     bool rules = true;        // A line under every row, a colon after the name of an option.
     float touch_result_pitch = 19.0f;    // Least height of a score row under a finger.
