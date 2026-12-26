@@ -413,6 +413,7 @@ bool strip(std::span<const std::uint8_t> ram, const openrac_frame_strip_desc& d)
     renderer::FrameCommand c;
 
     c.op = renderer::FrameOp::Strip;
+    c.value = g->recorder.view_open() ? d.owner : 0;
     c.index = static_cast<std::uint32_t>(recording.strips.size() - 1);
     g->recorder.push(c);
 
@@ -745,6 +746,13 @@ void scissor(const float* rect) {
         c.op = renderer::FrameOp::Scissor;
         set_rect(c, rect);
         g->recorder.push(c);
+    }
+}
+
+void world_glow(std::uint32_t strength) {
+    // Added by a byte of the GS's own (FIX).
+    if (g) {
+        g->recorder.set_world_glow(std::min(strength, 0xFFu));
     }
 }
 

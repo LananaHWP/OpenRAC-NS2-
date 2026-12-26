@@ -220,6 +220,7 @@ typedef struct openrac_frame_strip_desc {
     float fog[4];
     uint32_t fog_colour;
     float cut[16]; /* with OPENRAC_STRIP_GAME_CUT: the matrix the game cuts with, by columns */
+    uint64_t owner; /* For motion within a split view, 0 when unknown. */
 } openrac_frame_strip_desc;
 
 /* Records the strip at the place of the call (the anchor in effect). 1 when the window takes it;
@@ -316,6 +317,10 @@ void openrac_frame_scissor(const float* rect);
 /* A screen effect over the target as drawn so far (a native post pass: the frame copied, shrunk,
  * blurred and put back), at this point of the frame. */
 void openrac_frame_screen_effect(const openrac_screen_effect* effect);
+/* The glow of the open view's world, or without views of the frame's: what it drew with an alpha
+ * above 0x80, by how much, shrunk, blurred and added over the world before its 2D. `strength` 0x80
+ * adds all of it. The profile's levels keep what glows (GameProfile::marked_glow). */
+void openrac_frame_world_glow(uint32_t strength);
 /* Keeps the last frame the window drew with its world in (the world alone, before its 2D) as port
  * picture `id`: what a menu that read its frame back as it opened draws under itself. The picture
  * follows the world while the game draws one under the menu. */

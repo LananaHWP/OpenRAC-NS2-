@@ -179,6 +179,8 @@ void target_end();
 void scissor(const float* rect);
 // Records a screen effect over the target as drawn so far, at this point of the frame.
 void screen_effect(std::span<const std::uint8_t> ram, const openrac_screen_effect& effect);
+// Adds the glow of what the world drew with an alpha above 0x80, 0x80 = all of it.
+void world_glow(std::uint32_t strength);
 // Keeps the last frame drawn with its world, before its 2D, as port picture `id`.
 void snapshot_world(std::uint32_t id);
 // How the textures of the water surface's strips that follow move.
@@ -286,8 +288,8 @@ void set_tick(
     std::chrono::duration<double> late = std::chrono::duration<double>(0.0),
     std::chrono::duration<double> work = std::chrono::duration<double>(0.0)
 );
-// Returns whether frames are drawn between the ticks: not at the Original frame rate, at a rate as
-// fast as the game's tick (a 60 Hz display for a 60 Hz game), nor without a window.
+// Returns whether the window interpolates. At the Original frame rate it never does. At
+// exactly the tick rate, it only does when a split picture spans two ticks.
 bool interpolating();
 
 // The game's text lookup, asked for an id of the port's own (the rows it adds to the game's

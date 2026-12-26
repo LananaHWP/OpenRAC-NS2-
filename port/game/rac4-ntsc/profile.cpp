@@ -610,6 +610,8 @@ public:
 
     [[nodiscard]] bool has_levels() const override { return true; }
 
+    [[nodiscard]] bool marked_glow() const override { return true; }
+
     [[nodiscard]] bool has_title_world() const override { return false; }
 
     // The front end is 2D alone: its frames between ticks need no camera.
@@ -717,6 +719,9 @@ public:
     [[nodiscard]] bool hero_state_is_pointer() const override { return true; }
 
     [[nodiscard]] std::uint32_t hero_air_frames() const override { return 0x2FE; }
+
+    // L00_005962F8 sends all the views before its two waits.
+    [[nodiscard]] bool interpolates_split_screen() const override { return true; }
 
     [[nodiscard]] bool interpolates_effect_quads() const override { return true; }
 

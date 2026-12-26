@@ -401,6 +401,13 @@ void set_effects(SceneFrame& frame) {
     const auto attachments = effect_parents(frame);
 
     set_attached_strips(frame, attachments);
+    if (frame.output.alpha < 1.0f && !frame.scene.split_motion.points.empty()) {
+        if (frame.strip_vertices.empty()) {
+            frame.strip_vertices = frame.scene.strip_vertices;
+        }
+        frame.scene.split_motion.move_strips(frame.strip_vertices, frame.output.alpha);
+        frame.input.strip_vertices = frame.strip_vertices;
+    }
     set_effect_quads(frame, attachments);
     hide_photo_effects(frame);
     // OPENRAC_EFFECT_QUADS_OFF: the quads are not in the display list, so the PS2 model check

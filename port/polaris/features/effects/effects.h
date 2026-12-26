@@ -85,6 +85,9 @@ StripLayers strip_layers(
     const EffectStrip& mask, const EffectStrip& light, std::span<const EffectVertex> vertices
 );
 
+// The minifying filter of a texture with mipmaps (`chain`) or without, `linear` or nearest.
+gpu::Filter minify_filter(bool chain, bool linear);
+
 // Whether `quad` may be drawn in the opaque pass: it writes depth, and its depth test, blend and
 // alpha test leave every pixel opaque.
 bool opaque_effect_quad(const EffectQuad& quad);
@@ -194,6 +197,9 @@ public:
     void render(const FrameInput& input, RenderState& state) override;
     // Draws the opaque part's strips and quads into the depth buffer only.
     void render_depth(const FrameInput& input, RenderState& state) override;
+
+    // Marks this part's strips and quads that write the frame's alpha above 0x80.
+    void mark_glow(const FrameInput& input, RenderState& state) override;
 
     // True without a material, else as the material says.
     bool prepares_colour_chain() const override {
@@ -334,8 +340,35 @@ private:
     void prepare_colour_reads();
     // Binds `shader`, looks up its uniforms and sets the camera; the applied state is reset.
     void use_shader(Shader& shader, const Mat4& view_projection, const Mat4& view);
+
     // Makes `inputs` read the vertex buffer from vertex `first` on, by `indices` if there are any.
-    void make_inputs(gpu::VertexInputs& inputs, std::size_t first, unsigned indices = 0) const;
+    void make_inputs(gpu::VertexInputs& inputs, std::size_t first, unsigned indices = 0) const {
+        make_inputs(inputs, m_stream, first, indices);
+    }
+
+    // The same of `stream`.
+    static void make_inputs(
+        gpu::VertexInputs& inputs,
+        const gpu::Buffer& stream,
+        std::size_t first = 0,
+        unsigned indices = 0
+    );
+
+    // A strip or quad that may glow, its triangles in m_vertices.
+    struct GlowMark {
+        const EffectState* state;  // Its material, the frame's own.
+        EffectTexture texture;     // What it samples.
+        bool untextured;           // It samples nothing.
+        bool quad;                 // It is cut at the near plane, as the game cuts its quads.
+        int first, count;          // Its vertices.
+    };
+
+    // mark_glow's steps: its shader, false without it; what may glow into m_glow_marks; the draws
+    // that carry out a material's alpha test and writes; one mark's draws.
+    bool build_glow_shader();
+    void collect_glow(const FrameInput& input, RenderState& state);
+    static EffectPasses glow_passes(const EffectState& state);
+    void draw_glow_mark(const GlowMark& mark, RenderState& state);
 
     // init's steps: the effect shader (false when not even the plain one builds), the quads'
     // shader from a material's plain source, the alpha-tested quads' and the untextured quads'.
@@ -478,6 +511,13 @@ private:
     // failed (m_layer_tried).
     Shader m_layer_shader;
     bool m_layer_tried = false;
+    // mark_glow's shader, built by the first effect that may glow (m_glow_tried), its vertices, how
+    // it reads them, and the frame's marks.
+    Shader m_glow_shader;
+    bool m_glow_tried = false;
+    gpu::Buffer m_glow_stream;
+    gpu::VertexInputs m_glow_inputs;
+    std::vector<GlowMark> m_glow_marks;
     // The shader use_shader bound last; it owns none.
     Shader* m_active_shader = nullptr;
     bool m_colour_reads_ready = false;  // Reset whenever the effect pass changes its shader.

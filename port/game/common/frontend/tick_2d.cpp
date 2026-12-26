@@ -84,6 +84,7 @@ void take_views(DecodedDisplayList& decoded, const renderer::FrameRecording* las
             // Only the recorded view of the same player gives its effects.
             if (own.view == drawn.view) {
                 drawn.screen_effects = own.screen_effects;
+                drawn.world_glow = own.world_glow;
             }
         }
     }

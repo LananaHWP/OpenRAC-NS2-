@@ -10,6 +10,7 @@
 #pragma once
 
 #include <chrono>
+#include <cstdint>
 
 namespace openrac::frontend {
 
@@ -53,6 +54,42 @@ float tick_alpha(
     std::chrono::duration<double> period,
     double lag = kLagTicks
 );
+
+// The game clock still wakes once a tick. A split picture may cover a second tick without
+// another capture. Measure that gap only across an actual unsent blank, never a skipped capture.
+class SplitClock {
+public:
+    // Starts a picture and returns whether the previous one is its interpolation source.
+    // `gap` counts blanks since the last capture, `tick` and `late` are set_tick's.
+    bool capture(
+        bool split,
+        std::uint64_t gap,
+        std::chrono::steady_clock::time_point tick,
+        std::chrono::duration<double> period,
+        std::chrono::duration<double> late
+    );
+
+    // The first blank without a send confirms the gap for the next capture. Returns whether
+    // this picture already has a second half to draw. Longer waits leave the picture standing.
+    bool hold();
+
+    [[nodiscard]] bool active() const { return m_split; }
+
+    [[nodiscard]] bool two_ticks() const { return m_ticks == 2; }
+
+    [[nodiscard]] std::chrono::duration<double> span() const { return m_span; }
+
+    [[nodiscard]] bool continuing() const { return m_held && two_ticks(); }
+
+    [[nodiscard]] float alpha(std::chrono::steady_clock::time_point display) const;
+
+private:
+    bool m_split = false;
+    bool m_held = false;
+    int m_ticks = 1;
+    std::chrono::steady_clock::time_point m_start{};
+    std::chrono::duration<double> m_span{};
+};
 
 // Whether the frame cap lets a frame start at `now` (within a millisecond: a sleep wakes that
 // coarsely). `cap`: the frames a second it allows, 0 or less for none. `due`: when the cap lets the

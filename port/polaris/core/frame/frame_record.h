@@ -57,7 +57,7 @@ enum class FrameOp : std::uint8_t {
     ViewBegin,     // the world that follows is split-screen view `index`'s, into rect
     ViewEnd,       // the open view ends (FrameRecording::views has its camera)
     ScreenEffect,  // screen_effects[index], a native post pass over the target as drawn so far
-    Strip,         // strips[index]: a world effect strip with its native material
+    Strip,         // strips[index]: a world effect strip, value its split-view owner or 0
     Upload,        // uploads[index]: an image the 2D layer's quads after it sample by its place
 };
 
@@ -67,6 +67,9 @@ enum class ScreenEffectKind : std::uint8_t {
     None,    // no effect
     Glow,    // the pixels whose alpha passes the threshold, tinted, blurred and added back
     Soften,  // the frame blurred and mixed back over itself
+    // The pixels weighed by their alpha (ScreenEffects::begin_marks), blurred at the game's own
+    // sizes and added.
+    MarkedGlow,
     Atmosphere,  // world only, before compositing the views and drawing the HUD
 };
 
@@ -92,6 +95,7 @@ struct ScreenEffect {
     std::uint32_t depth = 0;  // Soften: the game's depth the blur starts behind; 0: the whole frame
     // With a depth: the game's near and far planes, in world units.
     float near_plane = 0.0f, far_plane = 0.0f;
+    float share = 1.0f;  // MarkedGlow: the target's height as a part of the game's screen.
     std::shared_ptr<const Atmosphere> atmosphere;
 
     // Weighed by distance: the target's depth is read.
@@ -244,6 +248,7 @@ struct FrameView {
     bool has_world = false;
     // Submitted screen-effect payload indices, in order, applied before this picture is composited.
     std::vector<std::uint32_t> screen_effects;
+    std::uint32_t world_glow = 0;  // The glow over the view's world (WorldGlow::strength).
 
     // Returns whether the view id, screen and rectangle can be placed in a render target.
     [[nodiscard]] bool valid() const;
@@ -285,6 +290,7 @@ struct FrameRecording {
     std::vector<ScreenEffect> screen_effects;  // The ScreenEffect commands' records.
     // The split-screen views drawn in it, in the order they ended; none for a full-screen frame.
     std::vector<FrameView> views;
+    std::uint32_t world_glow = 0;  // The glow over a full-screen world (WorldGlow::strength).
     // A submission contract failure is reported by the render worker before drawing any of the
     // frame.
     std::string view_error;
@@ -366,6 +372,9 @@ public:
 
     // Appends an effect and its command to the same recording, including at the command limit.
     void push_screen_effect(const ScreenEffect& effect);
+
+    // The glow over the open view's world, or without one over the frame's.
+    void set_world_glow(std::uint32_t strength);
 
     // Keeps the open recording when nonempty and forgets the anchor. In producer-owned mode this
     // snapshots the current build without losing earlier commands when capture splits the build;

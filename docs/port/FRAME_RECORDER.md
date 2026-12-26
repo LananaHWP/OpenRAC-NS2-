@@ -64,6 +64,7 @@ the window scales them to the target's pixels.
 | `openrac_frame_target_begin(id, w, h)` / `_end()` | draws into the off-screen panel `id` (a port id, never a GS block) until `_end` |
 | `openrac_frame_scissor(rect)` | cuts what follows to `rect` (NULL: the whole target) |
 | `openrac_frame_screen_effect(const openrac_screen_effect*)` | a native post pass over the target as drawn so far, with the game's values: `OPENRAC_SCREEN_GLOW` (the pixels whose alpha passes the threshold, tinted, blurred at a half, a quarter and an eighth of the target, added back) or `OPENRAC_SCREEN_SOFTEN` (the frame blurred and mixed back, by distance when it has a depth); [SCREEN_EFFECTS.md](SCREEN_EFFECTS.md) |
+| `openrac_frame_world_glow(strength)` | the glow of the open view's world, or without views of the frame's, added before its 2D: what it drew with an alpha above 0x80 ([SCREEN_EFFECTS.md](SCREEN_EFFECTS.md) 1.3) |
 | `openrac_frame_snapshot_world(id)` | keeps the last frame the window drew with its world in (the world alone, before its 2D) as picture `id`, following the world while one is drawn under a menu: the frame a menu read back as it opened |
 | `openrac_frame_water_surface(surface)` | the effect strips that follow draw the game's water surface `surface`, for the enhanced water; 0 ends it |
 | `openrac_frame_water_motion(const openrac_frame_water_motion_desc*)` | how that surface's textures move |

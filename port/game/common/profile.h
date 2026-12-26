@@ -422,6 +422,10 @@ public:
         return {-1, -1, -1};
     }
 
+    // The split-screen loop draws all views together and can wait another blank without
+    // sending a picture. Only that intervening blank continues the same motion.
+    [[nodiscard]] virtual bool interpolates_split_screen() const { return false; }
+
     // Whether a frame drawn between ticks moves each effect quad that carries an id (a particle's
     // slot) part way from its last tick's corners, with the mobys' fraction, rather than drawing
     // the latest tick's: Going Commando's Lancer halo led the gun by up to a tick at 120 fps.
@@ -514,6 +518,9 @@ public:
     // whole world, and a tick with a world and no list is a finished picture (Size Matters,
     // Deadlocked).
     [[nodiscard]] virtual bool world_in_commands() const { return false; }
+
+    // Whether the game adds a glow by its textures' alpha above 0x80 (openrac_frame_world_glow).
+    [[nodiscard]] virtual bool marked_glow() const { return false; }
 
     // Whether the boot program (the title and its menus) is drawn over a world of the extracted
     // levels (a title world, else level 0's), rather than as its 2D path alone: Up Your Arsenal's

@@ -375,7 +375,13 @@ struct ListDecoder {
         strip.before_mobys = r.liquid;
 
         // A view's strip is turned to that view's camera, and drawn in it alone.
-        strip.view = c.view < recording->views.size() ? recording->views[c.view].view + 1 : view;
+        strip.view = view;
+
+        // The recorder's own list of views says it when there is one.
+        if (c.view < recording->views.size()) {
+            strip.view = recording->views[c.view].view + 1;
+            strip.owner = c.value;
+        }
 
         strip.cut = r.game_cut;
         strip.cut_matrix = r.cut;

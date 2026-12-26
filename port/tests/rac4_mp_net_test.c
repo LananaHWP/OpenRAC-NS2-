@@ -9,6 +9,7 @@
 
 #include "../game/rac4-ntsc/host/mp_client.c"
 #include "../game/rac4-ntsc/host/mp_ids.h"
+#include "../game/rac4-ntsc/host/mp_log.h"
 #include "../game/rac4-ntsc/host/mp_match.h"
 #include "../game/rac4-ntsc/host/mp_net.h"
 #include "../game/rac4-ntsc/host/mp_probe.h"
@@ -77,6 +78,15 @@ gaddr openrac_relocate_data(gaddr address) {
 gaddr openrac_relocate_level_data(int from, gaddr address) {
     (void)from;
     return address;
+}
+
+/* The port's log: the lines so far, and the last. */
+static int notes;
+static char note[256];
+
+void openrac_game_note(const char* text) {
+    notes++;
+    snprintf(note, sizeof note, "%s", text);
 }
 
 /* No script plays here (host/mp_probe_script.c). */
@@ -853,6 +863,14 @@ static void test_match(void) {
     change(s, 1, 0, SLOT_JOINED);
     rac4_mp_match_update();
     CHECK(rac4_mp_match_phase() == MATCH_STAGING && !rac4_mp_match_can_start());
+    rac4_mp_log_changes();
+    CHECK(strcmp(note, "rac4: online: match: staging") == 0);
+
+    /* A line for a change, none for a frame. */
+    const int told = notes;
+
+    rac4_mp_log_changes();
+    CHECK(notes == told);
     CHECK(rac4_mp_match_change(0, 1, 5, 1) && s[SETTINGS_SKINS] == 5);
     CHECK(!rac4_mp_match_change(1, 1, 5, 1) && !rac4_mp_match_change(0, 1, MP_SKINS, 1));
     s[SETTINGS_STATES + 1] = SLOT_READY;
@@ -1129,12 +1147,14 @@ gaddr func_0053CA80__game(void) {
 typedef int32_t s32;
 typedef uint32_t u32;
 typedef uint8_t u8;
+
 typedef struct Type1 {
     u32 f0;
     s32 f4, f8;
     u8 padC[0x49], f55, pad56[2];
     struct Type1* f58;
 } Type1;
+
 static Type1* D_00220D8C;
 #include "../game/rac4-ntsc/hand/game_53C9F0.c"
 

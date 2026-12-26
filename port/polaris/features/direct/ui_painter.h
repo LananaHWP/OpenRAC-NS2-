@@ -41,7 +41,11 @@ public:
     explicit UiPainter(TexturePool& textures, DirectConfig config = {});
 
     // Runs the commands `splices` names, in order. A panel left open goes on in the next call.
-    void run(const FrameRecording& recording, std::span<const FrameSplice> splices);
+    void run(
+        const FrameRecording& recording,
+        std::span<const FrameSplice> splices,
+        std::span<const UiItem> items = {}
+    );
 
     // Puts the images the commands name in the texture pool and draws nothing: a frame that is not
     // shown still keeps what later frames draw with.
@@ -130,7 +134,9 @@ private:
     using FrameBox = std::array<std::int64_t, 4>;
 
     // Draws one recorded command, after what is drawn so far.
-    void run_command(const FrameRecording& recording, const FrameCommand& command);
+    void run_command(
+        const FrameRecording& recording, const FrameCommand& command, std::span<const UiItem> items
+    );
     // Puts an image in the texture pool, where the quads after it name it by its place.
     void run_upload(const ImageUpload& image);
     // Fills a rectangle, or clears a target.

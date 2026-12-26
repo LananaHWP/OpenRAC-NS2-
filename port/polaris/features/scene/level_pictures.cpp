@@ -107,6 +107,8 @@ struct IndexedPng {
     bool has_raw_alpha = false;
     // The compressed rows, gathered across the IDAT chunks.
     std::vector<char> compressed;
+    // The rows are wanted only when the palette's stored alpha was read (glow_map).
+    bool glow_only = false;
     // The picture's size in pixels.
     unsigned width = 0;
     unsigned height = 0;
@@ -185,6 +187,9 @@ bool read_png_chunks(std::ifstream& file, IndexedPng& png) {
             // orAC: the palette's alpha as the game stores it, when the export kept it.
             png.has_raw_alpha =
                 static_cast<bool>(file.read(reinterpret_cast<char*>(png.raw_alpha.data()), size));
+        } else if (type == "IDAT" && png.glow_only && !png.has_raw_alpha) {
+            // The alpha comes before the rows: this one has none.
+            return false;
         } else if (type == "IDAT") {
             // Rows that are not the editor's export stop the read.
             if (!read_idat(file, size, png)) {
@@ -234,6 +239,45 @@ bool inflate_raster(const IndexedPng& png, std::vector<std::uint8_t>& raster) {
     }
 
     return true;
+}
+
+// The alpha of the export at `path` as the game stores it, in red, when some texel of it is above
+// 0x80 (a map of what glows); else an empty image.
+renderer::Rgba8Image glow_map(const fs::path& path) {
+    constexpr std::uint8_t kFull = 0x80;
+    std::ifstream file(path, std::ios::binary);
+    std::array<char, 8> header{};
+    IndexedPng png;
+
+    png.glow_only = true;
+
+    // Only an export that kept its alpha can have one.
+    if (!file.read(header.data(), header.size())
+        || std::string_view(header.data(), header.size()) != "\x89PNG\r\n\x1a\n"
+        || !read_png_chunks(file, png) || !png.has_raw_alpha) {
+        return {};
+    }
+
+    std::vector<std::uint8_t> raster;
+
+    // Rows that do not inflate to the editor's raster mean no map.
+    if (!inflate_raster(png, raster) || std::ranges::none_of(raster, [&](std::uint8_t index) {
+            return png.raw_alpha[index] > kFull;
+        })) {
+        return {};
+    }
+
+    renderer::Rgba8Image map(static_cast<int>(png.width), static_cast<int>(png.height));
+
+    // Each texel's alpha.
+    for (std::size_t i = 0; i < raster.size(); ++i) {
+        const std::uint8_t alpha = png.raw_alpha[raster[i]];
+
+        map.pixels[i * 4] = map.pixels[i * 4 + 1] = map.pixels[i * 4 + 2] = alpha;
+        map.pixels[i * 4 + 3] = 0xFF;
+    }
+
+    return map;
 }
 
 // Editor exports retain the texture's indexed raster and its palette in the PNG. The picture is
@@ -524,6 +568,8 @@ int image_index(const fs::path& requested, LevelData& level) {
     level.image_pictures.resize(level.images.size());
     level.image_pictures.push_back(std::move(picture));
     level.images.push_back(std::move(image));
+    level.image_glow.resize(level.images.size() - 1);
+    level.image_glow.push_back(level.glow_marks ? glow_map(key) : renderer::Rgba8Image{});
     level.translucent_images.push_back(translucent);
 
     return read ? static_cast<int>(level.images.size() - 1) : -1;
