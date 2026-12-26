@@ -311,6 +311,26 @@ EDITS = {
     "L01_00400100": [
         ('            D_003660F8[1]->f40A = 1800;\n            D_003660F8[1]->f2FB0 = 4.0f;', '            for (s32 slot = 1; slot < coop_limit(2); slot++) {\n                D_003660F8[slot]->f40A = 1800;\n                D_003660F8[slot]->f2FB0 = 4.0f;\n            }'),
     ],
+    # An objective's counter and clock: shown to the second hero, they are shown to the rest.
+    "L01_005D7518": [
+        ("    return func_L01_005E6178",
+         "    if (a1 == 1) for (s32 i = 2; i < coop_limit(2); i++) func_L01_005E6178(i, a2, a3, a4, -1);\n"
+         "    return func_L01_005E6178"),
+    ],
+    "L01_005D74F0": [
+        ("    func_005E6028(a0, a1, a2, -1);",
+         "    if (a0 == 1) for (s32 i = 2; i < coop_limit(2); i++) func_005E6028(i, a1, a2, -1);\n"
+         "    func_005E6028(a0, a1, a2, -1);"),
+    ],
+    # The bike comes back while any of the others rides.
+    "0053F6B0": [
+        ("        other = other_player(player);",
+         "        other = other_player(player);\n"
+         "        for (i = 0; i < coop_limit(0); i++) {\n"
+         "            if (&D_00339500[i] != player && may_call(player->f2F50, D_00220DD0, D_0021DDB8, &D_00339500[i])) {\n"
+         "                other = &D_00339500[i];\n                break;\n            }\n        }"),
+        ("    Player *other;\n\n    if (D_0021EDD4", "    Player *other;\n    s32 i;\n\n    if (D_0021EDD4"),
+    ],
     # A page that waits for the partner waits for every hero.
     "0049A438": [
         ("func_0049A3A8(idx == 0)",
