@@ -595,6 +595,16 @@ int differs(
             continue;
         }
 
+#ifdef VU0_RANDOM
+        // A vector's fourth word is what the caller's registers held (the C has its own, from 0x01FA0000).
+        // The hit records' +50 to +7F, a triangle's corners, are set by some kinds of hit only; no code loads them.
+        if (base == 0
+            && (at % 16 == 12 || at - 0x01FA0000u < 0x40 || at - 0x00239790u < 0x30
+                || at - 0x0023EB90u < 0x30)) {
+            continue;
+        }
+#endif
+
         uint32_t x, y;
         memcpy(&x, disc + i, 4);
         memcpy(&y, c + i, 4);
@@ -2573,7 +2583,7 @@ int main(int argc, char** argv) {
                                          : args[i];
         }
 
-#ifdef VU0_BEFORE
+#if defined(VU0_BEFORE) && !defined(VU0_RANDOM)
         VU0_BEFORE(disc.vu0.vf);
 #endif
         for (size_t b = 0; b < guide.dirty.size(); ++b) {

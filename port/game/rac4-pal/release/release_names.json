@@ -50643,6 +50643,13 @@
 ]
 },
 "edits": {
+"src/game/00468E58.c": [
+[
+"    total += 8;\n",
+"    { extern s32 D_00171DB8; if (D_00171DB8 == 1) D_00171DB8 = 0; }\n    total += 8;\n",
+1
+]
+],
 "src/levels/shared/L01_00558B10.c": [
 [
 "0x21DDB8",

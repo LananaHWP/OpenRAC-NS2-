@@ -115,6 +115,8 @@ int rac4_front_own_slot(const struct mp_client* c, int seat);
 void rac4_front_show_game(uint64_t key);
 /* RESULTS are on show until the player leaves them. */
 void rac4_front_results_seen(void);
+/* Whether the results of a match online wait to be seen. */
+int rac4_front_has_results(void);
 
 /* How many of this player's friends are in the game `code`, and whether one invited there. */
 int rac4_front_friends_in(const char* code);

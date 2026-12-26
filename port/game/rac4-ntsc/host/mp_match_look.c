@@ -39,6 +39,7 @@
 /* A hero who waits to come back, and his frames until he may. */
 #define STATE_WAITS 0x99
 #define HERO_RESPAWN 0x3B2u
+#define HERO_TEAM 0x2F14u
 #define RESPAWN_FORMAT OPENRAC_DATA(0x00220D48u)
 
 /* The disc's texts. */
@@ -855,9 +856,17 @@ static void phrases(const MpView* v) {
     mp_draw_hit(v, OPENRAC_CHAT_CANCEL, l + wide * 0.75f, foot, wide * 0.5f, head);
 }
 
-/* A key: a panel let into the steel. */
+/* A key: a panel let into the steel. `ink` is its word's. */
 static void key(
-    const Page* p, int action, const char* name, float l, float r, float y, float high, int on
+    const Page* p,
+    int action,
+    const char* name,
+    float l,
+    float r,
+    float y,
+    float high,
+    int on,
+    uint32_t ink
 ) {
     const MpView* v = p->v;
     const openrac_steel_box box = {l + 1, y + 1, r - 2, y + high - 2};
@@ -872,7 +881,9 @@ static void key(
 
     /* The words of the wide keys share one size. */
     const int word = action >= OPENRAC_CHAT_SHIFT;
-    middle(p, name, mid, at, r - l - 6, fminf((word ? 0.9f : TEXT_SIZE) * v->scale, high / 20));
+    mp_draw_label(
+        v, name, mid, at, r - l - 6, fminf((word ? 0.9f : TEXT_SIZE) * v->scale, high / 20), ink, 1
+    );
 }
 
 /* The disc's KEYBOARD pop-up, the lines of the chat over it. Its wide keys are the port's: who hears
@@ -953,6 +964,12 @@ static void keyboard(const MpView* v) {
     const int offered[4] = {1, openrac_online.count > 0, 1, 1};
     const int list = openrac_online.extended && !openrac_game_option("game_quick_only", 0);
 
+    /* TEAM is in the team's colour, as its lines in the chat: the red plate is the cursor's alone. */
+    const gaddr hero = rac4_local_hero(v->local);
+    const uint32_t heard = c->team && hero != 0
+                               ? mp_draw_team_text(v, GREF(int32_t, hero + HERO_TEAM))
+                               : OPENRAC_STEEL_TEXT;
+
     for (int row = 0; row < 4; row++) {
         const float y = keys + pitch * (float)row;
         float x = l + FIRST[row] * unit;
@@ -965,18 +982,27 @@ static void keyboard(const MpView* v) {
                 x,
                 y,
                 pitch,
-                chosen == LEFT[row] || (row == 0 && c->team));
+                chosen == LEFT[row],
+                row ? OPENRAC_STEEL_TEXT : heard);
         }
 
         for (int i = 0; i < COUNTS[row]; i++, k++, x += one) {
             mp_text_hud(
                 name, sizeof name, openrac_online.hud.keys[c->page][k], openrac_online.hud.glyphs
             );
-            key(&p, k, name, x, x + one, y, pitch, chosen == k);
+            key(&p, k, name, x, x + one, y, pitch, chosen == k, OPENRAC_STEEL_TEXT);
         }
 
         if (row != 1 || list) {
-            key(&p, RIGHT[row], rights[row], x, r, y, pitch, chosen == RIGHT[row]);
+            key(&p,
+                RIGHT[row],
+                rights[row],
+                x,
+                r,
+                y,
+                pitch,
+                chosen == RIGHT[row],
+                OPENRAC_STEEL_TEXT);
         }
     }
 

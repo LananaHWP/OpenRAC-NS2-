@@ -200,6 +200,14 @@ static void clear_light_edge(gaddr palette) {
     }
 }
 
+/* The effect texture that shapes a patch of heat haze, and its handle. */
+enum { HAZE_MASK = 0x3B };
+static uint64_t s_haze_mask;
+
+int rac4_texture_haze_mask(uint64_t texture) {
+    return s_haze_mask != 0 && texture == s_haze_mask;
+}
+
 /* 0x00448F98: an effect texture's handle by its number. A negative one is a buffer of the frame's. */
 unsigned long long func_00448F98(int number) {
     const unsigned long long texture = func_00448F98__game(number);
@@ -211,6 +219,13 @@ unsigned long long func_00448F98(int number) {
 
         if (number == LIGHT) {
             clear_light_edge(palette);
+        }
+
+        /* Another texture may take the mask's place. */
+        if (number == HAZE_MASK) {
+            s_haze_mask = texture;
+        } else if (texture == s_haze_mask) {
+            s_haze_mask = 0;
         }
 
         /* The game sends these texels as they lie, in its own order. */
