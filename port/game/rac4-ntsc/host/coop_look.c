@@ -569,7 +569,10 @@ void rac4_coop_demo(void) {
     rac4_coop.active = 1;
     memcpy(rac4_coop.seats, SEATS, sizeof SEATS);
 
-    if (strcmp(wanted, "wait") == 0) {
+    if (strcmp(wanted, "one") == 0 || strcmp(wanted, "two") == 0) {
+        rac4_coop.seats[3].here = 0;
+        rac4_coop.seats[2].here = strcmp(wanted, "two") == 0;
+    } else if (strcmp(wanted, "wait") == 0) {
         rac4_coop.waiting = 0xC;
         rac4_coop.seats[2].state = RAC4_COOP_HELD;
         rac4_coop.seats[3].state = RAC4_COOP_LOADING;
