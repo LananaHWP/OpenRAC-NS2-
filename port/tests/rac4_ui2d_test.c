@@ -152,6 +152,18 @@ void openrac_frame_wide(int asked) {
     wide_now = asked;
 }
 
+/* The split frame holds the window wide across its draws until the HUD releases it. */
+static int wide_held;
+
+void rac4_wide_holds(int on) {
+    wide_held = on;
+    openrac_frame_wide(on);
+}
+
+void rac4_wide(int on) {
+    openrac_frame_wide(on || wide_held);
+}
+
 void openrac_ui_view(const openrac_ui_split_view* view) {
     CHECK(!wide_now);
 
@@ -451,6 +463,20 @@ static int views_drawing;
 
 int rac4_views_drawing(void) {
     return views_drawing;
+}
+
+/* The fixture draws the screen and the HUD outside the individual players' views. */
+int rac4_view_covers(float rect[4]) {
+    (void)rect;
+    return 0;
+}
+
+float rac4_view_below_hud(void) {
+    return 0.0f;
+}
+
+int rac4_views_beside(void) {
+    return 0;
 }
 
 void rac4_view_interface(int on) {
