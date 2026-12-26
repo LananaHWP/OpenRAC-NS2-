@@ -485,3 +485,14 @@ data	D_003092A0	0x003092A0	hud_dpad_rows	the D-pad cross of the campaign's HUD, 
 data	D_003091A0	0x003091A0	hud_bolts_rows	the bolts panel, two rows of 0x50; as above
 code	func_004F4D28	0x004F4D28	flight_lap_step	advances the loading scene and reports the lap end to 0x004F5B50, always zero in multiplayer
 code	func_0054C250	0x0054C250	online_loading_screen_update	times the multiplayer picture on trips to and from level zero, ending the last fade once loaded
+code	func_004660F8	0x004660F8	save_unpack	a whole save (func_00468A78 packs it) copied back: the global table, then fifteen levels; only when its sizes are the tables' own
+code	func_00468E58	0x00468E58	save_unpack_section	one section of a save into its table's places, by the chunks' ids; counts what is unknown, short or missing
+code	func_004B7A68	0x004B7A68	quit_answered	the pause menu's "quit?": with yes every hero's menu is taken apart, one player is left and the title is asked for
+code	func_00505B20	0x00505B20	menu_player	the player whose menu is open
+code	func_00454350	0x00454350	font_set	the font to print with: its page record, glyphs and kerning at 0x0021DE88, its number at 0x0021DEC4
+code	func_004E0248	0x004E0248	sound_share	how much of a sound a listener hears, in 1024ths: from the sound's record, its place and the listener's camera
+data	-	0x0021DA30	video_memory_next	the next free video memory of the frame, in bytes; func_00449120 and func_00449298 take from it
+data	-	0x0021ECE0	font_frame	the frame the font's pages were asked for in; at +4 and +8 the rows of handles printed with
+data	-	0x003D7BC0	font_page_handles	16 words a font: the pages' places in video memory; 0x003D7C80 the palettes', 0x003D7D40 the colours a print changes to
+data	-	0x001D24C0	sounds_playing	52 of 0x80 bytes: +0x4 what it is, +0xC volume, +0x20 place, +0x54 flags (0x10 heard the same everywhere)
+data	-	0x00171948	save_job	the card service's state: a record a card (+0x18 the slot autosaves go to, +0x34 five saves of 0x20 bytes), +0x1B0 the card in use, +0x1CC the step, +0x1E4 autosave on
