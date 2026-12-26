@@ -45,8 +45,16 @@ US_DATA = {"D_0021EC9C": 0x0021F35C,  # func_0048A9A8's serial number
 _TICKS = ((re.compile(r"\bs32 (?=func_0012E370\()"), "s64 "),
           (re.compile(r"(?<=\bfunc_0012FEB0\()s32(?=,)"), "s64"),
           (re.compile(r"\bs32 (?=(\w+);\s*\1 = func_0012E370\()"), "s64 "))
+# The movement packet's three 16-bit fields share a u64. The disc converts each coordinate
+# with cvt.w.s (0x006E9890, 0x006E9898, 0x006E98A0) before packing it. Converting straight to
+# u64 is undefined for negative positions and loses the EE's saturation on large positions.
+_PACKET_POSITION = tuple((f"packet.{axis} = vec_{axis}(hero->fA0) * 64.0f + 0.5f;",
+                          f"packet.{axis} = (s32)(vec_{axis}(hero->fA0) * 64.0f + 0.5f);")
+                         for axis in "xyz")
 # Faults of single files the match cannot show: what the file has and what the disc does.
 CORRECTED = {
+    "src/overlays/shared/L00_006E8DC8.c": _PACKET_POSITION,
+    "src/pal/overlays/shared/L00_006EC988.c": _PACKET_POSITION,
     # The word at 0x0021F1F0 is 0x461C4000; the match leaves the contents of the constants' pool out.
     "src/game/0046FD40.c": (("vu0_load_pair(set->fA0, 0)", "vu0_load_pair(set->fA0, 10000.0f)"),),
     # The second set of $vf15, which its comment says leaves no code: each turn changes the register, so the disc's
