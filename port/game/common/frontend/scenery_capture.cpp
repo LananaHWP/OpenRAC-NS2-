@@ -8,7 +8,6 @@
 #include "game/common/frontend/scenery_capture.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstring>
 #include <optional>
 #include <utility>
@@ -105,28 +104,16 @@ struct Capture {
         return kept ? 1.0f : scale;
     }
 
-    // Whether TieProc leaves out the back faces of a tie of class slot `slot` with `sphere`: it
-    // draws a packet nearer than the packet's distance (+5) with the program that drops the
-    // triangles turned away (VU1 0x3BF). The class is one mesh here, so its nearest packet's
-    // distance counts for all of it; and only a tie the camera stands in is asked, for from
-    // outside a closed one shows no back faces.
-    [[nodiscard]] bool front_only(const std::array<float, 4>& sphere, std::uint8_t slot) const {
-        const auto& eye = state.camera_position;
-        const float x = sphere[0] - eye[0];
-        const float y = sphere[1] - eye[1];
-        const float z = sphere[2] - eye[2];
-        const auto away = depth(sphere.data());
-
-        // The camera is outside it, or there is no view to measure along.
-        if (!away || x * x + y * y + z * z > sphere[3] * sphere[3]) {
-            return false;
-        }
-
+    // Within which depth TieProc leaves out the back faces of a tie of class slot `slot`, in world
+    // units, 0 for never: it draws a packet nearer than the packet's distance (+5) with the program
+    // that drops the triangles turned away (VU1 0x3BF). The class is one mesh here, so its
+    // smallest packet distance counts for all of it.
+    [[nodiscard]] std::uint8_t near_faces(std::uint8_t slot) const {
         const auto header = word_at_address(layout.tie_classes + slot * 4u);
 
         // No class there, or one outside the captured RAM.
         if (!header || *header == 0 || *header + 0x10 > ram.size()) {
-            return false;
+            return 0;
         }
 
         // The nearest detail's packets: their table's address and their number.
@@ -137,7 +124,7 @@ struct Capture {
 
         // A table outside the captured RAM says nothing.
         if (count == 0 || packets == 0 || packets + count * 0x10 > ram.size()) {
-            return false;
+            return 0;
         }
 
         std::uint8_t nearest = 0xFF;
@@ -147,8 +134,7 @@ struct Capture {
             nearest = std::min(nearest, ram[packets + i * 0x10 + 5]);
         }
 
-        // The program takes the depth as a whole number, 0 behind the camera and 127 at most.
-        return std::floor(std::clamp(*away, 0.0f, 127.0f)) < static_cast<float>(nearest);
+        return nearest;
     }
 
     // Copies both layers' affine matrices without retaining live game-memory views.
@@ -202,8 +188,10 @@ struct Capture {
             // The ties' occlusion words and near faces, for a game whose records are known to say.
             if (layout.tie_classes != 0) {
                 output.scenery.tie_occlusion.resize(counts[0]);
-                output.scenery.tie_front_only.resize(counts[0]);
+                output.scenery.tie_near_faces.resize(counts[0]);
             }
+
+            std::array<std::optional<std::uint8_t>, 256> slots;  // near_faces, by class slot
 
             // Persistent hiding and far distance apply to both visible geometry and shadow casters.
             for (std::size_t i = 0; i < counts[0]; ++i) {
@@ -216,8 +204,14 @@ struct Capture {
                 if (layout.tie_classes != 0) {
                     output.scenery.tie_occlusion[i] =
                         static_cast<std::uint16_t>(r[0x11] << 8 | r[0x10]);
-                    output.scenery.tie_front_only[i] =
-                        front_only(output.scenery.tie_spheres[i], r[0x1D]) ? 1 : 0;
+                    auto& near = slots[r[0x1D]];
+
+                    // A class is asked once a capture, whatever the number of its ties.
+                    if (!near) {
+                        near = near_faces(r[0x1D]);
+                    }
+
+                    output.scenery.tie_near_faces[i] = *near;
                 }
 
                 const std::uint32_t steps = std::min<std::uint32_t>(r[0x1C], cap_steps);

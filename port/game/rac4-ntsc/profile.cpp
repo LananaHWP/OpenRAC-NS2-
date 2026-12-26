@@ -741,7 +741,7 @@ public:
 
     // TieProc's classes (level 0's 0x006707F0 and 0x00671770). Sarathos's first camera stands
     // inside a rock, which shows nothing from within: only its back faces are there.
-    [[nodiscard]] std::uint32_t tie_class_table() const override { return 0x0032C400; }
+    [[nodiscard]] std::uint32_t tie_class_table() const override { return kTieClasses; }
 
     [[nodiscard]] std::array<std::vector<std::array<float, 2>>, 2> scenery_sway(
         std::span<const std::uint8_t> ram, int level

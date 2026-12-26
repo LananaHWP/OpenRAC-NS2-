@@ -192,18 +192,15 @@ void test_tie_classes() {
     fixture.ram[kTieRecords + 0x10] = 0x12;  // Occlusion bit byte.
     fixture.ram[kTieRecords + 0x11] = 0x34;  // Occlusion mask-byte index.
     fixture.ram[kTieRecords + 0x1D] = 2;     // Its class's slot.
-    fixture.put(kTieRecords, std::array<float, 4>{4, 0, 0, 5});  // The camera stands in it.
     fixture.put(kTable + 8, kHeader);
     fixture.put(kHeader, kPackets);
     fixture.ram[kHeader + 0xC] = 2;
     fixture.ram[kPackets + 5] = 9;
-    fixture.ram[kPackets + 0x15] = 5;  // The nearest packet's distance is past the depth, 4.
+    fixture.ram[kPackets + 0x15] = 5;  // The smaller of its packets' distances counts.
     CHECK(captured().scenery.tie_occlusion == std::vector<std::uint16_t>({0x3412, 0, 0}));
-    CHECK(captured().scenery.tie_front_only == std::vector<std::uint8_t>({1, 0, 0}));
-    fixture.ram[kPackets + 0x15] = 4;  // The depth is no longer nearer.
-    CHECK(captured().scenery.tie_front_only == std::vector<std::uint8_t>({0, 0, 0}));
+    CHECK(captured().scenery.tie_near_faces == std::vector<std::uint8_t>({5, 0, 0}));
     CHECK(fixture.capture().scenery.tie_occlusion.empty());
-    CHECK(fixture.capture().scenery.tie_front_only.empty());
+    CHECK(fixture.capture().scenery.tie_near_faces.empty());
 }
 
 // The terrain's words stand where the layout says: Deadlocked's one word further from the ties'.

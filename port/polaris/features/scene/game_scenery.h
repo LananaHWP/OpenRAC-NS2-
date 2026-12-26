@@ -37,9 +37,9 @@ struct GameScenery {
     // Each tie's occlusion word, in the placements' order (its record's +0x11 byte and +0x10 bit),
     // which TieProc tests in the frame's mask as the terrain's. Empty: the words as loaded.
     std::vector<std::uint16_t> tie_occlusion;
-    // Per tie, nonzero where TieProc draws no face turned away from the camera, which stands in it.
-    // Empty: none.
-    std::vector<std::uint8_t> tie_front_only;
+    // Per tie, the depth in world units within which TieProc draws none of its faces turned away
+    // from the camera, 0 for never. Empty: every tie is drawn from both sides.
+    std::vector<std::uint8_t> tie_near_faces;
     // Each terrain fragment's bounding sphere, in the same order, in world units.
     std::vector<std::array<float, 4>> terrain_spheres;
     // Per terrain fragment, nonzero where it is past the terrain's far cull this tick (the

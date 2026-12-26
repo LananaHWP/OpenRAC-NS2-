@@ -485,6 +485,7 @@ func_00160078	online	RoomJoinRequest	wrap	a player asks for a slot: the game's o
 func_0015C2E8	online	ConsoleCameOrLeft	wrap	frees a leaver's slots and kept places, for any width (host/mp_wide_room.c)	void (unsigned int)
 func_0015C6F8	online	ObjectId	wrap	the id of a player or a shot has its creator's fifth bit (host/mp_wide_ids.c); rac3 func_00197498	int (int)
 func_005123F0	online	GuberId	wrap	guber_make_id: the same for a guber (host/mp_wide_ids.c); rac3 func_L39_0061D800	int (int, int, int)
+func_00513820	online	TeamOfPoints	wrap	past ten the Juggernaut's points go to the player, not to his colour (host/mp_wide_ids.c)	int (unsigned int, int)
 func_0053DCD0	online	EventNew	wrap	an event has its sender's fifth bit (host/mp_wide_ids.c)	unsigned int (unsigned int, int, int, int)
 func_0053DE30	online	EventTake	wrap	extend the shared free list before its last record (host/mp_wide_ids.c)	unsigned int (void)
 func_L00_007070B8	online	ReceiveShot	wrap	a shot of a player past 16 (host/mp_wide_ids.c); rac3 func_L39_00677A20	int (int, int, int, unsigned int)
