@@ -766,10 +766,14 @@ void key_icons() {
     read_pad();
     CHECK(g_keys[0x14 - RAC4_FIRST_ICON] == "SPACE" && g_keys[0x15 - RAC4_FIRST_ICON] == "LMB");
     CHECK(g_keys[0x18 - RAC4_FIRST_ICON] == "WASD" && g_keys[0x19 - RAC4_FIRST_ICON] == "MOUSE");
+    // The d-pad: in play the keys that give the bots their orders (bot_orders()), in a menu its own.
+    CHECK(g_keys[0x1A - RAC4_FIRST_ICON] == "LEFT" && g_keys[0x1B - RAC4_FIRST_ICON] == "RIGHT");
+    CHECK(g_keys[0x1C - RAC4_FIRST_ICON] == "DOWN" && g_keys[0x1D - RAC4_FIRST_ICON] == "UP");
     g_keyboard_mouse_in_use = false;
     tick();
     read_pad();
     CHECK(g_keys[0].empty() && g_keys[0x18 - RAC4_FIRST_ICON].empty());
+    CHECK(g_keys[0x1D - RAC4_FIRST_ICON].empty());
     g_keyboard_mouse_in_use = true;
 }
 

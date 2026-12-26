@@ -305,52 +305,6 @@ void keys_end_seek(kbm::ActionSet held) {
     }
 }
 
-// The button icons in the game's texts as the player's keys, while they are on the keyboard and
-// mouse; the game's own on the gamepad.
-void show_keys(const Tick& t) {
-    namespace kp = openrac::key_prompts;
-    // The icons' cells by glyph code, from 0x10: the four shapes, L1, R1, L2, R2 and the sticks.
-    constexpr std::array<kp::Cell, RAC4_ICONS> kCodes = {
-        kp::kCross,
-        kp::kCircle,
-        kp::kTriangle,
-        kp::kSquare,
-        kp::L1,
-        kp::R1,
-        kp::L2,
-        kp::R2,
-        kp::kLeftStick,
-        kp::kRightStick
-    };
-    std::array<Action, 8> actions = kbm::prompt_actions(t.where, -1);
-
-    // Lock-strafe and first person: the shoulder buttons do other jobs (strafe_buttons.hpp).
-    if (kbm::strafes(t.touch)) {
-        actions[kp::L1] = Action::Jump;
-        actions[kp::L2] = Action::FirstPerson;
-        actions[kp::R1] = Action::Fire;
-        actions[kp::R2] = Action::Crouch;
-    } else if (kbm4::in_vehicle(t.touch)) {
-        actions[kp::R1] = Action::Fire;
-        actions[kp::kSquare] = Action::Crouch;
-    }
-
-    const kp::Labels labels = kbm::prompt_labels(g_set, actions);
-    std::array<std::string, RAC4_ICONS> words;
-    std::array<const char*, RAC4_ICONS> shown{};
-
-    // Each icon's key, by its name on a key.
-    for (std::size_t i = 0; i < words.size(); ++i) {
-        const std::string& label = labels[kCodes[i]];
-
-        words[i] = label.empty() ? "" : openrac::keys::icon_label(label);
-        shown[i] = words[i].c_str();
-    }
-
-    openrac_menu_tab_icons(labels[kp::L2].empty() ? 0 : 1);
-    openrac_rac4_key_icons(shown.data());
-}
-
 // Whether `key` moves the player, presses a button or takes a gun in play.
 bool has_play_job(int key) {
     // The actions of play alone: a menu's may share their keys.
@@ -372,6 +326,91 @@ bool has_play_job(int key) {
     return false;
 }
 
+// Whether `key` gives an order in play as a direction of the d-pad: keys alone (the wheel and the
+// mouse have their own jobs in play), and none that does something else there.
+bool order_key(int key) {
+    return key != OPENRAC_BIND_NONE && !kbm::is_mouse(key) && !has_play_job(key);
+}
+
+// The key the icon of the d-pad's direction `action` shows: in play the first one that gives the
+// order, in the menus the first one bound. OPENRAC_BIND_NONE leaves the game's icon.
+int direction_key(Action action, Context where) {
+    const kbm::Binds& binds = g_set.binds.of(action);
+
+    if (where != Context::Play) {
+        return binds[0];
+    }
+
+    const auto* const key = std::ranges::find_if(binds, order_key);
+
+    return key != binds.end() ? *key : OPENRAC_BIND_NONE;
+}
+
+// The button icons in the game's texts as the player's keys, while they are on the keyboard and
+// mouse; the game's own on the gamepad.
+void show_keys(const Tick& t) {
+    namespace kp = openrac::key_prompts;
+    // The icons' cells by glyph code, from 0x10: the four shapes, L1, R1, L2, R2 and the sticks.
+    // The d-pad's four follow, which the other games' labels do not have.
+    constexpr std::array<kp::Cell, 10> kCodes = {
+        kp::kCross,
+        kp::kCircle,
+        kp::kTriangle,
+        kp::kSquare,
+        kp::L1,
+        kp::R1,
+        kp::L2,
+        kp::R2,
+        kp::kLeftStick,
+        kp::kRightStick
+    };
+    constexpr std::array kDirections =
+        {Action::MenuLeft, Action::MenuRight, Action::MenuDown, Action::MenuUp};
+    static_assert(kCodes.size() + kDirections.size() == RAC4_ICONS);
+    std::array<Action, 8> actions = kbm::prompt_actions(t.where, -1);
+
+    // Lock-strafe and first person: the shoulder buttons do other jobs (strafe_buttons.hpp).
+    if (kbm::strafes(t.touch)) {
+        actions[kp::L1] = Action::Jump;
+        actions[kp::L2] = Action::FirstPerson;
+        actions[kp::R1] = Action::Fire;
+        actions[kp::R2] = Action::Crouch;
+    } else if (kbm4::in_vehicle(t.touch)) {
+        actions[kp::R1] = Action::Fire;
+        actions[kp::kSquare] = Action::Crouch;
+    }
+
+    const kp::Labels labels = kbm::prompt_labels(g_set, actions);
+    std::array<std::string, RAC4_ICONS> words;
+    std::array<const char*, RAC4_ICONS> shown{};
+
+    // Each icon's key, by its name on a key.
+    for (std::size_t i = 0; i < kCodes.size(); ++i) {
+        const std::string& label = labels[kCodes[i]];
+
+        words[i] = label.empty() ? "" : openrac::keys::icon_label(label);
+    }
+
+    // All labels are empty while the game's own icons are shown: the d-pad's then too.
+    const bool keys = std::ranges::any_of(labels, [](const auto& label) { return !label.empty(); });
+
+    for (std::size_t i = 0; keys && i < kDirections.size(); ++i) {
+        const int key = direction_key(kDirections[i], t.where);
+
+        // A direction with no key keeps the game's icon.
+        if (key != OPENRAC_BIND_NONE) {
+            words[kCodes.size() + i] = openrac::keys::icon_label(openrac_bind_to_name(key));
+        }
+    }
+
+    for (std::size_t i = 0; i < words.size(); ++i) {
+        shown[i] = words[i].c_str();
+    }
+
+    openrac_menu_tab_icons(labels[kp::L2].empty() ? 0 : 1);
+    openrac_rac4_key_icons(shown.data());
+}
+
 // The d-pad in play, which gives the combat bots their orders: the keys of the menus' directions,
 // but for those that do something else in play (the arrows, moving by the Arrow keys preset).
 std::uint16_t bot_orders(const Tick& t) {
@@ -390,8 +429,7 @@ std::uint16_t bot_orders(const Tick& t) {
 
     for (const auto& [action, button] : kOrders) {
         for (const int key : g_set.binds.of(action)) {
-            // Keys alone: the wheel and the mouse have their own jobs in play.
-            if (key != OPENRAC_BIND_NONE && !kbm::is_mouse(key) && !has_play_job(key)
+            if (order_key(key)
                 && (openrac_bind_held(t.in, key) || openrac_bind_pressed(t.in, key))) {
                 buttons |= button;
             }
