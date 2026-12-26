@@ -45,7 +45,7 @@ import ctype
 import patched_c
 import wide_c
 from program import level_unit as program_level_unit  # noqa: E402
-from program import BUILTINS, SDA_VIEW, UNIT_LEVEL, Program, call_copy as program_call_copy, call_copy_by_registers, call_copy_expr, canon, cname, foreign_level, has_body, record_sizes, register_records, symbol_of
+from program import BUILTINS, QUADS, SDA_VIEW, UNIT_LEVEL, Program, call_copy as program_call_copy, call_copy_by_registers, call_copy_expr, canon, cname, foreign_level, has_body, record_sizes, register_records, symbol_of
 
 VA_NAMES = {"va_list", "__builtin_va_list", "__gnuc_va_list"}
 # The EE's float operations in software (openrac/ps2float.h), by C operator: the functions
@@ -3878,8 +3878,10 @@ class Unit:
                         # Some copy of this function calls another function at that place (folded_calls.tsv).
                         self.fn.uses_self = True
                         by_kind = self._call_by_kind(call_copy_expr(row), args, wide_ret or result_t, forwarded=True)
-                        if by_kind is not None:
-                            return by_kind
+                        if by_kind is None:
+                            raise Unsupported(f"a call to {sym}, which another level's copy makes to another function, "
+                                              "with arguments that do not fit the registers (folded_calls)")
+                        return by_kind
                     own_size = getattr(self.program, "sizes", {}).get(self.fn.code) or 0
                     copies = self._copies_in_one_program()
                     own = self._own_address()
@@ -4773,7 +4775,7 @@ class Unit:
             raise Unsupported("a va_list passed as a game pointer, or the other way round")
         if c in ("rec", "valist"):
             return self.rv(a)
-        if self.fn is not None and self.fn.wide_params and self._wide(p):
+        if self.fn is not None and self.fn.wide_params and (self._wide(p) or self.canon(p) in QUADS):
             # A parameter of the function's own that it only passes on (widen_forwarded): all 64 bits, unchanged,
             # whatever casts the C puts around it.
             n = a

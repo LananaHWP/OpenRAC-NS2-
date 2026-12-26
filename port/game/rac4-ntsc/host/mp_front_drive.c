@@ -138,7 +138,11 @@ static void connect_to(const char* address) {
     rac4_mp_rules(rules_accepted, NULL);
     mp_rules_close();
     mp_rules_forget_answer();
-    snprintf(g_drive.address, sizeof g_drive.address, "%s", address);
+    /* It is often the last one again, and a text is not copied over itself. */
+    if (address != g_drive.address) {
+        snprintf(g_drive.address, sizeof g_drive.address, "%s", address);
+    }
+
     g_drive.online = 1;
     g_drive.told = 0;
     g_drive.listed = g_drive.quick = 0;
@@ -255,7 +259,8 @@ static int has_policies(const struct mp_client* c) {
 }
 
 static struct mp_match_player player(void) {
-    return (struct mp_match_player){.skin = g_drive.skin, .team = -1};
+    /* Ratchet, until he picks another. */
+    return (struct mp_match_player){.skin = g_drive.skin >= 0 ? g_drive.skin : 0, .team = -1};
 }
 
 static void entering(const char* title, const char* text, int asked) {
@@ -301,7 +306,11 @@ static void create_game(void) {
     advert.level = LEVELS[game.map];
     advert.players = rac4_front_seats();
     advert.capacity = game.most < MP_ROOM_LIMIT ? game.most : MP_ROOM_LIMIT;
-    snprintf(advert.name, sizeof advert.name, "%s", game.name[0] != 0 ? game.name : player_name());
+    /* The server may have named the player itself, as it does a guest. */
+    snprintf(
+        advert.name, sizeof advert.name, "%s",
+        game.name[0] != 0 ? game.name : c->name[0] != 0 ? c->name : player_name()
+    );
     memcpy(advert.rules, game.rules, sizeof advert.rules);
 
     if (!has_policies(c)) {

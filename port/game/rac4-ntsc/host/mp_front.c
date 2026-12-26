@@ -28,6 +28,9 @@
 #define MANAGER_NEXT 0x118u
 #define PAGE_NETWORK_SETUP 0xE
 #define MENU_OVERLAY 0
+/* 1 keeps the game's own interface elements, the menu's pages among them, off the picture
+ * (func_00496A78). */
+#define ELEMENTS_HIDDEN 0x0021F554u
 /* The loading screen (0x00355320): whether it shows two players' halves, and a match's texts. */
 #define LOADING_SCREEN 0x00355320u
 #define LOADING_SPLIT 0xA68u
@@ -72,9 +75,13 @@ static openrac_front_state g_state;
 
 /* ---- The fonts and the texts ---- */
 
-/* The front end's font 0 has the wide capitals, the disc's third; its font 1 is the disc's first. */
+/* The front end's font 0 has the wide capitals: the disc's second, its large one, drawn wider. The
+ * disc's third is wide already, but level 0, which has the menus, goes without it. Its font 1 is the
+ * disc's first. */
+#define WIDE_FONT 1.35f
+
 static gaddr font_word(gaddr table, int font) {
-    const gaddr at = GREF(gaddr, table + (font == 0 ? 8u : 0u));
+    const gaddr at = GREF(gaddr, table + (font == 0 ? 4u : 0u));
 
     return at < GUEST_RAM_SIZE ? at : 0;
 }
@@ -188,7 +195,7 @@ static void spread(int on) {
 }
 
 static const openrac_front_host FRONT_HOST = {
-    front_glyph, front_kerning, front_page, rac4_front_picture, NULL, spread, OPENRAC_FRONT_LOOK_DEADLOCKED
+    front_glyph, front_kerning, front_page, rac4_front_picture, NULL, spread, OPENRAC_FRONT_LOOK_DEADLOCKED, WIDE_FONT
 };
 
 /* The first player's buttons, the left stick as directions. */
@@ -269,6 +276,7 @@ static void draw_front(void) {
 
     const openrac_front_input input = openrac_front_read_input(MENU_OVERLAY, read_pad);
 
+    rac4_front_backdrop();
     play_sounds(openrac_front_frame(&g_state, &input));
 
     for (openrac_front_command command; openrac_front_take(&command) != 0;) {
@@ -305,7 +313,7 @@ void func_L00_00718910(gaddr manager) {
 
 /* 0x00707F28, mp_menu_draw_frame: the picture behind the menus, then the manager's pages. */
 void func_L00_00707F28(void) {
-    const gaddr place = MENU_MANAGER;
+    const gaddr place = MENU_MANAGER, hidden = OPENRAC_DATA(ELEMENTS_HIDDEN);
     const gaddr manager = GREF(gaddr, place);
 
     if (!g_open || manager == 0) {
@@ -313,8 +321,12 @@ void func_L00_00707F28(void) {
         return;
     }
 
+    const uint8_t before = GREF(uint8_t, hidden);
+
     GREF(gaddr, place) = 0;
+    GREF(uint8_t, hidden) = 1;
     func_L00_00707F28__game();
+    GREF(uint8_t, hidden) = before;
     GREF(gaddr, place) = manager;
     draw_front();
 }

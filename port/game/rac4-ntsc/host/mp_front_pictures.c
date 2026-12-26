@@ -9,14 +9,17 @@
 #include <string.h>
 
 #include "mp_front_live.h"
+#include "openrac/frame.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
+#include "openrac/ui.h"
 #include "textures.h"
 
 /* The disc's table of contents, resident: a group's first sector, then its files' (sector, sectors). */
 #define CONTENTS 0x001C2040u
 #define MENU_START (CONTENTS + 0xB444u)
 #define MENU_BANNER (CONTENTS + 0xBAD8u)
+#define MENU_BACKDROP (CONTENTS + 0xBAF8u)
 #define SCREENS_START (CONTENTS + 0xC3CCu)
 #define SCREENS (CONTENTS + 0xC3D8u)
 #define SECTOR 2048u
@@ -33,6 +36,8 @@
 #define BANNER_WIDE 512
 #define BANNER_HIGH 64
 #define BANNER_BYTES (PALETTE_BYTES + BANNER_WIDE * BANNER_HIGH)
+#define BACKDROP_SIDE 256
+#define BACKDROP_BYTES (PALETTE_BYTES + BACKDROP_SIDE * BACKDROP_SIDE)
 #define FORMAT_256_COLOURS 0x13u
 
 /* The HUD's numbers of the weapons, in the create screen's order (0x004EE678 of level 0). */
@@ -49,14 +54,19 @@ static struct {
     openrac_game_ui_image image;
 } g_photo[PHOTOS];
 
-static openrac_game_ui_image g_banner;
+/* One of the menus' pictures: read once, and not asked for again when the disc does not give it. */
+struct menu_picture {
+    int asked;
+    openrac_game_ui_image image;
+};
+
+static struct menu_picture g_banner, g_backdrop;
 static unsigned g_clock;
-static int g_missing; /* the disc gave no banner */
 
 void rac4_front_pictures_reset(void) {
     memset(g_photo, 0, sizeof g_photo);
     memset(&g_banner, 0, sizeof g_banner);
-    g_missing = 0;
+    memset(&g_backdrop, 0, sizeof g_backdrop);
 }
 
 /* Reads the file of the table's entry `entry`, in the group that starts at `start`. The caller frees
@@ -148,36 +158,63 @@ static int photo(int id, uint32_t room, openrac_game_ui_image* out) {
     return read;
 }
 
-static int banner(uint32_t at, openrac_game_ui_image* out) {
-    if (g_banner.width == 0 && !g_missing) {
-        uint8_t* file = read_file(MENU_START, MENU_BANNER, PICTURE_HEADER + BANNER_BYTES);
+/* Reads the menus' picture of the table's entry `entry`, `wide` by `high`, to `at`. */
+static int menu_picture(
+    struct menu_picture* picture, gaddr entry, int wide, int high, uint32_t at,
+    openrac_game_ui_image* out
+) {
+    if (!picture->asked) {
+        const uint32_t pixels = (uint32_t)(wide * high);
+        uint8_t* file = read_file(MENU_START, entry, PICTURE_HEADER + PALETTE_BYTES + pixels);
         uint32_t head[3] = {0, 0, 0};
+
+        picture->asked = 1;
 
         if (file != NULL) {
             memcpy(head, file + 8, sizeof head);
         }
 
-        if (file != NULL && memcmp(file, "2FIP", 4) == 0 && head[0] == BANNER_WIDE
-            && head[1] == BANNER_HIGH && head[2] == FORMAT_256_COLOURS) {
+        if (file != NULL && memcmp(file, "2FIP", 4) == 0 && head[0] == (uint32_t)wide
+            && head[1] == (uint32_t)high && head[2] == FORMAT_256_COLOURS) {
             openrac_front_hand_over(at, file + PICTURE_HEADER, PALETTE_BYTES);
             openrac_front_hand_over(
-                at + PALETTE_BYTES, file + PICTURE_HEADER + PALETTE_BYTES, BANNER_WIDE * BANNER_HIGH
+                at + PALETTE_BYTES, file + PICTURE_HEADER + PALETTE_BYTES, pixels
             );
-            g_banner = (openrac_game_ui_image){.palette = at,
-                                               .pixels = at + PALETTE_BYTES,
-                                               .width = BANNER_WIDE,
-                                               .height = BANNER_HIGH,
-                                               .bits = 8,
-                                               .swizzled = OPENRAC_UI_IMAGE_PALETTE_ORDER};
+            picture->image = (openrac_game_ui_image){.palette = at,
+                                                     .pixels = at + PALETTE_BYTES,
+                                                     .width = wide,
+                                                     .height = high,
+                                                     .bits = 8,
+                                                     .swizzled = OPENRAC_UI_IMAGE_PALETTE_ORDER};
         }
 
-        g_missing = g_banner.width == 0;
         free(file);
     }
 
-    *out = g_banner;
+    *out = picture->image;
 
-    return g_banner.width != 0;
+    return out->width != 0;
+}
+
+/* The menus' red picture over the whole window, however wide. The disc has it, but no program loads
+ * it: it is read here. */
+void rac4_front_backdrop(void) {
+    static const uint32_t PLAIN[4] = {0x80808080u, 0x80808080u, 0x80808080u, 0x80808080u};
+    const float cell[4] = {0.0f, 0.0f, BACKDROP_SIDE, BACKDROP_SIDE};
+    float screen[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    openrac_game_ui_image image;
+    uint32_t bytes;
+    const uint32_t at = openrac_front_image_room(&bytes) + PHOTOS * PHOTO_BYTES + BANNER_BYTES;
+
+    if (bytes < PHOTOS * PHOTO_BYTES + BANNER_BYTES + BACKDROP_BYTES
+        || !menu_picture(&g_backdrop, MENU_BACKDROP, BACKDROP_SIDE, BACKDROP_SIDE, at, &image)) {
+        return;
+    }
+
+    openrac_ui_screen(&screen[2], &screen[3]);
+    openrac_frame_wide(1);
+    openrac_ui_draw_rect(&image, screen, cell, PLAIN, 0);
+    openrac_frame_wide(0);
 }
 
 int rac4_front_picture(int id, openrac_game_ui_image* out) {
@@ -188,7 +225,9 @@ int rac4_front_picture(int id, openrac_game_ui_image* out) {
         return 0;
     }
     if (id == OPENRAC_FRONT_BANNER) {
-        return banner(room + PHOTOS * PHOTO_BYTES, out);
+        return menu_picture(
+            &g_banner, MENU_BANNER, BANNER_WIDE, BANNER_HIGH, room + PHOTOS * PHOTO_BYTES, out
+        );
     }
     if (id >= RAC4_FRONT_WEAPON && id < RAC4_FRONT_WEAPON + RAC4_WEAPONS) {
         return rac4_texture_image(

@@ -873,6 +873,7 @@ WIDENABLE = {"int", "signed int", "signed", "unsigned int", "unsigned", "short",
              "unsigned short", "unsigned short int", "signed char", "unsigned char", "char", "gaddr"}
 WIDE = {"long long", "long long int", "unsigned long long", "unsigned long long int", "signed long long",
         "signed long long int"}
+QUADS = {"__int128", "unsigned __int128"}
 
 
 def int_params(sig: Signature, typedefs: dict | None) -> list[tuple[int, str | None]]:
@@ -944,9 +945,12 @@ def widen_forwarded(program: Program) -> list[str]:
     gives it in between (rac1: FontPrintCenter's `int c`, the colour, goes to FontPrint's u64; callers hand it a
     sign-extended int). Its type becomes the callee's (the first one's), in the program's signature (what callers
     are matched to) and in the definition (lower.py); through chains of such functions too. Not for the port's own
-    host or wrapped functions (their signatures are the port's). Returns "symbol: parameter index" of each one."""
+    host or wrapped functions (their signatures are the port's). With hostgen.json "quad_registers" the same for a
+    callee's 128-bit parameter, the widest of its callees' types: Deadlocked's func_L01_005AB208(s32, s32) hands a
+    vector on to func_0047F8A0, and lost its y and z. Returns "symbol: parameter index" of each one."""
     changed = []
     again = True
+    quads = QUADS if program.quad_registers else set()
     while again:
         again = False
         for f in program.functions.values():
@@ -962,17 +966,18 @@ def widen_forwarded(program: Program) -> list[str]:
                     g = program.functions.get(sym)
                     ip = int_params(g.sig, program.typedefs) if g is not None and g.sig.prototyped else []
                     k += g is not None and g.record_result == "place"
-                    if k >= len(ip) or ip[k][1] not in WIDE:
+                    if k >= len(ip) or ip[k][1] not in WIDE | quads:
                         types = []
                         break
                     types.append(ip[k][1])
                 if not types:
                     continue
                 params = list(f.sig.params)
-                params[i] = ctype.Base(types[0])
+                wide = next((t for t in types if t in quads), types[0])
+                params[i] = ctype.Base(wide)
                 f.sig = Signature(f.sig.ret, tuple(params), f.sig.variadic, f.sig.prototyped)
-                f.widened[i] = types[0]
-                changed.append(f"{f.symbol}: parameter {i + 1} ({types[0]})")
+                f.widened[i] = wide
+                changed.append(f"{f.symbol}: parameter {i + 1} ({wide})")
                 again = True
     return changed
 
@@ -1504,7 +1509,10 @@ def register_records(ast: dict):
             for c in d.get("inner", ()):
                 owned = c.get("ownedTagDecl")
                 if owned and owned.get("id") in records:
-                    records[d["name"]] = records[owned["id"]]
+                    whole = records[owned["id"]]
+                    records[d["name"]] = whole
+                    # Clang 23 spells another typedef's desugared type by this one's name ("struct NetAddressWords").
+                    records.setdefault(f"{whole.get('tagUsed')} {d['name']}", whole)
 
     def fields(d: dict) -> list[ctype.Type] | None:
         out = []

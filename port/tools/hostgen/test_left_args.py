@@ -4,6 +4,8 @@
 
     python3 -m unittest discover -s port/tools/hostgen -p test_left_args.py
 """
+import contextlib
+import io
 import json
 import struct
 import tempfile
@@ -105,6 +107,13 @@ class MainTest(unittest.TestCase):
             self.assertEqual(left_args.main([temp, "--game", str(game), "--check"]), 1)
             self.assertEqual(left_args.main([temp, "--game", str(game), "--apply", "--check"]), 0)
             self.assertEqual(json.loads(game.read_text())["extra_params"], {"func_00100000": ["int"]})
+            # A release's file has the release's names, and is written by its generator only.
+            game.write_text('{"extra_params": {"func_00100040": ["int"]}}')
+            (game.parent / "release").mkdir()
+            (game.parent / "release/release_names.json").write_text('{"names": {"func_00100000": "func_00100040"}}')
+            self.assertEqual(left_args.main([temp, "--game", str(game), "--check"]), 0)
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                left_args.main([temp, "--game", str(game), "--apply"])
 
 
 if __name__ == "__main__":

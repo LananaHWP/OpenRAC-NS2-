@@ -304,7 +304,6 @@
     "func_L00_005214C0",
     "func_L00_00521510",
     "func_L00_00521560",
-    "func_00403230",
     "func_L00_00540D40",
     "func_L00_00542178",
     "func_L00_005421B8",
@@ -552,6 +551,15 @@
   "folded_wrappers": "tables/variant_callees.tsv",
   "call_copies": "tables/call_copies.tsv",
   "call_copies_same_shape": "registers",
+  "assembly_allow": "checks/assembly_allow.tsv",
+  "assembly_named": true,
+  "stub_allow": "checks/stub_allow.tsv",
+  "result_allow": "checks/result_allow.tsv",
+  "long_long_128": {
+    "except_units": [
+      "src/levels/00_multiplayer_menu/L00_00546F50.c"
+    ]
+  },
   "folded_calls": "tables/folded_calls.tsv",
   "misnamed_calls": "tables/misnamed_calls.tsv",
   "data_copies": "tables/data_copies.tsv",

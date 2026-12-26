@@ -503,6 +503,11 @@ void func_00454A70(
         if (n > 2 && align == 0 && strcmp(bytes + n - 2, ": ") == 0) {
             drawn.senders++;
             CHECK(x >= drawn.badge_right + 2);
+            /* Light enough for grass and dirt, over a shadow. */
+            CHECK(
+                (colour & 255) + (colour >> 8 & 255) + (colour >> 16 & 255) > 330 && shadow == 1
+                && shadow_x == 1 && shadow_y == 1
+            );
         }
     }
     memcpy(drawn.last, bytes, n + 1);
