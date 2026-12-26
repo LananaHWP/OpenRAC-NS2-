@@ -18,6 +18,7 @@ DEADLOCKED = SCREENS / "deadlocked"  # its look, never shown by this game
 HOST = PORT / "game/rac3-pal/host"
 SHARED = PORT / "game/common/lib"  # what the menus of Deadlocked carry out the same way
 COMMAND = re.compile(r"\bOPENRAC_FRONT_DO_[A-Z_]+\b")
+SENT = re.compile(r"(?<!== )" + COMMAND.pattern)  # one that is only compared with is not sent
 
 
 class FrontCommands(unittest.TestCase):
@@ -27,7 +28,7 @@ class FrontCommands(unittest.TestCase):
         sent = set(COMMAND.findall(CONTRACT.read_text())) - {"OPENRAC_FRONT_DO_NOTHING"}
         shown, elsewhere = set(), set()
         for source in SCREENS.rglob("*.cpp"):
-            commands = COMMAND.findall(source.read_text())
+            commands = SENT.findall(source.read_text())
             (elsewhere if DEADLOCKED in source.parents else shown).update(commands)
         sent -= elsewhere - shown
         taken = set()
