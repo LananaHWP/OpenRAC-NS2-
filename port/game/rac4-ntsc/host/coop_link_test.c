@@ -163,20 +163,20 @@ static void call_host(int port) {
 
 static int s_port;
 
-/* OPENRAC_RAC4_COOP_BAD=FROM:FOR:MS:LOST: for FOR seconds, FROM seconds after the first message, the line has
- * MS and LOST. */
+/* OPENRAC_RAC4_COOP's last four, FROM:FOR:MS:LOST: for FOR seconds, FROM seconds after the first message, the
+ * line has these MS and LOST. */
 static void bad_time(int* ms, int* lost) {
     static int from, seconds, bad_ms, bad_lost, asked;
     static int64_t first;
 
     if (!asked) {
-        const char* text = openrac_env_string("OPENRAC_RAC4_COOP_BAD");
+        const char* text = openrac_env_string("OPENRAC_RAC4_COOP");
 
         asked = 1;
         first = openrac_net_ms();
 
         if (text != NULL) {
-            sscanf(text, "%d:%d:%d:%d", &from, &seconds, &bad_ms, &bad_lost);
+            sscanf(text, "%*[^:]:%*[^:]:%*[^:]:%*[^:]:%*[^:]:%*[^:]:%*[^:]:%*[^:]:%d:%d:%d:%d", &from, &seconds, &bad_ms, &bad_lost);
         }
     }
 
