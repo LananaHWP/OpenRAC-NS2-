@@ -57,6 +57,7 @@ STICKS = ((128, 0), (255, 128), (128, 255), (0, 128), (255, 0), (0, 255))
 SEE = re.compile(r"mp-probe see t=(-?\d+) slot=(\d+) client=(\d+) state=(-?\d+) (\S+) (\S+) (\S+) hp=(\S+)")
 RESULT = re.compile(r"mp-probe result slot=(\d+) .* kills=(-?\d+) deaths=(-?\d+)")
 STATE = re.compile(r"mp-probe link=(-?\d+) ended=\d+ match=(-?\d+) .*members=(\d+) me=(-?\d+)")
+TRAFFIC = re.compile(r"mp-probe traffic t=(-?\d+) stream (\d+) (\d+) datagrams (\d+) (\d+) packets (\d+) (\d+)")
 MOST = 180.0     # seconds a run may last
 PLAYING = 6      # enum mp_match_phase's MATCH_PLAYING
 LATEST = 1000    # ms: the longest delay looked for
@@ -112,6 +113,15 @@ def at(path: list, t: float) -> tuple[float, ...] | None:
         return None
     (a, p), (b, q) = path[i - 1], path[i]
     return tuple(u + (v - u) * (t - a) / (b - a) for u, v in zip(p, q))
+
+
+def traffic(text: str) -> tuple[float, ...] | None:
+    """What a console sent and got in a match: kB a second out and in, then datagrams a second out and in."""
+    looks = [tuple(map(int, m)) for m in TRAFFIC.findall(text)]
+    if len(looks) < 2 or looks[-1][0] <= looks[0][0]:
+        return None
+    ms, tcp_out, tcp_in, udp_out, udp_in, sent, got = (b - a for a, b in zip(looks[0], looks[-1]))
+    return (tcp_out + udp_out) / ms, (tcp_in + udp_in) / ms, sent * 1000 / ms, got * 1000 / ms
 
 
 def compare(own: list, seen: list) -> dict | None:
@@ -253,8 +263,12 @@ def main() -> int:
     for x in pairs:
         print(f"console {x['viewer']} sees {x['hero']}: late {x['late']} ms, off {x['off']:.2f}, "
               f"worst {x['worst']:.2f}, still {x['still']:.0%} of {x['ran']} looks")
+    rates = [traffic(t) for t in texts]
+    for i, r in enumerate(rates):
+        if r:
+            print(f"console {i + 1}: {r[0]:.1f} kB/s out, {r[1]:.1f} in, {r[2]:.0f} datagrams/s out, {r[3]:.0f} in")
     (a.out / "online.json").write_text(json.dumps(
-        {"players": a.players, "map": a.map, "mode": a.mode, "link": a.link, "pairs": pairs, "wrong": wrong},
+        {"players": a.players, "map": a.map, "mode": a.mode, "link": a.link, "pairs": pairs, "traffic": rates, "wrong": wrong},
         indent=1) + "\n")
     print("\n".join(wrong) if wrong else "ok", f"({a.out})")
     return 1 if wrong else 0
