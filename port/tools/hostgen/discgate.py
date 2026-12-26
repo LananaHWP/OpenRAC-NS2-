@@ -774,6 +774,9 @@ def run(game: Game, args) -> int:
     return 0
 
 
+MILDER = ("lane", "nan", "wrong")
+
+
 def allowed(game: Game) -> dict[tuple[str, str], tuple[str, str]]:
     """The allow list: (name, program or * for each) -> verdict and reason; a row without a reason allows nothing."""
     path = game.game / "checks/discgate.tsv"
@@ -799,7 +802,9 @@ def report(game: Game, strict: bool) -> int:
     apart = seeded(game)
 
     def reason(name: str, program: str, verdict: str) -> bool:
-        return name in apart or any(allow.get((name, p), ("",))[0] == verdict for p in (program, "*"))
+        # A row allows what differs by less too: a word that is wrong with one level's data is unset with another's.
+        said = [allow[name, p][0] for p in (program, "*") if (name, p) in allow]
+        return name in apart or any(MILDER.index(verdict) <= MILDER.index(v) for v in said if v in MILDER)
 
     new = [r for r in bad if not reason(*r[:3])]
     stale = [k for k, (verdict, _) in allow.items()
