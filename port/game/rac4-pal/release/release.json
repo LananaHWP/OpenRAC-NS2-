@@ -319,9 +319,9 @@
   "func_00517D00": {
    "why": "Use 00516C30's 60 Hz wait, press window and random timer while retaining PAL's held-button test.",
    "edits": [
-    ["hero->f3B8 < 8", "hero->f3B8 < 0xA", 1],
-    ["hero->f3B8 = 8", "hero->f3B8 = 0xA", 1],
-    ["hero->f3B8 += 8", "hero->f3B8 += 0xA", 2],
+    ["hero->item_switch_cooldown < 8", "hero->item_switch_cooldown < 0xA", 1],
+    ["hero->item_switch_cooldown = 8", "hero->item_switch_cooldown = 0xA", 1],
+    ["hero->item_switch_cooldown += 8", "hero->item_switch_cooldown += 0xA", 2],
     [", 8, &pressed", ", 0xA, &pressed", 2],
     ["func_00472E70(42, 75)", "func_00472E70(0x32, 0x5A)", 1]
    ]

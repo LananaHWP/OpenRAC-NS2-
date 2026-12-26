@@ -6,20 +6,20 @@ void func_L00_005F0F58(void) {
     s32 i;
 
     for (i = 0; i < 10; i++) {
-        Ent *p = &D_004C8A98[i];
-        s32 t = p->f8;
+        HeroPromptState *p = &D_004C8A98[i];
+        s32 t = p->frames_left;
 
-        if (p->f0 == 0) {
-            p->fC = p->fC < 10 ? p->fC + 1 : 10;
+        if (p->active == 0) {
+            p->idle_frames = p->idle_frames < 10 ? p->idle_frames + 1 : 10;
         } else {
-            p->fC = 0;
+            p->idle_frames = 0;
         }
 
         if (t != 0) {
-            p->f8 = --t;
+            p->frames_left = --t;
 
             if (t == 0) {
-                p->f0 = 0;
+                p->active = 0;
             }
         }
     }

@@ -51,52 +51,52 @@ IMPORTS = {
 
 EDITS = {
     "L01_004AF358": [
-        ("        do {", "        if (!coop_bag(p, i, q, 0)) do {"),
-        ("p->f80[i]", "*(s32 *)coop_held(p, i)"),
-        ("p->f88[i]", "*(s32 *)coop_pickup(p, i)"),
+        ("        do {", "        if (!coop_bag(vars, i, hero, 0)) do {"),
+        ("vars->saved_weapon[i]", "*(s32 *)coop_held(vars, i)"),
+        ("vars->loaned_weapon[i]", "*(s32 *)coop_pickup(vars, i)"),
     ],
     "L01_004AF1F0": [
-        ("(s32 *)(linked + 0x88) + i", "coop_pickup(linked, i)"),
+        ("(s32 *)(vars + 0x88) + i", "coop_pickup(vars, i)"),
     ],
     "L01_004AF530": [
-        ("if (d->f88[idx] != -1)", "if (coop_pickup(d, idx) && d->f88[idx] != -1)"),
-        ("d->f88[idx]", "*(s32 *)coop_pickup(d, idx)", 3),
-        ("if (func_00547EC8(p->f26E4, item))",
-         "if (!coop_limit(0) || !coop_other(d, idx, item)) { if (func_00547EC8(p->f26E4, item))"),
-        ("func_00547DC8(p->f26E4, item, 0);", "func_00547DC8(p->f26E4, item, 0); }"),
+        ("if (d->loaned_weapon[idx] != -1)", "if (coop_pickup(d, idx) && d->loaned_weapon[idx] != -1)"),
+        ("d->loaned_weapon[idx]", "*(s32 *)coop_pickup(d, idx)", 3),
+        ("if (func_00547EC8(p->weapon_data, item))",
+         "if (!coop_limit(0) || !coop_other(d, idx, item)) { if (func_00547EC8(p->weapon_data, item))"),
+        ("func_00547DC8(p->weapon_data, item, 0);", "func_00547DC8(p->weapon_data, item, 0); }"),
     ],
     "L01_004AF620": [
-        ("linked = arg0->fAC;", "linked = arg0->fAC; if (!coop_pickup(linked, arg1)) return;"),
-        ("linked->f88[alt] == arg2", "coop_other(linked, arg1, arg2)"),
-        ("linked->f88[alt] != linked->f88[arg1]", "!coop_other(linked, arg1, linked->f88[arg1])"),
-        ("linked->f88[arg1]", "*(s32 *)coop_pickup(linked, arg1)", 4),
-        ("    s32 alt;", ""),
-        ("    alt = (arg1 ^ 1) & 1;", ""),
+        ("vars = controller->vars;", "vars = controller->vars; if (!coop_pickup(vars, player)) return;"),
+        ("vars->loaned_weapon[other_player] == weapon", "coop_other(vars, player, weapon)"),
+        ("vars->loaned_weapon[other_player] != vars->loaned_weapon[player]", "!coop_other(vars, player, vars->loaned_weapon[player])"),
+        ("vars->loaned_weapon[player]", "*(s32 *)coop_pickup(vars, player)", 4),
+        ("    s32 other_player;", ""),
+        ("    other_player = (player ^ 1) & 1;", ""),
     ],
     "L01_004AF7E0": [
-        ("for (j = 0x1F; j >= 0; j--)", "if (!coop_bag(linked, i, q, 1)) for (j = 0x1F; j >= 0; j--)"),
-        ("*(s32 *)((u32)slots + (i << 2))", "*(s32 *)coop_held(linked, i)"),
+        ("for (j = 0x1F; j >= 0; j--)", "if (!coop_bag(vars, i, hero, 1)) for (j = 0x1F; j >= 0; j--)"),
+        ("*(s32 *)((u32)saved_weapon + (i << 2))", "*(s32 *)coop_held(vars, i)"),
     ],
     "L01_00507260": [
-        ("vars->f738 = 0;", "vars->f738 = 0; coop_clear_turrets(&vars->f734);"),
+        ("vars->turrets_on_hero1 = 0;", "vars->turrets_on_hero1 = 0; coop_clear_turrets(&vars->turrets_on_hero0);"),
     ],
     "L01_0050EA18": [
         # Keep the two frame slots and the scoring loop. Read later candidates directly.
         ("for (i = 0; i < 2; i++) {",
          "for (s32 pass = 0; pass < (coop_limit(0) ? 2 : 1); pass++) "
          "for (i = 0; i < coop_limit(2); i++) {"),
-        ("d->count[i] < 2", "coop_candidate(d->count, i, pass)"),
-        ("Player *p = players[i];", "Player *p = i < 2 ? players[i] : func_00510BE8(i);"),
-        ("if (!(p->f2E20", "if (p && !(p->f2E20"),
-        ("p2 = players[i];", "p2 = p;"),
-        ("d->count[i]++;", "(*(s32 *)coop_turrets(d->count, i))++;"),
+        ("boss_vars->turrets_per_hero[i] < 2", "coop_candidate(boss_vars->turrets_per_hero, i, pass)"),
+        ("Player *hero = players[i];", "Player *hero = i < 2 ? players[i] : func_00510BE8(i);"),
+        ("if (!(hero->health", "if (hero && !(hero->health"),
+        ("p2 = players[i];", "p2 = hero;"),
+        ("boss_vars->turrets_per_hero[i]++;", "(*(s32 *)coop_turrets(boss_vars->turrets_per_hero, i))++;"),
     ],
     "L01_0050D520": [
-        ("if (target == 0) {", "if (coop_limit(0)) { coop_release(&owner->f734, target); } else if (target == 0) {"),
-        ("vars->f47C != 0 && vars->f47C != 1", "(u32)vars->f47C >= (u32)coop_limit(2)"),
-        ("if (D_003660F8[vars->f47C] == NULL) {",
-         "if (D_003660F8[vars->f47C] == NULL || coop_lost(D_003660F8[vars->f47C])) {"
-         " if (coop_limit(0)) { release(moby, vars->f47C); vars->f47C = -1; }"),
+        ("if (target == 0) {", "if (coop_limit(0)) { coop_release(&owner->turrets_on_hero0, target); } else if (target == 0) {"),
+        ("vars->target_hero != 0 && vars->target_hero != 1", "(u32)vars->target_hero >= (u32)coop_limit(2)"),
+        ("if (D_003660F8[vars->target_hero] == NULL) {",
+         "if (D_003660F8[vars->target_hero] == NULL || coop_lost(D_003660F8[vars->target_hero])) {"
+         " if (coop_limit(0)) { release(moby, vars->target_hero); vars->target_hero = -1; }"),
     ],
     "L15_004D91F0": [
         ("vars->f1BC = 0;", "vars->f1BC = 0; coop_clear_ratios((u8 *)vars + 0x258);"),
@@ -113,46 +113,46 @@ EDITS = {
          "*(f32 *)(sub + 0xC) = *(f32 *)((u8 *)func_006658C0(1) + 0x2E20); coop_sample(sub + 8);"),
     ],
     "L01_00497878": [
-        ("s0->fC = *(f32 *)((u8 *)func_006658C0(1) + 0x2E20);",
-         "s0->fC = *(f32 *)((u8 *)func_006658C0(1) + 0x2E20); coop_sample(&s0->f8);"),
+        ("vars->start_health_p2 = *(f32 *)((u8 *)func_006658C0(1) + 0x2E20);",
+         "vars->start_health_p2 = *(f32 *)((u8 *)func_006658C0(1) + 0x2E20); coop_sample(&vars->start_health_p1);"),
     ],
     "L01_00497A98": [
-        ("func_00510BE8(1)->f2E20 < vars->fC",
-         "func_00510BE8(1)->f2E20 < vars->fC || coop_damaged(&vars->f8)"),
+        ("func_00510BE8(1)->health < vars->min_health_p2",
+         "func_00510BE8(1)->health < vars->min_health_p2 || coop_damaged(&vars->min_health_p1)"),
     ],
     "L01_0049A8F0": [
-        ("v->unk1C = func_00510BE8(1)->unk2E20;",
-         "v->unk1C = func_00510BE8(1)->unk2E20; coop_sample(&v->unk18);"),
+        ("v->last_health_p2 = func_00510BE8(1)->health;",
+         "v->last_health_p2 = func_00510BE8(1)->health; coop_sample(&v->last_health_p1);"),
     ],
     "L01_0049A7E8": [
-        ("v->unk1C = func_006658C0(1)->unk2E20;",
-         "v->unk1C = func_006658C0(1)->unk2E20; coop_sample(&v->unk18);"),
+        ("vars->last_health_p2 = func_006658C0(1)->health;",
+         "vars->last_health_p2 = func_006658C0(1)->health; coop_sample(&vars->last_health_p1);"),
     ],
     "L01_0049A9C0": [
         ("for (j = 0, player = D_003660F8[0]; j < 10; player = D_003660F8[++j]) {\n"
-         "                if (player != NULL &&\n                    state->f18[j]",
+         "                if (player != NULL &&\n                    state->last_health[j]",
          "for (j = 0; j < coop_limit(10); ++j) { player = D_003660F8[j];\n"
-         "                if (player != NULL &&\n                    *(f32 *)coop_vital(state->f18, j)"),
+         "                if (player != NULL &&\n                    *(f32 *)coop_vital(state->last_health, j)"),
     ],
     "004FC6F0": [
         ("func_00472560(2) : 0", "func_00472560(coop_limit(2)) : 0"),
-        ("D_00329B00.fC[idx]++;", "coop_credit(D_00329B00.fC, idx);"),
+        ("D_00329B00.kills[idx]++;", "coop_credit(D_00329B00.kills, idx);"),
     ],
     "L01_0064F6C8": [
         ("func_L00_005BCAE0(&D_359440, 0, 0x74);",
          "func_L00_005BCAE0(&D_359440, 0, 0x74); coop_clear_kills();"),
     ],
     "004FC160": [
-        ("*(State *)state = D_00329B00;", "*(State *)state = D_00329B00; coop_results(state);"),
+        ("*(State *)results = D_00329B00;", "*(State *)results = D_00329B00; coop_results(results);"),
     ],
     "004B4348": [
-        ("s2 = func_004989C0(1, 0);", "s2 = func_004989C0(coop_winner(&D_003096A8.f14, 1), 0);"),
-        ("s2 = func_004989C0(0, 0);", "s2 = func_004989C0(coop_winner(&D_003096A8.f14, 0), 0);"),
+        ("color = func_004989C0(1, 0);", "color = func_004989C0(coop_winner(&D_003096A8.f14, 1), 0);"),
+        ("color = func_004989C0(0, 0);", "color = func_004989C0(coop_winner(&D_003096A8.f14, 0), 0);"),
         ("? 0x3474 : 0x1336", "&& !coop_limit(0) ? 0x3474 : 0x1336"),
         ("0x32, 0x3475);", "0x32, coop_limit(0) ? 0x1336 : 0x3475);"),
     ],
     "004B2C28": [
-        ("func_0011D920(p + 8,", "if (!coop_kill_text(p)) func_0011D920(p + 8,"),
+        ("func_0011D920(row + 8,", "if (!coop_kill_text(row)) func_0011D920(row + 8,"),
     ],
     "004D64F0": [
         ("total_ += D_0020B480[1].field;",
@@ -165,43 +165,43 @@ EDITS = {
          "func_L00_005BCBF0(D_20B480, save7, 0x540); coop_backup(1);"),
     ],
     "L01_00498D70": [
-        ("D_0039DEA8 = *b;", "D_0039DEA8 = *b; coop_compare();"),
+        ("D_0039DEA8 = *player2_stats;", "D_0039DEA8 = *player2_stats; coop_compare();"),
     ],
     "L01_00497EC0": [
-        ("< s->previous[1]", "< s->previous[1] || coop_damaged(s->previous)"),
+        ("< vars->start_health[1]", "< vars->start_health[1] || coop_damaged(vars->start_health)"),
         # Retain the disc's first pair, object tests, and type vs group distinction.
         ("!= liveTotal(1)", "!= liveTotal(1) || coop_changed(0, 0)"),
         ("!= liveOther(1)", "!= liveOther(1) || coop_changed(16, 16)"),
         ("!= liveType(1, i)", "!= liveType(1, i) || coop_changed(0xB4 + 4*i, 0xB4 + 4*i)"),
-        ("!= liveType(1, s->exclude)",
-         "!= liveType(1, s->exclude) || coop_changed(0xB4 + 4*s->exclude, 0xB4 + 4*s->exclude)"),
+        ("!= liveType(1, vars->banned_weapon)",
+         "!= liveType(1, vars->banned_weapon) || coop_changed(0xB4 + 4*vars->banned_weapon, 0xB4 + 4*vars->banned_weapon)"),
         ("!= liveGroup(1, i)", "!= liveGroup(1, i) || coop_changed(0x218 + 4*i, 0x218 + 4*i)", 2),
-        ("== liveType(1, s->type)",
-         "== liveType(1, s->type) && !coop_changed(0xB4 + 4*s->type, 0xB4 + 4*s->type)"),
-        ("== liveGroup(1, s->group)",
-         "== liveGroup(1, s->group) && !coop_changed(0x218 + 4*s->type, 0x218 + 4*s->group)"),
+        ("== liveType(1, vars->only_weapon)",
+         "== liveType(1, vars->only_weapon) && !coop_changed(0xB4 + 4*vars->only_weapon, 0xB4 + 4*vars->only_weapon)"),
+        ("== liveGroup(1, vars->only_group)",
+         "== liveGroup(1, vars->only_group) && !coop_changed(0x218 + 4*vars->only_weapon, 0x218 + 4*vars->only_group)"),
     ],
     "L00_006E8DC8": [
-        ("D_00220690[hero->f2FEA] = hero->f2318;",
-         "s32 *item = coop_weapon(D_00220690, hero->f2FEA); if (item) *item = hero->f2318;"),
+        ("D_00220690[hero->net_slot] = hero->weapon_id;",
+         "s32 *item = coop_weapon(D_00220690, hero->net_slot); if (item) *item = hero->weapon_id;"),
     ],
     "00511608": [
-        ("D_00171B40.f27[hero->f2F10]", "*(u8 *)coop_start(D_00171B40.f27, hero->f2F10)", 2),
+        ("D_00171B40.f27[hero->player_index]", "*(u8 *)coop_start(D_00171B40.f27, hero->player_index)", 2),
         ("if (D_0021EDD4 != 1 && *(u8 *)coop_start",
-         "if (D_0021EDD4 != 1 && coop_start(D_00171B40.f27, hero->f2F10) && *(u8 *)coop_start"),
+         "if (D_0021EDD4 != 1 && coop_start(D_00171B40.f27, hero->player_index) && *(u8 *)coop_start"),
     ],
     "00516C30": [
-        ("D_00171B40.f27[hero->f2F10] = hero->f24B0[0];",
-         "u8 *start = coop_start(D_00171B40.f27, hero->f2F10); if (start) *start = hero->f24B0[0];"),
+        ("D_00171B40.chosen_item[hero->player] = hero->chosen_items[0];",
+         "u8 *start = coop_start(D_00171B40.chosen_item, hero->player); if (start) *start = hero->chosen_items[0];"),
     ],
     "005271E8": [
-        ("if (*var_s2 == var_s1[2])",
-         "if (!coop_forget(&D_00220D70, base + 0x27, var_s1[2]) && *var_s2 == var_s1[2])"),
-        ("if (var_s1[0] == var_s1[2])", "if (coop_limit(0) == 0 && var_s1[0] == var_s1[2])"),
+        ("if (*recent == entry[2])",
+         "if (!coop_forget(&D_00220D70, base + 0x27, entry[2]) && *recent == entry[2])"),
+        ("if (entry[0] == entry[2])", "if (coop_limit(0) == 0 && entry[0] == entry[2])"),
     ],
     "L01_00690CF8": [
-        ("*r = k;", "*(s32 *)coop_weapon(&D_00220810, i) = k;"),
-        ("D_171B67[i] = k;", "*(u8 *)coop_start(D_171B67, i) = k;"),
+        ("*r = value;", "*(s32 *)coop_weapon(&D_00220810, i) = value;"),
+        ("D_171B67[i] = value;", "*(u8 *)coop_start(D_171B67, i) = value;"),
         ("++r;", "if (i >= coop_limit(10)) break; ++r;"),
         ("while (i < 10);", "while (i < coop_limit(10));"),
     ],
@@ -210,13 +210,13 @@ EDITS = {
          "func_00453718(dest, src, n); if (table[i].tag == 39) coop_progress();"),
     ],
     "L00_005DC9A8": [
-        ('(*(s32 *)(arg0 + 0x2F10) * 0x110 + D_00247C80)',
-         'coop_history(D_00247C80, *(s32 *)(arg0 + 0x2F10))'),
-        ('Entry *e = r->e;', 'if (!r) return; Entry *e = r->e;'),
+        ('(*(s32 *)(hero + 0x2F10) * 0x110 + D_00247C80)',
+         'coop_history(D_00247C80, *(s32 *)(hero + 0x2F10))'),
+        ('Entry *entries = trail->e;', 'if (!trail) return; Entry *entries = trail->e;'),
     ],
     "L00_005DCC30": [
-        ('((*(s32 *)(arg0 + 0x2F10) * 0x110) + D_L00_00247C80);',
-         'coop_history(D_L00_00247C80, *(s32 *)(arg0 + 0x2F10)); if (!ptr2) return 0;'),
+        ('((*(s32 *)(hero + 0x2F10) * 0x110) + D_L00_00247C80);',
+         'coop_history(D_L00_00247C80, *(s32 *)(hero + 0x2F10)); if (!trail) return 0;'),
     ],
     "00464980": [
         ("func_00453608(D_003367B8, 0, sizeof(s32));",
@@ -238,8 +238,8 @@ EDITS = {
     ],
     # A page that waits for the partner waits for every hero.
     "0049A438": [
-        ("func_0049A3A8(idx == 0)",
-         "(func_0049A3A8(idx == 0) && (!coop_limit(0) || (func_0049A3A8(1) && func_0049A3A8(2)"
+        ("func_0049A3A8(context == 0)",
+         "(func_0049A3A8(context == 0) && (!coop_limit(0) || (func_0049A3A8(1) && func_0049A3A8(2)"
          " && (coop_limit(0) < 4 || func_0049A3A8(3)))))"),
     ],
     "0049B2F8": [
@@ -269,17 +269,17 @@ EDITS = {
          "\n    for (s32 i = 2; i < coop_limit(2); i++) func_00453608(coop_bolt_row(&D_3091A0, i), 0, 0x50);"),
     ],
     "004AD868": [
-        ("(D_3091A0 + (arg0 * 0x50))", "coop_bolt_row(D_3091A0, arg0)"),
+        ("(D_3091A0 + (player * 0x50))", "coop_bolt_row(D_3091A0, player)"),
     ],
     "004AD888": [
         ("func_00505B20() * 0x50;", "func_00505B20();"),
-        ("(char *)D_3091A0 + idx", "coop_bolt_row(D_3091A0, idx)"),
+        ("(char *)D_3091A0 + offset", "coop_bolt_row(D_3091A0, offset)"),
     ],
     "004AD918": [
         ("(u8 *)D_003091A0 + func_00505B20() * 0x50", "coop_bolt_row(D_003091A0, func_00505B20())"),
     ],
     "004ADDE0": [
-        ("&D_3091A0[arg0]", "(St_4ADDE0 *)coop_bolt_row(D_3091A0, arg0)"),
+        ("&D_3091A0[player]", "(MultiplierHud *)coop_bolt_row(D_3091A0, player)"),
     ],
     "004ADA00": [
         ("&D_003091A0[func_00505B20()]", "(State *)coop_bolt_row(D_003091A0, func_00505B20())"),
@@ -299,17 +299,17 @@ EDITS = {
         ("D_003092A0[i].", "((Group *)coop_pad_row(D_003092A0, i))->", 4),
     ],
     "004AE280": [
-        ("(u8 *)&D_3092A0 + (arg0 * 0x64)", "(u8 *)coop_pad_row(&D_3092A0, arg0)"),
+        ("(u8 *)&D_3092A0 + (player * 0x64)", "(u8 *)coop_pad_row(&D_3092A0, player)"),
     ],
     "004AE2A0": [
-        ("D_003092A0 + ctx * 0x64", "(u8 *)coop_pad_row(D_003092A0, ctx)"),
+        ("D_003092A0 + player * 0x64", "(u8 *)coop_pad_row(D_003092A0, player)"),
     ],
     "004AE448": [
-        ("D_003092A0 + ctx * 0x64", "(u8 *)coop_pad_row(D_003092A0, ctx)"),
+        ("D_003092A0 + player * 0x64", "(u8 *)coop_pad_row(D_003092A0, player)"),
     ],
     "004AE708": [
-        ("address(address((u32)D_003092A0, (u32)context * 0x64), 8)",
-         "address((u32)coop_pad_row(D_003092A0, context), 8)"),
+        ("address(address((u32)D_003092A0, (u32)player * 0x64), 8)",
+         "address((u32)coop_pad_row(D_003092A0, player), 8)"),
     ],
     "004AE778": [
         ("D_003092A0 + func_00505B20() * 0x64", "(u8 *)coop_pad_row(D_003092A0, func_00505B20())"),
@@ -321,7 +321,7 @@ EDITS = {
         ("D_003092A0 + func_00505B20() * 0x64", "(u8 *)coop_pad_row(D_003092A0, func_00505B20())"),
     ],
     "004AEE80": [
-        ("&D_003092A0[r]", "(Hud *)coop_pad_row(D_003092A0, r)"),
+        ("&D_003092A0[player]", "(DpadHud *)coop_pad_row(D_003092A0, player)"),
     ],
     "004AF168": [
         ("    p[29] = b | 1;",
@@ -329,7 +329,7 @@ EDITS = {
          "    for (s32 i = 2; i < coop_limit(2); i++) ((s32 *)coop_pad_row(p, i))[4] |= 1;"),
     ],
     "004AF280": [
-        ("&D_003092A0[idx]", "(S4AF280_A *)coop_pad_row(D_003092A0, idx)"),
+        ("&D_003092A0[player]", "(DpadHudState *)coop_pad_row(D_003092A0, player)"),
     ],
     "004AF338": [
         ("&D_003092A0[player]", "(HudRecord *)coop_pad_row(D_003092A0, player)"),
@@ -340,30 +340,30 @@ EDITS = {
 }
 
 
-for unit, totals in (("004FC6F0", "D_00329B00"), ("L01_004FA678", "D_00359440")):
-    for who, count in (("pl->f2F10", 1), ("other->f2F10", 2), ("0", 1)):
+for unit, totals, hero in (("004FC6F0", "D_00329B00.kills", "hero"), ("L01_004FA678", "D_00359440.fC", "pl")):
+    for who, count in ((f"{hero}->player_index", 1), ("other->player_index", 2), ("0", 1)):
         EDITS.setdefault(unit, []).append(
-            (f"{totals}.fC[{who}]++;", f"coop_credit({totals}.fC, {who});", count))
+            (f"{totals}[{who}]++;", f"coop_credit({totals}, {who});", count))
 
 
 # Only the guards paired with writes to these rows. Several units use a different
 # name for the same 2A0-byte layout.
 for unit, index, kind, guards, writes in (
     ("00415F40", "idx", "Stats", 2, 2),
-    ("004FC6F0", "idx", "Stats", 4, 6),
+    ("004FC6F0", "idx", "HeroStats", 4, 6),
     ("005185D0", "hero->index", "PlayerStat", 1, 1),
     ("00519958", "hero->index", "PlayerStat", 1, 1),
-    ("005274A0", "p->f2F10", "PlayerStats", 1, 1),
-    ("L00_006E9E28", "hero->f2F10", "Stats", 2, 2),
+    ("005274A0", "hero->player_index", "PlayerStats", 1, 1),
+    ("L00_006E9E28", "hero->player", "HeroStats", 2, 2),
     ("L01_003D2D68", "p->index", "Stats", 1, 1),
-    ("L01_003D7900", "player->index", "Stats", 1, 1),
-    ("L01_003E85C8", "player", "PlayerStat", 2, 2),
+    ("L01_003D7900", "player->index", "HeroStats", 1, 1),
+    ("L01_003E85C8", "player", "HeroStats", 2, 2),
     ("L01_003F3928", "index", "Stats", 2, 2),
     ("L01_00406F30", "player", "Stats", 2, 2),
     ("L01_0040E5B8", "index", "Stats", 2, 2),
     ("L01_00415060", "player", "Stats", 2, 2),
     ("L01_00425200", "player->index", "Stats", 1, 1),
-    ("L01_0044ECC0", "i", "Stats", 4, 4),
+    ("L01_0044ECC0", "i", "HeroStats", 4, 4),
     ("L01_004FA678", "idx", "Stats", 4, 6),
 ):
     EDITS.setdefault(unit, []).extend([

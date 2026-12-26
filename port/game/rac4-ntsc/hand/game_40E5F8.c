@@ -15,7 +15,7 @@ s32 func_0040E5F8(Ctx *c, s32 tag, MenuToken *e) {
 
         head[0] = tag;
         head[1] = 0x80;
-        return c->o->vt->fn(c->o, head, 2);
+        return c->sink->vt->fn(c->sink, head, 2);
     }
     return ((s32 (*)(Ctx *, s32, s32, void *, s32))func_0040A810)(c, tag, 0, &D_003CD3E0, 0);
 }

@@ -16,7 +16,7 @@ void func_L41_00410110(Object *obj, u32 *msg)
 
         func_0053CB20(msg, &slot, 4);
         func_0053CB20(msg, &val, 4);
-        d->next[slot] = val;
+        d->vote_start[slot] = val;
         d->last[slot] = val;
         if (val == 0) {
             u8 u = D_L41_0036D600.f594[0][slot];
@@ -87,16 +87,16 @@ void func_L41_00410110(Object *obj, u32 *msg)
             }
             break;
         }
-        d->held[slot] = v;
+        d->active_since[slot] = v;
         if (kind == 0 && v == 0) {
             kind = 1;
             if (D_L41_0036D600.f594[0][slot]) kind = 2;
             if (D_L41_0036D600.f594[1][slot]) kind = 3;
             func_L41_0040F438(obj, slot, kind);
-            func_L00_00652E40(slot);
+            func_L00_0061E8C8(slot);
         }
         if (snd != -1) {
-            func_L00_00629EA0(slot, kind - 1, snd);
+            func_L00_0061E888(slot, kind - 1, snd);
         }
         {
         Player *p;
@@ -149,29 +149,29 @@ void func_L41_00410110(Object *obj, u32 *msg)
             case 1:
                 D_L41_0036D600.f594[0][slot] = item;
                 D_L41_0036D600.time[slot] = 0;
-                d->held[slot] = 0;
+                d->active_since[slot] = 0;
                 snd = D_L41_003814E8[item - 1];
                 other = D_L41_00381510[item - 1];
                 break;
             case 2:
                 D_L41_0036D600.f594[1][slot] = item;
                 D_L41_0036D600.time[slot] = 0;
-                d->held[slot] = 0;
+                d->active_since[slot] = 0;
                 snd = D_L41_003814E8[item + 1];
                 other = D_L41_00381510[item + 1];
                 break;
             case 3:
                 D_L41_0036D600.f594[2][slot] = item;
                 D_L41_0036D600.time[slot] = 0;
-                d->held[slot] = 0;
+                d->active_since[slot] = 0;
                 snd = D_L41_003814E8[item + 5];
                 other = D_L41_00381510[item + 5];
                 break;
             }
             if (other != -1) {
-                func_L00_00629EA0(slot, kind - 1, other);
+                func_L00_0061E888(slot, kind - 1, other);
             }
-            func_L00_00637818(slot, kind - 1);
+            func_L00_0061E8A8(slot, kind - 1);
             if (snd == -1) {
                 enable = 0;
                 goto done;
@@ -213,13 +213,13 @@ void func_L41_00410110(Object *obj, u32 *msg)
                             }
                             break;
                         }
-                        D_L41_002212E8[p->id] = D_00172160.now;
+                        D_L41_002212E8[p->id] = D_00172160.time;
                         func_0045D950(0x2F5C, 0x63D, 2);
                     }
                 }
                 func_004E1F90(2, 0x10, obj);
         done:
-            D_L41_002212F8[slot] = D_00172160.now;
+            D_L41_002212F8[slot] = D_00172160.time;
             func_00473A88(obj, 1, -1);
         }
         break;

@@ -10,8 +10,8 @@ void func_L41_003DF780(s32 index, u8 *shot, Moby *moby) {
     s32 part;
     vu0_q place;
 
-    if (moby != NULL && moby->fBC == 0x10C3) {
-        vars = moby->fAC;
+    if (moby != NULL && moby->class_id == 0x10C3) {
+        vars = moby->pvars;
         player = func_00510BE8(index);
         if (player != NULL && shot != NULL) {
             entry = NULL;
@@ -19,11 +19,11 @@ void func_L41_003DF780(s32 index, u8 *shot, Moby *moby) {
                 entry = D_00222794 + (vars->f1C << 8);
             }
             part = func_L41_003E06E8((u8 *)moby, shot);
-            if (func_L00_006EBFC0(moby, 0x100 + player->f2F10) == 0 && player->f25CC != 0x66 && part != -1) {
-                place = moby->f10;
+            if (func_L00_006EBFC0(moby, 0x100 + player->player_index) == 0 && player->state != 0x66 && part != -1) {
+                place = moby->position;
                 raise(&place, vu0_const_x(0x3E4CCCCD));
-                func_L41_003DF440(moby, player->f2F10, &place, entry != NULL, part, player->f2EF0->fF8);
-                vars->f48 &= ~(1 << index);
+                func_L41_003DF440(moby, player->player_index, &place, entry != NULL, part, player->moby->fF8);
+                vars->prompts &= ~(1 << index);
             }
         }
     }

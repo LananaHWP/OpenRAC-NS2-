@@ -17,7 +17,7 @@ s32 func_L41_0040F880(Object *obj, s32 mode)
         if (D_0021DFF0->f27 == 3) {
             for (i = 0; i < 2; i++) {
                 f32 need = 60.0f;
-                s32 *h = &d->held[i];
+                s32 *h = &d->active_since[i];
 
                 if (need <= D_L41_0036D600.time[i] && *h == 0) {
                     u8 *q = &D_L41_0036D600.f59E[i];
@@ -35,7 +35,7 @@ s32 func_L41_0040F880(Object *obj, s32 mode)
                         }
                     } else {
                         if (!func_L41_0040F778(obj, i) && item) {
-                            func_L41_0040F7C0(obj, i, kind, item, D_00172160.now);
+                            func_L41_0040F7C0(obj, i, kind, item, D_00172160.time);
                         }
                     }
                 }
@@ -57,28 +57,28 @@ s32 func_L41_0040F880(Object *obj, s32 mode)
                 if (u) kind = 2;
                 if (w) kind = 3;
                 cand[m].kind = kind;
-                cand[m].count = 0;
-                cand[m].good = 0;
+                cand[m].voters = 0;
+                cand[m].votes = 0;
                 {
                     s32 q;
 
                     for (q = 0; q < 5; q++) {
-                        cand[m].n[q] = 0;
+                        cand[m].per_item[q] = 0;
                     }
                 }
-                if (D_L41_0036D600.time[m] >= 60.0f && d->held[m] == 0) {
-                    if (d->next[m] == 0 && !func_L41_0040F6B8(obj, m)) {
+                if (D_L41_0036D600.time[m] >= 60.0f && d->active_since[m] == 0) {
+                    if (d->vote_start[m] == 0 && !func_L41_0040F6B8(obj, m)) {
                         s32 t = func_L41_0040DED8(m);
 
-                        d->next[m] = D_00172160.now + t;
-                        d->last[m] = D_00172160.now + t;
-                        func_L41_0040F700(obj, m, d->next[m]);
+                        d->vote_start[m] = D_00172160.time + t;
+                        d->last[m] = D_00172160.time + t;
+                        func_L41_0040F700(obj, m, d->vote_start[m]);
                     }
                 } else {
-                    if (d->next[m] != 0 && !func_L41_0040F6B8(obj, m)) {
-                        d->next[m] = 0;
+                    if (d->vote_start[m] != 0 && !func_L41_0040F6B8(obj, m)) {
+                        d->vote_start[m] = 0;
                         d->last[m] = 0;
-                        func_L41_0040F700(obj, m, d->next[m]);
+                        func_L41_0040F700(obj, m, d->vote_start[m]);
                     }
                 }
             }
@@ -89,30 +89,30 @@ s32 func_L41_0040F880(Object *obj, s32 mode)
                     m = pl->side;
                     slot = pl->slot;
 
-                    if (D_L41_0036D600.time[m] >= 60.0f && d->held[m] == 0) {
-                        cand[m].count++;
+                    if (D_L41_0036D600.time[m] >= 60.0f && d->active_since[m] == 0) {
+                        cand[m].voters++;
                         switch (cand[m].kind) {
                         case 1: {
                             u8 *p = &((u8 *)0x50700000)[(((s32)obj >> 8) & 0xFFF) * 0x60 + 0 + (slot & 31)];
                             if (*p != 0) {
-                                cand[m].good++;
-                                cand[m].n[*p < 5 ? *p : 0]++;
+                                cand[m].votes++;
+                                cand[m].per_item[*p < 5 ? *p : 0]++;
                             }
                             break;
                         }
                         case 2: {
                             u8 *p = &((u8 *)0x50700000)[(((s32)obj >> 8) & 0xFFF) * 0x60 + 32 + (slot & 31)];
                             if (*p != 0) {
-                                cand[m].good++;
-                                cand[m].n[*p < 5 ? *p : 0]++;
+                                cand[m].votes++;
+                                cand[m].per_item[*p < 5 ? *p : 0]++;
                             }
                             break;
                         }
                         case 3: {
                             u8 *p = &((u8 *)0x50700000)[(((s32)obj >> 8) & 0xFFF) * 0x60 + 64 + (slot & 31)];
                             if (*p != 0) {
-                                cand[m].good++;
-                                cand[m].n[*p < 5 ? *p : 0]++;
+                                cand[m].votes++;
+                                cand[m].per_item[*p < 5 ? *p : 0]++;
                             }
                             break;
                         }
@@ -129,7 +129,7 @@ s32 func_L41_0040F880(Object *obj, s32 mode)
                         if (!func_L41_0040F578(obj, m)) go = 1;
                     }
                 } else {
-                    if (D_L41_0036D600.time[m] >= 60.0f && d->held[m] == 0) {
+                    if (D_L41_0036D600.time[m] >= 60.0f && d->active_since[m] == 0) {
                         if (!func_L41_0040F778(obj, m)) go = 1;
                     }
                 }
@@ -139,7 +139,7 @@ s32 func_L41_0040F880(Object *obj, s32 mode)
                     s32 tie = 0;
 
                     for (j = 0; j < 5; j++) {
-                        s32 v = cand[m].n[j];
+                        s32 v = cand[m].per_item[j];
 
                         if (v != 0) {
                             if (max < v) {
@@ -155,23 +155,23 @@ s32 func_L41_0040F880(Object *obj, s32 mode)
                         s32 num = 0;
 
                         for (j = 0; j < 5; j++) {
-                            if (cand[m].n[j] == max) {
+                            if (cand[m].per_item[j] == max) {
                                 list[num++] = j;
                             }
                         }
                         best = list[func_00472560(num)];
                     }
-                    if (cand[m].count == cand[m].good) {
+                    if (cand[m].voters == cand[m].votes) {
                         if (D_0021DFF0->f28 == 0) {
                             if (!func_L41_0040F578(obj, m) && best) {
                                 func_L41_0040F5C0(obj, m, cand[m].kind, best);
                             }
                         } else {
                             if (!func_L41_0040F778(obj, m) && best) {
-                                func_L41_0040F7C0(obj, m, cand[m].kind, best, D_00172160.now);
+                                func_L41_0040F7C0(obj, m, cand[m].kind, best, D_00172160.time);
                             }
                         }
-                    } else if (d->f4 > 0 && d->f4 < D_00172160.now - d->next[m]) {
+                    } else if (d->f4 > 0 && d->f4 < D_00172160.time - d->vote_start[m]) {
                         if (best == 0) {
                             best = func_L41_0040F218(cand[m].kind);
                         }
@@ -181,7 +181,7 @@ s32 func_L41_0040F880(Object *obj, s32 mode)
                             }
                         } else {
                             if (!func_L41_0040F778(obj, m) && best) {
-                                func_L41_0040F7C0(obj, m, cand[m].kind, best, D_00172160.now);
+                                func_L41_0040F7C0(obj, m, cand[m].kind, best, D_00172160.time);
                             }
                         }
                     }
@@ -191,13 +191,13 @@ s32 func_L41_0040F880(Object *obj, s32 mode)
         if ((s8)D_0021DFF0->f28 != 0) {
             s32 *h;
 
-            for (i = 0, h = d->held; i < 2; i++, h++) {
+            for (i = 0, h = d->active_since; i < 2; i++, h++) {
                 f32 need = 60.0f;
                 s32 unit = 1000;
 
                 if (*h > 0) {
                     if (need <= D_L41_0036D600.time[i]) {
-                        s32 elapsed = D_00172160.now - *h;
+                        s32 elapsed = D_00172160.time - *h;
                         s32 limit = D_0021DFF0->f26 * unit;
 
                         limit = (f32)limit * func_L41_0040F390(obj, i);
