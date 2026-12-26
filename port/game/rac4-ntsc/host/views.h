@@ -47,6 +47,7 @@ int rac4_view_covers(float rect[4]);
  * for a whole part of the frame, `rac4_wide` for one thing drawn, after which the part's holds again. */
 void rac4_wide_holds(int on);
 void rac4_wide(int on);
+int rac4_wide_held(void);
 
 /* The view being drawn in a split screen, in the pixels of the game's whole screen. What stands over the
  * world is laid out on a canvas of the view's size (rac4_view_interface(0)), whose top left the shared

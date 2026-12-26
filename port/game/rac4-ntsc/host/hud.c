@@ -33,6 +33,8 @@
  * In a split screen each player's page is drawn in his view, and its parts go to the view's edges
  * (split_view, below).
  */
+#include <math.h>
+
 #include "draw_state.h"
 #include "mp_chat.h"
 #include "openrac/frame.h"
@@ -59,9 +61,10 @@
 /* Half the height of the score's bar between the views, with some room, in the game's pixels. */
 #define SCORE_BAR_HALF 14.0f
 
-/* Half the health bar's width in co-op with the margin beside it, and how high the corners are
+/* Half the health bar's width in co-op, where the column of weapons ends, and how high the corners are
  * with the weapon's name. */
-#define HEALTH_HALF 112.0f
+#define HEALTH_HALF 107.0f
+#define WEAPONS_RIGHT 58.0f
 #define CORNER_HEIGHT 50.0f
 
 /* The slots of the parts that leave the middle (func_00505B70's first argument at each part's
@@ -234,8 +237,9 @@ static int beside_place(int slot, openrac_ui_split_view* view, openrac_ui_split_
         if (slot == SLOT_RADAR) {
             down = below - 2.0f * SCORE_BAR_HALF;
         } else if (slot == SLOT_HEALTH && beside.narrow) {
-            /* Under the bolts, its end at the view's. */
-            right = 0.5f * across - HEALTH_HALF * beside.view.scale;
+            /* Under the corners, in the view's middle as in co-op's own, or as near to it as the weapons on
+             * the left let it. */
+            right = fmaxf(0.0f, (WEAPONS_RIGHT + HEALTH_HALF) * beside.view.scale - 0.5f * across);
             down = CORNER_HEIGHT * beside.view.scale;
         } else {
             return 0;

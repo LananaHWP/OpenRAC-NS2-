@@ -193,6 +193,10 @@ void rac4_wide_holds(int on) {
     openrac_frame_wide(on);
 }
 
+int rac4_wide_held(void) {
+    return s_wide;
+}
+
 void rac4_wide(int on) {
     openrac_frame_wide(on || s_wide);
 }
