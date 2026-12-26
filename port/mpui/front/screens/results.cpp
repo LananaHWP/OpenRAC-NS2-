@@ -29,7 +29,8 @@ void draw_results(Front& front, Area body) {
     Area top = body.cut_top(34.0f);
     body.cut_top(theme::kGap);
     top = draw_text_box(ui, top);
-    const std::string where = std::string(match.map_name) + ", " + match.mode_name;
+    const bool both = match.map_name[0] != 0 && match.mode_name[0] != 0;
+    const std::string where = std::string(match.map_name) + (both ? ", " : "") + match.mode_name;
     const float room = second_width(
         paint.width(where, kBodyText) + 2.0f * theme::kPad,
         paint.width(match.name, kBodyText) + 1.0f,

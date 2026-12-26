@@ -87,8 +87,12 @@ int rac4_mp_results(struct mp_results* out) {
         p->kills = AT(int16_t, KILLS, i);
         p->deaths = AT(int16_t, DEATHS, i);
         p->suicides = AT(int16_t, SUICIDES, i);
-        p->captures = AT(uint8_t, CAPTURES, i);
-        p->seconds = openrac_ps2_ftoi(AT(float, HILL, i));
+        /* The page 0x0073CE78 has the nodes and the juggernaut's time in these. */
+        p->captures =
+            out->mode == MODE_CONQUEST ? AT(uint8_t, BYTE_0, i) : AT(uint8_t, CAPTURES, i);
+        p->seconds = openrac_ps2_ftoi(
+            out->mode == MODE_JUGGERNAUT ? AT(float, REAL, i) : AT(float, HILL, i)
+        );
         p->won = out->teams ? p->team == out->winning_team : p->slot == out->winning_slot;
         out->count++;
 

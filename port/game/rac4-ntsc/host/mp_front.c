@@ -477,7 +477,11 @@ void func_0054CC60(void) {
         return;
     }
 
-    /* The room's last frame says who plays and where. */
+    /* The room's last frame says who plays and where. Who was still at the last results had none. */
+    if (g_state.stage == OPENRAC_FRONT_STAGE_RESULTS) {
+        rac4_front_live(&g_state);
+    }
+
     follow_program();
     openrac_game_text_input(0);
     g_state.stage = OPENRAC_FRONT_STAGE_LOADING;
