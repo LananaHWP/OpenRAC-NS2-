@@ -2574,6 +2574,8 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
     program.other_spelling_answers = bool(cfg.get("other_spelling_answers"))
     # hostgen.json "mask_shifts": a shift's count that is no constant is cut to five or six bits, as the EE's (lower.py).
     program.mask_shifts = bool(cfg.get("mask_shifts"))
+    # hostgen.json "double_bits": a double where the other side of a call has an integer keeps its bits (lower.py).
+    program.double_bits = bool(cfg.get("double_bits"))
     program.vu0_programs = {int(k, 0): v for k, v in cfg.get("asm", {}).get("vu0_programs", {}).items()}
     # Locals that receive a "returns_64" call's result but which the original keeps in a stack slot across calls,
     # where its 32-bit store and load leave the low half sign-extended (hostgen.json "spilled_locals": function ->
