@@ -7,12 +7,12 @@ func_0013C478	core_13C478.c
 func_0015DB88	extern void func_0015DB48(int); void func_0015DB88(int block) { func_0015DB48(block); }
 func_00414F48	#include "../levels/shared/L01_003DE2E0.c" func_L01_003DE2E0=func_00414F48
 func_L00_00530CE8	#include "../game/003FD508.c" func_003FD508=func_L00_00530CE8 func_00403210=func_L00_00533200
-func_L00_00531AB0	#include "../game/003FE500.c" func_003FE500=func_L00_00531AB0 func_003FE6C0=func_L00_00531C70 func_003FD508=func_L00_00530CE8
-func_L00_00531C70	#include "../game/003FE6C0.c" func_003FE6C0=func_L00_00531C70 func_003FE7D0=func_L00_00531D80
-func_L00_00531D80	#include "../game/003FE7D0.c" func_003FE7D0=func_L00_00531D80
-func_L00_00531DA0	#include "../game/003FE7F0.c" func_003FE7F0=func_L00_00531DA0
-func_L00_005333A0	#include "../game/004033B0.c" func_004033B0=func_L00_005333A0
-func_L00_00533430	#include "../game/00403440.c" func_00403440=func_L00_00533430
+func_L00_00531AB0	#include "../game/003FE500.c" func_003FE500=func_L00_00531AB0 func_003FE6C0=func_L00_00531C70 func_003FD508=func_L00_00530CE8 func_00403308=func_L00_005332F8
+func_L00_00531C70	#include "../game/003FE6C0.c" func_003FE6C0=func_L00_00531C70 func_003FE7D0=func_L00_00531D80 func_00403308=func_L00_005332F8
+func_L00_00531D80	#include "../game/003FE7D0.c" func_003FE7D0=func_L00_00531D80 func_00403308=func_L00_005332F8
+func_L00_00531DA0	#include "../game/003FE7F0.c" func_003FE7F0=func_L00_00531DA0 func_00403440=func_L00_00533430
+func_L00_005333A0	#include "../game/004033B0.c" func_004033B0=func_L00_005333A0 func_003FB530=func_L00_004F3548
+func_L00_00533430	#include "../game/00403440.c" func_00403440=func_L00_00533430 func_003FB868=func_L00_004F3880
 func_L00_00552EE8	#include "../game/00413C50.c" func_00413C50=func_L00_00552EE8 func_00403308=func_L00_005332F8 func_00403440=func_L00_00533430
 func_L00_0057A500	#include "../game/00416F60.c" func_00416F60=func_L00_0057A500 func_00416EC8=func_L00_0057A468 D_0021E460=D_L00_00221D30 D_0021E468=D_L00_00221D38
 func_L00_005C86D0	#include "../game/0045C960.c" func_0045C960=func_L00_005C86D0 func_0045C8C8=func_L00_005C8638

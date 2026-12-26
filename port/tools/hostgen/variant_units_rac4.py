@@ -27,7 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import rac4_view  # noqa: E402
-from copy_tables_rac4 import MAIN, Programs  # noqa: E402
+from copy_tables_rac4 import MAIN, Programs, callees  # noqa: E402
 from copycalls import formed, jal_target, words  # noqa: E402
 
 NAME = "port/tools/hostgen/variant_units_rac4.py"
@@ -125,15 +125,16 @@ class Units:
             return None
         text = (self.source / file).read_text(encoding="utf-8", errors="replace")
         renames = {parent: name}
-        for theirs, mine in zip(own, code):
-            if theirs >> 26 == 3:
-                old, new = self.callee(home[0], jal_target(theirs)), self.callee(place[0], jal_target(mine))
-                # (A level's file can name its own level's functions by the address alone.)
-                old = next((s for s in (old, f"func_{jal_target(theirs):08X}", f"func_L{max(home[0], 0):02d}_{jal_target(theirs):08X}")
-                            if re.search(rf"\b{s}\b", text)), old)
-                if renames.setdefault(old, new) != new:
-                    self.problems.append(f"{name}: {old} is both {renames[old]} and {new}")
-                    return None
+        # Use the same calls that split this wrapper. Its final call can be a
+        # jump out of the function, e.g. level 0's allocator at 005333A0.
+        for theirs, mine in zip(callees(home[1], own), callees(place[1], code), strict=True):
+            old, new = self.callee(home[0], theirs), self.callee(place[0], mine)
+            # A level's file can name its own functions by the address alone.
+            old = next((s for s in (old, f"func_{theirs:08X}", f"func_L{max(home[0], 0):02d}_{theirs:08X}")
+                        if re.search(rf"\b{s}\b", text)), old)
+            if renames.setdefault(old, new) != new:
+                self.problems.append(f"{name}: {old} is both {renames[old]} and {new}")
+                return None
         a, b = formed(own, self.gp), formed(code, self.gp)
         for i, old in a.items():
             new = b.get(i)
