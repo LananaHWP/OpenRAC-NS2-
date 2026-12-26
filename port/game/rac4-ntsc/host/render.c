@@ -463,8 +463,8 @@ void func_0044CE08(
         return;
     }
 
-    /* A scene's monitor (0x005ADE50): the panel drawn before, and the lines over it. */
-    if (count == 4 && !strip.plain && rac4_panel_quad(positions, colours, coordinates)) {
+    /* The world's quad without a matrix (0x0044DAB0): the monitors' and the screens'. */
+    if (count == 4 && !strip.plain && rac4_corner_quad(positions, colours, coordinates)) {
         return;
     }
 
