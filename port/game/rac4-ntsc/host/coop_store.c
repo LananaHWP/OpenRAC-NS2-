@@ -11,6 +11,8 @@
 #include "rac4_game.h"
 
 enum {
+    WEAPON = 2,
+    START = 3,
     HISTORY = 1,
 };
 
@@ -65,4 +67,37 @@ void game_coop_level(void) {
     if (seats()) {
         memset(G(rac4_coop_history(2)), 0, 0x220);
     }
+}
+
+int game_coop_limit(int original) {
+    const int n = seats();
+    return n ? n : original;
+}
+
+gaddr game_coop_weapon(gaddr base, int slot) {
+    return row(base, slot, 4, WEAPON);
+}
+
+gaddr game_coop_start(gaddr base, int slot) {
+    return row(base, slot, 1, START);
+}
+
+void game_coop_progress(void) {
+    if (seats()) {
+        memset(G(extra(WEAPON, 0, 8)), 0, 8);
+        memset(G(extra(START, 0, 2)), 0, 2);
+    }
+}
+
+/* 005271E8 walks four unlocks at +29. Its two moving pointers into +27 and the
+ * remembered words must stop before the next fields, even on iteration three. */
+int game_coop_forget(gaddr weapons, gaddr starts, int item) {
+    const int n = seats();
+    for (int i = 0; i < n; ++i) {
+        const gaddr word = game_coop_weapon(weapons, i);
+        const gaddr byte = game_coop_start(starts, i);
+        if (GREF(int, word) == item) GREF(int, word) = 2;
+        if (GREF(uint8_t, byte) == item) GREF(uint8_t, byte) = 2;
+    }
+    return n != 0;
 }

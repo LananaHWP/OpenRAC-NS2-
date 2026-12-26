@@ -126,12 +126,37 @@ static void history(int n) {
     CHECK(GREF(uint8_t, base + 0x220) == 0xBC);
 }
 
+static void weapons(int n) {
+    const gaddr words = 0x220690, starts = PROGRESS + 0x27;
+    rows(n, game_coop_weapon, words, 4);
+    rows(n, game_coop_start, starts, 1);
+    GREF(uint32_t, starts + 2) = 0x06050403;
+    for (int i = 0; i < n; ++i) {
+        GREF(int, game_coop_weapon(words, i)) = 3 + i;
+        GREF(uint8_t, game_coop_start(starts, i)) = 3 + i;
+    }
+    CHECK(game_coop_limit(10) == (n > 2 ? n : 10));
+    save();
+    CHECK(game_coop_forget(words, starts, n + 2) == (n > 2));
+    if (n > 2) {
+        CHECK(GREF(int, game_coop_weapon(words, n - 1)) == 2);
+        CHECK(GREF(uint8_t, game_coop_start(starts, n - 1)) == 2);
+    }
+    game_coop_progress();
+    if (n > 2) CHECK(!GREF(int, game_coop_weapon(words, 2)) && !GREF(uint8_t, game_coop_start(starts, 2)));
+    CHECK(GREF(uint32_t, starts + 2) == 0x06050403);
+    restore();
+    CHECK(GREF(int, game_coop_weapon(words, n - 1)) == n + 2);
+    CHECK(GREF(uint8_t, game_coop_start(starts, n - 1)) == n + 2);
+}
+
 int main(void) {
     openrac_guest_base = calloc(1, GUEST_RAM_SIZE);
     CHECK(openrac_guest_base);
     for (int n = 1; n <= 4; ++n) {
         start(n);
         history(n);
+        weapons(n);
         guards();
         if (n <= 2) CHECK(!sites.used);
         RAC4_HERE(int, MULTIPLAYER) = 1;

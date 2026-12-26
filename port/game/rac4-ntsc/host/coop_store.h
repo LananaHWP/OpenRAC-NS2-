@@ -13,4 +13,10 @@ gaddr rac4_coop_history(int slot);
 gaddr game_coop_history(gaddr base, int slot);
 void game_coop_level(void);
 
+gaddr game_coop_weapon(gaddr, int);
+gaddr game_coop_start(gaddr, int);
+int game_coop_limit(int);
+int game_coop_forget(gaddr, gaddr, int);
+void game_coop_progress(void);
+
 #endif

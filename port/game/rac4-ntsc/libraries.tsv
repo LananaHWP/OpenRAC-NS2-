@@ -527,3 +527,8 @@ func_00497880	hud	HudViewPlace	wrap	the same for where the view starts (host/vie
 # Campaign-only imports from rac4_campaign.py. No guest code addresses. host/coop_store.c.
 coop_history	campaign	coopHistory	host	One hero's ring, after level relocation	void *(void *, int)
 coop_level	campaign	coopLevel	host	Discard the previous level's extra rows	void (void)
+coop_weapon	campaign	coop_weapon	host	Remembered weapon word	void * (void *, int)
+coop_start	campaign	coop_start	host	Starting item outside the unlock list	void * (void *, int)
+coop_limit	campaign	coop_limit	host	Local loop bound in extended campaigns	int (int)
+coop_forget	campaign	coop_forget	host	Clear a removed weapon without touching unlocks	int (void *, void *, int)
+coop_progress	campaign	coop_progress	host	Reset volatile progress on card load	void (void)

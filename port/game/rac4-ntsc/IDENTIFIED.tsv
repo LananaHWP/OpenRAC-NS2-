@@ -461,3 +461,4 @@ code	func_L00_0068D9A0	0x0068D9A0	weather_layers	the flat tint with lightning an
 code	func_L00_0068AC58	0x0068AC58	colour_filter	draws the view in shades of grey or sepia by the green channel
 code	func_004F8778	0x004F8778	screen_composite	a copy over the view by destination alpha or fixed weight, mixed or added
 data	D_00242080	0x00242080	hero_respawn_history	0046B4E0 and L00_005DC9A8 index two 0x110 rings before the rewards at 0x2422A0
+data	D_00171B67	0x00171B67	start_weapons	00516C30 stores the selected item here, two bytes before 00527340 checks the unlock list
