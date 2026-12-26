@@ -130,7 +130,8 @@ static void weapons(int n) {
     const gaddr words = 0x220690, starts = PROGRESS + 0x27;
     rows(n, game_coop_weapon, words, 4);
     rows(n, game_coop_start, starts, 1);
-    GREF(uint32_t, starts + 2) = 0x06050403;
+    const uint8_t unlocks[] = {3, 4, 5, 6};
+    memcpy(G(starts + 2), unlocks, sizeof unlocks);
     for (int i = 0; i < n; ++i) {
         GREF(int, game_coop_weapon(words, i)) = 3 + i;
         GREF(uint8_t, game_coop_start(starts, i)) = 3 + i;
@@ -144,7 +145,7 @@ static void weapons(int n) {
     }
     game_coop_progress();
     if (n > 2) CHECK(!GREF(int, game_coop_weapon(words, 2)) && !GREF(uint8_t, game_coop_start(starts, 2)));
-    CHECK(GREF(uint32_t, starts + 2) == 0x06050403);
+    CHECK(!memcmp(G(starts + 2), unlocks, sizeof unlocks));
     restore();
     CHECK(GREF(int, game_coop_weapon(words, n - 1)) == n + 2);
     CHECK(GREF(uint8_t, game_coop_start(starts, n - 1)) == n + 2);

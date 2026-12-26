@@ -202,7 +202,7 @@ EDITS = {
     ],
     "00468E58": [
         ("func_00453718(dest, src, n);",
-         "func_00453718(dest, src, n); if (dest == (u8 *)0x171B40) coop_progress();"),
+         "func_00453718(dest, src, n); if (table[i].tag == 39) coop_progress();"),
     ],
     "L00_005DC9A8": [
         ('(*(s32 *)(arg0 + 0x2F10) * 0x110 + D_00247C80)',
