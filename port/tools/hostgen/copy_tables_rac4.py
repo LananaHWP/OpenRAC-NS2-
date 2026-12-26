@@ -252,6 +252,11 @@ def data(programs: Programs, low: int, high: int, gp: int) -> list[tuple[str, in
         for level, code in codes.items():
             mine = formed(code, gp) if level != home else {}
             for i, address in canon.items():
+                # A global below the moving range is where the executable has it, in every program: a copy that
+                # forms another there is another accessor of the same shape (func_L00_005D72D0 sets 0x0021DADC, its
+                # copy in level 1 0x0021E660).
+                if 0x00100000 <= address < low and mine.get(i, address) != address and codes[home][i] >> 26 != 0x0F:
+                    out.add((name, address))
                 if low <= address < high and i in mine:
                     pairs.setdefault((home, level, address), set()).add(mine[i])
                     users.setdefault((home, address), set()).add(name)

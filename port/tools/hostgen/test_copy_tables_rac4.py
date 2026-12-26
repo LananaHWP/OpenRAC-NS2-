@@ -143,6 +143,15 @@ class Folds(unittest.TestCase):
         self.assertEqual(tables.fields((0x8F822F14, JR_RA)), ())  # off $gp: an address
         self.assertEqual(tables.fields((*load(0x21E500), JR_RA)), ())
 
+    def test_a_global_below_the_moving_range_that_a_copy_does_not_share_is_listed(self):
+        # func_L00_005D72D0 sets 0x0021DADC, below what moves; its copy in level 1 sets another. One all share is not.
+        def listed(first, second):
+            copies = [(1, 0x500000, (*load(first), JR_RA, NOP)), (2, 0x600000, (*load(second), JR_RA, NOP))]
+            programs = mock.Mock(table=[("func_L01_00500000", 80, [(1, 0x500000), (2, 0x600000)])], copies=lambda *_: copies)
+            return tables.data(programs, 0x21E180, 0x780000, GP)
+        self.assertEqual(listed(0x21DADC, 0x21E660), [("func_L01_00500000", 0x21DADC)])
+        self.assertEqual(listed(0x21DADC, 0x21DADC), [])
+
     def test_a_call_some_copy_makes_to_another_function_is_listed(self):
         # The caller calls a function with two places in level 1 twice; level 2's copy calls another the second time.
         copies = [(1, 0x500000, (jal(0x501000), NOP, jal(0x501100), NOP)),
