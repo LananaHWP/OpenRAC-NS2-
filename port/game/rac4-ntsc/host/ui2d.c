@@ -159,12 +159,28 @@ static void draw_frame(const openrac_ui_quad* quad, float width, float height) {
     rac4_cut_to(NULL);
 }
 
+/* The element drawn out over a wider picture now, if `s_spreads` (draw_state.h). */
+static rac4_spread s_spread;
+static int s_spreads;
+
+void rac4_spread_set(const rac4_spread* spread) {
+    s_spreads = spread != NULL;
+
+    if (spread != NULL) {
+        s_spread = *spread;
+    }
+}
+
 /* Draws `quad` with the image `texture` names (0: in its colours alone). One whose image is not
  * known is left out. */
 static void draw(openrac_ui_quad* quad, uint64_t texture) {
     float width, height;
 
     rac4_ui_install();
+
+    for (int i = 0; s_spreads && i < 4; ++i) {
+        quad->x[i] += quad->x[i] < s_spread.split ? s_spread.left : s_spread.right;
+    }
 
     if (texture == 0) {
         quad->flags |= OPENRAC_UI_FLAT | rac4_quad_flags(0);
@@ -333,7 +349,7 @@ void func_0044A238(
 }
 
 /* A glyph's corners as its builders work them out, left, top, right, bottom; with `snap` on whole
- * pixels. 0 when it is off the console's window, where the game draws none. */
+ * pixels. 0 when it is off the picture. */
 static int glyph_corners(float x, float y, float w, float h, int snap, int out[4]) {
     rac4_view_canvas view;
 
@@ -341,6 +357,10 @@ static int glyph_corners(float x, float y, float w, float h, int snap, int out[4
     out[1] = openrac_ps2_ftoi(y * 16.0f) + rac4_offset_y() - 8;
     out[2] = openrac_ps2_ftoi((x + w) * 16.0f) + rac4_offset_x() - 8;
     out[3] = openrac_ps2_ftoi((y + h) * 16.0f) + rac4_offset_y() - 8;
+
+    /* Text slides in from beside a wider picture and stands in it, so the window ends where the
+     * picture does (a mission's title). */
+    openrac_ui_room((float)rac4_picture_beside());
 
     /* A split screen's view reaches past the window, and the layer cuts what it draws to the view. */
     if (!rac4_split_canvas(&view) && openrac_ui_glyph_outside(out, 0)) {
@@ -372,9 +392,10 @@ static void draw_cell(
         return;
     }
 
+    const float along = s_spreads ? s_spread.text : 0.0f;
     openrac_ui_glyph glyph = {
         .cell = {(float)u, (float)v, (float)(u + tw), (float)(v + th)},
-        .rect = {quad.x[0], quad.y[0], quad.x[3], quad.y[3]},
+        .rect = {quad.x[0] + along, quad.y[0], quad.x[3] + along, quad.y[3]},
     };
 
     /* A page the font has not sent yet draws nothing. */

@@ -15,6 +15,7 @@
 
 #include "../../common/lib/picture_sides.h"
 #include "draw_state.h"
+#include "kept_picture.h"
 #include "menu_backdrop.h"
 #include "openrac/frame.h"
 #include "openrac/game_host.h"
@@ -171,6 +172,10 @@ void func_00449BF8(int red, int green, int blue, int alpha) {
     /* The cover keeps the depth beneath it. The next strip can reuse the restored setting. */
     func_0044DE80(list, 0x4E, depth | 0x100000000ull, 0);
     rac4_draw_everywhere();
+
+    if (!rac4_picture_covered(rgba)) {
+        return;
+    }
 
     /* A cover of the whole screen is one of the whole window. */
     if (view_rect(rect)) {
