@@ -3805,9 +3805,12 @@ class Unit:
                         if by_kind is not None:
                             return by_kind
                     named = None
-                elif (call_copy := program_call_copy(self.program, self.fn.code if self.fn else None, sym)) is not None:
+                elif (not (getattr(self.program, "misnamed_guard", False) and self._is_helper(sym))
+                      and (call_copy := program_call_copy(self.program, self.fn.code if self.fn else None, sym))
+                      is not None):
                     # A jal that differs between this function's places (call_copies.tsv): the one
-                    # in the copy that runs.
+                    # in the copy that runs. A static helper is none: with no place of its own, it was
+                    # taken for another level's name of the caller's one listed call.
                     self.fn.report.calls.add(sym)
                     if (self.fn.code, sym) in getattr(self.program, "misnamed_calls", {}):
                         self.fn.report.misnamed.add(sym)
@@ -4279,6 +4282,11 @@ class Unit:
             return None
         return exe[0], size, levels[0][0], levels[0][1], stub[0]
 
+    def _is_helper(self, sym: str) -> bool:
+        """Whether SYM is a static function of the unit with no place of its own in the catalogue."""
+        self._inline_helpers()
+        return sym in self._placeless
+
     def _inline_helpers(self) -> dict[str, dict]:
         """The unit's static helpers that the console's compiler inlined into their callers and whose
         calls go where the caller's code goes: static definitions with no place of their own in the
@@ -4328,11 +4336,16 @@ class Unit:
                 stack.extend(_inner(n))
             calls[sym] = out
         needed |= {sym for sym, out in calls.items() if any(c not in defs and self._folded_places(c) for c in out)}
+        if getattr(self.program, "misnamed_guard", False):
+            # A call the table corrects, by the caller the helper is part of.
+            corrected = {callee for _, callee in self.program.misnamed_calls}
+            needed |= {sym for sym, out in calls.items() if out & corrected}
         grew = True
         while grew:
             more = {sym for sym, out in calls.items() if sym not in needed and out & needed}
             needed |= more
             grew = bool(more)
+        self._placeless = set(defs)
         self._helpers = {sym: defs[sym] for sym in needed}
         return self._helpers
 

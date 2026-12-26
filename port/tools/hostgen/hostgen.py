@@ -1178,7 +1178,7 @@ def write_report(out: Path, reports: list[UnitReport], program: Program, extra: 
     summary["frontier"] = frontier
     summary.update(assembly_guard(summary, allow, {*(stub_allow or {}), *never_run}, stub_callers_left_out,
                                   {f.name: r.unit for r in reports for f in r.functions}))
-    if getattr(program, "misnamed_guard", False):
+    if getattr(program, "misnamed_judged", False):
         summary["corrections_without_effect"] = corrections_without_effect(
             program.misnamed_calls, {f.name: f.misnamed for f in fns})
     if result_allow is not None:
@@ -2415,8 +2415,9 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
     if cfg.get("call_copies"):
         read_call_copies(args.game.parent / cfg["call_copies"], program,
                          args.game.parent / cfg["misnamed_calls"] if cfg.get("misnamed_calls") else None)
-        # (Of a part of the program, --only, most callers are not read.)
-        program.misnamed_guard = bool(cfg.get("misnamed_guard")) and not args.only
+        # (Of a part of the program, --only, most callers are not read: no complaint.)
+        program.misnamed_guard = bool(cfg.get("misnamed_guard"))
+        program.misnamed_judged = program.misnamed_guard and not args.only
     program.call_copies_same_shape = cfg.get("call_copies_same_shape", False)
     if cfg.get("folded_calls"):
         rows = [line.split("\t") for line in (args.game.parent / cfg["folded_calls"]).read_text().splitlines()
