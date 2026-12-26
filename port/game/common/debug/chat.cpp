@@ -403,7 +403,11 @@ void move_cursor(openrac_chat_editor& c, int dx, int dy) {
         return;
     }
     if (c.quick) {
-        c.choice = (std::max(0, c.choice) + dx + 2 * dy + 8) % 8;
+        // The phrases stand in two columns, or below one another (Deadlocked), as the map drew them.
+        const auto& hit = openrac_online.hud.hit[&c - openrac_online.hud.editor];
+        const int columns = hit[0].x == hit[1].x && hit[0].y != hit[1].y ? 1 : 2;
+
+        c.choice = (std::max(0, c.choice) + dx + columns * dy + 8) % 8;
         return;
     }
     constexpr int first[] = {0, 12, 24, 35, 45, 51};
