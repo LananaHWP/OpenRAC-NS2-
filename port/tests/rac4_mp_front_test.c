@@ -941,6 +941,8 @@ void rac4_mp_campaign(const struct rac4_mp_campaign* c) {
 
 void rac4_skin_close(void) {}
 
+void rac4_front_want_coop(void) {}
+
 void mp_client_pump(struct mp_client* c) {
     (void)c;
 }
@@ -1120,6 +1122,7 @@ static void test_coop(void) {
     rac4_coop_room()->starts = 1; /* the count is over */
     rac4_coop_online_tick();
     CHECK(begins == 1 && begun.seats == 3 && begun.level == 21 && begun.difficulty == 3);
+    CHECK(strcmp(rac4_coop_name(1), "Bob") == 0 && rac4_coop_name(3)[0] == 0);
     CHECK(host_started == 1);
 
     /* The game's link: its messages alone, and the end of the load. */
