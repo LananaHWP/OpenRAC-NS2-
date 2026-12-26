@@ -15,7 +15,17 @@
 #include <string.h>
 #include <time.h>
 
+#ifdef _WIN32
+#include <direct.h>
+#define make_dir(p) _mkdir(p)
+#else
+#include <sys/stat.h>
+#define make_dir(p) mkdir((p), 0755)
+#endif
+
 #include "coop_link.h"
+#include "coop_look.h"
+#include "coop_online.h"
 #include "coop_pipe.h"
 #include "coop_state.h"
 #include "coop_step.h"
@@ -40,6 +50,8 @@
 #define ANSWER_MS 100
 /* A wait of a frame and more: the picture stood still. */
 #define FELT_MS 17
+/* A wait so long that the window needs its blanks. */
+#define STANDS_MS 100
 /* The pause in a tick that runs ahead of the others. */
 #define AHEAD_MS 2
 /* Ticks between finding a game that went another way and the meeting that puts it right. */
@@ -47,12 +59,16 @@
 /* The words of a date: the second, minute, hour, day, month from 0 and year from 1900. */
 #define DATE_WORDS 6
 #define DIFFICULTY 0x0021DF64u
+/* The page level 0's menus begin with: 2 is the network's. */
+#define MENUS_BEGIN 0x0021DE80u
+#define BEGIN_NETWORK 2
 /* The delay before the line is known. */
 #define FIRST_DELAY 6
 /* The frame from which a test's level may be asked for. */
 #define TEST_FRAME 300
 
 void func_0045CA60(int level, int save, int mission); /* level_change_request */
+int func_00505B20(void);                              /* the player whose menu is open */
 int func_00157F98(void);                              /* the sound library's answers (sound.c) */
 
 /* The messages of COOP_CONTROL, by their first byte. */
@@ -60,7 +76,9 @@ enum {
     SAY_LEVEL = 1, /* host: u8 seats, u8 delay, s16 level, s16 mission: everybody loads it */
     SAY_ANSWER,    /* u32 id, u32 have: a message of COOP_STATE is here up to there */
     SAY_SUMS, /* u32 run, u32 tick, u32 sums[SPREAD]: the memory's in the ticks from `tick` on */
-    SAY_MEET  /* host: u32 run, u32 tick: at its first moment of play from there on */
+    SAY_MEET, /* host: u32 run, u32 tick: at its first moment of play from there on */
+    SAY_GONE, /* host: u32 run, u32 tick, u8 seat: his last tick was the one before */
+    SAY_APART /* u32 run: this game has gone on without what another still had: a meeting */
 };
 
 /* The messages of COOP_STATE, by their first word; the run is the second. */
@@ -117,6 +135,9 @@ static struct {
     int64_t waited, waited_most;
     unsigned long waits, felt;
 } s;
+
+/* The link is a test's (OPENRAC_RAC4_COOP). */
+static int s_test;
 
 static uint32_t word_of(const uint8_t* p) {
     uint32_t v;
@@ -297,6 +318,7 @@ static void end_as(int end) {
     s.level = 0;
     s.meet = COOP_NO_END;
     s.end = end;
+    rac4_coop.active = 0;
     s.loads = rac4_program_loads();
     s.link->loads(0);
 
@@ -305,7 +327,76 @@ static void end_as(int end) {
     }
 
     if (RAC4_HERE(int32_t, CHANGE_PENDING) == 0) {
+        RAC4_HERE(int32_t, MENUS_BEGIN) = BEGIN_NETWORK;
         rac4_start_level(0);
+    }
+}
+
+/* --- Leaving from the pause menu, and the saves --- */
+
+/* The generated hooks.c: the calls of the game that a mod may take, func_0045CA60 among them. */
+struct hook_point {
+    const char *name, *function, *signature;
+    void** hook;
+    void* original;
+};
+
+extern const struct hook_point openrac_game_hook_points[];
+extern const int openrac_game_hook_point_count;
+
+static struct {
+    void **at, *was;
+    void (*original)(int level, int save, int mission);
+} s_request;
+
+/* The menus are asked for: that is the quit of the one player whose menu it was, who alone goes there. */
+static void request_level(int level, int save, int mission) {
+    if (s.phase != RUNNING || level > 0) {
+        s_request.original(level, save, mission);
+        return;
+    }
+
+    const int who = func_00505B20();
+
+    fprintf(stderr, "[info] rac4: co-op: seat %d quits\n", who);
+
+    if (who == s.own || seat_count() < 2) {
+        end_as(RAC4_COOP_LEFT_BY_CHOICE);
+    }
+}
+
+static void take_requests(int on) {
+    if (on && s_request.at == NULL) {
+        for (int i = 0; i < openrac_game_hook_point_count; i++) {
+            const struct hook_point* point = &openrac_game_hook_points[i];
+
+            if (strcmp(point->function, "func_0045CA60") == 0) {
+                s_request.at = point->hook;
+                s_request.was = *point->hook;
+                memcpy(&s_request.original, &point->original, sizeof point->original);
+                *point->hook = (void*)request_level;
+            }
+        }
+    } else if (!on && s_request.at != NULL) {
+        *s_request.at = s_request.was;
+        s_request.at = NULL;
+    }
+}
+
+/* The game that is played is the host's, and he saves it. A guest's games stay as they are: what his
+ * computer saves meanwhile goes to a card of its own beside his. */
+static void own_cards(int on) {
+    static char cards[1024];
+    static const char* was;
+
+    if (on && was == NULL && openrac_game_card_dir != NULL
+        && snprintf(cards, sizeof cards, "%s-coop", openrac_game_card_dir) < (int)sizeof cards) {
+        was = openrac_game_card_dir;
+        make_dir(cards);
+        openrac_game_card_dir = cards;
+    } else if (!on && was != NULL) {
+        openrac_game_card_dir = was;
+        was = NULL;
     }
 }
 
@@ -388,6 +479,51 @@ static int still_in(void) {
     return s.phase != LEAVING;
 }
 
+/* What this player sees of the others (coop_look.h). `waiting`: the seats the game stands still for. */
+static void show_others(unsigned waiting) {
+    const unsigned here = s.link->here(), seated = s.link->seated();
+
+    rac4_coop.active = s.phase == RUNNING;
+    rac4_coop.own = s.own;
+    rac4_coop.waiting = waiting;
+    rac4_coop.lost = !(here >> s.own & 1u);
+    rac4_coop.seconds = -1;
+
+    for (int i = 0; i < COOP_SEATS; i++) {
+        struct rac4_coop_seat* seat = &rac4_coop.seats[i];
+        const gaddr hero = s.phase == RUNNING ? GREF(gaddr, HERO_POINTERS + 4u * (gaddr)i) : 0;
+        const char* name = rac4_coop_name(i);
+
+        seat->here = (int)(s.seats >> i & 1u);
+        seat->seconds = -1;
+        seat->team = i;
+
+        /* Who left keeps his name for the line that tells it. */
+        if (name[0] != 0) {
+            snprintf(seat->name, sizeof seat->name, "%s", name);
+        }
+        if (hero != 0) {
+            seat->health = GREF(float, hero + HERO_HEALTH);
+            seat->health_most = GREF(float, hero + HERO_MAX_HEALTH);
+        }
+
+        seat->state = !(seated >> i & 1u)         ? RAC4_COOP_LEFT
+                      : !(here >> i & 1u)         ? RAC4_COOP_RECONNECTING
+                      : hero != 0 && seat->health <= 0 ? RAC4_COOP_DEAD
+                                                  : RAC4_COOP_PLAYING;
+    }
+}
+
+/* A pause in a wait that began at `from`: until something comes, or, once it lasts, a blank with the last
+ * picture, which keeps the window alive. A test counts its blanks: it has none of these. */
+static void rest(int64_t from, int ms) {
+    if (!s_test && openrac_net_ms() - from >= STANDS_MS) {
+        openrac_game_vsync();
+    } else {
+        s.link->wait(ms);
+    }
+}
+
 /* Everything that came, and the pieces that may go. */
 static void pump(void) {
     static uint8_t bytes[COOP_STATE_MOST];
@@ -467,7 +603,7 @@ static void take_date(void) {
 }
 
 /* Sends every guest what his memory lacks, and the handles of the sounds. */
-static void meet_as_host(uint32_t tick) {
+static void meet_as_host(uint32_t tick, int64_t from) {
     /* The words before the copy: the tick, the date, the size of the handles, and them. */
     static uint32_t head[2 + DATE_WORDS + HANDLES_MOST / 4];
     uint32_t* const sounds = head + 2 + DATE_WORDS;
@@ -504,7 +640,7 @@ static void meet_as_host(uint32_t tick) {
         }
 
         if (left != 0) {
-            s.link->wait(AGAIN_MS);
+            rest(from, AGAIN_MS);
         }
     }
 
@@ -513,7 +649,7 @@ static void meet_as_host(uint32_t tick) {
 }
 
 /* Takes the host's copy; returns its tick. */
-static uint32_t meet_as_guest(void) {
+static uint32_t meet_as_guest(int64_t from) {
     static uint32_t sums[COOP_PAGES];
 
     coop_state_sums(sums);
@@ -529,7 +665,7 @@ static uint32_t meet_as_guest(void) {
             return 0;
         }
 
-        s.link->wait(AGAIN_MS);
+        rest(from, AGAIN_MS);
     }
 
     const uint32_t tick = word_of(s.copy + 8), handles = word_of(s.copy + 12 + 4 * DATE_WORDS);
@@ -558,9 +694,9 @@ static void meet(uint32_t tick) {
     func_00157F98();
 
     if (s.own == s.host) {
-        meet_as_host(tick);
+        meet_as_host(tick, from);
     } else {
-        tick = meet_as_guest();
+        tick = meet_as_guest(from);
     }
     if (s.phase == LEAVING) {
         return;
@@ -595,7 +731,7 @@ static void wait_for_pads(void) {
     }
 
     do {
-        s.link->wait(4);
+        rest(from, 4);
         pump();
 
         if (openrac_net_ms() - s.said >= AGAIN_MS) {
@@ -670,6 +806,7 @@ static void run_tick(void) {
         pump();
     }
 
+    show_others(0);
     sum_memory();
     coop_step_take(&s.step, s.now);
 
@@ -677,7 +814,7 @@ static void run_tick(void) {
         fprintf(
             stderr,
             "[info] rac4: co-op: seat %d at tick %u, %lu blanks: %lu rounds alike, %lu apart; "
-            "waited %lu times, "
+            "delay %d, waited %lu times, %lu felt, "
             "%lld ms, %lld at most\n",
             s.own,
             s.step.tick,
@@ -796,11 +933,8 @@ static void begin(const struct coop_link* link, const struct rac4_coop_plan* pla
     s.delay = FIRST_DELAY;
     s.meet = COOP_NO_END;
     s_end = RAC4_COOP_GOES_ON;
-}
-
-/* Until the room's link is there (coop_online.c). */
-__attribute__((weak)) const struct coop_link* coop_link_room(void) {
-    return NULL;
+    take_requests(1);
+    own_cards(s.own != s.host);
 }
 
 int rac4_coop_start(const struct rac4_coop_plan* plan) {
@@ -831,17 +965,17 @@ int rac4_coop_take_end(void) {
 /* A test's room: all are there, so the host says the level. */
 static struct {
     int level, mission, seats;
-} s_test;
+} s_plan;
 
 static void start_test(void) {
-    if (s_test.seats == 0 || s.own != s.host || s.link->here() != (1u << s_test.seats) - 1u) {
+    if (s_plan.seats == 0 || s.own != s.host || s.link->here() != (1u << s_plan.seats) - 1u) {
         return;
     }
 
-    s.seats = (1u << s_test.seats) - 1u;
-    s.level = s_test.level;
-    s.mission = s_test.mission;
-    s_test.seats = 0;
+    s.seats = (1u << s_plan.seats) - 1u;
+    s.level = s_plan.level;
+    s.mission = s_plan.mission;
+    s_plan.seats = 0;
 
     const uint8_t message[7] =
         {SAY_LEVEL,
@@ -863,7 +997,7 @@ static void on_frame(unsigned frame) {
     s.fresh++;
     s.blanks++;
 
-    if (s_test.seats != 0 || (s_test.level != 0 && s.phase == OFF && s.level == 0)) {
+    if (s_plan.seats != 0 || (s_plan.level != 0 && s.phase == OFF && s.level == 0)) {
         if (frame >= TEST_FRAME) {
             pump();
             start_test();
@@ -873,6 +1007,8 @@ static void on_frame(unsigned frame) {
     if (s.phase == LEAVING && s.loads != rac4_program_loads()) {
         s.phase = OFF;
         s_end = s.end;
+        take_requests(0);
+        own_cards(0);
     }
 
     go_to_level();
@@ -887,6 +1023,9 @@ void rac4_coop_install(void) {
     openrac_game_on_frame = on_frame;
     s.meet = COOP_NO_END;
 
+    /* room: a test plays through a server, and counts its blanks. */
+    s_test = test != NULL && strcmp(test, "room") == 0;
+
     /* PORT:SEAT:SEATS:LEVEL:MISSION:DELAY[:MS:LOST] */
     if (test == NULL
         || sscanf(
@@ -894,22 +1033,23 @@ void rac4_coop_install(void) {
                "%d:%d:%d:%d:%d:%d:%d:%d",
                &port,
                &s.own,
-               &s_test.seats,
-               &s_test.level,
-               &s_test.mission,
+               &s_plan.seats,
+               &s_plan.level,
+               &s_plan.mission,
                &s.delay,
                &ms,
                &lost
            ) < 6
-        || s.own < 0 || s.own >= COOP_SEATS || s_test.seats < 1 || s_test.seats > COOP_SEATS) {
-        s_test.seats = s_test.level = 0;
+        || s.own < 0 || s.own >= COOP_SEATS || s_plan.seats < 1 || s_plan.seats > COOP_SEATS) {
+        s_plan.seats = s_plan.level = 0;
         return;
     }
 
-    s.link = coop_link_test(port, s.own, s_test.seats, ms, lost);
+    s_test = 1;
+    s.link = coop_link_test(port, s.own, s_plan.seats, ms, lost);
 
     if (s.link == NULL) {
         fprintf(stderr, "[error] rac4: co-op: no test link\n");
-        s_test.seats = s_test.level = 0;
+        s_plan.seats = s_plan.level = 0;
     }
 }

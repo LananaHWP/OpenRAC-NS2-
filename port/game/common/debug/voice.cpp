@@ -444,6 +444,12 @@ void install_voice() {
     openrac_online.state_receive = [](std::uint8_t* body, std::size_t capacity, unsigned* dropped) {
         return panel().link.receive_state({body, capacity}, *dropped);
     };
+    openrac_online.input_send = [](const std::uint8_t* body, std::size_t size) -> int {
+        return panel().link.send_input({body, size});
+    };
+    openrac_online.input_receive = [](std::uint8_t* body, std::size_t capacity) {
+        return panel().link.receive_input({body, capacity});
+    };
 }
 
 void close_voice() {

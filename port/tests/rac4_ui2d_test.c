@@ -541,8 +541,14 @@ void rac4_view_interface(int on) {
     (void)on;
 }
 
-void rac4_view_line(int* y0, int* y1, int* x0, int* x1) {
+int rac4_view_line(int* y0, int* y1, int* x0, int* x1) {
     (void)y0, (void)y1, (void)x0, (void)x1;
+
+    return 1;
+}
+
+void rac4_view_lines(int on) {
+    (void)on;
 }
 
 void func_004E7830(int mask) {

@@ -18,6 +18,7 @@
 #include "polaris/core/frame/colour_graph.h"
 #include "polaris/core/frame/surface_chain.h"
 #include "polaris/features/direct/direct.h"
+#include "polaris/features/effects/screen_effect.h"
 #include "polaris/gpu/device.h"
 #include "polaris/gpu/draw_state.h"
 #include "polaris/gpu/target.h"
@@ -500,8 +501,53 @@ void Renderer::start_particles(FrameWalk& walk, std::size_t i) {
     }
 }
 
+void Renderer::draw_world_glow(FrameWalk& walk) {
+    const std::uint32_t strength = walk.input.world_glow.strength;
+
+    // Most frames, and all of most games', have none.
+    if (strength == 0) {
+        return;
+    }
+
+    const stats::Scope timing("World glow", stats::kGpu);
+
+    crash::breadcrumb("world glow");
+
+    // The first frame that glows makes the passes.
+    if (m_world_glow == nullptr) {
+        m_world_glow = std::make_unique<ScreenEffects>();
+    }
+
+    // Without its program nothing is marked: the alpha would stay in the picture.
+    if (!m_world_glow->begin_marks(walk.target)) {
+        return;
+    }
+
+    walk.state.glow_marks = true;
+
+    // The marks go on in the order the world was drawn in.
+    for (const auto& renderer : m_renderers) {
+        // A renderer the frame leaves out marks nothing.
+        if (renderer->enabled) {
+            renderer->mark_glow(walk.input, walk.state);
+        }
+    }
+
+    walk.state.glow_marks = false;
+    m_world_glow->apply(
+        {.kind = ScreenEffectKind::MarkedGlow,
+         .strength = strength,
+         .share = walk.input.world_glow.share},
+        walk.target,
+        readable(walk.target)
+    );
+    gpu::set_target(walk.target);
+}
+
 void Renderer::enter_hud(FrameWalk& walk, std::size_t i) {
     const FrameInput& input = walk.input;
+
+    draw_world_glow(walk);
 
     // Temporal reconstruction finishes before any HUD geometry uses display-resolution
     // coordinates.
@@ -642,6 +688,8 @@ void Renderer::release() {
     if (m_ambient_occlusion != nullptr) {
         m_ambient_occlusion->release();
     }
+
+    m_world_glow.reset();
 
     // Each renderer frees its GPU objects; the renderers stay registered.
     for (auto& r : m_renderers) {

@@ -256,6 +256,7 @@ struct LevelSources {
     std::vector<std::filesystem::path> mod_roots;  // The loaded mods' folders for the level.
     std::filesystem::path original_texture_cache;
     void (*prepare_geometry)(scene::LevelData&) = nullptr;  // The profile's geometry step, or none.
+    bool glow_marks = false;  // The game's glow goes by its textures' alpha.
 };
 
 // Returns where level `wanted`'s files are read from.
@@ -269,6 +270,8 @@ LevelSources level_sources(int wanted) {
                                          / renderer::original_texture_cache::kDirectory;
     }
 #endif
+
+    sources.glow_marks = g->render.profile->marked_glow();
 
     // The profile prepares the geometry for the enhanced renderer, or for all.
     if (renderer::enhanced_rendering_available()
@@ -338,7 +341,8 @@ bool read_level(int wanted, const LevelSources& sources, std::string& error) {
          sources.prepare_geometry,
          false,
          true,
-         sources.original_texture_cache}
+         sources.original_texture_cache,
+         sources.glow_marks}
     );
     crash::level_breadcrumb(read ? "level data ready" : "level data failed", wanted);
 
@@ -425,7 +429,8 @@ std::future<BackdropRead> start_backdrop_read(int number) {
         sources.prepare_geometry,
         false,
         true,
-        sources.original_texture_cache
+        sources.original_texture_cache,
+        sources.glow_marks
     };
     return std::async(
         std::launch::async,
@@ -467,7 +472,8 @@ void preload_level(int number) {
              sources.prepare_geometry,
              false,
              true,
-             sources.original_texture_cache}
+             sources.original_texture_cache,
+             sources.glow_marks}
         );
         return read;
     });
@@ -1090,6 +1096,7 @@ void forget_render_work() {
     g->images.clear();
     g->water_impulses.clear();
     g->kept = std::make_shared<Kept>();
+    pacing.split = {};
     g->render.scene.release();
     g->render.renderer.reset();
 

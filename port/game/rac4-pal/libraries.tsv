@@ -526,8 +526,9 @@ func_004984A0	hud	HudLayoutWith	wrap	the same for the number given with the layo
 func_004984D8	hud	HudViewPlace	wrap	the same for where the view starts (host/views.c)	void (int, gaddr, gaddr)
 
 # Campaign-only imports from rac4_campaign.py. No guest code addresses. host/coop_store.c.
-coop_history	campaign	coopHistory	host	One hero's ring, after level relocation	void *(void *, int)
-coop_level	campaign	coopLevel	host	Discard the previous level's extra rows	void (void)
+coop_history	campaign	coop_history	host	One hero's ring, after level relocation	void *(void *, int)
+coop_prepare	campaign	coop_prepare	host	Reserve campaign rows at roster initialization	void (void)
+coop_level	campaign	coop_level	host	Discard the previous level's extra rows	void (void)
 coop_weapon	campaign	coop_weapon	host	Remembered weapon word	void * (void *, int)
 coop_start	campaign	coop_start	host	Starting item outside the unlock list	void * (void *, int)
 coop_limit	campaign	coop_limit	host	Local loop bound in extended campaigns	int (int)
