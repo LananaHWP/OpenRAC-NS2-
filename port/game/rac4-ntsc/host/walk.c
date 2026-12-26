@@ -11,6 +11,8 @@
  *   order, that gives each string's box: port/tools/game_checks/rac4/layout.py);
  * - OPENRAC_RAC4_NEXT=FRAME:LEVEL[:MISSION],...: at each window frame the game is sent to that level,
  *   with that mission in it, as its own menus do; --level N with OPENRAC_DIRECT is one such entry.
+ *   The mission is its place in the level's own list of challenges, from 0 (not its number in the
+ *   level's file, which is what extractor/missions.py counts); one past the list is not started.
  *
  * Development only: nothing reads or asks for either otherwise. */
 #include <stddef.h>
@@ -26,6 +28,8 @@
 
 void func_0045CA60(int level, int save, int mission); /* level_change_request */
 void func_0046A290(int mission);                      /* the level played starts another mission */
+int func_0054AAD8(int level);                         /* the level's row of mission_sets */
+int func_0054AA58(int set);                           /* how many missions that row lists */
 
 /* The first player's pad: +0x1A0 the buttons held. */
 #define PADS 0x001EE600u
@@ -163,6 +167,19 @@ static void go_next(unsigned frame) {
     }
 
     const next_level next = s_next[s_next_done++];
+
+    /* The game reads no mission data for a number past the list and then takes what lies in the
+     * buffer for it, so it would stop in mission_swap_in. */
+    if (next.mission >= 0 && next.mission >= func_0054AA58(func_0054AAD8(next.level))) {
+        fprintf(
+            stderr,
+            "[warn] rac4: walk: level %d has %d missions, there is no %d\n",
+            next.level,
+            func_0054AA58(func_0054AAD8(next.level)),
+            next.mission
+        );
+        return;
+    }
 
     if (rac4_in_level() && GREF(int32_t, CURRENT_LEVEL) == next.level && next.mission >= 0) {
         func_0046A290(next.mission);
