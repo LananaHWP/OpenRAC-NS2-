@@ -61,6 +61,9 @@ public:
     // Fills `area` from `lit` in its top right and bottom left corners to `dim` in the other two.
     void fade(const Area& area, Colour lit, Colour dim) { fill_corners(area, {dim, lit, lit, dim}); }
 
+    // Fills the quad `corners` (in strip order), a colour each.
+    void quad(const Point (&corners)[4], const Colour (&colours)[4]);
+
     // Fills the convex outline `points`.
     void shape(std::span<const Point> points, Colour colour);
 
@@ -87,7 +90,7 @@ public:
 
     // Returns how wide `text` prints.
     float width(std::string_view text, TextStyle style) const {
-        return m_canvas.text_width(text, style);
+        return m_canvas.text_width(text, as_look(style));
     }
 
     // Splits `text` into the lines that print within `width`, as wrapped() does.
@@ -118,6 +121,14 @@ public:
     // Draws `icon` in the middle of `area`, `size` units square.
     void icon(Icon icon, const Area& area, float size, Colour colour);
 
+    // Shows the player's skin `skin` in 3D over `area`, in the colour of `team`. Returns false when
+    // the game has none to show. `slot` tells several on one screen apart.
+    bool hero(int slot, int skin, int team, const Area& area) {
+        const Point at = place({area.x, area.y});
+
+        return m_canvas.hero(slot, skin, team, {at.x, at.y, area.w, area.h});
+    }
+
     // Draws `picture` so that it covers `area`, or a quiet field while it is not there.
     void picture(const Picture& picture, const Area& area, Colour colour);
 
@@ -126,6 +137,12 @@ public:
     void strip(const Picture& picture, const Area& area, float high, Colour colour);
 
 private:
+    // Returns `style` as the game's look prints it.
+    static TextStyle as_look(TextStyle style);
+
+    // Prints a line in a style that is the look's already.
+    float print(const Area& area, std::string_view text, TextStyle style, Colour colour, Align align);
+
     // One push() in force.
     struct Layer {
         float alpha = 1.0f;

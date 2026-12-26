@@ -21,6 +21,14 @@ enum {
     RAC4_FRONT_WEAPON = 64
 };
 
+/* The disc's plan of the map whose photo is `photo`, 0 for no map. The menus' pictures have a strip
+ * and the plan of each map from number 10 on. */
+static inline int rac4_front_plan(int photo) {
+    return photo >= RAC4_FRONT_MAP_PHOTO && photo < RAC4_FRONT_WEAPON
+               ? OPENRAC_FRONT_ART + 11 + 2 * (photo - RAC4_FRONT_MAP_PHOTO)
+               : 0;
+}
+
 /* The weapons a host may leave out (0x004EE678 of level 0), and the vehicles. */
 #define RAC4_WEAPONS 8
 #define RAC4_VEHICLES 4

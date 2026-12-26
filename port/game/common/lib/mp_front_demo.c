@@ -251,6 +251,7 @@ static void show_server_rules(uint64_t key, int review) {
 static openrac_front_person g_crowd[FULL];
 static openrac_front_result g_crowd_results[FULL];
 static int g_draw; /* nobody won */
+static int g_few;  /* two players in a room of 24 */
 static int g_full; /* 1: two teams, 2: no teams, 3: ten teams */
 
 static void fill_crowd(void) {
@@ -310,6 +311,7 @@ static void start(const char* wanted) {
         {"results", OPENRAC_FRONT_STAGE_RESULTS, OPENRAC_FRONT_CLOSED},
         {"results-draw", OPENRAC_FRONT_STAGE_RESULTS, OPENRAC_FRONT_CLOSED},
         {"staging-full", OPENRAC_FRONT_STAGE_ROOM, OPENRAC_FRONT_CLOSED},
+        {"staging-two", OPENRAC_FRONT_STAGE_ROOM, OPENRAC_FRONT_CLOSED},
         {"staging-alone", OPENRAC_FRONT_STAGE_ROOM, OPENRAC_FRONT_CLOSED},
         {"staging-teams", OPENRAC_FRONT_STAGE_ROOM, OPENRAC_FRONT_CLOSED},
         {"loading-full", OPENRAC_FRONT_STAGE_LOADING, OPENRAC_FRONT_CLOSED},
@@ -341,6 +343,7 @@ static void start(const char* wanted) {
 
     g_map_wait = strcmp(wanted, "staging-map") == 0;
     g_draw = strcmp(wanted, "results-draw") == 0;
+    g_few = strcmp(wanted, "staging-two") == 0;
     g_full = strstr(wanted, "-full") != NULL    ? 1
              : strstr(wanted, "-alone") != NULL ? 2
              : strstr(wanted, "-teams") != NULL ? 3
@@ -476,6 +479,12 @@ int openrac_front_demo(
     state->board_count = g->board_count;
     state->results = g->results;
     state->result_count = g->result_count;
+
+    if (g_few) {
+        state->people_count = match->players = 2;
+        match->ready = g_ready;
+        match->most = 24;
+    }
 
     if (g_full != 0) {
         fill_crowd();

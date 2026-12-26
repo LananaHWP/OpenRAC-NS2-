@@ -632,6 +632,7 @@ void rac4_front_live(openrac_front_state* state) {
         rac4_front_fill_create(state);
     }
 
+    state->map_plan = rac4_front_plan(state->map_picture);
     openrac_ladder_fill(state);
     rac4_front_fill_messages(state);
 }

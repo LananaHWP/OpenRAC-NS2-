@@ -11,7 +11,7 @@
 #include <utility>
 #include <vector>
 
-#include "mpui/front/common.h"
+#include "mpui/front/screens/parts.h"
 
 namespace openrac::mpui::front {
 namespace {
@@ -119,19 +119,7 @@ void draw_me(Front& front, const Area& area) {
     draw_card_icons(front, top.cut_right(36.0f), me, card.focused);
     front.paint().text(top, me.name, kNameText, theme::kBright);
 
-    std::string facts =
-        me.rank > 0 ? say("Rank {0}", std::to_string(me.rank)) : say("Not ranked yet");
-
-    if ((me.flags & OPENRAC_FRONT_GUEST) != 0) {
-        facts = say("Guest, not ranked");
-    } else if (me.wins >= 0) {
-        facts += "    " + say("Wins {0}", std::to_string(me.wins));
-    }
-    if (me.clan[0] != 0) {
-        facts += "    " + say("Clan {0}", me.clan);
-    }
-
-    front.paint().text(inside, facts, kSmallText, theme::kGold);
+    front.paint().text(inside, own_facts(me), kSmallText, theme::kGold);
 
     if (card.chosen || ui.take(PRESS_SQUARE)) {
         front.show_person(me);
@@ -139,7 +127,9 @@ void draw_me(Front& front, const Area& area) {
 }
 
 // A friend's row: name, where they are, their devices and their ping.
-void draw_friend(Front& front, const ListRow& row, const openrac_front_person& person) {
+void draw_friend(
+    Front& front, const ListRow& row, const openrac_front_person& person, TextStyle style
+) {
     Area line = row.area.inset(theme::kPad * 0.5f, 0.0f);
     const bool playing = has(person, OPENRAC_FRONT_JOINABLE);
 
@@ -153,26 +143,141 @@ void draw_friend(Front& front, const ListRow& row, const openrac_front_person& p
     front.paint().text(
         line.cut_left(line.w * 0.4f),
         person.name,
-        kBodyText,
+        style,
         name_colour(person.flags, row.item.focused)
     );
     line.cut_left(6.0f);
     front.paint().text(
         line,
         place_text(front, person.where, line.w),
-        kBodyText,
+        style,
         playing ? theme::kGold : theme::kMuted
     );
 }
 
 // The strip at the bottom: an invitation, or the server's message, or how busy it is.
 void draw_strip(Front& front, const Area& area) {
+    const Item strip = front.ui().item(make_id("online strip"), area);
+    draw_online_news(front, strip, draw_text_box(front.ui(), area));
+}
+
+// The open games, shown under a short list of friends so the space tells something.
+void draw_open_games(Front& front, const Area& area) {
+    Ui& ui = front.ui();
+    const Area rows = draw_heading(
+        ui, draw_box(ui, area), say("OPEN GAMES"), count_text(front.state().game_count)
+    );
+    draw_open_game_rows(front, rows, theme::kRow, kBodyText);
+}
+
+}  // namespace
+
+int online_command_count(Front& front) {
+    const auto left_out = [&front](const Command& command) {
+        return front.pages().hides(command.name);
+    };
+
+    return static_cast<int>(
+        kCommands.size() + front.pages().offered("online").size()
+        - static_cast<std::size_t>(std::count_if(kCommands.begin(), kCommands.end(), left_out))
+    );
+}
+
+void draw_online_commands(Front& front, const std::function<Area()>& next) {
+    const openrac_front_state& state = front.state();
+    Ui& ui = front.ui();
+    const std::vector<int> pages = front.pages().offered("online");
+    const auto left_out = [&front](const Command& command) {
+        return front.pages().hides(command.name);
+    };
+    Memory& memory = front.memory();
+    bool first = true;
+
+    for (std::size_t n = 0; n < kCommands.size(); ++n) {
+        const Command& command = kCommands[n];
+
+        if (command.name == kAfterPages) {
+            for (const int page : pages) {
+                const ScreenSpec& spec = *front.pages().page(page);
+                const Id id = make_id("server page", make_id(spec.id));
+                draw_page_command(front, next(), id, page);
+
+                if (ui.focused(id)) {
+                    memory.command_page = spec.id;
+                }
+            }
+        }
+        if (left_out(command)) {
+            continue;
+        }
+
+        const bool searching = n == 0 && state.quick_search != 0;
+        const std::string_view label = say(searching ? "STOP SEARCHING" : command.label);
+        const Area row = next();
+        const Id id = make_id(label);
+
+        // The first there is: a server may leave out the ones before it.
+        if (std::exchange(first, false)) {
+            ui.focus_first(id);
+        }
+        if (ui.command(row, label)) {
+            if (command.screen != OPENRAC_FRONT_CLOSED) {
+                front.open(command.screen);
+            } else {
+                front.send(searching ? OPENRAC_FRONT_DO_CANCEL : OPENRAC_FRONT_DO_QUICK_MATCH);
+            }
+        }
+        if (ui.focused(id)) {
+            memory.command = static_cast<int>(n);
+            memory.command_page.clear();
+        }
+
+        // Requests that wait are counted beside FRIENDS.
+        if (command.screen == OPENRAC_FRONT_FRIENDS) {
+            const auto waits = std::count_if(
+                state.friends, state.friends + state.friend_count, [](const auto& person) {
+                    return has(person, OPENRAC_FRONT_REQUESTED);
+                }
+            );
+
+            if (waits > 0) {
+                ui.chip({row.right() - 30.0f, row.y + 3.5f}, std::to_string(waits), theme::kFriend);
+            }
+        }
+    }
+}
+
+std::string online_help(Front& front) {
+    const openrac_front_state& state = front.state();
+    const Memory& memory = front.memory();
+    const ScreenSpec* page = front.pages().page(front.pages().find(memory.command_page));
+
+    return page == nullptr      ? help_text(state, memory.command)
+           : page->help.empty() ? say("A page of {0}.", state.link.server)
+                                : page->help;
+}
+
+std::string own_facts(const openrac_front_person& me) {
+    std::string facts =
+        me.rank > 0 ? say("Rank {0}", std::to_string(me.rank)) : say("Not ranked yet");
+
+    if ((me.flags & OPENRAC_FRONT_GUEST) != 0) {
+        facts = say("Guest, not ranked");
+    } else if (me.wins >= 0) {
+        facts += "    " + say("Wins {0}", std::to_string(me.wins));
+    }
+    if (me.clan[0] != 0) {
+        facts += "    " + say("Clan {0}", me.clan);
+    }
+
+    return facts;
+}
+
+void draw_online_news(Front& front, const Item& strip, Area line) {
     const openrac_front_state& state = front.state();
     const openrac_front_invitation& invitation = state.invitation;
     Ui& ui = front.ui();
     Painter& paint = front.paint();
-    const Item strip = ui.item(make_id("online strip"), area);
-    Area line = draw_text_box(ui, area);
 
     if (front.invited()) {
         const float pulse = 0.75f + 0.25f * static_cast<float>(std::sin(ui.time() * 4.0));
@@ -246,15 +351,21 @@ void draw_strip(Front& front, const Area& area) {
     }
 }
 
-// The open games, shown under a short list of friends so the space tells something.
-void draw_open_games(Front& front, const Area& area) {
+int friends_online(const openrac_front_state& state) {
+    return static_cast<int>(
+        std::count_if(state.friends, state.friends + state.friend_count, [](const auto& person) {
+            return has(person, OPENRAC_FRONT_ONLINE_NOW);
+        })
+    );
+}
+
+void draw_open_game_rows(Front& front, const Area& rows, float pitch, TextStyle style) {
     const openrac_front_state& state = front.state();
     Ui& ui = front.ui();
-    const Area rows =
-        draw_heading(ui, draw_box(ui, area), say("OPEN GAMES"), count_text(state.game_count));
     ListSpec spec;
     spec.name = "online games";
     spec.count = state.game_count;
+    spec.pitch = pitch;
     spec.key = [&state](int n) {
         return state.games[n].key;
     };
@@ -264,16 +375,18 @@ void draw_open_games(Front& front, const Area& area) {
         const openrac_front_game& game = state.games[row.index];
         Area line = row.area.inset(theme::kPad * 0.5f, 0.0f);
         const Colour tone = row.item.focused ? theme::kBright : theme::kGold;
-        front.paint().text(
-            line.cut_right(34.0f), of_text(game.players, game.most), kBodyText, tone, Align::RIGHT
-        );
+        const std::string players = of_text(game.players, game.most);
+        // Up Your Arsenal prints a long count narrower; a look with larger text gives it its room.
+        const float wide =
+            look().text_size > 1.0f ? front.paint().width(players, style) + 1.0f : 34.0f;
+        front.paint().text(line.cut_right(wide), players, style, tone, Align::RIGHT);
         line.cut_right(6.0f);
-        front.paint().text(line.cut_left(line.w * 0.44f), game.name, kBodyText, tone);
+        front.paint().text(line.cut_left(line.w * 0.44f), game.name, style, tone);
         line.cut_left(6.0f);
         front.paint().text(
             line,
             place_text(front, std::string(game.map_name) + ", " + game.mode_name, line.w),
-            kBodyText,
+            style,
             theme::kMuted
         );
     });
@@ -284,7 +397,27 @@ void draw_open_games(Front& front, const Area& area) {
     }
 }
 
-}  // namespace
+void draw_friends_online(Front& front, const Area& rows, float pitch, TextStyle style) {
+    const openrac_front_state& state = front.state();
+    Ui& ui = front.ui();
+    ListSpec spec;
+    spec.name = "friends online";
+    spec.count = friends_online(state);
+    spec.pitch = pitch;
+    spec.key = [&state](int n) {
+        return state.friends[n].key;
+    };
+    spec.empty = state.social == 0         ? say("Sign in with the launcher to see your friends")
+                 : state.friend_count == 0 ? say("Add friends from the lobby or after a game")
+                                           : say("No friend is online now");
+    const ListResult result = ui.list(rows, spec, [&](const ListRow& row) {
+        draw_friend(front, row, state.friends[row.index], style);
+    });
+
+    if (result.chosen >= 0) {
+        front.show_person(state.friends[result.chosen]);
+    }
+}
 
 void draw_online(Front& front, Area body) {
     const openrac_front_state& state = front.state();
@@ -295,72 +428,11 @@ void draw_online(Front& front, Area body) {
 
     // ---- The menu ----
 
-    const std::vector<int> pages = front.pages().offered("online");
-    const auto left_out = [&front](const Command& command) {
-        return front.pages().hides(command.name);
-    };
-    const auto count = static_cast<int>(
-        kCommands.size() + pages.size()
-        - static_cast<std::size_t>(std::count_if(kCommands.begin(), kCommands.end(), left_out))
-    );
+    const int count = online_command_count(front);
     const float menu_high = std::min(CommandBox::height(count), left.h - kHelpRoom - theme::kGap);
     CommandBox menu(ui, left.cut_top(menu_high), count);
     left.cut_top(theme::kGap);
-    Memory& memory = front.memory();
-    bool first = true;
-
-    for (std::size_t n = 0; n < kCommands.size(); ++n) {
-        const Command& command = kCommands[n];
-
-        if (command.name == kAfterPages) {
-            for (const int page : pages) {
-                const ScreenSpec& spec = *front.pages().page(page);
-                const Id id = make_id("server page", make_id(spec.id));
-                draw_page_command(front, menu.row(), id, page);
-
-                if (ui.focused(id)) {
-                    memory.command_page = spec.id;
-                }
-            }
-        }
-        if (left_out(command)) {
-            continue;
-        }
-
-        const bool searching = n == 0 && state.quick_search != 0;
-        const std::string_view label = say(searching ? "STOP SEARCHING" : command.label);
-        const Area row = menu.row();
-        const Id id = make_id(label);
-
-        // The first there is: a server may leave out the ones before it.
-        if (std::exchange(first, false)) {
-            ui.focus_first(id);
-        }
-        if (ui.command(row, label)) {
-            if (command.screen != OPENRAC_FRONT_CLOSED) {
-                front.open(command.screen);
-            } else {
-                front.send(searching ? OPENRAC_FRONT_DO_CANCEL : OPENRAC_FRONT_DO_QUICK_MATCH);
-            }
-        }
-        if (ui.focused(id)) {
-            memory.command = static_cast<int>(n);
-            memory.command_page.clear();
-        }
-
-        // Requests that wait are counted beside FRIENDS.
-        if (command.screen == OPENRAC_FRONT_FRIENDS) {
-            const auto waits = std::count_if(
-                state.friends, state.friends + state.friend_count, [](const auto& person) {
-                    return has(person, OPENRAC_FRONT_REQUESTED);
-                }
-            );
-
-            if (waits > 0) {
-                ui.chip({row.right() - 30.0f, row.y + 3.5f}, std::to_string(waits), theme::kFriend);
-            }
-        }
-    }
+    draw_online_commands(front, [&menu] { return menu.row(); });
 
     Area help = draw_text_box(ui, left);
     Area server = help.cut_bottom(20.0f);
@@ -374,12 +446,9 @@ void draw_online(Front& front, Area body) {
     server.cut_left(15.0f);
     paint.text(server, state.link.server, kSmallText, theme::kGold);
 
-    const ScreenSpec* page = front.pages().page(front.pages().find(memory.command_page));
     paint.wrapped(
         help,
-        page == nullptr      ? help_text(state, memory.command)
-        : page->help.empty() ? say("A page of {0}.", state.link.server)
-                             : page->help,
+        online_help(front),
         kBodyText,
         theme::kGold,
         front.wide() ? 18.0f : 17.0f
@@ -392,12 +461,7 @@ void draw_online(Front& front, Area body) {
     draw_strip(front, body.cut_bottom(33.0f));
     body.cut_bottom(theme::kGap);
 
-    // The friends who are online come first in the list the game gives.
-    const auto online = static_cast<int>(
-        std::count_if(state.friends, state.friends + state.friend_count, [](const auto& person) {
-            return has(person, OPENRAC_FRONT_ONLINE_NOW);
-        })
-    );
+    const int online = friends_online(state);
 
     // A short list of friends leaves room for the open games.
     if (online < 5) {
@@ -414,22 +478,7 @@ void draw_online(Front& front, Area body) {
             ? say("{0} of {1}", std::to_string(online), std::to_string(state.friend_count))
             : std::string()
     );
-    ListSpec spec;
-    spec.name = "friends online";
-    spec.count = online;
-    spec.key = [&state](int n) {
-        return state.friends[n].key;
-    };
-    spec.empty = state.social == 0         ? say("Sign in with the launcher to see your friends")
-                 : state.friend_count == 0 ? say("Add friends from the lobby or after a game")
-                                           : say("No friend is online now");
-    const ListResult result = ui.list(rows, spec, [&](const ListRow& row) {
-        draw_friend(front, row, state.friends[row.index]);
-    });
-
-    if (result.chosen >= 0) {
-        front.show_person(state.friends[result.chosen]);
-    }
+    draw_friends_online(front, rows, theme::kRow, kBodyText);
 
     ui.hints(
         {{PRESS_ACCEPT, say("SELECT")},
