@@ -1,0 +1,52 @@
+# What port/tools/hostgen/wide_c.py cannot tell by its rule in the functions of mp/wide.json: function, edit, expression.
+# The edits are wide_c.py's EDITS, the tables host/mp_wide.h's. An expression is the C's, its macros read and without casts
+# or needless parentheses; "not" leaves it as it is. A row the function's C has no place for stops the build.
+# Tens and nines that count something else than players.
+func_0015A170	not bound	D_00172160.f0 >= 10
+func_0015A8B0	not bound	*D_00172160 >= 10
+func_00415F40	not bound	level < 10
+func_0041A7A8	not bound	nearby > 10
+func_00481298	not bound	health->f24 < 10
+func_00481298	not bound	level < 10
+func_004C1640	not bound	s3 < 10
+func_004C1640	not bound	i < 9
+func_004EF078	not bound	D_00221EEC >= 10
+func_0052CBA8	not bound	hero->f370 < 10
+func_00534D70	not bound	o->f370 < 10
+func_00534D70	not bound	o->f370 >= 10
+func_00544548	not bound	j < 9
+func_L41_003DF978	not bound	i < 10
+func_L41_0061E808	not bound	j < 9
+func_L01_003D7900	not bound	vars->rest < 10
+func_L00_00707A98	not bound	i == 10
+# The options by mode and slot, where their address is taken.
+func_004B7750	rowoff	D_00171E78[option][category]
+func_004B77F0	rowoff	D_00171E00[option][category]
+func_004B83C8	rowoff	D_00171E00[j][idx]
+func_004B84D0	rowoff	D_00171E78[D_001711D0[slot]][slot]
+# A player's number cut to four bits: an id's creator, an event's sender, a byte with a flag beside it.
+func_L41_0043BB28	value SEEN	player->id
+func_L41_0043BB28	value CREATOR	player->id >> 28
+func_L41_00446848	value SEEN	player->id
+func_L41_00446848	value CREATOR	player->id >> 28
+func_00540308	value SEEN	*buf @ *buf >> 10
+func_00540308	value EVENT_SENDER	(*buf >> 10) & 15
+func_0054AFB8	value SEEN	buf[0] @ buf[0] & 15
+func_0054AFB8	value WHOLE	buf[0] & 15
+func_L00_00703588	value SEEN	t @ t & 15
+func_L00_00703588	value WHOLE	t & 15
+# A player's place in his team's list on the results screens, which holds twenty.
+func_00544548	ea MEMBERS	D_001E0D78.f28[D_003367B8[i]->f2F14].f0[D_001E0D78.f28[D_003367B8[i]->f2F14].f50]
+func_00544548	ea MEMBERS	results->f28[team].f0[results->f28[team].f50]
+# Two tables' addresses in one variable, each made a row's where it is formed.
+func_00544548	not ea	*cell
+# A team in the four bits of a model's flags.
+func_0047EB60	value TINT	a << 11
+func_L00_006EAF38	value TINT	team << 11
+func_L00_006EE930	value TINT	team << 11
+func_L01_004D3CE8	value TINT	team << 11
+func_L01_004CFFF8	value TINT	slot << 11
+func_L41_003DF978	value TINT	team << 11
+func_L41_003DCB50	value TINT	arg1 << 11
+func_L41_003DDB08	value TINT	arg1 << 11
+func_L41_00445A00	value TINT	arg1 << 11

@@ -8,6 +8,7 @@
 // section 5, and the order the test plugs in and presses its virtual gamepads.
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <string>
@@ -646,6 +647,42 @@ void test_the_same_count_does_nothing() {
     CHECK(!input.take_devices_changed());
 }
 
+// A game for four: a third and a fourth controller play on ports of their own, and with the same
+// controllers in a game with two ports they are nobody's.
+void test_four_share_the_screen() {
+    Input input;
+    const std::array ids{attach("a"), attach("b"), attach("c"), attach("d")};
+
+    pump(input);
+
+    // Each is pressed in turn.
+    for (const SDL_JoystickID id : ids) {
+        tap(input, id);
+    }
+
+    input.set_local_players(4);
+    CHECK(input.ports() == 2 && input.local_players() == 2);
+    CHECK(port_of(input, ids[2]) == -1 && port_of(input, ids[3]) == -1);
+    input.set_ports(4);
+    input.set_local_players(4);
+    CHECK(input.local_players() == 4);
+
+    // Each has a port of their own.
+    for (std::size_t n = 0; n < ids.size(); ++n) {
+        CHECK(port_of(input, ids[n]) == static_cast<int>(n));
+        CHECK(input.player_input(static_cast<int>(n)) == PlayerInput::Controller);
+    }
+
+    // The second leaves: nobody moves up.
+    unplug(input, ids[1]);
+    CHECK(port_of(input, ids[2]) == 2 && port_of(input, ids[3]) == 3);
+    input.set_ports(2);
+    CHECK(input.local_players() == 2 && port_of(input, ids[3]) == -1);
+    unplug(input, ids[0]);
+    unplug(input, ids[2]);
+    unplug(input, ids[3]);
+}
+
 // A game drawn while everything is unplugged and plugged in at random keeps its ports apart: no
 // controller plays on both, and each player's own is on their port whenever it is connected.
 void test_controllers_coming_and_going_at_random() {
@@ -732,6 +769,7 @@ int main() {
     test_the_settings_swap_two_players();
     test_what_each_player_plays_with();
     test_the_same_count_does_nothing();
+    test_four_share_the_screen();
     test_controllers_coming_and_going_at_random();
     SDL_DestroyWindow(window);
     SDL_Quit();

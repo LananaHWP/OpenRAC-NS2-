@@ -52,3 +52,19 @@ func_L00_00619EA8	overlay_619EA8.c
 patched_step	static s32 patched_step(s32 i) { return 11; }
 patched_zero	static s32 patched_zero(void) { return 0; }
 func_L00_0071BA48	overlay_71BA48.c
+# Rooms of more than ten players (mp/wide.json)
+func_00546A68	game_546A68.c
+func_00547380	game_547380.c
+func_0053FAC8	game_53FAC8.c
+func_005420D0	game_5420D0.c
+func_L41_00444890	overlay_444890.c
+func_L00_005F0F58	overlay_5F0F58.c
+func_L00_006EAA88	overlay_6EAA88.c
+func_004B5A60	game_4B5A60.c
+func_004B5B20	game_4B5B20.c
+func_004B5BE0	game_4B5BE0.c
+func_L00_00707A98	overlay_707A98.c
+func_L41_0040F438	overlay_40F438.c
+func_L41_0040F880	overlay_40F880.c
+func_L41_00410110	overlay_410110.c
+func_L41_004109B8	overlay_4109B8.c

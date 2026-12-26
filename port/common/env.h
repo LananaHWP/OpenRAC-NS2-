@@ -160,6 +160,8 @@ enum class Var : std::uint16_t {
     PlayTraceSave,
     Press,
     Press2,
+    Press3,
+    Press4,
     ProbeBacklight,
     ProbeBricks,
     ProbeBrickDebug,

@@ -131,7 +131,12 @@ void func_004594C8(int black) {
     }
 
     openrac_frame_fill_depth(
-        rect, rgba, OPENRAC_BLEND_OPAQUE, 0, 24, OPENRAC_DEPTH_ALWAYS,
+        rect,
+        rgba,
+        OPENRAC_BLEND_OPAQUE,
+        0,
+        24,
+        OPENRAC_DEPTH_ALWAYS,
         OPENRAC_WRITE_COLOUR | OPENRAC_WRITE_DEPTH
     );
 }
@@ -240,9 +245,8 @@ unsigned long long func_004E7E58(gaddr data, int at, int width, int height) {
     rac4_texture_place_rows(at >> 8, data, height);
 
     if (at == GREF(int32_t, OPENRAC_DATA(BUFFERS + 4u))) {
-        const openrac_game_ui_image image = {
-            .pixels = data, .width = (uint16_t)width, .height = (uint16_t)height, .bits = 32
-        };
+        const openrac_game_ui_image image =
+            {.pixels = data, .width = (uint16_t)width, .height = (uint16_t)height, .bits = 32};
         const float rect[4] = {0.0f, 0.0f, (float)width, (float)height};
         int screen_width, screen_height;
 
@@ -320,6 +324,14 @@ void func_004FA8D0(void) {
 
 /* 0x004FAAA8: the glow over the frame. */
 void func_004FAAA8(void) {
+    RAC4_WORD(int32_t, GLOW_ROOM_WORD) = 0;
+
+    /* In a split screen some of a view's effects are drawn as 2D before this, and the recorder takes
+     * no effect over a view after 2D (frame_record.cpp). What adds nothing is left out there. */
+    if (rac4_views_drawing()) {
+        return;
+    }
+
     const uint32_t strength = RAC4_WORD(uint32_t, GLOW_STRENGTH);
     openrac_screen_effect effect = {0};
 
@@ -328,6 +340,4 @@ void func_004FAAA8(void) {
     effect.threshold = 0x80u;
     effect.strength = strength > 0xFFu ? 0xFFu : strength;
     openrac_frame_screen_effect(&effect);
-
-    RAC4_WORD(int32_t, GLOW_ROOM_WORD) = 0;
 }

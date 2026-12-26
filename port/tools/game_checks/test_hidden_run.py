@@ -91,6 +91,14 @@ class HiddenRun(unittest.TestCase):
         result = self.play(frames=10, args=["--fail"])
         self.assertEqual((result.status, result.exit_code), ("crash", 3))
 
+    def test_a_played_game_on_macos(self):
+        listed = "  7 /bin/zsh\n  8 /A/Ratchet - Deadlocked (NTSC).app/Contents/MacOS/Ratchet - Deadlocked (NTSC)\n  9 /b/openrac-rac3-pal\n"
+        for hidden, player in (({"8", "9"}, None), ({"8"}, 9), ({"9"}, 8)):
+            def ps(*options, hidden=hidden):
+                return listed if options[0] == "-axo" else "game --data" + " OPENRAC_HIDDEN=1" * (options[-1] in hidden)
+            with mock.patch.object(hidden_run, "ps", ps):
+                self.assertEqual(hidden_run.mac_player(), player)
+
     def test_no_run_while_someone_plays(self):
         with mock.patch.object(hidden_run, "someone_plays", return_value=7), self.assertRaises(SystemExit):
             self.play()

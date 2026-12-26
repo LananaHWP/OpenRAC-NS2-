@@ -240,6 +240,13 @@ static void tell_results(void) {
     }
 }
 
+/* A console in the room has asked for its slot a moment later. */
+static int slots(void) {
+    const gaddr settings = GREF(gaddr, OPENRAC_DATA(0x0021DFE8u));
+
+    return settings ? GREF(uint8_t, settings + SETTINGS_PLAYERS) : 0;
+}
+
 void rac4_mp_probe(void) {
     const int64_t now = openrac_net_ms();
 
@@ -301,7 +308,7 @@ void rac4_mp_probe(void) {
         }
     } else if (match == MATCH_STAGING && !probe.ready) {
         get_ready(c);
-    } else if (match == MATCH_STAGING && probe.host && count >= probe.players) {
+    } else if (match == MATCH_STAGING && probe.host && count >= probe.players && slots() >= probe.players) {
         fprintf(stderr, "mp-probe start %d\n", rac4_mp_match_start());
     }
 }

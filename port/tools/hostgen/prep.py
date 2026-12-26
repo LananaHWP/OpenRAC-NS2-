@@ -1165,11 +1165,15 @@ def by_its_own_name(text: str) -> str:
     return text
 
 
+_LEAST = re.compile(r"(?<= = )([^;=]+?) <\? ([^;=]+)(?=;)")
+
+
 def without_linkage(text: str) -> str:
-    """TEXT of a C++ file of the decompilation (`-x c++` in its flags) without its `extern "C" { ... }` around
-    declarations: Clang reads it as C, whose only linkage that is."""
+    """TEXT of a C++ file of the decompilation (`-x c++` in its flags) as C: without its `extern "C" { ... }` around
+    declarations, whose linkage C has anyway, and with GCC's minimum `a <? b` written out (a and b have no effects)."""
     if "-x c++" not in text[:200]:
         return text
+    text = _LEAST.sub(r"((\1) < (\2) ? (\1) : (\2))", text)
     return re.sub(r'^extern "C" \{\n(.*?)^\}\n', r"\1", text, flags=re.M | re.S)
 
 

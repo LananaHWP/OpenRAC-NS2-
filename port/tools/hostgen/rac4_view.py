@@ -45,6 +45,18 @@ US_DATA = {"D_0021EC9C": 0x0021F35C,  # func_0048A9A8's serial number
 _TICKS = ((re.compile(r"\bs32 (?=func_0012E370\()"), "s64 "),
           (re.compile(r"(?<=\bfunc_0012FEB0\()s32(?=,)"), "s64"),
           (re.compile(r"\bs32 (?=(\w+);\s*\1 = func_0012E370\()"), "s64 "))
+# Faults of single files the match cannot show: what the file has and what the disc does.
+CORRECTED = {
+    # The word at 0x0021F1F0 is 0x461C4000; the match leaves the contents of the constants' pool out.
+    "src/game/0046FD40.c": (("vu0_load_pair(set->fA0, 0)", "vu0_load_pair(set->fA0, 10000.0f)"),),
+    # The second set of $vf15, which its comment says leaves no code: each turn changes the register, so the disc's
+    # third and fourth joints go on from there.
+    "src/overlays/shared/L02_004C9E30.c": (("""        vu0_vf15 = word;
+        vu0_turn_axis_held_by(""", "        vu0_turn_axis_held_by("),),
+    # The callee gives an s32 (func_0045D7B0's code), left in $v0; func_L01_00507260 reads it.
+    "src/overlays/shared/L00_005C98F0.c": (("extern void func_L00_005C9638(", "extern s32 func_L00_005C9638("),
+                                           ("        func_L00_005C9638(", "        return func_L00_005C9638(")),
+}
 _PAL_DATA = re.compile(r"\b(D_[0-9A-F]{8})__pal\b")
 VERSIONS = ("us", "pal")
 CATALOGUE = "config/{}/functions.tsv"
@@ -231,6 +243,16 @@ def whole_ticks(text: str) -> str:
     return text
 
 
+def corrected(path: str, text: str) -> str:
+    """TEXT of the file at PATH without the faults CORRECTED lists. One the decompilation has mended is said, so that
+    its row can go."""
+    for old, new in CORRECTED.get(path, ()):
+        if old not in text:
+            print(f"rac4_view: {path} no longer has {old!r}: its row of CORRECTED can go", file=sys.stderr)
+        text = text.replace(old, new)
+    return text
+
+
 def export(source: Path, folder: Path) -> None:
     """Writes the files the view changes under FOLDER, by their paths in SOURCE."""
     functions = library_functions(source)
@@ -239,6 +261,7 @@ def export(source: Path, folder: Path) -> None:
         for path in (source / top).rglob("*.[ch]"):
             given = path.read_bytes().decode("utf-8", "surrogateescape")
             text = own_name(given) if "_FB_" in given else given
+            text = corrected(path.relative_to(source).as_posix(), text)
             text = us_data(path.relative_to(source).as_posix(), _RESIDENT.sub("func_", text))
             text = types_apart(text, functions)
             text = whole_ticks(text)

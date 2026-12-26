@@ -9,6 +9,7 @@
 // before it presses (platform/bindings.h's Latch).
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <format>
 #include <imgui.h>
@@ -890,8 +891,10 @@ void write_player(controls::Store& store, int p, int with_keyboard, const std::s
 // A player's controller and keyboard (written to the global file, whichever the tab changes), and
 // what the game reads from them now.
 void player_panel(controls::Store& store, platform::Input& input, int p) {
-    // Player 0 is the first, 1 the second.
-    const Id id = p == 0 ? Id::PlayerOne : Id::PlayerTwo;
+    // Player 0 is the first.
+    static constexpr std::array kIds{Id::PlayerOne, Id::PlayerTwo, Id::PlayerThree, Id::PlayerFour};
+    static_assert(kIds.size() == platform::kPlayers);
+    const Id id = kIds[static_cast<std::size_t>(p)];
     const std::vector<std::string> wants = store.players().wants[static_cast<std::size_t>(p)];
     const int keyboard = keyboard_choice(wants);
     const std::string chosen = chosen_controller(wants);
@@ -1120,6 +1123,13 @@ std::string reset_label(const ControlsMenu& w) {
     return "Reset this game's controls";
 }
 
+// How many pad ports the game has; those most games have without a window.
+int pad_ports() {
+    const platform::Input* const input = frontend::input();
+
+    return input != nullptr ? input->ports() : platform::kUsualPlayers;
+}
+
 // Sets row `r` of entry `id` when it is one of the tab's own rows (the file, the player and the
 // reset), from the tab's state `w` and the controls `store`.
 void tab_row(ControlsRow& r, Id id, const ControlsMenu& w, const controls::Store& store) {
@@ -1141,6 +1151,11 @@ void tab_row(ControlsRow& r, Id id, const ControlsMenu& w, const controls::Store
         case Id::ControlsPlayerReset:
             r.shown = w.player >= 0;
             r.label = std::format("Player {} as every player", w.player + 1);
+            break;
+        // Only a game that more than two play on one screen has them.
+        case Id::PlayerThree:
+        case Id::PlayerFour:
+            r.shown = pad_ports() > platform::kUsualPlayers;
             break;
         // Asked once, then the file's name of what is reset.
         case Id::ControlsReset:
@@ -1217,7 +1232,7 @@ void tab_act(controls::Store& store, ControlsMenu& w, Id id, int by) {
             break;
         // Every player (-1), then each player, round the ends; the open control shuts.
         case Id::ControlsPlayer:
-            w.player = (w.player + 1 + by + platform::kPlayers + 1) % (platform::kPlayers + 1) - 1;
+            w.player = (w.player + 1 + by + pad_ports() + 1) % (pad_ports() + 1) - 1;
             w.open_target = -1;
             break;
         // The chosen player's own controls erased, so they read every player's.
@@ -1230,12 +1245,14 @@ void tab_act(controls::Store& store, ControlsMenu& w, Id id, int by) {
             }
 
             break;
-        // Both players' controller and keyboard choices erased from the global file.
+        // Every player's controller and keyboard choice erased from the global file.
         case Id::PlayersReset:
             // Only when the global file can be written.
             if (!store.file(Scope::Global).read_only()) {
-                store.erase(Scope::Global, platform::player_key(0));
-                store.erase(Scope::Global, platform::player_key(1));
+                // Those of a game with more ports too.
+                for (int p = 0; p < platform::kPlayers; ++p) {
+                    store.erase(Scope::Global, platform::player_key(p));
+                }
             }
 
             break;
@@ -1438,6 +1455,12 @@ void draw_controls_panel(Id id) {
             break;
         case Id::PlayerTwo:  // player 1
             player_panel(*store, *input, 1);
+            break;
+        case Id::PlayerThree:  // player 2
+            player_panel(*store, *input, 2);
+            break;
+        case Id::PlayerFour:  // player 3
+            player_panel(*store, *input, 3);
             break;
         case Id::MenuOpen:
             menu_open_panel();

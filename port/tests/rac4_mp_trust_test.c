@@ -55,6 +55,11 @@ gaddr openrac_relocate_data(gaddr address) {
     return address;
 }
 
+gaddr openrac_relocate_level_data(int from, gaddr address) {
+    (void)from;
+    return address;
+}
+
 gaddr openrac_guest_static(uint32_t size) {
     const gaddr at = statics;
 

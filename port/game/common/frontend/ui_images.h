@@ -8,6 +8,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -37,6 +38,14 @@ UiPixels decode_ui_image(
     const openrac_game_ui_image& image,
     std::span<const std::uint8_t> pixels,
     std::span<const std::uint8_t> palette
+);
+
+// Returns the texels of an 8-bit image Deadlocked stores tiled (`width` by `height`, a byte a texel in
+// `pixels`), in row order: each 32-byte run of a pair of rows holds blocks of four columns by four
+// rows, every other run turned by one byte (extractor/level.py's unswizzle, the same order). Its
+// particle textures are stored so too (GameProfile::particles_tiled).
+std::vector<std::uint8_t> untiled_texels(
+    std::span<const std::uint8_t> pixels, std::size_t width, std::size_t height
 );
 
 // What an image's content hashes to: its description's shape, its pixels and its palette.

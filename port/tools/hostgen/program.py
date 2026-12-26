@@ -205,6 +205,7 @@ class Program:
     # hostgen.json "folded_calls": (caller, function, k) -> call_copy_expr's row, for a call to a function at several
     # places of one program that some copy of the caller makes to another one (copy_tables_rac4.py folded)
     folded_rows: dict = field(default_factory=dict)
+    folded_jals: dict = field(default_factory=dict)  # (caller, function) -> the calls the disc's code has to it
     # hostgen.json "helpers_data_copies": a static helper that names a global of "data_copies" is read as part of
     # each caller, whose copy says where the global is (lower.py _inline_helpers)
     helpers_data_copies: bool = False
@@ -215,6 +216,9 @@ class Program:
     # passed or given back by value (lower.py _call_with_registers, hostgen.py thunk_text)
     quad_registers: bool = False
     bare_names_in_level_0: bool = False  # hostgen.json: a C name with no level may be level 0's code
+    # hostgen.json "level_spellings": a level's name for a place the catalogue has under another function's name is
+    # that function, with all its places (code_places).
+    level_spellings: bool = False
     # hostgen.json "formed_as": a name to the address its code really forms, for an address no
     # instruction forms itself (the program's end, formed only rounded up). Relocated by that one.
     formed_as: dict[str, int] = field(default_factory=dict)
@@ -329,6 +333,13 @@ class Program:
             # Another spelling of the same function (func_L00_00256F14 for the catalogue's
             # FUN_L00_00256f14) has the catalogue's places in the other levels.
             other = self._place_owner().get(named[0])
+            if other is None and self.level_spellings and named[0][0] >= 0:
+                # C written under the name of a level's copy: Deadlocked's func_L01_003D2688 is the
+                # executable's func_004144E0. Known at level 1's place alone, its address was level 1's
+                # everywhere, and a piece broken off on Catacrom Four never moved nor went away.
+                other = self._any_place_owner().get(named[0])
+                if other is not None and other != symbol:
+                    return self.code_places(other)
             if other is not None and other != symbol:
                 exe = [p for p in named if p[0] < 0 and p not in self.places[other]]
                 return exe + self.places[other]
@@ -652,6 +663,18 @@ class Program:
         if found is None or address in self.executable_starts or self.by_place.get((int(found.group(1)), address)):
             return None
         return self.by_place.get((0, address))
+
+    def executable_place(self, symbol: str) -> int | None:
+        """Where the executable has the function whose C is SYMBOL's, by the catalogue's name for it, or None."""
+        found = getattr(self, "_executable_places", None)
+        if found is None:
+            found = {}
+            for name in self.places:
+                here = self.code_places(name)
+                if here and here[0][0] < 0 and (own := self.canonical(name)) != name:
+                    found.setdefault(own, here[0][1])
+            self._executable_places = found
+        return found.get(symbol)
 
     def canonical(self, symbol: str) -> str:
         """The symbol with C at the same place as symbol, or symbol: the port's own function
@@ -1949,6 +1972,11 @@ def call_copy_by_registers(program: Program, caller: str, callee: str) -> bool:
             and _shape(program, callee) is not None and not _copies_fit(program, caller, callee))
 
 
+# The compiler's own functions, which it writes as instructions: no jal is theirs. Deadlocked's func_L00_0060F080 takes
+# abs() beside its one call, and got that call's function for it.
+COMPILER_NAMES = frozenset(("abs", "labs", "fabs", "fabsf"))
+
+
 def _misnamed_call_copy(program: Program, caller: str, callee: str):
     """call_copies.tsv's row for a C call whose callee no copy of the caller reaches: the name is
     another level's function, with no place in any level that has the caller (the decompilation's
@@ -1959,6 +1987,8 @@ def _misnamed_call_copy(program: Program, caller: str, callee: str):
     call can be no other."""
     listed = program.call_copy_callees.get(caller) if getattr(program, "call_copy_callees", None) else None
     if not listed or any(name == callee for name, _ in listed):
+        return None
+    if callee in COMPILER_NAMES:
         return None
     levels = {o for o, _ in program.run_places(caller)}
     callee_places = program.code_places(callee)

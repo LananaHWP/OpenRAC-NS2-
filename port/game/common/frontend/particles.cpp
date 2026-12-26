@@ -24,6 +24,7 @@
 #include "game/common/frontend/energy_effects.h"
 #include "game/common/frontend/geometry.h"
 #include "game/common/frontend/state.h"
+#include "game/common/frontend/ui_images.h"
 #include "game/common/mods.h"
 #include "game/common/particle_texture_cache.h"
 #include "openrac/guest.h"
@@ -420,7 +421,13 @@ std::uint32_t particle_texture(
         return found->second;
     }
 
-    const MadeParticle made = make_particle_texture(indices, colours, side, pixels, clut);
+    // A side under 16 fills no block of the stored order.
+    const bool tiled = g->render.profile->particles_tiled() && side >= 16;
+    const std::vector<std::uint8_t> rows =
+        tiled ? untiled_texels(indices, side, side) : std::vector<std::uint8_t>{};
+    const MadeParticle made = make_particle_texture(
+        tiled ? std::span<const std::uint8_t>(rows) : indices, colours, side, pixels, clut
+    );
     // A key of its own: a texture made again never takes the key of one still drawn.
     const std::uint32_t key = kParticleTextureKey + g->particle_keys++;
 
