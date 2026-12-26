@@ -3,9 +3,9 @@
  *
  * Screen 35's statistics without opening its Medius widgets. The retail and verified
  * ladders use the same packets but put different numbers in the same columns. */
+#include "../../common/lib/mp_text.h"
 #include "mp_front_parts.h"
 #include "mp_net_internal.h"
-#include "../../common/lib/mp_text.h"
 #include "mpui/words.h"
 #include "openrac/game_host.h"
 

@@ -228,10 +228,8 @@ void Transport::receive(const Message& message, std::int64_t now) {
         }
     } else if (state_ && message.kind == Kind::Input && body.size() > 4) {
         input_.push(message, now);
-    } else if (
-        listening_ && path_.bound(now) && !body.empty()
-        && (message.kind == Kind::Voice || message.kind == Kind::Status)
-    ) {
+    } else if (listening_ && path_.bound(now) && !body.empty()
+               && (message.kind == Kind::Voice || message.kind == Kind::Status)) {
         audio_.push(message, now);
     }
 }

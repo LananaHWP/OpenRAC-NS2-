@@ -24,14 +24,14 @@
 #include <utility>
 #include <vector>
 
+#include "frame_seek.hpp"
+#include "game/common/key_labels.h"
 #include "game/common/keyboard_mouse/core.hpp"
 #include "game/common/keyboard_mouse/direct.hpp"
 #include "game/common/keyboard_mouse/free_look.hpp"
 #include "game/common/keyboard_mouse/menu_mouse.hpp"
-#include "game/common/key_labels.h"
 #include "game/rac4-ntsc/host/menu_font.h"
 #include "game/rac4-ntsc/host/mouse_cameras.h"
-#include "frame_seek.hpp"
 #include "openrac/game_host.h"
 #include "openrac/mod.hpp"
 #include "places.hpp"
@@ -63,6 +63,7 @@ float g_last_py = -1.0f;
 bool g_click_held = false;
 // The free-look camera's tilt limit, from the game's pitch limits at its last turn.
 float g_look_limit = kbm::kFirstPersonTiltLimit;
+
 // NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 
 // A tick's input and where the game is, with the on-screen pad's context.
@@ -310,18 +311,17 @@ void keys_end_seek(kbm::ActionSet held) {
 void show_keys(const Tick& t) {
     namespace kp = openrac::key_prompts;
     // The icons' cells by glyph code, from 0x10: the four shapes, L1, R1, L2, R2 and the sticks.
-    constexpr std::array<kp::Cell, RAC4_ICONS> kCodes = {
-        kp::kCross,
-        kp::kCircle,
-        kp::kTriangle,
-        kp::kSquare,
-        kp::L1,
-        kp::R1,
-        kp::L2,
-        kp::R2,
-        kp::kLeftStick,
-        kp::kRightStick
-    };
+    constexpr std::array<kp::Cell, RAC4_ICONS> kCodes =
+        {kp::kCross,
+         kp::kCircle,
+         kp::kTriangle,
+         kp::kSquare,
+         kp::L1,
+         kp::R1,
+         kp::L2,
+         kp::R2,
+         kp::kLeftStick,
+         kp::kRightStick};
     std::array<Action, 8> actions = kbm::prompt_actions(t.where, -1);
 
     // Lock-strafe and first person: the shoulder buttons do other jobs (strafe_buttons.hpp).
@@ -418,7 +418,7 @@ void step(const openrac_input* in, kbm::PadState pad) {
     keys_end_seek(held);
     menus_mouse(t, play, held, v);
 
-    v.held |= kbm::strafes(t.touch)     ? kbm::foot_strafe_buttons(held)
+    v.held |= kbm::strafes(t.touch)       ? kbm::foot_strafe_buttons(held)
               : kbm4::in_vehicle(t.touch) ? kbm4::vehicle_buttons(held)
                                           : kbm::buttons_with_dialog(t.where, held);
     v.held = static_cast<std::uint16_t>(v.held | bot_orders(t));

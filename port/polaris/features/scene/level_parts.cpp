@@ -357,10 +357,8 @@ void read_lighting(const fs::path& dir, LevelData& out) {
     // ignored.
     if (!json::parse_file(lighting_path.string(), lighting, parse_error)) {
         log::warn("{}: {}", lighting_path.string(), parse_error);
-    } else if (
-        lighting["version"].number() != 1
-        || lighting["fill_light"].type() != json::Value::Type::Bool
-    ) {
+    } else if (lighting["version"].number() != 1
+               || lighting["fill_light"].type() != json::Value::Type::Bool) {
         // The version or fill_light is wrong.
         log::warn("{}: expected version 1 and a boolean fill_light", lighting_path.string());
     } else {

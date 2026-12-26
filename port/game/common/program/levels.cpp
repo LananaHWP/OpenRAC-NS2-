@@ -253,9 +253,10 @@ bool rac3_level_program(int level, std::vector<std::uint8_t>* bytes, bool deadlo
                 }
 
                 // The level data's sector is the file's first sector plus the one in its header.
-                const std::uint64_t data = (static_cast<std::uint64_t>(word(toc, header + 4))
-                                            + static_cast<std::uint64_t>(word(toc, header + data_sector)))
-                                           * kSector;
+                const std::uint64_t data =
+                    (static_cast<std::uint64_t>(word(toc, header + 4))
+                     + static_cast<std::uint64_t>(word(toc, header + data_sector)))
+                    * kSector;
                 const std::vector<std::uint8_t> slot = iso->read_bytes(data + program_range, 8);
                 const std::int32_t offset = word(slot, 0);
                 const std::int32_t size = word(slot, 4);

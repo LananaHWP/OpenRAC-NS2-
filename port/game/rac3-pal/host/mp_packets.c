@@ -8,14 +8,14 @@
  * Owns no state of its own: it reads the frames (mp_link.c) and applies them to `room`, `lobby`,
  * `stats`, `dme` and the net objects. */
 
-#include "mp_custom_map.h"
 #include "../../common/lib/mp_known.h"
+#include "../../common/lib/mp_rules.h"
+#include "../../common/lib/mp_text.h"
+#include "mp_custom_map.h"
 #include "mp_net_internal.h"
 #include "mp_repeat.h"
 #include "mp_replay.h"
-#include "../../common/lib/mp_rules.h"
 #include "mp_score_pings.h"
-#include "../../common/lib/mp_text.h"
 #include "mpui/words.h"
 #include "openrac/game_host.h"
 #include "openrac/player_login.h"

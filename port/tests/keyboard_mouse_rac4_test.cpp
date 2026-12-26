@@ -219,7 +219,7 @@ constexpr std::uint32_t kFps = 0x00153000u;
 // The host's state as the mod sees it, set and read by the checks.
 // NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables): stubs get no context.
 std::vector<std::uint8_t> g_memory(kMemorySize);
-std::string g_version = "ntsc";   // the game version
+std::string g_version = "ntsc";  // the game version
 std::string g_game = "rac4";     // the game
 openrac_input g_input{};         // this frame's keys and mouse
 openrac_pad_fn g_pad = nullptr;  // the mod's pad callback
@@ -243,7 +243,8 @@ void host_fail(openrac_mod*, const char* reason) {
 int setting_bool(openrac_mod*, const char* key) {
     return std::strcmp(key, "capture_cursor") == 0 || std::strcmp(key, "menu_mouse") == 0
                    || std::strcmp(key, "key_prompts") == 0
-               ? 1 : 0;
+               ? 1
+               : 0;
 }
 
 // Returns 0 for every whole-number setting.
@@ -451,7 +452,9 @@ void test_controls_text() {
         const std::string_view key = action.key;
         const bool offered = key != "dodge" && key != "weapon_last";
 
-        CHECK(std::ranges::count(kbm4::kControls, key, &openrac::mods::SettingText::key) == offered);
+        CHECK(
+            std::ranges::count(kbm4::kControls, key, &openrac::mods::SettingText::key) == offered
+        );
     }
 
     // Empty help would leave the player guessing which buttons change with the camera.
@@ -712,8 +715,12 @@ void menu_pictures() {
     CHECK(load() == 0);
 
     const auto step = [&](float x, float y, bool down, bool now) {
-        const auto left = [](int c) { return 100.0f + 60.0f * static_cast<float>(c); };
-        const auto top = [](int r) { return 100.0f + 60.0f * static_cast<float>(r); };
+        const auto left = [](int c) {
+            return 100.0f + 60.0f * static_cast<float>(c);
+        };
+        const auto top = [](int r) {
+            return 100.0f + 60.0f * static_cast<float>(r);
+        };
 
         g_menu_boxes.clear();
 
@@ -728,8 +735,7 @@ void menu_pictures() {
         const Report r = menu_tick(x, y, down, now);
         std::uint16_t held = 0;
 
-        for (const std::uint16_t b :
-             {kbm::kUp, kbm::kDown, kbm::kLeft, kbm::kRight, kbm::kCross}) {
+        for (const std::uint16_t b : {kbm::kUp, kbm::kDown, kbm::kLeft, kbm::kRight, kbm::kCross}) {
             held = static_cast<std::uint16_t>(held | (r.held(b) ? b : 0));
         }
 

@@ -339,7 +339,8 @@ Result<void> FrameRecording::validate_view_effect_context(FrameViewContext conte
     // require a camera and colour finishing at their original command position.
     const bool effects = std::any_of(views.begin(), views.end(), [this](const FrameView& view) {
         return std::any_of(view.screen_effects.begin(), view.screen_effects.end(), [this](auto i) {
-            return i >= screen_effects.size() || screen_effects[i].kind != ScreenEffectKind::Atmosphere;
+            return i >= screen_effects.size()
+                   || screen_effects[i].kind != ScreenEffectKind::Atmosphere;
         });
     });
 

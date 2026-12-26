@@ -10,10 +10,10 @@
 #include <string.h>
 
 #include "../../common/lib/mp_known.h"
+#include "../../common/lib/mp_status.h"
 #include "mp_match.h"
 #include "mp_net_internal.h"
 #include "mp_rooms.h"
-#include "../../common/lib/mp_status.h"
 #include "openrac/game_host.h"
 
 /* The port of a game server whose address names none. */

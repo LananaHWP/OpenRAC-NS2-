@@ -16,11 +16,11 @@
 #include <string.h>
 
 #include "coop.h"
+#include "game/common/lib/pad_report.h"
 #include "mp_probe.h"
 #include "openrac/game_host.h"
 #include "openrac/game_lib.h"
 #include "openrac/guest.h"
-#include "game/common/lib/pad_report.h"
 
 /* The host's controllers. */
 #define PADS 4

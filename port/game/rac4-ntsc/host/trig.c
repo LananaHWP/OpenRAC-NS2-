@@ -55,8 +55,10 @@ void func_0013C518(gaddr out, gaddr in, float angle) {
     const float root = openrac_ps2_sqrt(openrac_ps2_sub(1.0f, openrac_ps2_mul(cosine, cosine)));
     const float sine = negative ? openrac_ps2_sub(0.0f, root) : root;
     const float turn[4][4] = {
-        {cosine, sine, 0, 0}, {openrac_ps2_sub(0.0f, sine), cosine, 0, 0},
-        {0, 0, 1, 0}, {0, 0, 0, 1},
+        {cosine, sine, 0, 0},
+        {openrac_ps2_sub(0.0f, sine), cosine, 0, 0},
+        {0, 0, 1, 0},
+        {0, 0, 0, 1},
     };
 
     /* Each row can be turned in place. The quadword loads and stores ignore the low bits. */

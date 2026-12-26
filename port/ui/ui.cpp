@@ -25,9 +25,9 @@ constexpr float kDefaultScreenWidth = 512.0f;
 constexpr float kDefaultScreenHeight = 448.0f;
 
 // The flags a caller gives a quad.
-constexpr std::uint32_t kQuadFlags =
-    OPENRAC_UI_FLAT | OPENRAC_UI_SHADED | OPENRAC_UI_NEAREST | OPENRAC_UI_REPEAT | OPENRAC_UI_MASK
-    | OPENRAC_UI_SHAPE | OPENRAC_UI_OUTSIDE | OPENRAC_UI_ADD;
+constexpr std::uint32_t kQuadFlags = OPENRAC_UI_FLAT | OPENRAC_UI_SHADED | OPENRAC_UI_NEAREST
+                                     | OPENRAC_UI_REPEAT | OPENRAC_UI_MASK | OPENRAC_UI_SHAPE
+                                     | OPENRAC_UI_OUTSIDE | OPENRAC_UI_ADD;
 
 // The HUD's placement in effect (openrac_ui_place_begin): its width, its number, how deep.
 float g_side = 0.0f;

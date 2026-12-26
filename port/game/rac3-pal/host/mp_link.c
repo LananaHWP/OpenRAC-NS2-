@@ -10,11 +10,11 @@
  * (`server_clock`). Takes no part in what a packet means: mp_packets.c dispatches them. The game
  * never sees these links: the Medius and DME stand-ins (mp_lobby.c, mp_dme.c) write to them. */
 
+#include "../../common/lib/mp_text.h"
 #include "mp_custom_map.h"
 #include "mp_fairplay.h"
 #include "mp_net_internal.h"
 #include "mp_replay.h"
-#include "../../common/lib/mp_text.h"
 #include "mpui/words.h"
 #include "openrac/game_host.h"
 
@@ -310,9 +310,8 @@ void mp_net_link_flush(net_link* l) {
     }
 
     if (!l->paced && sent) {
-        l->partial = openrac_net_partial(
-            l->out, l->out_len, sent == l->out_len ? sent : l->partial, sent
-        );
+        l->partial =
+            openrac_net_partial(l->out, l->out_len, sent == l->out_len ? sent : l->partial, sent);
     }
 
     memmove(l->out, l->out + sent, l->out_len - sent);

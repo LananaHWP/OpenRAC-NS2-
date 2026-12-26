@@ -205,7 +205,13 @@ struct Corner {
     std::array<float, 4> c;
 };
 
-void triangle(const openrac_game_ui_image& image, const Corner& a, const Corner& b, const Corner& c, bool smooth) {
+void triangle(
+    const openrac_game_ui_image& image,
+    const Corner& a,
+    const Corner& b,
+    const Corner& c,
+    bool smooth
+) {
     const float area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
 
     if (std::abs(area) < 1e-6f) {
@@ -229,7 +235,8 @@ void triangle(const openrac_game_ui_image& image, const Corner& a, const Corner&
             const float px = static_cast<float>(x) + 0.5f;
             const float py = static_cast<float>(y) + 0.5f;
 
-            if (!edge(a, b, px, py, sign) || !edge(b, c, px, py, sign) || !edge(c, a, px, py, sign)) {
+            if (!edge(a, b, px, py, sign) || !edge(b, c, px, py, sign)
+                || !edge(c, a, px, py, sign)) {
                 continue;
             }
 
@@ -259,7 +266,8 @@ void triangle(const openrac_game_ui_image& image, const Corner& a, const Corner&
                 t = texel(image, static_cast<int>(u + 0.5f), static_cast<int>(v + 0.5f));
             }
 
-            const float alpha = std::clamp(t[3] * (a.c[3] * wa + b.c[3] * wb + c.c[3] * wc), 0.0f, 1.0f);
+            const float alpha =
+                std::clamp(t[3] * (a.c[3] * wa + b.c[3] * wb + c.c[3] * wc), 0.0f, 1.0f);
             float* out = &g_picture[static_cast<std::size_t>(y * g_wide + x) * 3];
 
             for (std::size_t n = 0; n < 3; ++n) {
@@ -270,21 +278,28 @@ void triangle(const openrac_game_ui_image& image, const Corner& a, const Corner&
     }
 }
 
-void draw(const openrac_game_ui_image& image, const float (&x)[4], const float (&y)[4], const float (&u)[4], const float (&v)[4], const std::uint32_t (&rgba)[4], bool smooth) {
+void draw(
+    const openrac_game_ui_image& image,
+    const float (&x)[4],
+    const float (&y)[4],
+    const float (&u)[4],
+    const float (&v)[4],
+    const std::uint32_t (&rgba)[4],
+    bool smooth
+) {
     std::array<Corner, 4> at{};
 
     for (std::size_t n = 0; n < 4; ++n) {
         const float left = kGameWide * 0.5f - kGameWide * 0.5f * g_wider;
-        at[n] = {
-            (x[n] - left) / (kGameWide * g_wider) * static_cast<float>(g_wide),
-            y[n] / kGameHigh * kHigh,
-            u[n],
-            v[n],
-            {static_cast<float>(rgba[n] & 255) / 255.0f,
-             static_cast<float>(rgba[n] >> 8 & 255) / 255.0f,
-             static_cast<float>(rgba[n] >> 16 & 255) / 255.0f,
-             static_cast<float>(rgba[n] >> 24) / 128.0f}
-        };
+        at[n] =
+            {(x[n] - left) / (kGameWide * g_wider) * static_cast<float>(g_wide),
+             y[n] / kGameHigh * kHigh,
+             u[n],
+             v[n],
+             {static_cast<float>(rgba[n] & 255) / 255.0f,
+              static_cast<float>(rgba[n] >> 8 & 255) / 255.0f,
+              static_cast<float>(rgba[n] >> 16 & 255) / 255.0f,
+              static_cast<float>(rgba[n] >> 24) / 128.0f}};
     }
 
     triangle(image, at[0], at[1], at[2], smooth);
@@ -331,9 +346,8 @@ int picture(int id, openrac_game_ui_image* out) {
     return named_image("picture " + std::to_string(id), out);
 }
 
-openrac_front_host g_host = {
-    glyph, kerning, page, picture, shape, nullptr, OPENRAC_FRONT_LOOK_DEADLOCKED, 0.0f
-};
+openrac_front_host g_host =
+    {glyph, kerning, page, picture, shape, nullptr, OPENRAC_FRONT_LOOK_DEADLOCKED, 0.0f};
 
 // The menus' own red page behind everything, as the title menu has it.
 void draw_background() {
@@ -347,8 +361,15 @@ void draw_background() {
     const float half = kGameWide * 0.5f * g_wider;
     const float l = kGameWide * 0.5f - half, r = kGameWide * 0.5f + half;
     const float w = image.width, h = image.height;
-    draw(image, {l, r, l, r}, {0, 0, kGameHigh, kGameHigh}, {0, w, 0, w}, {0, 0, h, h},
-         {0x80808080u, 0x80808080u, 0x80808080u, 0x80808080u}, true);
+    draw(
+        image,
+        {l, r, l, r},
+        {0, 0, kGameHigh, kGameHigh},
+        {0, w, 0, w},
+        {0, 0, h, h},
+        {0x80808080u, 0x80808080u, 0x80808080u, 0x80808080u},
+        true
+    );
 }
 
 }  // namespace
@@ -360,25 +381,44 @@ void openrac_ui_screen(float* width, float* height) {
 }
 
 int openrac_ui_draw_quad(const openrac_ui_quad* q) {
-    const openrac_game_ui_image image = (q->flags & OPENRAC_UI_FLAT) ? openrac_game_ui_image{} : q->image;
+    const openrac_game_ui_image image =
+        (q->flags & OPENRAC_UI_FLAT) ? openrac_game_ui_image{} : q->image;
     draw(image, q->x, q->y, q->u, q->v, q->rgba, false);
     return 1;
 }
 
 int openrac_ui_draw_glyph(const openrac_ui_glyph* g) {
-    draw(g->page, {g->rect[0], g->rect[2], g->rect[0], g->rect[2]},
-         {g->rect[1], g->rect[1], g->rect[3], g->rect[3]},
-         {g->cell[0], g->cell[2], g->cell[0], g->cell[2]},
-         {g->cell[1], g->cell[1], g->cell[3], g->cell[3]}, g->rgba, true);
+    draw(
+        g->page,
+        {g->rect[0], g->rect[2], g->rect[0], g->rect[2]},
+        {g->rect[1], g->rect[1], g->rect[3], g->rect[3]},
+        {g->cell[0], g->cell[2], g->cell[0], g->cell[2]},
+        {g->cell[1], g->cell[1], g->cell[3], g->cell[3]},
+        g->rgba,
+        true
+    );
     return 1;
 }
 
-int openrac_ui_draw_rect(const openrac_game_ui_image* image, const float rect[4], const float cell[4], const uint32_t rgba[4], uint32_t flags) {
+int openrac_ui_draw_rect(
+    const openrac_game_ui_image* image,
+    const float rect[4],
+    const float cell[4],
+    const uint32_t rgba[4],
+    uint32_t flags
+) {
     const bool flat = image == nullptr || (flags & OPENRAC_UI_FLAT);
     const openrac_game_ui_image none{};
     const std::uint32_t tones[4] = {rgba[0], rgba[1], rgba[2], rgba[3]};
-    draw(flat ? none : *image, {rect[0], rect[2], rect[0], rect[2]}, {rect[1], rect[1], rect[3], rect[3]},
-         {cell[0], cell[2], cell[0], cell[2]}, {cell[1], cell[1], cell[3], cell[3]}, tones, true);
+    draw(
+        flat ? none : *image,
+        {rect[0], rect[2], rect[0], rect[2]},
+        {rect[1], rect[1], rect[3], rect[3]},
+        {cell[0], cell[2], cell[0], cell[2]},
+        {cell[1], cell[1], cell[3], cell[3]},
+        tones,
+        true
+    );
     return 1;
 }
 
@@ -424,7 +464,9 @@ const char* openrac_env_string(const char*) {
 void rac4_front_text(char* out, size_t size, int id) {
     const auto found = g_texts.find({std::max(openrac_said_in(), 1), id});
     rac4_front_utf8(
-        out, size, reinterpret_cast<const std::uint8_t*>(found != g_texts.end() ? found->second.c_str() : "")
+        out,
+        size,
+        reinterpret_cast<const std::uint8_t*>(found != g_texts.end() ? found->second.c_str() : "")
     );
 }
 
@@ -512,7 +554,11 @@ int main(int count, char** values) {
     std::ofstream out(values[2], std::ios::binary);
     out << "P6\n" << g_wide << " " << kHigh << "\n255\n";
     for (const float share : g_picture) {
-        out.put(static_cast<char>(static_cast<unsigned char>(std::clamp(share, 0.0f, 1.0f) * 255.0f + 0.5f)));
+        out.put(
+            static_cast<char>(
+                static_cast<unsigned char>(std::clamp(share, 0.0f, 1.0f) * 255.0f + 0.5f)
+            )
+        );
     }
 
     return out.good() ? 0 : 1;

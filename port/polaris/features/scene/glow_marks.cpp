@@ -64,7 +64,7 @@ bool LevelScene::build_glow_shader() {
             shaders::glow_marks_frag,
             error
         )) {
-        log::warn("The world adds no glow: {}", error);
+        log::warn("the world adds no glow: {}", error);
         m_glow_marks.release();
         return false;
     }

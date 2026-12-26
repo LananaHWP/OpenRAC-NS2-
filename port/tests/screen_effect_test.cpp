@@ -231,7 +231,9 @@ void test_atmosphere() {
             const auto& rgb = context.blits[2 * i];
             const auto& depth = context.blits[2 * i + 1];
             CHECK(rgb.from == 11000 + i && rgb.pictures == gpu::kColour);
-            CHECK(depth.from == view.framebuffer && depth.pictures == (gpu::kDepth | gpu::kStencil));
+            CHECK(
+                depth.from == view.framebuffer && depth.pictures == (gpu::kDepth | gpu::kStencil)
+            );
             CHECK(rgb.to == depth.to && rgb.to != view.framebuffer);
             CHECK(rgb.source.width == view.width && rgb.source.height == view.height);
             CHECK(depth.place.width == view.width && depth.place.height == view.height);
@@ -544,10 +546,16 @@ void draw_pass(const PassDesc& pass, std::span<const Draw> draws) {
         CHECK(draw.program != nullptr && *draw.program);
         if (pass.name == "Atmosphere") {
             CHECK(draw.textures.size() == 3);
-            std::memcpy(g_context->depth_map.data(), &draw.constants[g_context->depth_offset],
-                        sizeof(g_context->depth_map));
-            std::memcpy(g_context->radius.data(), &draw.constants[g_context->radius_offset],
-                        sizeof(g_context->radius));
+            std::memcpy(
+                g_context->depth_map.data(),
+                &draw.constants[g_context->depth_offset],
+                sizeof(g_context->depth_map)
+            );
+            std::memcpy(
+                g_context->radius.data(),
+                &draw.constants[g_context->radius_offset],
+                sizeof(g_context->radius)
+            );
         } else {
             CHECK(draw.textures.size() == 2);
         }

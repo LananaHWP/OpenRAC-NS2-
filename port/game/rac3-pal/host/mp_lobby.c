@@ -9,14 +9,14 @@
  * Owns `lobby`, the table of replies the lobby knows (`lobby_replies`), and the game's CREATE page
  * (the players spinner). The city list is mp_cities.c, the stats requests are mp_stats.c. */
 
+#include "../../common/lib/mp_rules.h"
+#include "../../common/lib/mp_text.h"
 #include "mp_front.h"
 #include "mp_front_live.h"
 #include "mp_front_parts.h"
 #include "mp_net_internal.h"
 #include "mp_rooms.h"
-#include "../../common/lib/mp_rules.h"
 #include "mp_social.h"
-#include "../../common/lib/mp_text.h"
 #include "mpui/words.h"
 #include "openrac/game_host.h"
 

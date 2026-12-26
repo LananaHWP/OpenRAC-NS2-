@@ -15,9 +15,9 @@
 #include <string_view>
 #include <vector>
 
-#include "mpui/front/look.h"
 #include "mpui/front/front.h"
 #include "mpui/front/keys.h"
+#include "mpui/front/look.h"
 #include "mpui/front/theme.h"
 #include "mpui/words.h"
 #include "tests/check.h"
@@ -75,8 +75,9 @@ public:
             marked = m_clip ? intersect(box, *m_clip) : box;
         }
         // The list uses a three-unit thumb, bright while held; Deadlocked's is as wide as its bar.
-        if (deadlocked ? drawn_in({0, 0, 0, 0.0f}) && std::abs(box.w - look().bar) < 0.01f && box.h > 10
-                       : drawn_in(theme::kLineHot) && box.w == 3 && box.h > 10 && ink.a > 0.74f) {
+        if (deadlocked
+                ? drawn_in({0, 0, 0, 0.0f}) && std::abs(box.w - look().bar) < 0.01f && box.h > 10
+                : drawn_in(theme::kLineHot) && box.w == 3 && box.h > 10 && ink.a > 0.74f) {
             thumb = box;
         }
         for (const Point corner : corners) {

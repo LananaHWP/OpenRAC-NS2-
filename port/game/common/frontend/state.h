@@ -591,6 +591,7 @@ struct State {
     // The pool keys particle textures took for that renderer: a texture made again takes a new
     // one, never another texture's.
     std::uint32_t particle_keys = 0;
+
     // A sky sprite the game drew since the last frame (sky_sprite).
     struct SkySprite {
         std::array<std::uint8_t, 0x20> record{};  // The game's record.
@@ -730,7 +731,9 @@ struct Shots {
     // Returns the frame to take that `frame` stands for, with `before` the one shown before it: itself, or one
     // just gone by that no picture was shown at (a split screen counts two frames a tick; a late tick's picture
     // is left out). Nothing when there is none.
-    [[nodiscard]] std::optional<std::uint64_t> stands_for(std::uint64_t frame, std::uint64_t before) const {
+    [[nodiscard]] std::optional<std::uint64_t> stands_for(
+        std::uint64_t frame, std::uint64_t before
+    ) const {
         constexpr std::uint64_t kMost = 4;  // a picture later than this is not that frame's
         const std::uint64_t past = every > 0 ? frame % every : 0;
 

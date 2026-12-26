@@ -9,8 +9,8 @@
  * Each function is named by its address in the game (mp_func_<address>, the decomp's func_<address>),
  * and the rows of mp/libraries.tsv that name this file say how the generated code calls it. */
 
-#include "mp_net_internal.h"
 #include "../../common/lib/mp_text.h"
+#include "mp_net_internal.h"
 #include "mpui/words.h"
 #include "openrac/game_host.h"
 

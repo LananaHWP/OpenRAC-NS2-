@@ -59,7 +59,9 @@ public:
     void fill_across(const Area& area, Colour left, Colour right);
 
     // Fills `area` from `lit` in its top right and bottom left corners to `dim` in the other two.
-    void fade(const Area& area, Colour lit, Colour dim) { fill_corners(area, {dim, lit, lit, dim}); }
+    void fade(const Area& area, Colour lit, Colour dim) {
+        fill_corners(area, {dim, lit, lit, dim});
+    }
 
     // Fills the quad `corners` (in strip order), a colour each.
     void quad(const Point (&corners)[4], const Colour (&colours)[4]);
@@ -141,7 +143,9 @@ private:
     static TextStyle as_look(TextStyle style);
 
     // Prints a line in a style that is the look's already.
-    float print(const Area& area, std::string_view text, TextStyle style, Colour colour, Align align);
+    float print(
+        const Area& area, std::string_view text, TextStyle style, Colour colour, Align align
+    );
 
     // One push() in force.
     struct Layer {
