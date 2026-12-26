@@ -69,9 +69,22 @@
 #include "polaris/features/scene/visual_model.h"
 #include "settings.h"
 
+#if defined(__GLIBC__)
+#include <malloc.h>
+#endif
+
 namespace openrac::frontend {
 
 namespace {
+
+// Gives what the last level's load and the level before it left free back to the system. glibc keeps
+// it: Deadlocked, going back and forth between two levels, held 1.4 GB it no longer used after five
+// changes. The other systems' allocators return it by themselves.
+void return_freed_memory() {
+#if defined(__GLIBC__)
+    malloc_trim(0);
+#endif
+}
 
 #include "special_acquisition.inc"
 
@@ -949,6 +962,8 @@ void use_level(int number) {
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - upload_started)
             .count()
     );
+
+    return_freed_memory();
 
     // An Android system that closes the game leaves no report: the log says how close it was.
     renderer::pcsx2_pack::log_memory();
