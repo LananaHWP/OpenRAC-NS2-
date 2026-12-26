@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "../../common/lib/strip_state.h"
+#include "coop.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
 #include "textures.h"
@@ -93,7 +94,7 @@ void func_L02_003C6480(int argument) {
          .row_unit = f32_at(WATER_ROW_STEP),
          .reach = f32_at(WATER_WAVE_REACH),
          .shade = f32_at(WATER_SHADE),
-         .picture_wider = rac4_view_wider(),
+         .picture_wider = rac4_coop_on() ? openrac_game_picture_wider() : rac4_view_wider(),
          .texture_base = TEXTURES,
          .white_texture = -1,
          .tests_after = TESTS_AFTER,

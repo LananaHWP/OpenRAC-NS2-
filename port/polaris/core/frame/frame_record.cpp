@@ -11,6 +11,7 @@
 #include <cmath>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace openrac::renderer {
 namespace {
@@ -546,6 +547,23 @@ void FrameRecorder::view_end() {
     push(c);
 }
 
+void FrameRecorder::mute(bool on) {
+    if (on == m_muted) {
+        return;
+    }
+
+    view_end();
+    m_muted = on;
+
+    if (on) {
+        m_heard = std::exchange(m_open, FrameRecording{});
+    } else {
+        m_open = std::exchange(m_heard, FrameRecording{});
+    }
+
+    ++m_capture_revision;
+}
+
 void FrameRecorder::push_screen_effect(const ScreenEffect& effect) {
     FrameCommand command;
 
@@ -558,6 +576,7 @@ void FrameRecorder::push_screen_effect(const ScreenEffect& effect) {
 }
 
 void FrameRecorder::close() {
+    mute(false);
     m_anchor = 0;
 
     // A view still open when the frame closes ends with it.

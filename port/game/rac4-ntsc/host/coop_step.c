@@ -10,6 +10,14 @@
 
 #include <string.h>
 
+/* No packet came since the last look. */
+#define MARGIN_NONE 1000
+/* Ticks between two looks at the margins, and the calm ones before a shorter delay. */
+#define LOOK_TICKS 30
+#define LOOKS_CALM 10
+/* One look adds so much at the most. */
+#define DELAY_STEP 4
+
 static void put(uint8_t** p, uint32_t v, int bytes) {
     for (int i = 0; i < bytes; i++) {
         *(*p)++ = (uint8_t)(v >> (8 * i));
@@ -51,6 +59,7 @@ void coop_step_start(
         seat->from = in ? tick : COOP_NO_END;
         seat->until = COOP_NO_END;
         seat->have = seat->answered = tick;
+        seat->low[0] = seat->low[1] = MARGIN_NONE;
     }
 }
 
@@ -106,6 +115,48 @@ int coop_step_join(struct coop_step* s, int seat, uint32_t tick) {
     s->seat[seat].have = tick;
     s->seat[seat].answered = s->seat[s->own].have;
     return 1;
+}
+
+int coop_step_tune(struct coop_step* s) {
+    int low = MARGIN_NONE, theirs = MARGIN_NONE, ours = MARGIN_NONE;
+
+    for (int i = 0; i < COOP_SEATS; i++) {
+        struct coop_seat* seat = &s->seat[i];
+
+        if (i == s->own || !plays(seat, s->tick)) {
+            continue;
+        }
+
+        low = seat->low[1] < low ? seat->low[1] : low;
+        ours = seat->margin < ours ? seat->margin : ours;
+
+        const int spare = (int)(seat->have - s->tick);
+
+        theirs = spare < theirs ? spare : theirs;
+    }
+
+    if (s->rest > 0) {
+        s->rest--;
+    } else {
+        s->rest = LOOK_TICKS;
+
+        for (int i = 0; i < COOP_SEATS; i++) {
+            s->seat[i].low[0] = s->seat[i].low[1] = MARGIN_NONE;
+        }
+
+        s->calm = low >= 3 && low != MARGIN_NONE ? s->calm + 1 : 0;
+
+        if (low < 1) {
+            coop_step_delay(s, s->delay + (1 - low < DELAY_STEP ? 1 - low : DELAY_STEP));
+            /* What is under way still says the old delay. */
+            s->rest = 2 * LOOK_TICKS;
+        } else if (s->calm >= LOOKS_CALM) {
+            coop_step_delay(s, s->delay - (low - 1) / 2);
+            s->calm = 0;
+        }
+    }
+
+    return ours != MARGIN_NONE && theirs != MARGIN_NONE && ours - theirs >= 3;
 }
 
 size_t coop_step_write(const struct coop_step* s, uint8_t* out, size_t room) {
@@ -183,9 +234,20 @@ int coop_step_read(struct coop_step* s, int seat, const uint8_t* in, size_t size
         const uint32_t answered = get(&p, 4);
 
         /* Never more than was sent, and never back: packets overtake each other. */
-        if (i == s->own && answered <= s->seat[i].have && answered > from->answered) {
-            from->answered = answered;
-            from->margin = (int)(answered - tick);
+        if (i != s->own || answered > s->seat[i].have || answered < from->answered) {
+            continue;
+        }
+
+        const int margin = (int)(answered - tick);
+
+        from->answered = answered;
+        from->margin = margin;
+
+        if (margin < from->low[0]) {
+            from->low[1] = from->low[0];
+            from->low[0] = margin;
+        } else if (margin < from->low[1]) {
+            from->low[1] = margin;
         }
     }
 

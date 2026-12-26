@@ -9,6 +9,7 @@
  * on what each computer did before, and the C holds its address. */
 #include "coop_state.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -93,8 +94,12 @@ uint8_t* coop_state_pack(const uint32_t theirs[COOP_PAGES], size_t* size) {
     coop_state_sums(ours);
 
     for (unsigned i = 0; i < COOP_PAGES; i++) {
-        head.pages += ours[i] != theirs[i];
+        if (ours[i] != theirs[i] && head.pages++ < 40) {
+            fprintf(stderr, " %06x", (unsigned)page_at(i));
+        }
     }
+
+    fprintf(stderr, " : %u pages differ\n", head.pages);
 
     openrac_guest_get_allocation_state(&head.places);
     head.texts = head.places.strings_end - GUEST_STRINGS;
@@ -163,6 +168,33 @@ static int copy_fits(const struct copy_head* head, const uint8_t* plain) {
     return 1;
 }
 
+/* What differed, in the log: the first words of each page. */
+static void tell_words(gaddr page, const uint8_t* theirs) {
+    int told = 0;
+
+    for (gaddr at = 0; at < COOP_PAGE && told < 4; at += 4) {
+        uint32_t here, there;
+
+        memcpy(&here, G(page + at), 4);
+        memcpy(&there, theirs + at, 4);
+
+        if (here != there) {
+            fprintf(
+                stderr,
+                "%s%06x %08x/%08x",
+                told++ == 0 ? "[info] rac4: co-op: apart " : ", ",
+                (unsigned)(page + at),
+                here,
+                there
+            );
+        }
+    }
+
+    if (told != 0) {
+        fputc('\n', stderr);
+    }
+}
+
 /* Puts the parts of a copy that fits in their places. Returns 0, with nothing changed, for a map that is
  * not this build's. */
 static int take_copy(const struct copy_head* head, const uint8_t* plain) {
@@ -190,6 +222,7 @@ static int take_copy(const struct copy_head* head, const uint8_t* plain) {
     for (uint32_t i = 0; i < head->pages; i++) {
         const uint8_t* p = statics + head->statics + (size_t)i * (COOP_PAGE + 2u);
 
+        tell_words(page_at(p[0] | (unsigned)p[1] << 8), p + 2);
         memcpy(G(page_at(p[0] | (unsigned)p[1] << 8)), p + 2, COOP_PAGE);
     }
 

@@ -26,6 +26,15 @@
 #define WIDE_PICTURE openrac_game_picture_wider()
 #endif
 
+/* How much the player's Field of View opens the view, and whether the fix whose flag is at `flag` is on: a
+ * game that several computers play in step (rac4's campaign online) has the same answers on all. */
+#ifndef WIDE_OPENED
+#define WIDE_OPENED openrac_game_view_opened()
+#endif
+#ifndef WIDE_FIX_ON
+#define WIDE_FIX_ON(flag) (*(flag) != 0)
+#endif
+
 enum {
     WIDE_CULL_MATRIX = 0x100,  /* camera block: the cull matrix */
     WIDE_CLIP_TAN_X = 0x2C0,   /* view block: the clip constants' tangent ... */
@@ -147,12 +156,13 @@ static float wide_wider_for(const unsigned char** flag, const char* key, float* 
     }
 
     /* With the fix off the view stays the game's own. */
-    const float opened = **flag ? openrac_game_view_opened() : 1.0f;
+    const int on = WIDE_FIX_ON(*flag);
+    const float opened = on ? WIDE_OPENED : 1.0f;
 
     *taller = opened;
 
     /* With the fix off the view stays the game's own. */
-    return **flag ? WIDE_PICTURE * opened : 1.0f;
+    return on ? WIDE_PICTURE * opened : 1.0f;
 }
 
 /* A list's run, with the view opened by `wider` and `taller` for the callbacks' tests. */

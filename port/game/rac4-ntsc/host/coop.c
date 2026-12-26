@@ -22,6 +22,7 @@
 #include "openrac/guest.h"
 #include "openrac/host_env.h"
 #include "openrac/net_frame.h"
+#include "openrac/sound_engine.h"
 #include "rac4_game.h"
 
 #define HOST 0
@@ -33,12 +34,17 @@
 #define ROUNDS 16
 /* A packet goes again so often while the game waits. */
 #define AGAIN_MS 16
+/* A wait of a frame and more: the picture stood still. */
+#define FELT_MS 17
+/* The pause in a tick that runs ahead of the others. */
+#define AHEAD_MS 2
 /* Ticks between finding a game that went another way and the meeting that puts it right. */
 #define MEET_AHEAD 40
 /* The frame from which a test's level may be asked for. */
 #define TEST_FRAME 300
 
 void func_0045CA60(int level, int save, int mission); /* level_change_request */
+int func_00157F98(void);                              /* the sound library's answers (sound.c) */
 
 /* The messages of COOP_CONTROL, by their first byte. */
 enum {
@@ -93,7 +99,7 @@ static struct {
 
     int64_t said; /* when a packet last went */
     int64_t waited, waited_most;
-    unsigned long waits;
+    unsigned long waits, felt;
 } s;
 
 static uint32_t word_of(const uint8_t* p) {
@@ -240,7 +246,7 @@ static void take_long(int from, uint8_t* bytes, uint32_t size) {
     if (kind == SEND_SUMS && s.own == HOST && size == 8 + 4 * COOP_PAGES) {
         free(s.theirs[from]);
         s.theirs[from] = (uint32_t*)(void*)bytes;
-    } else if (kind == SEND_COPY && from == HOST && size > 16) {
+    } else if (kind == SEND_COPY && from == HOST && size > 24) {
         free(s.copy);
         s.copy = bytes;
         s.copy_size = size;
@@ -306,8 +312,18 @@ static void start_ticks(uint32_t tick) {
     s.phase = RUNNING;
 }
 
-/* Sends every guest what his memory lacks. */
+/* The most the handles of the sounds take (openrac_sound_handles_save). */
+#define HANDLES_MOST 4096
+
+/* Sends every guest what his memory lacks, and the handles of the sounds. */
 static void meet_as_host(uint32_t tick) {
+    /* The words before the copy: the tick, the size of the handles, and them. */
+    static uint32_t head[2 + HANDLES_MOST / 4];
+    const uint32_t handles = (uint32_t)openrac_sound_handles_save(head + 2, HANDLES_MOST);
+
+    head[0] = tick;
+    head[1] = handles;
+
     unsigned left = s.seats & ~(1u << HOST);
 
     while (left != 0) {
@@ -324,7 +340,7 @@ static void meet_as_host(uint32_t tick) {
 
             if (copy != NULL) {
                 fprintf(stderr, "[info] rac4: co-op: seat %d gets %zu bytes\n", i, size);
-                send_long(i, SEND_COPY, &tick, 1, copy, size);
+                send_long(i, SEND_COPY, head, 2 + (handles + 3) / 4, copy, size);
                 free(copy);
             }
 
@@ -337,6 +353,9 @@ static void meet_as_host(uint32_t tick) {
             s.link->wait(AGAIN_MS);
         }
     }
+
+    /* The host's own sounds stop too: from here on every game hears of its sounds alike. */
+    openrac_sound_handles_load(head + 2, handles);
 }
 
 /* Takes the host's copy; returns its tick. */
@@ -356,10 +375,14 @@ static uint32_t meet_as_guest(void) {
         s.link->wait(AGAIN_MS);
     }
 
-    const uint32_t tick = word_of(s.copy + 8);
+    const uint32_t tick = word_of(s.copy + 8), handles = word_of(s.copy + 12);
+    const size_t before = 16 + ((size_t)handles + 3) / 4 * 4;
 
-    if (!coop_state_apply(s.copy + 12, s.copy_size - 12)) {
+    if (handles > HANDLES_MOST || before >= s.copy_size
+        || !coop_state_apply(s.copy + before, s.copy_size - before)) {
         fprintf(stderr, "[error] rac4: co-op: the host's copy does not fit this game\n");
+    } else if (openrac_sound_handles_load(s.copy + 16, handles) != 0) {
+        fprintf(stderr, "[error] rac4: co-op: this game has not the host's sound banks\n");
     }
 
     free(s.copy);
@@ -371,6 +394,8 @@ static void meet(uint32_t tick) {
     const int64_t from = openrac_net_ms();
 
     s.run++;
+    /* What the sound library still owes the game comes first, in every game. */
+    func_00157F98();
 
     if (s.own == HOST) {
         meet_as_host(tick);
@@ -418,6 +443,7 @@ static void wait_for_pads(void) {
     const int64_t took = openrac_net_ms() - from;
 
     s.waits++;
+    s.felt += took >= FELT_MS;
     s.waited += took;
     s.waited_most = took > s.waited_most ? took : s.waited_most;
 }
@@ -466,6 +492,13 @@ static void run_tick(void) {
     send_pads();
     pump();
     wait_for_pads();
+
+    /* A blank's time is made up for in the next few: the others catch up a little in each. */
+    if (coop_step_tune(&s.step)) {
+        s.link->wait(AHEAD_MS);
+        pump();
+    }
+
     sum_memory();
     coop_step_take(&s.step, s.now);
 
@@ -480,11 +513,13 @@ static void run_tick(void) {
             s.blanks,
             s.same,
             s.other,
+            s.step.delay,
             s.waits,
+            s.felt,
             (long long)s.waited,
             (long long)s.waited_most
         );
-        s.waits = s.blanks = 0;
+        s.waits = s.felt = s.blanks = 0;
         s.waited = s.waited_most = 0;
     }
 }

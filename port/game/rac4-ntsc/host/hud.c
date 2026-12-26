@@ -310,9 +310,11 @@ void func_005002A8(gaddr page) {
  * the panels beside them, over the whole of a wider window as the views are. */
 void func_L00_005940A0(void) {
     s_frame = 1;
+    rac4_view_lines(1);
     rac4_wide_holds(1);
     func_L00_005940A0__game();
     rac4_wide_holds(0);
+    rac4_view_lines(0);
     s_frame = 0;
 }
 

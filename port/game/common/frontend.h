@@ -197,6 +197,8 @@ void view_camera(std::span<const std::uint8_t> ram);
 void view_layers(unsigned layers);
 // Closes the view view_begin opened.
 void view_end();
+// While on, what is recorded is dropped (openrac_frame_mute).
+void mute(bool on);
 // How a game image (openrac_game_ui_image) becomes a decoded image: set by the 2D layer's image
 // cache (frontend/ui_images); until it is, items with an image are not recorded (the caller draws
 // its way) and picture_image draws nothing.

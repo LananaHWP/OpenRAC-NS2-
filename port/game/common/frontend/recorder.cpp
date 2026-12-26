@@ -721,6 +721,13 @@ void view_end() {
     }
 }
 
+void mute(bool on) {
+    // With no window open there is no recording to leave out of.
+    if (g) {
+        g->recorder.mute(on);
+    }
+}
+
 void scissor(const float* rect) {
     // With no window open there is no recording to add to.
     if (g) {

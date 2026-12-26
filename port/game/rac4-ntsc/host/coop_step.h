@@ -39,7 +39,8 @@ struct coop_step {
     uint32_t session; /* packets of another one are dropped */
     int own;          /* this computer's seat */
     int delay;
-    uint32_t tick; /* the next one to run */
+    uint32_t tick;  /* the next one to run */
+    int calm, rest; /* coop_step_tune's: looks with pads to spare, and ticks until the next look */
 
     struct coop_seat {
         /* The ticks it plays: from `from`, before `until`. Outside its pad rests and nobody waits for it. */
@@ -47,6 +48,7 @@ struct coop_step {
         uint32_t have;     /* its pads before this tick are here */
         uint32_t answered; /* our pads before this tick are there */
         int margin;        /* of them, those it had not played yet, in its last packet */
+        int low[2];        /* the two lowest margins since coop_step_tune last looked */
         struct coop_pad pads[COOP_KEPT];
     } seat[COOP_SEATS];
 };
@@ -78,6 +80,11 @@ int coop_step_leave(struct coop_step* s, int seat, uint32_t tick);
 
 /* `seat` plays from `tick` on, which must not have run yet: returns 0 when it has. */
 int coop_step_join(struct coop_step* s, int seat, uint32_t tick);
+
+/* Once a tick: makes the delay as short as the line allows. Longer when this player's pads come too late
+ * twice in half a second, shorter when five seconds went with two to spare. Returns 1 when this
+ * computer runs ahead of the others, who then wait for it less when it pauses a moment. */
+int coop_step_tune(struct coop_step* s);
 
 /* Writes the packet for the others. Returns its size, 0 when `room` is too small. */
 size_t coop_step_write(const struct coop_step* s, uint8_t* out, size_t room);

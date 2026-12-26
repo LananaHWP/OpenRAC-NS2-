@@ -57,7 +57,8 @@ static void send_all(int from, int players, int round, int slow, int loss) {
     }
 }
 
-static void run(int players, int delay, int slow, int loss) {
+/* With `tune` the games find the delay themselves; the waits then count from round 2000 on. */
+static void run(int players, int delay, int slow, int loss, int tune) {
     int waits = 0;
 
     memset(sum, 0, sizeof sum);
@@ -86,6 +87,10 @@ static void run(int players, int delay, int slow, int loss) {
             if (coop_step_missing(&game[i]) == 0) {
                 struct coop_pad pads[COOP_SEATS];
 
+                if (tune) {
+                    coop_step_tune(&game[i]);
+                }
+
                 coop_step_take(&game[i], pads);
 
                 /* The sum of the first 800 ticks, the same number in every game. */
@@ -96,7 +101,7 @@ static void run(int players, int delay, int slow, int loss) {
                     }
                 }
             } else {
-                waits++;
+                waits += !tune || round >= 2000;
             }
 
             send_all(i, players, round, slow, loss);
@@ -106,12 +111,15 @@ static void run(int players, int delay, int slow, int loss) {
     printf(
         "%d players, delay %d, line %d, loss %d%%: %u ticks in 3000 rounds, %d waits\n",
         players,
-        delay,
+        game[0].delay,
         slow,
         loss,
         game[0].tick - 100,
         waits
     );
+
+    /* A line of `slow` to `slow` + 3 rounds: no more delay than that, and what lost packets need. */
+    CHECK(!tune || (waits <= 1000 * players * 3 / 100 && game[0].delay <= slow + 8));
 
     for (int i = 0; i < players; i++) {
         CHECK(game[i].tick >= 900);
@@ -166,11 +174,15 @@ static void leave_and_join(void) {
 }
 
 int main(void) {
-    run(2, 3, 1, 0);
-    run(2, 6, 3, 3);
-    run(2, 2, 6, 10);
-    run(4, 8, 6, 3);
-    run(4, 10, 6, 20);
+    run(2, 3, 1, 0, 0);
+    run(2, 6, 3, 3, 0);
+    run(2, 2, 6, 10, 0);
+    run(4, 8, 6, 3, 0);
+    run(4, 10, 6, 20, 0);
+    run(2, 2, 2, 1, 1);
+    run(2, 2, 8, 3, 1);
+    run(4, 1, 6, 3, 1);
+    run(2, 20, 1, 0, 1);
     broken_packets();
     leave_and_join();
     puts("ok");
