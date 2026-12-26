@@ -28,6 +28,7 @@
 #include "openrac/host_env.h"
 #include "rac4_game.h"
 
+#define TRAFFIC_MS 5000
 #define LOOK_MS 50  /* game_checks/rac4/online.py measures from these */
 #define ASK_MS 1500 /* between two lists, or two tries */
 #define DUEL_MS 2000
@@ -44,6 +45,7 @@ static struct {
     int opened, ready, phase, match, count;
     int duel; /* the kills it lasts, 0 without one */
     int64_t next, look, move;
+    int64_t traffic; /* when the link's bytes are told next */
 } probe;
 
 static int accept_all(void* user, const char* key, const char* policy) {
@@ -187,6 +189,24 @@ static void look(const struct mp_client* c) {
 
     probe.look = now + LOOK_MS;
 
+    if (now >= probe.traffic) {
+        const struct mp_traffic* t = mp_client_traffic(c);
+
+        probe.traffic = now + TRAFFIC_MS;
+        fprintf(
+            stderr,
+            "mp-probe traffic t=%lld stream %llu %llu datagrams %llu %llu packets %u %u wanted %08x\n",
+            (long long)now,
+            (unsigned long long)t->stream_out,
+            (unsigned long long)t->stream_in,
+            (unsigned long long)t->datagrams_out,
+            (unsigned long long)t->datagrams_in,
+            t->sent,
+            t->received,
+            c->state.wanted
+        );
+    }
+
     for (int i = 0; i < mp_wide_slots(); i++) {
         const gaddr hero = mp_hero(i);
 
@@ -238,6 +258,13 @@ static void tell_results(void) {
             p->deaths
         );
     }
+}
+
+/* A console in the room has asked for its slot a moment later. */
+static int slots(void) {
+    const gaddr settings = GREF(gaddr, OPENRAC_DATA(0x0021DFE8u));
+
+    return settings ? GREF(uint8_t, settings + SETTINGS_PLAYERS) : 0;
 }
 
 void rac4_mp_probe(void) {
@@ -301,7 +328,7 @@ void rac4_mp_probe(void) {
         }
     } else if (match == MATCH_STAGING && !probe.ready) {
         get_ready(c);
-    } else if (match == MATCH_STAGING && probe.host && count >= probe.players) {
+    } else if (match == MATCH_STAGING && probe.host && count >= probe.players && slots() >= probe.players) {
         fprintf(stderr, "mp-probe start %d\n", rac4_mp_match_start());
     }
 }

@@ -6,6 +6,7 @@
 // the map itself between them, with what its mode is about.
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 
 #include "mpui/front/deadlocked/kit.h"
@@ -66,6 +67,19 @@ Frame draw_create_page(Front& front, std::string_view title) {
     const float list_bottom = kBottom + 5.0f - static_cast<float>(buttons) * kButtonPitch;
     const Area panel = px(kLeft, kListTop, list_right, list_bottom - 3.0f);
     recess(paint, {panel.x, panel.y, panel.w - look().bar - 5.0f, panel.h});
+
+    // The disc's column for the scroll bar is there for a list that fits too.
+    const auto rows = std::count_if(
+        state.create, state.create + state.create_count, [page](const openrac_front_option& option) {
+            return option.page == page;
+        }
+    );
+
+    if (std::lround(panel.h / theme::kRow) >= rows) {
+        const Area track{panel.right() - look().bar, panel.y, look().bar, panel.h};
+        look().scroll_bar(paint, track, track, false);
+    }
+
     const OptionsResult result = draw_options(
         front,
         {panel.x - 2.6f * kAcross, panel.y, panel.w + 2.6f * kAcross, panel.h},

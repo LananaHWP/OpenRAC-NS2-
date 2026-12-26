@@ -102,12 +102,12 @@ class Walk(unittest.TestCase):
                                "title,load-saved,pause"])
         self.assertEqual(code, 1)
         self.assertIn("load-saved: left out", said.getvalue())
-        self.assertEqual([c["settings"]["aspect"] for c in calls], ["4:3", "16:9", "21:9"] * 2)
+        self.assertEqual([c["settings"]["aspect"] for c in calls], ["4:3", "16:9", "21:9", "32:9"] * 2)
         self.assertTrue(all(c["card"] is None for c in calls))
         self.assertNotIn("OPENRAC_RAC4_NEXT", calls[0]["env"])
-        self.assertEqual(calls[3]["env"]["OPENRAC_RAC4_NEXT"], "60:4")
+        self.assertEqual(calls[4]["env"]["OPENRAC_RAC4_NEXT"], "60:4")
         text = (self.root / "out/report.md").read_text()
-        self.assertIn("| title | 4:3 | title | 620 | ok |", text)
+        self.assertIn("| title | 4:3 | left | 960 | ok |", text)
         self.assertIn("'SINGLE PLAYER' not printed", text)
 
 

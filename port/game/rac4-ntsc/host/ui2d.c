@@ -42,13 +42,44 @@ void func_00501E20(gaddr left, gaddr right, gaddr top, gaddr bottom);
 /* View `view`'s rectangle on the screen, in pixels: left, top, right, bottom. */
 void func_00448B40(int view, gaddr left, gaddr top, gaddr right, gaddr bottom);
 void func_00454A70__game(
-    float x, float y, float scale_x, float scale_y, unsigned long long colour, gaddr text, int length,
-    int align, int shadow, unsigned long long shadow_colour, float shadow_x, float shadow_y
+    float x,
+    float y,
+    float scale_x,
+    float scale_y,
+    unsigned long long colour,
+    gaddr text,
+    int length,
+    int align,
+    int shadow,
+    unsigned long long shadow_colour,
+    float shadow_x,
+    float shadow_y
 );
 void func_004553D8__game(
-    gaddr colours, gaddr text, int length, int align, int shadow, unsigned long long shadow_colour,
-    float x, float y, float scale_x, float scale_y, float shadow_x, float shadow_y
+    gaddr colours,
+    gaddr text,
+    int length,
+    int align,
+    int shadow,
+    unsigned long long shadow_colour,
+    float x,
+    float y,
+    float scale_x,
+    float scale_y,
+    float shadow_x,
+    float shadow_y
 );
+
+/* What the scripted runs read (walk.c). */
+void rac4_menu_log_text(float x, float y, gaddr text, int length);
+void rac4_menu_log_text_end(void);
+void rac4_menu_log_glyph(void);
+void rac4_menu_log_left_out(uint64_t texture, float x, float y);
+/* How the screen is split: 2 for three players. */
+#define SPLIT_SCREEN 0x0021EDC8u
+#define THREE_PLAYERS 2
+/* The part of the panel's picture at either edge that is dark alone. */
+#define PANEL_EDGE 0.008f
 
 /* How many prints are running: what the clamped sprites draw in one is text. */
 static int s_prints;
@@ -92,8 +123,8 @@ static void draw_frame(const openrac_ui_quad* quad, float width, float height) {
     const float* y = quad->y;
     const float across = quad->u[3] - quad->u[0], down = quad->v[3] - quad->v[0];
 
-    if (x[0] != x[2] || x[1] != x[3] || y[0] != y[1] || y[2] != y[3] || x[3] <= x[0]
-        || y[3] <= y[0] || across <= 0.0f || down <= 0.0f) {
+    if (x[0] != x[2] || x[1] != x[3] || y[0] != y[1] || y[2] != y[3] || x[3] <= x[0] || y[3] <= y[0]
+        || across <= 0.0f || down <= 0.0f) {
         return;
     }
 
@@ -101,9 +132,7 @@ static void draw_frame(const openrac_ui_quad* quad, float width, float height) {
     const float left = x[0] - quad->u[0] * scale_x, top = y[0] - quad->v[0] * scale_y;
     /* A wider window's frame goes past the game's picture on both sides, and is kept whole. */
     const float past = 0.5f * (openrac_game_picture_wider() - 1.0f) * width * scale_x;
-    const float all[4] = {
-        left - past, top, left + width * scale_x + past, top + height * scale_y
-    };
+    const float all[4] = {left - past, top, left + width * scale_x + past, top + height * scale_y};
     const float cut[4] = {x[0], y[0], x[3], y[3]};
     int screen_width, screen_height;
 
@@ -142,6 +171,7 @@ static void draw(openrac_ui_quad* quad, uint64_t texture) {
     } else if (rac4_texture_image(texture, &quad->image)) {
         quad->flags |= rac4_quad_flags(1);
     } else {
+        rac4_menu_log_left_out(texture, quad->x[0], quad->y[0]);
         return;
     }
 
@@ -185,7 +215,7 @@ static void picture_sides(uint64_t texture) {
     openrac_game_ui_image image;
 
     if (rac4_texture_image(texture, &image) && image.bits == 32) {
-        openrac_picture_sides(
+        openrac_picture_sides_joined(
             RAC4_PICTURE_SIDES, G(image.pixels & 0x01FFFFFFu), image.width, image.height
         );
     }
@@ -204,7 +234,8 @@ void func_00449E98(int y0, int y1, int x0, int x1, unsigned long long rgba) {
     const int blend = rac4_blend();
 
     /* Over the whole screen it is a cover (a fade, a flash): the whole window's. */
-    if (x0 <= 0 && y0 <= 0 && x1 >= width && y1 >= height && (rac4_quad_flags(0) & (OPENRAC_UI_SHAPE | OPENRAC_UI_OUTSIDE)) == 0) {
+    if (x0 <= 0 && y0 <= 0 && x1 >= width && y1 >= height
+        && (rac4_quad_flags(0) & (OPENRAC_UI_SHAPE | OPENRAC_UI_OUTSIDE)) == 0) {
         openrac_frame_fill(NULL, (uint32_t)rgba, blend | OPENRAC_PICTURE_WHOLE);
         return;
     }
@@ -217,19 +248,27 @@ void func_00449E98(int y0, int y1, int x0, int x1, unsigned long long rgba) {
     const int wide = x0 <= 0 && x1 >= width;
 
     if (wide) {
-        openrac_frame_wide(1);
+        rac4_wide(1);
     }
 
     draw(&quad, 0);
 
     if (wide) {
-        openrac_frame_wide(0);
+        rac4_wide(0);
     }
 }
 
 /* 0x0044A080: a sprite of whole pixels, `w` by `h` at (x, y), of the tw by th texels at (u, v). */
 void func_0044A080(
-    int x, int y, int w, int h, int u, int v, int tw, int th, unsigned long long rgba,
+    int x,
+    int y,
+    int w,
+    int h,
+    int u,
+    int v,
+    int tw,
+    int th,
+    unsigned long long rgba,
     unsigned long long texture
 ) {
     openrac_ui_quad quad;
@@ -240,9 +279,9 @@ void func_0044A080(
     colour(&quad, (uint32_t)rgba);
 
     if (is_corner(x, y, w, h) && corners_wide()) {
-        openrac_frame_wide(1);
+        rac4_wide(1);
         draw(&quad, texture);
-        openrac_frame_wide(0);
+        rac4_wide(0);
         return;
     }
 
@@ -255,8 +294,16 @@ void func_0044A080(
 
 /* 0x0044A238: the same at fractions of a pixel. */
 void func_0044A238(
-    int u, int v, int tw, int th, unsigned long long rgba, unsigned long long texture, float x,
-    float y, float w, float h
+    int u,
+    int v,
+    int tw,
+    int th,
+    unsigned long long rgba,
+    unsigned long long texture,
+    float x,
+    float y,
+    float w,
+    float h
 ) {
     openrac_ui_quad quad;
 
@@ -331,14 +378,24 @@ static void draw_cell(
 
         memcpy(glyph.rgba, rgba, sizeof glyph.rgba);
         rac4_ui_install();
+        rac4_menu_log_glyph();
         openrac_ui_draw_glyph(&glyph);
     }
 }
 
 /* 0x0044A410: a glyph in one colour. Returns whether it is on the screen. */
 int func_0044A410(
-    int u, int v, int tw, int th, unsigned long long rgba, unsigned long long texture, int snap,
-    float x, float y, float w, float h
+    int u,
+    int v,
+    int tw,
+    int th,
+    unsigned long long rgba,
+    unsigned long long texture,
+    int snap,
+    float x,
+    float y,
+    float w,
+    float h
 ) {
     const uint32_t c = (uint32_t)rgba;
     const uint32_t colours[4] = {c, c, c, c};
@@ -355,8 +412,17 @@ int func_0044A410(
 
 /* 0x0044A5C8: a glyph in four colours, 64-bit words at `rgba`. */
 int func_0044A5C8(
-    int u, int v, int tw, int th, gaddr rgba, unsigned long long texture, int snap, float x, float y,
-    float w, float h
+    int u,
+    int v,
+    int tw,
+    int th,
+    gaddr rgba,
+    unsigned long long texture,
+    int snap,
+    float x,
+    float y,
+    float w,
+    float h
 ) {
     uint32_t colours[4];
     int corners[4];
@@ -376,8 +442,20 @@ int func_0044A5C8(
 
 /* 0x0044A7D0: a glyph over its shadow, which lies (dx, dy) from it. */
 int func_0044A7D0(
-    int u, int v, int tw, int th, unsigned long long rgba, unsigned long long shadow,
-    unsigned long long texture, int snap, float x, float y, float w, float h, float dx, float dy
+    int u,
+    int v,
+    int tw,
+    int th,
+    unsigned long long rgba,
+    unsigned long long shadow,
+    unsigned long long texture,
+    int snap,
+    float x,
+    float y,
+    float w,
+    float h,
+    float dx,
+    float dy
 ) {
     const uint32_t c = (uint32_t)rgba, s = (uint32_t)shadow;
     const uint32_t colours[4] = {c, c, c, c}, shadows[4] = {s, s, s, s};
@@ -404,8 +482,6 @@ int func_0044A7D0(
     return 1;
 }
 
-void rac4_menu_log_text(float x, float y, gaddr text, int length); /* walk.c */
-
 /* A print of `text` starts, and ends: what is drawn in between is text, kept for the mouse too. */
 static void print_begin(gaddr text, int length) {
     ++s_prints;
@@ -413,32 +489,75 @@ static void print_begin(gaddr text, int length) {
 }
 
 static void print_end(void) {
+    rac4_menu_log_text_end();
     openrac_menu_text_end();
     --s_prints;
 }
 
 /* 0x00454A70: a string in one colour. The game lays it out; its glyphs are text. */
 void func_00454A70(
-    float x, float y, float scale_x, float scale_y, unsigned long long colour, gaddr text, int length,
-    int align, int shadow, unsigned long long shadow_colour, float shadow_x, float shadow_y
+    float x,
+    float y,
+    float scale_x,
+    float scale_y,
+    unsigned long long colour,
+    gaddr text,
+    int length,
+    int align,
+    int shadow,
+    unsigned long long shadow_colour,
+    float shadow_x,
+    float shadow_y
 ) {
     rac4_menu_log_text(x, y, text, length);
     print_begin(text, length);
     func_00454A70__game(
-        x, y, scale_x, scale_y, colour, text, length, align, shadow, shadow_colour, shadow_x, shadow_y
+        x,
+        y,
+        scale_x,
+        scale_y,
+        colour,
+        text,
+        length,
+        align,
+        shadow,
+        shadow_colour,
+        shadow_x,
+        shadow_y
     );
     print_end();
 }
 
 /* 0x004553D8: a string with a colour for each corner of its glyphs. */
 void func_004553D8(
-    gaddr colours, gaddr text, int length, int align, int shadow, unsigned long long shadow_colour,
-    float x, float y, float scale_x, float scale_y, float shadow_x, float shadow_y
+    gaddr colours,
+    gaddr text,
+    int length,
+    int align,
+    int shadow,
+    unsigned long long shadow_colour,
+    float x,
+    float y,
+    float scale_x,
+    float scale_y,
+    float shadow_x,
+    float shadow_y
 ) {
     rac4_menu_log_text(x, y, text, length);
     print_begin(text, length);
     func_004553D8__game(
-        colours, text, length, align, shadow, shadow_colour, x, y, scale_x, scale_y, shadow_x, shadow_y
+        colours,
+        text,
+        length,
+        align,
+        shadow,
+        shadow_colour,
+        x,
+        y,
+        scale_x,
+        scale_y,
+        shadow_x,
+        shadow_y
     );
     print_end();
 }
@@ -461,10 +580,52 @@ void func_0044AA58(gaddr corners, gaddr colours) {
     draw(&quad, 0);
 }
 
+/* A quad from (x0, y0) to (x1, y1) of the columns `u0` to `u1` of `texture`, over the window's width. */
+static void panel_part(
+    unsigned long long texture, float x0, float x1, float y0, float y1, float u0, float u1
+) {
+    openrac_ui_quad quad;
+
+    memset(&quad, 0, sizeof quad);
+
+    for (int i = 0; i < 4; ++i) {
+        quad.x[i] = (i & 1) != 0 ? x1 : x0;
+        quad.y[i] = (i & 2) != 0 ? y1 : y0;
+    }
+
+    const float wide = (float)(1u << ((texture >> 26) & 0xFu));
+
+    sample(&quad, u0 * wide, 0.0f, (u1 - u0) * wide, (float)(1u << ((texture >> 30) & 0xFu)));
+    colour(&quad, 0x80808080u);
+    quad.flags = OPENRAC_UI_SHADED;
+    draw(&quad, texture);
+}
+
+/* The picture whose four points are `points` keeps its shape in the middle of them in a wider window, and
+ * the dark at its edges goes on to its sides. */
+static void panel_kept(gaddr points, unsigned long long texture) {
+    const float left = GREF(float, points), top = GREF(float, points + 4u);
+    const float right = GREF(float, points + 24u), bottom = GREF(float, points + 28u);
+    /* As wide as on the console, about its own middle. */
+    const float half = 0.5f * (right - left) / openrac_game_picture_wider();
+    const float middle = 0.5f * (left + right);
+
+    panel_part(texture, left, middle - half, top, bottom, 0.0f, PANEL_EDGE);
+    panel_part(texture, middle + half, right, top, bottom, 1.0f - PANEL_EDGE, 1.0f);
+    panel_part(texture, middle - half, middle + half, top, bottom, 0.0f, 1.0f);
+}
+
 /* 0x0044B278: the interface's quad: four points in pixels, a colour each, the whole of its image or
  * none. */
 void func_0044B278(gaddr points, gaddr colours, unsigned long long texture) {
     openrac_ui_quad quad;
+
+    /* The panel in the empty quarter of three players' screen. */
+    if (texture != 0 && rac4_wide_held() && RAC4_WORD(int32_t, SPLIT_SCREEN) == THREE_PLAYERS
+        && openrac_game_picture_wider() > 1.001f) {
+        panel_kept(points, texture);
+        return;
+    }
 
     memset(&quad, 0, sizeof quad);
 
@@ -496,9 +657,9 @@ void func_0044B278(gaddr points, gaddr colours, unsigned long long texture) {
             (int)ceilf(quad.x[3] - quad.x[0]),
             (int)ceilf(quad.y[3] - quad.y[0])
         )) {
-        openrac_frame_wide(1);
+        rac4_wide(1);
         draw(&quad, 0);
-        openrac_frame_wide(0);
+        rac4_wide(0);
         return;
     }
 

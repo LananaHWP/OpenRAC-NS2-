@@ -630,6 +630,9 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
             tables[file] = text([f"# Written by {ME} from port/game/rac4-ntsc/{file}; do not edit.",
                                  *own_c_rows((PRIMARY / file).read_text(encoding="utf-8"), names, report, file, parted,
                                              facts.get(key, []))])
+    # (The port's own unit is a function's C, where no file of the decompilation has it.)
+    units = {line.split("\t")[0] for line in tables.get(cfg.get("own_units"), "").splitlines()}
+    report["without_c"] = [n for n in report["without_c"] if n not in units]
 
     levels = {row[1]: int(row[0][6:8]) for key in ("overrides", "hand", "own_units") if cfg.get(key)
               for row in rows(PRIMARY / cfg[key]) if row[0].startswith("func_L")}

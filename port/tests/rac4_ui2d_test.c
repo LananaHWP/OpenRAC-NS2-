@@ -128,7 +128,7 @@ static void check(int ok, int line) {
 /* The frame's own picture: how often it was kept and drawn, and how last. */
 static float frame_rect[4], frame_cut[4];
 static int side_pictures, side_size[2];
-static uint8_t side_pixel[4];
+static uint8_t side_pixel[4], side_seam;
 static int snapshots, frame_pictures, frame_whole, frame_blend, cut_on;
 static openrac_game_quad world_quad;
 static int world_quads;
@@ -218,12 +218,13 @@ void openrac_frame_picture(uint32_t id, const float* rect, uint32_t rgba, int bl
     ++frame_pictures;
 }
 
-/* The sides' picture as it was given: its size, and its first pixel. */
+/* The sides' picture as it was given: its size, its first pixel, and the last before the picture's edge. */
 void openrac_frame_picture_set(uint32_t id, const uint8_t* rgba, int width, int height) {
     CHECK(id == 0x52340011u);
     side_size[0] = width;
     side_size[1] = height;
     memcpy(side_pixel, rgba, sizeof side_pixel);
+    side_seam = rgba[4 * ((width - 512) / 2 - 1)];
 }
 
 static float wider_now = 1.0f;
@@ -1123,8 +1124,9 @@ static void test_sides(void) {
     CHECK(side_pictures == 0);
     wider_now = 16.0f / 9.0f / (4.0f / 3.0f);
     func_004E7E58(pixels, 0x00080000, 512, 512);
-    CHECK(side_pictures == 1 && side_size[0] == 64 && side_size[1] == 64);
-    CHECK(side_pixel[0] == 0x70 && side_pixel[3] == 0x80);
+    CHECK(side_pictures == 1 && side_size[0] == 683 && side_size[1] == 512);
+    /* As bright as the picture at its edge, darker at the window's. */
+    CHECK(side_seam >= 0x7E && side_pixel[0] == 0x68 && side_pixel[3] == 0x80);
     /* A smaller one has none. */
     func_004E7E58(pixels, 0x00080000, 256, 256);
     CHECK(side_pictures == 1);
@@ -1134,6 +1136,16 @@ static void test_sides(void) {
 void rac4_menu_log_text(float x, float y, gaddr text, int length);
 void rac4_menu_log_text(float x, float y, gaddr text, int length) {
     (void)x, (void)y, (void)text, (void)length;
+}
+void rac4_menu_log_text_end(void);
+void rac4_menu_log_text_end(void) {}
+void rac4_menu_log_glyph(void);
+void rac4_menu_log_glyph(void) {}
+void rac4_menu_cleared(void);
+void rac4_menu_cleared(void) {}
+void rac4_menu_log_left_out(uint64_t texture, float x, float y);
+void rac4_menu_log_left_out(uint64_t texture, float x, float y) {
+    (void)texture, (void)x, (void)y;
 }
 
 int main(void) {

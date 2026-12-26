@@ -208,6 +208,8 @@ class FnReport:
     passthrough: int = 0         # arguments passed through from the caller's registers
     # The same by call: "CALLEE i1", the callee's second integer register (f0: its first float one).
     handed_on: list = field(default_factory=list)
+    # The callees misnamed_calls.tsv corrected in it (hostgen.json "misnamed_guard").
+    misnamed: set = field(default_factory=set)
     zero_args: list = field(default_factory=list)  # calls short of arguments the caller had none for
     # Computed gotos through a table hostgen.json "jump_tables" does not name yet (jumptables.py reads them):
     # {"table", "labels": [[label, what follows it first], ...]} in the function's source order.
@@ -984,6 +986,7 @@ class Unit:
             # function (shared: the copy's calls are the caller's next ones, as the jals in its code are).
             caller = inline[1]
             self.fn.home = caller.code
+            report.misnamed = caller.report.misnamed
             for counts in ("folded_calls", "family_calls", "hook_calls", "folded_addresses"):
                 if getattr(caller, counts, None) is None:
                     setattr(caller, counts, {})
@@ -2523,7 +2526,10 @@ class Unit:
             # One C for copies at several places: the address this copy forms (guest.h).
             home, canon, size = copy
             own = next((a for o, a in places if o == home), places[0][1])
-            own = getattr(self.program, "misnamed_calls", {}).get((self.fn.code, sym), own)
+            corrected = getattr(self.program, "misnamed_calls", {}).get((self.fn.code, sym))
+            if corrected is not None:
+                own = corrected
+                self.fn.report.misnamed.add(sym)
             self.fn.uses_self = True
             return f"openrac_code_in_copy({home}, {hexaddr(canon)}, {size}u, openrac_self_, {hexaddr(own)})"
         if level is not None and (places[0][0] >= 0 or sum(o == level for o, _ in places) == 1):
@@ -3822,10 +3828,15 @@ class Unit:
                         if by_kind is not None:
                             return by_kind
                     named = None
-                elif (call_copy := program_call_copy(self.program, self.fn.code if self.fn else None, sym)) is not None:
+                elif (not (getattr(self.program, "misnamed_guard", False) and self._is_helper(sym))
+                      and (call_copy := program_call_copy(self.program, self.fn.code if self.fn else None, sym))
+                      is not None):
                     # A jal that differs between this function's places (call_copies.tsv): the one
-                    # in the copy that runs.
+                    # in the copy that runs. A static helper is none: with no place of its own, it was
+                    # taken for another level's name of the caller's one listed call.
                     self.fn.report.calls.add(sym)
+                    if (self.fn.code, sym) in getattr(self.program, "misnamed_calls", {}):
+                        self.fn.report.misnamed.add(sym)
                     self.fn.uses_self = True
                     fp = call_copy_expr(call_copy)
                     if call_copy_by_registers(self.program, self.fn.code, sym):
@@ -4294,6 +4305,11 @@ class Unit:
             return None
         return exe[0], size, levels[0][0], levels[0][1], stub[0]
 
+    def _is_helper(self, sym: str) -> bool:
+        """Whether SYM is a static function of the unit with no place of its own in the catalogue."""
+        self._inline_helpers()
+        return sym in self._placeless
+
     def _inline_helpers(self) -> dict[str, dict]:
         """The unit's static helpers that the console's compiler inlined into their callers and whose
         calls go where the caller's code goes: static definitions with no place of their own in the
@@ -4343,11 +4359,16 @@ class Unit:
                 stack.extend(_inner(n))
             calls[sym] = out
         needed |= {sym for sym, out in calls.items() if any(c not in defs and self._folded_places(c) for c in out)}
+        if getattr(self.program, "misnamed_guard", False):
+            # A call the table corrects, by the caller the helper is part of.
+            corrected = {callee for _, callee in self.program.misnamed_calls}
+            needed |= {sym for sym, out in calls.items() if out & corrected}
         grew = True
         while grew:
             more = {sym for sym, out in calls.items() if sym not in needed and out & needed}
             needed |= more
             grew = bool(more)
+        self._placeless = set(defs)
         self._helpers = {sym: defs[sym] for sym in needed}
         return self._helpers
 

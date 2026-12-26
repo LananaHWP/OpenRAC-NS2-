@@ -52,9 +52,15 @@
 #define LAST_SLIDER 0x20
 #define OWN_VALUES 0x80 /* the port's own values, one a row, past the page's elements */
 
-enum { ROWS = RAC4_OPTION_ROWS, ROW_VIDEO = 5, FIRST_VOLUME = 2, LAST_VOLUME = 4 };
+enum {
+    ROWS = RAC4_OPTION_ROWS,
+    ROW_VIDEO = 5,
+    FIRST_VOLUME = 2,
+    LAST_VOLUME = 4
+};
 
 #define BUTTONS_OF_MENUS 6 /* 0x004983E8's argument in the page's own reader */
+
 /* The menus' buttons (0x004983E8) and sounds (0x00497980). */
 enum {
     BUTTON_CROSS = 1,
@@ -65,7 +71,18 @@ enum {
     BUTTON_RIGHT = 8,
     BUTTON_START = 13
 };
-enum { SOUND_MOVE = 0, SOUND_CHOOSE = 0x10, SOUND_BACK = 0xC };
+
+/* A row's colours, as the page's own (0x004BA6D8, 0x004BA620): chosen, not chosen, switched off. */
+#define COLOUR_CHOSEN 0x80D0D0D0u
+#define COLOUR_ROW 0x80808080u
+#define COLOUR_OFF 0x80404040u
+#define COLOUR_SHADOW 0x40000000u
+
+enum {
+    SOUND_MOVE = 0,
+    SOUND_CHOOSE = 0x10,
+    SOUND_BACK = 0xC
+};
 
 #define TEXT_BYTES 0x40u
 
@@ -76,6 +93,9 @@ gaddr func_0045E038(int text);
 int func_00504D68(int element, unsigned int flag, unsigned int on);
 int func_00504F68(unsigned int element, int shown);
 int func_00505238(int element, gaddr text);
+int func_00505328(int element, unsigned colour);
+int func_005049B8(int element, unsigned colour);  /* its shadow's */
+int func_005048B8(int element, float x, float y); /* where its shadow lies */
 int func_00505DD0(unsigned int group, int element);
 int func_00506860(int element, int text, int colour, float x, float y, float w, float h);
 int func_004BA050(int by);
@@ -115,9 +135,7 @@ static int row_element(int bar, unsigned word) {
 
 /* The bar the cursor is on, of the player the interface is updated for. */
 static int32_t* cursor(void) {
-    return &RAC4_WORD(
-        int32_t, PAGE_RECORDS + (gaddr)func_00505B20() * RECORD_BYTES + RECORD_ROW
-    );
+    return &RAC4_WORD(int32_t, PAGE_RECORDS + (gaddr)func_00505B20() * RECORD_BYTES + RECORD_ROW);
 }
 
 /* The port's texts come in Ratchet & Clank's code (options_menu.cpp, game_text: a vowel's four
@@ -152,6 +170,7 @@ static void put_text(gaddr at, const char* text) {
         if (used + (letter != 0 ? 2u : 1u) >= TEXT_BYTES) {
             break;
         }
+
         if (letter != 0) {
             out[used++] = 0x80;
             out[used++] = (uint8_t)letter;
@@ -177,11 +196,23 @@ static void show_own(int own) {
         if (bar < FIRST_VOLUME || bar > LAST_VOLUME) {
             func_00504F68((unsigned)row_element(bar, ROW_VALUE), !own);
         }
+
         func_00504F68((unsigned)element(OWN_VALUES + bar), own);
     }
 
     for (int number = FIRST_SLIDER; number <= LAST_SLIDER; ++number) {
         func_00504F68((unsigned)element(number), !own);
+    }
+}
+
+/* Gives the port's rows the colours of the page's: the disc's page never colours the port's own
+ * values, and leaves the name of a row it has switched off dark. */
+static void colour_bars(void) {
+    for (int bar = 0; bar < ROWS; ++bar) {
+        const unsigned colour = bar == *cursor() ? COLOUR_CHOSEN : COLOUR_ROW;
+
+        func_00505328(row_element(bar, ROW_NAME), colour);
+        func_00505328(element(OWN_VALUES + bar), colour);
     }
 }
 
@@ -247,6 +278,12 @@ static void video_hide(void) {
         func_00505238(row_element(bar, ROW_NAME), func_0045E038(names[bar]));
     }
 
+    for (int bar = 0; bar < ROWS; ++bar) {
+        const int on = RAC4_WORD(int32_t, ROWS_TABLE + (gaddr)bar * ROW_BYTES) != 0;
+
+        func_00505328(row_element(bar, ROW_NAME), on ? COLOUR_ROW : COLOUR_OFF);
+    }
+
     name_video_row();
     func_004BA050(0);
     func_004BA0D0(0);
@@ -277,6 +314,7 @@ static void show_rows(int rows) {
         const int row = first_row + bar;
 
         name[0] = value[0] = 0;
+
         if (row < option_count) {
             openrac_game_option_row_text(row, name, value, (int)TEXT_BYTES);
             capitals(name);
@@ -284,6 +322,7 @@ static void show_rows(int rows) {
         } else if (row < rows) {
             openrac_mod_pages_label(0, row - option_count, name, (int)TEXT_BYTES);
         }
+
         show_bar(bar, name, value);
     }
 }
@@ -303,6 +342,7 @@ static void show_mod_page(void) {
     const int room = ROWS - 1, top = chosen < room ? 0 : chosen - room + 1;
 
     show_bar(0, v.title, "");
+
     for (int bar = 1; bar < ROWS; ++bar) {
         const int row = top + bar - 1;
 
@@ -375,11 +415,17 @@ void func_004BA958(void) {
         const int own = element(OWN_VALUES + bar);
 
         put_text(value_text(bar), "");
-        func_00506860(own, (int)value_text(bar), (int)0x80C8C8C8u, 0.924f, height[bar], 1.11f, 1.11f);
+        func_00506860(
+            own, (int)value_text(bar), (int)COLOUR_ROW, 0.924f, height[bar], 1.11f, 1.11f
+        );
+
         /* Aligned as they are: 0x1407. */
         for (int bit = 0; bit < 32; ++bit) {
             func_00504D68(own, 1u << bit, (0x1407 >> bit) & 1);
         }
+
+        func_005049B8(own, COLOUR_SHADOW);
+        func_005048B8(own, 2.0f / 512.0f, 2.0f / 384.0f);
         func_00504F68((unsigned)own, 0);
         func_00505DD0((unsigned)element(0), own);
     }
@@ -418,6 +464,7 @@ void func_004BA888(void) {
     /* While a mod's page shows, the port reads the pad itself (mod_ui.cpp). */
     if (mod_item >= 0) {
         show_mod_page();
+        colour_bars();
         return;
     }
 
@@ -426,43 +473,47 @@ void func_004BA888(void) {
     const int button = func_004983E8(BUTTONS_OF_MENUS);
 
     switch (button) {
-    case BUTTON_START:
-        func_004BA928();
-        return;
-    case BUTTON_TRIANGLE:
-        func_00497980(SOUND_BACK);
-        video_hide();
-        return;
-    case BUTTON_UP:
-    case BUTTON_DOWN:
-        move(button == BUTTON_UP ? -1 : 1, rows);
-        break;
-    case BUTTON_CROSS:
-    case BUTTON_RIGHT:
-    case BUTTON_LEFT:
-        if (row < option_count) {
-            openrac_game_option_step(row, button == BUTTON_LEFT ? -1 : 1);
-            func_00497980(SOUND_CHOOSE);
-        } else if (button == BUTTON_CROSS) {
-            func_00497980(SOUND_CHOOSE);
-            mod_item = row - option_count;
+        case BUTTON_START:
+            func_004BA928();
             return;
-        }
-        break;
-    default:
-        break;
+        case BUTTON_TRIANGLE:
+            func_00497980(SOUND_BACK);
+            video_hide();
+            return;
+        case BUTTON_UP:
+        case BUTTON_DOWN:
+            move(button == BUTTON_UP ? -1 : 1, rows);
+            break;
+        case BUTTON_CROSS:
+        case BUTTON_RIGHT:
+        case BUTTON_LEFT:
+            if (row < option_count) {
+                openrac_game_option_step(row, button == BUTTON_LEFT ? -1 : 1);
+                func_00497980(SOUND_CHOOSE);
+            } else if (button == BUTTON_CROSS) {
+                func_00497980(SOUND_CHOOSE);
+                mod_item = row - option_count;
+                return;
+            }
+
+            break;
+        default:
+            break;
     }
 
     /* A step may take a row away (the HUD's, with the picture's shape): the cursor stays on one. */
     rows = video_rows();
+
     if (first_row > 0 && first_row + ROWS > rows) {
         first_row = rows > ROWS ? rows - ROWS : 0;
     }
+
     if (first_row + *cursor() >= rows && rows > 0) {
         choose_bar(rows - 1 - first_row);
     }
 
     show_rows(rows);
+    colour_bars();
 }
 
 /* The console's language for the game's and back (0x0045FA18): 0 for none. */
@@ -490,9 +541,11 @@ static void on_frame(unsigned frame) {
         const int sound = openrac_game_option("game_playback", -1);
 
         restored = 1;
+
         if (subtitles == 0 || subtitles == 1) {
             GREF(uint8_t, OPTION_SUBTITLES) = (uint8_t)subtitles;
         }
+
         if (sound == 0 || sound == 1) {
             GREF(int32_t, OPTION_SOUND) = sound;
         }

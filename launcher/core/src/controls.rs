@@ -287,7 +287,7 @@ pub enum Layer {
 }
 
 /// The players a file can hold keys of their own for (the port's `kPlayers`).
-pub const PLAYER_COUNT: u8 = 2;
+pub const PLAYER_COUNT: u8 = 4;
 
 /// The start of player `player`'s own keys (0 is `p1.`): port/platform/bindings.h's player_prefix.
 pub fn player_prefix(player: u8) -> String {

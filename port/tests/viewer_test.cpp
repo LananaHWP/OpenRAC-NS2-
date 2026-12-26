@@ -9,6 +9,7 @@
 //   viewer_test DIR    writes the level into DIR (replacing it)
 
 #include <algorithm>
+#include <cfenv>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -362,6 +363,15 @@ void check_ooze_emission(const fs::path& ooze_dir, scene::LevelData& ooze, std::
         })");
     CHECK(scene::load_level(ooze_dir, ooze, error));
     CHECK(ooze.materials[0].emission_contrast == 1.5f);
+    write_text(ooze_dir / "probe-emission.json", R"({
+          "textures/terrain_0012.png":{"runtime_intensity":0.49}
+        })");
+    // The numbers are the baker's also on a game's thread, which rounds toward zero.
+    CHECK(std::fesetround(FE_TOWARDZERO) == 0);
+    CHECK(scene::load_level(ooze_dir, ooze, error));
+    CHECK(std::fegetround() == FE_TOWARDZERO);
+    CHECK(std::fesetround(FE_TONEAREST) == 0);
+    CHECK(ooze.materials[0].emission[0] == .49f);
 
     // A contrast out of range or of the wrong type is refused.
     for (const char* value : {"0", "4.1", "\"bad\"", "true"}) {

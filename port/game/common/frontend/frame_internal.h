@@ -134,9 +134,13 @@ struct FrameRange {
     std::uint64_t first = 0;
     // The last frame of the range.
     std::uint64_t last = 0;
+    // Only the multiples of this are in it.
+    std::uint64_t step = 1;
 
     // Returns whether `frame` is in the range.
-    [[nodiscard]] bool holds(std::uint64_t frame) const { return frame >= first && frame <= last; }
+    [[nodiscard]] bool holds(std::uint64_t frame) const {
+        return frame >= first && frame <= last && frame % step == 0;
+    }
 };
 
 // What the game is doing for the frame recorder's warnings: the level program loaded and the game's
@@ -188,7 +192,7 @@ struct ShownList {
     PreparedTick* prepared;  // The tick prepared ahead, or none.
 };
 
-// Returns the range `var` names, N or N-M, read as std::strtoull reads each end; nothing when it is
+// Returns the range `var` names, N, N-M or N-M/STEP, read as std::strtoull reads each end; nothing when it is
 // unset. For OPENRAC_DUMP_DRAWS and OPENRAC_FRAME_LOG.
 std::optional<FrameRange> env_frames(env::Var var);
 

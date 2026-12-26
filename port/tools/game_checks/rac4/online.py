@@ -46,6 +46,9 @@ import hidden_run  # noqa: E402
 
 # The title, then MULTIPLAYER in the main menu.
 MENU = "760:40:4,790:40:4,830:4000:4"
+CROWD = 4  # more consoles than this: all but two of them have a small, plain picture, for the machine's sake
+LIGHT = {"window_size": "320x240", "render_scale": "50", "msaa": "1", "enhanced_graphics": "0", "enhanced_shadows": "0",
+         "bounced_light": "0", "reflection_probes": "0", "modern_water": "0", "texture_pack": "0", "gtao": "0"}
 FAST = 820  # frames: up to here nothing waits, so that the minute of a run goes to the match
 RUN_FROM, RUN_TO, TURN = 1500, 10000, 60  # frames: when the consoles run about, and how long one way
 DUEL_FROM = 1900  # after the map has loaded: before it, a button would be one for the menu
@@ -54,6 +57,7 @@ STICKS = ((128, 0), (255, 128), (128, 255), (0, 128), (255, 0), (0, 255))
 SEE = re.compile(r"mp-probe see t=(-?\d+) slot=(\d+) client=(\d+) state=(-?\d+) (\S+) (\S+) (\S+) hp=(\S+)")
 RESULT = re.compile(r"mp-probe result slot=(\d+) .* kills=(-?\d+) deaths=(-?\d+)")
 STATE = re.compile(r"mp-probe link=(-?\d+) ended=\d+ match=(-?\d+) .*members=(\d+) me=(-?\d+)")
+TRAFFIC = re.compile(r"mp-probe traffic t=(-?\d+) stream (\d+) (\d+) datagrams (\d+) (\d+) packets (\d+) (\d+)")
 MOST = 180.0     # seconds a run may last
 PLAYING = 6      # enum mp_match_phase's MATCH_PLAYING
 LATEST = 1000    # ms: the longest delay looked for
@@ -111,6 +115,15 @@ def at(path: list, t: float) -> tuple[float, ...] | None:
     return tuple(u + (v - u) * (t - a) / (b - a) for u, v in zip(p, q))
 
 
+def traffic(text: str) -> tuple[float, ...] | None:
+    """What a console sent and got in a match: kB a second out and in, then datagrams a second out and in."""
+    looks = [tuple(map(int, m)) for m in TRAFFIC.findall(text)]
+    if len(looks) < 2 or looks[-1][0] <= looks[0][0]:
+        return None
+    ms, tcp_out, tcp_in, udp_out, udp_in, sent, got = (b - a for a, b in zip(looks[0], looks[-1]))
+    return (tcp_out + udp_out) / ms, (tcp_in + udp_in) / ms, sent * 1000 / ms, got * 1000 / ms
+
+
 def compare(own: list, seen: list) -> dict | None:
     """The numbers of a hero SEEN by another console against its OWN path."""
     best = None
@@ -142,7 +155,7 @@ def play(a: argparse.Namespace, server, links: list) -> list:
                "OPENRAC_RAC4_MP_DUEL": str(a.duel) if a.duel else None, **dict(e.split("=", 1) for e in a.env)}
         results[i] = hidden_run.run(a.exe, a.data, a.levels, folder, press=presses(i, a.duel), frames=100000,
                                     shots=None, every=a.every, start=RUN_FROM, seconds=a.seconds, most=MOST, env=env,
-                                    alone=False)
+                                    alone=False, settings=LIGHT if a.players > CROWD and i > 1 else None)
 
     hidden_run.nobody_plays()
     threads = [threading.Thread(target=one, args=(i,)) for i in range(a.players)]
@@ -154,19 +167,19 @@ def play(a: argparse.Namespace, server, links: list) -> list:
 
 
 def judge_duel(views: list[View], kills: int) -> list[str]:
-    """What is wrong with a duel: other deaths or other results than on the first console, or no end."""
+    """What is wrong with a duel: other results than on the first console, or no end. The deaths each console saw are
+    compared with two players only: more of them go on shooting behind the end of the match."""
     first, wrong = views[0], []
-    died = sum(r[2] for r in first.results)
-    if sum(first.ended.values()) != died:
-        wrong.append(f"console 1 saw {sum(first.ended.values())} deaths, and its results say {died}")
     if first.matches and max(r[1] for r in first.results) != kills:
         wrong.append(f"nobody has the {kills} kills that end a match: {first.results}")
     for i, v in enumerate(views):
         if not v.matches:
             wrong.append(f"console {i + 1}: the match never ended")
-        elif (v.matches, v.results, v.ended) != (first.matches, first.results, first.ended):
-            wrong.append(f"console {i + 1} saw {v.matches} matches, results {v.results}, deaths {v.ended}; "
-                         f"console 1 {first.matches}, {first.results}, {first.ended}")
+        elif (v.matches, v.results) != (first.matches, first.results):
+            wrong.append(f"console {i + 1} saw {v.matches} matches, results {v.results}; "
+                         f"console 1 {first.matches}, {first.results}")
+        elif len(views) == 2 and sum(v.ended.values()) != sum(r[2] for r in v.results):
+            wrong.append(f"console {i + 1} saw {sum(v.ended.values())} deaths, and its results are {v.results}")
     return wrong
 
 
@@ -250,8 +263,12 @@ def main() -> int:
     for x in pairs:
         print(f"console {x['viewer']} sees {x['hero']}: late {x['late']} ms, off {x['off']:.2f}, "
               f"worst {x['worst']:.2f}, still {x['still']:.0%} of {x['ran']} looks")
+    rates = [traffic(t) for t in texts]
+    for i, r in enumerate(rates):
+        if r:
+            print(f"console {i + 1}: {r[0]:.1f} kB/s out, {r[1]:.1f} in, {r[2]:.0f} datagrams/s out, {r[3]:.0f} in")
     (a.out / "online.json").write_text(json.dumps(
-        {"players": a.players, "map": a.map, "mode": a.mode, "link": a.link, "pairs": pairs, "wrong": wrong},
+        {"players": a.players, "map": a.map, "mode": a.mode, "link": a.link, "pairs": pairs, "traffic": rates, "wrong": wrong},
         indent=1) + "\n")
     print("\n".join(wrong) if wrong else "ok", f"({a.out})")
     return 1 if wrong else 0

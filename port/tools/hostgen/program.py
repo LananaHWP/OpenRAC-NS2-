@@ -216,6 +216,9 @@ class Program:
     # passed or given back by value (lower.py _call_with_registers, hostgen.py thunk_text)
     quad_registers: bool = False
     bare_names_in_level_0: bool = False  # hostgen.json: a C name with no level may be level 0's code
+    # hostgen.json "level_spellings": a level's name for a place the catalogue has under another function's name is
+    # that function, with all its places (code_places).
+    level_spellings: bool = False
     # hostgen.json "formed_as": a name to the address its code really forms, for an address no
     # instruction forms itself (the program's end, formed only rounded up). Relocated by that one.
     formed_as: dict[str, int] = field(default_factory=dict)
@@ -330,6 +333,13 @@ class Program:
             # Another spelling of the same function (func_L00_00256F14 for the catalogue's
             # FUN_L00_00256f14) has the catalogue's places in the other levels.
             other = self._place_owner().get(named[0])
+            if other is None and self.level_spellings and named[0][0] >= 0:
+                # C written under the name of a level's copy: Deadlocked's func_L01_003D2688 is the
+                # executable's func_004144E0. Known at level 1's place alone, its address was level 1's
+                # everywhere, and a piece broken off on Catacrom Four never moved nor went away.
+                other = self._any_place_owner().get(named[0])
+                if other is not None and other != symbol:
+                    return self.code_places(other)
             if other is not None and other != symbol:
                 exe = [p for p in named if p[0] < 0 and p not in self.places[other]]
                 return exe + self.places[other]

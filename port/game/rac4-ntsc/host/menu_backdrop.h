@@ -1,0 +1,14 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (c) 2026 the OpenRAC contributors
+ *
+ * The picture behind the multiplayer menus (menu_backdrop.c). */
+#ifndef OPENRAC_RAC4_MENU_BACKDROP_H
+#define OPENRAC_RAC4_MENU_BACKDROP_H
+
+/* The frame about to be drawn is one of the menus: once it is cleared the picture is drawn, before
+ * the page. `score`: the page is GAME SCORE. */
+void rac4_menu_backdrop_next(int score);
+/* The whole frame was cleared (func_004594C8). */
+void rac4_menu_cleared(void);
+
+#endif

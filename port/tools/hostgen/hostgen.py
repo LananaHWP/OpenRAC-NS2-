@@ -1178,6 +1178,9 @@ def write_report(out: Path, reports: list[UnitReport], program: Program, extra: 
     summary["frontier"] = frontier
     summary.update(assembly_guard(summary, allow, {*(stub_allow or {}), *never_run}, stub_callers_left_out,
                                   {f.name: r.unit for r in reports for f in r.functions}))
+    if getattr(program, "misnamed_judged", False):
+        summary["corrections_without_effect"] = corrections_without_effect(
+            program.misnamed_calls, {f.name: f.misnamed for f in fns})
     if result_allow is not None:
         summary.update(result_guard(summary, result_allow, result_unjudged))
     if data_allow is not None:
@@ -2412,6 +2415,9 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
     if cfg.get("call_copies"):
         read_call_copies(args.game.parent / cfg["call_copies"], program,
                          args.game.parent / cfg["misnamed_calls"] if cfg.get("misnamed_calls") else None)
+        # (Of a part of the program, --only, most callers are not read: no complaint.)
+        program.misnamed_guard = bool(cfg.get("misnamed_guard"))
+        program.misnamed_judged = program.misnamed_guard and not args.only
     program.call_copies_same_shape = cfg.get("call_copies_same_shape", False)
     if cfg.get("folded_calls"):
         rows = [line.split("\t") for line in (args.game.parent / cfg["folded_calls"]).read_text().splitlines()
@@ -2483,6 +2489,7 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
     # relocation): [low, high), or none.
     program.relocate = cfg.get("relocate")
     program.bare_names_in_level_0 = cfg.get("bare_names_in_level_0", False)
+    program.level_spellings = bool(cfg.get("level_spellings"))
     # hostgen.json "level_extents": a name the C only declares at a place strictly inside a level
     # function the catalogue sizes starts nothing there (retail.starts_of).
     program.level_extents = cfg.get("level_extents", False)
@@ -3161,6 +3168,13 @@ def assembly_fallbacks(summary: dict, allow: dict[str, str]) -> tuple[list[str],
     return fallen, [name for name in fallen if name not in allow]
 
 
+def corrections_without_effect(rows, done: dict[str, set[str]]) -> list[str]:
+    """hostgen.json "misnamed_guard": the misnamed_calls.tsv rows (caller, callee) that no translated call used (DONE: a
+    caller's corrected callees). Such a row names the callee another way than the C is read, and the call still goes
+    where the C says: Deadlocked's func_L01_00585CA0 called itself without end, and level 2 crashed as it started."""
+    return sorted(f"{caller} -> {callee}" for caller, callee in rows if callee not in done.get(caller, ()))
+
+
 def stub_guard(summary: dict, allow: dict[str, str], callers_left_out: dict[str, str] | None = None,
                unit_of: dict[str, str] | None = None, uncalled: set[str] | None = None) -> dict:
     """The stubs that code the port runs calls, for a game whose port translates the disc's assembly
@@ -3677,6 +3691,12 @@ def translate(args: argparse.Namespace, cfg: dict, source: Path, address_view: b
         for what in summary["never_run_called"]:
             print(f"hostgen: error: {what}, which hostgen.json \"asm\" \"never_run\" leaves as a stub because nothing "
                   "ran it: write the table again with the disc (never_run.py)", file=sys.stderr)
+        return 1
+    if summary.get("corrections_without_effect"):
+        # Before the stamp, so the next build says it again.
+        for row in summary["corrections_without_effect"]:
+            print(f"hostgen: error: {cfg['misnamed_calls']}: {row} corrects no call: name the callee as the generated C "
+                  "does, or remove the row", file=sys.stderr)
         return 1
     if summary.get("stub_unallowed") or summary.get("stub_allow_unused"):
         # stub_guard: before the stamp, so the next build says it again.
