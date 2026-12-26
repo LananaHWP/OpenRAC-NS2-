@@ -55,6 +55,7 @@
   ],
   "vu0_state": "program",
   "mask_shifts": true,
+  "ee_compound_division": true,
   "double_bits": true,
   "other_spelling_answers": true,
   "host_functions": [
