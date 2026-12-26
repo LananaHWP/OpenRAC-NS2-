@@ -302,6 +302,12 @@ void rac4_mp_match_update(void) {
         return;
     }
 
+    /* An invitation led into a campaign, whose room is another's (coop_room.c). */
+    if (c->room.campaign) {
+        enter(MATCH_NONE);
+        return;
+    }
+
     switch (match.phase) {
         case MATCH_PLAYING:
             /* Level 0 again. The change to the map takes some frames, so it is known by the match
