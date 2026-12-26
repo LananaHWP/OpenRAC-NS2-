@@ -55,6 +55,7 @@
   ],
   "vu0_state": "program",
   "mask_shifts": true,
+  "ee_compound_division": true,
   "double_bits": true,
   "other_spelling_answers": true,
   "host_functions": [
@@ -173,6 +174,8 @@
   ],
   "asm": {
     "enabled": true,
+    "wide": "mp/wide.json",
+    "wide_c": "mp/wide_c.tsv",
     "forward_unprototyped": true,
     "dirs": [],
     "gp": "0x0022597F",
@@ -390,6 +393,7 @@
   "folded_calls": "tables/folded_calls.tsv",
   "misnamed_calls": "tables/misnamed_calls.tsv",
   "misnamed_guard": true,
+  "idle_rows": "ci",
   "data_copies": "tables/data_copies.tsv",
   "aliases": ["config/us/library_names.h"],
   "unit_aliases": {

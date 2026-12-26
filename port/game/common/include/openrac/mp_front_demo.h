@@ -63,7 +63,9 @@ typedef struct openrac_front_demo_game {
  * servers, find, create, lobby, staging, staging-map, loading, results, friends, clan, stats,
  * settings or page, or rules, rules-long, rules-changed, rules-failed and rules-first for what a
  * server shows on the way in. staging-full, loading-full and results-full have 24 players, those with
- * -alone at the end instead no teams, and those with -teams all ten. Returns 0 without a screen. */
+ * -alone at the end instead no teams, and those with -teams all ten. coop, coop-host,
+ * coop-staging and coop-waits are the campaign for two, of a game that has one. Returns 0 without a
+ * screen. */
 int openrac_front_demo(
     const openrac_front_demo_game* game, const char* wanted, openrac_front_state* state
 );

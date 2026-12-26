@@ -131,7 +131,12 @@ uint32_t narrowed_to(char kind, uint32_t word) {
 
 /** Whether an address is in the tested code's own frame, which each side lays out its own way. */
 bool is_local(uint32_t a) {
+#ifdef DISCDIFF_LINKED
+    // The arguments on the stack are the disc's function's to point at; the C has them in locals of its own.
+    return a >= kStackLow && a < kStack + 0x200;
+#else
     return a >= kStackLow && a < kStack;
+#endif
 }
 
 uint32_t stack_unset;  // what the stack holds where nothing has written, with the decompilation's C

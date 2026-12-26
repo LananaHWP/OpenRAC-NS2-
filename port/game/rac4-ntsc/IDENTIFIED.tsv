@@ -389,3 +389,44 @@ code	func_L00_00717EC8	0x00717EC8	skin_preview_read	reads the previewed skins' p
 data	D_00223240	0x00223240	skin_previews	the skin (-1 for none) of each of four previews, then their teams and how many are used
 data	D_L00_004D75E8	0x004D75E8	skin_preview_classes	the moby class each skin is previewed as
 code	func_L00_0071BA48	0x0071BA48	menu_page_select_row	moves a menu page's frame of the selected row, or hides it for -1
+code	func_L01_004539C0	0x004539C0	aiming_lesson_step	level 1's aiming lesson: waits for the stick to reach each target
+code	func_L01_00455138	0x00455138	lesson_pad_filter	takes from the pad what the lesson does not allow yet
+code	func_L00_005ADE50	0x005ADE50	scene_monitor_draw	the monitor picture over a scene (the commentators' shots)
+code	func_L00_005AD6A8	0x005AD6A8	scene_monitor_shade	its shade
+code	func_L00_005AD7E8	0x005AD7E8	scene_monitor_lines	its lines
+code	func_L00_005AD9B8	0x005AD9B8	scene_monitor_glint	its glint
+code	func_004144E0	0x004144E0	debris_update	a broken-off piece in flight; the C carries level 1's name, 0x003D2688
+code	func_00414308	0x00414308	debris_spark	the sparks such a piece leaves
+code	func_0047F568	0x0047F568	game_mode_request	asks for a mode (0 play, 1 and 2 scenes, 3 menu, 4 message page) and its page; 1 as the second argument keeps the old mode to return to
+code	func_0047F768	0x0047F768	game_mode_return	returns to the mode that game_mode_request kept
+code	func_0047EFA8	0x0047EFA8	game_mode_step	leaves the mode and enters the one asked for, after its fade
+code	func_004599F8	0x004599F8	message_page_open	sets up mode 4's page: 1 save, 4 and 5 card messages, 13 the end of a mission, 16 a text of the game
+code	func_0045A7F0	0x0045A7F0	message_page_update	the page's step; page 13 only runs the subtitles and the HUD's end panels
+code	func_0049A1A8	0x0049A1A8	hud_widget_mask	which HUD widgets a state shows
+code	func_0049A438	0x0049A438	hud_widgets_step	steps the widgets of a view
+code	func_0049A670	0x0049A670	hud_widget_bit	a widget's bit in the mask
+code	func_004AE448	0x004AE448	hud_bot_orders	the cluster of the bots' orders, widget 3 (bit 8)
+code	func_004AE910	0x004AE910	hud_bot_order_choices	the orders the four directions give now
+code	func_004AF338	0x004AF338	hud_bot_order_given	an order pressed: its cell flashes and its name shows
+code	func_0047C3D0	0x0047C3D0	bot_order_target	the moby an order is about
+code	func_0047D4E8	0x0047D4E8	bot_squad_order	gives the squad an order; 12 is the EMP blast
+code	func_0046B058	0x0046B058	hero_give_xp	adds experience
+code	func_0046B170	0x0046B170	hero_give_bolts	adds bolts
+code	func_0046AC80	0x0046AC80	mission_next	the first open mission of a planet that has no win yet
+code	func_L01_00510848	0x00510848	station_update	the station's mission script
+code	func_L01_00585CA0	0x00585CA0	condition_met	one condition of a trigger
+code	func_L01_00585C00	0x00585C00	conditions_met	all of them
+code	func_L01_00492948	0x00492948	map_marker_update	a marker of the map and its light beam: waits, follows a moby or a group, goes when its time is over
+code	func_L01_003D8858	0x003D8858	station_script_update	the station's script
+code	func_L01_003CF590	0x003CF590	big_screen_update	the station's big screens, class 8443: still while a scene plays (mode 2)
+code	func_L01_003CF980	0x003CF980	big_screen_draw	draws one, only when it is in view
+code	func_L00_006772A0	0x006772A0	scene_frame	mode 2's frame
+code	func_L01_00439458	0x00439458	drone_ball_update	class 8273, the ball drones
+code	func_L01_004FA678	0x004FA678	turret_update	class 10018, the shielded turret
+code	func_L00_004FDCE0	0x004FDCE0	turret_shielded	whether its shield is up, until the bots' EMP
+code	func_L01_004FE788	0x004FE788	turret_hit	it takes a hit
+code	func_L01_004A4DF0	0x004A4DF0	bot_take_order	a bot takes the squad's order
+code	func_L00_006D1D98	0x006D1D98	hud_xp_bar	the EXP bar
+code	func_L01_00577C70	0x00577C70	collision_relocate	a level's collision addresses after its load
+code	func_0044CFE8	0x0044CFE8	effects_begin	the effects' pass begins: seven settings from 0x003D76C0 (blend, tests, wrap, fog colour, filter, depth) sent, and written into the record at 0x00239540, so that none is sent again while it holds
+data	-	0x00239540	draw_settings_known	what the effects' pass has set: +0x00 in use, +0x18 blend, +0x20 wrap, +0x28 fog colour, +0x30 tests, +0x38 filter, +0x40 texture, +0x48 depth

@@ -254,7 +254,7 @@ void MobyReader::sort_own_cameras() {
                   );
 
         // A model over the menu's finished 2D is drawn at its place there.
-        if (camera.picture_shift) {
+        if (camera.model_window) {
             layer = OwnCameraLayer::Screen;
         }
 

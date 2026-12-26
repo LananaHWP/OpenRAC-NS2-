@@ -55,6 +55,11 @@ gaddr openrac_relocate_data(gaddr address) {
     return address;
 }
 
+gaddr openrac_relocate_level_data(int from, gaddr address) {
+    (void)from;
+    return address;
+}
+
 gaddr openrac_guest_static(uint32_t size) {
     const gaddr at = statics;
 
@@ -77,6 +82,14 @@ struct mp_client* rac4_mp_client(void) {
 
 gaddr mp_hero(int slot) {
     return slot == 17 ? HERO : 0;
+}
+
+int mp_hero_live(int slot) {
+    return slot == 17;
+}
+
+float func_00548580(int item) {
+    return item == 5 ? 1.0f : 0.1f; /* seconds between two shots */
 }
 
 int mp_client_packet(struct mp_client* c, int packet, const uint8_t* body, size_t size) {
@@ -194,6 +207,12 @@ static void test_digests(void) {
     rac4_mp_integrity_tick();
     CHECK(memcmp(first + 9, out.body + 9, 16) && !memcmp(first + 25, out.body + 25, 16));
     memcpy(first, out.body, sizeof first);
+
+    /* A weapon taken by a player is no rule. */
+    GREF(int16_t, ITEMS + 5 * 0xB0 + 0x40) = 0x20;
+    receive(check, sizeof check);
+    rac4_mp_integrity_tick();
+    CHECK(!memcmp(first + 9, out.body + 9, 32));
     GREF(uint8_t, RULES + 0x57) = 1;
     receive(check, sizeof check);
     rac4_mp_integrity_tick();
@@ -291,15 +310,24 @@ static void test_report(void) {
         CHECK(out.body[31 + i] == 0);
     }
 
-    /* Captures are a team's points, and the winner is a team. */
-    GREF(uint8_t, SETTINGS + SETTINGS_MODE) = MODE_CAPTURE_THE_FLAG;
-    end[0x448 + 2] = 3;
+    /* One who left: his row is empty, and his team keeps what he did, as when the game counts. */
+    GREF(uint8_t, mp_wide_at(WIDE_NET_SAVED_NAMES, 18)) = 'L';
+    GREF(uint8_t, mp_wide_at(WIDE_NET_SAVED_TEAMS, 18)) = 1;
     teams = 1;
     rac4_mp_report_start((openrac_net_reader){start, sizeof start});
     rac4_mp_report_sent(MP_RELIABLE, -1, CHANNEL_MATCH_STATE, end, sizeof end);
-    CHECK(out.count == 3 && out.body[30] == 1 && out.body[32] == 3 && out.body[34] == 0);
+    CHECK(out.count == 3 && out.body[34] == 44 + 12 + 77 && row(18)[1] == 0);
+
+    /* Captures: the team's own count, whoever is still there, and the winner is a team. */
+    GREF(uint8_t, SETTINGS + SETTINGS_MODE) = MODE_CAPTURE_THE_FLAG;
+    end[0x448 + 2] = 3;
+    GREF(uint8_t, mp_wide_at(WIDE_SCORE_TEAM_FLAGS, 0)) = 4;
+    rac4_mp_report_start((openrac_net_reader){start, sizeof start});
+    rac4_mp_report_sent(MP_RELIABLE, -1, CHANNEL_MATCH_STATE, end, sizeof end);
+    CHECK(out.count == 4 && out.body[30] == 1 && out.body[32] == 4 && out.body[34] == 0);
     CHECK(row(2)[6] == 3 && row(3)[1] == 44);
     GREF(uint8_t, SETTINGS + SETTINGS_MODE) = MODE_DEATHMATCH;
+    GREF(uint8_t, mp_wide_at(WIDE_NET_SAVED_NAMES, 18)) = 0;
 
     /* The running match has the message's columns, ten words more after the first floats. */
     CHECK(mp_wide_at(WIDE_SCORE_KILLS, 0) == 0x00354A48u);
@@ -342,6 +370,93 @@ static void test_presence(void) {
     CHECK(!strcmp(line, "multiplayer stage=menus"));
 }
 
+static void nap(int ms) {
+    const int64_t until = openrac_net_ms() + ms;
+
+    while (openrac_net_ms() < until) {
+    }
+}
+
+/* The player of slot 17 seems to do what the game does not allow. */
+static void test_fairplay(void) {
+    float* const place = &GREF(float, HERO + 0xA0);
+
+    set_up(24);
+    out.count = 0;
+    client.room.member[1] = (struct mp_member){.session = 117, .client = 17};
+    client.slot_client[17] = 17;
+    GREF(uint8_t, HERO + HERO_LOCAL) = 0;
+    GREF(int32_t, HERO + HERO_HELD) = 5;
+    GREF(float, HERO + HERO_HEALTH) = GREF(float, HERO + HERO_MAX_HEALTH) = 50;
+    place[0] = place[1] = place[2] = 100;
+
+    /* Nobody asked for it. */
+    rac4_mp_fairplay_start(0);
+    GREF(float, HERO + HERO_HEALTH) = 1000;
+    rac4_mp_fairplay_tick();
+    CHECK(out.count == 0);
+
+    /* An honest player, then one with too much health: told once. */
+    receive((uint8_t[]){4, 0, 0, 0, 9, 0}, 6);
+    GREF(float, HERO + HERO_HEALTH) = 50;
+    rac4_mp_fairplay_tick();
+    CHECK(out.count == 0);
+    GREF(float, HERO + HERO_HEALTH) = 1000;
+    nap(5);
+    rac4_mp_fairplay_tick();
+    CHECK(out.count == 1 && out.packet == PACKET_INTEGRITY && out.size == 14 + 2 * 20);
+    CHECK(!memcmp(out.body, (uint8_t[]){5, 0, 0, 0, 9, 0, 0, 0, 117, 17, 44, 2, 16, 2}, 14));
+    CHECK(out.body[14 + 20] == 0 && out.body[14 + 21] == 0 && out.body[14 + 20 + 13] == 16);
+    CHECK(out.body[14 + 10] == 5 && out.body[14 + 2] == 0x19 && out.body[14 + 3] == 0);
+    rac4_mp_fairplay_tick();
+    CHECK(out.count == 1);
+
+    /* Three shots in a row far too soon, and a place too far away; not while a life begins. */
+    receive((uint8_t[]){4, 0, 0, 0, 10, 0}, 6);
+    GREF(float, HERO + HERO_HEALTH) = 50;
+    rac4_mp_fairplay_tick();
+    place[0] = 900;
+    rac4_mp_fairplay_shot(17, 8, 5, 1000);
+    rac4_mp_fairplay_tick();
+    CHECK(out.count == 1);
+    nap(700);
+    rac4_mp_fairplay_tick();
+    nap(700);
+    rac4_mp_fairplay_tick();
+    nap(700);
+    rac4_mp_fairplay_shot(17, 8, 5, 2000);
+    rac4_mp_fairplay_shot(17, 8, 5, 3000);
+    rac4_mp_fairplay_shot(17, 1, 5, 3010);
+    rac4_mp_fairplay_tick();
+    CHECK(out.count == 1);
+    rac4_mp_fairplay_shot(17, 8, 5, 3100);
+    rac4_mp_fairplay_shot(17, 8, 5, 3200);
+    rac4_mp_fairplay_shot(17, 8, 5, 3150);
+    rac4_mp_fairplay_shot(17, 8, 5, 3300);
+    rac4_mp_fairplay_tick();
+    CHECK(out.count == 2 && out.body[12] == 4);
+
+    receive((uint8_t[]){4, 0, 0, 0, 11, 0}, 6);
+    rac4_mp_fairplay_tick();
+    nap(700);
+    rac4_mp_fairplay_tick();
+    nap(700);
+    rac4_mp_fairplay_tick();
+    nap(700);
+    rac4_mp_fairplay_tick();
+    place[0] = 100;
+    rac4_mp_fairplay_tick();
+    CHECK(out.count == 3 && out.body[12] == 2);
+
+    /* Not this console's to tell: it is not the host, nor is he. */
+    receive((uint8_t[]){4, 0, 0, 0, 12, 0}, 6);
+    client.room.host = 3;
+    GREF(float, HERO + HERO_HEALTH) = 1000;
+    rac4_mp_fairplay_tick();
+    CHECK(out.count == 3);
+    rac4_mp_integrity_reset();
+}
+
 int main(void) {
     openrac_guest_base = calloc(1, openrac_guest_ram_size);
     CHECK(openrac_guest_base != NULL);
@@ -349,6 +464,7 @@ int main(void) {
     test_activity();
     test_report();
     test_presence();
+    test_fairplay();
     free(openrac_guest_base);
     printf("rac4_mp_trust: ok\n");
 

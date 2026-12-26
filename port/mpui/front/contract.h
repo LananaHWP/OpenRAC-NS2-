@@ -36,6 +36,9 @@ enum openrac_front_screen_id {
     OPENRAC_FRONT_STATS,
     OPENRAC_FRONT_SETTINGS,
     OPENRAC_FRONT_MAP_LOADS, /* LOADING: a match's map is on its way */
+    OPENRAC_FRONT_COOP,      /* COOPERATIVE PLAY: the campaign with a partner, open games to join */
+    OPENRAC_FRONT_COOP_HOST, /* a game of one's own: which save, how hard, who may join */
+    OPENRAC_FRONT_COOP_STAGING, /* the two before their mission (openrac_front_coop::room) */
     OPENRAC_FRONT_PAGE,      /* a page of the server's own (openrac_front_describe) */
     OPENRAC_FRONT_SCREENS
 };
@@ -59,6 +62,14 @@ enum openrac_front_look {
 /* The first of the pictures Deadlocked's disc has for its multiplayer menus, in their order there
  * (mpui/front/deadlocked/kit.h names them). */
 #define OPENRAC_FRONT_ART 0x7E40
+
+/* The pictures of its campaign: a planet's by its level (openrac_front_planet), two heroes face to
+ * face, and Ratchet with his team. */
+#define OPENRAC_FRONT_PLANET_BANNER 0x7EA0
+#define OPENRAC_FRONT_PLANET_GLOBE 0x7EB0
+#define OPENRAC_FRONT_PLANET_THUMB 0x7EC0
+#define OPENRAC_FRONT_COOP_FACES 0x7ED0
+#define OPENRAC_FRONT_COOP_TEAM 0x7ED1
 
 /* A player's platform and device, numbered as openrac_player_card's. */
 enum {
@@ -367,6 +378,79 @@ typedef struct openrac_front_match {
     char team_names[OPENRAC_FRONT_TEAMS][16];
 } openrac_front_match;
 
+/* ---- The campaign for two ----
+ *
+ * The two players, their skins and who is ready are openrac_front_state::people and ::match, as in
+ * any other room. */
+
+/* The difficulties the campaign has; each is as many stars as its number and one more. */
+#define OPENRAC_FRONT_DIFFICULTIES 5
+
+/* A planet of the campaign and its pictures, 0 for none. */
+typedef struct openrac_front_planet {
+    int level;
+    int thumb;  /* a landscape, four times as wide as high */
+    int globe;  /* the planet from space, twice as wide as high */
+    int banner; /* a strip, four times as wide as high */
+    char name[32];
+} openrac_front_planet;
+
+/* A campaign someone waits in for a partner. */
+typedef struct openrac_front_coop_game {
+    uint64_t key;
+    uint32_t flags; /* OPENRAC_FRONT_GAME_FRIENDS, _INVITED, _STARTED, _REFUSED, _VOICE */
+    int ping;
+    int difficulty; /* 0 to 4 */
+    openrac_front_planet planet;
+    char host[33];
+    char mission[64];
+    char reason[128]; /* why this player cannot join it, "" when they can */
+} openrac_front_coop_game;
+
+/* A saved campaign of this player's. */
+typedef struct openrac_front_save {
+    int used; /* 0: an empty place, which cannot be chosen */
+    int difficulty;
+    openrac_front_planet planet;
+    char bolts[16];  /* "148,250" */
+    char saved[32];  /* "12/24/2026 21:40" */
+} openrac_front_save;
+
+/* A mission the host may choose. */
+typedef struct openrac_front_mission {
+    int id;
+    int stars; /* the highest difficulty it was finished in, 0 for never, to 5 */
+    int open;  /* 0: it cannot be played yet */
+    char name[64];
+} openrac_front_mission;
+
+typedef struct openrac_front_coop {
+    int offered;   /* 1: this server has games for two */
+    int room;      /* 1: the room this player is in is one of them */
+    int searching; /* the list is being fetched */
+    const openrac_front_coop_game* games;
+    int game_count;
+
+    /* The game to host: a new one (-1) or one of the saves, and its options. Difficulty is an
+     * option too, OPENRAC_FRONT_DO_COOP_STEP changes it. */
+    const openrac_front_save* saves;
+    int save_count;
+    int save;
+    const openrac_front_option* options; /* in the room those the host may still change */
+    int option_count;
+
+    /* The game chosen to host, or the one of the room. */
+    openrac_front_planet planet;
+    int difficulty;
+    const char* difficulties[OPENRAC_FRONT_DIFFICULTIES];
+    char difficulty_about[512];
+    const openrac_front_mission* missions;
+    int mission_count;
+    int mission;   /* the chosen one, an index of `missions`, -1 for none */
+    char code[16]; /* what a partner types to come in, "" when there is none */
+    char access[48]; /* who may join, "Friends only" */
+} openrac_front_coop;
+
 /* The connection, for the menu's server line and the settings. */
 typedef struct openrac_front_link {
     int ping;
@@ -465,6 +549,7 @@ typedef struct openrac_front_state {
     int penalty_limit;      /* the longest ban or mute this player may give, minutes; 0 for any */
     int result_icons;       /* the results show everyone's platform and device */
     char map_about[200];
+    openrac_front_coop coop;
 
     /* LOADING: what the match is about. */
     char goal[256];
@@ -525,6 +610,11 @@ enum openrac_front_command_kind {
     OPENRAC_FRONT_DO_ANSWER_NOTICE, /* id: the notice; value 1 accepts; text: a password */
     OPENRAC_FRONT_DO_ANSWER_INVITE, /* id: the invitation; value 1 accepts */
     OPENRAC_FRONT_DO_RANKS,         /* id: a board; value: the first place wanted */
+    OPENRAC_FRONT_DO_COOP_JOIN,     /* key: a game of coop.games, or 0 and text: a code */
+    OPENRAC_FRONT_DO_COOP_SAVE,     /* value: the save to host, -1 for a new game */
+    OPENRAC_FRONT_DO_COOP_STEP,     /* id: an option of coop.options, in the room too; value: -1, 1 */
+    OPENRAC_FRONT_DO_COOP_HOST,     /* open the game chosen; the room follows */
+    OPENRAC_FRONT_DO_COOP_MISSION,  /* id: a mission; the host's */
     OPENRAC_FRONT_DO_SERVER         /* name: the server's own action; value; text: what was typed */
 };
 

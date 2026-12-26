@@ -352,6 +352,15 @@ double degrees(double radians) {
     return radians * 180.0 / 3.14159265358979323846;
 }
 
+// The pads of the other local players, by controller port from 1 on (kPadPorts less the first).
+constexpr std::size_t kOtherPads = 3;
+
+// The buttons (active high) and sticks a run holds on one of the others' pads.
+struct OtherPad {
+    std::uint16_t buttons = 0;
+    std::uint8_t analog[4] = {128, 128, 128, 128};  // As Run's.
+};
+
 // The command running ticks now.
 struct Run {
     bool on = false;            // True while the run goes on.
@@ -365,6 +374,8 @@ struct Run {
 
     // The sticks held: right x, y, left x, y; 128 is a stick at rest.
     std::uint8_t analog[4] = {128, 128, 128, 128};
+    std::array<OtherPad, kOtherPads> others;  // What the other players hold.
+    std::size_t other_count = 0;              // Only the pads named by this step.
     bool skip = false;  // wait: Start pressed now and then while a scene plays, to skip it
     long ran = 0;       // The ticks run so far.
 };
@@ -943,7 +954,7 @@ std::string review_view(const Value& command) {
 #endif
 }
 
-// Starts the run of a `step` or a `wait` (`cmd`) with the command's ticks, buttons and sticks.
+// Starts a step or wait with the command's ticks, buttons, sticks and any extra pads.
 // True when it runs ticks; false for a wait already over, which is answered now.
 bool start_run(const Value& c, const Value& id, const std::string& cmd) {
     Run& run = g_control.run;
@@ -967,6 +978,16 @@ bool start_run(const Value& c, const Value& id, const std::string& cmd) {
         run.sticks = true;
         stick(c["right"], run.analog[0], run.analog[1]);
         stick(c["left"], run.analog[2], run.analog[3]);
+    }
+
+    // The other players' pads, in the ports' order.
+    const std::vector<Value>& others = c["others"].items;
+    run.other_count = std::min(others.size(), kOtherPads);
+
+    for (std::size_t i = 0; i < run.other_count; i++) {
+        run.others[i].buttons = buttons_of(others[i]);
+        stick(others[i]["right"], run.others[i].analog[0], run.others[i].analog[1]);
+        stick(others[i]["left"], run.others[i].analog[2], run.others[i].analog[3]);
     }
 
     // A wait already over is answered now, with no tick run.
@@ -1360,6 +1381,22 @@ void pad(std::uint16_t& buttons, std::uint8_t analog[4]) {
             analog[i] = run.analog[i];
         }
     }
+}
+
+void other_pad(int port, std::uint16_t& buttons, std::uint8_t analog[4]) {
+    const Run& run = g_control.run;
+
+    // A step leaves the player's own input alone on any port it did not name.
+    if (!g_control.on || !run.on || run.kind != "step" || port < 1
+        || static_cast<std::size_t>(port) > run.other_count) {
+        return;
+    }
+
+    const OtherPad& held = run.others[static_cast<std::size_t>(port) - 1];
+
+    // Active low, as in pad().
+    buttons = static_cast<std::uint16_t>(buttons & ~held.buttons);
+    std::copy(std::begin(held.analog), std::end(held.analog), analog);
 }
 
 std::string take_shot() {

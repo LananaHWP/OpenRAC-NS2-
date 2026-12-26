@@ -169,6 +169,7 @@ func_001579A0	boot	load_next_program	wrap	copies the next program in (a level or
 func_004E7990	draw	SetSetting	host	one drawing setting by its name and word, read into the native 2D state (host/draw_state.c); rac3 func_003A97F8	void (int, unsigned long long, int)
 func_004E7A70	draw	SetScissor	host	the 2D layer's cut, x0, x1, y0, y1 (host/draw_state.c); rac3 func_003A98B8	void (int, int, int, int)
 func_00448788	draw	FrameSettings	wrap	a frame's first settings, a view's cut and fog: followed (host/draw_state.c)	void (void)
+func_0044CFE8	draw	BeginEffects	wrap	the effects' pass begins with all its settings, which the game takes for set from then on: followed (host/draw_state.c)	void (unsigned int)
 func_0044D1B8	draw	RestoreDepthBuffer	wrap	the usual depth settings when others were set: followed (host/draw_state.c)	void (unsigned int)
 func_0044D238	draw	RestoreFilter	wrap	the usual filter when another was set: followed (host/draw_state.c)	void (unsigned int)
 func_0044D2B8	draw	SetBlendMode	wrap	a prepared blend by its number, and a wrap: followed (host/draw_state.c)	void (unsigned int, int, int, int)
@@ -181,9 +182,12 @@ func_004594C8	draw	ClearView	host	the view and its depth cleared, to the frame's
 func_004596E0	draw	PutDisplayBuffer	host	drawing pointed at the shown buffer: nothing, the window shows what was drawn (host/screen.c); rac3 func_003927B0	void (void)
 func_004597B8	draw	FrameHandOver	host	the drawn frame copied to the shown buffer: nothing (host/screen.c)	void (int)
 func_004F5428	draw	FrameHandOverTransition	host	the same during a transition: nothing (host/screen.c)	void (void)
-func_00459758	draw	FrameCopy	host	the drawn frame copied for the next one's effects: nothing (host/screen.c)	void (void)
+func_00459758	draw	FrameCopy	host	the settings left by the drawn frame's copy for the next effects (host/screen.c)	void (void)
+func_L00_005C50F8	draw	FrameCopyLevel	host	the levels' copy of FrameCopy, after the target markers (host/screen.c)	void (void)
 func_004494E8	draw	FadeToBlack	host	the picture faded to black over a number of frames, the sound with it (host/screen.c); rac3 func_0038A618	void (int, int)
 func_00449BF8	draw	CoverView	host	r, g, b, a over the view by the blend that holds (host/screen.c); rac3 func_0038B200	void (int, int, int, int)
+func_L00_0067FAE0	draw	UpgradeFrame	wrap	a weapon's upgrade: the black that clears its frame is not laid over the weapon (host/screen.c); rac3 func_L01_004CA8C8	void (void)
+func_L00_005AF6F8	draw	MobyScreenFrame	wrap	a moby's own screen, game mode 7: the same (host/screen.c); rac3 func_L01_00403C48	void (void)
 func_004DCCB8	draw	ResetViewAlpha	host	the view's alpha set to full, its colour kept (host/screen.c); rac3 func_003D13E8	void (void)
 func_004E7E58	draw	LoadPicture	host	a 32-bit picture put in video memory: drawn at once when it goes into the frame, else kept against its handle (host/screen.c); rac3 func_003A9BE8	unsigned long long (unsigned int, int, int, int)
 func_0044DB58	draw	DrawWorldQuad	wrap	the world's quad (heat and lenses show the frame behind them): handed to the window (host/world_quad.c); rac3 func_L01_00407E28	void (unsigned int, unsigned int, unsigned int, int)
@@ -222,6 +226,9 @@ func_0044AA58	draw	DrawShadedBox	host	a box shaded from left to right (host/ui2d
 func_0044B278	draw	DrawScreenQuad	host	the interface's quad: four points, a colour each, its image or none (host/ui2d.c)	void (unsigned int, unsigned int, unsigned long long)
 func_0044B800	draw	DrawScreenPicture	host	a picture on a parallelogram over the interface's part of the screen (host/ui2d.c)	void (unsigned int, unsigned int, unsigned long long)
 func_0045EE90	draw	DrawTurnedSprite	host	a sprite turned about its centre (host/ui2d.c); rac3 func_00397A18	void (float, float, float, float, float, int, int, unsigned long long)
+func_L00_005B1D30	draw	DrawTargetMarker	host	a target marker turned about its pivot, optionally mirrored (host/ui2d.c); rac3 func_0038C0B8	void (float, float, float, float, float, int, int, long long, long long, int, unsigned char, unsigned char, float, float)
+func_L00_005B2130	draw	DrawRingSegment	host	one textured segment of a target's health arc (host/ui2d.c); rac3 func_0038C518	void (unsigned int, unsigned int, unsigned int, long long, int)
+func_L00_005CAD80	draw	DrawHudIcon	host	the HUD picture behind the spinning sprite (host/ui2d.c)	void (int, int, int, int, int, int)
 func_004EE5C0	draw	DrawShapePart	host	a sprite file's shape: filled quads or lines of points in the scratchpad (host/ui2d.c)	void (unsigned int, unsigned int, int)
 func_00454A70	draw	FontPrint	wrap	a string: what its glyphs draw is text (host/ui2d.c); rac3 func_0038EBC8	void (float, float, float, float, unsigned long long, unsigned int, int, int, int, unsigned long long, float, float)
 func_004553D8	draw	FontPrintShaded	wrap	a string with a colour a corner (host/ui2d.c); rac3 func_0038F458	void (unsigned int, unsigned int, int, int, int, unsigned long long, float, float, float, float, float, float)
@@ -461,6 +468,7 @@ func_L00_006E8DC8	hero	LocalUpdate	wrap	a local player's update, which sends his
 func_00474488	combat	NetHitQueue	wrap	online the shooter's console decides about a direct hit (host/mp_hits.c); rac3 func_L39_005B5FD0
 func_00474580	combat	NetHitAdd	wrap	the same for a hit in pieces; rac3 func_L39_005B60C8
 func_00517BB0	combat	NetHitAttacker	wrap	a claimed hit keeps its weapon (host/mp_hits.c); rac3 func_L39_00626998
+func_005185D0	combat	HeroHit	wrap	a hit on a dead player does not take the kill (host/mp_hits.c); rac3 func_L39_00626D38	int (unsigned int, int)
 # Rooms of more than ten players, and of more than 16, whose numbers do not fit in four bits (host/mp_wide.h).
 func_0015F2F8	online	TeamOfSlot	wrap	a player who wants no team joins the smaller of the first two (host/mp_wide_room.c)	int (int, int, int, int)
 func_00160068	online	RoomJoinRequest	wrap	a player asks for a slot: the game's own answer has ten rows on its stack (host/mp_wide_room.c); rac3 func_001970F8	int (int, int, int, unsigned int)
@@ -472,6 +480,10 @@ func_L00_00703320	online	ReceiveShot	wrap	a shot of a player past 16 (host/mp_wi
 func_L00_007034B8	online	ReceivePush	wrap	a push of a player past 16 (host/mp_wide_ids.c); rac3 func_L39_00677BB8	int (int, int, int, unsigned int)
 func_L00_006EA9C8	online	SendPush	wrap	a push names its whole slot (host/mp_wide_ids.c)	void (unsigned int, unsigned int, int, signed char, int)
 func_005198B8	online	SendShove	wrap	the same for a push without a kick (host/mp_wide_ids.c)	void (unsigned int, unsigned int, int)
+# A player's own buttons and shots without the disc's delay.
+func_L00_006066F0	pad	PadLead	wrap	the ticks a local pad is kept back in a match: none (host/mp_shots.c); rac3 func_L39_005C2FA8	void (unsigned int, int)
+func_00548620	combat	ShotQueue	wrap	a shot of this console acts at the press, another's a little before its stamp (host/mp_shots.c); rac3 func_L39_00672DD8	int (unsigned int, int, unsigned int, int, int, int, int, int, unsigned int, unsigned int)
+func_L00_006F3BC8	vehicle	VehicleMotion	wrap	a vehicle driven here is told to the others after 34 ms, not 67 (host/mp_shots.c); rac3 func_L39_0066A690	void (unsigned int, int)
 # The C library's hand-written assembly and the 32 MB console's memory map, as Up Your Arsenal's rows (rac4/h3).
 func_0011A518	libc	memset	host	rac3-pal func_0011A264
 func_0011A700	libc	strchr	host	the vector C library's search for a byte
@@ -494,3 +506,7 @@ func_004572E0	draw	TextCentred	wrap	a line about its middle: a name gets its tea
 func_00513018	hero	CameraRecord	wrap	what a player's camera reads of his hero, or of the one he watches (host/mp_spectate.c)	void (unsigned int)
 func_0045CC28	game	OptionsBack	wrap	the end of a match takes its players' look and camera options back; changed ones are kept (host/mp_controls.c)	void (void)
 func_L00_00747638	pad	LocalGamePlayersJoin	wrap	the local game's page of players: up to four controllers are shared out while it is up (host/players.c)	void (unsigned int)
+func_004970F8	hud	HudSetUp	wrap	two views side by side: the option is read when the HUD is laid out (host/views.c)	void (int)
+func_00497810	hud	HudLayout	wrap	a player's HUD layout; of two side by side a quarter's (host/views.c)	int (unsigned int)
+func_00497848	hud	HudLayoutWith	wrap	the same for the number given with the layout (host/views.c)	int (unsigned int)
+func_00497880	hud	HudViewPlace	wrap	the same for where the view starts (host/views.c)	void (int, gaddr, gaddr)

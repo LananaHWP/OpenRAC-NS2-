@@ -98,9 +98,8 @@ public:
     bool erase(Scope scope, std::string_view key);
 
     // Puts `scope` back to what it inherits. The game's: its file goes. The global: its bindings
-    // and controller settings go (bind_*, pad_*, and each player's own), the rest of the file (the
-    // players' controllers) stays.
-    bool reset(Scope scope);
+    // and controller settings go for the first `ports` players. The players' controllers stay.
+    bool reset(Scope scope, int ports = platform::kUsualPlayers);
 
     // Removes one player's own bindings and settings from `scope`'s file (p1.*, p2.*), so the
     // player reads what every player reads.

@@ -509,7 +509,7 @@ def build_case(game: Game, name: str, unit: Path, place: Place, known: set[str])
     shell(["clang", *C_FLAGS, "-I", game.gen, "-I", game.game / "host", "-I", REPO / "sdk/include", "-I",
            PORT / "game/common/include", "-I", PORT / "runtime/include", "-I", PORT, "-include", Path(__file__).parent / "tests/discdiff_pointers.h", "-c", source, "-o", f"{source}.o"])
     wanted = {line.split()[-1] for line in shell(["nm", "-u", f"{source}.o"]).splitlines() if line.split()} - known
-    callees, bodies, called = [], [], set()
+    callees, bodies, called, pointers = [], [], set(), set()
     calls = {(w & 0x3FFFFFF) << 2 for w in game.words(place.overlay, place.address, place.size // 4) if w >> 26 in (2, 3)}
     copies = copies_called(game, name, place)
     for s in sorted(wanted):
@@ -520,6 +520,8 @@ def build_case(game: Game, name: str, unit: Path, place: Place, known: set[str])
                 continue
             called.add(at)
             row, body = stub(s, game, at)
+            if game.protos.get(s, ("",))[0].strip() == "gaddr":
+                pointers.add(at)
             callees.append(row)
             bodies.append(body)
     library = {at for s, at in game.of_c_library.items() if re.search(rf"\b{s}\(", text)}
@@ -527,6 +529,8 @@ def build_case(game: Game, name: str, unit: Path, place: Place, known: set[str])
     run = [(place.address, place.size), *beyond]
     run += [r for r in compilers(game, place, called, library) if r not in run]
     constants, names = numbers_of(game, place)
+    code = game.words(place.overlay, place.address, place.size // 4)
+    formed = sorted({a for a in formed_now(code, game.gp).values() if 0x00100000 <= a < 0x01800000})
     loads, n = [], 0
     declared = ["uint32_t" if k == "w" else C_TYPES[k] for k in kinds]
     for i, k in enumerate(kinds):
@@ -548,9 +552,12 @@ def build_case(game: Game, name: str, unit: Path, place: Place, known: set[str])
         + "static const discdiff_callee callees[] = {" + (", ".join(callees) or "{0, 0, 0}") + "};\n"
         + table("uint32_t", "constants", [f"{v & 0xFFFFFFFF:#x}u" for v in constants])
         + table("uint32_t", "globals", [f"{v:#x}u" for v in names])
+        + table("uint32_t", "pointers", [f"{v:#x}u" for v in sorted(pointers)])
+        + table("uint32_t", "formed", [f"{v:#x}u" for v in formed])
         + f'const discdiff_case discdiff_this_case = {{"{name}", 0x{place.address:X}u, {place.size}u, "{kinds}", '
           f'"{"".join(map(narrow, types))}", "{letters}", \'{"w" if result in "BbHh" else result}\', run, {len(run)}, 1, '
-          f"callees, {len(callees)}, constants, {len(constants)}, globals, {len(names)}, call, (void*){name}}};\n")
+          f"callees, {len(callees)}, constants, {len(constants)}, globals, {len(names)}, formed, {len(formed)}, "
+          f"pointers, {len(pointers)}, call, (void*){name}}};\n")
     shell(["clang", *C_FLAGS, "-I", Path(__file__).parent / "tests", "-shared", "-fuse-ld=lld", "-Wl,-Bsymbolic", descr,
            f"{source}.o", "-o", out])
     for path in (source, Path(f"{source}.o"), descr):

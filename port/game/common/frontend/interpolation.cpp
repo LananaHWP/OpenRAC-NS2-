@@ -1220,10 +1220,8 @@ bool finish_render() try {
 
 void draw_kept(bool first, bool held) try {
     // OPENRAC_NO_RENDER: the game ticks, but no frame is built, drawn or presented.
-    static const bool no_render = env::flag(env::Var::NoRender);
-
-    // With OPENRAC_NO_RENDER set, nothing is drawn.
-    if (no_render) {
+    // With `shots` only the frames up to a shot are.
+    if (!picture_wanted(g->index)) {
         return;
     }
 

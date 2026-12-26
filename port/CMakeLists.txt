@@ -229,6 +229,8 @@ add_library(openrac_mpui STATIC
   mpui/front/deadlocked/online.cpp
   mpui/front/deadlocked/create.cpp
   mpui/front/deadlocked/staging.cpp
+  mpui/front/deadlocked/coop.cpp
+  mpui/front/deadlocked/coop_staging.cpp
   mpui/front/painter.cpp
   mpui/front/server_pages.cpp
   mpui/front/text_edit.cpp
@@ -262,7 +264,8 @@ openrac_add_test(mpui_front LIBS openrac_mpui)
 add_executable(mpui_shots EXCLUDE_FROM_ALL tools/mpui_shots/mpui_shots.cpp
   game/common/lib/mp_front.cpp game/common/lib/mp_front_demo.c game/common/lib/mp_front_settings.c
   game/common/lib/mp_filter_rows.c game/common/lib/mp_text.c
-  game/rac4-ntsc/host/mp_front_create.c game/rac4-ntsc/host/mp_front_demo.c
+  game/rac4-ntsc/host/mp_front_campaign.c game/rac4-ntsc/host/mp_front_create.c
+  game/rac4-ntsc/host/mp_front_demo.c
   game/rac4-ntsc/host/mp_front_filter.c game/rac4-ntsc/host/mp_front_letters.c
   game/rac4-ntsc/host/mp_front_words.c)
 target_include_directories(mpui_shots PRIVATE . game/common/include runtime/include
@@ -591,6 +594,10 @@ openrac_add_c_test(rac4_play MATH
 # Deadlocked's scripted runs: the log of its interface and the levels asked for.
 openrac_add_c_test(rac4_walk
   SOURCES tests/rac4_walk_test.c game/rac4-ntsc/host/walk.c
+  INCLUDES . runtime/include game/common/include)
+# Deadlocked's text check: when a level's texts are read, and the texts asked for shown in turn.
+openrac_add_c_test(rac4_text_check
+  SOURCES tests/rac4_text_check_test.c game/rac4-ntsc/host/text_check.c
   INCLUDES . runtime/include game/common/include)
 # Deadlocked's on-screen pad contexts, late camera latch and mouse hooks.
 openrac_add_c_test(rac4_controls NO_FP_CONTRACT MATH
@@ -927,7 +934,9 @@ openrac_add_c_test(rac4_mp_net NO_STRICT_ALIASING
   SOURCES tests/rac4_mp_net_test.c game/rac4-ntsc/host/mp_net.c game/rac4-ntsc/host/mp_dme.c
           game/rac4-ntsc/host/mp_netobj.c game/rac4-ntsc/host/mp_medius.c
           game/rac4-ntsc/host/mp_match.c game/rac4-ntsc/host/mp_results.c
-          game/rac4-ntsc/host/mp_probe.c game/rac4-ntsc/host/mp_hits.c
+          game/rac4-ntsc/host/mp_probe.c
+          game/rac4-ntsc/host/mp_hits.c
+          game/rac4-ntsc/host/mp_shots.c
           game/rac4-ntsc/host/mp_objects.c game/rac4-ntsc/host/mp_validate.c
           game/rac4-ntsc/host/mp_wide.c game/rac4-ntsc/host/mp_wide_ids.c
           game/rac4-ntsc/host/mp_wide_room.c
@@ -941,6 +950,7 @@ openrac_add_c_test(rac4_mp_net NO_STRICT_ALIASING
 # What the game tells a server of its matches: digests, the host's report, the launcher's line.
 openrac_add_c_test(rac4_mp_trust NO_STRICT_ALIASING
   SOURCES tests/rac4_mp_trust_test.c game/rac4-ntsc/host/mp_integrity.c
+          game/rac4-ntsc/host/mp_fairplay.c
           game/rac4-ntsc/host/mp_report.c game/rac4-ntsc/host/mp_presence.c
           game/rac4-ntsc/host/mp_wide.c game/rac4-ntsc/host/mp_ids.c game/common/net/frame.c
           runtime/ps2float.cpp common/ps2_float.cpp

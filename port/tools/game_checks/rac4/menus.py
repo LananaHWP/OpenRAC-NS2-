@@ -109,7 +109,11 @@ def routes() -> list[Route]:
 
     def online(screen: str) -> Route:
         """A screen of the port's online front end, over a made-up server; its strings are not in the log."""
-        return Route(f"online-{screen}", [*menus, Step("open ONLINE PLAY", "cross", 300, empty=True)],
+        steps = [*menus, Step("open ONLINE PLAY", "cross", 300, empty=True)]
+        # The list of servers comes first; the page itself follows the choice of one.
+        if screen == "online":
+            steps.append(Step("choose the server", "cross", 200, empty=True))
+        return Route(f"online-{screen}", steps,
                      env={"OPENRAC_RAC4_FRONT_DEMO": screen})
 
     return [
@@ -143,6 +147,11 @@ def routes() -> list[Route]:
                                     Step("open LOCAL PLAY", "cross", 160, expect=["GAME TYPE", "WEAPON OPTIONS"]),
                                     *downs(10), Step("to STAGING", "circle", 200, expect=["STAGING", "Press"]),
                                     Step("the next skin", "right", 80)]),
+        Route("multiplayer-weapons", [*menus, *downs(1),
+                                      Step("open LOCAL PLAY", "cross", 160, expect=["GAME TYPE", "WEAPON OPTIONS"]),
+                                      Step("up to the last row", "up", 40), Step("up", "up", 40),
+                                      Step("open WEAPON OPTIONS", "cross", 160, expect=["DUAL VIPERS", "ACCEPT"]),
+                                      *downs(3), Step("back", "triangle", 120, expect=["GAME TYPE"])]),
         Route("pause", [*paused, *downs(7), Step("up", "up", 40),
                         Step("resume", "start", 60, absent=["EQUIPMENT"], empty=True, state={"mode": PLAY})],
               level=LEVEL),

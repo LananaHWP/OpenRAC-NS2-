@@ -24,6 +24,8 @@
 #define NET_STATE 0x00172160u
 #define NET_CONNECTION (NET_STATE + 0x08u)
 #define NET_CONSOLE (NET_STATE + 0x10u) /* this console's DME client */
+#define NET_TIME (NET_STATE + 0x218u) /* the match's clock, ms */
+#define NET_HOST_HEARD (NET_STATE + 0x7F4u)
 #define NET_ALONE (NET_STATE + 0x258u)  /* 1: a match with no network */
 #define NET_LINK_LOST (NET_STATE + 0x1681u)
 /* A pointer to the settings object's data, of the program loaded. */
@@ -79,6 +81,14 @@ void rac4_mp_integrity_receive(openrac_net_reader body);
 /* Each frame. */
 void rac4_mp_integrity_tick(void);
 
+/* ---- What the others do that the game does not allow (mp_fairplay.c) ---- */
+
+/* The server's number of the match; 0: it wants no observations. */
+void rac4_mp_fairplay_start(uint32_t generation);
+void rac4_mp_fairplay_tick(void);
+/* Another console's player has fired: the shot's kind, item and stamp from its message. */
+void rac4_mp_fairplay_shot(int slot, int kind, int item, int32_t stamp);
+
 /* openrac_game_presence while online play is open (mp_presence.c). */
 int rac4_mp_presence(char* out, int size);
 
@@ -114,5 +124,9 @@ extern const struct openrac_net_hits_game mp_hits_game;
 /* mp_netobj.c */
 void mp_netobj_reset_types(void);
 extern const struct mp_object_host mp_netobj_host;
+
+/* The ticks the disc would keep this pad back in a match (mp_shots.c). The others' consoles count on
+ * a movement packet's place being that much behind its buttons. */
+int rac4_mp_pad_lead(gaddr pad);
 
 #endif

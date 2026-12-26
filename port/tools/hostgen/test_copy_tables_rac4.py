@@ -19,6 +19,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import copy_tables_rac4 as tables  # noqa: E402
+import variant_units_rac4 as variants  # noqa: E402
 
 NOP, JR_RA, GP = 0, 0x03E00008, 0x0022597F
 MAIN, FRONT = tables.MAIN, tables.rac4_view.FRONT_END
@@ -51,12 +52,14 @@ PROGRAMS = {
         (0x500200, code(80, jal(0x503000), NOP, *load(0x21E700), JR_RA, NOP)),
         (0x500300, code(80, *load(0x21E800), *load(0x21E800), JR_RA, NOP)),
         (0x500400, code(8, j(0x503008), NOP)),
+        (0x500500, code(80, jal(0x503000), NOP, jal(0x503100), NOP, JR_RA, NOP)),
         (0x503000, code(64, JR_RA)), (0x503100, code(64, JR_RA, 0x24020001))],
     # Level 2's wrapper goes to the other leaf, and one global of level 1 is two here.
     2: [(0x600000, code(8, j(0x603100), NOP)), (0x600100, code(16, jal(0x600000), NOP, JR_RA, NOP)),
         (0x600200, code(80, jal(0x603100), NOP, *load(0x21E900), JR_RA, NOP)),
         (0x600300, code(80, *load(0x21EA00), *load(0x21EB00), JR_RA, NOP)),
         (0x600400, code(8, j(0x603008), NOP)),
+        (0x600500, code(80, jal(0x603100), NOP, jal(0x603000), NOP, JR_RA, NOP)),
         (0x603000, code(64, JR_RA)), (0x603100, code(64, JR_RA, 0x24020001))],
     FRONT: [(0x700200, code(80, jal(0x703000), NOP, *load(0x21E600), JR_RA, NOP)), (0x703000, code(64, JR_RA))],
 }
@@ -72,6 +75,7 @@ CATALOGUE = [
     row("func_00400200", 80, "01:00500200", "02:00600200"),
     row("func_L01_00500300", 80, "01:00500300", "02:00600300"),
     row("func_L01_00500400", 8, "01:00500400", "02:00600400"),
+    row("func_L01_00500500", 80, "01:00500500", "02:00600500"),
     row("func_00403000", 64, "01:00503000", "02:00603000"),
     row("func_00403100", 64, "01:00503100", "02:00603100"),
 ]
@@ -110,6 +114,12 @@ class CopyTables(unittest.TestCase):
             cls.rows = {path.stem: [line.split("\t") for line in path.read_text().splitlines() if not line.startswith("#")]
                         for path in (game / "tables").glob("*.tsv")}
 
+    def test_a_callee_s_row_is_the_place_the_caller_s_own_level_has_it_at(self):
+        # Level 2 calls func_00403100 where level 1, whose names the C has, calls func_00403000, and the other way round.
+        rows = {r[1]: r for r in self.rows["call_copies"] if r[0] == "func_L01_00500500"}
+        self.assertEqual({name: (r[2], r[5]) for name, r in rows.items()},
+                         {"func_00403000": ("1", "00503000"), "func_00403100": ("1", "00503100")})
+
     def test_a_wrapper_is_split_by_the_function_it_jumps_to_and_so_is_its_caller(self):
         self.assertEqual(self.rows["split_places"], [["func_00400000", "func_L02_00600000", "02:00600000"],
                                                      ["func_00400100", "func_L02_00600100", "02:00600100"]])
@@ -137,6 +147,32 @@ class CopyTables(unittest.TestCase):
 
 
 class Folds(unittest.TestCase):
+    def test_the_checked_allocator_is_split_despite_its_length(self):
+        name = "func_003FBDD8"
+        programs = object.__new__(tables.Programs)
+        programs.table = [(name, 172, [(0, 0x500000), (FRONT, 0x600000)])]
+        programs.names = {(0, 0x501000): "func_L00_00501000", (FRONT, 0x601000): "func_00401000",
+                          (MAIN, 0x3FCDD8): "func_00401000"}
+
+        def copies(n, size, places):
+            return [(o, a, (NOP,) * 41 + (j(a + 0x1000), NOP))
+                    for o, a in places + ([(MAIN, 0x3FBDD8)] if n == name else [])]
+
+        programs.copies = copies
+        self.assertEqual(programs.split(), [(name, "func_L00_00500000", [(0, 0x500000)])])
+
+    def test_variant_body_renames_the_tail_call_but_not_an_internal_jump(self):
+        parent, name = "func_00400000", "func_L00_00500000"
+        unit = object.__new__(variants.Units)
+        own = struct.pack("<4I", j(0x400008), NOP, j(0x401000), NOP)
+        unit.programs = mock.Mock(code={MAIN: [(0x400000, own)]})
+        unit.files, unit.sizes, unit.gp = {parent: "src/game/body.c"}, {parent: 16}, GP
+        unit.names = {(MAIN, 0x401000): "func_00401000", (0, 0x501000): "func_L00_00501000"}
+        unit.view, unit.source = {}, mock.MagicMock()
+        (unit.source / unit.files[parent]).read_text.return_value = "int func_00400000() { return func_00401000(); }"
+        row = unit.body(name, parent, (0, 0x500000), (j(0x500008), NOP, j(0x501000), NOP))
+        self.assertEqual(row, '#include "../game/body.c" func_00400000=func_L00_00500000 func_00401000=func_L00_00501000')
+
     def test_a_small_reader_is_told_apart_by_its_field(self):
         # func_L00_00540E68: lw $v0, 0($a0) in level 0 and lw $v0, 0x2F14($a0) in the others.
         self.assertEqual(tables.fields((0x8C822F14, JR_RA)), (0x2F14,))
@@ -170,7 +206,7 @@ class Folds(unittest.TestCase):
         programs = mock.Mock(table=[("func_L01_00500000", 16, [])], copies=lambda *_: copies)
         family = {"func_L01_00501000": {(1, 0x501000), (1, 0x501100), (2, 0x601000)}}
         self.assertEqual(tables.folded(programs, family),
-                         [("func_L01_00500000", "func_L01_00501000", 1, 1, 0x500000, 16, 0x501100, 0)])
+                         [("func_L01_00500000", "func_L01_00501000", 1, 1, 0x500000, 16, 0x501100, 0, 2)])
 
 
 class FakeAddresses:

@@ -166,6 +166,33 @@ const Shots& shots() {
     return read;
 }
 
+bool pictures_at_shots() {
+    static const bool at_shots = env::value(env::Var::NoRender) == "shots" && shots().every > 0;
+
+    return at_shots;
+}
+
+bool picture_wanted(std::uint64_t frame) {
+    static const bool no_render = env::flag(env::Var::NoRender);
+
+    // OPENRAC_NO_RENDER unset: every frame.
+    if (!no_render) {
+        return true;
+    }
+
+    // Set, and not to `shots`: none.
+    if (!pictures_at_shots()) {
+        return false;
+    }
+
+    // The frames ahead of a shot are drawn too: what builds up over a few (the HUD's kept images, a
+    // glow, a new texture) is in it, and the picture's own frame is written one after it is drawn.
+    constexpr std::uint64_t kAhead = 6;
+    const std::uint64_t past = frame % shots().every;
+
+    return past <= 1 || shots().every - past <= kAhead;
+}
+
 // NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables): the frontend's free functions carry no state pointer (11.4)
 
 // Where a scripted run is (frontend/state.h).
@@ -916,7 +943,7 @@ void mobys_drawn(std::span<const std::uint8_t> ram, std::uint32_t first, int cou
     const int level = openrac_game_loaded_level();
     host::GameState camera = g->render.profile->read_state(ram, level);
 
-    camera.picture_shift = g->render.profile->model_window(ram, first);
+    camera.model_window = g->render.profile->model_window(ram, first);
 
     // Moby records are 0x100 bytes apart, so the drawn ones follow `first` at that step (assumed).
     for (int i = 0; i < count; ++i) {

@@ -70,7 +70,7 @@ gaddr openrac_program_entry(gaddr records) {
     return records <= RAM_SIZE - HEAD_BYTES ? word_at((const uint8_t*)G(records + 12u)) : 0;
 }
 
-void openrac_program_keep(int overlay, gaddr records) {
+void openrac_program_keep(int overlay, gaddr records, enum openrac_record_layout layout) {
     const gaddr entry = openrac_program_entry(records);
     gaddr at = records;
 
@@ -85,7 +85,6 @@ void openrac_program_keep(int overlay, gaddr records) {
         }
 
         openrac_guest_add_level_program(overlay, base, (const uint8_t*)G(at + HEAD_BYTES), size);
-        /* The game's copy steps over the bytes in whole words (Deadlocked's 0x00157738). */
-        at += HEAD_BYTES + ((size + 3u) & ~3u);
+        at += HEAD_BYTES + size + openrac_record_padding(layout, size);
     }
 }

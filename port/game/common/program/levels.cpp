@@ -18,6 +18,7 @@
 
 #include "common/breadcrumbs.h"
 #include "common/log.h"
+#include "game/common/lib/program_records.h"
 #include "openrac/elf.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
@@ -111,8 +112,7 @@ bool rac2_level_program(int level, std::vector<std::uint8_t>* bytes) {
 // code is in every program, written with frontbin's addresses where the boot program's are not
 // enough, so a level needs frontbin too, which is loaded only on the way back to the menus.
 // NOLINTNEXTLINE(readability-function-size): per-game branches owned by P3-02; module passes do layout and comments only
-bool rac3_level_program(int level, std::vector<std::uint8_t>* bytes) {
-    const bool deadlocked = std::string(openrac_game.game) == "rac4";
+bool rac3_level_program(int level, std::vector<std::uint8_t>* bytes, bool deadlocked) {
     const std::uint32_t level_header = deadlocked ? 0xC68 : 0x60;
     const std::size_t data_sector = deadlocked ? 0x18 : 0x10;  // in the level header
     const std::size_t program_range = deadlocked ? 8 : 0;      // in the level data
@@ -283,7 +283,7 @@ bool rac3_level_program(int level, std::vector<std::uint8_t>* bytes) {
 
 // A level's program straight from the player's image (<data>/iso_data/<game>/disc.iso, kept by the
 // set-up), for the games whose disc layout is known. The image is opened once.
-bool level_program_from_disc(int level, std::vector<std::uint8_t>* bytes) {
+bool level_program_from_disc(int level, std::vector<std::uint8_t>* bytes, bool deadlocked) {
 #ifdef OPENRAC_HAS_DISC
     // Going Commando reads its own disc layout.
     if (std::string(openrac_game.game) == "rac2") {
@@ -291,8 +291,8 @@ bool level_program_from_disc(int level, std::vector<std::uint8_t>* bytes) {
     }
 
     // Up Your Arsenal's disc layout, which Deadlocked's follows.
-    if (std::string(openrac_game.game) == "rac3" || std::string(openrac_game.game) == "rac4") {
-        return rac3_level_program(level, bytes);
+    if (std::string(openrac_game.game) == "rac3" || deadlocked) {
+        return rac3_level_program(level, bytes, deadlocked);
     }
 
     static std::optional<assets::disc::Disc> disc;
@@ -337,6 +337,7 @@ bool level_program_from_disc(int level, std::vector<std::uint8_t>* bytes) {
 #else
     (void)level;
     (void)bytes;
+    (void)deadlocked;
 #endif
 
     return false;
@@ -353,8 +354,12 @@ void load_level_program(int level) {
         g_options.data / "decompiler_out" / openrac_game.game / "levels" / name / "overlay.bin";
     std::vector<std::uint8_t> bytes;
 
+    // A cached program has the same record spacing as the one on the disc.
+    const bool deadlocked = std::string(openrac_game.game) == "rac4";
+    const auto layout = deadlocked ? OPENRAC_RECORD_WORDS : OPENRAC_RECORD_PACKED;
+
     // The decompiler's copy comes first; the disc is read only when it is missing.
-    if (!runtime::read_file(path, &bytes) && !level_program_from_disc(level, &bytes)) {
+    if (!runtime::read_file(path, &bytes) && !level_program_from_disc(level, &bytes, deadlocked)) {
         crash::level_breadcrumb("level program missing", level);
         log::error(
             "level {}'s program is in neither {} nor the disc's files: the functions levels share "
@@ -388,8 +393,7 @@ void load_level_program(int level) {
         }
 
         openrac_guest_add_level_program(level, head[0], bytes.data() + at + 16, head[1]);
-        // The games' copy steps over the bytes in whole words (Deadlocked's 0x00157738).
-        at += 16 + ((static_cast<std::size_t>(head[1]) + 3) & ~std::size_t{3});
+        at += sizeof(head) + head[1] + openrac_record_padding(layout, head[1]);
     }
 
     crash::level_breadcrumb("level program ready", level);
