@@ -64,6 +64,7 @@ static openrac_ui_quad s_panel;
 
 void rac4_menu_keep_panel(const openrac_ui_quad* panel) {
     const unsigned program = rac4_program_loads();
+
     /* The picture and its rectangle stay fixed throughout the match. */
     if (program == s_panel_program) {
         return;
@@ -160,8 +161,9 @@ static int make_arena(void) {
 static int make_red(void) {
     static uint8_t rgba[4 * RED_SIDE * RED_SIDE];
 
-    uint8_t* const file =
-        rac4_front_read_file(MENU_START, MENU_RED, RED_HEADER + PALETTE_BYTES + RED_SIDE * RED_SIDE);
+    uint8_t* const file = rac4_front_read_file(
+        MENU_START, MENU_RED, RED_HEADER + PALETTE_BYTES + RED_SIDE * RED_SIDE
+    );
     uint32_t head[3] = {0, 0, 0};
 
     if (file == NULL) {

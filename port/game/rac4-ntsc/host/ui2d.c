@@ -682,9 +682,7 @@ void func_0044AA58(gaddr corners, gaddr colours) {
 }
 
 /* Draws columns `u0` to `u1` of the panel into the horizontal interval from `left` to `right`. */
-static void panel_part(
-    const openrac_ui_quad* panel, float left, float right, float u0, float u1
-) {
+static void panel_part(const openrac_ui_quad* panel, float left, float right, float u0, float u1) {
     openrac_ui_quad quad = *panel;
     const float width = quad.image.width;
 
