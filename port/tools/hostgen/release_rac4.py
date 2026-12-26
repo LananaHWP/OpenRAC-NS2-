@@ -808,6 +808,13 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
         for caller, callees in facts.get("calls", {}).items():
             for callee, row in callees.items() if isinstance(callees, dict) else ():
                 table["units"].setdefault(files[caller], {})[callee] = row["is"]
+    # C that names a level's own copy of a split function means that copy here too, not the family's.
+    for old, new in variants(names, facts.get("variants", {})).items():
+        if old in table["names"]:
+            table["names"][old] = new
+        for unit in table["units"].values():
+            if old in unit:
+                unit[old] = new
     table["edits"] = edits
     report["at_60"] = len(ours)
     report["marked"] = table.pop("marked")
