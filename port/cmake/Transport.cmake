@@ -68,7 +68,7 @@ openrac_add_c_test(rac4_mp_live NO_TEST
   INCLUDES game/rac4-ntsc/host game/common/include runtime/include game/common "${PROJECT_SOURCE_DIR}"
            "${PROJECT_SOURCE_DIR}/../sdk/include"
   DEFINITIONS MP_ROOM_LIMIT=24
-  LIBS openrac_words openrac_transport MbedTLS::mbedtls Threads::Threads)
+  LIBS openrac_words openrac_common openrac_transport MbedTLS::mbedtls Threads::Threads)
 
 # The online screens on that client and a real server, for tests/rac4_mp_front_live.py.
 openrac_add_c_test(rac4_mp_front_live NO_TEST NO_STRICT_ALIASING
