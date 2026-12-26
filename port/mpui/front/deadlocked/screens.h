@@ -14,5 +14,9 @@ namespace openrac::mpui::front::deadlocked {
 Frame draw_online_page(Front& front, std::string_view title);
 Frame draw_create_page(Front& front, std::string_view title);
 Frame draw_staging_page(Front& front, std::string_view title);
+// The campaign for two, in the place of the disc's local one.
+Frame draw_coop_page(Front& front, std::string_view title);
+Frame draw_coop_host_page(Front& front, std::string_view title);
+Frame draw_coop_staging_page(Front& front, std::string_view title);
 
 }  // namespace openrac::mpui::front::deadlocked
