@@ -11,6 +11,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstdarg>
 #include <cstdio>
 #include <cstring>
 #include <deque>
@@ -21,12 +22,14 @@
 #include <memory>
 #include <mutex>
 #include <span>
+#include <string>
 #include <thread>
 #include <vector>
 
 #include "assets/sound/adpcm.h"
 #include "assets/sound/vag.h"
 #include "assets/sound/wav.h"
+#include "audio/ducking.h"
 #include "audio/limiter.h"
 #include "audio/reverb.h"
 #include "audio/sound_player.h"
@@ -167,6 +170,38 @@ std::uint64_t g_rendered = 0;
 std::size_t (*g_unheard)(void*) = nullptr;  // The output's count of frames not played yet.
 void* g_unheard_user = nullptr;             // What g_unheard is called with.
 
+// Whether OPENRAC_SOUND_LOG asks for the engine's own lines.
+bool sound_logged() {
+    static const bool on = openrac::env::flag(openrac::env::Var::SoundLog);
+
+    return on;
+}
+
+// One line of OPENRAC_SOUND_LOG: what the engine was asked for and what it did, with the second of
+// the mix it falls on, which is the second of OPENRAC_AUDIO_DUMP's file. Under g_lock.
+#if defined(__GNUC__)
+__attribute__((format(printf, 1, 2)))
+#endif
+void say(const char* format, ...) {
+    // Off: nothing is written.
+    if (!sound_logged()) {
+        return;
+    }
+
+    std::array<char, 256> text{};
+    std::va_list args;
+
+    va_start(args, format);
+    std::vsnprintf(text.data(), text.size(), format, args);
+    va_end(args);
+    std::fprintf(
+        stderr,
+        "[sound] %.3f %s\n",
+        static_cast<double>(g_rendered) / audio::kOutputRate,
+        text.data()
+    );
+}
+
 // Sounds and streams that ended in frames rendered and not heard yet, with the frame count after
 // which they are heard to have ended. Kept only while the output mixes ahead.
 struct Ended {
@@ -278,6 +313,8 @@ struct Stream {
     double position = 0.0;                          // in the front part's samples
     std::int32_t volume = audio::kFullVolume;       // The game's volume for it.
     std::int32_t group = 1;                         // Its volume group.
+    std::int32_t pan = 0;                           // Degrees, 0 ahead (VolumeLaw::Parts only).
+    bool whole = false;                             // A mono file whole on both sides (flag 0x20).
     bool paused = false;                            // True while the game has it paused.
     bool group_paused = false;                      // True while its group is paused.
     bool held_paused = false;                       // Its pause while the music is held.
@@ -285,6 +322,14 @@ struct Stream {
     // The output frames in which it has moved on (to count its share of the frames not heard).
     std::uint64_t mixed = 0;
 };
+
+// True after openrac_sound_use_2005_volumes; under g_lock.
+bool g_2005_volumes = false;
+// That build's mono setting; under g_lock.
+bool g_mono = false;
+// The duckers, and the output frames since their last step; under g_lock.
+audio::Duckers g_duckers;
+std::size_t g_duck_frames = 0;
 
 // The streams playing or queued; under g_lock.
 std::vector<std::unique_ptr<Stream>> g_streams;
@@ -331,6 +376,26 @@ bool game_stalled() {
     const std::int64_t last = g_last_tick_ns.load(std::memory_order_relaxed);
 
     return last != 0 && now_ns() - last > openrac_sound_stall_ns();
+}
+
+// Says that `s` is over (`how`), where its front part was. Under g_lock.
+void say_stream_over(const Stream& s, const char* how) {
+    const std::uint32_t handle = s.handles.empty() ? 0 : s.handles.back();
+
+    // Each part it had has played.
+    if (s.parts.empty()) {
+        say("stream %#x %s", handle, how);
+        return;
+    }
+
+    const Track& t = *s.parts.front().track;
+
+    say("stream %#x %s at %.2f of %.2f s, %zu parts left",
+        handle,
+        how,
+        s.position / t.rate,
+        static_cast<double>(t.ready ? t.frames() : t.length) / t.rate,
+        s.parts.size());
 }
 
 // Pauses or continues the streams of the groups in `mask`, as 989snd's group calls do: Going
@@ -479,6 +544,58 @@ void read_track(std::uint32_t sector, std::shared_ptr<Track> track) {
     track->ready = true;
 }
 
+// How much of a stream's right and left file goes to each side: {right file to the left, right file to
+// the right, left file to the left, left file to the right}. A mono file is the right one.
+std::array<double, 4> stream_sides(const Stream& s, bool stereo) {
+    // The older builds' volumes, mono, and a file asked for whole: each file whole on its side or sides.
+    if (!g_2005_volumes || g_mono || (!stereo && s.whole)) {
+        return stereo && !g_mono ? std::array{0.0, 1.0, 1.0, 0.0} : std::array{1.0, 1.0, 1.0, 1.0};
+    }
+
+    // A pair lies at the two sides, a mono file ahead, each turned by the stream's pan.
+    const auto right = audio::pan_gains(stereo ? s.pan + 90 : s.pan);
+    const auto left = audio::pan_gains(s.pan + 270);
+
+    return {right[0], right[1], left[0], left[1]};
+}
+
+// The groups with a stream that plays and is not paused (bit g = group g). Under g_lock.
+std::uint32_t stream_groups_sounding() {
+    std::uint32_t mask = 0;
+
+    // Held music stands still, as a paused stream does.
+    for (const auto& s : g_streams) {
+        if (!s->paused && !s->group_paused && !(g_music_held && s->group == 1) && !s->parts.empty()
+            && s->parts.front().track->ready) {
+            mask |= 1u << (s->group & 31);
+        }
+    }
+
+    return mask;
+}
+
+// Moves the duckers on by `frames` of output and turns the player's groups down. Under g_lock.
+void step_duckers(std::size_t frames) {
+    constexpr std::size_t kFramesPerStep = audio::kOutputRate / audio::Duckers::kStepsPerSecond;
+
+    // Only the build that has them.
+    if (!g_2005_volumes) {
+        return;
+    }
+
+    g_duck_frames += frames;
+
+    // A mix longer than a step makes several.
+    for (; g_duck_frames >= kFramesPerStep; g_duck_frames -= kFramesPerStep) {
+        g_duckers.step(player().groups_sounding() | stream_groups_sounding());
+    }
+
+    // The streams read theirs as they are mixed.
+    for (std::size_t g = 0; g < audio::Duckers::kGroups; ++g) {
+        player().set_group_duck(g, g_duckers.level(g));
+    }
+}
+
 // Adds the streams to `out`. A part not decoded yet holds its stream silent; an ended part gives
 // way to the next, the position's fraction carried over.
 void mix_streams(std::span<float> out) {
@@ -509,8 +626,9 @@ void mix_streams(std::span<float> out) {
             continue;
         }
 
-        const double master =
-            static_cast<double>(g_master[static_cast<std::size_t>(s.group)]) / audio::kFullVolume;
+        const double master = static_cast<double>(g_master[static_cast<std::size_t>(s.group)])
+                              / audio::kFullVolume
+                              * g_duckers.level(static_cast<std::size_t>(s.group));
         // The master is squared, and 32768 takes a 16-bit sample to the range -1 to 1.
         const double gain =
             static_cast<double>(s.volume) / audio::kFullVolume * master * master / 32768.0;
@@ -546,6 +664,7 @@ void mix_streams(std::span<float> out) {
             const std::size_t n = t.frames();
             const auto channels = static_cast<std::size_t>(t.channels);
             const double step = static_cast<double>(t.rate) / audio::kOutputRate;
+            const std::array<double, 4> sides = stream_sides(s, left != nullptr || channels == 2);
 
             // Ends at the buffer's end or the part's.
             for (; f < frames; ++f) {
@@ -559,26 +678,30 @@ void mix_streams(std::span<float> out) {
                 ++s.mixed;
                 const double frac = s.position - static_cast<double>(i);
 
-                // The output's two channels, left then right, each interpolated between two frames.
-                for (std::size_t c = 0; c < 2; ++c) {
-                    // The disc's streams are mono, heard on both sides.
-                    const std::size_t from = channels == 2 ? c : 0;
-                    const double a = t.samples[i * channels + from];
-                    const double b = i + 1 < n ? t.samples[(i + 1) * channels + from] : a;
-                    const double eased = eased_from + eased_by * static_cast<double>(f);
-                    double v = (a + (b - a) * frac) * gain * eased;
+                const double eased = eased_from + eased_by * static_cast<double>(f);
 
-                    // Stereo in two files: the left side from the left track, its first channel.
-                    if (c == 0 && left != nullptr && i < left->frames()) {
-                        const auto lc = static_cast<std::size_t>(left->channels);
-                        const double la = left->samples[i * lc];
-                        const double lb = i + 1 < left->frames() ? left->samples[(i + 1) * lc] : la;
+                // A track's channel `from` here, interpolated between two frames.
+                const auto at = [&](const Track& track, std::size_t from) {
+                    const auto step_over = static_cast<std::size_t>(track.channels);
+                    const double a = track.samples[i * step_over + from];
+                    const double b =
+                        i + 1 < track.frames() ? track.samples[(i + 1) * step_over + from] : a;
 
-                        v = (la + (lb - la) * frac) * gain * eased;
-                    }
+                    return (a + (b - a) * frac) * gain * eased;
+                };
 
-                    out[f * 2 + c] += static_cast<float>(v);
+                // The right file, or the only one (a pack's may hold both channels), and the left: from
+                // its own file, from the pack's first channel, or none. A left file shorter than the
+                // right one is followed by the right one on both sides.
+                const double right_file = at(t, channels - 1);
+                double left_file = channels == 2 ? at(t, 0) : 0.0;
+
+                if (left != nullptr) {
+                    left_file = i < left->frames() ? at(*left, 0) : at(t, 0);
                 }
+
+                out[f * 2] += static_cast<float>(right_file * sides[0] + left_file * sides[2]);
+                out[f * 2 + 1] += static_cast<float>(right_file * sides[1] + left_file * sides[3]);
 
                 s.position += step;
             }
@@ -600,6 +723,11 @@ void mix_streams(std::span<float> out) {
             for (const std::uint32_t handle : s.handles) {
                 g_ended.push_back({handle, g_rendered + frames});
             }
+        }
+
+        // OPENRAC_SOUND_LOG prints each stream's own end.
+        if (s.parts.empty()) {
+            say_stream_over(s, "ended");
         }
 
         // An ended stream is erased; the rest stay for the next buffer.
@@ -629,6 +757,28 @@ MixStats g_mix_stats;
 float decibels(double level) {
     // The logarithm of 0 has no value: silence is the floor.
     return level > 0.0 ? static_cast<float>(20.0 * std::log10(level)) : -144.0f;
+}
+
+// OPENRAC_SOUND_LOG: each thing of the sounds' scripts the player could not do, the first time and at
+// each tenfold of it (a tone with no voice left, a grain it does not know). Under g_lock.
+void say_unsupported() {
+    static std::map<std::string, std::uint32_t> next;
+
+    // Off, or nothing was left out yet.
+    if (!sound_logged()) {
+        return;
+    }
+
+    // Each kind has its own count.
+    for (const auto& [what, count] : player().unsupported()) {
+        std::uint32_t& at = next.try_emplace(what, 1).first->second;
+
+        // Reached the count it is said at.
+        if (count >= at) {
+            say("left out: %s (%u times)", what.c_str(), count);
+            at = count * 10;
+        }
+    }
 }
 
 // One render's frames counted, under g_lock; a stretch's report when it is over.
@@ -887,6 +1037,10 @@ uint32_t openrac_sound_load_bank(const void* bytes, size_t size) {
         }
 
         log::info("sound: bank {} loaded, {} sounds", bank, player().bank(bank)->sounds.size());
+        say("bank %u loaded, %zu sounds, %zu bytes",
+            bank,
+            player().bank(bank)->sounds.size(),
+            whole);
         return bank;
     } catch (const std::exception& e) {
         log::warn("sound: bank not loaded: {}", e.what());
@@ -929,6 +1083,7 @@ uint32_t openrac_sound_load_bank_from_disc(uint32_t sector, uint32_t offset) {
 void openrac_sound_unload_bank(uint32_t bank) {
     std::lock_guard lock(g_lock);
 
+    say("bank %u unloaded", bank);
     player().unload_bank(bank);
     g_bank_files.erase(bank);
 }
@@ -1079,6 +1234,7 @@ int openrac_sound_snapshot_load(const void* input, size_t size) {
 
 size_t openrac_sound_handles_save(void* output, size_t capacity) {
     std::lock_guard lock(g_lock);
+
     const std::size_t size =
         sizeof(SoundSnapshotHeader) + 4 + g_bank_files.size() * sizeof(SoundHandlesBank);
 
@@ -1171,6 +1327,7 @@ int openrac_sound_handles_load(const void* input, size_t size) {
     std::lock_guard lock(g_lock);
 
     g_next_stream = next_stream;
+
     return 0;
 }
 
@@ -1187,10 +1344,32 @@ uint32_t openrac_sound_play(
 
     // A bank not loaded or a negative sound plays nothing; handle 0 tells the game so.
     if (player().bank(bank) == nullptr || sound < 0) {
+        say("play bank %u sound %d: refused, no such bank or sound", bank, sound);
         return 0;
     }
 
-    return player().play(bank, static_cast<std::uint32_t>(sound), request);
+    const uint32_t handle = player().play(bank, static_cast<std::uint32_t>(sound), request);
+
+    const audio::SoundPlayer& p = player();
+    const auto& sounds = p.bank(bank)->sounds;
+    const auto index = static_cast<std::size_t>(sound);
+
+    // Why nothing plays: no such number, an entry with no script, or enough of them already.
+    const char* const refusal = index >= sounds.size()           ? "refused (no such sound)"
+                                : sounds[index].grain_count == 0 ? "refused (empty)"
+                                                                 : "refused (limit)";
+
+    say("play bank %u sound %d vol %#x pan %d mod %d bend %d -> %s %#x",
+        bank,
+        sound,
+        static_cast<unsigned>(volume),
+        pan,
+        pitch_mod,
+        pitch_bend,
+        handle != 0 ? "sound" : refusal,
+        handle);
+
+    return handle;
 }
 
 void openrac_sound_heard(uint32_t sound, int32_t volume) {
@@ -1208,13 +1387,35 @@ uint32_t openrac_sound_set_params(
     if (Stream* stream = find_stream(sound)) {
         // Mask bit 1: the volume (assumed from the player's use below).
         if ((mask & 1) != 0) {
+            // OPENRAC_SOUND_LOG prints a volume that changes.
+            if (stream->volume != volume) {
+                say("stream %#x volume %#x", sound, static_cast<unsigned>(volume));
+            }
+
             stream->volume = volume;
+        }
+
+        // Bits 2 and 4: the pan. -1 is the stream's own, ahead; -2 keeps it.
+        if (g_2005_volumes && (mask & 6) != 0 && pan != audio::kPanKeep) {
+            stream->pan = pan == audio::kPanReset ? 0 : pan;
         }
 
         return sound;
     }
 
     audio::SoundPlayer& p = player();
+
+    // The game sets every positioned sound again each tick: only those that begin are said.
+    if (static std::uint32_t last = 0; sound > last) {
+        last = sound;
+        say("set %#x mask %#x vol %#x pan %d mod %d bend %d",
+            sound,
+            static_cast<unsigned>(mask),
+            static_cast<unsigned>(volume),
+            pan,
+            pitch_mod,
+            pitch_bend);
+    }
 
     // A sound that is no longer playing has nothing to change.
     if (sound == 0 || !p.playing(sound)) {
@@ -1262,6 +1463,7 @@ void openrac_sound_set_reverb(
          static_cast<std::uint8_t>(std::clamp(feedback, 0, 127))};
     audio::ReverbEffect& reverb = player().mixer().reverb();
 
+    say("reverb type %d depth %d delay %d feedback %d", type, depth, delay, feedback);
     reverb.set_enabled(openrac::env::flag(openrac::env::Var::AudioReverb));
     reverb.set(g_reverb.mode, g_reverb.depth, g_reverb.delay, g_reverb.feedback);
 }
@@ -1283,6 +1485,7 @@ int openrac_sound_playing(uint32_t sound) {
 void openrac_sound_stop(uint32_t sound) {
     std::lock_guard lock(g_lock);
 
+    say("stop %#x (%s)", sound, player().playing(sound) ? "playing" : "over");
     player().stop(sound);
     forget_ended(sound);
 }
@@ -1290,6 +1493,7 @@ void openrac_sound_stop(uint32_t sound) {
 void openrac_sound_stop_all(void) {
     std::lock_guard lock(g_lock);
 
+    say("stop all sounds (%zu)", player().sounds_playing());
     player().stop_all();
     // The streams are not stopped here, so their unheard ends stay.
     std::erase_if(g_ended, [](const Ended& e) {
@@ -1304,6 +1508,11 @@ void openrac_sound_set_master_volume(int32_t group, int32_t volume) {
     }
 
     std::lock_guard lock(g_lock);
+
+    // OPENRAC_SOUND_LOG prints a volume that changes.
+    if (g_master[static_cast<std::size_t>(group)] != volume) {
+        say("master %d volume %#x", group, static_cast<unsigned>(volume));
+    }
 
     g_master[static_cast<std::size_t>(group)] = volume;
     player().set_master_volume(static_cast<std::size_t>(group), volume);
@@ -1320,9 +1529,57 @@ void openrac_sound_set_stream_gain(int32_t group, float gain) {
         .store(std::clamp(gain, 0.0f, 1.0f), std::memory_order_relaxed);
 }
 
+void openrac_sound_use_2005_volumes(void) {
+    std::lock_guard lock(g_lock);
+
+    g_2005_volumes = true;
+    player().set_volume_law(audio::VolumeLaw::Parts);
+}
+
+void openrac_sound_set_playback_mode(int32_t mode) {
+    std::lock_guard lock(g_lock);
+
+    say("playback mode %d", mode);
+
+    // The other builds' games play as they always have.
+    if (!g_2005_volumes) {
+        return;
+    }
+
+    g_mono = mode == 1;
+    player().set_mono(g_mono);
+}
+
+void openrac_sound_set_ducker(
+    uint32_t index, int32_t source, uint32_t targets, int32_t level, int32_t down, int32_t up
+) {
+    std::lock_guard lock(g_lock);
+
+    say("ducker %u: group %d turns %#x down to %#x in %#x, back in %#x",
+        index,
+        source,
+        targets,
+        static_cast<unsigned>(level),
+        static_cast<unsigned>(down),
+        static_cast<unsigned>(up));
+    g_duckers.set(index, source, targets, level, down, up);
+}
+
+void openrac_sound_stop_groups(uint32_t mask) {
+    std::lock_guard lock(g_lock);
+
+    say("stop groups %#x", mask);
+    player().stop_groups(mask);
+    // Held music is not stopped by the game.
+    std::erase_if(g_streams, [mask](const std::unique_ptr<Stream>& s) {
+        return (mask >> (s->group & 31) & 1) != 0 && !(g_music_held && s->group == 1);
+    });
+}
+
 void openrac_sound_pause_groups(uint32_t mask) {
     std::lock_guard lock(g_lock);
 
+    say("pause groups %#x", mask);
     player().pause_groups(mask);
     set_streams_group_paused(mask, true);
 }
@@ -1330,6 +1587,7 @@ void openrac_sound_pause_groups(uint32_t mask) {
 void openrac_sound_continue_groups(uint32_t mask) {
     std::lock_guard lock(g_lock);
 
+    say("continue groups %#x", mask);
     player().continue_groups(mask);
     set_streams_group_paused(mask, false);
 }
@@ -1499,6 +1757,7 @@ uint32_t openrac_stream_play_stereo(
             stream->volume = volume;
             stream->group = std::clamp<std::int32_t>(group, 0, audio::kVolumeGroups - 1);
             stream->paused = (flags & 1) != 0;
+            stream->whole = (flags & 0x20) != 0;
         }
 
         // A part queued behind a loop replaces the loop when the loop ends its pass.
@@ -1509,6 +1768,18 @@ uint32_t openrac_stream_play_stereo(
         // Flag 4 loops the part (sound_engine.h).
         stream->parts.push_back({track, left, (flags & 4) != 0});
         stream->handles.push_back(handle);
+        say("stream %#x play sector %#x left %#x vol %#x group %d after %#x flags %#x length %.2f "
+            "s "
+            "rate %u",
+            handle,
+            sector,
+            left_sector,
+            static_cast<unsigned>(volume),
+            group,
+            queue_on,
+            flags,
+            static_cast<double>(track->length) / track->rate,
+            track->rate);
     }
     start_reading(sector, track);
 
@@ -1620,6 +1891,7 @@ void openrac_stream_stop(uint32_t stream) {
 
     // Handle 0 stops every stream but held music, and forgets the streams' unheard ends.
     if (stream == 0) {
+        say("stop all streams (%zu)", g_streams.size());
         std::erase_if(g_streams, [](const auto& s) { return !g_music_held || s->group != 1; });
         std::erase_if(g_ended, [](const Ended& e) {
             return (e.handle & 0xFF000000u) == OPENRAC_STREAM_TAG;
@@ -1633,6 +1905,11 @@ void openrac_stream_stop(uint32_t stream) {
         if (const auto* s = find_stream(stream); s && s->group == 1) {
             return;
         }
+    }
+
+    // OPENRAC_SOUND_LOG prints how far the stream had come.
+    if (const Stream* s = find_stream(stream)) {
+        say_stream_over(*s, "stopped");
     }
 
     forget_ended(stream);
@@ -1674,6 +1951,11 @@ void openrac_stream_pause(uint32_t stream, int paused) {
 
     // A handle that names no stream changes nothing.
     if (Stream* s = find_stream(stream)) {
+        // OPENRAC_SOUND_LOG prints a pause that changes something.
+        if (s->paused != (paused != 0)) {
+            say("stream %#x %s", stream, paused != 0 ? "paused" : "continued");
+        }
+
         s->paused = paused != 0;
     }
 }
@@ -1683,6 +1965,11 @@ void openrac_stream_set_volume(uint32_t stream, int32_t volume) {
 
     // A handle that names no stream changes nothing.
     if (Stream* s = find_stream(stream)) {
+        // OPENRAC_SOUND_LOG prints a volume that changes.
+        if (s->volume != volume) {
+            say("stream %#x volume %#x", stream, static_cast<unsigned>(volume));
+        }
+
         s->volume = volume;
     }
 }
@@ -1728,11 +2015,13 @@ void openrac_sound_render_float(float* interleaved, size_t frames) {
         return;
     }
 
+    step_duckers(frames);
     player().render(out);
     mix_streams(out);
     mix_mod_voices(out);
     g_rendered += frames;
     note_mix(out);
+    say_unsupported();
 
     // With the output's count, the sounds that ended in this render are kept until heard.
     if (g_unheard != nullptr) {

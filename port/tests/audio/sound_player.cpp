@@ -274,6 +274,7 @@ void faded_tones_free_their_voices() {
     SoundPlayer p;
     // A tone every 60 ticks, 0.25 s, each silent within 0.4 s.
     const GrainSpec fading{kTone, 60, {}, 0x4e40, 20};
+
     const auto bank = p.load_bank(make_bank({
         {127, 0, 0, 1, {{kLoopStart}, fading, {kLoopEnd}}},
         {127, 0, 0, 0, {{kTone, 0, {}, 0x1fc0, 0}}},
@@ -331,6 +332,62 @@ void pausing_and_groups() {
     // Unloading the bank silences its sounds.
     p.unload_bank(bank);
     CHECK(p.sounds_playing() == 0 && active_voices(p) == 0 && !p.bank(bank));
+}
+
+// Checks Deadlocked's volumes (VolumeLaw::Parts): the caller's volume and the pan are not squared, the
+// sound's, the tone's and the master volume are; mono; a group turned down; a group stopped.
+void volumes_of_the_2005_library() {
+    // Half the caller's volume is half as loud; half the sound's own is a quarter.
+    const auto whole = make_volume_of_parts(1024, 127, 127, 127, 90, false);
+    const auto far = make_volume_of_parts(512, 127, 127, 127, 90, false);
+    const auto quiet = make_volume_of_parts(1024, 64, 127, 127, 90, false);
+
+    CHECK(whole[0] == 0 && whole[1] > 32700);
+    CHECK(std::abs(far[1] * 2 - whole[1]) < 600);
+    CHECK(std::abs(quiet[1] * 4 - whole[1]) < 1200);
+    // Straight ahead is 3 dB under one side, on both; mono is whole on both.
+    const auto ahead = pan_gains(0);
+
+    CHECK(std::abs(ahead[0] - 0.7071f) < 0.001f && std::abs(ahead[1] - 0.7071f) < 0.001f);
+    CHECK(pan_gains(90)[0] == 0.0f && pan_gains(-90)[1] == 0.0f && pan_gains(270)[0] == 1.0f);
+    CHECK((make_volume_of_parts(1024, 127, 127, 127, 90, true)[0] == whole[1]));
+    // More than the whole volume is the whole.
+    CHECK(make_volume_of_parts(2048, 127, 127, 127, 90, false) == whole);
+
+    SoundPlayer p;
+
+    p.set_volume_law(VolumeLaw::Parts);
+    const auto bank = p.load_bank(make_bank({{127, 3, 0, 0, {{kTone}}}}));
+    const SoundHandle sound = p.play(bank, 0);
+    const auto loud = p.mixer().voice(0).gain();
+
+    CHECK(p.groups_sounding() == 1u << 3);
+    p.set_volume_pan(sound, 512, kPanKeep);
+    CHECK(std::abs(p.mixer().voice(0).gain()[0] - loud[0] / 2) < 0.01f);
+    p.set_volume_pan(sound, 1024, kPanKeep);
+    // Heard at half here, whatever volume the game gave it (an online co-op game's own hero).
+    p.set_heard(sound, 512);
+    CHECK(std::abs(p.mixer().voice(0).gain()[0] - loud[0] / 2) < 0.01f);
+    p.set_heard(sound, -1);
+    CHECK(p.mixer().voice(0).gain() == loud);
+    p.set_master_volume(3, kFullVolume / 2);
+    CHECK(std::abs(p.mixer().voice(0).gain()[0] - loud[0] / 4) < 0.001f);
+    p.set_master_volume(3, kFullVolume);
+    // A group turned down while another speaks: squared, and back to where it was.
+    p.set_group_duck(3, 0.5f);
+    CHECK(std::abs(p.mixer().voice(0).gain()[0] - loud[0] / 4) < 0.001f);
+    p.set_group_duck(3, 1.0f);
+    CHECK(p.mixer().voice(0).gain() == loud);
+    p.pause_groups(1u << 3);
+    CHECK(p.groups_sounding() == 0);
+    p.continue_groups(1u << 3);
+    // Only the groups of the mask are stopped, and their voices are released.
+    p.stop_groups(1u << 0);
+    render_ticks(p, 200);
+    CHECK(p.playing(sound));
+    p.stop_groups(1u << 3);
+    render_ticks(p, 200);
+    CHECK(!p.playing(sound));
 }
 
 // Checks that a pause holds the envelope where it was, in the attack and in the release.
@@ -412,6 +469,7 @@ int main() {
     faded_tones_free_their_voices();
     instance_limits();
     pausing_and_groups();
+    volumes_of_the_2005_library();
     pausing_keeps_envelopes();
     prepared_bank_plays_as_loaded();
 

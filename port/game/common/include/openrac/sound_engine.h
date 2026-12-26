@@ -49,6 +49,21 @@ void openrac_sound_auto_reverb(int32_t core, int32_t depth, int32_t delta);
 void openrac_sound_stop(uint32_t sound);
 void openrac_sound_stop_all(void);
 void openrac_sound_set_master_volume(int32_t group, int32_t volume);
+/* Deadlocked's build of the library (2005; audio/sound_player.h, VolumeLaw::Parts): its volumes, pan on
+ * the streams, and the duckers. A game says so once, as it starts the sound system; the others' volumes
+ * are unchanged. */
+void openrac_sound_use_2005_volumes(void);
+/* That build's snd_SetPlaybackMode: 1 is mono (both sides whole, no pan), any other stereo.
+ * Without openrac_sound_use_2005_volumes it changes nothing. */
+void openrac_sound_set_playback_mode(int32_t mode);
+/* That build's command 0x60: ducker `index` (0 to 3) turns the groups of `targets` down to `level` over
+ * `down` while a sound or a stream of group `source` plays, and back over `up` (16.16 numbers, a time of
+ * one is 30 steps of a 60th of a second); a source of -1 takes it away. */
+void openrac_sound_set_ducker(
+    uint32_t index, int32_t source, uint32_t targets, int32_t level, int32_t down, int32_t up
+);
+/* Ends the sounds and streams of the groups in `mask` (that build's command 0x61). */
+void openrac_sound_stop_groups(uint32_t mask);
 void openrac_sound_pause_groups(uint32_t mask);
 void openrac_sound_continue_groups(uint32_t mask);
 /* A gain of the port's own on the streams of volume group `group` (0 to 1; a mod's scene ducking
@@ -62,7 +77,8 @@ uint32_t openrac_sound_command(uint32_t command, const void* data, uint32_t size
 /* VAG streams (music, speech): a mono VAG file at a disc sector, read and decoded on a thread of
  * its own, mixed after the sounds. Handles have bit 30 set, so they are never a sound's.
  * `queue_on`: a live stream's handle to play this one after (the same stream: either handle
- * names it). Flags: 1 start paused, 4 loop. `group`: the master volume group (1 music). */
+ * names it). Flags: 1 start paused, 4 loop, 0x20 a mono file whole on both sides (it counts only with
+ * openrac_sound_use_2005_volumes; the others play every mono file so). `group`: the master volume group (1 music). */
 #define OPENRAC_STREAM_TAG 0x40000000u
 uint32_t openrac_stream_play(
     uint32_t sector, int32_t volume, int32_t group, uint32_t queue_on, uint32_t flags

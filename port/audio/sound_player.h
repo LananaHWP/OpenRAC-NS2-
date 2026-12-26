@@ -81,10 +81,34 @@ struct PlayRequest {
     std::array<std::int8_t, 4> registers{};  // the sound's four registers at its start
 };
 
+// How the library of a disc makes a tone's loudness. The builds differ, so a game says which it has.
+enum class VolumeLaw {
+    // Ratchet & Clank to Up Your Arsenal (after OpenGOAL's): the sound's volume, scaled by the caller's,
+    // the tone's volume, the pan curve and the group's master volume are multiplied and the product is
+    // squared (make_volume, then group_volume).
+    Product,
+    // Deadlocked's library (built May 2005; read from the disc's own module): the sound's and the
+    // tone's volumes and the group's master volume are squared each, the caller's volume and the pan
+    // curve are not. A sound half as loud by its distance is half as loud, not a quarter, and one
+    // straight ahead is 3 dB under one at the side, not 6. Duckers are part of it (set_group_duck).
+    Parts,
+};
+
+// Where `pan` degrees lies between the two channels, left then right, each 0 to 1: the library's
+// constant-power curve. 0 is straight ahead (0.707 each), 90 the right, 270 the left.
+std::array<float, 2> pan_gains(int pan);
+
 // The left and right volume a tone starts at, before its group: 989snd's
 // MakeVolume (three volumes 0..127 multiplied, three pans in degrees added,
 // the sum placed on a constant-power curve).
 std::array<std::int16_t, 2> make_volume(int vol1, int pan1, int vol2, int pan2, int vol3, int pan3);
+
+// make_volume for VolumeLaw::Parts: the caller's volume (0..1024), the sound's own and its tone's
+// (0..127, squared), the LFO's (0..127, 127 for none), at `pan` degrees; `mono` puts it whole on both
+// sides.
+std::array<std::int16_t, 2> make_volume_of_parts(
+    int asked, int own, int lfo, int tone, int pan, bool mono
+);
 
 // A volume scaled by a group's master volume (square law, as the library).
 std::int16_t group_volume(std::int16_t volume, std::int32_t master);
@@ -174,6 +198,24 @@ public:
     // Sets a group's master volume (kFullVolume = full) and applies it to the group's sounds now;
     // a paused sound gets it when it continues. A group past kVolumeGroups is ignored.
     void set_master_volume(std::size_t group, std::int32_t volume);
+
+    // Sets which build of the library the volumes follow, for the tones started from now on. A game
+    // sets it once, before its first sound; Product when it never does.
+    void set_volume_law(VolumeLaw law) { m_law = law; }
+
+    VolumeLaw volume_law() const { return m_law; }
+
+    // VolumeLaw::Parts: every sound on both sides alike (the game's mono setting), for the tones
+    // started from now on and each sound's next change of volume.
+    void set_mono(bool mono) { m_mono = mono; }
+
+    // VolumeLaw::Parts: turns a group's sounds down to `level` (0 to 1, squared as the master volume
+    // is) while another group speaks, over its master volume.
+    void set_group_duck(std::size_t group, float level);
+    // The groups with a sound that has a voice and is not paused (bit g = group g).
+    std::uint32_t groups_sounding() const;
+    // Ends the sounds of the groups in `mask`, each as stop() does.
+    void stop_groups(std::uint32_t mask);
     // Pauses the sounds of the groups in `mask` (bit g = group g): their voices go silent and hold
     // their place.
     void pause_groups(std::uint32_t mask);
@@ -263,8 +305,14 @@ private:
     // Keys `tone` onto a voice for the sound. A noise or reverb-only tone, or one with no voice
     // free for its priority, plays nothing and is counted in unsupported().
     void start_tone(Script& s, const assets::Tone& tone);
+    // The volume the sound is played at: the one it is heard at, or else the one it was given.
+    static std::int32_t volume_asked(const Script& s);
     // The sound's own volume (0 to 127) at the one it was given or is heard at, with the LFOs.
     static std::int32_t volume_out(const Script& s);
+    // A tone's left and right volume before its group, by the volume law.
+    std::array<std::int16_t, 2> tone_base(const Script& s, int tone_volume, int tone_pan) const;
+    // A slot's gain in `group`: its base with the group's master volume and duck.
+    std::array<float, 2> gain_in_group(const std::array<std::int16_t, 2>& base, int group) const;
     // Applies a volume and pan as set_volume_pan() takes them, with the LFOs, to the sound's
     // voices.
     void apply_volume(Script& s, std::int32_t volume, std::int32_t pan);
@@ -303,6 +351,12 @@ private:
     std::vector<Slot> m_slots;
     // The master volume of each group, kFullVolume when never set.
     std::array<std::int32_t, kVolumeGroups> m_master{};
+    // Which build of the library the volumes follow, and its mono setting. Both and the ducks stay
+    // with the player when a snapshot is swapped in: they are the game's, not the moment's.
+    VolumeLaw m_law = VolumeLaw::Product;
+    bool m_mono = false;
+    // How far each group is turned down while another speaks, 1 for not at all.
+    std::array<float, kVolumeGroups> m_duck{};
     // The registers every sound shares (negative selectors of the register grains).
     std::array<std::int8_t, 32> m_global_registers{};
     // What unsupported() returns.

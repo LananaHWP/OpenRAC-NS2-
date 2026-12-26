@@ -97,7 +97,7 @@ void openrac_lib_snd_SetMasterVolume(int which, int volume) {
 } /* snd_SetMasterVolume */
 
 void openrac_lib_snd_SetPlaybackMode(int mode) {
-    (void)mode;
+    openrac_sound_set_playback_mode(mode);
 } /* snd_SetPlaybackMode */
 
 void openrac_lib_snd_StopAllSounds(void) {
