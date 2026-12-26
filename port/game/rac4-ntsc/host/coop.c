@@ -86,6 +86,7 @@
 
 void func_0045CA60(int level, int save, int mission); /* level_change_request */
 void func_004660F8(gaddr save);                       /* a whole save is unpacked */
+void func_00468A78(gaddr save);                       /* and packed */
 void func_004661D8(void);                             /* the disc's save of a new game is unpacked */
 void func_004B7A68__game(int yes);
 int func_00498950(int player); /* the colour of his HUD */
@@ -101,13 +102,15 @@ enum {
     SAY_GONE,  /* host: u32 run, u32 tick, u8 seat: his last tick was the one before */
     SAY_APART, /* u32 run: this game has gone on without what another still had: a meeting */
     SAY_HERE, /* a guest at a meeting: u32 run, u32 who, s16 level: `who` is another in each game */
-    SAY_AT    /* host at a meeting: u32 run, s16 level */
+    SAY_AT,   /* host at a meeting: u32 run, s16 level */
+    SAY_ASK   /* a guest before his first level: u32 who: he wants the progress */
 };
 
 /* The messages of COOP_STATE, by their first word; the run is the second. */
 enum {
     SEND_SUMS = 1, /* a guest at the meeting: his pages' sums */
-    SEND_COPY /* host: u32 tick, u32 date[], u32 handles, u32 card, the handles, his card, the copy */
+    SEND_COPY, /* host: u32 tick, u32 date[], u32 handles, u32 card, the handles, his card, the copy */
+    SEND_SAVE  /* host: s32 level, s32 mission, the progress as a save: a level loads by it */
 };
 
 enum phase {
@@ -135,6 +138,9 @@ static struct {
     int dressed;        /* the skins the room had are to be put on */
     int skin[COOP_SEATS];
     int save;      /* the host's: the saved game it begins with, -1 for a new one */
+    int went[2];   /* the level and mission asked for last */
+    int64_t asked; /* a guest's: when he last asked for the progress */
+    uint8_t* progress; /* and what came: SEND_SAVE */
     int end;       /* enum rac4_coop_end, while LEAVING */
     uint32_t meet; /* a meeting at this tick or after, COOP_NO_END for none */
 
@@ -162,6 +168,7 @@ static struct {
     uint32_t copy_size;
 
     uint32_t who[COOP_SEATS]; /* the game in each seat (SAY_HERE); in the own the word it says */
+    uint32_t asker[COOP_SEATS]; /* and by SAY_ASK */
     unsigned left;            /* host at a meeting: the guests who have no copy yet */
     int meeting;              /* 1 during one */
     int again;                /* guest at a meeting: its run is another, the sums go once more */
@@ -499,6 +506,58 @@ static void say_here(void) {
     say(s.host, message, sizeof message);
 }
 
+/* Another game sits in seat `from`: nothing of the one before counts. */
+static void forget(int from) {
+    s.carded &= ~(1u << from);
+    free(s.in[from].bytes);
+    free(s.out[from].bytes);
+    memset(&s.in[from], 0, sizeof s.in[from]);
+    memset(&s.out[from], 0, sizeof s.out[from]);
+    memset(&s.told[from], 0, sizeof s.told[from]);
+    free(s.theirs[from]);
+    s.theirs[from] = NULL;
+}
+
+/* Room for a save in the game's memory. */
+static gaddr save_room(void) {
+    static gaddr room;
+
+    if (room == 0) {
+        room = openrac_guest_static(RAC4_SAVE_SIZE);
+    }
+
+    return room;
+}
+
+/* The host's progress for `to`. A level loads by it: whose weapons there are, and with them the sounds, is
+ * settled before the first meeting. */
+static void send_progress(int to) {
+    const int here = level_now();
+    const int32_t at[2] = {
+        s.phase == OFF ? s.went[0] : here, s.phase == OFF || here == s.went[0] ? s.went[1] : -1
+    };
+    uint32_t head[2];
+
+    memcpy(head, at, sizeof head);
+    func_00468A78(save_room());
+    send_long(to, SEND_SAVE, head, 2, G(save_room()), RAC4_SAVE_SIZE);
+}
+
+/* The host's: a guest asks for the progress. */
+static void take_ask(int from, uint32_t who) {
+    if (s.phase != RUNNING && !s.meeting) {
+        return;
+    }
+    if (s.asker[from] != who) {
+        s.asker[from] = who;
+        forget(from);
+    } else if (s.out[from].bytes != NULL) {
+        return; /* it is on its way */
+    }
+
+    send_progress(from);
+}
+
 /* The host's: a guest waits at the meeting of `run`. When that is not where the game is, he came later,
  * or went another way: he gets the level and the next meeting. */
 static void take_here(int from, uint32_t run, uint32_t who, int level) {
@@ -506,14 +565,7 @@ static void take_here(int from, uint32_t run, uint32_t who, int level) {
 
     if (fresh) {
         s.who[from] = who;
-        s.carded &= ~(1u << from);
-        free(s.in[from].bytes);
-        free(s.out[from].bytes);
-        memset(&s.in[from], 0, sizeof s.in[from]);
-        memset(&s.out[from], 0, sizeof s.out[from]);
-        memset(&s.told[from], 0, sizeof s.told[from]);
-        free(s.theirs[from]);
-        s.theirs[from] = NULL;
+        forget(from);
     }
 
     const int stands = s.stands != 0 && openrac_net_ms() - s.stands >= STRAYED_MS;
@@ -594,6 +646,8 @@ static void take_control(int from, const uint8_t* p, size_t size) {
         take_meet(word_of(p + 1), word_of(p + 5), p[9]);
     } else if (size == 11 && p[0] == SAY_HERE && s.own == s.host) {
         take_here(from, word_of(p + 1), word_of(p + 5), (int16_t)(p[9] | p[10] << 8));
+    } else if (size == 5 && p[0] == SAY_ASK && s.own == s.host) {
+        take_ask(from, word_of(p + 1));
     } else if (size == 7 && p[0] == SAY_AT && from == s.host) {
         s.at_run = word_of(p + 1);
         s.at_level = (int16_t)(p[5] | p[6] << 8);
@@ -621,6 +675,9 @@ static void take_long(int from, uint8_t* bytes, uint32_t size) {
         free(s.copy);
         s.copy = bytes;
         s.copy_size = size;
+    } else if (kind == SEND_SAVE && s.phase == OFF && size == 16 + RAC4_SAVE_SIZE) {
+        free(s.progress);
+        s.progress = bytes;
     } else {
         free(bytes);
     }
@@ -1273,18 +1330,14 @@ static void (*s_previous)(unsigned frame);
 #define SAVE_JOB_CARD 0x1B0u
 #define SAVE_JOB_SLOT 0x18u
 
-/* The host's saved game in `slot` is unpacked, as the game's Load does it. The guests get it with the first
- * copy of his memory. */
+/* The host's saved game in `slot` is unpacked, as the game's Load does it. */
 static int load_save(int slot) {
-    static gaddr room;
+    const gaddr room = save_room();
     char path[1200];
     uint32_t size = 0;
 
     if (openrac_game_card_dir == NULL || slot >= RAC4_SAVE_SLOTS) {
         return 0;
-    }
-    if (room == 0) {
-        room = openrac_guest_static(RAC4_SAVE_SIZE);
     }
 
     snprintf(path, sizeof path, "%s/%s/save%d.bin", openrac_game_card_dir, RAC4_SAVE_FOLDER, slot);
@@ -1306,9 +1359,56 @@ static int load_save(int slot) {
     return 1;
 }
 
+/* A guest from the staging room, before he loads his first level: the host's progress. Returns 0 while it
+ * is not there. */
+static int take_progress(void) {
+    if (s.progress == NULL) {
+        pump();
+    }
+    if (s.progress == NULL) {
+        const unsigned others = seated() & ~(1u << s.own);
+
+        if (others == 0) {
+            s.phase = RUNNING;
+            end_as(RAC4_COOP_LINK_LOST);
+            return 0;
+        }
+        for (; !(others >> s.host & 1u); s.host = (s.host + 1) % COOP_SEATS) {
+        }
+
+        if (openrac_net_ms() - s.asked >= HERE_MS) {
+            uint8_t message[5] = {SAY_ASK};
+
+            s.asked = openrac_net_ms();
+            memcpy(message + 1, &s.who[s.own], 4);
+            say(s.host, message, sizeof message);
+        }
+
+        return 0;
+    }
+
+    s.level = (int32_t)word_of(s.progress + 8);
+    s.mission = (int32_t)word_of(s.progress + 12);
+    memcpy(G(save_room()), s.progress + 16, RAC4_SAVE_SIZE);
+    free(s.progress);
+    s.progress = NULL;
+
+    if (s.level < FIRST_LEVEL || s.level > LAST_LEVEL
+        || !rac4_save_whole(G(save_room()), RAC4_SAVE_SIZE)) {
+        fprintf(stderr, "[error] rac4: co-op: the host's progress cannot be read\n");
+        s.phase = RUNNING;
+        end_as(RAC4_COOP_NOT_ALIKE);
+        return 0;
+    }
+
+    func_004660F8(save_room());
+    return 1;
+}
+
 /* Asks the game for the level that was agreed on. */
 static void go_to_level(void) {
-    if (s.level < FIRST_LEVEL || s.level > LAST_LEVEL || RAC4_HERE(int32_t, CHANGE_PENDING) != 0) {
+    if (s.level < FIRST_LEVEL || s.level > LAST_LEVEL || RAC4_HERE(int32_t, CHANGE_PENDING) != 0
+        || (s.dressed && s.own != s.host && !take_progress())) {
         return;
     }
 
@@ -1319,23 +1419,34 @@ static void go_to_level(void) {
         s.level,
         s.mission
     );
+    /* The multiplayer menus' program loads a map as online games do, and would wait for its players. */
+    RAC4_HERE(int32_t, MULTIPLAYER) = 0;
+    s.went[0] = s.level;
+    s.went[1] = s.mission;
+
+    if (s.dressed && s.own == s.host) {
+        if (s.save < 0) {
+            /* A new campaign: nothing of one played before it. The game keeps its settings through this. */
+            func_004661D8();
+        } else if (!load_save(s.save)) {
+            fprintf(stderr, "[error] rac4: co-op: the saved game %d cannot be read\n", s.save);
+            s.phase = RUNNING;
+            end_as(RAC4_COOP_NOT_ALIKE);
+            return;
+        }
+
+        for (int i = 0; i < COOP_SEATS; i++) {
+            if (i != s.own && s.seats >> i & 1u) {
+                send_progress(i);
+            }
+        }
+
+        pump();
+    }
+
     s.phase = LOADING;
     s.loads = rac4_program_loads();
     s.link->loads(1);
-
-    /* The multiplayer menus' program loads a map as online games do, and would wait for its players. */
-    RAC4_HERE(int32_t, MULTIPLAYER) = 0;
-
-    if (s.save >= 0 && s.own == s.host && !load_save(s.save)) {
-        fprintf(stderr, "[error] rac4: co-op: the saved game %d cannot be read\n", s.save);
-        s.phase = RUNNING;
-        end_as(RAC4_COOP_NOT_ALIKE);
-        return;
-    }
-    if (s.dressed && s.save < 0) {
-        /* A new campaign: nothing of one played before it. The game keeps its settings through this. */
-        func_004661D8();
-    }
 
     /* What the first two wear; the others wear the second's. */
     for (int i = 0; s.dressed && i < 2; i++) {
@@ -1359,6 +1470,7 @@ static void begin(const struct coop_link* link, const struct rac4_coop_plan* pla
     }
 
     free(s.copy);
+    free(s.progress);
     memset(&s, 0, sizeof s);
     rac4_coop_mouse_reset();
     s.link = link;
