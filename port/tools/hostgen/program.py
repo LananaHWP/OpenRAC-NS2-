@@ -202,6 +202,15 @@ class Program:
     # hostgen.json "variadic_thunks": a variadic function called through its code address goes by
     # its thunk on every platform, not only where OPENRAC_REGS_THUNKS is on (functions.c)
     variadic_thunks: bool = False
+    # hostgen.json "folded_calls": (caller, function, k) -> call_copy_expr's row, for a call to a function at several
+    # places of one program that some copy of the caller makes to another one (copy_tables_rac4.py folded)
+    folded_rows: dict = field(default_factory=dict)
+    # hostgen.json "helpers_data_copies": a static helper that names a global of "data_copies" is read as part of
+    # each caller, whose copy says where the global is (lower.py _inline_helpers)
+    helpers_data_copies: bool = False
+    # hostgen.json "stack_arguments": variadic function -> the arguments past the registers its callers pass on
+    # the stack, which its walk of the save area runs into (lower.py _area_args)
+    stack_arguments: dict = field(default_factory=dict)
     # hostgen.json "quad_registers": a call with the EE's registers keeps all 128 bits of a vector
     # passed or given back by value (lower.py _call_with_registers, hostgen.py thunk_text)
     quad_registers: bool = False
@@ -864,6 +873,7 @@ WIDENABLE = {"int", "signed int", "signed", "unsigned int", "unsigned", "short",
              "unsigned short", "unsigned short int", "signed char", "unsigned char", "char", "gaddr"}
 WIDE = {"long long", "long long int", "unsigned long long", "unsigned long long int", "signed long long",
         "signed long long int"}
+QUADS = {"__int128", "unsigned __int128"}
 
 
 def int_params(sig: Signature, typedefs: dict | None) -> list[tuple[int, str | None]]:
@@ -935,9 +945,12 @@ def widen_forwarded(program: Program) -> list[str]:
     gives it in between (rac1: FontPrintCenter's `int c`, the colour, goes to FontPrint's u64; callers hand it a
     sign-extended int). Its type becomes the callee's (the first one's), in the program's signature (what callers
     are matched to) and in the definition (lower.py); through chains of such functions too. Not for the port's own
-    host or wrapped functions (their signatures are the port's). Returns "symbol: parameter index" of each one."""
+    host or wrapped functions (their signatures are the port's). With hostgen.json "quad_registers" the same for a
+    callee's 128-bit parameter, the widest of its callees' types: Deadlocked's func_L01_005AB208(s32, s32) hands a
+    vector on to func_0047F8A0, and lost its y and z. Returns "symbol: parameter index" of each one."""
     changed = []
     again = True
+    quads = QUADS if program.quad_registers else set()
     while again:
         again = False
         for f in program.functions.values():
@@ -953,17 +966,18 @@ def widen_forwarded(program: Program) -> list[str]:
                     g = program.functions.get(sym)
                     ip = int_params(g.sig, program.typedefs) if g is not None and g.sig.prototyped else []
                     k += g is not None and g.record_result == "place"
-                    if k >= len(ip) or ip[k][1] not in WIDE:
+                    if k >= len(ip) or ip[k][1] not in WIDE | quads:
                         types = []
                         break
                     types.append(ip[k][1])
                 if not types:
                     continue
                 params = list(f.sig.params)
-                params[i] = ctype.Base(types[0])
+                wide = next((t for t in types if t in quads), types[0])
+                params[i] = ctype.Base(wide)
                 f.sig = Signature(f.sig.ret, tuple(params), f.sig.variadic, f.sig.prototyped)
-                f.widened[i] = types[0]
-                changed.append(f"{f.symbol}: parameter {i + 1} ({types[0]})")
+                f.widened[i] = wide
+                changed.append(f"{f.symbol}: parameter {i + 1} ({wide})")
                 again = True
     return changed
 
@@ -1917,10 +1931,19 @@ def call_copy(program: Program, caller: str | None, callee: str, exe_target: int
     if row is None and exe_target is None:
         row = _misnamed_call_copy(program, caller, callee)
     # C names its arguments; an assembly translation (exe_target given) hands every register on.
-    if row is not None and exe_target is None and getattr(program, "call_copies_same_shape", False) \
-            and not _copies_fit(program, caller, callee):
+    if (row is not None and exe_target is None and getattr(program, "call_copies_same_shape", False)
+            and not _copies_fit(program, caller, callee) and not call_copy_by_registers(program, caller, callee)):
         return None
     return row
+
+
+def call_copy_by_registers(program: Program, caller: str, callee: str) -> bool:
+    """hostgen.json "call_copies_same_shape": "registers": whether a call_copies.tsv row's call goes with the EE's
+    registers, since some copy's function takes more than the named one, or gives its result elsewhere. Deadlocked's
+    engine code calls empty functions of the executable that each level fills with its own, and one level's takes an
+    object: refused, the call ran the empty one in every level (func_0047EFA8 never opened the online menus)."""
+    return (getattr(program, "call_copies_same_shape", False) == "registers"
+            and _shape(program, callee) is not None and not _copies_fit(program, caller, callee))
 
 
 def _misnamed_call_copy(program: Program, caller: str, callee: str):

@@ -36,6 +36,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
 from collections import Counter
@@ -1470,7 +1471,7 @@ def inputs_digest(source: Path, config: Path, cfg: dict, options: list[str], cac
         paths += sorted(shared.glob("*.c"))
     if (cfg.get("asm") or {}).get("wide_c"):
         paths.append(config.parent / cfg["asm"]["wide_c"])
-    for key in ("libraries", "hand", "assembly_allow", "stub_allow", "result_allow", "data_allow", "overrides", "own_units", "unit_data", "split_places", "call_copies", "misnamed_calls", "data_copies", "level_twins", "folded_wrappers", "play_queries"):
+    for key in ("libraries", "hand", "assembly_allow", "stub_allow", "result_allow", "data_allow", "overrides", "own_units", "unit_data", "split_places", "call_copies", "folded_calls", "misnamed_calls", "data_copies", "level_twins", "folded_wrappers", "play_queries"):
         if cfg.get(key):
             paths.append(config.parent / cfg[key])
     if cfg.get("drafts"):
@@ -1818,6 +1819,17 @@ def prepare_sources(args: argparse.Namespace, cfg: dict, source: Path, root: Pat
                            overridden=overridden, release=RELEASE,
                            jobs=args.jobs, set_aside=cfg.get("set_aside_c"), doubles=cfg.get("doubles_as_integers"),
                            second_w=cfg.get("second_w"), shared_vu0=cfg.get("vu0_state") == "program")
+    if RELEASE is not None and any(RELEASE.headers.values()):
+        # The primary's headers under the names each level's files read them by (release.py read_headers).
+        with tempfile.TemporaryDirectory(prefix="hostgen-headers-") as folder:
+            for level, names in RELEASE.headers.items():
+                for name in names:
+                    path = Path(folder) / RELEASE.header(level, name)
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(source / "include" / name, path)
+            first = f"include/{release.FIRST_HEADERS}"
+            prep.copy_tree(Path(folder) / first, root / first, prefix=first, aliases=replacements["aliases"], release=RELEASE,
+                           doubles=cfg.get("doubles_as_integers"), shared_vu0=cfg.get("vu0_state") == "program")
     return used, overridden
 
 
@@ -2398,6 +2410,11 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
         read_call_copies(args.game.parent / cfg["call_copies"], program,
                          args.game.parent / cfg["misnamed_calls"] if cfg.get("misnamed_calls") else None)
     program.call_copies_same_shape = cfg.get("call_copies_same_shape", False)
+    if cfg.get("folded_calls"):
+        rows = [line.split("\t") for line in (args.game.parent / cfg["folded_calls"]).read_text().splitlines()
+                if line and not line.startswith("#")]
+        program.folded_rows = {(caller, function, int(k)): (int(home), int(canon, 16), int(size), int(own, 16), int(exe, 16))
+                               for caller, function, k, home, canon, size, own, exe in rows}
     if cfg.get("data_copies"):
         rows = [line.split("\t") for line in (args.game.parent / cfg["data_copies"]).read_text().splitlines()
                 if line and not line.startswith("#")]
@@ -2496,6 +2513,8 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
         jump_path = args.game.parent / jump_tables
         jump_tables = json.loads(jump_path.read_text()) if jump_path.is_file() else {}
     program.jump_tables = {k: v for k, v in jump_tables.items() if not k.startswith("#")}
+    program.helpers_data_copies = bool(cfg.get("helpers_data_copies"))
+    program.stack_arguments = {k: int(v) for k, v in cfg.get("stack_arguments", {}).items()}
     program.keep_spent_arguments = bool(cfg.get("keep_spent_arguments"))
     program.unpassed_registers = bool(cfg.get("unpassed_registers"))
     program.fallen_results = bool(cfg.get("fallen_results"))

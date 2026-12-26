@@ -63,6 +63,8 @@ int func_001579A0__game(void);
 void func_0045CA60(int level, int save, int mission);
 
 static int loaded_overlay = OPENRAC_OVERLAY_EXE;
+/* The map of the multiplayer program, which all of them share; -1 for any other program. */
+static int loaded_map = -1;
 /* How many programs were loaded since the start. */
 static uint32_t program_loads;
 /* The overlays whose program the runtime has been handed, a bit each. */
@@ -98,6 +100,20 @@ static int overlay_of(gaddr entry) {
     }
 
     return OPENRAC_OVERLAY_EXE;
+}
+
+#define MATCH_OVERLAY 41
+
+/* openrac_game_program_level (game_host.h). */
+static int program_level(void) {
+    return loaded_map;
+}
+
+/* A program is in memory; the level it plays was written before it. */
+static void note_program(int overlay) {
+    loaded_overlay = overlay;
+    loaded_map = overlay == MATCH_OVERLAY ? GREF(int32_t, CURRENT_LEVEL) : -1;
+    openrac_game_program_level = program_level;
 }
 
 /* Hands the runtime the program about to be copied in, once: it finds the loaded program's addresses
@@ -144,7 +160,7 @@ int func_001579A0(void) {
     int32_t level;
 
     memcpy(&level, G(CURRENT_LEVEL), sizeof level);
-    loaded_overlay = overlay_of((gaddr)entry);
+    note_program(overlay_of((gaddr)entry));
     ++program_loads;
     rac4_program_loaded(loaded_overlay);
     fprintf(
@@ -165,14 +181,14 @@ int openrac_game_loaded_overlay(void) {
 
 /* A warm save-state restores the program and the runtime's overlay together. */
 void openrac_game_restore_overlay(int overlay) {
-    loaded_overlay = OPENRAC_OVERLAY_EXE;
+    note_program(OPENRAC_OVERLAY_EXE);
     /* A cold state drops the runtime's programs first (main.cpp): they are handed over again. */
     kept[0] = kept[1] = 0;
 
     for (size_t i = 0; i < sizeof kPrograms / sizeof kPrograms[0]; ++i) {
         /* A number no program has means the boot program was in memory. */
         if (kPrograms[i].overlay == overlay) {
-            loaded_overlay = overlay;
+            note_program(overlay);
         }
     }
 

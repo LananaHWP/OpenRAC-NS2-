@@ -28,6 +28,8 @@
 #define NET_LINK_LOST (NET_STATE + 0x1681u)
 /* A pointer to the settings object's data, of the program loaded. */
 #define NET_SETTINGS 0x0021DFE8u
+/* The same for the match's rules, RULE_BYTES as the host sent them (channel 23). */
+#define NET_RULES 0x0021DFF0u
 
 /* What the game calls a connection. */
 #define MP_CONNECTION 1
@@ -68,6 +70,17 @@ void rac4_mp_report_start(openrac_net_reader body);
 void rac4_mp_report_sent(int flags, int to, int channel, const uint8_t* body, size_t size);
 /* Each frame. */
 void rac4_mp_report_tick(void);
+
+/* ---- The server's check of everybody's rules and weapons (mp_integrity.c) ---- */
+
+/* A link opens: nothing is asked yet. */
+void rac4_mp_integrity_reset(void);
+void rac4_mp_integrity_receive(openrac_net_reader body);
+/* Each frame. */
+void rac4_mp_integrity_tick(void);
+
+/* openrac_game_presence while online play is open (mp_presence.c). */
+int rac4_mp_presence(char* out, int size);
 
 /* ---- Between the four files ---- */
 

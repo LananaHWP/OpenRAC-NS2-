@@ -45,7 +45,7 @@ import ctype
 import patched_c
 import wide_c
 from program import level_unit as program_level_unit  # noqa: E402
-from program import BUILTINS, SDA_VIEW, UNIT_LEVEL, Program, call_copy as program_call_copy, call_copy_expr, canon, cname, foreign_level, has_body, record_sizes, register_records, symbol_of
+from program import BUILTINS, QUADS, SDA_VIEW, UNIT_LEVEL, Program, call_copy as program_call_copy, call_copy_by_registers, call_copy_expr, canon, cname, foreign_level, has_body, record_sizes, register_records, symbol_of
 
 VA_NAMES = {"va_list", "__builtin_va_list", "__gnuc_va_list"}
 # The EE's float operations in software (openrac/ps2float.h), by C operator: the functions
@@ -1136,7 +1136,7 @@ class Unit:
                 # The EE's argument save area (_next_arg): the doublewords its callers pass (_area_args).
                 if not names:
                     raise Unsupported("__builtin_next_arg with no named parameter")
-                slots = self._area_slots(fn.sig)
+                slots = self._area_slots(fn.sig) + self.program.stack_arguments.get(fn.name, 0)
                 area = f"(frame_ + (gaddr)offsetof(struct openrac_frame_{fn.name}, {fn.arg_area}))"
                 prologue.append(
                     f"    {{ __builtin_va_list ap_; __builtin_va_start(ap_, {names[-1]}); "
@@ -3803,6 +3803,9 @@ class Unit:
                     self.fn.report.calls.add(sym)
                     self.fn.uses_self = True
                     fp = call_copy_expr(call_copy)
+                    if call_copy_by_registers(self.program, self.fn.code, sym):
+                        by_kind = self._call_by_kind(fp, args, wide_ret or result_t, forwarded=True)
+                        return self.direct_call(sym, args, result_t) if by_kind is None else by_kind
                     named = self._function_at(call_copy[0], call_copy[3]) or sym
                     if call_copy[4]:
                         # The executable's copy calls a function of its own, whose definition may
@@ -3870,6 +3873,15 @@ class Unit:
                     calls[sym] = k + 1
                     if family_k is not None:
                         k = family_k
+                    row = self.program.folded_rows.get((self.fn.code, sym if family_k is None else parent, k))
+                    if row is not None:
+                        # Some copy of this function calls another function at that place (folded_calls.tsv).
+                        self.fn.uses_self = True
+                        by_kind = self._call_by_kind(call_copy_expr(row), args, wide_ret or result_t, forwarded=True)
+                        if by_kind is None:
+                            raise Unsupported(f"a call to {sym}, which another level's copy makes to another function, "
+                                              "with arguments that do not fit the registers (folded_calls)")
+                        return by_kind
                     own_size = getattr(self.program, "sizes", {}).get(self.fn.code) or 0
                     copies = self._copies_in_one_program()
                     own = self._own_address()
@@ -4274,6 +4286,8 @@ class Unit:
                     defs[sym] = decl
         calls: dict[str, set[str]] = {}
         needed: set[str] = set()
+        apart = ({a for _, a in getattr(self.program, "data_copies", ())}
+                 if getattr(self.program, "helpers_data_copies", False) else set())
         for sym, decl in defs.items():
             out: set[str] = set()
             called: set[int] = set()
@@ -4295,6 +4309,12 @@ class Unit:
                     # Up Your Arsenal's ship vendor showed its button's text through a helper that called
                     # Veldin's address on every planet.
                     needed.add(sym)
+                elif (apart and n.get("kind") == "DeclRefExpr" and n["referencedDecl"].get("kind") == "VarDecl"
+                      and self._address_of(n["referencedDecl"].get("name", "")) in apart):
+                    # hostgen.json "helpers_data_copies": a global that does not pair between levels
+                    # (data_copies.tsv), which only the caller's code says where it is: Deadlocked's
+                    # func_L00_006F2CB0 took its vehicles through a helper, from another table in every map.
+                    needed.add(sym)
                 stack.extend(_inner(n))
             calls[sym] = out
         needed |= {sym for sym, out in calls.items() if any(c not in defs and self._folded_places(c) for c in out)}
@@ -4305,6 +4325,11 @@ class Unit:
             grew = bool(more)
         self._helpers = {sym: defs[sym] for sym in needed}
         return self._helpers
+
+    def _address_of(self, name: str) -> int | None:
+        """The address in a global's name (D_L00_00358FA0), or the one the tables give the name."""
+        named = re.fullmatch(r"D_(?:L\d\d_)?([0-9A-F]{8})(?:_\w+)?", name)
+        return int(named.group(1), 16) if named else self.program.symbols.get(name)
 
     def _in_levels(self, sym: str) -> bool:
         """Whether sym is a level function that more than one level's program carries."""
@@ -4683,7 +4708,7 @@ class Unit:
             f = self.program.lookup(self.unit, sym)
             if (f is not None and getattr(f, "arg_area", False) and f.unit is not None and sym not in self.program.host
                     and sym not in self.program.wrap):
-                out += self._area_args(sym, rest, ARG_SLOTS - ni)
+                out += self._area_args(sym, rest, ARG_SLOTS - ni + self.program.stack_arguments.get(sym, 0))
             else:
                 out += [self.rv(a) for a in rest]
         self._sources = sources
@@ -4693,7 +4718,9 @@ class Unit:
         """The variable arguments of a call to a function that reaches them as the EE's argument save area
         (program.py uses_arg_area): each the doubleword its register held, a 32-bit value sign-extended as
         the EE keeps one, and zeros for the registers the call does not set, so the callee's va_arg reads
-        exactly SLOTS doublewords (_arg_area), as the assembly's calls and the dispatcher pass them."""
+        exactly SLOTS doublewords (_arg_area), as the assembly's calls and the dispatcher pass them.
+        The arguments past the registers lie on the console's stack right behind the save area, a doubleword each:
+        hostgen.json "stack_arguments" says how many a function can be passed."""
         if len(args) > slots:
             raise Unsupported(f"call to {sym} with variable arguments on the stack, past the argument registers")
         out = []
@@ -4723,7 +4750,8 @@ class Unit:
             raise Unsupported("__builtin_next_arg with every argument register named")
         if fn.arg_area is None:
             fn.arg_area = f"openrac_arg_area_{len(fn.frame)}"
-            fn.frame.append((fn.arg_area, ctype.Arr(ctype.Base("unsigned long long"), slots)))
+            behind = self.program.stack_arguments.get(fn.name, 0)
+            fn.frame.append((fn.arg_area, ctype.Arr(ctype.Base("unsigned long long"), slots + behind)))
         end = (f"(frame_ + (gaddr)offsetof(struct openrac_frame_{fn.name}, {fn.arg_area}) + "
                f"(gaddr){slots * 8})")
         return self._cast_to(end, result_t) if self.cls(result_t) != "ptr" else f"(gaddr){end}"
@@ -4742,7 +4770,7 @@ class Unit:
             raise Unsupported("a va_list passed as a game pointer, or the other way round")
         if c in ("rec", "valist"):
             return self.rv(a)
-        if self.fn is not None and self.fn.wide_params and self._wide(p):
+        if self.fn is not None and self.fn.wide_params and (self._wide(p) or self.canon(p) in QUADS):
             # A parameter of the function's own that it only passes on (widen_forwarded): all 64 bits, unchanged,
             # whatever casts the C puts around it.
             n = a

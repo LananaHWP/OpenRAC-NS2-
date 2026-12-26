@@ -3,6 +3,7 @@
 
 use super::account::now;
 use super::Device;
+use crate::online::OnlineGame;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Instant;
 
@@ -13,6 +14,7 @@ pub const REQUEST: &str = "openrac-sign ";
 
 pub struct GameSigner {
     device: Weak<Device>,
+    game: OnlineGame,
     pub(super) vault: std::path::PathBuf,
     social: Arc<crate::social::Shared>,
     install: String,
@@ -27,6 +29,7 @@ impl GameSigner {
     pub(super) fn new(device: Weak<Device>, install: &str, replace: bool, social: Arc<crate::social::Shared>) -> Self {
         Self {
             device,
+            game: OnlineGame::default(),
             vault: Default::default(),
             social,
             install: install.to_owned(),
@@ -36,6 +39,12 @@ impl GameSigner {
             visibility: None,
             approved: Arc::default(),
         }
+    }
+
+    /// The game it signs for: Up Your Arsenal unless this says another.
+    pub fn with_game(mut self, game: OnlineGame) -> Self {
+        self.game = game;
+        self
     }
 
     /// The game can ask the launcher to show a dialog. Only its user can consent.
@@ -58,7 +67,8 @@ impl GameSigner {
         let device = self.device.upgrade()?;
         let (role, challenge) = line.strip_prefix(REQUEST)?.split_once(' ')?;
         // Only a fixed-size cosmetic record can cross this pipe. The device never exports the key.
-        if role == "CAREER" && !self.vault.as_os_str().is_empty() {
+        // Only Up Your Arsenal has one.
+        if role == "CAREER" && self.game == OnlineGame::Rac3 && !self.vault.as_os_str().is_empty() {
             let reply = device.career(&self.vault, challenge).ok()?;
             if reply == "saved" {
                 std::fs::write(device.career_path(&self.vault).with_extension("pending"), []).ok()?;
@@ -73,7 +83,7 @@ impl GameSigner {
             }
             // A late response on the shared pipe cannot answer the next
             // request, including an unrelated login challenge.
-            let response = self.social.game(&self.device, command)?;
+            let response = self.social.game(&self.device, command, self.game)?;
             if command.starts_with("change2 visible ") {
                 let visible = self.social.visible() && response.starts_with("ok ");
                 if let Some(update) = &self.visibility {

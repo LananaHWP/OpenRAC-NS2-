@@ -1165,6 +1165,14 @@ def by_its_own_name(text: str) -> str:
     return text
 
 
+def without_linkage(text: str) -> str:
+    """TEXT of a C++ file of the decompilation (`-x c++` in its flags) without its `extern "C" { ... }` around
+    declarations: Clang reads it as C, whose only linkage that is."""
+    if "-x c++" not in text[:200]:
+        return text
+    return re.sub(r'^extern "C" \{\n(.*?)^\}\n', r"\1", text, flags=re.M | re.S)
+
+
 def use_candidates(text: str, candidates: dict[str, str], used: set[str],
                    asm_bodies: list[str] | None = None) -> str:
     """Puts candidate C in place of the assembly stubs it is written for.
@@ -1441,7 +1449,7 @@ def _prepare_file(path: Path) -> tuple[set[str], set[str]]:
         text = release.splice(text, rel, readable_names(aliases or {}, release))
     if o["set_aside"] is not None and rel not in o["set_aside"].get("except", ()):
         text = read_set_aside(text)
-    text = by_its_own_name(text)
+    text = without_linkage(by_its_own_name(text))
     if long_long_128 and rel in long_long_128:
         text = widen_long_long(text, long_long_128[rel])
     if release is not None:

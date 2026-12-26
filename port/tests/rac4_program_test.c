@@ -59,11 +59,13 @@ uint64_t openrac_disc_file_size(const char* path) {
     CHECK(strcmp(path, "programs/SCUS_974.65.records") == 0);
     return file_size;
 }
+
 int openrac_disc_read_file(const char* path, void* out, uint64_t size) {
     (void)path;
     memcpy(out, file, (size_t)size);
     return 1;
 }
+
 void openrac_guest_set_relocation(
     gaddr low, gaddr high, gaddr gp, const uint8_t* code, gaddr base, uint32_t size
 ) {
@@ -71,9 +73,11 @@ void openrac_guest_set_relocation(
     CHECK(code == G(0x003F1000u) && base == 0x003F1000u && size == 0x0015C6D8u);
     note('r');
 }
+
 void openrac_guest_set_level_range(gaddr low, gaddr high) {
     CHECK(low == 0x0021E180u && high == 0x00780000u);
 }
+
 void openrac_guest_add_level_program(int level, gaddr base, const uint8_t* bytes, uint32_t size) {
     (void)bytes;
     CHECK(pieces < 8);
@@ -82,6 +86,7 @@ void openrac_guest_add_level_program(int level, gaddr base, const uint8_t* bytes
     piece_size[pieces++] = size;
     note('k');
 }
+
 /* The game's copy: the entry of the buffer's program, the buffer used for something else after. */
 int func_001579A0__game(void) {
     const int entry = GREF(int32_t, RECORDS + 12u);
@@ -90,16 +95,22 @@ int func_001579A0__game(void) {
     memset(G(BUFFER), 0xAA, 0x200);
     return entry;
 }
+
 void func_0045CA60(int level, int save, int mission) {
     CHECK(save == 0 && mission == -1);
     asked = level;
 }
+
+int (*openrac_game_program_level)(void);
+
 int rac4_level_known(int level) {
     return level == known_level;
 }
 
 /* Writes a record at `at` and returns where the next goes. */
-static uint8_t* record(uint8_t* at, uint32_t address, uint32_t size, uint32_t kind, uint32_t entry) {
+static uint8_t* record(
+    uint8_t* at, uint32_t address, uint32_t size, uint32_t kind, uint32_t entry
+) {
     const uint32_t head[4] = {address, size, kind, entry};
 
     memcpy(at, head, sizeof head);
@@ -159,6 +170,7 @@ int main(void) {
     read_program(MAPS_ENTRY);
     func_001579A0();
     CHECK(piece_overlay == 41 && openrac_game_loaded_overlay() == 41);
+    CHECK(openrac_game_loaded_level() == 74);
 
     /* No program of the table's: nothing is kept, and the boot program's functions are used. */
     read_program(0x00123450u);
@@ -169,6 +181,7 @@ int main(void) {
     /* A saved state's program, and one there is none of. */
     openrac_game_restore_overlay(FRONTBIN_OVERLAY);
     CHECK(openrac_game_loaded_overlay() == FRONTBIN_OVERLAY);
+    CHECK(openrac_game_loaded_level() == FRONTBIN_OVERLAY);
     openrac_game_restore_overlay(3);
     CHECK(openrac_game_loaded_overlay() == OPENRAC_OVERLAY_EXE);
     read_program(FRONTBIN_ENTRY);

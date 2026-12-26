@@ -14,6 +14,9 @@ namespace {
 // The weapons stand in two columns.
 constexpr int kWeaponColumns = 2;
 
+// The players do too when one column would press them closer than this.
+constexpr float kLeastRow = 16.0f;
+
 // The rules, line by line: a name with its value at the right, or a line by itself.
 void draw_terms(Front& front, const Area& area) {
     const openrac_front_state& state = front.state();
@@ -74,12 +77,20 @@ void draw_players(Front& front, const Area& area) {
     const openrac_front_state& state = front.state();
     Painter& paint = front.paint();
     Area box = draw_heading(front.ui(), draw_box(front.ui(), area), say("PLAYERS"));
-    const float high =
-        std::min(theme::kRow, box.h / static_cast<float>(std::max(state.people_count, 1)));
+    const int count = std::max(state.people_count, 1);
+    const int columns = box.h / static_cast<float>(count) < kLeastRow ? 2 : 1;
+    const int rows = (count + columns - 1) / columns;
+    const float across = box.w / static_cast<float>(columns);
+    const float high = std::min(theme::kRow, box.h / static_cast<float>(rows));
 
     for (int n = 0; n < state.people_count; ++n) {
         const openrac_front_person& person = state.people[n];
-        Area line = box.cut_top(high).inset(theme::kPad * 0.5f, 0.0f);
+        Area line = Area{
+            box.x + static_cast<float>(n / rows) * across,
+            box.y + static_cast<float>(n % rows) * high,
+            across,
+            high
+        }.inset(theme::kPad * 0.5f, 0.0f);
         const Area team = line.cut_left(14.0f);
         line.cut_left(5.0f);
 
@@ -127,9 +138,10 @@ void draw_loading(Front& front, Area body) {
         body.cut_left(theme::kGap);
     }
 
-    const Area players = body.cut_right(wide ? 168.0f : 156.0f);
+    const bool crowd = state.people_count > 14;
+    const Area players = body.cut_right(crowd ? 236.0f : wide ? 168.0f : 156.0f);
     body.cut_right(theme::kGap);
-    const Area weapons = body.cut_right(wide ? 116.0f : 124.0f);
+    const Area weapons = body.cut_right(crowd ? 92.0f : wide ? 116.0f : 124.0f);
     body.cut_right(theme::kGap);
     draw_terms(front, body);
     draw_weapons(front, weapons);

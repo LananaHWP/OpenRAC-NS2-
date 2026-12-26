@@ -87,6 +87,35 @@ class Generator(unittest.TestCase):
         self.assertEqual(rac4.merge({"a": 1, "b": {"c": 2, "d": 3}, "e": 4}, {"about": "x", "b": {"c": 5}, "e": None}),
                          {"a": 1, "b": {"c": 5, "d": 3}})
 
+    def test_two_functions_that_are_one_on_pal_are_named_once(self):
+        class Names:
+            def word(self, text, level):
+                return {"func_L00_00533220": "func_00403230"}.get(text, text)
+        value = {"names": ["func_00403230", "func_L00_00533220"], "types": {"func_00403230": ["int", "int"]}}
+        self.assertEqual(rac4.carried(value, Names(), {}, "x"),
+                         {"names": ["func_00403230"], "types": {"func_00403230": ["int", "int"]}})
+
+    def test_every_key_of_the_primary_is_pals_too(self):
+        """A new hostgen.json key, or a new table, of NTSC-U's that PAL was not written again for."""
+        ours = json.loads((rac4.PRIMARY / "hostgen.json").read_text(encoding="utf-8"))
+        pals = json.loads((rac4.RELEASE / "hostgen.json").read_text(encoding="utf-8"))
+        own = json.loads((rac4.RELEASE / "release/release.json").read_text(encoding="utf-8"))["hostgen"]
+        names = json.loads((rac4.RELEASE / "release/release_names.json").read_text(encoding="utf-8"))["names"]
+        self.assertEqual([k for k in ours if k not in pals and k not in own], [])
+        for key, value in ours.items():
+            if key in own or key == "about":
+                continue
+            with self.subTest(key):
+                if isinstance(value, str) and value.startswith("tables/"):
+                    self.assertEqual(pals[key], value)
+                    self.assertTrue((rac4.RELEASE / value).is_file(), value)
+                elif isinstance(value, dict):
+                    self.assertEqual({names.get(k, k) for k in value} - set(pals[key]), set())
+                elif not isinstance(value, list):
+                    self.assertEqual(pals[key], value)
+        for flag in set(ours["asm"]) - set(own["asm"]):
+            self.assertIn(flag, pals["asm"])
+
     def test_the_committed_files_name_what_they_rest_on(self):
         facts = json.loads((rac4.RELEASE / "release/release.json").read_text(encoding="utf-8"))
         for part in ("twins", "addresses", "host_addresses", "edits"):
@@ -164,6 +193,65 @@ class Words(unittest.TestCase):
     def test_words_between_two_runs_are_paired_by_their_neighbours(self):
         self.assertEqual(rac4_pal60.between([1, 60, 2, 3], [1, 50, 2, 3]), [(1, 1)])
         self.assertEqual(rac4_pal60.between([1, 60, 2], [1, 50, 7, 2]), [])
+
+    def test_an_instance_files_numbers(self):
+        def file(*words):
+            return struct.pack(f"<{len(words)}I", *words)
+        pal, us = 0x3EE147AE, 0x3EBBBBBC
+        found = rac4_pal60.file_words({(1, -1): file(1, us, 2), (7, -1): file(pal)}, {(1, -1): file(1, pal, 2), (7, -1): file(pal)})
+        self.assertEqual(found, [(12, 4, pal, us)])  # NTSC-U's level 7 has the number too
+        with self.assertRaises(SystemExit):
+            rac4_pal60.file_words({(1, -1): file(1, us)}, {(1, -1): file(1, 2)})
+
+
+class Variants(unittest.TestCase):
+    """The rows of hand/units.tsv in PAL's names."""
+
+    ROW = '#include "../game/a.c" func_00400010=func_L01_00500010 func_00400110=func_L00_00600000'
+
+    def test_the_callee_is_what_the_discs_code_calls(self):
+        self.assertEqual(rac4.called(self.ROW, "func_L01_00500010", ["func_L00_00600000"]), self.ROW)
+        self.assertEqual(rac4.called(self.ROW, "func_L01_00500010", ["func_L00_00600040"]), self.ROW.replace("600000", "600040"))
+        body = "extern void func_00400110(s32); void func_L01_00500010(s32 a0) { func_00400110(a0); }"
+        self.assertEqual(rac4.called(body, "func_L01_00500010", ["func_00400210"]), body.replace("400110", "400210"))
+
+    def test_two_other_callees_are_refused(self):
+        with self.assertRaises(SystemExit):
+            rac4.called(self.ROW, "func_L01_00500010", ["func_00400210", "func_00400310"])
+
+
+class Aligned(unittest.TestCase):
+    """release/aligned.tsv answers only where no proven run does."""
+
+    def test_an_address_between_two_runs(self):
+        found = rac4.Addresses([["level_01", "00300000", "00300010", "0x10"]], {}, [["1", "00300008", "00300040", "0x80"]])
+        self.assertEqual(found.at(1, 0x300008), 0x300018)
+        self.assertEqual(found.at(1, 0x300020), 0x3000A0)
+        self.assertIsNone(found.at(1, 0x300044))
+        self.assertIsNone(found.at(2, 0x300020))
+
+
+class Headers(unittest.TestCase):
+    """The primary's headers as each level's files read them (release.py read_headers)."""
+
+    def test_a_headers_names_are_the_levels_that_includes_it(self):
+        table = release.Release({"names": {"D_00200000": "D_00200100"}, "names_in": {"3": {"D_00200000": "D_00200300"}},
+                                 "own": ["src/pal/", "include/pal/"]})
+        with tempfile.TemporaryDirectory() as folder:
+            include = Path(folder)
+            (include / "pal").mkdir()
+            (include / "pal/a.h").write_text("extern int D_00200000;\n")
+            (include / "b.h").write_text('#include "pal/a.h"\n')
+            (include / "c.h").write_text("extern int D_00200000;\n")
+            (include / "d.h").write_text("typedef int d;\n")
+            table.read_headers(include)
+        self.assertEqual(table.headers, {None: {"pal/a.h", "b.h"}, 3: {"pal/a.h", "b.h", "c.h"}})
+        unit = '#include "pal/a.h"\n#include "c.h"\n#include "d.h"\n'
+        self.assertEqual(table.text(unit, "src/game/x.c"), unit.replace("pal/a.h", "port_first/main/pal/a.h"))
+        self.assertEqual(table.text(unit, "src/levels/03_x/L03_00400000.c"),
+                         unit.replace("pal/a.h", "port_first/L03_/pal/a.h").replace("c.h", "port_first/L03_/c.h"))
+        self.assertEqual(table.text(unit, "src/pal/game/x.c"), unit)
+        self.assertEqual(table.text("extern int D_00200000;", release.Release.header(3, "pal/a.h")), "extern int D_00200300;")
 
 
 if __name__ == "__main__":

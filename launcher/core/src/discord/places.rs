@@ -106,21 +106,6 @@ const RAC3_VID_COMICS: &[(u32, Option<&str>)] = &[
     (36, None),
 ];
 
-/// The maps of Up Your Arsenal's multiplayer from level 40 on, as its staging screen names them; the
-/// split-screen copies follow from level 50 in the same order.
-const RAC3_MAPS: [&str; 10] = [
-    "Bakisi Isles",
-    "Hoven Gorge",
-    "Outpost X12",
-    "Korgon Outpost",
-    "Metropolis",
-    "Blackwater City",
-    "Command Center",
-    "Blackwater Docks",
-    "Aquatos Sewers",
-    "Marcadia Palace",
-];
-
 /// Deadlocked's places by level number, beside its planets ([`crate::saves::RAC4_PLANETS`]): the
 /// station has none, and the Ghost Station's is its own name.
 const RAC4_LOCATIONS: &[(u32, &str)] = &[
@@ -165,31 +150,6 @@ pub fn place(game: &str, level: u32) -> Option<Place> {
         return None;
     }
     RAC3_VID_COMICS.iter().find(|(id, _)| *id == level).map(|&(_, title)| Place::VidComic { title })
-}
-
-/// The name of the multiplayer map that is level `level` of Up Your Arsenal (40 to 55).
-pub fn rac3_map(level: u32) -> Option<&'static str> {
-    let map = usize::try_from(level.checked_sub(40)?).ok()?;
-    // Split screen has the first six maps only.
-    (map < 16).then(|| RAC3_MAPS[map % RAC3_MAPS.len()])
-}
-
-/// The name of the multiplayer map that is level `level` of Deadlocked.
-pub fn rac4_map(level: u32) -> Option<&'static str> {
-    Some(match level {
-        41 => "Battledome Tower",
-        42 => "Catacrom Graveyard",
-        44 => "Sarathos Swamp",
-        45 => "Dark Cathedral",
-        46 => "Temple of Shaar",
-        47 => "Valix Lighthouse",
-        48 => "Mining Facility",
-        50 => "Torval Ruins",
-        51 => "Tempus Station",
-        53 => "Maraxus Prison",
-        54 => "Ghost Station",
-        _ => return None,
-    })
 }
 
 #[cfg(test)]
@@ -247,15 +207,5 @@ mod tests {
         for level in [0, 3, 41] {
             assert_eq!(place("rac4", level), None, "rac4 level {level}");
         }
-    }
-
-    #[test]
-    fn names_the_multiplayer_maps() {
-        assert_eq!(rac3_map(40), Some("Bakisi Isles"));
-        assert_eq!(rac3_map(49), Some("Marcadia Palace"));
-        // Split screen's copies, from level 50.
-        assert_eq!(rac3_map(51), Some("Hoven Gorge"));
-        assert_eq!(rac3_map(39), None);
-        assert_eq!(rac3_map(56), None);
     }
 }

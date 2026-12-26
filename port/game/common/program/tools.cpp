@@ -360,7 +360,7 @@ void write_dump(std::string_view path, const std::string& json) {
 
 void run_tools() {
     const std::int64_t since = since_control();
-    const int level = openrac_game_loaded_overlay();
+    const int level = openrac_game_loaded_level();
 
     runtime::rearm_soft_faults();
     check_stuck(level, since);
@@ -395,7 +395,7 @@ void write_state_dump() {
         return;
     }
 
-    const int level = openrac_game_loaded_overlay();
+    const int level = openrac_game_loaded_level();
 
     std::string json = std::format(
         "{{\"game\":\"{}\",\"frame\":{},\"level\":{},\"level_name\":\"{}\",\"since_control\":{}",

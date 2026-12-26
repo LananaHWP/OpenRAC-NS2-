@@ -1,7 +1,7 @@
 # Online play and recovery
 
-**Play online** is on Up Your Arsenal's page, and on Android beside its disc
-in Games. The first time you choose it, the launcher opens setup. **Play as a guest** skips it until you quit the launcher.
+**Play online** is on the page of Up Your Arsenal, and of Deadlocked once its
+port can be played, and on Android beside the disc in Games. Both share one player. The first time you choose it, the launcher opens setup. **Play as a guest** skips it until you quit the launcher.
 Guests have no rankings or friends. You can also start setup from **Profile**
 on the game page or in Settings under General.
 
@@ -97,8 +97,8 @@ A standalone game keeps its own randomly generated install id in
 `.openrac-install` in the card directory. The game never receives a player
 private key, recovery words, local passphrase or old hub password.
 
-The desktop launcher sets `OPENRAC_SIGNER=pipe` for the Up Your Arsenal
-play job. A line starting with `openrac-sign GAME ` or `openrac-sign HUB `
+The desktop launcher sets `OPENRAC_SIGNER=pipe` for the play job of Up
+Your Arsenal and Deadlocked. A line starting with `openrac-sign GAME ` or `openrac-sign HUB `
 on the child's stderr carries the signed challenge. The launcher intercepts
 it before job output and answers on the child's stdin. On Android the game
 process uses an app-private Unix socket with the same line format. Locking
@@ -152,6 +152,7 @@ During signed play the game asks the unlocked launcher for the device's
 returns 512 lowercase hex digits or `empty`. A write supplies exactly 512 hex
 digits in place of `read` and returns `saved`. A locked device, unreadable
 file or invalid request returns `refused`. These requests never sign game data.
+Deadlocked has no such bytes, so its game is refused.
 
 The launcher keeps an encrypted sibling of the vault with the device id and
 `.rac3` extension. A separate HMAC-SHA256 derivation binds this key to the device,
@@ -162,7 +163,8 @@ The launcher includes the career in the encrypted lists at the next sync.
 Save the separate list key and import it on another device to restore these
 bytes. Recovery words alone cannot decrypt the lists.
 
-The card directory also holds signed match records under `results/`. These are
+The card directory also holds signed match records under `results/`, for both
+games (`core/src/social/history.rs` reads both layouts). These are
 public scoreboards with account ids and public roots. They do not contain the
 encrypted career or login credentials. A participant can submit the original
 bytes to the ranking hub, which checks its own trust policy and deletion journal.

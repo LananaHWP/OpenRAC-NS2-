@@ -10,6 +10,7 @@
 #include "openrac/game_host.h"
 #include "openrac/host_env.h"
 #include "openrac/player_login.h"
+#include "rac4_version.h"
 
 typedef openrac_net_reader reader;
 
@@ -278,12 +279,12 @@ static int connect_now(struct mp_client* c) {
     put_u8(
         c,
         CLIENT_RESUMES | CLIENT_SLOTS | CLIENT_KEEPS_ALIVE | CLIENT_KEYS | CLIENT_POLICY
-            | CLIENT_CHAT | CLIENT_EXTENDED
+            | CLIENT_CHAT | CLIENT_EXTENDED | (c->integrity ? CLIENT_INTEGRITY : 0)
     );
     put_u8(c, RELAY_PROTOCOL >> 8);
     put_u8(c, RELAY_PROTOCOL);
     put_text(c, openrac_build_commit());
-    put_u8(c, 2); /* NTSC-U */
+    put_u8(c, RAC4_DISC);
     put_u8(c, MP_ROOM_LIMIT);
     put_text(c, "none"); /* mp_client_open refused a game with mods */
     put_i32(c, EXTENSIONS | c->extensions);
@@ -1601,8 +1602,10 @@ static void on_frame(struct mp_client* c, int packet, reader r) {
 
             if (c->phase != MP_READY) {
                 give_up(c, reason);
-            } else if (reason == ERROR_POLICY_CHANGED && c->entering && c->join.code[0]
-                       && c->join.tries < JOIN_TRIES) {
+            } else if (
+                reason == ERROR_POLICY_CHANGED && c->entering && c->join.code[0]
+                && c->join.tries < JOIN_TRIES
+            ) {
                 c->join.at = openrac_net_ms() + JOIN_AGAIN_MS;
             } else {
                 c->entering = 0;

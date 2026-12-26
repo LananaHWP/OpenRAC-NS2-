@@ -269,7 +269,14 @@ void rac4_front_link_opening(void) {
 static const char* hub_address(void) {
     const char* named = openrac_env_string("OPENRAC_SERVER");
 
-    return named != NULL && named[0] != 0 ? named : HUB_ADDRESS;
+    if (named != NULL && named[0] != 0) {
+        return named;
+    }
+
+    /* A test signs in nowhere unless it names a server: nothing answers at this address. */
+    return openrac_env_string("OPENRAC_HIDDEN") != NULL || openrac_env_string("OPENRAC_PRESS") != NULL
+               ? "127.0.0.1:1"
+               : HUB_ADDRESS;
 }
 
 void rac4_front_hub_open(const char* name) {

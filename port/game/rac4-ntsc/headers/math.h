@@ -5,6 +5,9 @@
 // by their addresses, as hostgen's copy of the sources calls them (rac4_view.py, library_names).
 #pragma once
 
+// macOS's <math.h>, which the generated C includes, has a struct exception of its own.
+#define exception openrac_math_exception
+
 struct exception {
     int type;
     char *name;

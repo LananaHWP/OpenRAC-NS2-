@@ -253,6 +253,11 @@ void MobyReader::sort_own_cameras() {
                       camera.tan_half_fov_x, zoom, m_frame_focal[0] > 0.0f, m_pass.under_menu
                   );
 
+        // A model over the menu's finished 2D is drawn at its place there.
+        if (camera.picture_shift) {
+            layer = OwnCameraLayer::Screen;
+        }
+
         // A moby first drawn this tick, which the list (a tick behind) does not show yet: not
         // in the world this frame. Its layer is known from the next list. Placed in the world,
         // Fizzwidget showed for a frame as a head over the ship's canopy where level 0's closing
@@ -493,7 +498,7 @@ std::optional<std::uint8_t> MobyReader::fade_from(
     if (seen.moby_view
         && (profile.keeps_game_draw_distance(d.moby.class_id)
             || profile.keeps_game_draw_distance_at(
-                openrac_game_loaded_overlay(), {at[12], at[13], at[14]}
+                openrac_game_loaded_level(), {at[12], at[13], at[14]}
             ))) {
         // The copy at the game's draw distance is made once a tick.
         if (!kept) {

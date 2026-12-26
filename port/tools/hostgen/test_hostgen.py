@@ -1085,6 +1085,28 @@ class Translate(unittest.TestCase):
         self.assertEqual(out, ["-1", "4660", "-1", "4660", "0", "22136"])
         self.assertIn("middle: parameter 2 (unsigned long long)", self.last_report["params_widened"])
 
+    def test_a_parameter_only_passed_on_to_a_vector_is_a_vector(self):
+        # Deadlocked's func_L01_005AB208(s32, s32) hands its callers' vector on to func_0047F8A0: the robots of
+        # level 1 went to x, 0, 0 (hostgen.json "quad_registers").
+        files = {"a.c": """
+            typedef int quad __attribute__((mode(TI)));
+            int callee(int a, quad v, int mode) { int *w = (int *)&v; test_print(w[0]); test_print(w[1]); test_print(w[3]); return a + mode; }
+        """, "b.c": """
+            extern int callee(int, int, int);
+            int middle(int a, int v) { return callee(a, v, 0); }
+        """, "c.c": """
+            typedef int quad __attribute__((mode(TI)));
+            extern int middle(int, quad);
+            int test_main(void) {
+                quad q; int *w = (int *)&q;
+                w[0] = 5; w[1] = 6; w[2] = 7; w[3] = 8;
+                test_print(middle(1, q));
+                return 0;
+            }
+        """}
+        self.assertEqual(self.run_program(files, config={"quad_registers": True}), ["5", "6", "8", "1"])
+        self.assertRegex(" ".join(self.last_report["params_widened"]), r"middle: parameter 2 \((unsigned )?__int128\)")
+
     def test_a_widened_parameter_is_whole_in_64_bit_casts_and_its_low_half_in_arithmetic(self):
         # DrawFramedText's `s32 color` (rac1): `(s32)color >> 24` is a sra of the register's low half,
         # `(s64)color & ...` an and of the whole register, and the colour is passed on to a u64 as well; its
@@ -1289,6 +1311,25 @@ class Translate(unittest.TestCase):
         """})
         self.assertEqual(out, ["4123", "5000", "7", "0", "68", "128", "-2", "-1",
                                str(-0x80000000), "-1", "0", "0", "0", "0"])
+
+    def test_arguments_past_the_registers_follow_the_save_area(self):
+        # hostgen.json "stack_arguments": Deadlocked picks a voice line out of up to seventeen (func_L15_004D6800).
+        out = self.run_program({"a.c": """
+            int pick(int k, int n, ...) {
+                char *ap = (char *)__builtin_next_arg(n) - (8 - __builtin_args_info(2)) * 8;
+                int r;
+                do { ap += 8; r = *(int *)(ap - 8); } while (k-- > 0);
+                return r;
+            }
+            int test_main(void) {
+                test_print(pick(0, 3, 10, 11, 12));
+                test_print(pick(5, 8, 10, 11, 12, 13, 14, 15, 16, 17));
+                test_print(pick(6, 8, 10, 11, 12, 13, 14, 15, 16, 17));
+                test_print(pick(7, 8, 10, 11, 12, 13, 14, 15, 16, 17));
+                return 0;
+            }
+        """}, config={"stack_arguments": {"pick": 2}})
+        self.assertEqual(out, ["10", "15", "16", "17"])
 
     def test_the_consoles_va_start_counts_the_named_arguments_registers(self):
         # Up Your Arsenal's multiplayer libraries spell va_start out: `__builtin_args_info(2)` is how many of the
@@ -4074,6 +4115,33 @@ class Places(unittest.TestCase):
             self.assertIn("openrac_data_in_copy(1, 0x0044D360u, 8u, openrac_self_, 0x00000258u)", text)
 
     @unittest.skipUnless(have_compiler(), "needs Clang on a POSIX host")
+    def test_a_helpers_global_that_does_not_pair_is_read_from_its_callers_copy(self):
+        # hostgen.json "helpers_data_copies": Deadlocked's func_L00_006F2CB0 finds its vehicles through a helper,
+        # and level 0's table of them is another global in the maps.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "game"
+            (src / "src" / "levels" / "shared").mkdir(parents=True)
+            (src / "src" / "levels" / "shared" / "L00_006F2CB0.c").write_text(
+                "extern int D_L00_00358FA0[];\n"
+                "static inline int *vehicle_at(int i) { return &D_L00_00358FA0[i]; }\n"
+                "int func_L00_006F2CB0(int i) { return *vehicle_at(i); }\n")
+            (src / "functions.tsv").write_text(
+                "func_L00_006F2CB0\tshared\t956\tfingerprint\t2\t00:006F2CB0,41:00618D80\n")
+            (root / "data_copies.tsv").write_text("func_L00_006F2CB0\t00358FA0\n")
+            (root / "hostgen.json").write_text(json.dumps({
+                "sources": ["src"], "includes": [], "places": "functions.tsv", "relocate": [0x1A7C80, 0x800000],
+                "data_copies": "data_copies.tsv", "helpers_data_copies": True,
+            }))
+            out = root / "gen"
+            self.assertEqual(hostgen.main(["--game", str(root / "hostgen.json"),
+                                           "--source", str(src), "--out", str(out),
+                                           "--jobs", "1", "--quiet"]), 0)
+            text = (out / "levels" / "shared" / "L00_006F2CB0.c").read_text()
+            self.assertIn("openrac_data_in_copy(0, 0x006F2CB0u, 956u, openrac_self_, 0x00358FA0u)", text)
+            self.assertIn("vehicle_at__in_func_L00_006F2CB0_0", text)
+
+    @unittest.skipUnless(have_compiler(), "needs Clang on a POSIX host")
     def test_a_datum_named_in_the_wrong_level_is_read_from_the_right_one(self):
         # rac3's func_L12_003D3978 says D_L01_001DEEE4 for level 12's 0x001DEEE4 (a turn rate):
         # read as level 1's, it was another float of level 12.
@@ -4481,6 +4549,36 @@ class Places(unittest.TestCase):
         self.assertEqual(hostgen.main(["--game", str(root / "hostgen.json"), "--source", str(src),
                                        "--out", str(out), "--jobs", "1", "--quiet"]), 0)
         return out
+
+    def test_a_call_whose_target_differs_by_level_is_looked_up_by_the_level(self):
+        # Deadlocked: 425 calls in code several levels share go to another function in some level than
+        # in the one the C was read from. The nearest place gave levels 1 and up their neighbour's
+        # function; folded_calls.tsv says which calls these are, and the loaded level's own copy of the
+        # caller says what it calls.
+        source = ("void func_L00_00320000(int a) {}\n"
+                  "void func_L00_00300000(int a) { func_L00_00320000(a); func_L00_00320000(a + 1); }\n")
+        places = ("func_L00_00300000\tshared\t104\tfp\t2\t00:00300000,01:00310000\n"
+                  "func_L00_00320000\tshared\t40\tfp2\t3\t00:00320000,01:00330000,01:00330040\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            table = Path(tmp) / "folded_calls.tsv"
+            table.write_text("func_L00_00300000\tfunc_L00_00320000\t1\t0\t00300000\t104\t00320000\t00320000\n")
+            text = (self.generate(Path(tmp), source, places, {"relocate": [0x1A7C80, 0x500000],
+                                                              "folded_calls": table.name}) / "a.c").read_text()
+        # The first call has no row and stays the nearest place; the second is looked up.
+        self.assertEqual(text.count("openrac_call_in_copy("), 1)
+        self.assertRegex(text, r"openrac_folded_call\((?s:.*)openrac_call_in_copy\(0, 0x00300000u, 104u, openrac_self_, ")
+
+    def test_such_a_call_that_no_lookup_can_make_is_refused(self):
+        source = ("void func_L00_00320000(int a, ...) {}\n"
+                  "void func_L00_00300000(void) { func_L00_00320000(1, 2, 3, 4, 5, 6, 7, 8, 9); }\n")
+        places = ("func_L00_00300000\tshared\t104\tfp\t2\t00:00300000,01:00310000\n"
+                  "func_L00_00320000\tshared\t40\tfp2\t3\t00:00320000,01:00330000,01:00330040\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            table = Path(tmp) / "folded_calls.tsv"
+            table.write_text("func_L00_00300000\tfunc_L00_00320000\t0\t0\t00300000\t104\t00320000\t00320000\n")
+            out = self.generate(Path(tmp), source, places, {"relocate": [0x1A7C80, 0x500000], "folded_calls": table.name})
+            report = json.loads((out / "report.json").read_text())
+        self.assertIn("do not fit the registers (folded_calls)", report["stubbed"]["func_L00_00300000"])
 
     def test_the_address_of_one_place_of_a_folded_wrapper_is_that_place(self):
         # rac1's Suck Cannon passes func_L00_00238128, the second of the five level 0 wrappers the

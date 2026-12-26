@@ -463,5 +463,10 @@ void func_0044CE08(
         return;
     }
 
+    /* A scene's monitor (0x005ADE50): the panel drawn before, and the lines over it. */
+    if (count == 4 && !strip.plain && rac4_panel_quad(positions, colours, coordinates)) {
+        return;
+    }
+
     (void)openrac_strip_draw(&strip);
 }

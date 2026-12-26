@@ -30,7 +30,7 @@ def talked(lines: list[list[str]], players: int) -> list[str]:
     team = [i for i in range(players) if i % 2 == me % 2]
     chat = [" ".join(x[2:]) for x in lines if x[0] == "line" and x[1] != "0"]
     problems = [f"no line of {i}" for i in range(players) if f"hello from {i}" not in chat]
-    if sorted(x for x in chat if x.startswith("team of")) != [f"team of {i}" for i in team]:
+    if sorted(x for x in chat if x.startswith("team of")) != sorted(f"team of {i}" for i in team):
         problems.append("wrong team lines")
     if len(chat) != 2 * players + len(team):
         problems.append(f"{len(chat)} lines")
@@ -58,11 +58,14 @@ def room(program: Path, server: LocalServer, home: Path, players: int, seconds: 
     good, moves, shots, late, sent = True, 0, 0, [], {}
     lines = [[line.split() for line in text.splitlines()] for text in texts]
     ends = [next((x for x in ln if x and x[0] == "end"), None) for ln in lines]
-    # Its own client number tells whose packets are whose.
+    asleep = None
+    # Its own client number tells whose packets are whose. They join in any order.
     for i, ln in enumerate(lines):
         own = [x[2] for x in ln if x[0] == "room" and int(x[2]) >= 0]
         if own and ends[i]:
             sent[own[-1]] = int(ends[i][1])
+        if own and sleep and i == players - 1:
+            asleep = own[-1]
     for i, (text, ln) in enumerate(zip(texts, lines)):
         heard = {x[1]: x for x in ln if x[0] == "from"}
         problems = [" ".join(x) for x in ln if x[0] in ("backwards", "refused", "closed")]
@@ -73,7 +76,7 @@ def room(program: Path, server: LocalServer, home: Path, players: int, seconds: 
             shots += int(x[4])
             late.append(int(x[5]))
             want = sent.get(who, 0) // SHOT_EVERY
-            if abs(int(x[4]) - want) > 1 and not leave and not (sleep and who == str(players - 1)):
+            if abs(int(x[4]) - want) > 1 and not leave and who != asleep:
                 problems.append(f"client {who}: {x[4]} shots of {want}")
         if talk:
             problems += talked(ln, players)
@@ -103,6 +106,7 @@ def main() -> int:
         # console here has one address.
         os.environ.update(FAMILY_PARTY_SIZES="rac3-60-1:24,rac4-60-1:24", HOST_ELECTION_FAMILIES="rac3-60-1,rac4-60-1",
                           MAX_CONNECTIONS_PER_ADDRESS="64")
+        os.environ.update(MAX_CONNECTIONS_PER_ADDRESS="200", HUB_ADDRESS="127.0.0.1:1")
         server = LocalServer(a.jar, a.java, Path(folder) / "server")
         server.start()
         try:

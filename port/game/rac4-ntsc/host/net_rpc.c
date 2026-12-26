@@ -12,8 +12,11 @@
 /* The client's word that holds its server once it is bound. */
 #define CLIENT_SERVER 0x24
 #define NO_REPLY (-2)
+/* Whether the console has a network adaptor: ONLINE PLAY opens only then. */
+#define ADAPTOR_PRESENT 0x001723C4u
 
 void func_00155AE0(int mode);
+int func_00460180(void);
 int func_00155E10(gaddr client, int service, int mode, int capacity, int option_a, int option_b);
 int func_00155FE0(gaddr client, int mode);
 int func_00156120(
@@ -73,4 +76,12 @@ int func_00156120(
     (void)context;
 
     return NO_REPLY;
+}
+
+/* 0x00460180, a step of the program's start: looks for the adaptor's module on the I/O processor. A
+ * computer is always connected, and the module's thread has nothing to run. */
+int func_00460180(void) {
+    GREF(uint8_t, ADAPTOR_PRESENT) = 1;
+
+    return 1;
 }

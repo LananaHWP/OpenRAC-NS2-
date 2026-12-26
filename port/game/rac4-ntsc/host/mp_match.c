@@ -47,6 +47,10 @@
 
 /* How many players this console has in a level (hero_count_ptr). */
 #define HERO_COUNT 0x0021DDA4u
+/* The pads of this console's players, which the disc's lobby hands to the match (0x00730A08). */
+#define HERO_PADS 0x0021DDD8u
+#define PAD_RECORDS 0x001EE600u
+#define PAD_RECORD_BYTES 0x5C0u
 
 /* The server address of 0x0015A170: 0x27 words, which the port has no use for. */
 #define ADDRESS_BYTES 0x9C
@@ -220,6 +224,8 @@ static void start_map(void) {
     func_L00_0075C110();
     GREF(uint8_t, s + 0x1A8) = GREF(uint8_t, s + SETTINGS_PLAYERS);
     GREF(int32_t, GREF(gaddr, HERO_COUNT)) = locals;
+    GREF(gaddr, HERO_PADS) = PAD_RECORDS;
+    GREF(gaddr, HERO_PADS + 4u) = locals > 1 ? PAD_RECORDS + PAD_RECORD_BYTES : 0;
     rac4_mp_controls_start(locals);
     func_0045CA60(level, 0, -1);
     enter(MATCH_PLAYING);

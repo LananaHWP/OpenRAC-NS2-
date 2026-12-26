@@ -98,7 +98,7 @@ class Version:
     # sector, one per skin of his (the game loads one over the classes that wear his picture).
     clank_skins: int = 0
     clank_skin_count: int = 0
-    # Up Your Arsenal: each scene of a level's scene file loads the moby classes it plays with
+    # Up Your Arsenal and Deadlocked: each scene of a level's scene file loads the moby classes it plays with
     # (Version.scene_classes, the word of a scene's entry in the scene header that holds them).
     scene_classes: int = 0
     missions: bool = False  # the level header lists missions, with classes of their own (Deadlocked)
@@ -151,10 +151,10 @@ RAC3_PAL = Version(game="rac3", key="pal", **util.disc_identity("rac3", "pal"), 
 # pack): 1 the trips of the story, 2 the one to the last level, 3 those to and from the menus and the
 # matches. The others belong to kinds no trip has.
 RAC4_NTSC = Version(game="rac4", key="ntsc", **util.disc_identity("rac4", "ntsc"), level_header=0xc68, missions=True,
-                    loading_packs=0x948, loading_ship_pack=3, loading_scenes=3)
+                    loading_packs=0x948, loading_ship_pack=3, loading_scenes=3, scene_classes=12)
 # Deadlocked's PAL disc (Ratchet: Gladiator): the same table of contents and level headers as NTSC-U's.
 RAC4_PAL = Version(game="rac4", key="pal", **util.disc_identity("rac4", "pal"), level_header=0xc68, missions=True,
-                   loading_packs=0x948, loading_ship_pack=3, loading_scenes=3)
+                   loading_packs=0x948, loading_ship_pack=3, loading_scenes=3, scene_classes=12)
 VERSIONS = (RAC2_NTSC, RAC2_PAL, RAC2_NTSC2, RAC3_NTSC, RAC3_PAL, RAC4_NTSC, RAC4_PAL)
 
 

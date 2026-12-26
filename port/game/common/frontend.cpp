@@ -913,8 +913,10 @@ void mobys_drawn(std::span<const std::uint8_t> ram, std::uint32_t first, int cou
         return;
     }
 
-    const int level = openrac_game_loaded_overlay();
-    const host::GameState camera = g->render.profile->read_state(ram, level);
+    const int level = openrac_game_loaded_level();
+    host::GameState camera = g->render.profile->read_state(ram, level);
+
+    camera.picture_shift = g->render.profile->model_window(ram, first);
 
     // Moby records are 0x100 bytes apart, so the drawn ones follow `first` at that step (assumed).
     for (int i = 0; i < count; ++i) {
@@ -947,7 +949,7 @@ void world_drawn(std::span<const std::uint8_t> ram) {
         return;
     }
 
-    const int level = openrac_game_loaded_overlay();
+    const int level = openrac_game_loaded_level();
 
     g->world_camera = g->render.profile->read_state(ram, level);
     g->world_shrubs.reset();

@@ -102,7 +102,7 @@ void draw_game(Front& front, Area area) {
         front.show(Popup::INVITE);
     }
 
-    if (ui.command(commands.row(), say("TEAM AND SKIN"))) {
+    if (ui.command(commands.row(), match.team_play != 0 ? say("TEAM AND SKIN") : say("SKIN"))) {
         front.memory().person_seat = 0;
         front.show(Popup::PICKER);
     }
@@ -150,7 +150,9 @@ void draw_seat(
 
     const Area team = line.cut_right(columns.team);
 
-    draw_team(front, {team.middle_x(), team.middle_y()}, person->team, 10.0f);
+    if (front.state().match.team_play != 0) {
+        draw_team(front, {team.middle_x(), team.middle_y()}, person->team, 10.0f);
+    }
 
     if (columns.ping > 0.0f) {
         front.ui().ping(line.cut_right(columns.ping), person->ping);
@@ -326,7 +328,7 @@ void draw_staging(Front& front, Area body) {
     );
     paint.text(
         head.cut_right(columns.team).inset(3.0f, 0.0f),
-        say("TEAM"),
+        match.team_play != 0 ? say("TEAM") : "",
         kColumn,
         theme::kGold,
         Align::CENTRE
@@ -338,8 +340,18 @@ void draw_staging(Front& front, Area body) {
     ListSpec spec;
 
     spec.name = "seats";
-    spec.count = std::max(state.people_count, std::clamp(match.most, 1, 10));
-    spec.pitch = std::min(theme::kRow, rows.h / 8.0f);
+    // Ten slots at least, and one more to invite somebody into while there is room.
+    spec.count = std::max(
+        std::min(state.people_count + 1, match.most), std::clamp(match.most, 1, 10)
+    );
+    spec.count = std::max(spec.count, state.people_count);
+    // A crowd stands closer, but a finger still needs its row.
+    const float least = ui.touch() ? 25.0f : 20.0f;
+    spec.pitch = std::clamp(
+        rows.h / static_cast<float>(spec.count),
+        least,
+        std::max(least, std::min(theme::kRow, rows.h / 8.0f))
+    );
     spec.key = [&state](int n) {
         return n < state.people_count ? state.people[n].key
                                       : 0xF000u + static_cast<std::uint64_t>(n);
@@ -416,7 +428,9 @@ void draw_picker_popup(Front& front) {
     Painter& paint = front.paint();
     const bool teams = state.match.team_play != 0 && state.match.teams > 1;
     const float high = !teams ? 270.0f : state.match.teams > 8 ? 336.0f : 306.0f;
-    Area area = begin_popup(front, "picker", 400.0f, high, say("TEAM AND SKIN"));
+    Area area = begin_popup(
+        front, "picker", 400.0f, high, teams ? say("TEAM AND SKIN") : say("SKIN")
+    );
 
     // The own row of this seat says what is worn now.
     const openrac_front_person* own = &state.me;

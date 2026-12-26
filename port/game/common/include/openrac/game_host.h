@@ -49,6 +49,19 @@ int openrac_game_run(void);
  * hostgen.json says the game provides it ("overlay_hook", in host/). */
 int openrac_game_loaded_overlay(void);
 
+/* The level the loaded program plays: what the world, the mobys, the menus and the mods go by. NULL,
+ * or an answer below 0, for the overlay's own number. Deadlocked's multiplayer maps share one. */
+extern int (*openrac_game_program_level)(void);
+
+static inline int openrac_game_loaded_level(void) {
+    const int overlay = openrac_game_loaded_overlay();
+    const int level = overlay != OPENRAC_OVERLAY_EXE && openrac_game_program_level != NULL
+                          ? openrac_game_program_level()
+                          : -1;
+
+    return level >= 0 ? level : overlay;
+}
+
 /* Sets the level program back to `overlay` when a warm save-state is restored (mods.cpp). The game
  * with "overlay_hook" provides it beside openrac_game_loaded_overlay; otherwise it is generated as
  * doing nothing. */

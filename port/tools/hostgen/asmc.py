@@ -2289,8 +2289,10 @@ class Translator:
             if ins.rd == 0:
                 return []
             r, h = self.R(ins.rt), self.H(ins.rt)
-            return [f"{vf(ins.rd, 0)} = openrac_ee_f({r});", f"{vf(ins.rd, 1)} = openrac_ee_f({r} >> 32);",
-                    f"{vf(ins.rd, 2)} = openrac_ee_f({h});", f"{vf(ins.rd, 3)} = openrac_ee_f({h} >> 32);"]
+            # ($zero is written `0`, an int: shifted by 32 it is undefined, and Clang left the whole vector unset.)
+            upper = lambda x: "0" if x == "0" else f"{x} >> 32"  # noqa: E731
+            return [f"{vf(ins.rd, 0)} = openrac_ee_f({r});", f"{vf(ins.rd, 1)} = openrac_ee_f({upper(r)});",
+                    f"{vf(ins.rd, 2)} = openrac_ee_f({h});", f"{vf(ins.rd, 3)} = openrac_ee_f({upper(h)});"]
         if op == "cfc2":
             n = ins.rd
             if n < 16:

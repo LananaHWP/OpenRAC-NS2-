@@ -9,6 +9,8 @@
  */
 #include "../../common/lib/world_quad.h"
 
+#include <string.h>
+
 #include "draw_state.h"
 #include "render.h"
 #include "textures.h"
@@ -72,6 +74,50 @@ void func_0044DB58(gaddr list, gaddr record, gaddr matrix, int flags) {
     }
 
     openrac_world_quad_draw(&quad, rac4_strip_image(texture, &quad.quad.image));
+}
+
+/* The blends of the lines over a monitor, and of the two draws that make them. */
+enum {
+    BLEND_LINES = 0x41, /* (Cd - Cs) As + Cd: the window weighs Cd by no more than 1 in one draw */
+    BLEND_LIFT = 0x49,  /* Cd As + Cd */
+    BLEND_TAKE = 0x42   /* Cd - Cs As */
+};
+
+int rac4_panel_quad(gaddr positions, gaddr colours, gaddr coordinates) {
+    openrac_world_quad quad;
+    int found = OPENRAC_STRIP_NO_IMAGE;
+
+    memset(&quad, 0, sizeof quad);
+    quad.settings = openrac_strip_state_now();
+
+    const int lines = quad.settings.blend == BLEND_LINES;
+
+    /* Neither a panel nor the lines over one. */
+    if (!lines && !rac4_texture_panel(quad.settings.texture)) {
+        return 0;
+    }
+
+    memcpy(quad.quad.corner, G(positions), sizeof quad.quad.corner);
+    memcpy(quad.quad.rgba, G(colours), sizeof quad.quad.rgba);
+    memcpy(quad.quad.st, G(coordinates), sizeof quad.quad.st);
+    name_quad(&quad.quad);
+
+    /* The lines have a picture of the game's: Cd is lifted first, then the picture taken from it. */
+    if (lines) {
+        found = rac4_strip_image(quad.settings.texture, &quad.quad.image);
+
+        if (found != OPENRAC_STRIP_IMAGE) {
+            return 0;
+        }
+
+        quad.settings.blend = BLEND_LIFT;
+        openrac_world_quad_draw(&quad, found);
+        quad.settings.blend = BLEND_TAKE;
+    }
+
+    openrac_world_quad_draw(&quad, found);
+
+    return 1;
 }
 
 /* 0x0044DE80: one setting, left out when it is known to be set and need not be repeated. The

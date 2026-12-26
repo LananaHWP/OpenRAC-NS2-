@@ -441,6 +441,7 @@ func_01EC9580	nwobj	nwobjRelease	host	the settings stay the host's (host/mp_neto
 func_01EC95D0	nwobj	nwobjEnd	host	a type's number (host/mp_netobj.c)	int (unsigned int, unsigned int, int)
 func_01EC9640	nwobj	nwobjCallbacks	host	a type's callbacks (host/mp_netobj.c)	int (int, unsigned int, unsigned int, unsigned int)
 func_01EC96C0	nwobj	nwobjSend	host	sends an object whole with the next update (host/mp_netobj.c)	int (int, int)
+func_004609C0	netcnf	FindNetworkAdaptor	host	the adaptor's module, which ONLINE PLAY asks for: always there (host/net_rpc.c)	int (void)
 func_01E9A000	netcnf	netConfigInit	host	the network adaptor: nothing to set up (host/mp_medius.c)	int (void)
 func_01E9A0F0	netcnf	netConfigShutdown	host	the same (host/mp_medius.c)	int (void)
 func_01E9A4A0	netcnf	netControlInit	host	the same (host/mp_medius.c)	int (void)
@@ -479,6 +480,8 @@ func_0012D058	kernel	_InitTLB	host	on a 32 MB console the library writes the TLB
 func_L00_0071D280	menu	MenuChangePage	wrap	mp_menu_change_page: the port's online screens in place of the network setup (host/mp_front.c)	void (unsigned int)
 func_L00_0071C758	menu	MenuUpdate	wrap	mp_menu_manager_update: stands still while the online screens are up (host/mp_front.c)	void (unsigned int)
 func_L00_0070BCE8	menu	MenuDrawFrame	wrap	mp_menu_draw_frame: the picture behind the menus, then the online screens (host/mp_front.c)	void (void)
+func_0054DE28	menu	LoadingScreenDraw	wrap	loading_screen_draw: a match of the port's own menus keeps its map's picture (host/mp_front.c)	void (void)
+func_0054E1C8	menu	LoadingScreenDrawBars	wrap	the bars above and below the loading texts, drawn last: the port's page in their place (host/mp_front.c)	void (void)
 # What a player sees during an online match (rac4/m3).
 func_L00_005A0868	hud	ViewReticles	wrap	reticles_draw: a view's reticles, then the port's match HUD and marks (host/mp_hud.c); rac3 func_L39_00588CE0	void (int)
 func_00542488	hud	KillLines	wrap	the last kills, at the HUD's side and not under the port's pages (host/mp_hud.c); rac3 func_L39_0066FC08	int (void)

@@ -7,45 +7,45 @@
 
 typedef struct {
     f32 x, y, z, w;
-} __attribute__((aligned(16))) Quad;
+} __attribute__((aligned(16))) FlyerQuad;
 
 typedef struct {
     u8 pad000[0x250];
-    Quad way;
-} Body;
+    FlyerQuad way;
+} FlyerBody;
 
 typedef struct {
-    Quad turn;
+    FlyerQuad turn;
     u8 pad10[0x10];
-    Quad offset; /* in 1/1024 */
+    FlyerQuad offset; /* in 1/1024 */
     u8 pad30[0x10];
-} Joint;
+} FlyerJoint;
 
 typedef struct {
     u8 pad000[0x170];
-    Body *body;
+    FlyerBody *body;
     u8 pad174[0x1DC - 0x174];
     f32 up, right, left; /* how far each three of the joints are bent */
     u8 pad1E8[0x1F0 - 0x1E8];
     f32 steer;
     f32 climb;
     u8 pad1F8[0x3F0 - 0x1F8];
-    Joint joints[9];
-} Vars;
+    FlyerJoint joints[9];
+} FlyerVars;
 
 typedef struct {
     u8 pad00[0x20];
     u8 state;
     u8 pad21[0xAC - 0x21];
-    Vars *vars;
+    FlyerVars *vars;
     u8 padB0[0x10];
-    Quad forward;
-} Moby;
+    FlyerQuad forward;
+} FlyerMoby;
 
 extern void func_L02_004CA2B0(f32 *value, f32 target); /* moves a value towards a target */
 
 /* A turn about the y (1) or z (2) axis by twice an angle; returns its sine. */
-static f32 turn_about(Quad *out, s32 axis, f32 half_angle) {
+static f32 turn_about(FlyerQuad *out, s32 axis, f32 half_angle) {
     f32 half[2]; /* the sine and the cosine */
     s32 vf15;
 
@@ -59,7 +59,7 @@ static f32 turn_about(Quad *out, s32 axis, f32 half_angle) {
 
 /* Bends three joints about an axis. The disc's code does not load the second joint's angle, the same as the first's,
  * again after the first turn has replaced it: the second turn is by the first one's sine. */
-static void bend(Joint *joint, s32 axis, f32 angle, f32 last_angle) {
+static void bend(FlyerJoint *joint, s32 axis, f32 angle, f32 last_angle) {
     f32 sine = turn_about(&joint[0].turn, axis, angle * 0.5f);
 
     turn_about(&joint[1].turn, axis, sine);
@@ -67,7 +67,7 @@ static void bend(Joint *joint, s32 axis, f32 angle, f32 last_angle) {
 }
 
 /* A turn about all three axes. */
-static void turn_about_all(Quad *out, f32 about_x, f32 about_y, f32 about_z) {
+static void turn_about_all(FlyerQuad *out, f32 about_x, f32 about_y, f32 about_z) {
     f32 x[2], y[2], z[2];
     s32 vf15;
 
@@ -89,16 +89,16 @@ static f32 ease_out(f32 t) {
 
 /* Sets the pose of a flyer's nine joints from the way it leans: how far its body tilts and which way it steers each
  * move one of three amounts, and every amount bends three joints and shifts two of them. */
-void func_L02_004CA368(Moby *moby) {
-    Vars *vars = moby->vars;
-    Joint *joint = vars->joints;
+void func_L02_004CA368(FlyerMoby *moby) {
+    FlyerVars *vars = moby->vars;
+    FlyerJoint *joint = vars->joints;
     f32 up = 0.0f, left = 0.0f, right = 0.0f;
     f32 t, out;
 
     if (moby->state == 5) {
         up = 1.0f;
     } else if (moby->state == 4) {
-        Quad *way = &vars->body->way;
+        FlyerQuad *way = &vars->body->way;
         f32 lean = way->x * moby->forward.x + way->y * moby->forward.y + way->z * moby->forward.z;
         f32 side = __builtin_fabsf(lean) / 0.40000004f;
 
