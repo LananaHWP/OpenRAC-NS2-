@@ -169,6 +169,7 @@ func_001579A0	boot	load_next_program	wrap	copies the next program in (a level or
 func_004E7990	draw	SetSetting	host	one drawing setting by its name and word, read into the native 2D state (host/draw_state.c); rac3 func_003A97F8	void (int, unsigned long long, int)
 func_004E7A70	draw	SetScissor	host	the 2D layer's cut, x0, x1, y0, y1 (host/draw_state.c); rac3 func_003A98B8	void (int, int, int, int)
 func_00448788	draw	FrameSettings	wrap	a frame's first settings, a view's cut and fog: followed (host/draw_state.c)	void (void)
+func_0044CFE8	draw	BeginEffects	wrap	the effects' pass begins with all its settings, which the game takes for set from then on: followed (host/draw_state.c)	void (unsigned int)
 func_0044D1B8	draw	RestoreDepthBuffer	wrap	the usual depth settings when others were set: followed (host/draw_state.c)	void (unsigned int)
 func_0044D238	draw	RestoreFilter	wrap	the usual filter when another was set: followed (host/draw_state.c)	void (unsigned int)
 func_0044D2B8	draw	SetBlendMode	wrap	a prepared blend by its number, and a wrap: followed (host/draw_state.c)	void (unsigned int, int, int, int)
