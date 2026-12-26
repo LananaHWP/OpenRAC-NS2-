@@ -36,7 +36,8 @@ static int s_score_on_match = 1;
  * The menus' picture comes up behind that; not in the moment it takes when all are there. */
 #define WAIT_BLACK 60 /* frames */
 #define WAIT_RISE 60
-#define DARKENED 0x80383838u
+/* What the shade leaves of a colour. */
+#define DARKENED (0x80000000u | (PLAIN - (RAC4_SCORE_SHADE >> 24)) * 0x010101u)
 
 #define ARENA_MAP 0
 #define ARENA_SIDE 256

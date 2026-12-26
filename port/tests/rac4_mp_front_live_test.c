@@ -838,6 +838,7 @@ static void show(void) {
     print_text("notice", s.notice.id ? s.notice.text : "");
     print_text("motd", s.motd);
     print_text("server", s.link.server);
+    printf("\"online\":%d,\"open\":%d,", s.link.players, s.link.games);
     print_text("room", net.client.room.in ? net.client.room.code : "");
     print_text("rules", s.rules.id ? s.rules.rules != NULL ? s.rules.rules : "" : "");
     print_text("invitation", s.invitation.id ? s.invitation.text : "");

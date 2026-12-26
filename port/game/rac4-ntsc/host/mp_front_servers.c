@@ -263,10 +263,10 @@ void rac4_front_ask_servers(void) {
     }
 }
 
-void rac4_front_ask_here(const char* here) {
+void rac4_front_ask_here(const char* here, int at_once) {
     const int64_t now = openrac_net_ms();
 
-    if (now - servers.asked < HERE_MS) {
+    if (!at_once && now - servers.asked < HERE_MS) {
         return;
     }
 

@@ -119,6 +119,18 @@ gaddr rac4_draw_owner;
 gaddr rac4_draw_callback;
 unsigned rac4_draw_ordinal;
 int rac4_in_world_quad;
+int rac4_in_corner_quad;
+
+void func_0044DAB0__game(gaddr arrays, int flags) {
+    (void)arrays;
+    (void)flags;
+}
+
+void func_L01_0054FF10__game(gaddr arrays, gaddr matrix, int flags) {
+    (void)arrays;
+    (void)matrix;
+    (void)flags;
+}
 
 static uint8_t* memory;
 uint8_t* openrac_guest_base;
@@ -245,7 +257,7 @@ void openrac_frame_snapshot_world(uint32_t id) {
 void openrac_frame_picture(uint32_t id, const float* rect, uint32_t rgba, int blend) {
     /* GAME SCORE darkens the match over the whole window. */
     if (id == 0x52340014u) {
-        CHECK(rect == NULL && rgba == 0x80383838u);
+        CHECK(rect == NULL && rgba == 0x80202020u);
         world_at = quads;
         return;
     }
@@ -1802,7 +1814,7 @@ static void test_score_panel(float wider, int parts) {
         rac4_menu_backdrop_next(1);
         rac4_menu_cleared();
         CHECK(world_kept == 1 && world_at == before && quads == before + parts);
-        CHECK(!wide_now && quad.rgba[0] == 0x80383838u);
+        CHECK(!wide_now && quad.rgba[0] == 0x80202020u);
         CHECK(NEAR(quad.x[0], live.x[0]) && NEAR(quad.x[3], live.x[3]));
         CHECK(GREF(uint8_t, quad.image.pixels) == 7 && GREF(uint8_t, quad.image.palette) == 9);
     }

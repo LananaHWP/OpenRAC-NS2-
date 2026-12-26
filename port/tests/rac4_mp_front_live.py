@@ -380,6 +380,7 @@ def coop(a: argparse.Namespace, folder: Path) -> None:
         for console in (bob, ann, joe, cora):
             console.tell(f"screen {N['COOP']}")
             assert console.show()["coop"]["offered"], "the server has no campaigns"
+        cora.until("all four online", lambda s: s["online"] == 4 and s["open"] == 0, 5)
         # Friends only: the friend sees it as one to join, another finds the reason.
         bob.tell(f"friend {stage.keys['Cora'].root_id}")
         bob.do("COOP_HOST")
@@ -404,6 +405,7 @@ def coop(a: argparse.Namespace, folder: Path) -> None:
         bob.do("COOP_HOST")
         bob.until("room", there(1))
         games = ann.until("open game", lambda s: s["coop"]["games"] and s["coop"]["games"][0]["host"] == "Bob")["coop"]["games"]
+        assert ann.show()["open"] == 1, "the line over the list does not count its game"
         ann.do("COOP_JOIN", key=games[0]["key"])
         ann.until("room", there(2))
         state = bob.until("Ann", there(2))

@@ -7,7 +7,7 @@
 #include "openrac/ui.h"
 #include "textures.h"
 
-#define FIRST_ICON 95536
+#define FIRST_ICON 0x7530
 
 int func_0045EB60(int icon, int frame);
 unsigned long long func_0045EC28(int number);

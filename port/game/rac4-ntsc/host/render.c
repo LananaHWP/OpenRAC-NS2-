@@ -61,6 +61,7 @@ enum {
 };
 
 int rac4_in_world_quad;
+int rac4_in_corner_quad;
 
 /* The word at the main program's address `a`, in the loaded program. */
 #define WORD(T, a) GREF(T, OPENRAC_DATA(a))
@@ -550,8 +551,10 @@ void func_0044CE08(
         return;
     }
 
-    /* The world's quad without a matrix (0x0044DAB0): the monitors' and the screens'. */
-    if (count == 4 && !strip.plain && rac4_corner_quad(positions, colours, coordinates)) {
+    /* The world's quad without a matrix: the monitors' and the screens'. Other strips of four corners
+     * keep their place among the strips: the lava's layers are weighed by the alpha of the one before. */
+    if (rac4_in_corner_quad > 0 && count == 4 && !strip.plain
+        && rac4_corner_quad(positions, colours, coordinates)) {
         return;
     }
 
@@ -560,5 +563,8 @@ void func_0044CE08(
         return;
     }
 
-    (void)openrac_strip_draw(&strip);
+    /* A panel the game drew, which a strip cannot sample, is a quad whoever draws it. */
+    if (!openrac_strip_draw(&strip) && count == 4 && !strip.plain) {
+        (void)rac4_corner_quad(positions, colours, coordinates);
+    }
 }

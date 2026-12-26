@@ -84,6 +84,13 @@ void EffectRenderer::collect_glow(const FrameInput& input, RenderState& state) {
             return;
         }
 
+        // The game's cut left nothing of it, as when it lies behind the camera: a pass with nothing
+        // but such strips would have no vertices to read.
+        if (m_vertices.size() == first) {
+            log::verbose("glow: a strip that is cut whole is left out");
+            return;
+        }
+
         m_glow_marks.push_back(
             {&material,
              texture,
@@ -96,12 +103,10 @@ void EffectRenderer::collect_glow(const FrameInput& input, RenderState& state) {
 
     // The strips this part draws.
     for (const EffectStrip& strip : input.strips) {
-        // What the game's shadows came after glows no more, and a copy of the frame has no alpha
-        // of its own.
+        // A copy of the frame has no alpha of its own.
         if (strip.count < 3
             || static_cast<std::size_t>(strip.first) + strip.count > input.strip_vertices.size()
-            || !draws(strip) || strip.frame_copy
-            || (strip.before_mobys && !input.world_glow.background)) {
+            || !draws(strip) || strip.frame_copy) {
             continue;
         }
 

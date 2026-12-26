@@ -9,6 +9,7 @@
  * tools/match_hud_shots.py, which wrote the letters' widths to INDEX. LAYOUTS is the game's file of
  * its interface's shapes (gui_layouts); without it the frames lack their corner pieces. */
 #include <math.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,6 +17,7 @@
 #include "../game/common/lib/mp_pings.h"
 #include "../game/common/lib/mp_talk.h"
 #include "../game/common/lib/ui_state.h"
+#include "../game/rac4-ntsc/host/menu_backdrop.h"
 #include "../game/rac4-ntsc/host/mp_chat.h"
 #include "../game/rac4-ntsc/host/mp_controls.h"
 #include "../game/rac4-ntsc/host/mp_match.h"
@@ -289,6 +291,29 @@ static int arrives(int packet) {
 static int in_level = 1, map_open;
 static rac4_view_canvas canvas;
 
+/* The shades laid over the match, and the last one's place: the view's, or all of the window (-1). */
+static struct {
+    int count;
+    uint32_t rgba;
+    float left, top;
+} filled;
+
+int rac4_view_covers(float rect[4]) {
+    rect[0] = canvas.left;
+    rect[1] = canvas.top;
+    rect[2] = canvas.left + canvas.width;
+    rect[3] = canvas.top + canvas.height;
+    return canvas.views > 1;
+}
+
+void openrac_frame_fill(const float* rect, uint32_t rgba, int blend) {
+    CHECK((blend & OPENRAC_PICTURE_WHOLE) != 0 || rect != NULL);
+    filled.count++;
+    filled.rgba = rgba;
+    filled.left = rect != NULL ? rect[0] : -1;
+    filled.top = rect != NULL ? rect[1] : -1;
+}
+
 int rac4_in_level(void) {
     return in_level;
 }
@@ -514,6 +539,8 @@ gaddr func_0045E038(int id) {
         {0x362D, "BACK"},
         {0x23C6, "\x10 SELECT"},
         {0x184F, "Message Send Failed"},
+        {0x25FB, "Respawn Timer"},
+        {0x12A5, "Press \x10 to respawn"},
     };
 
     for (size_t i = 0; i < sizeof TABLE / sizeof *TABLE; i++) {
@@ -526,6 +553,22 @@ gaddr func_0045E038(int id) {
     }
 
     return 0;
+}
+
+/* sprintf, as the wait for a new life uses it. */
+int func_0011D920(gaddr buffer, gaddr format, ...) {
+    va_list args;
+
+    CHECK(format == 0x00220D48u);
+    va_start(args, format);
+
+    const char* words = G(va_arg(args, gaddr));
+    const int seconds = va_arg(args, int);
+    const int size = sprintf(G(buffer), "%s: %02d.%02d", words, seconds, va_arg(args, int));
+
+    va_end(args);
+
+    return size;
 }
 
 void func_00454A70(
@@ -1249,8 +1292,9 @@ static void scores(void) {
     };
 
     begin("alive");
+    filled.count = 0;
     func_L00_0059F8E8(0);
-    CHECK(!openrac_online.hud.scores[0]);
+    CHECK(!openrac_online.hud.scores[0] && filled.count == 0);
     end();
     health(0, 0);
 
@@ -1258,12 +1302,28 @@ static void scores(void) {
         GREF(uint8_t, SETTINGS + SETTINGS_MODE) = (uint8_t)MODES[i].mode;
         now += 8000 - now % 8000; /* the board's first page */
         begin(MODES[i].name);
+        filled.count = 0;
         func_L00_0059F8E8(0);
+        CHECK(filled.count == 1 && filled.rgba == RAC4_SCORE_SHADE && filled.left < 0);
         CHECK(openrac_online.hud.scores[0] && rac4_match_hud_covered(0));
         CHECK(shows(MODES[i].head) && shows("DEATHS") && shows(MODES[i].best));
         CHECK(shows("Blue") && shows("Red"));
         end();
     }
+
+    /* What the game's box would say while he waits. */
+    GREF(int32_t, hero_at(0) + HERO_STATE) = 0x99;
+    GREF(int16_t, hero_at(0) + 0x3B2u) = 4 * 60 + 30;
+    begin("waits");
+    func_L00_0059F8E8(0);
+    CHECK(shows("Respawn Timer: 04.50"));
+    end();
+    GREF(int16_t, hero_at(0) + 0x3B2u) = 0;
+    begin("may_come_back");
+    func_L00_0059F8E8(0);
+    CHECK(shows("Press \x10 to respawn"));
+    end();
+    GREF(int32_t, hero_at(0) + HERO_STATE) = 0;
 
     /* The map where he chooses his place takes its place, and the end of the match does. */
     map_open = 1;
@@ -1395,7 +1455,11 @@ static void split(void) {
                           rac4_view_canvas
                       ){view, 0, (float)view * 208, 512, 208, 256, 104 + (float)view * 208, 0, 2};
             health(1, view ? 0 : 50);
+            filled.count = 0;
             func_L00_0059F8E8(view);
+            /* The second player's board darkens his view alone. */
+            CHECK(filled.count == view);
+            CHECK(!view || (filled.left == canvas.left && filled.top == canvas.top));
             func_00541060();
             CHECK(openrac_online.hud.views == 2 && openrac_online.hud.beside == beside);
             CHECK(openrac_online.hud.scores[view] == view);

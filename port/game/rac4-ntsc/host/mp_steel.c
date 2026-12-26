@@ -18,6 +18,8 @@
 #define SHAPE_PART_COUNT 0x12u
 #define SHAPE_LINES 0x14u
 #define SCREEN_WIDE 512.0f
+/* How near a side counts as at it. */
+#define SCREEN_EDGE 2.0f
 #define SCREEN_HIGH 416.0f
 /* A shape's points are in sixteenths of a pixel. */
 #define POINT 16.0f
@@ -94,8 +96,9 @@ int rac4_steel_shape(int number, openrac_front_shape* out) {
     return 1;
 }
 
-static void pen_quad(void* user, const float x[4], const float y[4], const uint32_t rgba[4]) {
-    const float* origin = user;
+static void pen_half(
+    const float* origin, const float x[4], const float y[4], const uint32_t rgba[4]
+) {
     openrac_ui_quad quad;
 
     memset(&quad, 0, sizeof quad);
@@ -108,6 +111,41 @@ static void pen_quad(void* user, const float x[4], const float y[4], const uint3
     memcpy(quad.rgba, rgba, sizeof quad.rgba);
     quad.flags = OPENRAC_UI_FLAT | OPENRAC_UI_SHADED;
     openrac_ui_draw_quad(&quad);
+}
+
+/* The colour halfway between two. */
+static uint32_t between(uint32_t a, uint32_t b) {
+    return (a & b) + ((a ^ b) >> 1 & 0x7F7F7F7Fu);
+}
+
+static void pen_quad(void* user, const float x[4], const float y[4], const uint32_t rgba[4]) {
+    const float* origin = user;
+
+    /* One as wide as the game's screen would be taken for a plate over the whole of a wider window: it
+     * goes in two halves. */
+    if (origin != NULL && fminf(x[0], x[2]) + origin[0] <= SCREEN_EDGE
+        && fmaxf(x[1], x[3]) + origin[0] >= SCREEN_WIDE - SCREEN_EDGE) {
+        const float top = (x[0] + x[1]) / 2, bottom = (x[2] + x[3]) / 2;
+        const float upper = (y[0] + y[1]) / 2, lower = (y[2] + y[3]) / 2;
+        const uint32_t over = between(rgba[0], rgba[1]), under = between(rgba[2], rgba[3]);
+
+        pen_half(
+            origin,
+            (const float[4]){x[0], top, x[2], bottom},
+            (const float[4]){y[0], upper, y[2], lower},
+            (const uint32_t[4]){rgba[0], over, rgba[2], under}
+        );
+        pen_half(
+            origin,
+            (const float[4]){top, x[1], bottom, x[3]},
+            (const float[4]){upper, y[1], lower, y[3]},
+            (const uint32_t[4]){over, rgba[1], under, rgba[3]}
+        );
+
+        return;
+    }
+
+    pen_half(origin, x, y, rgba);
 }
 
 static void pen_shape(void* user, int number, float x, float y, uint32_t rgba) {

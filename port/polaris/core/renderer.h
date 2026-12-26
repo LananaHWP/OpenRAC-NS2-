@@ -198,9 +198,6 @@ struct EffectStrip {
 // what was drawn with an alpha above 0x80, by how much, shrunk, blurred and added back.
 struct WorldGlow {
     std::uint32_t strength = 0;  // How much of it is added, 0x80 = all; 0 for no glow.
-    // What was drawn before the mobys glows too. The game's shadows, drawn right before the mobys,
-    // set the whole view's alpha back to 0x80.
-    bool background = true;
     float share = 1.0f;  // The view's height as a part of the screen's (split screen).
 
     bool operator==(const WorldGlow&) const = default;
