@@ -1672,9 +1672,6 @@ static void test_wide(void) {
     CHECK(mp_wide_slots() == 10 && !GREF(int16_t, mp_wide_at(WIDE_SCORE_LAST_2, 23)));
 }
 
-/* No skin model is shown here (host/skin_model.c). */
-void rac4_skin_leave(void) {}
-
 int main(void) {
     openrac_guest_base = calloc(1, openrac_guest_ram_size);
     CHECK(openrac_guest_base != NULL);

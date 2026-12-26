@@ -553,7 +553,7 @@ endif()
 openrac_add_c_test(rac4_io
   SOURCES tests/rac4_io_test.c game/rac4-ntsc/host/pad.c game/rac4-ntsc/host/sound.c
           game/common/lib/pad.c
-  INCLUDES runtime/include game/common/include)
+  INCLUDES . runtime/include game/common/include)
 # Deadlocked's DMA sends, program break, startup and VU0 sine, pinned before their refactor.
 openrac_add_c_test(rac4_host NO_FP_CONTRACT MATH
   SOURCES tests/rac4_host_test.c game/rac4-ntsc/host/dma.c game/rac4-ntsc/host/entry.c
