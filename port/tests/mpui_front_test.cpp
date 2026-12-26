@@ -2411,6 +2411,22 @@ void test_any_order_of_presses() {
 }  // namespace
 
 // A co-op campaign is found, joined, hosted and played from, and its room is its own screen.
+// The game may begin with another screen than the online menu, which going back leaves.
+void test_the_first_screen() {
+    Session session;
+    session.front.begin_at(OPENRAC_FRONT_COOP);
+    settle(session);
+
+    if (!exists(OPENRAC_FRONT_COOP)) {
+        CHECK(session.front.screen() == OPENRAC_FRONT_ONLINE);
+        return;
+    }
+
+    CHECK(session.front.screen() == OPENRAC_FRONT_COOP);
+    session.press(PRESS_BACK);
+    CHECK(session.find(OPENRAC_FRONT_DO_LEAVE_ONLINE).kind == OPENRAC_FRONT_DO_LEAVE_ONLINE);
+}
+
 void test_the_coop_campaign() {
     Session session;
     openrac_front_state& state = session.world.state;
@@ -2428,7 +2444,7 @@ void test_the_coop_campaign() {
     settle(session);
     CHECK(session.canvas.shows("ENTER A CODE"));
     Input typed;
-    typed.typed = "K7RQ";
+    typed.typed = "k7rq";
     typed.has_keyboard = true;
     session.frame(typed);
     typed.typed = "";
@@ -2502,6 +2518,7 @@ void test_all() {
     test_a_servers_page_in_a_room();
     test_a_long_page_scrolls();
     test_loading();
+    test_the_first_screen();
     test_the_coop_campaign();
     test_every_screen_draws();
     test_rules_are_accepted_once();
