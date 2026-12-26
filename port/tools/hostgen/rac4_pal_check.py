@@ -125,6 +125,43 @@ def calls(code: dict, rows: list[list[str]], table: str, catalogue=None) -> int:
     return count
 
 
+def folded_calls(code, rows, names, families):
+    """Recount the calls to each family in the home program, including split variants."""
+    for caller, callee, k, home, canon, size, target, exe, count in rows:
+        p = int(home)
+        body = copies.words(code[p], int(canon, 16), int(size))
+        where = f"folded_calls: {caller} -> {callee}, {home}:{canon}"
+        require(body, f"{where}: missing body")
+        hits = []
+        for i, word in enumerate(body):
+            if address := copies.jal_target(word):
+                name = names.get((p, address))
+                if families.get(name, name) == callee:
+                    hits.append((i, address))
+        require(len(hits) == int(count) and 0 <= int(k) < len(hits), f"{where}: wrong count or ordinal")
+        i, address = hits[int(k)]
+        require(address == int(target, 16), f"{where}: wrong target at word {i}")
+        if int(exe, 16):
+            main = copies.exe_copy(code[rel.MAIN], int(caller[5:], 16), int(size), body)
+            require(main and copies.jal_target(main[i]) == int(exe, 16), f"{where}: wrong main target")
+
+
+def data_copies(code, rows, sites, sizes, gp):
+    """A four-column override must be formed by the specified level, even for a shared symbol."""
+    for caller, address, *override in rows:
+        p = int(override[0]) if override else int(caller[6:8])
+        target = int(override[1] if override else address, 16)
+        for level, at in sites[caller]:
+            if level != p:
+                continue
+            size = sizes[program(p)].get(at, 0)
+            body = copies.words(code[p], at, size) if size else None
+            if body and target in copies.formed(body, gp).values():
+                break
+        else:
+            raise ValueError(f"data_copies: {caller} does not form {target:08X} in {program(p)}")
+
+
 def chunks(parts: list, start: int):
     """Read the save descriptor list as the game's 00468B40 does."""
     records, total = {}, 16
@@ -181,12 +218,37 @@ def translate(table, address):
     return int(table.get(key, key), 16)
 
 
+def lobby_address(folder):
+    text = (folder / "host/rac4_version.h").read_text()
+    m = re.search(r"^#define RAC4_LOBBY_DATA (0x[0-9A-F]+)u$", text, re.M)
+    require(m, f"{folder}: missing lobby flag")
+    return int(m[1], 16)
+
+
+def menu_operands(us, pal, host):
+    """The lobby byte and main's glow buffer size share a US address. Check both programs separately."""
+    for folder, code, gp, manager, message, lobby, glow in (
+            (US, us, 0x22597F, 0x707F28, 0x707FD0, 0x707778, 0x448F98),
+            (PAL, pal, 0x2259FF, 0x70BCE8, 0x70BD90, 0x70B538, 0x4495D8)):
+        table = host if folder == PAL else {}
+        for p, start, positions, expected in (
+                (0, manager, (16,), translate(table, 0x220D14)),
+                (0, message, (0, 5, 121, 124, 127), translate(table, 0x2209A4)),
+                (0, lobby, (1, 175), lobby_address(folder)),
+                (rel.MAIN, glow, (46,), translate(table, 0x2209BC))):
+            words = copies.words(code[p], start, 4 * (max(positions) + 1))
+            operands = copies.formed(words or (), gp)
+            for i in positions:
+                require(operands.get(i) == expected, f"{folder}: {start:08X} word {i} should form {expected:08X}")
+
+
 def program(home):
     return "main" if home == rel.MAIN else "frontbin" if home == rel.rac4_view.FRONT_END else f"level_{home:02}"
 
 
 def raw(facts, addresses, entries, host):
     """Every raw operand in the shared C, including ones the rename tables leave unchanged."""
+    yield "rac4_version.h", 0, lobby_address(US), lobby_address(PAL)
     files = [p for p in sorted((US / "host").glob("*.[ch]")) if not (PAL / "host" / p.name).is_file()]
     uses, report = [], {"host_unresolved": {}}
     rel.host_addresses(files + [US / "profile.cpp"], SimpleNamespace(programs=entries, addresses=addresses),
@@ -224,6 +286,35 @@ def raw(facts, addresses, entries, host):
                     yield f"{file}:{name}", home, a, b
 
 
+def source_edits(source):
+    """Apply the counted edits in memory. Generating the table does not check the old text is still there."""
+    files = {rel.viewed(file): file for version in ("us", "pal")
+             for _, file, *_ in rel.rows(source / f"config/{version}/map.tsv")}
+    table = rel.release.Release.load(TABLES / "release_names.json")
+    for unit in table.edits:
+        text = (source / files[unit]).read_text()
+        table.splice(rel.rac4_view.own_name(text), unit)
+    return sum(n for edits in table.edits.values() for _, _, n in edits)
+
+
+def definitions(source, table, twins, names):
+    """Check retained shared definitions against the PAL match map, independently of the caller's spelling."""
+    checked = 0
+    for old, file, status, alias, where, *_ in rel.rows(source / "config/pal/map.tsv"):
+        old, file = rel.rac4_view.own_name(old), rel.viewed(file)
+        if status != "match" or where == "-" or where.startswith("loader:") or rel.own_tree(file):
+            continue
+        if not rel.NAME.fullmatch(old) or file in table.gone_in.get(old, ()):
+            continue
+        p, _, digits, _ = where.split(",")[0].split(":")
+        want = names.get((p, int(digits, 16)), rel.rac4_view.own_name(alias))
+        if old in twins:
+            want = twins[old]["is"]
+        actual = table.text(old, file)
+        require(actual == want, f"{file}: {old} becomes {actual}, expected {want}")
+        checked += 1
+    return checked
+
 
 def evidence(source, entries, host, direct):
     """Classify the evidence for each spelling in its program, including functions folded into another level."""
@@ -231,7 +322,7 @@ def evidence(source, entries, host, direct):
     addresses = rel.Addresses(rel.rows(TABLES / "addresses.tsv"), facts["addresses"], rel.rows(TABLES / "aligned.tsv"))
     order = {(p, int(x, 16), int(y, 16)) for p, x, y, _ in rel.rows(TABLES / "twins.tsv")}
     us_names, before = catalogue(source, "us")
-    _, after = catalogue(source, "pal")
+    pal_names, after = catalogue(source, "pal")
 
     def reason(p, a, b):
         if (p, a, b) in direct:
@@ -255,6 +346,8 @@ def evidence(source, entries, host, direct):
         yield file, p, f"{a:08X}", f"{b:08X}", why
 
     table = rel.release.Release.load(TABLES / "release_names.json")
+    count = definitions(source, table, facts["twins"], pal_names)
+    print(f"{count} shared definitions checked", flush=True)
     for level, names in [(rel.MAIN, table.names), *((int(k), v) for k, v in table.names_in.items())]:
         for name, twin in names.items():
             m, n = rel.NAME.fullmatch(name), rel.NAME.fullmatch(twin)
@@ -275,9 +368,14 @@ def evidence(source, entries, host, direct):
             if name in facts["twins"]:
                 why = "manual twin"
             yield "names", f"{p}:{a:08X}/{b:08X}", name, twin, why
+    measured = {(rel.viewed(file), rel.rac4_view.own_name(old), rel.rac4_view.own_name(new))
+                for file, old, new in rel.rows(TABLES / "measured_names.tsv")}
     for file, names in table.units.items():
         for old, new in names.items():
-            yield file, program(rel.unit_program(file)), old, new, "file relocation" if direct else "measured table"
+            why = "definition placement"
+            if (file, old, new) in measured:
+                why = "file relocation" if direct else "measured table"
+            yield file, program(rel.unit_program(file)), old, new, why
 
 
 def text_layout(data: bytes, records: int):
@@ -363,8 +461,17 @@ def main(argv=None):
         require(translate(host, a) == b, f"program.c: {a:08X} should be {b:08X}")
     structures(us[rel.MAIN], pal[rel.MAIN], host)
     palettes(us[41], pal[41], host)
-    count = calls(pal, rel.rows(PAL / "tables/call_copies.tsv"), "call_copies", call_sites(source))
+    menu_operands(us, pal, host)
+    names, sites = call_sites(source)
+    count = calls(pal, rel.rows(PAL / "tables/call_copies.tsv"), "call_copies", (names, sites))
     count += calls(pal, rel.rows(PAL / "tables/misnamed_calls.tsv"), "misnamed_calls")
+    folded = rel.rows(PAL / "tables/folded_calls.tsv")
+    families = {variant: name for name, variant, _ in rel.rows(PAL / "tables/split_places.tsv")}
+    folded_calls(pal, folded, names, families)
+    data = rel.rows(PAL / "tables/data_copies.tsv")
+    gp = int(json.loads((PAL / "hostgen.json").read_text())["asm"]["gp"], 0)
+    data_copies(pal, data, sites, objects.inventory(source, "pal"), gp)
+    print(f"{len(folded)} folded calls, {len(data)} data targets", flush=True)
     words = times.words(source)
     actual = [tuple(int(x, 0) for x in m) for m in re.findall(
         r"\{(-?\d+), (0x\w+)u, (0x\w+)u, (0x\w+)u\}", times.OUT.read_text())]
@@ -385,8 +492,9 @@ def main(argv=None):
         compare(copies.generate(source, PAL / "hostgen.json"))
         out, report = rel.generate(source)
         compare({PAL / file: text for file, text in out.items()})
-        for key in ("hand_unresolved", "host_unresolved", "left_out", "without_c", "marked"):
+        for key in ("hand_unresolved", "host_unresolved", "left_out", "without_c", "marked", "own_c_unused", "host_unused"):
             require(not report[key], f"{key}: {report[key]}")
+        print(f"{source_edits(source)} source edits matched")
         files = check_files(source)
         compare({times.OUT: times.header(words, files)})
         print(f"Copy and release tables match, {len(files)} PAL60 file words")

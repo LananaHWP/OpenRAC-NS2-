@@ -320,7 +320,12 @@ def build_runner(game: Game, jobs: int) -> Path:
                      "namespace openrac::runtime {\nalignas(Memory) static char only[sizeof(Memory)];\n"
                      "Memory& Memory::get() { return *reinterpret_cast<Memory*>(only); }\n"
                      "bool Memory::mapped(gaddr at, std::size_t n) const { return at < 0x02000000u && n <= 0x02000000u - at; }\n"
-                     "const SoftFault* soft_fault_at(unsigned) { return nullptr; }\n}\n")
+                     "const SoftFault* soft_fault_at(unsigned) { return nullptr; }\n}\n"
+                     # The tables of more than ten players (host/mp_wide.c) in a room of ten: the disc's own.
+                     "extern \"C\" {\n"
+                     "uint32_t rac4_mp_wide_address(uint32_t address, int) { return address; }\n"
+                     "uint32_t rac4_mp_wide_rowoff(uint32_t slot, uint32_t row) { return slot + row; }\n"
+                     "int rac4_mp_wide_bound(int count) { return count; }\n}\n")
     renamed = [f"-D{name}={name}_of_the_runtime" for name in REPLACED]
     here = Path(__file__).parent / "tests"
     ps2 = ["-I", INTERPRETER, "-I", INTERPRETER / "ps2"]

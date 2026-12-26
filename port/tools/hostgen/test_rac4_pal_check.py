@@ -12,6 +12,42 @@ import rac4_pal_check as check  # noqa: E402
 
 
 class Audit(unittest.TestCase):
+    def test_defining_file_must_name_its_own_match_even_when_callers_use_another_copy(self):
+        file = "src/game/00400000.c"
+        name = "func_00400000"
+        names = {("main", 0x400020): "func_00400020"}
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp)
+            config = source / "config/pal"
+            config.mkdir(parents=True)
+            (config / "map.tsv").write_text(f"{name}\t{file}\tmatch\tfunc_00400020\tmain:.text:00400020:8\n")
+            table = check.rel.release.Release({"names": {name: "func_00400010"}})
+            with self.assertRaisesRegex(ValueError, "expected func_00400020"):
+                check.definitions(source, table, {}, names)
+            table.units[file] = {name: "func_00400020"}
+            self.assertEqual(check.definitions(source, table, {}, names), 1)
+
+    def test_folded_call_uses_the_ordinal_among_all_family_members(self):
+        code = {1: [(0x500000, struct.pack("<3I", 0x0C140008, 0, 0x0C140010))]}
+        names = {(1, 0x500020): "variant", (1, 0x500040): "callee"}
+        row = ["caller", "callee", "1", "1", "00500000", "12", "00500040", "00000000", "2"]
+        check.folded_calls(code, [row], names, {"variant": "callee"})
+        with self.assertRaisesRegex(ValueError, "count or ordinal"):
+            check.folded_calls(code, [row], names, {})
+        row[2] = "0"
+        with self.assertRaisesRegex(ValueError, "wrong target"):
+            check.folded_calls(code, [row], names, {"variant": "callee"})
+
+    def test_data_must_be_formed_by_the_named_copy(self):
+        code = {p: [(0x500000, struct.pack("<2I", 0x3C020022, 0x24420000 + p * 4))] for p in (1, 2)}
+        sites = {"caller": [(1, 0x500000), (2, 0x500000)]}
+        sizes = {check.program(p): {0x500000: 8} for p in code}
+        row = ["caller", "00220004", "2", "00220008"]
+        check.data_copies(code, [row], sites, sizes, 0)
+        row[2] = "1"
+        with self.assertRaisesRegex(ValueError, "does not form"):
+            check.data_copies(code, [row], sites, sizes, 0)
+
     def test_save_folder_uses_the_boot_line_and_the_programs_default_region(self):
         template = b"/BA****-*****EXAMPLE"
         self.assertEqual(check.save_folder(template, b" " * 16 + b"SCES_111.22"), "BESCES-11122EXAMPLE")

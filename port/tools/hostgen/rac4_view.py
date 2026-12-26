@@ -46,6 +46,8 @@ from pathlib import Path
 sys.path.insert(1, str(next(p for p in Path(__file__).resolve().parents if (p / "tools/openrac_common").is_dir()) / "tools"))
 from openrac_common import files  # noqa: E402
 
+import rac4_campaign  # noqa: E402
+
 FRONT_END = 99
 _OWN = re.compile(r"\b(func|D)_FB_(?=[0-9A-F]{8})")
 # A function of the resident program (below 0x00200000) called by a level's name for it: there is one, which no level
@@ -469,6 +471,7 @@ def export(source: Path, folder: Path) -> None:
         for path in (source / top).rglob("*.[ch]"):
             given = path.read_bytes().decode("utf-8", "surrogateescape")
             text = own_name(given) if "_FB_" in given else given
+            text = rac4_campaign.redirect(path.relative_to(source).as_posix(), text)
             text = corrected(path.relative_to(source).as_posix(), text)
             text = us_data(path.relative_to(source).as_posix(), _RESIDENT.sub("func_", text))
             text = types_apart(text, functions)

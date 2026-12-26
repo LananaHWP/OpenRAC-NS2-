@@ -64,7 +64,7 @@ int func_0015DBB8(void);
 static int in_room(void) {
     const struct mp_client* c = mp_net_client();
 
-    return c && c->room.in && mp_client_index(c) >= 0;
+    return c && c->room.in && !c->room.campaign && mp_client_index(c) >= 0;
 }
 
 int mp_dme_joined(void) {

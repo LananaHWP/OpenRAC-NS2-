@@ -501,13 +501,15 @@ static int pinned_clock(struct tm* out) {
     return 1;
 }
 
+int (*openrac_lib_clock)(struct tm* out);
+
 /* sceCdReadClock: the console's clock, in BCD: status, second, minute, hour,
  * a pad byte, day, month, year (two digits). The host's local time, unless pinned_clock pins it. */
 int openrac_lib_sceCdReadClock(gaddr clock) {
     struct tm local;
 
     /* Without a pinned time the clock is the host's local time. */
-    if (!pinned_clock(&local)) {
+    if (!pinned_clock(&local) && (openrac_lib_clock == 0 || !openrac_lib_clock(&local))) {
         time_t now = time(NULL);
 #if defined(_WIN32)
         localtime_s(&local, &now);

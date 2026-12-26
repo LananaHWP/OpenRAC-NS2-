@@ -86,21 +86,35 @@ def addresses(by_hand=None):
 
 
 class Generator(unittest.TestCase):
-    def test_multiplayer_storage_and_hand_edits_move_in_their_own_programs(self):
-        names = rac4.Names(*discs(), addresses(), {})
-        wide = {"settings": "00400010", "rows": "00400040 120 3", "functions": {"func_00400000": "bound"},
-                "storage": {"items": "at 00400000 4 10:1=00400000", "skins": "settings 00000040 1 10"}}
-        hand = [["func_00400000", "not bound", "D_00400040 >= 10"]]
-        moved, edits = rac4.wide_tables(wide, hand, names, {})
-        self.assertEqual(moved["settings"], "00400020")
-        self.assertEqual(moved["rows"], "00400050 120 3")
-        self.assertEqual(moved["storage"]["skins"], wide["storage"]["skins"])
-        self.assertEqual(moved["storage"]["items"], "at 00400010 4 10:1=00400020")
-        self.assertEqual(moved["functions"], {"func_00400010": "bound"})
-        self.assertEqual(edits, ["func_00400010\tnot bound\tD_00400050 >= 10"])
-        wide["storage"]["items"] = "at 00400000 4 10:2=00400000"
-        with self.assertRaisesRegex(ValueError, "2:00400000"):
-            rac4.wide_tables(wide, hand, names, {})
+    def test_an_alias_of_main_becomes_its_own_level_function(self):
+        key = "src/levels/01_a/L01_00400008.c", "func_L01_00400008"
+        us, pal = discs()
+        us.names[1, 0x400008] = "func_00400000"
+        us.c[key] = ("func_00400000", (1, 0x400008))
+        pal.c[key] = ("func_L01_00400028", (1, 0x400028))
+        names = rac4.Names(us, pal, addresses(), {})
+        self.assertEqual(names.function(key[1]), "func_L01_00400028")
+        self.assertEqual(names.word("func_00400008", 1), "func_L01_00400028")
+        self.assertEqual(names.function("func_00400000"), "func_00400010")
+
+    def test_a_definition_can_supply_another_placement_than_its_callers_name(self):
+        table = {"names": {"func_00400000": "func_00400010"}, "units": {}}
+        rac4.name_definitions(table, {("src/game/a.c", "func_00400000"): "func_00400020"})
+        view = release.Release(table)
+        self.assertEqual(view.text("func_00400000", "src/game/a.c"), "func_00400020")
+        self.assertEqual(view.text("func_00400000", "src/game/b.c"), "func_00400010")
+
+    def test_multiplayer_menu_words_move_with_level_zero(self):
+        facts = json.loads((rac4.RELEASE / "release/release.json").read_text())
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "mp_front.c"
+            path.write_text("unsigned manager = 0x00220D14u, frames = 0x002209A4u;")
+            shifts = rac4.Addresses([["main", "002209A4", "00220D14", "0xA0"],
+                                     ["level_00", "002209A4", "002209A4", "0xB0"],
+                                     ["level_00", "00220D14", "00220D14", "0xC0"]], {})
+            names = rac4.Names(*discs(), shifts, {})
+            self.assertEqual(rac4.host_addresses([path], names, facts, {}),
+                             {"0x002209A4": "0x00220A54", "0x00220D14": "0x00220DD4"})
 
     def test_overlay_entry_and_text_length_take_precedence_over_boot_addresses(self):
         with tempfile.TemporaryDirectory() as tmp:

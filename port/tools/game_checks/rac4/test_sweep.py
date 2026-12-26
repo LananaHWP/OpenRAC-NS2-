@@ -90,6 +90,17 @@ class Player(unittest.TestCase):
     def test_the_first_level_s_mission_is_asked_for_again_after_its_lesson(self):
         self.assertEqual(sweep.environment(sweep.Case(1, 3, "safe", 1), 4800)["OPENRAC_RAC4_NEXT"], "60:1:3,1000:1:3")
 
+    def test_a_trip_goes_through_several_levels_in_use(self):
+        case = sweep.Case(22, -1, "trip", 1)
+        stops = sweep.trip(case)
+        env = sweep.environment(case, 6000)
+        self.assertEqual((len(stops), stops[0][0]), (sweep.TRIP, 22))
+        for level, mission in stops:
+            self.assertIn(mission, sweep.MISSIONS[level - 20 if level > 20 else level])
+        entries = env["OPENRAC_RAC4_NEXT"].split(",")
+        self.assertEqual(entries[1], f"{60 + sweep.STAY}:{stops[1][0]}:{stops[1][1]}")
+        self.assertIn("OPENRAC_PRESS2", env)
+
     def test_a_map_is_a_match_started_through_the_menus_by_every_pad(self):
         case = sweep.Case(64, -1, "safe", 1)
         players = sweep.match(case)[0]

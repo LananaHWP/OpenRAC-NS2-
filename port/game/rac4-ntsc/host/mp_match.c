@@ -12,6 +12,7 @@
 #include "mp_wide.h"
 #include "openrac/net_hits.h"
 #include "rac4_game.h"
+#include "rac4_version.h"
 #include "skin_model.h"
 
 /* online_session_state, as online_session_create and 0x0076EDD8 fill it. */
@@ -48,9 +49,6 @@
 
 /* How many players this console has in a level (hero_count_ptr). */
 #define HERO_COUNT 0x0021DDA4u
-/* Whether level 0's multiplayer data is in memory (0x00707778). A map's start uses up the skins'
- * models in it. The address is level 0's own, where nothing else is loaded when it is read. */
-#define LOBBY_DATA 0x002209BCu
 /* The pads of this console's players, which the disc's lobby hands to the match (0x00730A08). */
 #define HERO_PADS 0x0021DDD8u
 #define PAD_RECORDS 0x001EE600u
@@ -224,6 +222,9 @@ static void start_map(void) {
     match.played = 0;
     openrac_net_hits_reset();
     mp_client_loading(rac4_mp_client(), MAP_LOAD_S);
+    /* A page's models go while the level that made them is there: the loading picture lets go of what is
+     * left of them, and would look for it for ever. */
+    rac4_skin_leave();
     func_L00_00707A98();
     func_L00_0075C110();
     GREF(uint8_t, s + 0x1A8) = GREF(uint8_t, s + SETTINGS_PLAYERS);
@@ -231,7 +232,6 @@ static void start_map(void) {
     GREF(gaddr, HERO_PADS) = PAD_RECORDS;
     GREF(gaddr, HERO_PADS + 4u) = locals > 1 ? PAD_RECORDS + PAD_RECORD_BYTES : 0;
     rac4_mp_controls_start(locals);
-    rac4_skin_leave();
     func_0045CA60(level, 0, -1);
     enter(MATCH_PLAYING);
 }
@@ -304,13 +304,19 @@ void rac4_mp_match_update(void) {
         return;
     }
 
+    /* An invitation led into a campaign, whose room is another's (coop_room.c). */
+    if (c->room.campaign) {
+        enter(MATCH_NONE);
+        return;
+    }
+
     switch (match.phase) {
         case MATCH_PLAYING:
             /* Level 0 again. The change to the map takes some frames, so it is known by the match
              * having been played. Until the lobby's data is in, the next map would start without
              * models for its heroes. */
             if (match.played && !GREF(int32_t, OPENRAC_DATA(CHANGE_PENDING))
-                && GREF(uint8_t, LOBBY_DATA)) {
+                && GREF(uint8_t, RAC4_LOBBY_DATA)) {
                 game_out();
                 match.hosting = c->room.host == c->session;
 

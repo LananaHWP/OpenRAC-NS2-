@@ -2,7 +2,7 @@
 "about": "PAL's view of rac4-decomp. Written by port/tools/hostgen/release_rac4.py; do not edit.",
 "evidence": {
 "function: at most of its places": 133,
-"function: at the same places": 17005,
+"function: at the same places": 17000,
 "function: by hand (release.json twins)": 7
 },
 "names": {
@@ -2426,7 +2426,6 @@
 "D_0021DA34": "D_0021DAB4",
 "D_0021DA40": "D_0021DAC0",
 "D_0021DA48": "D_0021DAC8",
-"D_0021DA60": "D_0021DAE0",
 "D_0021DA64": "D_0021DAE4",
 "D_0021DA68": "D_0021DAE8",
 "D_0021DA6C": "D_0021DAEC",
@@ -3244,7 +3243,6 @@
 "D_00220B98": "D_00220C30",
 "D_00220BA7": "D_00220C47",
 "D_00220BA8": "D_00220C48",
-"D_00220BAC": "D_00220C4C",
 "D_00220BB0": "D_00220C50",
 "D_00220BB8": "D_00220C58",
 "D_00220BC0": "D_00220C60",
@@ -4416,7 +4414,6 @@
 "D_003D8760": "D_003D87C0",
 "D_003D8B60": "D_003D8BC0",
 "D_003D8C70": "D_003D8CD0",
-"D_003D8C90": "D_003D8CF0",
 "D_003D8CC0": "D_003D8D20",
 "D_003D8CF0": "D_003D8D50",
 "D_003D8D30": "D_003D8D90",
@@ -8856,7 +8853,6 @@
 "func_005165F8": "func_005176C8",
 "func_005168E0": "func_005179B0",
 "func_00516AB8": "func_00517B88",
-"func_00516C30": "func_00517D00",
 "func_00517AF0": "func_00518BD0",
 "func_00517B28": "func_00518C08",
 "func_00517BB0": "func_00518C90",
@@ -10249,7 +10245,7 @@
 "func_L00_00530560": "func_L00_00530A60",
 "func_L00_005305F8": "func_L00_00530AF8",
 "func_L00_00530618": "func_L00_00530B18",
-"func_L00_005306A0": "func_003FCEC0",
+"func_L00_005306A0": "func_L00_00530BA0",
 "func_L00_00530710": "func_L00_00530C10",
 "func_L00_005308E8": "func_003FD108",
 "func_L00_00530968": "func_003FD188",
@@ -17330,7 +17326,7 @@
 "func_L01_006B5028": "func_L01_006BA5F0",
 "func_L01_006B5258": "func_L01_006BA820",
 "func_L01_006B5358": "func_L01_006BA920",
-"func_L01_006BC990": "func_L00_00783210",
+"func_L01_006BC990": "func_L00_00783410",
 "func_L01_006BD448": "func_L01_006C2B70",
 "func_L01_006BDB98": "func_L01_006C32C0",
 "func_L01_006C1020": "func_L01_006C6768",
@@ -20298,6 +20294,7 @@
 "func_004FBD90": "func_L00_004FC290",
 "func_00505FF8": "func_L00_005064F8",
 "func_00515CD8": "func_L00_005161D8",
+"func_00516C30": "func_00517D00",
 "func_00517270": "func_L00_00517770",
 "func_00517808": "func_L00_00517D08",
 "func_005199F0": "func_L00_00519EF0",
@@ -20342,7 +20339,7 @@
 "func_0052FF10": "func_L00_00530410",
 "func_0052FFD8": "func_L00_005304D8",
 "func_00530210": "func_L00_00530710",
-"func_005306A0": "func_003FCEC0",
+"func_005306A0": "func_L00_00530BA0",
 "func_005362F8": "func_L00_005367F8",
 "func_00536A10": "func_L00_00536F10",
 "func_00536A58": "func_L00_00536F58",
@@ -30171,6 +30168,57 @@
 "D_0019E558": "D_0019E5D8",
 "D_0019E570": "D_0019E5F0",
 "D_0019E578": "D_0019E5F8"
+},
+"src/game/00415780.c": {
+"func_00415780": "func_00415780"
+},
+"src/game/00436C48.c": {
+"func_00436C48": "func_00437140"
+},
+"src/game/00436C50.c": {
+"func_00436C50": "func_00437140"
+},
+"src/game/00436C58.c": {
+"func_00436C58": "func_00437148"
+},
+"src/levels/00_multiplayer_menu/L00_00574E60.c": {
+"func_L00_00574E60": "func_L00_005755F8"
+},
+"src/levels/00_multiplayer_menu/L00_005752E8.c": {
+"func_L00_005752E8": "func_L00_00575A80"
+},
+"src/levels/shared/L00_0058FCA0.c": {
+"func_L00_0058FCA0": "func_L01_00521440"
+},
+"src/levels/shared/L00_005F4638.c": {
+"func_L00_005F4638": "func_L00_005F7048"
+},
+"src/levels/shared/L00_0062A100.c": {
+"func_L00_0062A100": "func_L00_0062D348"
+},
+"src/levels/shared/L00_0062A878.c": {
+"func_L00_0062A878": "func_L00_0062DAB8"
+},
+"src/levels/shared/L00_0062A888.c": {
+"func_L00_0062A888": "func_L00_0062DAC0"
+},
+"src/levels/shared/L00_0062A890.c": {
+"func_L00_0062A890": "func_L00_0062DAC8"
+},
+"src/levels/shared/L00_0062A898.c": {
+"func_L00_0062A898": "func_L00_0062DAD8"
+},
+"src/levels/shared/L00_0062A8A0.c": {
+"func_L00_0062A8A0": "func_L00_0062DAE8"
+},
+"src/levels/shared/L00_0062A8A8.c": {
+"func_L00_0062A8A8": "func_L00_0062DAE0"
+},
+"src/levels/shared/L00_0062A8B0.c": {
+"func_L00_0062A8B0": "func_L00_0062DAE0"
+},
+"src/levels/shared/L00_00680CC0.c": {
+"func_L00_00680CC0": "func_L00_00684430"
 }
 },
 "own": [
@@ -31063,9 +31111,9 @@
 "func_0048F578",
 "func_0048F600",
 "func_00490330",
+"func_00490400",
 "func_00490418",
 "func_00490628",
-"func_00490EB8",
 "func_004913B8",
 "func_00492AC8",
 "func_00492D48",
@@ -31513,11 +31561,11 @@
 "func_00514B88",
 "func_00515640",
 "func_00516810",
+"func_00516C30",
 "func_00517210",
 "func_005176C8",
 "func_005179B0",
 "func_00517B88",
-"func_00517D00",
 "func_00518BD0",
 "func_00519030",
 "func_005196E0",
@@ -37927,14 +37975,14 @@
 "func_00490330": [
 "src/pal/game/00490330.c"
 ],
+"func_00490400": [
+"src/game/00490400.c"
+],
 "func_00490418": [
 "src/pal/game/00490418.c"
 ],
 "func_00490628": [
 "src/pal/game/00490628.c"
-],
-"func_00490EB8": [
-"src/pal/game/00490EB8.c"
 ],
 "func_004913B8": [
 "src/pal/game/004913B8.c"
@@ -39277,6 +39325,9 @@
 "func_00516810": [
 "src/pal/game/00516810.c"
 ],
+"func_00516C30": [
+"src/game/00516C30.c"
+],
 "func_00517210": [
 "src/pal/game/00517210.c"
 ],
@@ -39288,9 +39339,6 @@
 ],
 "func_00517B88": [
 "src/pal/game/00517B88.c"
-],
-"func_00517D00": [
-"src/pal/game/00517D00.c"
 ],
 "func_00518BD0": [
 "src/pal/game/00518BD0.c"
@@ -50641,6 +50689,33 @@
 [
 "D_00239760.f5C / 50",
 "D_00239760.f5C / 60",
+1
+]
+],
+"src/pal/game/00517D00.c": [
+[
+"hero->f3B8 < 8",
+"hero->f3B8 < 0xA",
+1
+],
+[
+"hero->f3B8 = 8",
+"hero->f3B8 = 0xA",
+1
+],
+[
+"hero->f3B8 += 8",
+"hero->f3B8 += 0xA",
+2
+],
+[
+", 8, &pressed",
+", 0xA, &pressed",
+2
+],
+[
+"func_00472E70(42, 75)",
+"func_00472E70(0x32, 0x5A)",
 1
 ]
 ],
