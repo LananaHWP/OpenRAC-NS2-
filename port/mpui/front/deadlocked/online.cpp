@@ -40,19 +40,13 @@ constexpr std::array<int, 9> kPictures{
 
 // The strip along the top: the server, and under it an invitation or the server's message.
 void draw_server_strip(Front& front, const Area& area) {
-    const openrac_front_link& link = front.state().link;
     Ui& ui = front.ui();
     Painter& paint = front.paint();
     draw_art(paint, ART_STRIP, area);
     Area words = area;
     const Area news = words.cut_bottom(18.0f * kDown);
-    Area line = words.inset(8.0f, 0.0f);
-    paint.dot(
-        {line.x + 5.0f, line.middle_y()}, 3.5f, link.ping >= 0 ? theme::kFriend : theme::kWarning
-    );
-    line.cut_left(16.0f);
-    ui.ping(line.cut_right(52.0f), link.ping);
-    paint.text(line, link.server, kBodyText, theme::kGold);
+    const Area line = words.inset(8.0f, 0.0f);
+    draw_server_line(front, line);
     paint.fill(news, {0, 0, 0, 0.35f});
     const Item strip = ui.item(make_id("online strip"), news);
     draw_online_news(front, strip, news.inset(6.0f, 0.0f));
