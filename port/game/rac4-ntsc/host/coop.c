@@ -136,6 +136,9 @@ static struct {
     unsigned long waits, felt;
 } s;
 
+/* The link is a test's (OPENRAC_RAC4_COOP). */
+static int s_test;
+
 static uint32_t word_of(const uint8_t* p) {
     uint32_t v;
 
@@ -512,9 +515,9 @@ static void show_others(unsigned waiting) {
 }
 
 /* A pause in a wait that began at `from`: until something comes, or, once it lasts, a blank with the last
- * picture, which keeps the window alive. */
+ * picture, which keeps the window alive. A test counts its blanks: it has none of these. */
 static void rest(int64_t from, int ms) {
-    if (openrac_net_ms() - from >= STANDS_MS) {
+    if (!s_test && openrac_net_ms() - from >= STANDS_MS) {
         openrac_game_vsync();
     } else {
         s.link->wait(ms);
@@ -962,17 +965,17 @@ int rac4_coop_take_end(void) {
 /* A test's room: all are there, so the host says the level. */
 static struct {
     int level, mission, seats;
-} s_test;
+} s_plan;
 
 static void start_test(void) {
-    if (s_test.seats == 0 || s.own != s.host || s.link->here() != (1u << s_test.seats) - 1u) {
+    if (s_plan.seats == 0 || s.own != s.host || s.link->here() != (1u << s_plan.seats) - 1u) {
         return;
     }
 
-    s.seats = (1u << s_test.seats) - 1u;
-    s.level = s_test.level;
-    s.mission = s_test.mission;
-    s_test.seats = 0;
+    s.seats = (1u << s_plan.seats) - 1u;
+    s.level = s_plan.level;
+    s.mission = s_plan.mission;
+    s_plan.seats = 0;
 
     const uint8_t message[7] =
         {SAY_LEVEL,
@@ -994,7 +997,7 @@ static void on_frame(unsigned frame) {
     s.fresh++;
     s.blanks++;
 
-    if (s_test.seats != 0 || (s_test.level != 0 && s.phase == OFF && s.level == 0)) {
+    if (s_plan.seats != 0 || (s_plan.level != 0 && s.phase == OFF && s.level == 0)) {
         if (frame >= TEST_FRAME) {
             pump();
             start_test();
@@ -1027,22 +1030,23 @@ void rac4_coop_install(void) {
                "%d:%d:%d:%d:%d:%d:%d:%d",
                &port,
                &s.own,
-               &s_test.seats,
-               &s_test.level,
-               &s_test.mission,
+               &s_plan.seats,
+               &s_plan.level,
+               &s_plan.mission,
                &s.delay,
                &ms,
                &lost
            ) < 6
-        || s.own < 0 || s.own >= COOP_SEATS || s_test.seats < 1 || s_test.seats > COOP_SEATS) {
-        s_test.seats = s_test.level = 0;
+        || s.own < 0 || s.own >= COOP_SEATS || s_plan.seats < 1 || s_plan.seats > COOP_SEATS) {
+        s_plan.seats = s_plan.level = 0;
         return;
     }
 
-    s.link = coop_link_test(port, s.own, s_test.seats, ms, lost);
+    s_test = 1;
+    s.link = coop_link_test(port, s.own, s_plan.seats, ms, lost);
 
     if (s.link == NULL) {
         fprintf(stderr, "[error] rac4: co-op: no test link\n");
-        s_test.seats = s_test.level = 0;
+        s_plan.seats = s_plan.level = 0;
     }
 }
