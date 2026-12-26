@@ -345,7 +345,11 @@ void draw_save(Front& front, const ListRow& row, float landscape) {
     const float each = line.h / 3.0f;
     paint.text(line.cut_top(each), save->planet.name, kBodyText, tone);
     paint.text(line.cut_top(each), save->saved, kSmallText, lit ? tone : theme::kMuted);
-    line.cut_left(draw_stars(paint, line, save->difficulty, kStar) + 6.0f);
+
+    if (save->difficulty >= 0) {
+        line.cut_left(draw_stars(paint, line, save->difficulty, kStar) + 6.0f);
+    }
+
     paint.icon(Icon::BOLT, line.cut_left(13.0f), 11.0f, theme::kMuted);
     paint.text(line, save->bolts, kSmallText, lit ? tone : theme::kGold);
 }

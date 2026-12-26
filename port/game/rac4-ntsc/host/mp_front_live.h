@@ -129,6 +129,15 @@ int rac4_front_coop_enter(const char* code, int route);
 /* What a campaign of an invitation is, "" for a broken advert. */
 void rac4_front_say_coop(char* out, size_t size, const uint8_t* advert, size_t bytes);
 
+/* mp_front_saves.c: this player's saved campaigns */
+
+/* The card's slots, those without a campaign unused. */
+const openrac_front_save* rac4_front_saves(int* count);
+/* The planet the one in `slot` goes on on, 0 for none. */
+int rac4_front_save_level(int slot);
+/* Marks which of that planet's missions are open in it, and how hard they were won. */
+void rac4_front_save_missions(int slot, openrac_front_mission* missions, int count);
+
 /* mp_front_drive.c */
 /* A room was asked for: its box until the answer, or that it could not be. */
 void rac4_front_entering(const char* title, const char* text, int asked);

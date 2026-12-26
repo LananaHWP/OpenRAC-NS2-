@@ -602,17 +602,17 @@ static const int COOP_MISSIONS[] = {0, 1, 3, 2, 0};
 
 static openrac_front_save g_coop_saves[] = {
     {.used = 1,
-     .difficulty = 2,
+     .difficulty = -1,
      .planet = {.level = 6},
      .bolts = "148,250",
      .saved = "12/24/2026 21:40"},
     {.used = 1,
-     .difficulty = 3,
+     .difficulty = -1,
      .planet = {.level = 10},
      .bolts = "1,204,900",
      .saved = "12/20/2026 18:05"},
     {.used = 1,
-     .difficulty = 0,
+     .difficulty = -1,
      .planet = {.level = 2},
      .bolts = "9,315",
      .saved = "11/30/2026 09:12"},
@@ -754,7 +754,6 @@ static void take_coop(const openrac_front_command* command) {
             break;
         case OPENRAC_FRONT_DO_COOP_SAVE:
             g_coop_save = command->value;
-            g_coop_difficulty = g_coop_save < 0 ? 1 : g_coop_saves[g_coop_save].difficulty;
             g_coop_mission = 0;
             break;
         case OPENRAC_FRONT_DO_COOP_MISSION:
