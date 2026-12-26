@@ -45,6 +45,7 @@ IMPORTS = {
     "coop_prepare": "void coop_prepare(void)",
     "coop_level": "void coop_level(void)",
     "coop_pad_row": "void *coop_pad_row(void *, int)",
+    "coop_bolt_row": "void *coop_bolt_row(void *, int)",
 }
 
 EDITS = {
@@ -233,6 +234,36 @@ EDITS = {
         ("func_L00_00573220(D_00343E7C[0]);",
          "func_L00_00573220(D_00343E7C[0]);\n"
          "                for (s32 i = 2; i < coop_limit(0); i++) func_L00_00573220(D_00343E7C[i - 1]);"),
+    ],
+    # The bolts, whose panel with the multiplier only the campaign's HUD has: two rows on the disc.
+    "004AD7E0": [
+        ("func_00453608(&D_3091A0, 0, 0xA0);", "func_00453608(&D_3091A0, 0, 0xA0);"
+         "\n    for (s32 i = 2; i < coop_limit(2); i++) func_00453608(coop_bolt_row(&D_3091A0, i), 0, 0x50);"),
+    ],
+    "004AD868": [
+        ("(D_3091A0 + (arg0 * 0x50))", "coop_bolt_row(D_3091A0, arg0)"),
+    ],
+    "004AD888": [
+        ("func_00505B20() * 0x50;", "func_00505B20();"),
+        ("(char *)D_3091A0 + idx", "coop_bolt_row(D_3091A0, idx)"),
+    ],
+    "004AD918": [
+        ("(u8 *)D_003091A0 + func_00505B20() * 0x50", "coop_bolt_row(D_003091A0, func_00505B20())"),
+    ],
+    "004ADDE0": [
+        ("&D_3091A0[arg0]", "(St_4ADDE0 *)coop_bolt_row(D_3091A0, arg0)"),
+    ],
+    "004ADA00": [
+        ("&D_003091A0[func_00505B20()]", "(State *)coop_bolt_row(D_003091A0, func_00505B20())"),
+    ],
+    "004ADA88": [
+        ("&D_003091A0[func_00505B20()]", "(State *)coop_bolt_row(D_003091A0, func_00505B20())"),
+    ],
+    "004ADC10": [
+        ("&D_003091A0[func_00505B20()]", "(State *)coop_bolt_row(D_003091A0, func_00505B20())"),
+    ],
+    "004ADE58": [
+        ("&D_003091A0[func_00505B20()]", "(State *)coop_bolt_row(D_003091A0, func_00505B20())"),
     ],
     # The four weapons beside the pad's cross, which only the campaign's HUD has: two rows on the disc.
     "004AE190": [
