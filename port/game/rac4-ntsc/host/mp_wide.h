@@ -145,7 +145,10 @@
     X(HERO_COUNT_SHOTS, 0x00337F8Cu, 4)                                                            \
     X(HERO_THROWN, 0x00372E30u, 4)                                                                 \
     X(HERO_HEALING, 0x0036E150u, 16)                                                               \
-    X(HERO_REQUEST, 0x003919A8u, 28)  /* what is asked of him from outside */
+    X(HERO_REQUEST, 0x003919A8u, 28)  /* what is asked of him from outside */                      \
+    X(HERO_SHIELDS, 0x003360E0u, 16)   /* his four shields, which his team's shots go through */     \
+    X(SHOT_NORMALS, 0x00335780u, 0xF0) /* the last fifteen grounds his aim lay on, */               \
+    X(SHOT_COUNT, 0x00395940u, 4)       /* and how many there were */
 
 /* The teams' colours, eleven of each: ten teams and nobody. Without teams everybody is one, and the
  * twelfth player has the first colour again. */
@@ -180,7 +183,10 @@ enum mp_wide_table {
     WIDE_TEAM_BYTES,    /* sizeof(counts) in its clear */
     WIDE_TEAM_SEEN,     /* local seen[10] in flag and menu updates */
     WIDE_HUD_RESET,     /* clear and mark the additional score rows unused */
-    WIDE_COLOR_INDEX    /* a colour lookup whose table varies by program */
+    WIDE_COLOR_INDEX,   /* a colour lookup whose table varies by program */
+    WIDE_SAVED_PAD,     /* a player's slot where the save's options go by pad */
+    WIDE_START_TURN,    /* a player's slot as his place on the ring of eight he starts on */
+    WIDE_OWN_SLOT       /* a player's slot in his own weapons' ten entries, of which only his is used */
 };
 
 /* What a match on the network has for rows: 10, or the room's size past that. It holds until the

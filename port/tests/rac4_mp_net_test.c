@@ -1140,6 +1140,10 @@ void func_L00_006BD738(gaddr hero, gaddr shove) {
 int func_00512748(gaddr hero, int more);
 gaddr func_0053CA80(void);
 
+int func_00505B20(void) {
+    return 0;
+}
+
 int func_00512748__game(gaddr hero, int more) {
     (void)hero, (void)more;
     return 7; /* a colour */
@@ -1432,6 +1436,41 @@ static void test_team_of_slot(void) {
     CHECK(func_0015F2F8(MODE_DEATHMATCH, 1, -1, 2) == 0);
     CHECK(func_0015F2F8(MODE_DEATHMATCH, 1, 5, 3) == 5);
     CHECK(func_0015F2F8(MODE_DEATHMATCH, 0, -1, 17) == 17);
+}
+
+/* What the game's C does with a slot where ten entries are not ten players. */
+static void test_slots_that_are_no_rows(void) {
+    mp_wide_open(MP_ROOM_MAX);
+
+    for (uint32_t slot = 0; slot < MP_ROOM_MAX; slot++) {
+        CHECK(rac4_mp_wide_address(slot, WIDE_START_TURN) == slot % 8);
+        CHECK(rac4_mp_wide_address(slot, WIDE_OWN_SLOT) == slot % MP_DISC_SLOTS);
+        CHECK(rac4_mp_wide_address(slot, WIDE_SAVED_PAD) == 0);
+    }
+
+    mp_wide_open(0);
+    CHECK(rac4_mp_wide_address(9, WIDE_START_TURN) == 9);
+    CHECK(rac4_mp_wide_address(9, WIDE_OWN_SLOT) == 9);
+    CHECK(rac4_mp_wide_address(9, WIDE_SAVED_PAD) == 9);
+}
+
+/* The grounds an aim lay on are fifteen a player, and the shields come right behind the ten players' in the game. */
+static void test_a_players_grounds_and_shields(void) {
+    mp_wide_open(MP_ROOM_MAX);
+
+    const gaddr grounds = mp_wide_at(WIDE_SHOT_NORMALS, 0), shields = mp_wide_at(WIDE_HERO_SHIELDS, 0);
+
+    CHECK(grounds + MP_DISC_SLOTS * 0xF0u == shields);
+    CHECK(rac4_mp_wide_address(grounds + 9 * 0xF0u, WIDE_SHOT_NORMALS) == grounds + 9 * 0xF0u);
+
+    for (int slot = MP_DISC_SLOTS; slot < MP_ROOM_MAX; slot++) {
+        const gaddr last = rac4_mp_wide_address(grounds + (gaddr)slot * 0xF0u + 0xE0u, WIDE_SHOT_NORMALS);
+
+        CHECK(last == mp_wide_at(WIDE_SHOT_NORMALS, slot) + 0xE0u);
+        CHECK(last < shields || last >= shields + MP_DISC_SLOTS * 16u);
+    }
+
+    mp_wide_open(0);
 }
 
 static void test_points(void) {
@@ -1744,6 +1783,8 @@ int main(void) {
     test_team_of_slot();
     test_teams_of_24(1);
     test_teams_of_24(0);
+    test_slots_that_are_no_rows();
+    test_a_players_grounds_and_shields();
     test_points();
     test_room();
     free(openrac_guest_base);

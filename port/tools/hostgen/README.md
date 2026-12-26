@@ -740,6 +740,7 @@ python3 port/tools/hostgen/module_names.py --game port/game/rac5-ntsc/hostgen.tr
 | [data_refs.py](data_refs.py) | the places the disc's data holds a function's address: each game's `data_refs.tsv`, for data_guard |
 | [tests/assembler.py](tests/assembler.py) | the tests' small assembler: assembly files written the way the setup writes them |
 | [wide_c.py](wide_c.py), [test_wide_c.py](test_wide_c.py) | more players than the game's tables have slots for, in the functions' C: where the edits of `"asm"` `"wide"` (rac3-pal's `mp/wide.json`) go |
+| [player_rows.py](player_rows.py), [test_player_rows.py](test_player_rows.py) | what of the generated C still holds for the disc's ten players only (rac4-ntsc's `checks/player_rows_allow.tsv`); run on hostgen's output |
 | [test_hostgen.py](test_hostgen.py), [tests/harness.c](tests/harness.c) | small programs in the console's C, translated, built, run and checked |
 | [discgate.py](discgate.py), [tests/discdiff_linked.h](tests/discdiff_linked.h), [test_discgate.py](test_discgate.py) | Every function's C against the disc's instructions (above). |
 | [addresses_rac4.py](addresses_rac4.py), [test_addresses_rac4.py](test_addresses_rac4.py) | Every address the C names against the disc's code (above). |
