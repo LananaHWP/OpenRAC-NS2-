@@ -23,6 +23,7 @@
 #define make_dir(p) mkdir((p), 0755)
 #endif
 
+#include "coop_card.h"
 #include "coop_link.h"
 #include "coop_look.h"
 #include "coop_online.h"
@@ -63,6 +64,8 @@
 /* The page level 0's menus begin with: 2 is the network's. */
 #define MENUS_BEGIN 0x0021DE80u
 #define BEGIN_NETWORK 2
+/* The words before a copy, less the handles of the sounds: SEND_COPY's. */
+#define HEAD_WORDS (3 + DATE_WORDS)
 /* The delay before the line is known. */
 #define FIRST_DELAY 6
 /* The frame from which a test's level may be asked for. */
@@ -85,7 +88,7 @@ enum {
 /* The messages of COOP_STATE, by their first word; the run is the second. */
 enum {
     SEND_SUMS = 1, /* a guest at the meeting: his pages' sums */
-    SEND_COPY      /* host: u32 tick, and the copy */
+    SEND_COPY /* host: u32 tick, u32 date[], u32 handles, u32 card, the handles, his card, the copy */
 };
 
 enum phase {
@@ -100,9 +103,10 @@ static struct {
     enum phase phase;
     int own, host, delay;
     unsigned seats;
-    uint32_t run;   /* one more at each meeting */
-    uint32_t loads; /* rac4_program_loads as the load began */
-    int fresh;      /* blanks since the pads were last taken */
+    unsigned carded; /* host: the guests who have his card */
+    uint32_t run;    /* one more at each meeting */
+    uint32_t loads;  /* rac4_program_loads as the load began */
+    int fresh;       /* blanks since the pads were last taken */
     unsigned long blanks;
     struct coop_step step;
     struct coop_pad now[COOP_SEATS];
@@ -123,10 +127,12 @@ static struct {
 
     struct coop_pipe_out out[COOP_SEATS];
     struct coop_pipe_in in[COOP_SEATS];
+
     struct {
         uint32_t id, have;
         int64_t at;
     } told[COOP_SEATS]; /* the last answer about it */
+
     uint32_t next_id;
     uint32_t* theirs[COOP_SEATS]; /* the page sums a guest sent for the meeting */
     uint8_t* copy;                /* what the host sent for it */
@@ -229,7 +235,8 @@ static void take_round(int seat, uint32_t from, const uint32_t sums[SPREAD]) {
         const struct round *here = &s.rounds[s.host][at], *there = &s.rounds[i][at];
         unsigned apart = 0;
 
-        if (i == s.host || (seat != s.host && i != seat) || here->from != from || there->from != from) {
+        if (i == s.host || (seat != s.host && i != seat) || here->from != from
+            || there->from != from) {
             continue;
         }
 
@@ -386,18 +393,21 @@ static void take_requests(int on) {
 
 /* The game that is played is the host's, and he saves it. A guest's games stay as they are: what his
  * computer saves meanwhile goes to a card of its own beside his. */
-static void own_cards(int on) {
-    static char cards[1024];
-    static const char* was;
+static struct {
+    char dir[1024];
+    const char* was; /* the player's own card, while the other is in; NULL else */
+} s_cards;
 
-    if (on && was == NULL && openrac_game_card_dir != NULL
-        && snprintf(cards, sizeof cards, "%s-coop", openrac_game_card_dir) < (int)sizeof cards) {
-        was = openrac_game_card_dir;
-        make_dir(cards);
-        openrac_game_card_dir = cards;
-    } else if (!on && was != NULL) {
-        openrac_game_card_dir = was;
-        was = NULL;
+static void own_cards(int on) {
+    if (on && s_cards.was == NULL && openrac_game_card_dir != NULL
+        && snprintf(s_cards.dir, sizeof s_cards.dir, "%s-coop", openrac_game_card_dir)
+               < (int)sizeof s_cards.dir) {
+        s_cards.was = openrac_game_card_dir;
+        make_dir(s_cards.dir);
+        openrac_game_card_dir = s_cards.dir;
+    } else if (!on && s_cards.was != NULL) {
+        openrac_game_card_dir = s_cards.was;
+        s_cards.was = NULL;
     }
 }
 
@@ -418,11 +428,15 @@ static void take_control(int from, const uint8_t* p, size_t size) {
         take_round(from, word_of(p + 5), sums);
     } else if (size == 9 && p[0] == SAY_MEET && from == s.host && word_of(p + 1) == s.run) {
         s.meet = word_of(p + 5);
-    } else if (size == 10 && p[0] == SAY_GONE && from == s.host && word_of(p + 1) == s.run
-               && p[9] < COOP_SEATS) {
+    } else if (
+        size == 10 && p[0] == SAY_GONE && from == s.host && word_of(p + 1) == s.run
+        && p[9] < COOP_SEATS
+    ) {
         take_gone(p[9], word_of(p + 5));
-    } else if (size == 5 && p[0] == SAY_APART && s.own == s.host && word_of(p + 1) == s.run
-               && s.meet == COOP_NO_END) {
+    } else if (
+        size == 5 && p[0] == SAY_APART && s.own == s.host && word_of(p + 1) == s.run
+        && s.meet == COOP_NO_END
+    ) {
         ask_to_meet();
     }
 }
@@ -434,7 +448,7 @@ static void take_long(int from, uint8_t* bytes, uint32_t size) {
     if (kind == SEND_SUMS && s.own == s.host && size == 8 + 4 * COOP_PAGES) {
         free(s.theirs[from]);
         s.theirs[from] = (uint32_t*)(void*)bytes;
-    } else if (kind == SEND_COPY && from == s.host && size > 24 + 4 * DATE_WORDS) {
+    } else if (kind == SEND_COPY && from == s.host && size > 8 + 4 * HEAD_WORDS) {
         free(s.copy);
         s.copy = bytes;
         s.copy_size = size;
@@ -509,10 +523,10 @@ static void show_others(unsigned waiting) {
             seat->health_most = GREF(float, hero + HERO_MAX_HEALTH);
         }
 
-        seat->state = !(seated >> i & 1u)         ? RAC4_COOP_LEFT
-                      : !(here >> i & 1u)         ? RAC4_COOP_RECONNECTING
+        seat->state = !(seated >> i & 1u)              ? RAC4_COOP_LEFT
+                      : !(here >> i & 1u)              ? RAC4_COOP_RECONNECTING
                       : hero != 0 && seat->health <= 0 ? RAC4_COOP_DEAD
-                                                  : RAC4_COOP_PLAYING;
+                                                       : RAC4_COOP_PLAYING;
     }
 }
 
@@ -604,17 +618,42 @@ static void take_date(void) {
     s_date[5] = (uint32_t)t.tm_year;
 }
 
+/* The first copy a guest gets has the host's card before it. */
+static void send_copy(int to, uint32_t* head, size_t words, const uint8_t* copy, size_t size) {
+    size_t card_size = 0;
+    uint8_t* card = NULL;
+
+    if (!(s.carded >> to & 1u) && openrac_game_card_dir != NULL) {
+        card = coop_card_pack(openrac_game_card_dir, &card_size);
+    }
+
+    uint8_t* both = card != NULL ? realloc(card, card_size + size) : NULL;
+
+    if (both != NULL) {
+        memcpy(both + card_size, copy, size);
+        head[HEAD_WORDS - 1] = (uint32_t)card_size;
+        send_long(to, SEND_COPY, head, words, both, card_size + size);
+        free(both);
+        s.carded |= 1u << to;
+        return;
+    }
+
+    free(card);
+    head[HEAD_WORDS - 1] = 0;
+    send_long(to, SEND_COPY, head, words, copy, size);
+}
+
 /* Sends every guest what his memory lacks, and the handles of the sounds. */
 static void meet_as_host(uint32_t tick, int64_t from) {
-    /* The words before the copy: the tick, the date, the size of the handles, and them. */
-    static uint32_t head[2 + DATE_WORDS + HANDLES_MOST / 4];
-    uint32_t* const sounds = head + 2 + DATE_WORDS;
+    /* The words before the copy: the tick, the date, the sizes of the handles and the card, the handles. */
+    static uint32_t head[HEAD_WORDS + HANDLES_MOST / 4];
+    uint32_t* const sounds = head + HEAD_WORDS;
     const uint32_t handles = (uint32_t)openrac_sound_handles_save(sounds, HANDLES_MOST);
 
     take_date();
     head[0] = tick;
     memcpy(head + 1, s_date, sizeof s_date);
-    head[1 + DATE_WORDS] = handles;
+    head[HEAD_WORDS - 2] = handles;
 
     unsigned left = s.seats & ~(1u << s.host);
 
@@ -632,7 +671,7 @@ static void meet_as_host(uint32_t tick, int64_t from) {
 
             if (copy != NULL) {
                 fprintf(stderr, "[info] rac4: co-op: seat %d gets %zu bytes\n", i, size);
-                send_long(i, SEND_COPY, head, 2 + DATE_WORDS + (handles + 3) / 4, copy, size);
+                send_copy(i, head, HEAD_WORDS + (handles + 3) / 4, copy, size);
                 free(copy);
             }
 
@@ -670,12 +709,19 @@ static uint32_t meet_as_guest(int64_t from) {
         rest(from, AGAIN_MS);
     }
 
-    const uint32_t tick = word_of(s.copy + 8), handles = word_of(s.copy + 12 + 4 * DATE_WORDS);
-    const size_t sounds = 16 + 4 * DATE_WORDS;
-    const size_t before = sounds + ((size_t)handles + 3) / 4 * 4;
+    const uint32_t tick = word_of(s.copy + 8);
+    const uint32_t handles = word_of(s.copy + 4 * HEAD_WORDS);
+    const uint32_t card = word_of(s.copy + 4 * HEAD_WORDS + 4);
+    const size_t sounds = 8 + 4 * HEAD_WORDS;
+    const size_t cards = sounds + ((size_t)handles + 3) / 4 * 4;
+    const size_t before = cards + card;
 
     memcpy(s_date, s.copy + 12, sizeof s_date);
 
+    if (handles <= HANDLES_MOST && card != 0 && before < s.copy_size && s_cards.was != NULL
+        && !coop_card_apply(openrac_game_card_dir, s.copy + cards, card)) {
+        fprintf(stderr, "[error] rac4: co-op: the host's card cannot be read\n");
+    }
     if (handles > HANDLES_MOST || before >= s.copy_size
         || !coop_state_apply(s.copy + before, s.copy_size - before)) {
         fprintf(stderr, "[error] rac4: co-op: the host's copy does not fit this game\n");

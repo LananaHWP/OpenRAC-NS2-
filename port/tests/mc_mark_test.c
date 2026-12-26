@@ -19,6 +19,9 @@
 #include "openrac/game_host.h"
 #include "openrac/game_lib.h"
 
+/* The host's own date (cdvd.c has it in the game). */
+int (*openrac_lib_clock)(struct tm* out);
+
 /* The number of failed checks; main returns nonzero when there is one. */
 static int failures;
 /* Prints the file and line of a failed check, counts it and goes on. */

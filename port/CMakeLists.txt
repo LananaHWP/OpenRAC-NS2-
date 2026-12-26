@@ -963,6 +963,8 @@ openrac_add_c_test(rac4_coop_step SOURCES tests/rac4_coop_step_test.c game/rac4-
   INCLUDES .)
 openrac_add_c_test(rac4_coop_pack SOURCES tests/rac4_coop_pack_test.c game/rac4-ntsc/host/coop_pack.c
   INCLUDES .)
+openrac_add_c_test(rac4_coop_card SOURCES tests/rac4_coop_card_test.c game/rac4-ntsc/host/coop_card.c
+  INCLUDES .)
 openrac_add_c_test(rac4_coop_pipe SOURCES tests/rac4_coop_pipe_test.c game/rac4-ntsc/host/coop_pipe.c
   INCLUDES .)
 # The game's calls into DME, its objects and Medius, on a room written in the test.
