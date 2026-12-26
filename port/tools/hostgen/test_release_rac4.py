@@ -10,8 +10,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from lower import folded_row  # noqa: E402
 import rac4_pal60  # noqa: E402
 import rac4_view  # noqa: E402
 import release  # noqa: E402
@@ -19,6 +21,36 @@ import release_host  # noqa: E402
 import release_rac4 as rac4  # noqa: E402
 
 CORE, LEVEL = "00157C58", "00400000"
+
+
+class MergedCalls(unittest.TestCase):
+    def check_last_call(self, game, caller, family, count, last, target, level, other):
+        # When the compiler merges branches, even the last C call must follow the same
+        # jal as the first one. Falling back to the nearest family member can show a
+        # moby's coordinates as subtitles (level 2) or call a particle effect (level 15).
+        tables = game / "tables"
+        rows = rac4.rows(tables / "folded_calls.tsv")
+        program = SimpleNamespace(
+            folded_rows={(c, f, int(k)): tuple(row[:5]) for c, f, k, *row in rows},
+            folded_jals={(r[0], r[1]): int(r[8]) for r in rows if len(r) > 8})
+        row = folded_row(program, caller, family, last)
+        self.assertIsNotNone(row)
+        self.assertEqual(row[3], target)
+        copies = {(home, own): words for c, _, home, _, _, own, _, words
+                  in rac4.rows(tables / "call_copies.tsv") if c == caller}
+        sites = copies[row[0], target]
+        self.assertEqual(len(sites.split(",")), count)
+        self.assertEqual(sites, copies[level, other])
+
+    def test_marker_calls_stay_out_of_the_subtitle_setter(self):
+        for caller, count in [("func_L01_004CC2E0", 3), ("func_L01_004DABD0", 2)]:
+            with self.subTest(caller=caller):
+                self.check_last_call(rac4.PRIMARY, caller, "func_L00_0061E5D0", count, count,
+                                     "005A85F8", "2", "00559410")
+
+    def test_pal_level_15_movement_takes_one_float(self):
+        self.check_last_call(rac4.RELEASE, "func_L01_004688C8", "func_L00_005668B0", 8, 9,
+                             "0046A320", "15", "004D6B00")
 
 
 class FakeDisc:
