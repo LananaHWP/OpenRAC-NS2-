@@ -243,6 +243,12 @@ class DeadlockedView(unittest.TestCase):
         for same in ("(u8 *)func_L00_00672068 + 0x148", "(u8 *)func_L00_00608F70 + 4", "func_L01_00608F70 + 8"):
             self.assertEqual(rac4_view.past_remnants(same, code), same)
 
+    def test_ammo_precision_and_amount_are_both_int_arguments(self):
+        given = ("extern void func_0011D920(void *dst, void *fmt, s32 v, s64 v2);\n"
+                 "void func_004A89A0(s32 arg0, s64 arg1) { func_0011D920(dst, fmt, width, arg1); }")
+        self.assertEqual(rac4_view.corrected("src/game/004A89A0.c", given), given.replace("s64", "s32"))
+        self.assertEqual(rac4_view.corrected("src/game/other.c", given), given)
+
     def test_a_listed_fault_is_corrected_and_a_mended_one_is_said(self):
         path, said = "src/game/0046FD40.c", io.StringIO()
         with contextlib.redirect_stderr(said):

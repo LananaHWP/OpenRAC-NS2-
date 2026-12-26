@@ -49,6 +49,10 @@ _TICKS = ((re.compile(r"\bs32 (?=func_0012E370\()"), "s64 "),
 CORRECTED = {
     # The word at 0x0021F1F0 is 0x461C4000; the match leaves the contents of the constants' pool out.
     "src/game/0046FD40.c": (("vu0_load_pair(set->fA0, 0)", "vu0_load_pair(set->fA0, 10000.0f)"),),
+    # Ammo uses %.*d (21F6E0). 4A89C4 forwards the amount in $a3. The formatter loads
+    # both precision and amount as words (124038, 124158), as does the host's va_arg(int).
+    "src/game/004A89A0.c": (("s32 v, s64 v2", "s32 v, s32 v2"),
+                            ("func_004A89A0(s32 arg0, s64 arg1)", "func_004A89A0(s32 arg0, s32 arg1)")),
     # The second set of $vf15, which its comment says leaves no code: each turn changes the register, so the disc's
     # third and fourth joints go on from there.
     "src/overlays/shared/L02_004C9E30.c": (("""        vu0_vf15 = word;
