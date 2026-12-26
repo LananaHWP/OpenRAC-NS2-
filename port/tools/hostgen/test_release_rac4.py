@@ -86,6 +86,18 @@ class Generator(unittest.TestCase):
         self.assertEqual(empty, ["src/game/c.c", "src/pal/game/b.c"])
         self.assertEqual(sorted(kept.values()), sorted(pal.places))
 
+    def test_a_match_to_the_next_setter_does_not_mask_the_60_hz_twin(self):
+        us, pal = discs()
+        key = ("src/game/b.c", "func_00400100")
+        pal.c[key] = ("func_00400010", (-1, 0x400010))
+        names = rac4.Names(us, pal, addresses(), {"func_00400100": "func_00400110"})
+        rac4.respect_twins(pal, names.twins)
+        ours = rac4.at_60(us, pal, names, set(), set())
+        self.assertEqual(ours[key], "func_00400110")
+        _, empty, kept = rac4.definitions(us, pal, set(), ours)
+        self.assertIn("src/pal/game/b.c", empty)
+        self.assertEqual(list(kept.values()).count("func_00400110"), 1)
+
     def test_a_function_in_assembly_is_not_taken_from_ntsc(self):
         us, pal = discs()
         names = rac4.Names(us, pal, addresses(), {})

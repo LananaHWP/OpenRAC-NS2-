@@ -261,6 +261,16 @@ def at_60(us: Disc, pal: Disc, names: Names, assembly: set[str], own_c: set[str]
     return out
 
 
+def respect_twins(pal: Disc, twins: dict[str, str]) -> None:
+    """A match to a neighbour does not supply C for the manually paired function.
+
+    E.g. the map matches both US wait setters to PAL's second one. The name table
+    sends the first to its true twin, so choose its C once, under the usual 60 Hz rule.
+    """
+    pal.c = {key: data for key, data in pal.c.items()
+             if own_tree(key[0]) or key[1] not in twins or twins[key[1]] == data[0]}
+
+
 def definitions(us: Disc, pal: Disc, assembly: set[str], ours: dict[tuple[str, str], str]
                 ) -> tuple[dict[str, list[str]], list[str], dict[tuple[str, str], str]]:
     """The definitions left out, name -> files; the files with none left; and what stays: (file, name) -> PAL's
@@ -612,6 +622,7 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
         twins = {k: v["is"] for k, v in facts.get("twins", {}).items() if isinstance(v, dict)}
         by_order = {(program_number(r[0]), int(r[1], 16)): int(r[2], 16) for r in rows(RELEASE / "release/twins.tsv")}
         names = Names(us, pal, addresses, twins, by_order, program_values(view))
+        respect_twins(pal, twins)
         own_c = own_functions(facts)
         assembly = in_assembly(view)
         ours = at_60(us, pal, names, assembly, set(own_c))
