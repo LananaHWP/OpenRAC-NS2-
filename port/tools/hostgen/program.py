@@ -154,6 +154,7 @@ class Program:
     # The units of hostgen.json "frontbin_copies": a copy with C of the decompilation's too runs the port's own.
     copy_units: set[str] = field(default_factory=set)
     splits: dict[str, list] = field(default_factory=dict)  # symbol -> places split off to variants
+    split_addresses_by_copy: bool = False  # one place per program: use the caller's address-forming instructions
     # hostgen.json "folded_wrappers": wrappers whose level copies call different functions; translated
     # from assembly, their calls go where the running copy's jal goes (asmc.py)
     folded_wrappers: set = field(default_factory=set)

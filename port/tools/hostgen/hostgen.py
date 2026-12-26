@@ -2479,6 +2479,7 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
         read_places(source / patches["places"], catalogue)
         program.retail_patch_places = catalogue.places
     program.splits_keep_names = bool(cfg.get("splits_keep_names"))
+    program.split_addresses_by_copy = cfg.get("game") == "rac4"
     program.calls_as = cfg.get("calls_as", {})
     host_rows = host_table(args.game.parent, cfg)
     program.host = set(cfg.get("host_functions", [])) | set(host_rows)
