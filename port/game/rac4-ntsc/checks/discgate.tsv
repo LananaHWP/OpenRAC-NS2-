@@ -46,6 +46,7 @@ func_00470410	*	wrong	the callee is a header's inline C in the port, so the disc
 func_00474818	*	lane	the fourth word of a position or a direction, which nothing reads	read	ram result
 func_004777C8	*	wrong	a local no path has set with this random data	pattern	arg2 arg3
 func_0047B320	*	lane	the fourth word of a position or a direction, which nothing reads	read	arg12
+func_0047C3D0	*	wrong	an argument its callee does not read: an empty function (level 7's 00544A40)	read	arg0
 func_00493BF8	*	wrong	a local no path has set with this random data	read	ram
 func_004963C8	*	wrong	the last places of a product of large numbers	read	ram
 func_00499DF8	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
@@ -132,7 +133,9 @@ func_L00_005A5730	*	wrong	its code starts a program of the vector unit; the port
 func_L00_005A7230	*	wrong	its code starts a program of the vector unit; the port's is C and leaves that unit's memory alone	pattern	vu0
 func_L00_005B4DD8	*	wrong	its code keeps the tube in the vector unit's registers, the port in a record of its own	pattern	ram
 func_L00_005B4E08	*	wrong	its code keeps the tube in the vector unit's registers, the port in a record of its own	pattern	ram
+func_L00_005E1E20	*	wrong	a random packet pointer off a word's boundary: the disc's store goes to the word below	read	ram
 func_L00_0060BAE0	*	wrong	the index of a kind of particle past its four gravities: random data reads what lies behind	read	ram
+func_L00_0060C9C8	*	wrong	a random fade of no time and a particle older than it lasts: a division by 0, whose lowest number the host's minimum takes for no number	read	ram
 func_L00_006147E0	*	wrong	the last place of a sum	read	ram
 func_L00_00618F18	*	wrong	numbers no game has (above 1e19)	read	ram
 func_L00_0061AE38	*	wrong	a random index past the four rows of a matrix on the stack	read	ram
@@ -229,15 +232,19 @@ func_L00_0077D588	*	wrong	a colour's upper half, which the disc clears: the call
 func_L00_0077D690	*	wrong	a colour's upper half, which the disc clears: the callers' is 0	read	arg5
 func_L01_003F1AB0	*	lane	the fourth word of a vector of no length: 1 in the C, left from before on the disc	read	arg4
 func_L01_00407BC0	*	lane	the fourth word of a vector of no length: 1 in the C, left from before on the disc	read	ram
+func_L01_0040A640	*	lane	the fourth word of a vector of no length: 1 in the C, left from before on the disc	read	arg5 arg6
 func_L01_00412C40	*	lane	the fourth word of a vector of no length: 1 in the C, left from before on the disc	read	arg5
 func_L01_00417418	*	wrong	random pointers to 0: what it writes lies over what it reads	read	ram
 func_L01_0042D450	*	lane	the fourth word of a vector of no length: 1 in the C, left from before on the disc	read	ram
 func_L01_0042F678	*	wrong	a random count past the two targets on the stack	read	arg0 ram
 func_L01_00441588	*	lane	the fourth word of a vector of no length: 1 in the C, left from before on the disc	read	ram
+func_L01_00444CC8	*	lane	the fourth word of a sprite's corners, which nothing reads	read	ram
 func_L01_00447370	*	lane	the fourth word of a vector of no length: 1 in the C, left from before on the disc	read	arg4
+func_L01_0045C960	*	wrong	the last row of a matrix its callee gives, of which the gate fills the first only	read	ram
 func_L01_004731D0	*	lane	the fourth word of a vector of no length: 1 in the C, left from before on the disc	read	arg7
 func_L01_00484570	*	lane	the fourth word of a vector of no length: 1 in the C, left from before on the disc	read	ram
 func_L01_004A70D8	*	wrong	a random number of arguments, past those the gate gives	read	result
+func_L01_004DF090	*	wrong	two calls of the random numbers' functions change places: the same draws, in another order	read	calls
 func_L01_004E7A90	*	lane	the fourth word of a vector of no length: 1 in the C, left from before on the disc	read	ram
 func_L01_004EE3A0	*	lane	the fourth word of a vector of no length: 1 in the C, left from before on the disc	read	ram
 func_L01_004EFFE0	*	lane	the fourth word of a vector of no length: 1 in the C, left from before on the disc	read	ram
