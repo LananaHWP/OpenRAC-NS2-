@@ -134,7 +134,6 @@ class Frame:
     texts: list[Text] = field(default_factory=list)
     prints: list[str] = field(default_factory=list)
     lost: int = 0
-    joined: bool = True
 
 
 def read_draws(path: Path) -> dict[int, Frame]:
@@ -191,7 +190,23 @@ def join(frame: Frame, prints: dict[int, tuple[list[tuple[str, int]], int]]) -> 
         frame.prints = [t for t, _ in wanted]
         frame.lost = lost
         return
-    frame.joined = False
+    # The port's own screens are not in that log, nor is a page that changed meanwhile: glyphs side by side
+    # make a string without its letters.
+    row: list[Item] = []
+    for g in glyphs:
+        if row and not follows(row[-1], g):
+            frame.texts.append(Text("", row))
+            row = []
+        row.append(g)
+    if row:
+        frame.texts.append(Text("", row))
+
+
+def follows(a: Item, b: Item) -> bool:
+    """Whether glyph B is the next of A's string: a letter or a space further on the same line, in the same colour."""
+    high = max(a.box.y1 - a.box.y0, b.box.y1 - b.box.y0)
+    return -0.2 * high < b.box.x0 - a.box.x1 < 0.8 * high and abs(b.box.y1 - a.box.y1) < 0.5 * high \
+        and a.rgba == b.rgba and a.place == b.place
 
 
 def seen(item: Item) -> Box | None:
@@ -289,10 +304,10 @@ def apart(t: Text) -> list[tuple[str, str, str]]:
 def overlaps(frame: Frame) -> list[tuple[str, str, str]]:
     """Strings over each other, a string's own shadow left aside."""
     out = []
-    rows = [t for t in frame.texts if t.alpha > 0x20 and not t.shadow and t.text.strip()]
+    rows = [t for t in frame.texts if t.alpha > 0x20 and not t.shadow and (t.text.strip() or not t.text)]
     for n, a in enumerate(rows):
         for b in rows[n + 1:]:
-            if a.text == b.text:
+            if a.text == b.text and a.text:
                 continue
             both = a.box.meets(b.box)
             if both and both.area > OVERLAP * min(a.box.area, b.box.area) and letters_meet(a, b):
@@ -365,9 +380,6 @@ def check_run(run: Path, picture: float | None, allowed: list, only: set[int] | 
         if only is not None and frame.number not in only:
             continue
         join(frame, prints)
-        if not frame.joined:
-            add(frame.number, [], "unread", "", "the strings of the frame were not found in the menu log")
-            continue
         for check, text, what in check_frame(frame, picture / (4 / 3) / 2):
             add(frame.number, frame.prints, check, text, what)
     for shot in sorted((run / "shots").glob("f*.png")):

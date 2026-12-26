@@ -53,6 +53,9 @@ PLAY, PAUSE = "0", "3"
 # Sarathos: every row of its pause menu is on (DreadZone Station keeps two off until its first
 # challenge is won).
 LEVEL = 4
+# The screens of OPENRAC_RAC4_FRONT_DEMO.
+ONLINE = ("online", "servers", "find", "create", "lobby", "staging", "loading", "results", "friends", "clan", "stats",
+          "settings", "rules", "rules-long", "rules-changed", "rules-failed", "rules-first")
 
 
 @dataclass
@@ -78,6 +81,7 @@ class Route:
     boot_wait: int = 600
     level: int | None = None  # None: from the boot screens to the title
     saved: bool = False       # needs a card with a saved game (--card)
+    env: dict[str, str] = field(default_factory=dict)
 
 
 def downs(count: int) -> list[Step]:
@@ -103,7 +107,13 @@ def routes() -> list[Route]:
         return Route(f"pause-{name}", [*paused, *downs(row), Step(f"open {name}", "cross", wait, expect=expect),
                                        Step("back", "triangle", 80, expect=pause_rows)], level=LEVEL)
 
+    def online(screen: str) -> Route:
+        """A screen of the port's online front end, over a made-up server; its strings are not in the log."""
+        return Route(f"online-{screen}", [*menus, Step("open ONLINE PLAY", "cross", 300, empty=True)],
+                     env={"OPENRAC_RAC4_FRONT_DEMO": screen})
+
     return [
+        *(online(s) for s in ONLINE),
         Route("title", [*title, *downs(4), Step("up", "up", 40),
                         Step("left", "left", 40, changes=False), Step("right", "right", 40, changes=False),
                         Step("triangle leads nowhere", "triangle", 100, expect=rows, changes=False)]),
@@ -263,6 +273,7 @@ def run_route(route: Route, exe: Path, data: Path, levels: Path | None, out: Pat
     env: dict[str, str | None] = {"OPENRAC_RAC4_MENU_LOG": str(log),
                                  "OPENRAC_RAC4_LOAD_SECONDS": "2",
                                  "OPENRAC_DUMP_DRAWS": f"0-{checks[-1][1]}/{GRID}"}
+    env |= route.env
     if route.level is not None:
         env["OPENRAC_RAC4_NEXT"] = f"60:{route.level}"
     result = hidden_run.run(exe, data, levels, out, press=press, shots=[frame for _, frame in checks],
