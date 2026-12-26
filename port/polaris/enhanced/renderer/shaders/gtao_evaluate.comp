@@ -79,7 +79,7 @@ vec4 evaluate(ivec2 cell) {
     vec3 centre = position_at(pixel, depth);
     vec3 normal = smooth_normal_at(pixel, -centre);
 #if defined(OPENRAC_SURFACE_NORMALS) && OPENRAC_SURFACE_NORMALS == 0
-    normal = face_normal_at(pixel, centre);
+    normal = face_normal_at(pixel, centre, depth);
 #endif
     if (dot(normal, normal) < 0.1) {
         return vec4(1, float(selected) / 3.0, 0.5, 0.5);
