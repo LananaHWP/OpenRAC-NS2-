@@ -409,6 +409,7 @@ bool strip(std::span<const std::uint8_t> ram, const openrac_frame_strip_desc& d)
     renderer::FrameCommand c;
 
     c.op = renderer::FrameOp::Strip;
+    c.value = g->recorder.view_open() ? d.owner : 0;
     c.index = static_cast<std::uint32_t>(recording.strips.size() - 1);
     g->recorder.push(c);
 

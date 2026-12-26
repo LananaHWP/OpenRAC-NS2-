@@ -61,15 +61,16 @@ renderer::Camera view_camera(const SceneFrame& frame, const renderer::FrameView&
 
     // A view the game gave a camera of its own is drawn with that camera.
     if (v.has_camera) {
-        state.camera_position = v.camera.position;
-        state.forward = v.camera.forward;
-        state.left = v.camera.left;
-        state.up = v.camera.up;
+        const auto eye = frame.scene.split_motion.camera(v, frame.output.alpha);
+        state.camera_position = eye.position;
+        state.forward = eye.forward;
+        state.left = eye.left;
+        state.up = eye.up;
 
         // A view with no field of view keeps the tick's.
-        if (v.camera.tan_half_fov_y > 0.0f) {
-            state.tan_half_fov_x = v.camera.tan_half_fov_x;
-            state.tan_half_fov_y = v.camera.tan_half_fov_y;
+        if (eye.tan_half_fov_y > 0.0f) {
+            state.tan_half_fov_x = eye.tan_half_fov_x;
+            state.tan_half_fov_y = eye.tan_half_fov_y;
         }
     }
 

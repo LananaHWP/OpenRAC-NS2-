@@ -181,6 +181,7 @@ struct EffectStrip {
     // with `cut_matrix`, by columns (strip_clip.h).
     bool cut = false;
     std::array<float, 16> cut_matrix{};
+    std::uint64_t owner = 0;  // Split-view callback and argument, not an attachment.
 };
 
 // Everything one frame is drawn from: what was captured from the tick, and the player's settings.
@@ -263,6 +264,8 @@ struct FrameInput {
     // The frame recorder's commands (docs/port/FRAME_RECORDER.md) and where they go in the 2D
     // path: `recording` drawn in the order of `splices`; the first `splices_before_world` of them before the world. Null: none.
     const FrameRecording* recording = nullptr;
+    // When supplied, the recording's UiItems with split HUD motion applied for this display.
+    std::span<const UiItem> hud_items{};
     std::span<const FrameSplice> splices{};  // The commands, in order.
     std::size_t splices_before_world = 0;    // How many splices come before the world.
     // Split screen: each local player's view picture (a GPU texture, 0 for none,

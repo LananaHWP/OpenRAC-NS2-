@@ -1089,6 +1089,7 @@ void forget_render_work() {
     g->images.clear();
     g->water_impulses.clear();
     g->kept = std::make_shared<Kept>();
+    pacing.split = {};
     g->render.scene.release();
     g->render.renderer.reset();
 

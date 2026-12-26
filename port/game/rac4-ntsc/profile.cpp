@@ -635,6 +635,9 @@ public:
 
     [[nodiscard]] std::uint32_t hero_air_frames() const override { return 0x2FE; }
 
+    // L00_005962F8 sends all the views before its two waits.
+    [[nodiscard]] bool interpolates_split_screen() const override { return true; }
+
     [[nodiscard]] bool interpolates_effect_quads() const override { return true; }
 
     // Sent as they lie (0x00490C50's table of them): sparks, smoke, casings, stones and lightning.

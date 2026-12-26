@@ -437,7 +437,8 @@ void func_0044CC28(int count, gaddr positions, gaddr colours, gaddr coordinates,
          .colours = colours,
          .coordinates = coordinates,
          .cut = cut & 1,
-         .image = rac4_strip_image};
+         .image = rac4_strip_image,
+         .owner = ((uint64_t)rac4_draw_callback << 32) | rac4_draw_owner};
 
     (void)openrac_strip_draw(&strip);
 }
@@ -456,7 +457,8 @@ void func_0044CE08(
          .cut = cut & 1,
          .vectors = 1,
          .plain = (mode & 1) == 0,
-         .image = rac4_strip_image};
+         .image = rac4_strip_image,
+         .owner = ((uint64_t)rac4_draw_callback << 32) | rac4_draw_owner};
 
     /* Already recorded. */
     if (rac4_in_world_quad > 0) {

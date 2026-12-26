@@ -47,6 +47,43 @@ float tick_alpha(
     return static_cast<float>(std::clamp(t, 0.0, 1.0));
 }
 
+bool SplitClock::capture(
+    bool split,
+    std::uint64_t gap,
+    steady_clock::time_point tick,
+    duration<double> period,
+    duration<double> late
+) {
+    const bool adjacent = split == m_split && gap == (m_held ? 2u : 1u);
+
+    m_ticks = split && adjacent && m_held ? 2 : 1;
+    m_held = false;
+    m_split = split;
+    m_span = period * m_ticks;
+    m_start = tick;
+
+    // program/vsync.cpp rebases a tick more than one period late to now. A two-tick picture
+    // can still catch up. Keep its scheduled origin through both halves, even on a late loop.
+    if (two_ticks() && late > period && late <= m_span) {
+        m_start -= duration_cast<steady_clock::duration>(late);
+    }
+
+    return adjacent;
+}
+
+bool SplitClock::hold() {
+    if (m_held) {
+        *this = {};
+    }
+
+    m_held = m_split;
+    return continuing();
+}
+
+float SplitClock::alpha(steady_clock::time_point display) const {
+    return tick_alpha(display, m_start, m_span, kLowLatencyLagTicks);
+}
+
 bool frame_may_start(double cap, steady_clock::time_point due, steady_clock::time_point now) {
     // No cap, or no frame capped yet, lets every frame start; a sleep wakes up to a millisecond
     // late.
