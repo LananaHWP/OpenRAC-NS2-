@@ -217,13 +217,13 @@ void func_00449E98(int y0, int y1, int x0, int x1, unsigned long long rgba) {
     const int wide = x0 <= 0 && x1 >= width;
 
     if (wide) {
-        openrac_frame_wide(1);
+        rac4_wide(1);
     }
 
     draw(&quad, 0);
 
     if (wide) {
-        openrac_frame_wide(0);
+        rac4_wide(0);
     }
 }
 
@@ -240,9 +240,9 @@ void func_0044A080(
     colour(&quad, (uint32_t)rgba);
 
     if (is_corner(x, y, w, h) && corners_wide()) {
-        openrac_frame_wide(1);
+        rac4_wide(1);
         draw(&quad, texture);
-        openrac_frame_wide(0);
+        rac4_wide(0);
         return;
     }
 
@@ -496,9 +496,9 @@ void func_0044B278(gaddr points, gaddr colours, unsigned long long texture) {
             (int)ceilf(quad.x[3] - quad.x[0]),
             (int)ceilf(quad.y[3] - quad.y[0])
         )) {
-        openrac_frame_wide(1);
+        rac4_wide(1);
         draw(&quad, 0);
-        openrac_frame_wide(0);
+        rac4_wide(0);
         return;
     }
 

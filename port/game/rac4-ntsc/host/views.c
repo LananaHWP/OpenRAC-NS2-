@@ -19,6 +19,7 @@
 #include "views.h"
 
 #include <math.h>
+#include <stddef.h>
 #include <string.h>
 
 #include "draw_state.h"
@@ -64,6 +65,12 @@ enum {
  * angle is a third wider and three fifths as high, in a half as high. */
 #define LOW_WIDTH (5.0f / 6.0f)
 #define LOW_ANGLE 1.33333f
+/* The HUD's layouts: co-op's two, and a match's two and up to four players on one screen; and the number
+ * the game gives with the last (0x004970F8; what it is for in 0x00501730 is not known). */
+#define HUD_COOP_TWO 1
+#define HUD_TWO 3
+#define HUD_QUARTER 4
+#define HUD_QUARTER_WITH 0x78
 /* A tall view shows the world less wide, so it opens more, as Up Your Arsenal's. */
 #define TALL_ANGLE 1.2f
 
@@ -72,14 +79,19 @@ gaddr func_00448A20(int layout);
 /* 0x00447988: the 2D's half size and pixel size, from its size. */
 void func_00447988(void);
 void func_L00_005AEA40__game(int layout);
+void func_004970F8__game(int again);
+int func_00497810__game(unsigned player);
+int func_00497848__game(unsigned player);
+void func_00497880__game(int player, gaddr x, gaddr y);
 
 static struct {
     /* The views are being drawn: from the first one's layout to the whole screen's. */
     int drawing;
     /* The view being drawn, -1 for none. */
     int view;
-    /* Two players side by side, as the option stood at the first view. */
-    int beside;
+    /* The option for two players side by side, as it stood when the HUD was laid out, and whether the
+     * views lie so now. */
+    int beside_wanted, beside;
     /* The lines between two views side by side come next. */
     int line;
     /* The game's screen, in its pixels. */
@@ -121,6 +133,62 @@ float rac4_views_wider(void) {
     return fmaxf(s.tan_x / x, openrac_game_picture_wider());
 }
 
+/* 0x004970F8: a level's HUD set up, its layout by the players on the screen. */
+void func_004970F8(int again) {
+    s.beside_wanted = openrac_game_option("game_split_screen", 0) != 0;
+    func_004970F8__game(again);
+}
+
+/* Whether `player`'s HUD is one of two side by side: the game has none for a tall view, so it is laid out
+ * as in a quarter, whose shape the upper half of the view has. */
+static int hud_beside(unsigned player) {
+    const int layout = func_00497810__game(player);
+
+    return s.beside_wanted && player < 2 && (layout == HUD_COOP_TWO || layout == HUD_TWO);
+}
+
+/* 0x00497810: the HUD layout of `player`. */
+int func_00497810(unsigned player) {
+    return hud_beside(player) ? HUD_QUARTER : func_00497810__game(player);
+}
+
+/* 0x00497848: the number given with the layout. */
+int func_00497848(unsigned player) {
+    return hud_beside(player) ? HUD_QUARTER_WITH : func_00497848__game(player);
+}
+
+/* 0x00497880: where his view starts, in parts of the screen. */
+void func_00497880(int player, gaddr x, gaddr y) {
+    if (hud_beside((unsigned)player)) {
+        GREF(float, x) = player == 1 ? 0.5f : 0.0f;
+        GREF(float, y) = 0.0f;
+        return;
+    }
+
+    func_00497880__game(player, x, y);
+}
+
+int rac4_view_covers(float rect[4]) {
+    if (s.view < 0) {
+        return 0;
+    }
+
+    memcpy(rect, s.rect, sizeof s.rect);
+    return 1;
+}
+
+/* A part of the frame being drawn covers the window (rac4_wide_holds). */
+static int s_wide;
+
+void rac4_wide_holds(int on) {
+    s_wide = on;
+    openrac_frame_wide(on);
+}
+
+void rac4_wide(int on) {
+    openrac_frame_wide(on || s_wide);
+}
+
 int rac4_split_canvas(rac4_view_canvas* canvas) {
     if (s.view < 0) {
         return 0;
@@ -160,12 +228,34 @@ static void place_2d(const float r[4]) {
     func_00447988();
 }
 
+float rac4_view_below_hud(void) {
+    return s.view >= 0 && s.beside ? 0.5f * s.h : 0.0f;
+}
+
+int rac4_views_beside(void) {
+    return RAC4_WORD(int32_t, SPLIT_SCREEN) == 1 && s.beside;
+}
+
 void rac4_view_interface(int on) {
     if (s.view < 0) {
         return;
     }
 
-    place_2d(on ? s.part : s.over.canvas);
+    float part[4];
+
+    memcpy(part, s.part, sizeof part);
+
+    part[3] -= rac4_view_below_hud();
+    place_2d(on ? part : s.over.canvas);
+
+    /* And its scale, which the page takes from the view's row (0x005002A8). */
+    if (s.beside) {
+        const gaddr row = func_00448A20(TWO + s.view);
+
+        GREF(float, row + offsetof(view_layout, width)) = on ? 0.5f : 1.0f;
+        GREF(float, row + offsetof(view_layout, height)) = on ? 0.5f : 1.0f;
+    }
+
     openrac_ui_view(&s.over);
 }
 
@@ -267,14 +357,13 @@ void func_L00_005AEA40(int layout) {
         return;
     }
 
-    /* The option is read once a picture: its views lie the same way. */
     if (!s.drawing) {
         int width, height;
 
         rac4_screen_size(&width, &height);
         s.w = (float)width;
         s.h = (float)height;
-        s.beside = layout < THREE && openrac_game_option("game_split_screen", 0) != 0;
+        s.beside = layout < THREE && s.beside_wanted;
         s.drawing = 1;
         s.line = 0;
     }
@@ -284,5 +373,12 @@ void func_L00_005AEA40(int layout) {
     }
 
     func_L00_005AEA40__game(layout);
+
+    /* The width was for the points of the world. The HUD is cut to it too (0x00501CB8), and is as wide as
+     * its view. */
+    if (layout < THREE) {
+        GREF(float, func_00448A20(layout) + offsetof(view_layout, width)) = 1.0f;
+    }
+
     start(layout);
 }

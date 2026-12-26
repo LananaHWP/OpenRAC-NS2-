@@ -128,6 +128,8 @@ void func_004594C8(int black) {
         return;
     }
 
+    /* A split screen's view is cleared where it is, not on the canvas its 2D is laid out on. */
+    rac4_view_covers(rect);
     openrac_frame_fill_depth(
         rect,
         rgba,
@@ -152,6 +154,7 @@ void func_00449BF8(int red, int green, int blue, int alpha) {
     if (view_rect(rect)) {
         openrac_frame_fill(NULL, rgba, rac4_blend() | OPENRAC_PICTURE_WHOLE);
     } else {
+        rac4_view_covers(rect);
         openrac_frame_fill(rect, rgba, rac4_blend());
     }
 }
