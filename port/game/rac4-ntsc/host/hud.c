@@ -86,9 +86,10 @@ enum {
 #define RIGHT 1.0f
 
 /* The messages' parts that belong to an edge begin this near to it: the speakers' icons at 0.04 to
- * 0.055 and the score's lines at 0.97. The rest stands at 0.25 to 0.555. */
+ * 0.055 and the score's lines at 0.97; its count stands left of the most, by that one's width: at about
+ * 0.79 beside "/48750". The rest stands at 0.25 to 0.555. */
 #define NEAR_LEFT 0.2f
-#define NEAR_RIGHT 0.8f
+#define NEAR_RIGHT 0.65f
 
 void func_005002A8__game(gaddr page);
 void func_0050C2B0__game(gaddr element, float opacity, int rect, int arg);
