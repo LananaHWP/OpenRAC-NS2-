@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_hostgen  # noqa: E402
 import lower  # noqa: E402
-from program import Program  # noqa: E402
+from program import Program, call_copy  # noqa: E402
 
 PLACES = ("# name\tkind\tsize\tfingerprint\tremnant\tlevels\tplaces\n"
           "func_L01_00500000\tlevel\t16\t-\t0\t1\t01:00500000\n"
@@ -24,6 +24,18 @@ PLACES = ("# name\tkind\tsize\tfingerprint\tremnant\tlevels\tplaces\n"
 
 
 class CopyAddresses(unittest.TestCase):
+    def test_a_split_callee_cannot_borrow_the_call_in_the_next_case(self):
+        caller, split, other = "func_L01_0047D6D8", "func_L00_006B8FD8", "func_L01_0047D6A8"
+        p = Program(places={caller: [(1, 0x47D6D8)], split: [(0, 0x6B8FD8)]})
+        p.misnamed_guard = True
+        row = (1, 0x47D6D8, 168, 0x47D6A8, 0)
+        p.call_copy_callees = {caller: [(other, frozenset({28}))]}
+        p.call_copies = {(caller, other): row}
+        self.assertEqual(call_copy(p, caller, split), row)
+        p.splits[split] = [(1, 0x47D670)]
+        self.assertIsNone(call_copy(p, caller, split))
+        self.assertEqual(call_copy(p, caller, other), row)
+
     def test_a_split_callback_uses_its_own_operand_not_the_other_arguments(self):
         caller, target = "func_L00_00622CE0", "func_L00_00623208"
         for enabled, extra in ((True, []), (False, []), (True, [(0, 0x623228)])):
