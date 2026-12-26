@@ -552,13 +552,13 @@ endif()
 
 openrac_add_c_test(rac4_io
   SOURCES tests/rac4_io_test.c game/rac4-ntsc/host/pad.c game/rac4-ntsc/host/sound.c
-          game/common/lib/pad.c
-  INCLUDES runtime/include game/common/include)
+          game/common/lib/pad.c tests/rac4_coop_offline.c
+  INCLUDES . runtime/include game/common/include)
 # Deadlocked's DMA sends, program break, startup and VU0 sine, pinned before their refactor.
 openrac_add_c_test(rac4_host NO_FP_CONTRACT MATH
   SOURCES tests/rac4_host_test.c game/rac4-ntsc/host/dma.c game/rac4-ntsc/host/entry.c
           game/rac4-ntsc/host/heap.c game/rac4-ntsc/host/trig.c game/rac4-ntsc/host/vu0_programs.c
-          game/common/lib/vu0_sine.c
+          game/common/lib/vu0_sine.c tests/rac4_coop_offline.c
   INCLUDES . runtime/include game/common/include
   LIBS openrac_ps2float)
 # Deadlocked's kernel clock and alarms, stored texel order and the frame under its pause menu.
