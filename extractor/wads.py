@@ -61,6 +61,13 @@ SCENE_WORDS = 83
 HEADER_KINDS = {0x60: LEVEL, 0xc68: LEVEL, 0x1018: AUDIO, 0x1818: AUDIO, 0x2a0: AUDIO, 0x137c: SCENE, 0x26f0: SCENE}
 
 
+def scene_level(slot: int) -> int:
+    """The entry of the level table whose scenes and sounds a Deadlocked level plays, as the disc's
+    disc_level_tables_load (0x00159AB0; PAL's has the same code) folds it: 20 to 39 are co-op's copies of 0 to
+    19, 40 and up the online levels, with the menu's."""
+    return 0 if slot >= 40 else slot - 20 if slot >= 20 else slot
+
+
 @dataclass(frozen=True)
 class Version:
     """One disc: the game, what identifies it, and the shape of its level files. What identifies
@@ -331,6 +338,14 @@ class WadDisc:
         pairs = (unpack("<2i", self.toc, self.version.clank_skins + n * 8) for n in range(self.version.clank_skin_count))
         return [self.disc.sectors(base + sector, count) for sector, count in pairs]
 
+    def scene_part(self, entry: dict) -> dict | None:
+        """The scene part of a level: its own, or on Deadlocked's discs the one the game reads for a level
+        without it (scene_level): co-op's levels play the story's scenes."""
+        if SCENE in entry or not self.version.missions:
+            return entry.get(SCENE)
+        story = scene_level(entry["slot"])
+        return next((level.get(SCENE) for level in self.levels() if level["slot"] == story), None)
+
     def scene_class_lumps(self, entry: dict) -> list[bytes]:
         """The moby class lumps of a level's scenes (Version.scene_classes), as stored, in the
         order of the scenes: none on a disc without them or for a level without a scene file.
@@ -340,7 +355,7 @@ class WadDisc:
         to the next sector the header names (or the file's end). Seen in Veldin's memory in its
         first scene: scene 0's lump unpacked at 0x007F8320, its classes 10 (Clank) and 7322 (the
         gun the Ranger hands over) in the level's class slots 153 and 154."""
-        scene = entry.get(SCENE)
+        scene = self.scene_part(entry)
         if not self.version.scene_classes or scene is None:
             return []
         header, sectors = scene["header"], scene["sectors"]
