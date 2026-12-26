@@ -121,6 +121,10 @@ struct EffectQuad {
     // A sky sprite (a star or glow of the sky): drawn among the sky's shells, by the sky's own
     // effect part (EffectPart::Sky), not with the world's effects.
     bool sky = false;
+    // The game's fog, as an EffectStrip's.
+    bool fogged = false;
+    std::array<float, 4> fog{};
+    std::uint32_t fog_colour = 0;
     // The one view of a split screen it is drawn in, plus one; 0 for every view. Each player's view
     // has its own of the same id, turned to its camera.
     std::uint32_t view = 0;
@@ -544,7 +548,7 @@ public:
 // The frame's renderers, run in order over one target, and the texture pool they share.
 class Renderer {
 public:
-    Renderer() = default;
+    Renderer();
     ~Renderer();
     Renderer(const Renderer&) = delete;
     Renderer& operator=(const Renderer&) = delete;

@@ -55,6 +55,9 @@ void openrac_strip_state_view(gaddr rows);
 /* The game gives its strip program the fog line `fog`: slope, offset, far and near F. */
 void openrac_strip_state_fog(const float fog[4]);
 
+/* The fog a strip drawn now gets: its line and colour. 0 when the game gave no line yet. */
+int openrac_strip_state_fog_now(float fog[4], uint32_t* colour);
+
 /* What an openrac_strip_image finds. */
 enum {
     OPENRAC_STRIP_NO_IMAGE = 0, /* it is not in the game's memory */

@@ -6,6 +6,7 @@
 // before it, and the quad that reaches the window. Each setting is checked against the renderer's
 // own reading of the same word (polaris/features/direct/direct.h).
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstring>
@@ -34,7 +35,7 @@ using openrac::test::depth_test_from_gs;
 using openrac::test::test_reg;
 
 // The settings by the game's names for them.
-constexpr std::uint32_t kTests = 0x47, kDepth = 0x4E, kTransfer = 0x50;
+constexpr std::uint32_t kTests = 0x47, kDepth = 0x4E, kFogColour = 0x3D, kTransfer = 0x50;
 
 // The draw callbacks' tests (alpha 0x60 or more, the rest colour only; near or nearer), a mask's
 // (every pixel fails and keeps its colour) and its blend, which keeps the picture's colour.
@@ -108,6 +109,30 @@ EffectState drawn_state() {
 
     CHECK(state.has_value());
     return state.value_or(EffectState{});
+}
+
+// A quad the strip program draws takes the fog a strip drawn now gets; the others have none.
+void test_the_strip_programs_fog() {
+    const float line[4] = {-0.5f, 255.0f, 100.0f, 200.0f};
+    openrac_world_quad quad;
+
+    put_record(alpha_reg(0, 1, 0, 1));
+    openrac_strip_state_set(kTests, kCallbackTests);
+    openrac_strip_state_set(kFogColour, 0x80102030u);
+    openrac_strip_state_fog(line);
+    openrac_world_quad_read(&quad, kRecord, 0);
+
+    // Not until its host says that the program draws it.
+    for (const int fogged : {0, 1}) {
+        g_quads.clear();
+        quad.fogged = fogged;
+        openrac_world_quad_draw(&quad, OPENRAC_STRIP_IMAGE);
+        CHECK(g_quads.size() == 1);
+        CHECK(((g_quads.back().flags & OPENRAC_QUAD_FOG) != 0) == (fogged != 0));
+    }
+
+    CHECK(std::equal(line, line + 4, g_quads.back().fog));
+    CHECK(g_quads.back().fog_colour == 0x102030u);
 }
 
 // The record reaches the window as it is, its corners through the matrix when there is one.
@@ -350,6 +375,7 @@ int openrac_frame_strip(const openrac_frame_strip_desc*) {
 
 // Runs each test in turn.
 int main() {
+    test_the_strip_programs_fog();
     test_the_record_is_read_whole();
     test_the_settings_are_the_records_and_the_games();
     test_a_mask_writes_its_alpha_alone();
