@@ -28,6 +28,7 @@
 #include "game/common/guest_read.h"
 #include "game/common/moby_proc.h"
 #include "game/common/scenery_sway.h"
+#include "game/rac4-ntsc/host/coop.h"
 #include "game/rac4-ntsc/host/loading_scene.h"
 #include "game/rac4-ntsc/host/render.h"
 #include "openrac/guest.h"
@@ -234,6 +235,13 @@ std::optional<Suit> added_hero_suit(std::span<const std::uint8_t> ram, std::uint
 
         if (first == kForEverybody || second == kForEverybody) {
             return std::nullopt;
+        }
+
+        // Online a player may have chosen a look, by the same number as the first two.
+        const int chosen = rac4_coop_skin(slot);
+
+        if (chosen > 0 && chosen < kHeroLooks && chosen != kArmour) {
+            return Suit{kHeroLookClasses + chosen, 0};
         }
 
         const bool worn = first == kArmour || second == kArmour;
