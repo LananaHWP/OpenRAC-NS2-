@@ -1337,6 +1337,22 @@ static void test_wide(void) {
         CHECK(rac4_mp_wide_address(first - 1, t) == first - 1);
     }
 
+    /* 0061E808 clears all ten team columns. At 14 players the elapsed-time column would
+     * overwrite the pointer to the map's teams, then the score mode and spawn pointer. */
+    for (int t = WIDE_SCORE_TEAM_POINTS; t <= WIDE_SCORE_TEAM_FLAGS; t++) {
+        const gaddr first = mp_wide_at(t, 0), size = mp_wide_at(t, 1) - first;
+        for (int i = 10; i < 24; i++) {
+            memset(G(rac4_mp_wide_address(first + (gaddr)i * size, t)), i, size);
+        }
+    }
+    CHECK(WIDE_SCORE_TEAM_FLAGS - WIDE_SCORE_TEAM_POINTS == 9);
+    for (int i = 10; i < 24; i++) {
+        const gaddr address = MATCH_STATE + 0x624u + (gaddr)i * 4;
+        CHECK(GREF(uint32_t, rac4_mp_wide_address(address, WIDE_SCORE_TEAM_TIME))
+              == 0x01010101u * (uint32_t)i);
+        CHECK(GREF(uint32_t, address) == 0);
+    }
+
     /* A colour for everybody without teams: eleven are the disc's, then the ten again. */
     for (int t = WIDE_COLOR_BEAM; t < WIDE_TABLES; t++) {
         const gaddr first = mp_wide_at(t, 0), size = mp_wide_at(t, 1) - first;

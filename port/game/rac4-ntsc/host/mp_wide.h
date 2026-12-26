@@ -89,7 +89,14 @@
     X(SCORE_TEAM_FIRST, MATCH_STATE + 0x080u, 4) /* a team's first player */                       \
     X(SCORE_HILL_ALL, MATCH_STATE + 0x4F4u, 4)                                                     \
     X(SCORE_TEAM_POINTS, MATCH_STATE + 0x580u, 2)                                                  \
+    X(SCORE_TEAM_STAGE_0, MATCH_STATE + 0x594u, 1)                                                 \
+    X(SCORE_TEAM_STAGE_1, MATCH_STATE + 0x59Eu, 1)                                                 \
+    X(SCORE_TEAM_STAGE_2, MATCH_STATE + 0x5A8u, 1)                                                 \
+    X(SCORE_TEAM_PROGRESS, MATCH_STATE + 0x5B4u, 4)                                                \
+    X(SCORE_TEAM_RATE, MATCH_STATE + 0x5DCu, 2)                                                    \
     X(SCORE_TEAM_NODES, MATCH_STATE + 0x5F0u, 1)                                                   \
+    X(SCORE_TEAM_5FC, MATCH_STATE + 0x5FCu, 4)                                                     \
+    X(SCORE_TEAM_TIME, MATCH_STATE + 0x624u, 4)                                                    \
     X(SCORE_TEAM_FLAGS, MATCH_STATE + 0x64Cu, 1)
 
 /* What a map leaves for the results screens. */
