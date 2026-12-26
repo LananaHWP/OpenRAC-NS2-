@@ -7904,6 +7904,15 @@ class AssemblyGuard(unittest.TestCase):
         self.assertEqual(got["assembly_unallowed"], ["func_F"])
 
 
+class CorrectionsWithoutEffect(unittest.TestCase):
+    """hostgen.json "misnamed_guard": a row of misnamed_calls.tsv that corrected no call."""
+
+    def test_a_row_naming_a_callee_the_c_is_not_read_with(self):
+        rows = {("func_A", "func_B"): 1, ("func_A", "func_L00_C"): 2, ("func_D", "func_B"): 3}
+        self.assertEqual(hostgen.corrections_without_effect(rows, {"func_A": {"func_B"}, "func_E": {"func_B"}}),
+                         ["func_A -> func_L00_C", "func_D -> func_B"])
+
+
 class StubGuard(unittest.TestCase):
     """hostgen.json "stub_allow": a stub left in a build that translated the disc, which code calls."""
 
