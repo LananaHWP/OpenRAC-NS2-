@@ -64,6 +64,7 @@ constexpr Words kWords[]{
      "Ahora no hay nada que ajustar",
      "Per ora niente da impostare"},
     {"None", "Aucun", "Leer", "Ninguna", "Nessuna"},
+    {"No name", "Sans nom", "Kein Name", "Sin nombre", "Senza nome"},
     {"ONLINE PLAY", "JEU EN LIGNE", "ONLINE-SPIEL", "JUEGO ONLINE", "GIOCO ONLINE"},
     {"SERVERS", "SERVEURS", "SERVER", "SERVIDORES", "SERVER"},
     {"FIND GAME", "TROUVER PARTIE", "SPIEL SUCHEN", "BUSCAR PARTIDA", "TROVA PARTITA"},

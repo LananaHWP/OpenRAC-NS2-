@@ -604,7 +604,11 @@ OptionsResult draw_options(
             case OPENRAC_FRONT_OPTION_TEXT:
             case OPENRAC_FRONT_OPTION_SECRET: {
                 const bool secret = option.kind == OPENRAC_FRONT_OPTION_SECRET;
-                const char* const value = option.value[0] != 0 ? option.value : say("None");
+                // The one text a room is made with is its name.
+                const bool names_room = !secret && text == OPENRAC_FRONT_DO_CREATE_TEXT;
+                const char* const value = option.value[0] != 0 ? option.value
+                                          : names_room         ? say("No name")
+                                                               : say("None");
                 const float wants = paint.width(value, kBodyText) + 1.0f;
                 const Area line = ui.option_row(row.area, option.label, item, wants);
                 const Colour tone = !item.enabled  ? theme::kDisabled
