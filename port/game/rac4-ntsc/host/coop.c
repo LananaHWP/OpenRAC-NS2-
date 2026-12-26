@@ -26,6 +26,7 @@
 #include "coop_card.h"
 #include "coop_link.h"
 #include "coop_look.h"
+#include "coop_mouse.h"
 #include "coop_online.h"
 #include "coop_pipe.h"
 #include "coop_state.h"
@@ -1025,6 +1026,8 @@ static struct coop_pad own_pad(void) {
         s.hush = 0;
     }
 
+    rac4_coop_mouse_pad(&pad);
+
     return s.hush ? coop_pad_rest() : pad;
 }
 
@@ -1164,6 +1167,7 @@ static void run_tick(void) {
     show_others(0);
     sum_memory();
     coop_step_take(&s.step, s.now);
+    rac4_coop_mouse_tick(s.step.tick - 1, s.own, s.now);
     close_menu();
 
     if (s.step.tick % 600 == 0) {
@@ -1328,6 +1332,7 @@ static void begin(const struct coop_link* link, const struct rac4_coop_plan* pla
 
     free(s.copy);
     memset(&s, 0, sizeof s);
+    rac4_coop_mouse_reset();
     s.link = link;
     s.own = plan->own;
     s.host = plan->host;
