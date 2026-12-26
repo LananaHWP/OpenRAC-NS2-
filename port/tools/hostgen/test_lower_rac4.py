@@ -8,6 +8,7 @@ translated, built and run. No disc and no decompilation.
 from __future__ import annotations
 
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -137,6 +138,21 @@ class Rac4(unittest.TestCase):
                 }
             """})
         self.assertEqual(out, ["42", "1"])
+
+    def test_a_function_named_by_its_copy_in_a_level_is_the_executables(self):
+        # func_004144E0, a broken-off piece's update, is written as level 1's copy (func_L01_003D2688). Its address was
+        # level 1's in every level, and so were the addresses of the data it reads.
+        places = ("func_00414000\tmain\t16\t-\t0\t2\t01:00500000,02:00510000\n"
+                  "func_0043D000\tmain\t32\t-\t0\t2\t01:00520000,02:00530000\n")
+        source = ("extern int D_00220000;\nint func_L01_00500000(void) { return D_00220000; }\n"
+                  "void func_0043D000(int (**update)(void)) { *update = func_L01_00500000; }\n")
+        for on in (False, True):
+            with self.subTest(level_spellings=on), tempfile.TemporaryDirectory() as tmp:
+                config = {"relocate": [0x15F000, 0x700000], **({"level_spellings": True} if on else {})}
+                out = test_hostgen.Places.generate(self, Path(tmp), source, places, config)
+                text = (out / "a.c").read_text()
+                self.assertEqual("OPENRAC_CODE(0x00414000u)" in text, on)
+                self.assertEqual("OPENRAC_LDATA(1, 0x00220000u)" in text, on)
 
     def test_a_datums_name_with_no_function_there_is_still_a_stub(self):
         self.run_program({"main.c": """
