@@ -111,7 +111,23 @@
   }
  },
  "host_levels": {
-  "about": "mp_wide.c reads the MP_WIDE_HERO and MP_WIDE_COLORS bases with OPENRAC_LDATA(MAPS_LEVEL, ...).",
+  "about": "The menus, previews, camera and scenery use level 0's addresses. mp_wide.c reads the MP_WIDE_HERO and MP_WIDE_COLORS bases with OPENRAC_LDATA(MAPS_LEVEL, ...).",
+  "mp_front.c:0x002209A4": 0,
+  "mp_front.c:0x00220D14": 0,
+  "camera_latch.c:0x0022CAE0": 0,
+  "camera_latch.c:0x0022CBD0": 0,
+  "skin_model.c:0x00223240": 0,
+  "skin_model.c:0x00223250": 0,
+  "skin_model.c:0x00223260": 0,
+  "skin_model.c:0x003B1820": 0,
+  "skin_model.c:0x0022218C": 0,
+  "profile.cpp:0x00222DE0": 0,
+  "profile.cpp:0x00222D54": 0,
+  "profile.cpp:0x00222DD8": 0,
+  "profile.cpp:0x00222D4C": 0,
+  "profile.cpp:0x0032C400": 0,
+  "profile.cpp:0x00329960": 0,
+  "profile.cpp:0x0022218C": 0,
   "mp_wide.h:0x01F0C850": 41,
   "mp_wide.h:0x001D3F90": 41,
   "mp_wide.h:0x00171B67": 41,
@@ -190,6 +206,13 @@
    "why": "The title screen's card read (004A3180) polls this function. On a read error (+0x1D4), PAL clears 64 bytes before returning the first word. NTSC-U's 00469280 returns the stale word.",
    "functions": [
     "func_00469B10"
+   ]
+  },
+  {
+   "why": "PAL polls the first controller's status on each read. Its weapon switch checks the remapped held button at pad +0x1C0 before clearing hero +0x5F0 and +0x5F4.",
+   "functions": [
+    "func_00490EB8",
+    "func_00517D00"
    ]
   },
   {
@@ -314,6 +337,16 @@
  ],
  "edits": {
   "about": "PAL's own C with NTSC-U's times, from its twin: [text, replacement, how many].",
+  "func_00517D00": {
+   "why": "Use 00516C30's 60 Hz wait, press window and random timer while retaining PAL's held-button test.",
+   "edits": [
+    ["hero->f3B8 < 8", "hero->f3B8 < 0xA", 1],
+    ["hero->f3B8 = 8", "hero->f3B8 = 0xA", 1],
+    ["hero->f3B8 += 8", "hero->f3B8 += 0xA", 2],
+    [", 8, &pressed", ", 0xA, &pressed", 2],
+    ["func_00472E70(42, 75)", "func_00472E70(0x32, 0x5A)", 1]
+   ]
+  },
   "func_00438C68": {
    "why": "The start-up notices' times: NTSC-U's.",
    "edits": [
