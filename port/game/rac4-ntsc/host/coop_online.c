@@ -4,8 +4,7 @@
  * See coop_online.h. */
 #include "coop_online.h"
 
-#include <stdlib.h>
-#include <string.h>
+#include "coop_direct.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -14,22 +13,12 @@
 #endif
 
 #include "mp_front_live.h"
-#include "mp_log.h"
 #include "mp_net.h"
-#include "openrac/host_env.h"
 #include "openrac/net_frame.h"
-#include "openrac/net_p2p.h"
 #include "skin_model.h"
 
 /* The longest load of a level, in seconds: so long the server waits for an answer. */
 #define LOAD_SECONDS 120
-/* A message of the room's control channel that is a direct link's offer (openrac/net_p2p.h). Neither the
- * room (from COOP_ROOM_FIRST to SAY_START) nor the game (below COOP_ROOM_FIRST) has this byte. */
-#define DIRECT_OFFER 0x70
-/* A direct way heard from so recently carries the pads alone; an older one has the server's beside it. */
-#define DIRECT_FRESH_MS 300
-/* After a socket could not be had, the next try. */
-#define DIRECT_RETRY_MS 5000
 
 static struct {
     int ready; /* the room below is made */
@@ -40,19 +29,6 @@ static struct {
     enum rac4_coop_trouble trouble;
     int reason;
 
-    /* The direct links of the room's players: the server carries the pads only where these do not. */
-    struct {
-        openrac_p2p* p2p;
-        uint32_t room;
-        int own;
-        int64_t failed;
-        uint32_t offered;                  /* the offer's revision that the seats of `told` have */
-        unsigned told;
-        int32_t told_session[COOP_ROOM_SEATS];
-        unsigned reached;                  /* the seats with a way, as the log last said */
-        uint8_t their[COOP_ROOM_SEATS][OPENRAC_P2P_OFFER_MOST]; /* the last offer of each, kept until */
-        size_t their_size[COOP_ROOM_SEATS];                     /* a socket is here to take it */
-    } direct;
 } g;
 
 static void trouble(enum rac4_coop_trouble what, int reason) {
@@ -60,15 +36,13 @@ static void trouble(enum rac4_coop_trouble what, int reason) {
     g.reason = reason;
 }
 
-/* ---- The direct links ---- */
+/* ---- The direct links (coop_direct.h) ---- */
 
-static int direct_wanted(void) {
-    const char* on = openrac_env_string("OPENRAC_RAC4_COOP_DIRECT");
-
-    return on == NULL || strcmp(on, "off") != 0;
+static int say_control(int seat, const uint8_t* bytes, size_t size) {
+    return mp_client_coop_send(rac4_mp_client(), seat, MP_COOP_CONTROL, bytes, size);
 }
 
-/* The room's number for the links, the same in every program of the room: FNV-1a of its code. */
+/* The room's number for the links, the same in every program of the room: FNV-1a of its code, never 0. */
 static uint32_t direct_room(const char* code) {
     uint32_t hash = 2166136261u;
 
@@ -76,198 +50,27 @@ static uint32_t direct_room(const char* code) {
         hash = (hash ^ (uint8_t)*code) * 16777619u;
     }
 
-    return hash;
+    return hash != 0 ? hash : 1;
 }
 
-static void direct_close(void) {
-    if (g.direct.p2p != NULL) {
-        openrac_p2p_close(g.direct.p2p);
-        rac4_mp_log("coop direct: closed");
-    }
-
-    g.direct.p2p = NULL;
-    g.direct.told = 0;
-    g.direct.reached = 0;
-}
-
-static void direct_take(int seat, const uint8_t* offer, size_t size) {
-    if (seat < 0 || seat >= COOP_ROOM_SEATS || size > OPENRAC_P2P_OFFER_MOST) {
-        return;
-    }
-
-    memcpy(g.direct.their[seat], offer, size);
-    g.direct.their_size[seat] = size;
-
-    if (g.direct.p2p != NULL) {
-        openrac_p2p_take_offer(g.direct.p2p, seat, offer, size, openrac_net_ms());
-    }
-}
-
-/* Tells the seats in `seats` where this player may be reached. */
-static void direct_tell(unsigned seats) {
-    struct mp_client* c = rac4_mp_client();
-    uint8_t message[1 + OPENRAC_P2P_OFFER_MOST];
-    const size_t size = 1 + openrac_p2p_offer(g.direct.p2p, message + 1);
-
-    message[0] = DIRECT_OFFER;
-
-    for (int seat = 0; seat < COOP_ROOM_SEATS; seat++) {
-        if ((seats & 1u << seat) && mp_client_coop_send(c, seat, MP_COOP_CONTROL, message, size)) {
-            g.direct.told |= 1u << seat;
-            g.direct.told_session[seat] = g.room.seat[seat].session;
-        }
-    }
-}
-
-/* Each turn of the net: the links follow the room, its seats and this player's outside address. */
 static void direct_tick(void) {
     const struct mp_client* c = rac4_mp_client();
-    const int64_t now = openrac_net_ms();
+    int32_t session[COOP_SEATS] = {0};
 
-    if (c == NULL || !g.room.in || g.room.own < 0 || g.room.own >= COOP_ROOM_SEATS
-        || !direct_wanted()) {
-        direct_close();
-        memset(g.direct.their_size, 0, sizeof g.direct.their_size);
-        return;
+    for (int seat = 0; seat < COOP_SEATS && seat < COOP_ROOM_SEATS; seat++) {
+        session[seat] = g.room.seat[seat].session;
     }
 
-    const uint32_t room = direct_room(c->room.code);
-
-    if (g.direct.p2p != NULL && (g.direct.room != room || g.direct.own != g.room.own)) {
-        direct_close();
-    }
-    if (g.direct.p2p == NULL) {
-        const char* port = openrac_env_string("OPENRAC_RAC4_COOP_PORT");
-
-        if (g.direct.failed != 0 && now - g.direct.failed < DIRECT_RETRY_MS) {
-            return;
-        }
-
-        g.direct.p2p = openrac_p2p_open(
-            room, g.room.own, openrac_env_string("OPENRAC_RAC4_COOP_STUN"), port ? atoi(port) : 0
-        );
-        g.direct.failed = g.direct.p2p == NULL ? now : 0;
-
-        if (g.direct.p2p == NULL) {
-            rac4_mp_log("coop direct: no socket");
-            return;
-        }
-
-        g.direct.room = room;
-        g.direct.own = g.room.own;
-        g.direct.told = 0;
-        g.direct.offered = openrac_p2p_revision(g.direct.p2p);
-        rac4_mp_log("coop direct: open on port %d", openrac_p2p_port(g.direct.p2p));
-
-        for (int seat = 0; seat < COOP_ROOM_SEATS; seat++) {
-            if (g.direct.their_size[seat] != 0 && seat != g.room.own) {
-                openrac_p2p_take_offer(
-                    g.direct.p2p, seat, g.direct.their[seat], g.direct.their_size[seat], now
-                );
-            }
-        }
-    }
-
-    openrac_p2p_tick(g.direct.p2p, now);
-
-    const unsigned others = coop_room_here(&g.room) & ~(1u << g.room.own);
-    unsigned untold = 0, reached = 0;
-
-    for (int seat = 0; seat < COOP_ROOM_SEATS; seat++) {
-        const unsigned bit = 1u << seat;
-
-        if (!(others & bit)) {
-            /* Gone, or another's seat now: what the last one said goes. */
-            if (g.direct.told & bit) {
-                openrac_p2p_forget(g.direct.p2p, seat);
-                g.direct.their_size[seat] = 0;
-            }
-
-            g.direct.told &= ~bit;
-            continue;
-        }
-        if (!(g.direct.told & bit) || g.direct.told_session[seat] != g.room.seat[seat].session) {
-            untold |= bit;
-        }
-        if (openrac_p2p_direct(g.direct.p2p, seat, now)) {
-            reached |= bit;
-        }
-    }
-
-    if (openrac_p2p_revision(g.direct.p2p) != g.direct.offered) {
-        g.direct.offered = openrac_p2p_revision(g.direct.p2p);
-        untold = others;
-    }
-    if (untold != 0) {
-        direct_tell(untold);
-    }
-    if (reached != g.direct.reached) {
-        for (int seat = 0; seat < COOP_ROOM_SEATS; seat++) {
-            const unsigned bit = 1u << seat;
-
-            if ((reached ^ g.direct.reached) & bit) {
-                rac4_mp_log(
-                    "coop direct: seat %d %s (%d ms)", seat, reached & bit ? "direct" : "by the server",
-                    openrac_p2p_rtt(g.direct.p2p, seat)
-                );
-            }
-        }
-
-        g.direct.reached = reached;
-    }
-}
-
-/* Sends the pads straight to every other player there is a way to. Returns 1 when that reached all for
- * whom they are on a way heard from just now, so that the server need not carry them too. */
-static int direct_send(int to, const uint8_t* bytes, size_t size) {
-    const int64_t now = openrac_net_ms();
-    const unsigned others = coop_room_here(&g.room) & ~(1u << g.room.own);
-    const unsigned wanted = to == COOP_ALL ? others : others & (to >= 0 ? 1u << to : 0);
-    unsigned fresh = 0;
-
-    if (g.direct.p2p == NULL || wanted == 0) {
-        return 0;
-    }
-
-    for (int seat = 0; seat < COOP_ROOM_SEATS; seat++) {
-        if ((wanted & 1u << seat) && openrac_p2p_send(g.direct.p2p, seat, bytes, size, now)) {
-            const int quiet = openrac_p2p_heard_ms(g.direct.p2p, seat, now);
-
-            fresh |= quiet >= 0 && quiet < DIRECT_FRESH_MS ? 1u << seat : 0;
-        }
-    }
-
-    return fresh == wanted;
-}
-
-/* The next pads that came directly, their size; 0 for none. */
-static size_t direct_receive(int* from, int* channel, uint8_t bytes[COOP_STATE_MOST]) {
-    size_t size;
-
-    while (g.direct.p2p != NULL
-           && (size = openrac_p2p_receive(g.direct.p2p, from, bytes, COOP_STATE_MOST)) != 0) {
-        /* Only the pads go this way, and only from a player who is in the room. */
-        if (size >= MP_COOP_INPUT_LEAST && size <= MP_COOP_INPUT_MOST && *from != g.room.own
-            && (coop_room_here(&g.room) & 1u << *from)) {
-            *channel = COOP_INPUT;
-            return size;
-        }
-    }
-
-    return 0;
-}
-
-static int direct_pending(void) {
-    return openrac_p2p_pending(g.direct.p2p);
+    coop_direct_tick(
+        c != NULL && g.room.in ? direct_room(c->room.code) : 0, g.room.own, coop_room_here(&g.room),
+        session, say_control
+    );
 }
 
 /* ---- The client's word ---- */
 
 static void message(int client, int channel, const uint8_t* body, size_t size) {
-    if (channel == MP_COOP_CONTROL && size > 1 && body[0] == DIRECT_OFFER) {
-        if (client != g.room.own) {
-            direct_take(client, body + 1, size - 1);
-        }
+    if (channel == MP_COOP_CONTROL && client != g.room.own && coop_direct_message(client, body, size)) {
         return;
     }
 
@@ -433,7 +236,7 @@ static int link_send(int to, int channel, const uint8_t* bytes, size_t size) {
     if (c == NULL || !g.room.in) {
         return 0;
     }
-    if (channel == COOP_INPUT && direct_send(to, bytes, size)) {
+    if (channel == COOP_INPUT && coop_direct_send(to, coop_room_here(&g.room), bytes, size)) {
         return 1;
     }
 
@@ -449,13 +252,18 @@ static int link_send(int to, int channel, const uint8_t* bytes, size_t size) {
 
 static size_t link_receive(int* from, int* channel, uint8_t bytes[COOP_STATE_MOST]) {
     /* What is here comes first: a turn of the net for each message would cost more than they do. */
-    if (g.room.first == NULL && direct_pending() == 0) {
+    if (g.room.first == NULL && coop_direct_pending() == 0) {
         pump();
     }
 
-    const size_t direct = direct_receive(from, channel, bytes);
+    const size_t direct = coop_direct_receive(from, coop_room_here(&g.room), bytes);
 
-    return direct != 0 ? direct : coop_room_receive(&g.room, from, channel, bytes);
+    if (direct != 0) {
+        *channel = COOP_INPUT;
+        return direct;
+    }
+
+    return coop_room_receive(&g.room, from, channel, bytes);
 }
 
 static void link_wait(int ms) {
@@ -464,12 +272,11 @@ static void link_wait(int ms) {
     for (;;) {
         pump();
 
-        if (g.room.first != NULL || direct_pending() != 0 || openrac_net_ms() >= until) {
+        if (g.room.first != NULL || coop_direct_pending() != 0 || openrac_net_ms() >= until) {
             return;
         }
         /* A direct packet ends the wait at once. */
-        if (g.direct.p2p != NULL) {
-            openrac_p2p_wait(g.direct.p2p, 1);
+        if (coop_direct_wait(1)) {
             continue;
         }
 

@@ -5,26 +5,51 @@
  * server does. A message on the wire is u32 its size, then to, from and channel, a byte each, and itself. */
 #include "coop_link.h"
 
-#ifdef _WIN32
-
-const struct coop_link* coop_link_test(int port, int seat, int seats, int ms, int lost) {
-    (void)port, (void)seat, (void)seats, (void)ms, (void)lost;
-    return NULL;
-}
-
-#else
-
-#include <arpa/inet.h>
 #include <errno.h>
-#include <fcntl.h>
-#include <netinet/tcp.h>
-#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <winsock2.h>
+#include <ws2tcpip.h>
+typedef int ssize_t_;
+typedef ULONG nfds_t;
+#define poll WSAPoll
+static void close_fd(int fd) {
+    closesocket((SOCKET)fd);
+}
+static int nonblocking(int fd) {
+    u_long on = 1;
+    return ioctlsocket((SOCKET)fd, FIONBIO, &on) == 0;
+}
+static int again(void) {
+    const int e = WSAGetLastError();
+    return e == WSAEWOULDBLOCK || e == WSAEINTR;
+}
+#else
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
+typedef ssize_t ssize_t_;
+static void close_fd(int fd) {
+    close(fd);
+}
+static int nonblocking(int fd) {
+    return fcntl(fd, F_SETFL, O_NONBLOCK) == 0;
+}
+static int again(void) {
+    return errno == EAGAIN || errno == EINTR;
+}
+#endif
 
+#include "coop_direct.h"
 #include "coop_step.h"
 #include "openrac/host_env.h"
 #include "openrac/net_frame.h"
@@ -37,6 +62,8 @@ struct wire {
     uint8_t* bytes; /* what came and is not whole yet */
     size_t size, room;
 };
+
+static int s_port;
 
 struct late {
     int64_t due;
@@ -54,7 +81,7 @@ static struct {
 } l;
 
 static void drop(struct wire* w) {
-    close(w->fd);
+    close_fd(w->fd);
     free(w->bytes);
     *w = (struct wire){.fd = -1};
 }
@@ -62,12 +89,12 @@ static void drop(struct wire* w) {
 static void settle(int fd) {
     const int on = 1, room = 1 << 20;
 
-    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof on);
-    setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &room, sizeof room);
+    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, (const char*)&on, sizeof on);
+    setsockopt(fd, SOL_SOCKET, SO_SNDBUF, (const char*)&room, sizeof room);
 #ifdef SO_NOSIGPIPE
     setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
 #endif
-    fcntl(fd, F_SETFL, O_NONBLOCK);
+    nonblocking(fd);
 }
 
 static int write_all(struct wire* w, const uint8_t* bytes, size_t size) {
@@ -78,12 +105,12 @@ static int write_all(struct wire* w, const uint8_t* bytes, size_t size) {
 #endif
 
     while (size > 0) {
-        const ssize_t n = send(w->fd, bytes, size, flags);
+        const ssize_t_ n = send(w->fd, (const char*)bytes, (int)size, flags);
 
         if (n > 0) {
             bytes += n;
             size -= (size_t)n;
-        } else if (n < 0 && (errno == EAGAIN || errno == EINTR)) {
+        } else if (n < 0 && again()) {
             poll(&(struct pollfd){.fd = w->fd, .events = POLLOUT}, 1, 100);
         } else {
             drop(w);
@@ -120,13 +147,40 @@ static int pass(int to, int from, int channel, const uint8_t* bytes, size_t size
     return sent;
 }
 
+/* ---- The direct links (coop_direct.h), as in a server's room: the offers go on the wire ---- */
+
+/* The seats a direct link is wanted to: a guest knows only of the host's wire, but all may be there. */
+static unsigned direct_here(void) {
+    unsigned here = 1u << l.seat;
+
+    for (int i = 0; i < COOP_SEATS; i++) {
+        here |= l.wire[i].fd >= 0 ? 1u << i : 0;
+    }
+
+    return l.seat != 0 && l.wire[0].fd >= 0 ? (1u << l.seats) - 1u : here;
+}
+
+static int direct_say(int seat, const uint8_t* bytes, size_t size) {
+    return pass(seat, l.seat, COOP_CONTROL, bytes, size);
+}
+
+static void direct_tick(void) {
+    static const int32_t sessions[COOP_SEATS] = {1, 1, 1, 1};
+
+    coop_direct_tick((uint32_t)s_port + 1u, l.seat, direct_here(), sessions, direct_say);
+}
+
 static int link_send(int to, int channel, const uint8_t* bytes, size_t size) {
+    if (channel == COOP_INPUT && coop_direct_send(to, direct_here(), bytes, size)) {
+        return 1;
+    }
+
     return pass(to < 0 ? 0xFF : to, l.seat, channel, bytes, size);
 }
 
 /* A guest says his seat in one byte. */
 static void accept_one(void) {
-    const int fd = accept(l.listener, NULL, NULL);
+    const int fd = (int)accept(l.listener, NULL, NULL);
     uint8_t seat = 0;
 
     if (fd < 0) {
@@ -134,7 +188,7 @@ static void accept_one(void) {
     }
 
     if (poll(&(struct pollfd){.fd = fd, .events = POLLIN}, 1, 1000) == 1
-        && recv(fd, &seat, 1, 0) == 1 && seat > 0 && seat < l.seats) {
+        && recv(fd, (char*)&seat, 1, 0) == 1 && seat > 0 && seat < l.seats) {
         if (l.wire[seat].fd >= 0) {
             drop(&l.wire[seat]);
         }
@@ -142,26 +196,25 @@ static void accept_one(void) {
         settle(fd);
         l.wire[seat].fd = fd;
     } else {
-        close(fd);
+        close_fd(fd);
     }
 }
 
 static void call_host(int port) {
     struct sockaddr_in at = {.sin_family = AF_INET, .sin_port = htons((uint16_t)port)};
     const uint8_t seat = (uint8_t)l.seat;
-    const int fd = socket(AF_INET, SOCK_STREAM, 0);
+    const int fd = (int)socket(AF_INET, SOCK_STREAM, 0);
 
     at.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 
-    if (connect(fd, (struct sockaddr*)&at, sizeof at) == 0 && send(fd, &seat, 1, 0) == 1) {
+    if (connect(fd, (struct sockaddr*)&at, sizeof at) == 0 && send(fd, (const char*)&seat, 1, 0) == 1) {
         settle(fd);
         l.wire[0].fd = fd;
     } else {
-        close(fd);
+        close_fd(fd);
     }
 }
 
-static int s_port;
 
 /* OPENRAC_RAC4_COOP's last four, FROM:FOR:MS:LOST: for FOR seconds, FROM seconds after the first message, the
  * line has these MS and LOST. */
@@ -219,9 +272,9 @@ static void read_wire(struct wire* w) {
             w->bytes = realloc(w->bytes, w->room);
         }
 
-        const ssize_t n = recv(w->fd, w->bytes + w->size, w->room - w->size, 0);
+        const ssize_t_ n = recv(w->fd, (char*)w->bytes + w->size, (int)(w->room - w->size), 0);
 
-        if (n == 0 || (n < 0 && errno != EAGAIN && errno != EINTR)) {
+        if (n == 0 || (n < 0 && !again())) {
             drop(w);
             return;
         }
@@ -263,7 +316,7 @@ static void read_wire(struct wire* w) {
     w->size -= at;
 }
 
-static size_t link_receive(int* from, int* channel, uint8_t bytes[COOP_STATE_MOST]) {
+static size_t wire_receive(int* from, int* channel, uint8_t bytes[COOP_STATE_MOST]) {
     if (l.seat == 0) {
         accept_one();
     } else if (l.wire[0].fd < 0) {
@@ -290,7 +343,27 @@ static size_t link_receive(int* from, int* channel, uint8_t bytes[COOP_STATE_MOS
     return size;
 }
 
-static void link_wait(int ms) {
+static size_t link_receive(int* from, int* channel, uint8_t bytes[COOP_STATE_MOST]) {
+    size_t size;
+
+    direct_tick();
+
+    if ((size = coop_direct_receive(from, direct_here(), bytes)) != 0) {
+        *channel = COOP_INPUT;
+        return size;
+    }
+
+    while ((size = wire_receive(from, channel, bytes)) != 0) {
+        if (*channel != COOP_CONTROL || !coop_direct_message(*from, bytes, size)) {
+            return size;
+        }
+    }
+
+    return 0;
+}
+
+/* Waits for the wires, `ms` at the most; returns whether one has something. */
+static int wait_wires(int ms) {
     struct pollfd fds[COOP_SEATS + 1];
     int count = 0;
 
@@ -306,7 +379,31 @@ static void link_wait(int ms) {
         ms = left < 0 ? 0 : left < ms ? (int)left : ms;
     }
 
-    poll(fds, (nfds_t)count, ms);
+    return poll(fds, (nfds_t)count, ms) > 0;
+}
+
+static void link_wait(int ms) {
+    const int64_t until = openrac_net_ms() + ms;
+
+    for (;;) {
+        direct_tick();
+
+        const int64_t left = until - openrac_net_ms();
+
+        if (coop_direct_pending() != 0 || left <= 0) {
+            return;
+        }
+        /* With a direct way, the wires and the direct socket take turns. */
+        if (coop_direct_reached() == 0) {
+            wait_wires((int)left);
+            return;
+        }
+        if (wait_wires(0)) {
+            return;
+        }
+
+        coop_direct_wait(1);
+    }
 }
 
 static unsigned link_here(void) {
@@ -332,6 +429,14 @@ const struct coop_link* coop_link_test(int port, int seat, int seats, int ms, in
     static const struct coop_link link =
         {link_send, link_receive, link_wait, link_here, link_seated, link_loads};
 
+#ifdef _WIN32
+    WSADATA wsa;
+
+    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
+        return NULL;
+    }
+#endif
+
     l.seat = seat;
     l.seats = seats;
     l.ms = ms;
@@ -348,17 +453,15 @@ const struct coop_link* coop_link_test(int port, int seat, int seats, int ms, in
         const int on = 1;
 
         at.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        l.listener = socket(AF_INET, SOCK_STREAM, 0);
-        setsockopt(l.listener, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on);
+        l.listener = (int)socket(AF_INET, SOCK_STREAM, 0);
+        setsockopt(l.listener, SOL_SOCKET, SO_REUSEADDR, (const char*)&on, sizeof on);
 
         if (bind(l.listener, (struct sockaddr*)&at, sizeof at) != 0 || listen(l.listener, 4) != 0) {
             return NULL;
         }
 
-        fcntl(l.listener, F_SETFL, O_NONBLOCK);
+        nonblocking(l.listener);
     }
 
     return &link;
 }
-
-#endif
