@@ -32,6 +32,23 @@ static int better(const void* a, const void* b) {
     return x->deaths != y->deaths ? x->deaths - y->deaths : x->slot - y->slot;
 }
 
+#define SCORE_KIND 0x0Cu
+#define SCORE_END 0x82
+
+void func_00543338(void);
+void func_L00_006F7E18__game(gaddr message);
+
+/* 0x006F7E18: the host's scores. The last ones come with the end of the match and take the place of this
+ * console's own. A kill that came just before them still waits for the next frame, and would then count on
+ * top of them (0x005433E0), so those that wait are counted first. */
+void func_L00_006F7E18(gaddr message) {
+    if (GREF(uint8_t, message + SCORE_KIND) == SCORE_END) {
+        func_00543338();
+    }
+
+    func_L00_006F7E18__game(message);
+}
+
 int rac4_mp_results(struct mp_results* out) {
     float hill[MP_ROOM_MAX] = {0};
 
