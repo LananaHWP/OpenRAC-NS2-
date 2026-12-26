@@ -39,6 +39,12 @@ class CopyAddresses(unittest.TestCase):
         for defs in ([helper], [helper, function]):
             unit = lower.Unit(p, "test", {"inner": defs}, lower.UnitReport("test"))
             self.assertEqual("place_of" in unit._inline_helpers(), function in defs)
+        # A function with its C under the spelling of a level's copy.
+        p.placed[1, 0x47FC20] = "func_00401000"
+        p.places[caller] = [(1, 0x47FC20)]
+        p.call_copy_callees = {"func_00401000": [(getter, frozenset({263}))]}
+        unit = lower.Unit(p, "test", {"inner": [helper, function]}, lower.UnitReport("test"))
+        self.assertIn("place_of", unit._inline_helpers())
 
     def test_a_split_callee_cannot_borrow_the_call_in_the_next_case(self):
         caller, split, other = "func_L01_0047D6D8", "func_L00_006B8FD8", "func_L01_0047D6A8"

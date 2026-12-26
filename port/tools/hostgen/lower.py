@@ -4374,7 +4374,13 @@ class Unit:
             listed = getattr(self.program, "call_copy_callees", {})
             for decl in _inner(self.ast):
                 if decl.get("kind") == "FunctionDecl" and has_body(decl):
-                    corrected.update(callee for callee, _ in listed.get(self._defined_symbol(decl), ()))
+                    caller = self._defined_symbol(decl)
+                    # Some C is named for a level's place of an executable
+                    # function. Its rows still have the catalogue's name.
+                    if caller not in listed and LEVEL_NAME.match(caller):
+                        caller = next((self.program.placed[p] for p in self.program.code_places(caller)
+                                       if self.program.placed.get(p) in listed), caller)
+                    corrected.update(callee for callee, _ in listed.get(caller, ()))
             needed |= {sym for sym, out in calls.items() if out & corrected}
         grew = True
         while grew:
