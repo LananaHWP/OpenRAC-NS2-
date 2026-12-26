@@ -704,7 +704,8 @@ static void strip_routine(
          .positions = (gaddr)positions,
          .colours = (gaddr)colours,
          .coordinates = (gaddr)uvs,
-         .image = rac3_strip_image};
+         .image = rac3_strip_image,
+         .owner = ((uint64_t)rac3_draw_callback << 32) | rac3_draw_owner};
 
     anchor_at(list);
 
