@@ -460,6 +460,9 @@ class Function:
                 for y in b:
                     if op == "*" and x[2] and not y[2]:
                         x, y = y, x
+                    if op == "<<" and not (y[0] is None and 0 <= y[1] < 32):
+                        out.add(UNKNOWN)
+                        continue
                     c, v = (1 << y[1] if op == "<<" else x[1], x if op == "<<" else y)
                     constant = not (y if op == "<<" else x)[2]
                     out.add((None, v[1] * c, v[2]) if constant and x[0] is None and y[0] is None else UNKNOWN)
@@ -539,8 +542,8 @@ class Function:
 
     def _offset(self, t: Table, root, at: int) -> int | None:
         """How far into a table an address is; None: not in it."""
-        bases = [t.settings] if root == "settings" else [t.at.get(root if root >= 0 else self.level), t.at.get(-1)]
-        return next((at - base for base in bases if base is not None and 0 <= at - base < t.stride * t.entries), None)
+        base = t.settings if root == "settings" else t.at.get(root if root >= 0 else self.level, t.at.get(-1))
+        return at - base if base is not None and 0 <= at - base < t.stride * t.entries else None
 
 
 class Marks:

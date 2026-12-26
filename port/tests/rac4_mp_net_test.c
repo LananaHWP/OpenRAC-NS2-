@@ -73,6 +73,11 @@ gaddr openrac_relocate_data(gaddr address) {
     return address;
 }
 
+gaddr openrac_relocate_level_data(int from, gaddr address) {
+    (void)from;
+    return address;
+}
+
 gaddr openrac_guest_static(uint32_t size) {
     const gaddr at = statics;
 
@@ -1071,7 +1076,7 @@ static void test_wide(void) {
     mp_wide_open(24);
     CHECK(mp_wide_slots() == 24 && rac4_mp_wide_bound(10) == 24 && rac4_mp_wide_bound(9) == 23);
 
-    for (int t = 0; t < WIDE_TABLES; t++) {
+    for (int t = 0; t < WIDE_COLOR_BEAM; t++) {
         const gaddr first = mp_wide_at(t, 0), size = mp_wide_at(t, 1) - first;
 
         for (int i = 0; i < MP_ROOM_MAX; i++) {
@@ -1085,6 +1090,21 @@ static void test_wide(void) {
         CHECK(rac4_mp_wide_address(first + 24 * size, t) == first + 24 * size);
         CHECK(rac4_mp_wide_address(first - 1, t) == first - 1);
     }
+
+    /* A colour for everybody without teams: eleven are the disc's, then the ten again. */
+    for (int t = WIDE_COLOR_BEAM; t < WIDE_TABLES; t++) {
+        const gaddr first = mp_wide_at(t, 0), size = mp_wide_at(t, 1) - first;
+
+        for (int team = 0; team < MP_ROOM_MAX; team++) {
+            const gaddr at = first + (gaddr)(team > 10 ? (team - 1) % 10 : team) * size + size - 1;
+
+            CHECK(rac4_mp_wide_address(first + (gaddr)team * size + size - 1, t) == at);
+        }
+    }
+
+    CHECK(rac4_mp_wide_address(9 << 11, WIDE_TINT) == 9 << 11);
+    CHECK(rac4_mp_wide_address(10 << 11, WIDE_TINT) == 10 << 11);
+    CHECK(rac4_mp_wide_address(23 << 11, WIDE_TINT) == 2 << 11);
 
     /* No two options of slots past ten are one word. */
     CHECK(rac4_mp_wide_rowoff(36, 80) == 116);
