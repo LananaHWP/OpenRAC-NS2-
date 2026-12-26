@@ -375,6 +375,7 @@ EDITS = {
     ],
     "004ADDE0": [
         ("&D_3091A0[arg0]", "(St_4ADDE0 *)coop_bolt_row(D_3091A0, arg0)"),
+        ("extern u8 D_0021F710[];", "extern u8 D_0021F710[];\nextern s32 func_0011D920(s8 *arg0, s8 *arg1, ...);"),
     ],
     "004ADA00": [
         ("&D_003091A0[func_00505B20()]", "(State *)coop_bolt_row(D_003091A0, func_00505B20())"),
