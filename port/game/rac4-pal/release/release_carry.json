@@ -2,7 +2,11 @@
  "about": "What rac4-pal rests on besides the same code. Written by port/tools/hostgen/release_rac4.py; do not edit.",
  "left_out": {},
  "host_unresolved": {},
- "hand_unresolved": {},
+ "hand_unresolved": {
+  "overlay_40F438.c": [
+   "D_344C38"
+  ]
+ },
  "own_c_unused": [],
  "pal_c": {
   "no twin": [
@@ -79,7 +83,7 @@
    "func_L99_005484B8"
   ]
  },
- "at_60": 1508,
+ "at_60": 1509,
  "marked": {},
  "without_c": [],
  "host_unused": []
