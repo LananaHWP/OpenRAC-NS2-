@@ -37,17 +37,40 @@
 /* The game's sine and cosine (host/trig.c). */
 float func_00453928(float angle);
 float func_00453940(float angle);
+void func_0044DE80(int list, int name, unsigned long long word, int always);
+void func_004E7990(int name, unsigned long long word, int unused);
+unsigned long long func_0045EC28(int number);
 /* The view's part of the screen the interface draws in, in pixels: left, right, top, bottom. */
 void func_00501E20(gaddr left, gaddr right, gaddr top, gaddr bottom);
 /* View `view`'s rectangle on the screen, in pixels: left, top, right, bottom. */
 void func_00448B40(int view, gaddr left, gaddr top, gaddr right, gaddr bottom);
 void func_00454A70__game(
-    float x, float y, float scale_x, float scale_y, unsigned long long colour, gaddr text, int length,
-    int align, int shadow, unsigned long long shadow_colour, float shadow_x, float shadow_y
+    float x,
+    float y,
+    float scale_x,
+    float scale_y,
+    unsigned long long colour,
+    gaddr text,
+    int length,
+    int align,
+    int shadow,
+    unsigned long long shadow_colour,
+    float shadow_x,
+    float shadow_y
 );
 void func_004553D8__game(
-    gaddr colours, gaddr text, int length, int align, int shadow, unsigned long long shadow_colour,
-    float x, float y, float scale_x, float scale_y, float shadow_x, float shadow_y
+    gaddr colours,
+    gaddr text,
+    int length,
+    int align,
+    int shadow,
+    unsigned long long shadow_colour,
+    float x,
+    float y,
+    float scale_x,
+    float scale_y,
+    float shadow_x,
+    float shadow_y
 );
 
 /* What the scripted runs read (walk.c). */
@@ -55,6 +78,11 @@ void rac4_menu_log_text(float x, float y, gaddr text, int length);
 void rac4_menu_log_text_end(void);
 void rac4_menu_log_glyph(void);
 void rac4_menu_log_left_out(uint64_t texture, float x, float y);
+/* How the screen is split: 2 for three players. */
+#define SPLIT_SCREEN 0x0021EDC8u
+#define THREE_PLAYERS 2
+/* The part of the panel's picture at either edge that is dark alone. */
+#define PANEL_EDGE 0.008f
 
 /* How many prints are running: what the clamped sprites draw in one is text. */
 static int s_prints;
@@ -98,8 +126,8 @@ static void draw_frame(const openrac_ui_quad* quad, float width, float height) {
     const float* y = quad->y;
     const float across = quad->u[3] - quad->u[0], down = quad->v[3] - quad->v[0];
 
-    if (x[0] != x[2] || x[1] != x[3] || y[0] != y[1] || y[2] != y[3] || x[3] <= x[0]
-        || y[3] <= y[0] || across <= 0.0f || down <= 0.0f) {
+    if (x[0] != x[2] || x[1] != x[3] || y[0] != y[1] || y[2] != y[3] || x[3] <= x[0] || y[3] <= y[0]
+        || across <= 0.0f || down <= 0.0f) {
         return;
     }
 
@@ -107,9 +135,7 @@ static void draw_frame(const openrac_ui_quad* quad, float width, float height) {
     const float left = x[0] - quad->u[0] * scale_x, top = y[0] - quad->v[0] * scale_y;
     /* A wider window's frame goes past the game's picture on both sides, and is kept whole. */
     const float past = 0.5f * (openrac_game_picture_wider() - 1.0f) * width * scale_x;
-    const float all[4] = {
-        left - past, top, left + width * scale_x + past, top + height * scale_y
-    };
+    const float all[4] = {left - past, top, left + width * scale_x + past, top + height * scale_y};
     const float cut[4] = {x[0], y[0], x[3], y[3]};
     int screen_width, screen_height;
 
@@ -133,12 +159,56 @@ static void draw_frame(const openrac_ui_quad* quad, float width, float height) {
     rac4_cut_to(NULL);
 }
 
+/* The element drawn out over a wider picture now, if `s_spreads` (draw_state.h). */
+static rac4_spread s_spread;
+static int s_spreads;
+
+void rac4_spread_set(const rac4_spread* spread) {
+    s_spreads = spread != NULL;
+
+    if (spread != NULL) {
+        s_spread = *spread;
+    }
+}
+
+/* Gives four mixed colours whose alpha is over 0x80 what the console shows for them. It mixes with
+ * (source - drawn) * alpha / 0x80 + drawn, so 0xB4 brightens the source by 180 / 128 (the digits
+ * that count up in a weapon's upgrade, 0x004ECAC0), where the window's alpha ends at 0x80. What the
+ * console takes from the drawn picture beside is left out: these lie on dark panels. */
+static void brighten(uint32_t rgba[4]) {
+    if (rac4_blend() != OPENRAC_BLEND_MIX) {
+        return;
+    }
+
+    for (int i = 0; i < 4; ++i) {
+        const uint32_t from = rgba[i], alpha = from >> 24;
+
+        if (alpha <= 0x80u) {
+            continue;
+        }
+
+        rgba[i] = 0x80000000u;
+
+        /* Red, green and blue. */
+        for (int bit = 0; bit < 24; bit += 8) {
+            const uint32_t value = (from >> bit & 0xFFu) * alpha >> 7;
+
+            rgba[i] |= (value > 0xFFu ? 0xFFu : value) << bit;
+        }
+    }
+}
+
 /* Draws `quad` with the image `texture` names (0: in its colours alone). One whose image is not
  * known is left out. */
 static void draw(openrac_ui_quad* quad, uint64_t texture) {
     float width, height;
 
     rac4_ui_install();
+    brighten(quad->rgba);
+
+    for (int i = 0; s_spreads && i < 4; ++i) {
+        quad->x[i] += quad->x[i] < s_spread.split ? s_spread.left : s_spread.right;
+    }
 
     if (texture == 0) {
         quad->flags |= OPENRAC_UI_FLAT | rac4_quad_flags(0);
@@ -211,7 +281,8 @@ void func_00449E98(int y0, int y1, int x0, int x1, unsigned long long rgba) {
     const int blend = rac4_blend();
 
     /* Over the whole screen it is a cover (a fade, a flash): the whole window's. */
-    if (x0 <= 0 && y0 <= 0 && x1 >= width && y1 >= height && (rac4_quad_flags(0) & (OPENRAC_UI_SHAPE | OPENRAC_UI_OUTSIDE)) == 0) {
+    if (x0 <= 0 && y0 <= 0 && x1 >= width && y1 >= height
+        && (rac4_quad_flags(0) & (OPENRAC_UI_SHAPE | OPENRAC_UI_OUTSIDE)) == 0) {
         openrac_frame_fill(NULL, (uint32_t)rgba, blend | OPENRAC_PICTURE_WHOLE);
         return;
     }
@@ -234,9 +305,23 @@ void func_00449E98(int y0, int y1, int x0, int x1, unsigned long long rgba) {
     }
 }
 
+/* Sprites and accepted glyphs leave their texture set and tell the game's cache (0x0044DF08).
+ * Keep both in step so a later strip can reuse the texture without setting it again. */
+static void sprite_texture(uint64_t texture) {
+    func_0044DE80((int)OPENRAC_DATA(0x00221270u), 6, texture, 1);
+}
+
 /* 0x0044A080: a sprite of whole pixels, `w` by `h` at (x, y), of the tw by th texels at (u, v). */
 void func_0044A080(
-    int x, int y, int w, int h, int u, int v, int tw, int th, unsigned long long rgba,
+    int x,
+    int y,
+    int w,
+    int h,
+    int u,
+    int v,
+    int tw,
+    int th,
+    unsigned long long rgba,
     unsigned long long texture
 ) {
     openrac_ui_quad quad;
@@ -250,6 +335,7 @@ void func_0044A080(
         rac4_wide(1);
         draw(&quad, texture);
         rac4_wide(0);
+        sprite_texture(texture);
         return;
     }
 
@@ -258,12 +344,21 @@ void func_0044A080(
     }
 
     draw(&quad, texture);
+    sprite_texture(texture);
 }
 
 /* 0x0044A238: the same at fractions of a pixel. */
 void func_0044A238(
-    int u, int v, int tw, int th, unsigned long long rgba, unsigned long long texture, float x,
-    float y, float w, float h
+    int u,
+    int v,
+    int tw,
+    int th,
+    unsigned long long rgba,
+    unsigned long long texture,
+    float x,
+    float y,
+    float w,
+    float h
 ) {
     openrac_ui_quad quad;
 
@@ -278,10 +373,11 @@ void func_0044A238(
     sample(&quad, (float)u, (float)v, (float)tw, (float)th);
     colour(&quad, (uint32_t)rgba);
     draw(&quad, texture);
+    sprite_texture(texture);
 }
 
 /* A glyph's corners as its builders work them out, left, top, right, bottom; with `snap` on whole
- * pixels. 0 when it is off the console's window, where the game draws none. */
+ * pixels. 0 when it is off the picture. */
 static int glyph_corners(float x, float y, float w, float h, int snap, int out[4]) {
     rac4_view_canvas view;
 
@@ -289,6 +385,10 @@ static int glyph_corners(float x, float y, float w, float h, int snap, int out[4
     out[1] = openrac_ps2_ftoi(y * 16.0f) + rac4_offset_y() - 8;
     out[2] = openrac_ps2_ftoi((x + w) * 16.0f) + rac4_offset_x() - 8;
     out[3] = openrac_ps2_ftoi((y + h) * 16.0f) + rac4_offset_y() - 8;
+
+    /* Text slides in from beside a wider picture and stands in it, so the window ends where the
+     * picture does (a mission's title). */
+    openrac_ui_room((float)rac4_picture_beside());
 
     /* A split screen's view reaches past the window, and the layer cuts what it draws to the view. */
     if (!rac4_split_canvas(&view) && openrac_ui_glyph_outside(out, 0)) {
@@ -320,9 +420,10 @@ static void draw_cell(
         return;
     }
 
+    const float along = s_spreads ? s_spread.text : 0.0f;
     openrac_ui_glyph glyph = {
         .cell = {(float)u, (float)v, (float)(u + tw), (float)(v + th)},
-        .rect = {quad.x[0], quad.y[0], quad.x[3], quad.y[3]},
+        .rect = {quad.x[0] + along, quad.y[0], quad.x[3] + along, quad.y[3]},
     };
 
     /* A page the font has not sent yet draws nothing. */
@@ -337,6 +438,7 @@ static void draw_cell(
         }
 
         memcpy(glyph.rgba, rgba, sizeof glyph.rgba);
+        brighten(glyph.rgba);
         rac4_ui_install();
         rac4_menu_log_glyph();
         openrac_ui_draw_glyph(&glyph);
@@ -345,8 +447,17 @@ static void draw_cell(
 
 /* 0x0044A410: a glyph in one colour. Returns whether it is on the screen. */
 int func_0044A410(
-    int u, int v, int tw, int th, unsigned long long rgba, unsigned long long texture, int snap,
-    float x, float y, float w, float h
+    int u,
+    int v,
+    int tw,
+    int th,
+    unsigned long long rgba,
+    unsigned long long texture,
+    int snap,
+    float x,
+    float y,
+    float w,
+    float h
 ) {
     const uint32_t c = (uint32_t)rgba;
     const uint32_t colours[4] = {c, c, c, c};
@@ -357,14 +468,24 @@ int func_0044A410(
     }
 
     draw_cell(corners, u, v, tw, th, colours, texture);
+    sprite_texture(texture);
 
     return 1;
 }
 
 /* 0x0044A5C8: a glyph in four colours, 64-bit words at `rgba`. */
 int func_0044A5C8(
-    int u, int v, int tw, int th, gaddr rgba, unsigned long long texture, int snap, float x, float y,
-    float w, float h
+    int u,
+    int v,
+    int tw,
+    int th,
+    gaddr rgba,
+    unsigned long long texture,
+    int snap,
+    float x,
+    float y,
+    float w,
+    float h
 ) {
     uint32_t colours[4];
     int corners[4];
@@ -378,14 +499,27 @@ int func_0044A5C8(
     }
 
     draw_cell(corners, u, v, tw, th, colours, texture);
+    sprite_texture(texture);
 
     return 1;
 }
 
 /* 0x0044A7D0: a glyph over its shadow, which lies (dx, dy) from it. */
 int func_0044A7D0(
-    int u, int v, int tw, int th, unsigned long long rgba, unsigned long long shadow,
-    unsigned long long texture, int snap, float x, float y, float w, float h, float dx, float dy
+    int u,
+    int v,
+    int tw,
+    int th,
+    unsigned long long rgba,
+    unsigned long long shadow,
+    unsigned long long texture,
+    int snap,
+    float x,
+    float y,
+    float w,
+    float h,
+    float dx,
+    float dy
 ) {
     const uint32_t c = (uint32_t)rgba, s = (uint32_t)shadow;
     const uint32_t colours[4] = {c, c, c, c}, shadows[4] = {s, s, s, s};
@@ -408,6 +542,7 @@ int func_0044A7D0(
 
     draw_cell(below, u, v, tw, th, shadows, texture);
     draw_cell(corners, u, v, tw, th, colours, texture);
+    sprite_texture(texture);
 
     return 1;
 }
@@ -426,26 +561,68 @@ static void print_end(void) {
 
 /* 0x00454A70: a string in one colour. The game lays it out; its glyphs are text. */
 void func_00454A70(
-    float x, float y, float scale_x, float scale_y, unsigned long long colour, gaddr text, int length,
-    int align, int shadow, unsigned long long shadow_colour, float shadow_x, float shadow_y
+    float x,
+    float y,
+    float scale_x,
+    float scale_y,
+    unsigned long long colour,
+    gaddr text,
+    int length,
+    int align,
+    int shadow,
+    unsigned long long shadow_colour,
+    float shadow_x,
+    float shadow_y
 ) {
     rac4_menu_log_text(x, y, text, length);
     print_begin(text, length);
     func_00454A70__game(
-        x, y, scale_x, scale_y, colour, text, length, align, shadow, shadow_colour, shadow_x, shadow_y
+        x,
+        y,
+        scale_x,
+        scale_y,
+        colour,
+        text,
+        length,
+        align,
+        shadow,
+        shadow_colour,
+        shadow_x,
+        shadow_y
     );
     print_end();
 }
 
 /* 0x004553D8: a string with a colour for each corner of its glyphs. */
 void func_004553D8(
-    gaddr colours, gaddr text, int length, int align, int shadow, unsigned long long shadow_colour,
-    float x, float y, float scale_x, float scale_y, float shadow_x, float shadow_y
+    gaddr colours,
+    gaddr text,
+    int length,
+    int align,
+    int shadow,
+    unsigned long long shadow_colour,
+    float x,
+    float y,
+    float scale_x,
+    float scale_y,
+    float shadow_x,
+    float shadow_y
 ) {
     rac4_menu_log_text(x, y, text, length);
     print_begin(text, length);
     func_004553D8__game(
-        colours, text, length, align, shadow, shadow_colour, x, y, scale_x, scale_y, shadow_x, shadow_y
+        colours,
+        text,
+        length,
+        align,
+        shadow,
+        shadow_colour,
+        x,
+        y,
+        scale_x,
+        scale_y,
+        shadow_x,
+        shadow_y
     );
     print_end();
 }
@@ -468,10 +645,86 @@ void func_0044AA58(gaddr corners, gaddr colours) {
     draw(&quad, 0);
 }
 
+/* A quad from (x0, y0) to (x1, y1) of the columns `u0` to `u1` of `texture`, over the window's width. */
+static void panel_part(
+    unsigned long long texture, float x0, float x1, float y0, float y1, float u0, float u1
+) {
+    openrac_ui_quad quad;
+
+    memset(&quad, 0, sizeof quad);
+
+    for (int i = 0; i < 4; ++i) {
+        quad.x[i] = (i & 1) != 0 ? x1 : x0;
+        quad.y[i] = (i & 2) != 0 ? y1 : y0;
+    }
+
+    const float wide = (float)(1u << ((texture >> 26) & 0xFu));
+
+    sample(&quad, u0 * wide, 0.0f, (u1 - u0) * wide, (float)(1u << ((texture >> 30) & 0xFu)));
+    colour(&quad, 0x80808080u);
+    quad.flags = OPENRAC_UI_SHADED;
+    draw(&quad, texture);
+}
+
+/* The picture whose four points are `points` keeps its shape in the middle of them in a wider window, and
+ * the dark at its edges goes on to its sides. */
+static void panel_kept(gaddr points, unsigned long long texture) {
+    const float left = GREF(float, points), top = GREF(float, points + 4u);
+    const float right = GREF(float, points + 24u), bottom = GREF(float, points + 28u);
+    /* As wide as on the console, about its own middle. */
+    const float half = 0.5f * (right - left) / openrac_game_picture_wider();
+    const float middle = 0.5f * (left + right);
+
+    panel_part(texture, left, middle - half, top, bottom, 0.0f, PANEL_EDGE);
+    panel_part(texture, middle + half, right, top, bottom, 1.0f - PANEL_EDGE, 1.0f);
+    panel_part(texture, middle - half, middle + half, top, bottom, 0.0f, 1.0f);
+}
+
+/* A list with nothing chosen draws its selection box at the page's corner without a size, and the
+ * box's corner pieces round it. The console shows them too, in the few pixels a television hides. */
+#define CORNER_PIECE 16.0f /* as far as a corner piece reaches from its box */
+
+static int s_no_box; /* the last box had no size */
+static float s_no_box_at[2];
+
+/* Whether the quad is a selection box without a size, or one of its corner pieces. */
+static int of_no_box(gaddr points, unsigned long long texture) {
+    const float x = GREF(float, points), y = GREF(float, points + 4u);
+    float far = 0.0f, size = 0.0f;
+
+    for (gaddr i = 0; i < 4; ++i) {
+        const float px = GREF(float, points + 8u * i), py = GREF(float, points + 8u * i + 4u);
+
+        size = fmaxf(size, fmaxf(fabsf(px - x), fabsf(py - y)));
+        far = fmaxf(far, fmaxf(fabsf(px - s_no_box_at[0]), fabsf(py - s_no_box_at[1])));
+    }
+
+    if (texture == 0) {
+        s_no_box = size == 0.0f;
+        s_no_box_at[0] = x;
+        s_no_box_at[1] = y;
+        return s_no_box;
+    }
+
+    s_no_box = s_no_box && far <= CORNER_PIECE;
+    return s_no_box;
+}
+
 /* 0x0044B278: the interface's quad: four points in pixels, a colour each, the whole of its image or
  * none. */
 void func_0044B278(gaddr points, gaddr colours, unsigned long long texture) {
     openrac_ui_quad quad;
+
+    if (of_no_box(points, texture)) {
+        return;
+    }
+
+    /* The panel in the empty quarter of three players' screen. */
+    if (texture != 0 && rac4_wide_held() && RAC4_WORD(int32_t, SPLIT_SCREEN) == THREE_PLAYERS
+        && openrac_game_picture_wider() > 1.001f) {
+        panel_kept(points, texture);
+        return;
+    }
 
     memset(&quad, 0, sizeof quad);
 
@@ -591,6 +844,77 @@ void func_0045EE90(
 
     colour(&quad, TURNED_COLOUR);
     draw(&quad, texture);
+}
+
+/* Level 0's 0x005B1D30, shared by the levels. The target markers turn about a point given as
+ * fractions of their width and height. Their first texel is 1 on each axis, even when mirrored. */
+void func_L00_005B1D30(
+    float x, float y, float width, float height, float angle, int columns, int rows,
+    long long texture, long long z, int rgba, unsigned char flip_u, unsigned char flip_v,
+    float pivot_u, float pivot_v
+) {
+    const float c = func_00453928(angle), s = func_00453940(angle);
+    const float across_x = width * c, across_y = -width * s;
+    const float down_x = height * s, down_y = height * c;
+    openrac_ui_quad quad = {0};
+
+    (void)z; /* The 2D layer draws in call order. */
+    for (int i = 0; i < 4; ++i) {
+        const int right = i & 1, above = i >> 1;
+        const float u = right ? pivot_u : -(1.0f - pivot_u);
+        const float v = above ? -pivot_v : 1.0f - pivot_v;
+        const float px = x + across_x * u + down_x * v;
+        const float py = y + across_y * u + down_y * v;
+
+        rac4_from_chip(
+            openrac_ps2_ftoi(px * 16.0f) + rac4_offset_x() - 8,
+            openrac_ps2_ftoi(py * 16.0f) + rac4_offset_y() - 8,
+            &quad.x[i],
+            &quad.y[i]
+        );
+        quad.u[i] = right != (flip_u != 0) ? (float)columns : 1.0f;
+        quad.v[i] = above != (flip_v != 0) ? (float)rows : 1.0f;
+    }
+
+    colour(&quad, (uint32_t)rgba);
+    draw(&quad, (uint64_t)texture);
+    sprite_texture((uint64_t)texture);
+}
+
+/* Level 0's 0x005B2130. The game lays out the health arcs a segment at a time, the track
+ * before the remaining health. Each triangle takes the colour of its last vertex. */
+void func_L00_005B2130(gaddr corners, gaddr uv, gaddr colours, long long texture, int clamp) {
+    openrac_ui_quad quad = {0};
+
+    for (gaddr i = 0; i < 4; ++i) {
+        const uint32_t xy = GREF(uint32_t, corners + 8u * i);
+        const uint32_t st = GREF(uint32_t, uv + 4u * i);
+
+        rac4_from_chip((int)(xy & 0xFFFFu), (int)(xy >> 16), &quad.x[i], &quad.y[i]);
+        quad.u[i] = (float)(st & 0x3FFFu) / 16.0f;
+        quad.v[i] = (float)((st >> 16) & 0x3FFFu) / 16.0f;
+        quad.rgba[i] = GREF(uint32_t, colours + 4u * i);
+    }
+
+    func_004E7990(8, clamp ? 5 : 0, 0);
+    draw(&quad, (uint64_t)texture);
+    sprite_texture((uint64_t)texture);
+}
+
+/* Level 0's 0x005CAD80. The HUD lookup returns the same width and height exponents as the
+ * image table. The game draws the whole image before its spinning overlay. */
+void func_L00_005CAD80(int index, int x, int y, int w, int h, int alpha) {
+    const uint64_t texture = func_0045EC28(index);
+    const int tw = 1 << ((texture >> 26) & 0xFu);
+    const int th = 1 << ((texture >> 30) & 0xFu);
+    openrac_ui_quad quad = {0};
+
+    place(&quad, chip_x(x), chip_y(y), chip_x(x + w), chip_y(y + h));
+    sample(&quad, 0.0f, 0.0f, (float)tw, (float)th);
+    colour(&quad, (uint32_t)alpha << 24 | 0x7F7F7Fu);
+    draw(&quad, texture);
+    /* This draw sets the texture directly, without updating the game's cache. */
+    func_004E7990(6, texture, 0);
 }
 
 /* The sprite files' shapes (0x004EE5C0): a list of points by their numbers, which 0x004EE370 and its

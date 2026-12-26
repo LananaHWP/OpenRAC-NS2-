@@ -1904,6 +1904,8 @@ void test_a_search_finds_the_code_that_forms_an_address() {
 
     std::memcpy(exe_image().data() + (end - 32 - kExeBase), last.begin(), last.size() * 4);
     program_code(0x0036'0000u, search_code(true));
+    // The same piece once more, as when a level paired from the disc is entered: still one match.
+    program_code(0x0036'0000u, search_code(true));
     std::vector<std::uint32_t> both = twice;
 
     both.insert(both.end(), twice.begin(), twice.end());

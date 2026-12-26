@@ -7,8 +7,9 @@ The console's floats have no infinity and no NaN and cut every result toward zer
 wherever a value has exponent 255, two results are compared or cut to an integer, or one goes
 through a function every tick. Up Your Arsenal's port found the functions where it shows one by one, until
 its list held most of the game's. Deadlocked names every function whose code on the disc has a float or VU0
-instruction that computes, so that none is left to find. A function that only converts is left out: the game's
-thread cuts an int to a float as the console does, and openrac_f2i takes any pattern (HARDWARE_SEMANTICS.md 1, 5).
+instruction that computes, including cvt.w.s. The game's thread cuts an int to a float as the console does.
+In the other direction openrac_f2i takes a double, so a positive EE number with exponent 255 can turn into a
+host NaN before the conversion and saturate at the negative limit. openrac_ps2_ftoi reads the original bits.
 
 The cost: 2.2 ns an operation (a 4x4 matrix multiply 0.24 us, an M-series core). The code's own density of float
 operations, 0.12 an instruction with each vector lane counted, puts a console frame at 0.4 million at most: under
@@ -34,17 +35,30 @@ from copycalls import words  # noqa: E402
 COP1, COP2, SINGLE = 0x11, 0x12, 16
 # add, sub, mul, div, sqrt, rsqrt, adda, suba, mula, madd, msub, madda, msuba, max, min, and the comparisons but c.f
 COMPUTES = {0, 1, 2, 3, 4, 22, 24, 25, 26, 28, 29, 30, 31, 40, 41, 50, 52, 54}
+CVT_W = 36
+NOTES = {
+    "func_00414F48": "outsideBounds must reject exponent-255 coordinates before placing the object",
+    "func_L01_00501078": "the two sign tests on the previous angles include negative exponent-255 values",
+}
 
 
-def computes(code: tuple[int, ...]) -> bool:
+def computes(code: tuple[int, ...], *, conversions: bool = True) -> bool:
     """Whether code has an instruction whose result the EE's float rules decide."""
     for w in code:
         op, fmt = w >> 26, (w >> 21) & 31
-        if op == COP1 and fmt == SINGLE and w & 63 in COMPUTES:
+        if op == COP1 and fmt == SINGLE and (w & 63 in COMPUTES or (conversions and w & 63 == CVT_W)):
             return True
         if op == COP2 and w >> 25 & 1 and w & 0x3F not in (0x38, 0x39):  # not vcallms, vcallmsr
             return True
     return False
+
+
+def float_row(name: str, code: tuple[int, ...]) -> str:
+    """Keep the reason on rows whose need for EE arithmetic is easy to miss."""
+    reason = NOTES.get(name)
+    if not computes(code, conversions=False):
+        reason = "cvt.w.s saturates a positive exponent-255 value at INT_MAX"
+    return f"{name}\t{reason}" if reason else name
 
 
 def placed(gen: Path) -> dict[str, tuple[int, int]]:
@@ -83,7 +97,7 @@ def main() -> int:
         size = sizes.get((level, at), 0)
         code = words(programs.code[level], at, size) if size and level in programs.code else None
         if code and name not in host and name not in stubs and computes(code):
-            names.append(name)
+            names.append(float_row(name, code))
     (folder / "tables/ps2_float.tsv").write_text(
         "# Functions that compute with floats: by the EE's rules (hostgen.json \"ps2_float\") -- "
         "port/tools/hostgen/float_functions.py\n" + "".join(f"{n}\n" for n in names), encoding="utf-8")

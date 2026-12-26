@@ -271,6 +271,14 @@ static int has_slot(void) {
     return 0;
 }
 
+/* Whether these are still the settings of the match this console came back from. A guest who loads the
+ * menu faster than the host is sent them once more: the match is on in them and he has his slot, so to
+ * follow them would load its map again, for him alone. */
+static int last_match(void) {
+    return match.played && GREF(uint8_t, settings() + SETTINGS_STATES) >= SLOT_STARTED
+           && has_slot();
+}
+
 void rac4_mp_match_update(void) {
     struct mp_client* c = rac4_mp_client();
     const int late = openrac_net_ms() - match.since > WAIT_MS;
@@ -299,8 +307,8 @@ void rac4_mp_match_update(void) {
             /* Level 0 again. The change to the map takes some frames, so it is known by the match
              * having been played. Until the lobby's data is in, the next map would start without
              * models for its heroes. */
-            if (match.played && !GREF(int32_t, OPENRAC_DATA(CHANGE_PENDING)) &&
-                GREF(uint8_t, LOBBY_DATA)) {
+            if (match.played && !GREF(int32_t, OPENRAC_DATA(CHANGE_PENDING))
+                && GREF(uint8_t, LOBBY_DATA)) {
                 game_out();
                 match.hosting = c->room.host == c->session;
 
@@ -326,6 +334,21 @@ void rac4_mp_match_update(void) {
             break;
         case MATCH_SETTINGS:
             if (settings()) {
+                if (last_match()) {
+                    /* The host is still in the match or on his way back: his next settings count, however
+                     * long he loads. The server puts out a host who never comes. */
+                    match.since = openrac_net_ms();
+
+                    if (!is_host()) {
+                        break;
+                    }
+
+                    /* He has gone, and the room is this console's. */
+                    GREF(uint8_t, settings() + SETTINGS_STATES) %= SLOT_STARTED;
+                    GREF(int32_t, settings() + SETTINGS_MAP_AT) = -1;
+                    mp_client_started(c, 0);
+                }
+
                 if (is_host() || has_slot()) {
                     enter(MATCH_STAGING);
                 } else {
@@ -452,7 +475,6 @@ void rac4_mp_match_leave(void) {
 }
 
 int rac4_mp_match_change(int slot, int team, int skin, int ready) {
-    const gaddr s = settings();
     uint8_t body[SLOT_BYTES] = {0};
 
     if (match.phase != MATCH_STAGING || slot < 0 || slot >= mp_wide_slots() || skin < 0
@@ -474,8 +496,8 @@ int rac4_mp_match_change(int slot, int team, int skin, int ready) {
     body[0] = (uint8_t)slot;
     body[4] = (uint8_t)team;
     body[5] = (uint8_t)skin;
-    memcpy(body + 7, G(s + (gaddr)slot * 16), 15);
-    memcpy(body + 0x17, G(s + SETTINGS_CLANS + (gaddr)slot * 8), 4);
+    memcpy(body + 7, G(mp_wide_at(WIDE_GS_NAMES, slot)), NAME_BYTES - 1);
+    memcpy(body + 0x17, G(mp_wide_at(WIDE_GS_CLANS, slot)), CLAN_BYTES - 1);
 
     /* The host takes the names and colours with any state but ready (0x0015FE78). */
     const int to = mp_client_host(rac4_mp_client());

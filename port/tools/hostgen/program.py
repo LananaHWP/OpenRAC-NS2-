@@ -154,6 +154,7 @@ class Program:
     # The units of hostgen.json "frontbin_copies": a copy with C of the decompilation's too runs the port's own.
     copy_units: set[str] = field(default_factory=set)
     splits: dict[str, list] = field(default_factory=dict)  # symbol -> places split off to variants
+    split_addresses_by_copy: bool = False  # one place per program: use the caller's address-forming instructions
     # hostgen.json "folded_wrappers": wrappers whose level copies call different functions; translated
     # from assembly, their calls go where the running copy's jal goes (asmc.py)
     folded_wrappers: set = field(default_factory=set)
@@ -1993,6 +1994,11 @@ def _misnamed_call_copy(program: Program, caller: str, callee: str):
     levels = {o for o, _ in program.run_places(caller)}
     callee_places = program.code_places(callee)
     if not levels or levels & {o for o, _ in callee_places}:
+        return None
+    # A split can leave the name with level 0 alone. Deadlocked's callers still
+    # name that family, and the loaded level's jal selects its variant. Taking
+    # the caller's only varying call here ran state 5's handler in state 4 too.
+    if getattr(program, "misnamed_guard", False) and any(o in levels for o, _ in program.splits.get(callee, ())):
         return None
     if any(o < 0 for o, _ in callee_places):
         # A function of the executable (memset, in func_L01_004CDC38's two calls) is no other

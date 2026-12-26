@@ -2634,6 +2634,26 @@ class Translate(unittest.TestCase):
         """)
         self.assertEqual(out, ["103"])
 
+    def test_libgcc_rounding_is_opt_in(self):
+        files = {"a.c": """
+            extern float func_00120000(double);
+            int test_main(void) {
+                test_print(func_00120000(0.1) == 0.1f);
+                return 0;
+            }
+        """}
+        tables = {"libraries.tsv": "func_00120000\tlibgcc\t__truncdfsf2\thost\n",
+                  "api.tsv": "__truncdfsf2\tlibgcc\tfloat (double)\n"}
+        host = """
+            #include <fenv.h>
+            __attribute__((constructor)) static void game_mode(void) { fesetround(FE_TOWARDZERO); }
+            float openrac_lib___truncdfsf2(double d) { return (float)d; }
+        """
+        config = {"libraries": "libraries.tsv", "library_api": "api.tsv"}
+        self.assertEqual(self.run_program(files, config=config, extra_files=tables, host_c=host), ["0"])
+        config["ps2_double"] = True
+        self.assertEqual(self.run_program(files, config=config, extra_files=tables, host_c=host), ["1"])
+
     def test_hook_points_run_the_game_until_a_mod_takes_them(self):
         # A `hook` row (docs/port/MODS.md): the C is kept as <name>__game, hooks.c writes <name>,
         # which calls the slot a mod filled or else the game's C, and lists it with its signature.
@@ -7998,6 +8018,20 @@ class CorrectionsWithoutEffect(unittest.TestCase):
         rows = {("func_A", "func_B"): 1, ("func_A", "func_L00_C"): 2, ("func_D", "func_B"): 3}
         self.assertEqual(hostgen.corrections_without_effect(rows, {"func_A": {"func_B"}, "func_E": {"func_B"}}),
                          ["func_A -> func_L00_C", "func_D -> func_B"])
+
+
+class IdleRows(unittest.TestCase):
+    """hostgen.json "idle_rows": rows of the guards' tables that nothing needs any more."""
+
+    def test_rows_of_every_table_are_told_together_and_stop_no_guard(self):
+        cfg = {"stub_allow": "s.tsv", "misnamed_calls": "m.tsv", "result_allow": "r.tsv"}
+        summary = {"stub_allow_unused": ["abs"], "corrections_without_effect": ["func_A -> func_B"],
+                   "result_allow_unused": ["func_C\tfunc_D"], "stub_unallowed": ["func_E"]}
+        said = hostgen.idle_rows(summary, cfg)
+        self.assertEqual([s.split(" ")[0] for s in said], ["s.tsv:", "r.tsv:", "m.tsv:"])
+        self.assertIn("func_C -> func_D", said[1])
+        self.assertEqual(summary, {"stub_allow_unused": [], "corrections_without_effect": [], "result_allow_unused": [],
+                                   "stub_unallowed": ["func_E"]})
 
 
 class StubGuard(unittest.TestCase):

@@ -16,10 +16,13 @@
  *   0x05 the bolts, and the arena's and the vehicles' counters       right (between views: middle)
  *   0x06 the directional pad                                         left
  *   0x07 the radar, and the map it opens into                        right, the open map middle
- *   0x08 the health, the experience, a vehicle's health              middle
+ *   0x08 the health, the experience, a vehicle's health              middle (in a quarter of the
+ *                                                                    screen: right)
  *   0x0A the meter                                                   right (between views: middle)
  *   0x0B the weapon in hand and the quick select                     left
- *   0x0D, 0x0F, 0x11 the pause menu's pages, vendor                  middle
+ *   0x0D a mission's title: bars over the text from the screen's     to both sides (title_part)
+ *        left edge, and below from its right one
+ *   0x0F, 0x11 the pause menu's pages, vendor                        middle
  *   0x0C a challenge's results: its groups wait beside the screen    middle; from as far beside the
  *        and slide in                                                picture as beside the screen
  *   0x0E, 0x15 the windows' panels and the selected row's frame      middle, with the pages
@@ -32,6 +35,8 @@
  * In a split screen each player's page is drawn in his view, and its parts go to the view's edges
  * (split_view, below).
  */
+#include <math.h>
+
 #include "draw_state.h"
 #include "mp_chat.h"
 #include "openrac/frame.h"
@@ -58,6 +63,12 @@
 /* Half the height of the score's bar between the views, with some room, in the game's pixels. */
 #define SCORE_BAR_HALF 14.0f
 
+/* Half the health bar's width in co-op, where the column of weapons ends, and how high the corners are
+ * with the weapon's name. */
+#define HEALTH_HALF 107.0f
+#define WEAPONS_RIGHT 58.0f
+#define CORNER_HEIGHT 50.0f
+
 /* The slots of the parts that leave the middle (func_00505B70's first argument at each part's
  * set-up). */
 enum {
@@ -68,6 +79,7 @@ enum {
     SLOT_METER = 0x0A,
     SLOT_QUICK_SELECT = 0x0B, /* with the weapon in hand and its ammunition */
     SLOT_RESULTS = 0x0C,
+    SLOT_TITLE = 0x0D, /* a mission's name and task, as it begins */
     SLOT_MESSAGES = 0x16
 };
 
@@ -77,9 +89,10 @@ enum {
 #define RIGHT 1.0f
 
 /* The messages' parts that belong to an edge begin this near to it: the speakers' icons at 0.04 to
- * 0.055 and the score's lines at 0.97. The rest stands at 0.25 to 0.555. */
+ * 0.055 and the score's lines at 0.97; its count stands left of the most, by that one's width: at about
+ * 0.79 beside "/48750". The rest stands at 0.25 to 0.555. */
 #define NEAR_LEFT 0.2f
-#define NEAR_RIGHT 0.8f
+#define NEAR_RIGHT 0.65f
 
 void func_005002A8__game(gaddr page);
 void func_0050C2B0__game(gaddr element, float opacity, int rect, int arg);
@@ -88,13 +101,16 @@ void func_L00_005940A0__game(void);
 /* The view layout of player `player`, and a layout's place on the screen. */
 int func_00448A68(int player);
 gaddr func_00448A20(int layout);
+/* A player's HUD layout (views.c); 4 is that of a quarter of the screen. */
+int func_00497810(unsigned player);
+#define LAYOUT_QUARTER 4
 
 /* The page being drawn, 0 for none. */
 static gaddr s_page;
 /* The split screen's own frame is being drawn. */
 static int s_frame;
-/* The slot whose parts are drawn next, each an element of its own (the messages, the results), 0 for
- * none. */
+/* The slot whose parts are drawn next, each an element of its own (the messages, the results, the
+ * title), 0 for none. */
 static int s_parts_of;
 
 /* The slot of the page being drawn that holds `element`, -1 for a part of one. */
@@ -115,8 +131,7 @@ static int page_player(void) {
     return manager != 0 ? GREF(int32_t, manager + CURRENT_PLAYER) : EVERY_PLAYER;
 }
 
-/* How far the picture reaches past the game's screen on each side, whatever the player's setting. */
-static int way_out(void) {
+int rac4_picture_beside(void) {
     int width, height;
 
     rac4_screen_size(&width, &height);
@@ -146,6 +161,10 @@ static float slot_toward(int slot) {
             return RIGHT * (1.0f - (open < 0.0f ? 0.0f : open > 1.0f ? 1.0f : open));
         }
 
+        case SLOT_HEALTH:
+            /* In a quarter's layout it is the right corner's, from where the weapon's line ends. */
+            return !shared && func_00497810((unsigned)player) == LAYOUT_QUARTER ? RIGHT : MIDDLE;
+
         case SLOT_DPAD:
         case SLOT_QUICK_SELECT:
             return LEFT;
@@ -160,11 +179,18 @@ static float slot_toward(int slot) {
  * picture each view is as much wider as the picture is, about its middle, and the HUD's parts go out
  * to the view's own edges. 0 outside a split screen, and for the page over all views. */
 static int split_view(openrac_ui_split_view* view) {
+    rac4_hud_beside beside;
+
+    if (page_player() < EVERY_PLAYER && rac4_beside_hud(&beside)) {
+        *view = beside.view;
+        return 1;
+    }
+
     const int player = page_player();
     const float wider = openrac_game_picture_wider();
 
     if (RAC4_WORD(int32_t, SPLIT_SCREEN) == 0 || player < 0 || player >= EVERY_PLAYER
-        || (wider <= 1.001f && rac4_view_below_hud() == 0.0f)) {
+        || wider <= 1.001f) {
         return 0;
     }
 
@@ -176,7 +202,7 @@ static int split_view(openrac_ui_split_view* view) {
 
     const float w = (float)width, h = (float)height;
     const float left = GREF(float, place) * w, right = GREF(float, place + 4u) * w;
-    const float bottom = GREF(float, place + 12u) * h - rac4_view_below_hud();
+    const float bottom = GREF(float, place + 12u) * h;
 
     *view = (openrac_ui_split_view){
         .rect =
@@ -187,7 +213,7 @@ static int split_view(openrac_ui_split_view* view) {
         .canvas = {left, GREF(float, place + 8u) * h, right, bottom},
         .scale = 1.0f,
         /* The way out for a view's share of the picture. The player's setting is in what moves. */
-        .side = (float)way_out() * (right - left) / w,
+        .side = (float)rac4_picture_beside() * (right - left) / w,
     };
 
     return 1;
@@ -203,13 +229,30 @@ enum {
  * ones: the radar to the foot of its view, the score's bar to that of the screen, below the radar. `view`
  * is what holds without, `moved` what the element is drawn with. Returns 0 for one that stays. */
 static int beside_place(int slot, openrac_ui_split_view* view, openrac_ui_split_view* moved) {
-    const float below = rac4_view_below_hud();
     const int player = page_player();
+    rac4_hud_beside beside;
 
-    if (slot == SLOT_RADAR && below > 0.0f && split_view(view)) {
-        *moved = *view;
-        moved->rect[1] += below - 2.0f * SCORE_BAR_HALF;
-        moved->rect[3] += below - 2.0f * SCORE_BAR_HALF;
+    if (player < EVERY_PLAYER && rac4_beside_hud(&beside)) {
+        const float* rect = beside.view.rect;
+        const float below = rect[3] - rect[1], across = rect[2] - rect[0];
+        float right = 0.0f, down = 0.0f;
+
+        if (slot == SLOT_RADAR) {
+            down = below - 2.0f * SCORE_BAR_HALF;
+        } else if (slot == SLOT_HEALTH && beside.narrow) {
+            /* Under the corners, in the view's middle as in co-op's own, or as near to it as the weapons on
+             * the left let it. */
+            right = fmaxf(0.0f, (WEAPONS_RIGHT + HEALTH_HALF) * beside.view.scale - 0.5f * across);
+            down = CORNER_HEIGHT * beside.view.scale;
+        } else {
+            return 0;
+        }
+
+        *view = *moved = beside.view;
+        moved->rect[0] += right;
+        moved->rect[2] += right;
+        moved->rect[1] += down;
+        moved->rect[3] += down;
         return OF_A_VIEW;
     }
 
@@ -294,6 +337,37 @@ static int covered(int slot) {
     }
 }
 
+/* The two groups of a mission's title (layout 0x1A), in the order they are drawn: the text with its
+ * bars, which slides in from the left (0x004B55B0), and the bar with the emblem, from the right. */
+static int s_title_group;
+
+/* Draws one of them, `element`, into a wider picture. Its bars run from the screen's one side to the
+ * other, so they are drawn out to the picture's: what lies left of `split` goes to the left side, the
+ * rest to the right one, and the bar between them grows. The text goes with its plate, the emblem to
+ * the right. While a group waits it is as far beyond the picture as it is beyond the screen. */
+static void title_part(gaddr element, float opacity, int rect, int arg) {
+    /* Between the plate and its line, and just past the lower line's end. */
+    static const float splits[2] = {0.8f, 0.3f};
+    const float away = GREF(float, element + ELEMENT_X) - 0.5f;
+    const float side = (float)openrac_game_hud_side();
+    int width, height;
+
+    rac4_screen_size(&width, &height);
+
+    const float way = 2.0f * away * (float)rac4_picture_beside();
+    const rac4_spread spread = {
+        .split = (splits[s_title_group & 1] + away) * (float)width,
+        .left = way - side,
+        .right = way + side,
+        .text = way - side,
+    };
+
+    ++s_title_group;
+    rac4_spread_set(&spread);
+    func_0050C2B0__game(element, opacity, rect, arg);
+    rac4_spread_set(NULL);
+}
+
 /* 0x0050C2B0: draws an element of the interface, one of the page's slots or a group's part. `rect` (its
  * parent's rectangle) and `arg` stay in $a1 and $a2 for the element's own draw function, so the game's C
  * does not name them (hostgen.json extra_params). */
@@ -302,6 +376,17 @@ void func_0050C2B0(gaddr element, float opacity, int rect, int arg) {
 
     if (covered(slot)) {
         return;
+    }
+
+    if (slot < 0 && s_parts_of == SLOT_TITLE) {
+        s_parts_of = 0;
+        title_part(element, opacity, rect, arg);
+        s_parts_of = SLOT_TITLE;
+        return;
+    }
+
+    if (slot == SLOT_TITLE) {
+        s_title_group = 0;
     }
 
     int side = openrac_game_hud_side();
@@ -315,21 +400,24 @@ void func_0050C2B0(gaddr element, float opacity, int rect, int arg) {
         toward = x < NEAR_LEFT ? LEFT : x > NEAR_RIGHT ? RIGHT : MIDDLE;
     }
 
-    /* With the HUD in the middle nothing of it goes out. */
-    if (side == 0) {
+    /* With the HUD in the middle nothing of it goes out; but co-op's is wider than one of two views side by
+     * side, and its corners come in. */
+    rac4_hud_beside beside;
+
+    if (side == 0 && !(rac4_beside_hud(&beside) && beside.view.side < 0.0f)) {
         toward = MIDDLE;
     }
 
     /* The results' groups stand in the middle, 0.5, and wait at -0.5 to 1.35, where a wider picture
      * would show them: they go as far beyond it as they wait beyond the screen, with any setting. */
     if (slot < 0 && s_parts_of == SLOT_RESULTS) {
-        side = way_out();
+        side = rac4_picture_beside();
         toward = 2.0f * GREF(float, element + ELEMENT_X) - 1.0f;
     }
 
     const int parts_of = s_parts_of;
 
-    s_parts_of = slot == SLOT_MESSAGES || slot == SLOT_RESULTS ? slot : 0;
+    s_parts_of = slot == SLOT_MESSAGES || slot == SLOT_RESULTS || slot == SLOT_TITLE ? slot : 0;
 
     /* What stays needs no placement; a part inside a placed element belongs to it. */
     if (toward != MIDDLE) {

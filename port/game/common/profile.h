@@ -60,6 +60,14 @@ struct LiveMoby {
 };
 
 // The game's state at one frame: the camera the world is drawn from, and the live mobys.
+// Where a menu's models drawn over its finished 2D stand (GameProfile::model_window).
+struct ModelWindow {
+    // How far their centre is from the picture's, right and down, as shares of half its sides.
+    std::array<float, 2> centre{};
+    // What is seen of them: left, top, right and bottom, as shares of the picture's sides.
+    std::array<float, 4> cut{0.0f, 0.0f, 1.0f, 1.0f};
+};
+
 struct GameState {
     // The level's animation clock, also used by authored sky motion where available.
     std::optional<std::uint32_t> sky_tick;
@@ -78,9 +86,8 @@ struct GameState {
     float focal_x = 0.0f;
     float focal_y = 0.0f;
 
-    // For the camera of models drawn over the finished 2D (GameProfile::model_window): how far their
-    // centre is from the picture's, right and down, as shares of half its sides.
-    std::optional<std::array<float, 2>> picture_shift;
+    // For the camera of models drawn over the finished 2D (GameProfile::model_window).
+    std::optional<ModelWindow> model_window;
 
     // The live mobys, in the order the game's table holds them.
     std::vector<LiveMoby> mobys;
@@ -321,6 +328,10 @@ public:
     // Returns where a moby keeps its shine distance, the byte MobyProc draws its metal by.
     [[nodiscard]] virtual std::uint32_t moby_shine() const { return 0x73; }
 
+    // Returns the mode bits (+0x34) a moby is drawn see-through as one piece by, its depth first:
+    // none by default.
+    [[nodiscard]] virtual unsigned moby_whole_mode() const { return 0; }
+
     // Whether the frame shown is the display list the game sends each tick, rather than one of
     // two list buffers it alternates (shown_chain()).
     [[nodiscard]] virtual bool sends_display_list() const { return false; }
@@ -340,11 +351,10 @@ public:
     // them in a few.
     [[nodiscard]] virtual int pad_ports() const { return 2; }
 
-    // For a moby the game is drawing with a camera of its own: where its window's centre is from the
-    // picture's (GameState::picture_shift) when it is one of the models a menu draws over all of its
+    // For a moby the game is drawing with a camera of its own: its window (ModelWindow) when it is one of the models a menu draws over all of its
     // 2D (Deadlocked's skins in EDIT PROFILE). It is then drawn at its place in the 2D path, with a
     // world in the frame or without one. None for every other moby.
-    [[nodiscard]] virtual std::optional<std::array<float, 2>> model_window(
+    [[nodiscard]] virtual std::optional<ModelWindow> model_window(
         std::span<const std::uint8_t> /*ram*/, std::uint32_t /*moby*/
     ) const {
         return std::nullopt;

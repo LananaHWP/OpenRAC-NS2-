@@ -905,7 +905,7 @@ static int link_of(const struct console* c) {
     return (int)(c->client.stream - server.links);
 }
 
-static int send_datagram(void* u, const uint8_t* body, size_t size) {
+static int send_test_datagram(void* u, const uint8_t* body, size_t size) {
     if (server.udp_down) {
         return 0;
     }
@@ -991,7 +991,7 @@ static void console_init(struct console* c) {
          .takes = on_takes,
          .rules = accept_rules,
          .packet = on_packet,
-         .datagrams = {.send = send_datagram, .receive = take_datagram}};
+         .datagrams = {.send = send_test_datagram, .receive = take_datagram}};
     const struct mp_object_host host =
         {c, memory_of, wide_of, on_created, on_updated, on_destroyed};
 

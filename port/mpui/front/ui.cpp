@@ -1426,16 +1426,28 @@ float Ui::prompt(Point at, float height, std::uint32_t press, float alpha) {
 }
 
 void Ui::draw_foot(const Area& area) {
-    constexpr float kButton = 15.0f;
-    constexpr float kBefore = 4.0f;   // Between a button and its label.
-    constexpr float kBetween = 14.0f;  // Between two commands.
+    float button = 15.0f;
+    float before = 4.0f;    // Between a button and its label.
+    float between = 14.0f;  // Between two commands.
     TextStyle style = kHeadingStyle;
     float wants = 0.0f;
     float fixed = 0.0f;
+    const auto measure = [&] {
+        wants = fixed = 0.0f;
 
-    for (const Hint& hint : m_hints) {
-        wants += m_painter->width(hint.label, style);
-        fixed += prompt_width(kButton, hint.press) + kBefore + kBetween;
+        for (const Hint& hint : m_hints) {
+            wants += m_painter->width(hint.label, style);
+            fixed += prompt_width(button, hint.press) + before + between;
+        }
+    };
+    measure();
+
+    // A crowded band keeps its words large and closes the gaps first.
+    if (fixed + wants * 0.8f > area.w) {
+        button = 13.0f;
+        before = 3.0f;
+        between = 7.0f;
+        measure();
     }
 
     // Where they have no room the labels give way, all alike: narrower first, then smaller.
@@ -1446,16 +1458,16 @@ void Ui::draw_foot(const Area& area) {
 
     for (std::size_t n = m_hints.size(); n-- > 0;) {
         const Hint& hint = m_hints[n];
-        const float cue = prompt_width(kButton, hint.press);
+        const float cue = prompt_width(button, hint.press);
         const float wide = m_painter->width(hint.label, style) + 1.0f;
-        const Area place = line.cut_right(cue + kBefore + wide);
-        line.cut_right(kBetween);
+        const Area place = line.cut_right(cue + before + wide);
+        line.cut_right(between);
         const float alpha = hint.enabled ? 1.0f : 0.45f;
-        const Area reach = place.inset(-kBetween * 0.5f, 0.0f);
+        const Area reach = place.inset(-between * 0.5f, 0.0f);
         const bool over = hint.enabled && m_input.has_pointer && reach.contains(m_input.pointer);
         Area words = place;
-        prompt({place.x, place.middle_y() - kButton * 0.5f}, kButton, hint.press, alpha);
-        words.cut_left(cue + kBefore);
+        prompt({place.x, place.middle_y() - button * 0.5f}, button, hint.press, alpha);
+        words.cut_left(cue + before);
         m_painter
             ->text(words, hint.label, style, (over ? theme::kBright : theme::kGold).faded(alpha));
 

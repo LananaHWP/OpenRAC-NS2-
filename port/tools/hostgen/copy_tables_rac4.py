@@ -63,7 +63,13 @@ def fields(code: tuple[int, ...]) -> tuple[int, ...]:
 # copies. The two callbacks func_L00_00687A30 sets are slots 1 and 2 in level 1 and 97 and 127 in the others;
 # func_L00_0069C148 reads +0x1C in level 0 and +0x14 in the others; func_L00_006F0C48 looks through records of 0x340
 # bytes in level 0 and of 8 in the others. The value says which words differ.
-OTHER_FIELDS = {"func_L00_00687A30": (6, 8), "func_L00_0069C148": (35,), "func_L00_006F0C48": (13,)}
+# PAL has the same differences at the same words, under its own catalogue names.
+OTHER_FIELDS = {"func_L00_00687A30": (6, 8), "func_L00_0069C148": (35,), "func_L00_006F0C48": (13,),
+                "func_L00_0068B1F8": (6, 8), "func_L00_0069F928": (35,), "func_L00_006F4858": (13,)}
+
+# The size check makes this wrapper longer than MAX_WRAPPER. It ends in j,
+# so the jal-only call_copies lookup cannot select level 0's allocator.
+LONG_WRAPPERS = {"func_003FBDD8"}
 
 
 def callees(at: int, code: tuple[int, ...]) -> list[int]:
@@ -124,7 +130,7 @@ class Programs:
             parted = {}
             for name, size, places in self.table:
                 apart = OTHER_FIELDS.get(name, ())
-                if not 8 <= size <= MAX_WRAPPER and not apart:
+                if not 8 <= size <= MAX_WRAPPER and not apart and name not in LONG_WRAPPERS:
                     continue
                 groups: dict[tuple, list] = {}
                 for program, at, code in self.copies(name, size, places):

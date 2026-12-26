@@ -2880,7 +2880,7 @@
 "D_0021F204": "D_0021F284",
 "D_0021F2D0": "D_0021F350",
 "D_0021F2D4": "D_0021F354",
-"D_0021F2E0": "D_0021F364",
+"D_0021F2E0": "D_0021F360",
 "D_0021F2E4": "D_0021F364",
 "D_0021F2E8": "D_0021F368",
 "D_0021F2EC": "D_0021F36C",
@@ -4719,7 +4719,7 @@
 "D_L01_00220B38": "D_L01_00220BE8",
 "D_L01_00220B40": "D_L01_00220BF0",
 "D_L01_00220B50": "D_L01_00220C00",
-"D_L01_00220C80": "D_L01_00220D30",
+"D_L01_00220B70": "D_L01_00220C20",
 "D_L01_00220C88": "D_L01_00220D38",
 "D_L01_00220C90": "D_L01_00220D40",
 "D_L01_00220C98": "D_L01_00220D48",
@@ -21901,7 +21901,6 @@
 "func_005B4F70": "func_L01_005B9478",
 "func_005B53B0": "func_00489498",
 "func_005BCA78": "func_0048F600",
-"func_005CF678": "func_00494FE8",
 "func_005D72B8": "func_L00_00621768",
 "func_005D72F8": "func_L01_005DBDA8",
 "func_005D7318": "func_L00_006217B0",
@@ -30786,6 +30785,8 @@
 "func_004370B0",
 "func_00437148",
 "func_00437160",
+"func_00437DD0",
+"func_00437E10",
 "func_00437EB0",
 "func_004381A8",
 "func_004381D8",
@@ -31017,6 +31018,7 @@
 "func_0047DE58",
 "func_0047F640",
 "func_0047F8D8",
+"func_0047FE68",
 "func_004801E8",
 "func_00481A48",
 "func_00481BE0",
@@ -34629,7 +34631,9 @@
 "func_L01_005BF498",
 "func_L01_005C5AD8",
 "func_L01_005C6B78",
+"func_L01_005CDFC0",
 "func_L01_005CE9C0",
+"func_L01_005CF8B8",
 "func_L01_005D2EA0",
 "func_L01_005D3C20",
 "func_L01_005DCBD0",
@@ -37087,6 +37091,12 @@
 "func_00437160": [
 "src/pal/game/00437160.c"
 ],
+"func_00437DD0": [
+"src/game/00437DD0.c"
+],
+"func_00437E10": [
+"src/game/00437E10.c"
+],
 "func_00437EB0": [
 "src/game/00437EB0.c"
 ],
@@ -37779,6 +37789,9 @@
 ],
 "func_0047F8D8": [
 "src/pal/game/0047F8D8.c"
+],
+"func_0047FE68": [
+"src/pal/game/0047FE68.c"
 ],
 "func_004801E8": [
 "src/pal/game/004801E8.c"
@@ -48616,8 +48629,14 @@
 "func_L01_005C6B78": [
 "src/pal/levels/shared/L01_005C6B78.c"
 ],
+"func_L01_005CDFC0": [
+"src/levels/shared/L01_005CDFC0.c"
+],
 "func_L01_005CE9C0": [
 "src/pal/levels/shared/L01_005CE9C0.c"
+],
+"func_L01_005CF8B8": [
+"src/levels/shared/L01_005CF8B8.c"
 ],
 "func_L01_005D2EA0": [
 "src/pal/levels/shared/L01_005D2EA0.c"

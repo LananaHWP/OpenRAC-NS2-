@@ -111,26 +111,54 @@ struct row {
 };
 
 static struct row row_of(const uint8_t* end, int mode, int slot) {
-    struct row row = {.kills = half(cell(end, &KILLS, slot)),
-                      .deaths = half(cell(end, &DEATHS, slot)),
-                      .suicides = half(cell(end, &SUICIDES, slot)),
-                      .captures = *cell(end, &CAPTURES, slot),
-                      .saves = *cell(end, &SAVES, slot)};
+    struct row row =
+        {.kills = half(cell(end, &KILLS, slot)),
+         .deaths = half(cell(end, &DEATHS, slot)),
+         .suicides = half(cell(end, &SUICIDES, slot)),
+         .captures = *cell(end, &CAPTURES, slot),
+         .saves = *cell(end, &SAVES, slot)};
 
-    row.objective =
-        mode == MODE_CONQUEST           ? half(cell(end, &CONQUEST_POINTS, slot))
-        : mode == MODE_KING_OF_THE_HILL ? whole_seconds(cell(end, &HILL_SECONDS, slot))
-        : mode == MODE_JUGGERNAUT       ? whole_seconds(cell(end, &JUGGERNAUT_SECONDS, slot))
-                                        : 0;
+    row.objective = mode == MODE_CONQUEST           ? half(cell(end, &CONQUEST_POINTS, slot))
+                    : mode == MODE_KING_OF_THE_HILL ? whole_seconds(cell(end, &HILL_SECONDS, slot))
+                    : mode == MODE_JUGGERNAUT ? whole_seconds(cell(end, &JUGGERNAUT_SECONDS, slot))
+                                              : 0;
 
     return row;
 }
 
-/* What the game's own results show of a team, which the end does not say outside of Conquest. */
-static int points(const struct row* row, int mode) {
-    return mode == MODE_CAPTURE_THE_FLAG   ? row->captures
-           : mode == MODE_KING_OF_THE_HILL ? row->objective
-                                           : row->kills - row->suicides;
+/* A slot's team, or -1. One who left keeps his name and team, and what he did counts on (0x00544548). */
+static int team_of(int slot) {
+    if (GREF(uint8_t, mp_wide_at(WIDE_GS_CLIENTS, slot)) != 0xFF) {
+        return GREF(uint8_t, mp_wide_at(WIDE_GS_TEAMS, slot));
+    }
+
+    return GREF(uint8_t, mp_wide_at(WIDE_NET_SAVED_NAMES, slot)) != 0
+               ? GREF(uint8_t, mp_wide_at(WIDE_NET_SAVED_TEAMS, slot))
+               : -1;
+}
+
+/* What the game chooses the winning team by when the time is up (0x00544548): Conquest's points, a
+ * team's own count of captures, or what its players have together. */
+static int team_score(const uint8_t* end, int mode, int team, int slots) {
+    int score = 0;
+
+    if (mode == MODE_CONQUEST) {
+        return half(end + END_TEAM_SCORES + 2 * team);
+    }
+
+    if (mode == MODE_CAPTURE_THE_FLAG) {
+        return GREF(uint8_t, mp_wide_at(WIDE_SCORE_TEAM_FLAGS, team));
+    }
+
+    for (int slot = 0; slot < slots; slot++) {
+        if (team_of(slot) == team) {
+            const struct row row = row_of(end, mode, slot);
+
+            score += mode == MODE_KING_OF_THE_HILL ? row.objective : row.kills - row.suicides;
+        }
+    }
+
+    return score;
 }
 
 static void send_report(struct mp_client* c, const uint8_t* end) {
@@ -154,14 +182,8 @@ static void send_report(struct mp_client* c, const uint8_t* end) {
 
         memcpy(&winner, end + (alone ? END_SLOT : END_TEAM), sizeof winner);
 
-        for (int slot = 0; slot < slots; slot++) {
-            const int team = GREF(uint8_t, mp_wide_at(WIDE_GS_TEAMS, slot));
-
-            if (mode == MODE_CONQUEST && slot < TEAMS) {
-                scores[slot] = half(end + END_TEAM_SCORES + 2 * slot);
-            } else if (mode != MODE_CONQUEST && !alone && team < TEAMS) {
-                scores[team] += points(&rows[slot], mode);
-            }
+        for (int team = 0; !alone && team < TEAMS; team++) {
+            scores[team] = team_score(end, mode, team, slots);
         }
     }
 

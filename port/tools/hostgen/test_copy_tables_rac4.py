@@ -19,6 +19,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import copy_tables_rac4 as tables  # noqa: E402
+import variant_units_rac4 as variants  # noqa: E402
 
 NOP, JR_RA, GP = 0, 0x03E00008, 0x0022597F
 MAIN, FRONT = tables.MAIN, tables.rac4_view.FRONT_END
@@ -146,6 +147,40 @@ class CopyTables(unittest.TestCase):
 
 
 class Folds(unittest.TestCase):
+    def test_the_checked_allocator_is_split_despite_its_length(self):
+        name = "func_003FBDD8"
+        programs = object.__new__(tables.Programs)
+        programs.table = [(name, 172, [(0, 0x500000), (FRONT, 0x600000)])]
+        programs.names = {(0, 0x501000): "func_L00_00501000", (FRONT, 0x601000): "func_00401000",
+                          (MAIN, 0x3FCDD8): "func_00401000"}
+
+        def copies(n, size, places):
+            return [(o, a, (NOP,) * 41 + (j(a + 0x1000), NOP))
+                    for o, a in places + ([(MAIN, 0x3FBDD8)] if n == name else [])]
+
+        programs.copies = copies
+        self.assertEqual(programs.split(), [(name, "func_L00_00500000", [(0, 0x500000)])])
+
+    def test_variant_body_renames_the_tail_call_but_not_an_internal_jump(self):
+        parent, name = "func_00400000", "func_L00_00500000"
+        unit = object.__new__(variants.Units)
+        own = struct.pack("<4I", j(0x400008), NOP, j(0x401000), NOP)
+        unit.programs = mock.Mock(code={MAIN: [(0x400000, own)]})
+        unit.files, unit.sizes, unit.gp = {parent: "src/game/body.c"}, {parent: 16}, GP
+        unit.names = {(MAIN, 0x401000): "func_00401000", (0, 0x501000): "func_L00_00501000"}
+        unit.view, unit.source = {}, mock.MagicMock()
+        (unit.source / unit.files[parent]).read_text.return_value = "int func_00400000() { return func_00401000(); }"
+        row = unit.body(name, parent, (0, 0x500000), (j(0x500008), NOP, j(0x501000), NOP))
+        self.assertEqual(row, '#include "../game/body.c" func_00400000=func_L00_00500000 func_00401000=func_L00_00501000')
+    def test_both_catalogues_split_the_same_field_accesses(self):
+        root = Path(__file__).resolve().parents[2] / "game"
+        names = json.loads((root / "rac4-pal/release/release_names.json").read_text())["names"]
+        for name in ("func_L00_00687A30", "func_L00_0069C148", "func_L00_006F0C48"):
+            self.assertEqual(tables.OTHER_FIELDS[name], tables.OTHER_FIELDS[names[name]])
+            for disc, symbol in (("ntsc", name), ("pal", names[name])):
+                splits = (root / f"rac4-{disc}/tables/split_places.tsv").read_text()
+                self.assertIn(f"\n{symbol}\tfunc_L01_", splits)
+
     def test_a_small_reader_is_told_apart_by_its_field(self):
         # func_L00_00540E68: lw $v0, 0($a0) in level 0 and lw $v0, 0x2F14($a0) in the others.
         self.assertEqual(tables.fields((0x8C822F14, JR_RA)), (0x2F14,))

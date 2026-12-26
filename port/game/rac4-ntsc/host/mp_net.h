@@ -81,6 +81,14 @@ void rac4_mp_integrity_receive(openrac_net_reader body);
 /* Each frame. */
 void rac4_mp_integrity_tick(void);
 
+/* ---- What the others do that the game does not allow (mp_fairplay.c) ---- */
+
+/* The server's number of the match; 0: it wants no observations. */
+void rac4_mp_fairplay_start(uint32_t generation);
+void rac4_mp_fairplay_tick(void);
+/* Another console's player has fired: the shot's kind, item and stamp from its message. */
+void rac4_mp_fairplay_shot(int slot, int kind, int item, int32_t stamp);
+
 /* openrac_game_presence while online play is open (mp_presence.c). */
 int rac4_mp_presence(char* out, int size);
 
@@ -101,6 +109,7 @@ void mp_dme_message(int client, int channel, const uint8_t* body, size_t size);
 
 /* The rows past ten of the match state that `session` sends next. */
 void mp_dme_wide_match(int32_t session, const uint8_t* body, size_t size);
+void mp_dme_finish_scores(void);
 
 /* The hero in a slot, 0 for none, and whether he takes messages. */
 gaddr mp_hero(int slot);

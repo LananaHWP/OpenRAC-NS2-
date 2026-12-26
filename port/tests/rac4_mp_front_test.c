@@ -54,6 +54,11 @@ gaddr openrac_relocate_data(gaddr address) {
     return address;
 }
 
+gaddr openrac_relocate_level_data(int from, gaddr address) {
+    (void)from;
+    return address;
+}
+
 gaddr openrac_guest_static(uint32_t size) {
     static gaddr next = 0x01000000u;
     const gaddr at = next;
@@ -597,6 +602,17 @@ static void test_letters(void) {
     /* An icon of the disc's texts is no letter. */
     rac4_front_utf8(out, sizeof out, bytes);
     CHECK(strcmp(out, "ab") == 0);
+    /* Every high-bit lead byte owns the next byte. Unsupported glyphs must not
+     * turn into ASCII or consume the lead byte of the next letter. */
+    const uint8_t mixed[] = {8, 'a', 0x81, 'X', 0x82, 0x80, 0x80, 0x31, 0x13, 'b', 0};
+    rac4_front_utf8(out, sizeof out, mixed);
+    CHECK(strcmp(out, "a\xC3\xA9" "b") == 0);
+    /* If the accent won't fit, even a shorter letter after it is past the cut. */
+    const uint8_t accented[] = {'a', 0x80, 0x31, 'b', 0};
+    rac4_front_utf8(out, 3, accented);
+    CHECK(strcmp(out, "a") == 0);
+    rac4_front_utf8(out, 4, accented);
+    CHECK(strcmp(out, "a\xC3\xA9") == 0);
     /* No letter is cut in half. */
     rac4_front_copy(out, 3, "a\xC3\xA9\xC3\xA9");
     CHECK(strcmp(out, "a") == 0 || strcmp(out, "a\xC3\xA9") == 0);

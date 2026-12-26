@@ -559,6 +559,8 @@ VkPipeline create_graphics_pipeline(
         keep_part_state(library, state, info);
     }
 
+    // Free but for the shaders MoltenVK cannot take from two threads.
+    const SharedVariants::Hold turn = g->shared_variants.hold(vertex_module, fragment_module);
     const VkPipeline pipeline = make_graphics_pipeline(info);
 
     // With pipeline stats on, a whole pipeline's statistics are logged.

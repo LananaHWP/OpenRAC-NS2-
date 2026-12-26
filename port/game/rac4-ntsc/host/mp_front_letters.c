@@ -65,12 +65,20 @@ void rac4_front_utf8(char* out, size_t size, const uint8_t* text) {
     size_t used = 0;
     int started = 0;
 
-    while (*text != 0 && size > 0) {
+    if (size == 0) {
+        return;
+    }
+
+    while (*text != 0) {
         unsigned code = *text++;
 
-        if (code == LETTER_MARK && *text != 0) {
-            code = *text < LETTERS ? CODES[*text] : 0;
-            text++;
+        /* 0x00454258 takes both bytes even for glyphs beyond this table. */
+        if (code & LETTER_MARK) {
+            if (*text == 0) {
+                break;
+            }
+            const unsigned index = ((code & 0x7Fu) << 8) | *text++;
+            code = index < LETTERS ? CODES[index] : 0;
         } else if (code > 126 || code < 32) {
             code = 0; /* a button's icon, a colour */
         }
@@ -81,8 +89,12 @@ void rac4_front_utf8(char* out, size_t size, const uint8_t* text) {
         }
 
         started = 1;
-        used = add_code(out, size, used, code);
+        const size_t next = add_code(out, size, used, code);
+        if (next == used) {
+            break;
+        }
+        used = next;
     }
 
-    out[size > 0 ? used : 0] = 0;
+    out[used] = 0;
 }
