@@ -48,7 +48,7 @@
 /* How many players this console has in a level (hero_count_ptr). */
 #define HERO_COUNT 0x0021DDA4u
 /* Whether level 0's multiplayer data is in memory (0x00707778). A map's start uses up the skins'
- * models in it. */
+ * models in it. The address is level 0's own, where nothing else is loaded when it is read. */
 #define LOBBY_DATA 0x002209BCu
 /* The pads of this console's players, which the disc's lobby hands to the match (0x00730A08). */
 #define HERO_PADS 0x0021DDD8u
@@ -300,7 +300,7 @@ void rac4_mp_match_update(void) {
              * having been played. Until the lobby's data is in, the next map would start without
              * models for its heroes. */
             if (match.played && !GREF(int32_t, OPENRAC_DATA(CHANGE_PENDING)) &&
-                GREF(uint8_t, OPENRAC_DATA(LOBBY_DATA))) {
+                GREF(uint8_t, LOBBY_DATA)) {
                 game_out();
                 match.hosting = c->room.host == c->session;
 
