@@ -57,7 +57,7 @@ enum class FrameOp : std::uint8_t {
     ViewBegin,     // the world that follows is split-screen view `index`'s, into rect
     ViewEnd,       // the open view ends (FrameRecording::views has its camera)
     ScreenEffect,  // screen_effects[index], a native post pass over the target as drawn so far
-    Strip,         // strips[index]: a world effect strip with its native material
+    Strip,         // strips[index]: a world effect strip, value its split-view owner or 0
     Upload,        // uploads[index]: an image the 2D layer's quads after it sample by its place
 };
 

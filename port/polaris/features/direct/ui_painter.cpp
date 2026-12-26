@@ -263,12 +263,20 @@ void log_dumped(const std::vector<DirectVertex>& vertices, float width, float he
 
 // ---- The recorder's commands ----
 
-void UiPainter::run(const FrameRecording& recording, std::span<const FrameSplice> splices) {
+void UiPainter::run(
+    const FrameRecording& recording,
+    std::span<const FrameSplice> splices,
+    std::span<const UiItem> items
+) {
+    if (items.empty()) {
+        items = recording.ui_items;
+    }
+
     // Each command in its place; an index past the recording is skipped.
     for (const FrameSplice& splice : splices) {
         // A recording cut short has fewer commands than its list named.
         if (splice.command < recording.commands.size()) {
-            run_command(recording, recording.commands[splice.command]);
+            run_command(recording, recording.commands[splice.command], items);
         }
     }
 
@@ -300,7 +308,9 @@ void UiPainter::keep_images(const FrameRecording& recording, std::span<const Fra
 }
 
 // NOLINTNEXTLINE(readability-function-size): a dispatch over FrameOp, one call a case.
-void UiPainter::run_command(const FrameRecording& r, const FrameCommand& c) {
+void UiPainter::run_command(
+    const FrameRecording& r, const FrameCommand& c, std::span<const UiItem> items
+) {
     // Each recorded command acts its own way.
     switch (c.op) {
         case FrameOp::World:
@@ -360,8 +370,8 @@ void UiPainter::run_command(const FrameRecording& r, const FrameCommand& c) {
             break;
         case FrameOp::UiItem:
             // An item index past the recording is skipped.
-            if (c.index < r.ui_items.size()) {
-                paint_item(r.ui_items[c.index], r.images);
+            if (c.index < items.size()) {
+                paint_item(items[c.index], r.images);
             }
 
             break;
