@@ -152,6 +152,17 @@ class Folds(unittest.TestCase):
         self.assertEqual(listed(0x21DADC, 0x21E660), [("func_L01_00500000", 0x21DADC)])
         self.assertEqual(listed(0x21DADC, 0x21DADC), [])
 
+    def test_a_larger_function_named_for_its_fields_is_parted_by_them(self):
+        # func_L00_00687A30 sets slots 97 and 127 of the callbacks, its copy in level 1 slots 1 and 2.
+        def setter(first, second):
+            return (*(NOP,) * 6, 0xAC430000 | first, JR_RA, 0xAC440000 | second)
+        name, places = "func_L00_00687A30", [(0, 0x687A30), (1, 0x52E4C8), (2, 0x5F3320)]
+        programs = object.__new__(tables.Programs)
+        programs.table, programs.names = [(name, 36, places)], dict.fromkeys(places, name)
+        copies = {0: setter(0x1FC, 0x184), 1: setter(8, 4), 2: setter(0x1FC, 0x184)}
+        programs.copies = lambda _name, _size, where: [(level, at, copies[level]) for level, at in where]
+        self.assertEqual(programs.split(), [(name, "func_L01_0052E4C8", [(1, 0x52E4C8)])])
+
     def test_a_call_some_copy_makes_to_another_function_is_listed(self):
         # The caller calls a function with two places in level 1 twice; level 2's copy calls another the second time.
         copies = [(1, 0x500000, (jal(0x501000), NOP, jal(0x501100), NOP)),
