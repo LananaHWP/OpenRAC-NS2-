@@ -213,6 +213,10 @@ uint32_t rac4_mp_wide_address(uint32_t address, int table) {
         return color_of(address >> 11) << 11;
     }
 
+    if (table == WIDE_COLOR_INDEX) {
+        return address < MP_ROOM_MAX ? color_of(address) : address;
+    }
+
     /* These two scans clear their arrays on entry and finish before calling out. */
     if (table == WIDE_TEAM_COUNTS || table == WIDE_TEAM_SEEN) {
         static gaddr counts;

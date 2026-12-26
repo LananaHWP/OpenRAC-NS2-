@@ -153,7 +153,7 @@
     X(COLOR_BEAM, 0x0038DDA8u, 4)                                                                  \
     X(COLOR_SHOT, 0x0038DFF8u, 4)                                                                  \
     X(COLOR_TEXT, 0x00391960u, 4)                                                                  \
-    X(COLOR_HERO, 0x00398070u, 4)                                                                  \
+    X(COLOR_HERO, 0x00398070u, 3)                                                                  \
     X(COLOR_MAP, 0x00398098u, 4)                                                                   \
     X(COLOR_GLOW, 0x003980C8u, 8)                                                                  \
     X(COLOR_VEHICLE, 0x00398120u, 16)
@@ -179,7 +179,8 @@ enum mp_wide_table {
     WIDE_TEAM_COUNTS,   /* match update's local counts[10] */
     WIDE_TEAM_BYTES,    /* sizeof(counts) in its clear */
     WIDE_TEAM_SEEN,     /* flag update's local seen[10] */
-    WIDE_HUD_RESET      /* clear and mark the additional score rows unused */
+    WIDE_HUD_RESET,     /* clear and mark the additional score rows unused */
+    WIDE_COLOR_INDEX    /* a colour lookup whose table varies by program */
 };
 
 /* What a match on the network has for rows: 10, or the room's size past that. It holds until the

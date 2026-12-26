@@ -1505,6 +1505,15 @@ static void test_wide(void) {
     CHECK(rac4_mp_wide_address(9 << 11, WIDE_TINT) == 9 << 11);
     CHECK(rac4_mp_wide_address(10 << 11, WIDE_TINT) == 10 << 11);
     CHECK(rac4_mp_wide_address(23 << 11, WIDE_TINT) == 2 << 11);
+    /* 006F5628 reads three consecutive bytes, 006F5670 a whole word. */
+    for (unsigned team = 0; team < 24; team++) {
+        const unsigned color = team > 10 ? (team - 1) % 10 : team;
+        CHECK(rac4_mp_wide_address(team, WIDE_COLOR_INDEX) == color);
+        for (unsigned channel = 0; channel < 3; channel++) {
+            CHECK(rac4_mp_wide_address(0x00398070u + 3 * team + channel, WIDE_COLOR_HERO)
+                  == 0x00398070u + 3 * color + channel);
+        }
+    }
 
     /* No two options of slots past ten are one word. */
     CHECK(rac4_mp_wide_rowoff(36, 80) == 116);

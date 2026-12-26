@@ -57,6 +57,8 @@ func_L00_007459C8	ea MEMBERS	D_001E0D78.slots[i].ids[j]
 func_L00_007463F8	ea MEMBERS	D_001E0D78.teams[t].players[j]
 # Two tables' addresses in one variable, each made a row's where it is formed.
 func_00544548	not ea	*cell
+# The material colour has a different table in each program (data_copies.tsv).
+func_L00_006F5670	value COLOR_INDEX	arg0 @ D_004CF008[arg0]
 # A team in the four bits of a model's flags.
 func_0047EB60	value TINT	a << 11
 func_L00_006EAF38	value TINT	team << 11
