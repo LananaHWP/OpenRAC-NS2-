@@ -3161,6 +3161,11 @@ class Unit:
     def rv_CallExpr(self, n: dict) -> str:
         return self.call(n)
 
+    def rv_MemberExpr(self, n: dict) -> str:
+        """A member of a record that is a value itself (a call's result): not an lvalue, so Clang
+        writes no load around it."""
+        return self.lv_member(n).text
+
     # ---- Lvalues ----
 
     def lv(self, n: dict) -> LV:
