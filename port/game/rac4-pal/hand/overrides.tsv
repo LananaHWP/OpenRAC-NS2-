@@ -66,3 +66,4 @@ func_L41_003DFDA0	overlay_3DF608.c
 func_L41_003DFF18	overlay_3DF780.c
 func_L41_003E0110	overlay_3DF978.c
 team_needed	overlay_3E2C68_team_needed.c
+func_L02_004CBF30	overlay_4CA368.c
