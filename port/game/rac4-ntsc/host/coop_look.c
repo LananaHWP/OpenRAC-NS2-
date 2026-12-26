@@ -32,6 +32,10 @@
 /* The port's picture under the line of a game that stands. */
 #define STANDING_PICTURE 0x52340016u
 
+/* How far a boss's health bar has come in at the right, 0 to 1 (0x004B4F40), and the room it takes. */
+#define BOSS_BAR_SHOWN 0x00309860u
+#define BOSS_BAR_ROOM 54
+
 /* A line about somebody stands this long, in seconds. */
 #define NEWS_SECONDS 4.0
 
@@ -315,7 +319,9 @@ static const char* state_text(const struct rac4_coop_seat* seat, char out[64]) {
 static void draw_others(const Page* p) {
     const MpView* const v = p->v;
     const float s = v->scale, wide = 132 * s, pitch = 26 * s;
-    const float r = v->w - 14 * s + v->at.side, l = r - wide;
+    const float boss = fminf(1, fmaxf(0, GREF(float, OPENRAC_DATA(BOSS_BAR_SHOWN))));
+    /* The others make way for a boss's bar as it slides in. */
+    const float r = v->w - 14 * s + v->at.side - BOSS_BAR_ROOM * s * boss, l = r - wide;
     /* Under the bolts' panel. */
     const float top = 66 * s;
     int count = 0;
