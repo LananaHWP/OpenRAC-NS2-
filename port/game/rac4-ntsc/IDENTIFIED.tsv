@@ -523,3 +523,5 @@ code	func_00465788	0x00465788	card_load_end	reports 2 or 22 when the card job fi
 code	func_004CB378	0x004CB378	menu_resume_save	requests the saved level in solo or co-op unless the card reported 22
 code	func_004661D8	0x004661D8	save_unpack_new_game	reads the disc's save of a new game and unpacks it, all but the settings (D_001711D0, D_00171D38); no slot is saved to any more
 data	D_0021F660	0x0021F660	title_resets	the title's first page (func_004A1E70) calls func_004661D8 when it opens next
+code	func_L01_00522F20	0x00522F20	scene_camera_update	a level scene's fades, path and states 1 to 5; ends black unless its record has +0xB3 and +0xB4 set
+code	func_L01_00538260	0x00538260	view_fade_from_black	sets a player's black weight (0x00222A50 of level 1) to 1 and lets it fall over a number of ticks
