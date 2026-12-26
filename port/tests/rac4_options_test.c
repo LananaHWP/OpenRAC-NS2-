@@ -307,7 +307,11 @@ int main(void) {
     /* Each frame: the game's wide picture off, its options kept for the next run. */
     GREF(uint8_t, 0x00171DEBu) = 1;
     GREF(uint8_t, 0x00171DF5u) = 4;
+    GREF(uint8_t, 0x00171D3Du) = 1;
+    GREF(int32_t, 0x00171D4Cu) = 1024;
     openrac_game_on_frame(1);
+    /* The first program's own values stay: nothing was set yet. */
+    CHECK(GREF(uint8_t, 0x00171D3Du) == 1 && GREF(int32_t, 0x00171D4Cu) == 1024);
     CHECK(GREF(uint8_t, 0x00171DEBu) == 0);
     CHECK(kept_language == 3 && openrac_game_language == 3);
     CHECK(GREF(uint8_t, 0x00171D3Eu) == 1 && kept_subtitles == 1);
@@ -317,6 +321,27 @@ int main(void) {
     rac4_options_restarted();
     openrac_game_on_frame(2);
     CHECK(GREF(uint8_t, 0x00171D3Eu) == 1 && kept_subtitles == 1);
+
+    /* So do the help text and the dialogue volume, switched off or silent as well. */
+    GREF(uint8_t, 0x00171D3Du) = 0;
+    GREF(int32_t, 0x00171D4Cu) = 0;
+    openrac_game_on_frame(3);
+    GREF(uint8_t, 0x00171D3Du) = 1;
+    GREF(int32_t, 0x00171D4Cu) = 1024;
+    rac4_options_restarted();
+    openrac_game_on_frame(4);
+    CHECK(GREF(uint8_t, 0x00171D3Du) == 0 && GREF(int32_t, 0x00171D4Cu) == 0);
+
+    /* A save brings its own, which the next quit keeps. */
+    GREF(uint8_t, 0x00171D3Du) = 1;
+    GREF(int32_t, 0x00171D4Cu) = 409;
+    openrac_game_on_frame(5);
+    CHECK(GREF(uint8_t, 0x00171D3Du) == 1 && GREF(int32_t, 0x00171D4Cu) == 409);
+    GREF(uint8_t, 0x00171D3Du) = 0;
+    GREF(int32_t, 0x00171D4Cu) = 1024;
+    rac4_options_restarted();
+    openrac_game_on_frame(6);
+    CHECK(GREF(uint8_t, 0x00171D3Du) == 1 && GREF(int32_t, 0x00171D4Cu) == 409);
 
     free(openrac_guest_base);
     puts("rac4 options: ok");

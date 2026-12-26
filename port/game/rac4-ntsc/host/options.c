@@ -11,7 +11,7 @@
  * enabled, the row's bar, its name's element, its value's, and the action, called with 1 for Cross
  * and Right, -1 for Left and 0 to show the value. From the top: stereo (+8 of the options at
  * 0x00171D38), subtitles (+6), three volumes whose values are sliders (+0xC, +0x10, +0x14), the
- * wide picture (+0xB3), the progressive scan (0x0021DE6C) and the last (+5).
+ * wide picture (+0xB3), the progressive scan (0x0021DE6C) and the help text (+5).
  *
  * The window's picture has the player's shape (the Video page's Picture), so the game's own 16:9,
  * which narrows the interface for a television that stretches it back, is kept off, and its row
@@ -33,8 +33,10 @@
 
 /* The options block, resident: one for every program. */
 #define OPTIONS 0x00171D38u
+#define OPTION_HELP (OPTIONS + 0x05u)      /* a byte */
 #define OPTION_SUBTITLES (OPTIONS + 0x06u) /* a byte */
 #define OPTION_SOUND (OPTIONS + 0x08u)     /* a word: 0 or 1 */
+#define OPTION_DIALOGUE (OPTIONS + 0x14u)  /* a word: 0 to 1024 */
 #define OPTION_WIDESCREEN (OPTIONS + 0xB3u)
 /* A byte: 0 and 1 English, 2 French, 3 German, 4 Spanish, 5 Italian. */
 #define OPTION_LANGUAGE (OPTIONS + 0xBDu)
@@ -533,8 +535,15 @@ static int console_language(int game) {
 static void (*s_previous_on_frame)(unsigned frame);
 static int s_restored; /* the kept options are back in the program that runs */
 
+/* The help text and the dialogue volume as they last were in this run, s_kept once they were read. */
+static int s_kept;
+static uint8_t s_help;
+static int32_t s_dialogue;
+
 /* The game started its program anew (a quit to the title): its options are the defaults again, but for
- * those it hands itself, which leave out the subtitles. */
+ * those it hands itself (0x001579F0: stereo, the first two volumes, the wide picture, the language). Of
+ * this page's rows the subtitles, the dialogue volume and the help text are missing there, so on the
+ * console a quit resets them. That the port keeps them is its own choice, not the disc's. */
 void rac4_options_restarted(void) {
     s_restored = 0;
 }
@@ -561,7 +570,17 @@ static void on_frame(unsigned frame) {
         if (sound == 0 || sound == 1) {
             GREF(int32_t, OPTION_SOUND) = sound;
         }
+
+        if (s_kept) {
+            GREF(uint8_t, OPTION_HELP) = s_help;
+            GREF(int32_t, OPTION_DIALOGUE) = s_dialogue;
+        }
     }
+
+    /* Read each frame: a save that is loaded brings its own. */
+    s_kept = 1;
+    s_help = GREF(uint8_t, OPTION_HELP);
+    s_dialogue = GREF(int32_t, OPTION_DIALOGUE);
 
     const int language = console_language(GREF(uint8_t, OPTION_LANGUAGE));
 
