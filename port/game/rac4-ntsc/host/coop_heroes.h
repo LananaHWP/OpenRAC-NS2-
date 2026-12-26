@@ -30,6 +30,9 @@ int rac4_coop_up(gaddr hero);
 /* The game's pad record of `slot`: the first, and the three of the second port. */
 gaddr rac4_coop_pad_record(int slot);
 
+/* Addressless import of the game's code (libraries.tsv): whose controls a page of the pause menu shows. */
+int game_coop_page_hero(int page);
+
 /* While it holds, the game's list of ten heroes has only some of them, for a function of the game that
  * asks each of the list about two. */
 struct coop_roster {

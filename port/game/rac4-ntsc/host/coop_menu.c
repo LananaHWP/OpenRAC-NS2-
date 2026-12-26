@@ -57,6 +57,14 @@ int func_004983E8(int before) {
     return answer;
 }
 
+/* The hero whose controls the pause menu's page shows: `page` 1 is the first's, 2 another's: with more than
+ * two his who opened the menu, or the second's when the first did. */
+int game_coop_page_hero(int page) {
+    const int who = RAC4_HERE(int32_t, MENU_HERO);
+
+    return page == 1 ? 0 : rac4_coop_wide() && who > 1 && who < rac4_coop_heroes() ? who : 1;
+}
+
 /* 0x0047F568: asks for a mode of the game, a menu mostly. With both heroes of two down it refuses: of
  * more, with all of them down. */
 int func_0047F568(int mode, int push, int with, int more, gaddr done) {

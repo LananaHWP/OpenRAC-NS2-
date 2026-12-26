@@ -44,6 +44,7 @@ IMPORTS = {
     "coop_history": "void *coop_history(void *, int)",
     "coop_prepare": "void coop_prepare(void)",
     "coop_level": "void coop_level(void)",
+    "coop_page_hero": "int coop_page_hero(int)",
     "coop_pad_row": "void *coop_pad_row(void *, int)",
     "coop_bolt_row": "void *coop_bolt_row(void *, int)",
 }
@@ -234,6 +235,33 @@ EDITS = {
         ("func_L00_00573220(D_00343E7C[0]);",
          "func_L00_00573220(D_00343E7C[0]);\n"
          "                for (s32 i = 2; i < coop_limit(0); i++) func_L00_00573220(D_00343E7C[i - 1]);"),
+    ],
+    # A page that waits for the partner waits for every hero.
+    "0049A438": [
+        ("func_0049A3A8(idx == 0)",
+         "(func_0049A3A8(idx == 0) && (!coop_limit(0) || (func_0049A3A8(1) && func_0049A3A8(2)"
+         " && (coop_limit(0) < 4 || func_0049A3A8(3)))))"),
+    ],
+    "0049B2F8": [
+        ("func_0049B2B8(arg0 == 0)",
+         "(func_0049B2B8(arg0 == 0) && (!coop_limit(0) || (func_0049B2B8(1) && func_0049B2B8(2)"
+         " && (coop_limit(0) < 4 || func_0049B2B8(3)))))"),
+    ],
+    # The controls page: the first hero's, or another's.
+    "004B8158": [
+        ("(D_0021F840 != 1)", "(coop_page_hero(D_0021F840))"),
+    ],
+    "004B83C8": [
+        ("? D_0021F840 != 1", "? coop_page_hero(D_0021F840)"),
+    ],
+    "004B84D0": [
+        ("(D_0021F840 != 1)", "(coop_page_hero(D_0021F840))"),
+    ],
+    "004B85D8": [
+        ("(D_0021F840 != 1)", "(coop_page_hero(D_0021F840))"),
+    ],
+    "004B8788": [
+        ("(D_0021F840 != 1)", "(coop_page_hero(D_0021F840))"),
     ],
     # The bolts, whose panel with the multiplier only the campaign's HUD has: two rows on the disc.
     "004AD7E0": [
