@@ -25,7 +25,9 @@ s32 func_00453EF0(u8 *camera, void *point, void *clip) {
     r.z = a.z * p.x + b.z * p.y + c.z * p.z;
     r.w = a.w * p.x + b.w * p.y + c.w * p.z;
 
-    if ((s32)(u32)clip > 0) {
+    /* The routine's bgtz: every address is positive there. The port's game stack, where callers keep `clip`, lies
+     * above 0x80000000, so only null means no store. */
+    if (clip != 0) {
         VEC(clip) = r;
     }
 
