@@ -51,6 +51,11 @@
  "twins": {
   "about": "NTSC-U functions no field pairs, PAL's name, the evidence.",
   "func_00161340": {"is": "func_00161350", "why": "Reads the byte func_00161330 sets; PAL's has it 0x10 later, as all around it (func_L00_00779AE8's jal)."},
+  "func_L01_005CDFC0": {"is": "func_L01_005D2928", "why": "Its first call skips the callee's opening test (0x005C2FC8 jumps past it); func_L00_006195F0 is func_L00_00616600, which does not."},
+  "func_L01_005CF8B8": {"is": "func_L01_005D4228", "why": "The same call; func_L00_0061AB40 is func_L00_00617B48."},
+  "func_00437DD0": {"is": "func_004382D0", "why": "Calls func_004454E0's twin, func_00445B08; func_004382F0 is func_00437DF0, the next one."},
+  "func_00437E10": {"is": "func_00438310", "why": "The first of two empty functions; func_00438318 is func_00437E18."},
+  "func_0047F538": {"is": "func_0047FE68", "why": "Sets the wait 0x0021F360; PAL's takes five sixths of it, for 50 Hz. func_0047FE90 is func_0047F548, which sets the next word."},
   "func_004454E0": {"is": "func_00445B08", "why": "The same 13 calls and stores; func_00445BE0 is the function that undoes it, NTSC-U's func_004455A8 (func_L00_005975A8's jal)."}
  },
  "addresses": {
