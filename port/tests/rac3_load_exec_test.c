@@ -16,13 +16,19 @@
 #include "openrac/guest.h"
 #include "rac3_version.h"
 
+#if defined(_WIN32)
+#include <windows.h>
+#else
+#include <sys/mman.h>
+#endif
+
 #define BLOCK 0x001BD300u
 #define PATH 0x00171830u
 #define ARGV 0x00200000u
 #define STRINGS 0x00200100u
+#define OPTIONS (GUEST_STACK_TOP - 0x40u)
 
-static uint8_t memory[0x02000000];
-uint8_t* openrac_guest_base = memory;
+uint8_t* openrac_guest_base;
 
 static char loaded[160];
 
@@ -49,17 +55,38 @@ static void ask(const char* path) {
     rac3_load_exec(PATH, 2, ARGV);
 }
 
+/* The console's memory and the port's own, at their places in 4 GB of addresses. */
+static uint8_t* reserve(void) {
+    const size_t size = (size_t)GUEST_PORT + GUEST_PORT_SIZE;
+#if defined(_WIN32)
+    uint8_t* const at = VirtualAlloc(NULL, size, MEM_RESERVE, PAGE_READWRITE);
+
+    CHECK(at != NULL && VirtualAlloc(at, GUEST_RAM_SIZE, MEM_COMMIT, PAGE_READWRITE) != NULL);
+    CHECK(VirtualAlloc(at + GUEST_PORT, GUEST_PORT_SIZE, MEM_COMMIT, PAGE_READWRITE) != NULL);
+    return at;
+#else
+    void* const at =
+        mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
+
+    CHECK(at != MAP_FAILED);
+    return at;
+#endif
+}
+
 int main(void) {
     static volatile int asked;
+
+    openrac_guest_base = reserve();
 
     CHECK(rac3_exec_program() == RAC3_EXEC_BOOT);
     rac3_exec_write_arguments(BLOCK);
     CHECK(GREF(int32_t, BLOCK) == 0);
 
     strcpy((char*)G(STRINGS), "multi");
-    strcpy((char*)G(STRINGS + 16u), "BOPT=0102");
+    /* The game writes its settings in 0x00398128's frame, so on the port's game stack. */
+    strcpy((char*)G(OPTIONS), "BOPT=0102");
     GREF(gaddr, ARGV) = STRINGS;
-    GREF(gaddr, ARGV + 4u) = STRINGS + 16u;
+    GREF(gaddr, ARGV + 4u) = OPTIONS;
 
     if (setjmp(*rac3_exec_jump()) == 0) {
         ask("cdrom0:\\NETGUI\\NTGUI.ELF;1");

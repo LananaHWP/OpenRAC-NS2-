@@ -19,6 +19,7 @@ void func_004BA888(void);
 void func_004BA338(int by);
 void func_L00_006421B8(int by);
 void rac4_options_install(void);
+void rac4_options_restarted(void);
 
 uint8_t* openrac_guest_base;
 uint32_t openrac_guest_ram_size = 0x02000000u;
@@ -309,6 +310,12 @@ int main(void) {
     openrac_game_on_frame(1);
     CHECK(GREF(uint8_t, 0x00171DEBu) == 0);
     CHECK(kept_language == 3 && openrac_game_language == 3);
+    CHECK(GREF(uint8_t, 0x00171D3Eu) == 1 && kept_subtitles == 1);
+
+    /* A quit to the title starts the program anew with subtitles off: the player's choice stays. */
+    GREF(uint8_t, 0x00171D3Eu) = 0;
+    rac4_options_restarted();
+    openrac_game_on_frame(2);
     CHECK(GREF(uint8_t, 0x00171D3Eu) == 1 && kept_subtitles == 1);
 
     free(openrac_guest_base);

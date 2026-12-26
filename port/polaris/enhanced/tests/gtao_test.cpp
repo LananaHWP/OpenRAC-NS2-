@@ -985,6 +985,71 @@ void test_timestamp_recording(test::GlContext& context, std::string& error) {
     stats::set_enabled(stats::Client::Overlay, false);
 }
 
+// Checks that a flat patch lying just above the floor, as snow and sand are laid over the ground, gets
+// no black rim. Without the lighting's prepass AO takes its normals from depth alone, and at a low
+// camera the step up to the patch is shorter in depth than the step along the floor.
+void patch_over_floor() {
+    auto level = corner(false);
+
+    // A second floor a little above the first, over the middle of it.
+    for (std::size_t i = 0; i < 4; ++i) {
+        scene::Vertex vertex = level.vertices[i];
+
+        vertex.position[0] *= 0.5f;
+        vertex.position[1] *= 0.5f;
+        // About one pixel's step along the floor there, so that the step up to it is none in depth.
+        vertex.position[2] = 0.0076f;
+        level.vertices.push_back(vertex);
+    }
+
+    level.indices = {0, 1, 2, 0, 2, 3, 8, 9, 10, 8, 10, 11};
+    level.models.back().primitives = {{0, 12, 0}};
+
+    renderer::Renderer renderer;
+
+    renderer.set_ambient_occlusion(std::make_unique<renderer::Gtao>());
+    scene::LevelScene scene;
+
+    lighting::use_scene_lighting(scene);
+    std::string error;
+
+    CHECK(scene.upload(level, renderer.textures(), error));
+    CHECK(
+        renderer.add(std::make_unique<scene::LayerRenderer>(scene, scene::Layer::Terrain), error)
+    );
+    CHECK(renderer.init(error));
+    renderer::FrameBuffer frame;
+
+    CHECK(frame.create(960, 720, error, 1));
+    renderer::FrameInput input;
+
+    input.camera.view = renderer::look_along({0, -7, 1.6f}, {0, 7, -1.6f}, {0, 0, 1});
+    input.camera.projection = renderer::perspective_reversed(1.0f, 960.0f / 720.0f, 0.1f, 100);
+    renderer.render(input, {frame.id(), 960, 720});
+    const auto plain = frame.read_rgba();
+
+    input.gtao = true;
+    renderer.render(input, {frame.id(), 960, 720});
+    const auto ao = frame.read_rgba();
+    const std::size_t middle = (std::size_t{360} * 960 + 480) * 4;
+    bool black_rim = false;
+
+    // The floor is in the middle of the picture, and the patch's edge does take some shade.
+    CHECK(plain[middle] > 0);
+    CHECK(ao != plain);
+
+    // The edge keeps four fifths of its light; taken for a wall, the floor there kept little over half.
+    for (std::size_t pixel = 0; pixel < plain.size(); pixel += 4) {
+        black_rim = black_rim || ao[pixel] * 10 < plain[pixel] * 7;
+    }
+
+    CHECK(!black_rim);
+    CHECK(gl::glGetError() == gl::GL_NO_ERROR);
+    renderer.release();
+    scene.release();
+    frame.release();
+}
+
 }  // namespace
 
 // Keeps compilation assertions fresh, then checks the complete rendering matrix.
@@ -1019,6 +1084,7 @@ int main(int argc, char** argv) try {
         test_grazing_smooth_normals(-1, samples);
     }
 
+    patch_over_floor();
     timing.lap("grazing normals");
 
     check_scene(false, 1);

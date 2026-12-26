@@ -150,6 +150,10 @@ void rac4_scene_sound_install(void) {}
 
 void rac4_text_check_install(void) {}
 
+void rac4_options_restarted(void) {
+    CHECK(0);
+}
+
 void rac4_options_install(void) {
     options_installed = 1;
 }

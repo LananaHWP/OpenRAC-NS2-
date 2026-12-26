@@ -24,6 +24,7 @@ void func_00126E20(int cache);
 int func_0011EAD0(int callback);
 int func_00157C58(int count, int entries);
 void rac4_options_install(void);      /* options.c */
+void rac4_options_restarted(void);    /* options.c */
 void rac4_play_host_install(void);    /* play.c */
 void rac4_play_install(void);         /* play.c */
 void rac4_tools_install(void);        /* tools.c */
@@ -94,6 +95,7 @@ int func_001574E8(void) {
     } else {
         openrac_guest_sp = stack;
         rac4_exec_reload();
+        rac4_options_restarted();
     }
 
     trace_boot("func_0012D690");
