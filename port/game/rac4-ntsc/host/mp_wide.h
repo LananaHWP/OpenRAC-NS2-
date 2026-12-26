@@ -134,7 +134,7 @@
 
 /* What the game keeps for each hero of its own. From MAP_DATA on, the addresses are the maps' (level 41). */
 #define MP_WIDE_HERO(X)                                                                            \
-    X(HERO_POOL, 0x01F0C850u, 0x3AB8) /* the heroes of other consoles */                           \
+    X(HERO_POOL, 0x01F0C850u, 0x3AB0) /* the heroes of other consoles */                           \
     X(HERO_ITEMS, 0x001D3F90u, 0x12B0) /* weapons, levels and ammo */                              \
     X(HERO_START, 0x00171B67u, 1)     /* the weapon a hero starts with */                          \
     X(HERO_MODEL, 0x001DFBF0u, 4)     /* his skin's model */                                       \
