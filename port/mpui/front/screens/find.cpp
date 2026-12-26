@@ -204,7 +204,8 @@ void draw_find(Front& front, Area body) {
     const Area table = draw_box(ui, body);
     const Area rows = draw_heading(ui, table, say("GAME"), {}, Align::LEFT);
     constexpr TextStyle kColumn{Font::WIDE, 13.0f};
-    Area head = Area{table.x, table.y, table.w, theme::kRow}.inset(theme::kPad * 0.5f, 0.0f);
+    Area head = Area{table.x, table.y, table.w, theme::kRow}
+                    .inset(theme::kPad * 0.5f + look().row_mark, 0.0f);
     head.cut_right(Ui::bar_width(rows, count));
     front.paint().text(head.cut_right(kPing), say("PING"), kColumn, theme::kGold, Align::RIGHT);
     head.cut_right(kPlayers + 6.0f + kMark * kMarks);

@@ -84,7 +84,7 @@ void draw_contestant(
     Front& front, const ListRow& row, const openrac_front_person* person, TextStyle style, bool marks
 ) {
     Painter& paint = front.paint();
-    Area line = row.area.inset(8.0f, 0.0f);
+    Area line = row.area.inset(4.0f, 0.0f);
 
     if (person == nullptr) {
         line.cut_left(17.0f);
@@ -101,13 +101,13 @@ void draw_contestant(
     draw_mark(paint, line.cut_right(16.0f), *person);
 
     // A wide column says more of them.
-    if (line.w > 190.0f) {
+    if (line.w > 182.0f && !has(*person, OPENRAC_FRONT_LOADING)) {
         front.ui().ping(line.cut_right(46.0f), person->ping);
         line.cut_right(6.0f);
         draw_card_icons(front, line.cut_right(36.0f), *person, lit);
         line.cut_right(4.0f);
     }
-    if (line.w > 230.0f && !has(*person, OPENRAC_FRONT_LOADING)) {
+    if (line.w > 222.0f && !has(*person, OPENRAC_FRONT_LOADING)) {
         paint.text(
             line.cut_right(96.0f),
             person->skin_name,

@@ -440,7 +440,11 @@ std::uint32_t Ui::take_sounds() {
 bool Ui::command(const Area& area, std::string_view label, bool enabled, Colour colour) {
     const Item it = item(make_id(label), area, enabled);
     m_painter->text(
-        area.inset(theme::kPad, 0.0f), label, kHeadingStyle, text_colour(it, colour), Align::CENTRE
+        area.inset(theme::kPad + look().row_mark * 0.5f, 0.0f),
+        label,
+        kHeadingStyle,
+        text_colour(it, colour),
+        Align::CENTRE
     );
     m_painter->rule(area);
 
@@ -469,7 +473,6 @@ bool Ui::button(const Area& area, std::string_view label, bool enabled) {
 
 Area Ui::option_row(const Area& area, std::string_view label, const Item& it, float value) {
     Area line = area.inset(theme::kPad * 0.75f, 0.0f);
-    line.cut_right(look().row_mark * 0.5f);
     std::string name(label);
 
     // The game puts a colon after the name of what is set.
@@ -490,7 +493,9 @@ Area Ui::option_row(const Area& area, std::string_view label, const Item& it, fl
 }
 
 int Ui::option(const Area& area, std::string_view label, std::string_view value, bool enabled) {
-    return option(item(make_id(label), area, enabled), area, label, value);
+    return option(
+        item(make_id(label), area, enabled), area.inset(look().row_mark, 0.0f), label, value
+    );
 }
 
 int Ui::option(const Item& it, const Area& area, std::string_view label, std::string_view value) {
@@ -536,7 +541,9 @@ int Ui::option(const Item& it, const Area& area, std::string_view label, std::st
 }
 
 bool Ui::toggle(const Area& area, std::string_view label, bool& on, bool enabled) {
-    return toggle(item(make_id(label), area, enabled), area, label, on);
+    return toggle(
+        item(make_id(label), area, enabled), area.inset(look().row_mark, 0.0f), label, on
+    );
 }
 
 bool Ui::toggle(const Item& it, const Area& area, std::string_view label, bool& on) {
@@ -567,7 +574,14 @@ bool Ui::slider(
     std::string_view value,
     bool enabled
 ) {
-    return slider(item(make_id(label), area, enabled), area, label, share, step, value);
+    return slider(
+        item(make_id(label), area, enabled),
+        area.inset(look().row_mark, 0.0f),
+        label,
+        share,
+        step,
+        value
+    );
 }
 
 bool Ui::slider(
@@ -821,6 +835,18 @@ void Ui::move_list(ListState& state, const ListSpec& spec, int page) {
     }
 }
 
+void Ui::scroll_still(ListState& state, const ListSpec& spec, float most) {
+    if (!m_reading || editing()
+        || m_layers[m_stack.back()].focus != make_id(spec.name, state.key)) {
+        return;
+    }
+    if (state.target < most && take(PRESS_DOWN)) {
+        state.target = std::min(state.target + spec.pitch, most);
+    } else if (state.target > 0.0f && take(PRESS_UP)) {
+        state.target = std::max(state.target - spec.pitch, 0.0f);
+    }
+}
+
 float Ui::bar_width(const Area& area, int count, float pitch) {
     return static_cast<float>(count) * pitch > area.h + 0.5f ? look().bar + 5.0f : 0.0f;
 }
@@ -885,7 +911,9 @@ ListResult Ui::list(
     const float most = std::max(0.0f, static_cast<float>(spec.count) * spec.pitch - area.h);
     const int page = std::max(1, static_cast<int>(area.h / spec.pitch) - 1);
 
-    if (state.has_key) {
+    if (state.has_key && spec.still) {
+        scroll_still(state, spec, most);
+    } else if (state.has_key) {
         move_list(state, spec, page);
     }
 
@@ -926,15 +954,22 @@ ListResult Ui::list(
         };
         const Area seen = intersect(whole, rows);
         const Id row_id = make_id(spec.name, key_of(n));
-        ListRow each{n, whole, {}};
+        // What a row holds keeps clear of the marks of the selection.
+        ListRow each{n, whole.inset(look().row_mark, 0.0f), {}};
 
-        if (!spec.heading || !spec.heading(n)) {
+        if (spec.still) {
+            layer.entries.push_back({row_id, seen, true, id});
+            each.item.focused = layer.focus == row_id;
+        } else if (!spec.heading || !spec.heading(n)) {
             each.item = item(row_id, seen, true, false);
             layer.entries.back().list = id;
         }
 
         if (each.item.focused) {
-            draw_bar(whole, true);
+            if (!spec.still) {
+                draw_bar(whole, true);
+            }
+
             // The pointer or Tab may have brought the selection here.
             state.cursor = n;
             state.key = key_of(n);

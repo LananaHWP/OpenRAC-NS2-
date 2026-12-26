@@ -103,6 +103,7 @@ void draw_record(Front& front, Area body, int page) {
     const Area box = draw_box(ui, body);
     ListSpec spec;
     spec.name = "facts";
+    spec.still = look().row_mark > 0.0f;
     spec.count = static_cast<int>(lines.size());
     spec.heading = [&lines](int n) {
         return lines[static_cast<std::size_t>(n)].heading;
@@ -171,7 +172,8 @@ void draw_ranking(Front& front, Area body) {
         table.cut_top(4.0f);
     }
 
-    Area head = Area{table.x, table.y, table.w, theme::kRow}.inset(theme::kPad * 0.5f, 0.0f);
+    Area head = Area{table.x, table.y, table.w, theme::kRow}
+                    .inset(theme::kPad * 0.5f + look().row_mark, 0.0f);
     const Area rows = draw_heading(ui, table, "");
     constexpr float kPlace = 46.0f;
     constexpr float kScore = 92.0f;
@@ -219,6 +221,7 @@ void draw_ranking(Front& front, Area body) {
             paint.text(line.cut_right(record), rank.record, kBodyText, theme::kMuted, Align::RIGHT);
             line.cut_right(20.0f);
             paint.text(line.cut_right(clan), rank.clan, kBodyText, theme::kMuted);
+            line.cut_right(theme::kPad);
         }
 
         paint.text(line, rank.name, kBodyText, name_colour(rank.flags, row.item.focused));

@@ -95,7 +95,8 @@ void draw_results(Front& front, Area body) {
 
     const float column = !front.wide() ? 58.0f : shown ? 74.0f : 88.0f;
     const Area table = draw_box(ui, body);
-    Area head = Area{table.x, table.y, table.w, theme::kRow}.inset(theme::kPad * 0.5f, 0.0f);
+    Area head = Area{table.x, table.y, table.w, theme::kRow}
+                    .inset(theme::kPad * 0.5f + look().row_mark, 0.0f);
     const Area rows = draw_heading(ui, table, say("PLAYER"), {}, Align::LEFT);
 
     const float least = ui.touch() ? look().touch_result_pitch : 19.0f;
