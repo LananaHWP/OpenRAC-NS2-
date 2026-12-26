@@ -430,3 +430,8 @@ code	func_L00_006D1D98	0x006D1D98	hud_xp_bar	the EXP bar
 code	func_L01_00577C70	0x00577C70	collision_relocate	a level's collision addresses after its load
 code	func_0044CFE8	0x0044CFE8	effects_begin	the effects' pass begins: seven settings from 0x003D76C0 (blend, tests, wrap, fog colour, filter, depth) sent, and written into the record at 0x00239540, so that none is sent again while it holds
 data	-	0x00239540	draw_settings_known	what the effects' pass has set: +0x00 in use, +0x18 blend, +0x20 wrap, +0x28 fog colour, +0x30 tests, +0x38 filter, +0x40 texture, +0x48 depth
+code	func_L01_004D9BD0	0x004D9BD0	vehicle_arrival	the light a vehicle comes in with: brightens, rises, stands, fades (class 0x276E)
+code	func_L01_004DA300	0x004DA300	vehicle_arrival_disc	its disc: a fan of 17 points, opaque with alpha 0xFF for the screen glow
+code	func_L01_004DA638	0x004DA638	vehicle_arrival_column	its column: a ring of 17 pairs and a cap, opaque with alpha 0xFF for the screen glow
+data	-	0x003D7770	effect_blends	fifteen settings of the effects by number, 0x30 bytes each: +0x10 blend word, +0x20 tests (4 = opaque, alpha at least 0x60)
+data	-	0x0021EC30	effect_blends_marked	which of the first five settings set bit 0 of 0x002209B8
