@@ -8020,6 +8020,23 @@ class CorrectionsWithoutEffect(unittest.TestCase):
                          ["func_A -> func_L00_C", "func_D -> func_B"])
 
 
+class ResultRowsByFunction(unittest.TestCase):
+    def test_a_row_holds_for_the_callee_under_its_levels_name(self):
+        summary = {"results_zeroed": {"func_L00_00531C70": ["func_L00_005332F8"]}}
+        allow = {("func_L00_00531C70", "func_00403308"): "nobody reads it"}
+        one = {"func_00403308": (-1, 0x403308), "func_L00_005332F8": (-1, 0x403308)}
+        self.assertEqual(hostgen.result_guard(summary, allow, same=lambda n: one.get(n, n)),
+                         {"results_zeroed_unallowed": [], "result_allow_unused": []})
+        self.assertEqual(len(hostgen.result_guard(summary, allow)["results_zeroed_unallowed"]), 1)
+
+    def test_findings_stop_only_ci(self):
+        with mock.patch.dict(hostgen.os.environ, {"CI": ""}):
+            self.assertTrue(hostgen.findings_only({"findings": "ci"}))
+            self.assertFalse(hostgen.findings_only({}))
+        with mock.patch.dict(hostgen.os.environ, {"CI": "true"}):
+            self.assertFalse(hostgen.findings_only({"findings": "ci"}))
+
+
 class IdleRows(unittest.TestCase):
     """hostgen.json "idle_rows": rows of the guards' tables that nothing needs any more."""
 
