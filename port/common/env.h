@@ -224,6 +224,7 @@ enum class Var : std::uint16_t {
     Rac4NetLog,
     Rac4Next,
     Rac4Show,
+    Rac4Steps,
     Rac4Texts,
     Reach,
     Record,

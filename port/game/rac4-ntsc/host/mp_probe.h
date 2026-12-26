@@ -12,6 +12,8 @@
 
 /* Each frame, from net_update's wrap. */
 void rac4_mp_probe(void);
+/* With OPENRAC_RAC4_STEPS=1: the game's steps and the match's clock beside the computer's, a line a second. */
+void rac4_probe_steps(void);
 
 /* mp_probe_script.c: what this console's hero does in the match, and the scores it sees. */
 void rac4_mp_probe_script(void);
