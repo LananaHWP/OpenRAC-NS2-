@@ -1,11 +1,7 @@
 {
  "about": "What rac4-pal rests on besides the same code. Written by port/tools/hostgen/release_rac4.py; do not edit.",
  "left_out": {},
- "host_unresolved": {
-  "0x01000193": [
-   "coop_state.c"
-  ]
- },
+ "host_unresolved": {},
  "hand_unresolved": {},
  "own_c_unused": [],
  "pal_c": {
