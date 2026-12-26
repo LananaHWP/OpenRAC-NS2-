@@ -43,6 +43,8 @@ int rac4_front_photo_pixels(int map, int side, uint8_t* rgba);
 void rac4_front_fill_servers(openrac_front_state* state, const char* here);
 /* Asks them all again; at most every five seconds. */
 void rac4_front_ask_servers(void);
+/* Asks the server `here` again for its players and games, once they are old. */
+void rac4_front_ask_here(const char* here);
 /* Writes the address of the server `key`, "" for none that is listed. */
 void rac4_front_server_address(uint64_t key, char out[262]);
 /* The first server of the list, "" when there is none. */
@@ -128,6 +130,15 @@ int rac4_front_coop_command(const openrac_front_command* command);
 int rac4_front_coop_enter(const char* code, int route);
 /* What a campaign of an invitation is, "" for a broken advert. */
 void rac4_front_say_coop(char* out, size_t size, const uint8_t* advert, size_t bytes);
+
+/* mp_front_saves.c: this player's saved campaigns */
+
+/* The card's slots, those without a campaign unused. */
+const openrac_front_save* rac4_front_saves(int* count);
+/* The planet the one in `slot` goes on on, 0 for none. */
+int rac4_front_save_level(int slot);
+/* Marks which of that planet's missions are open in it, and how hard they were won. */
+void rac4_front_save_missions(int slot, openrac_front_mission* missions, int count);
 
 /* mp_front_drive.c */
 /* A room was asked for: its box until the answer, or that it could not be. */
