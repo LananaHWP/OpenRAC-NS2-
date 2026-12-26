@@ -201,6 +201,7 @@ constinit const Look kDeadlocked{
     .row_side = 1.0f,
     .row_mark = 8.0f,
     .bar = 10.0f * kAcross,
+    .columns = true,
     .clear_keys = true,
     .rules = false,
     .touch_result_pitch = 25.0f,
