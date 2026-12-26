@@ -296,7 +296,7 @@ static struct {
     int count;
     uint32_t rgba;
     float left, top;
-} shade;
+} filled;
 
 int rac4_view_covers(float rect[4]) {
     rect[0] = canvas.left;
@@ -308,10 +308,10 @@ int rac4_view_covers(float rect[4]) {
 
 void openrac_frame_fill(const float* rect, uint32_t rgba, int blend) {
     CHECK((blend & OPENRAC_PICTURE_WHOLE) != 0 || rect != NULL);
-    shade.count++;
-    shade.rgba = rgba;
-    shade.left = rect != NULL ? rect[0] : -1;
-    shade.top = rect != NULL ? rect[1] : -1;
+    filled.count++;
+    filled.rgba = rgba;
+    filled.left = rect != NULL ? rect[0] : -1;
+    filled.top = rect != NULL ? rect[1] : -1;
 }
 
 int rac4_in_level(void) {
@@ -1292,9 +1292,9 @@ static void scores(void) {
     };
 
     begin("alive");
-    shade.count = 0;
+    filled.count = 0;
     func_L00_0059F8E8(0);
-    CHECK(!openrac_online.hud.scores[0] && shade.count == 0);
+    CHECK(!openrac_online.hud.scores[0] && filled.count == 0);
     end();
     health(0, 0);
 
@@ -1302,9 +1302,9 @@ static void scores(void) {
         GREF(uint8_t, SETTINGS + SETTINGS_MODE) = (uint8_t)MODES[i].mode;
         now += 8000 - now % 8000; /* the board's first page */
         begin(MODES[i].name);
-        shade.count = 0;
+        filled.count = 0;
         func_L00_0059F8E8(0);
-        CHECK(shade.count == 1 && shade.rgba == RAC4_SCORE_SHADE && shade.left < 0);
+        CHECK(filled.count == 1 && filled.rgba == RAC4_SCORE_SHADE && filled.left < 0);
         CHECK(openrac_online.hud.scores[0] && rac4_match_hud_covered(0));
         CHECK(shows(MODES[i].head) && shows("DEATHS") && shows(MODES[i].best));
         CHECK(shows("Blue") && shows("Red"));
@@ -1455,11 +1455,11 @@ static void split(void) {
                           rac4_view_canvas
                       ){view, 0, (float)view * 208, 512, 208, 256, 104 + (float)view * 208, 0, 2};
             health(1, view ? 0 : 50);
-            shade.count = 0;
+            filled.count = 0;
             func_L00_0059F8E8(view);
             /* The second player's board darkens his view alone. */
-            CHECK(shade.count == view);
-            CHECK(!view || (shade.left == canvas.left && shade.top == canvas.top));
+            CHECK(filled.count == view);
+            CHECK(!view || (filled.left == canvas.left && filled.top == canvas.top));
             func_00541060();
             CHECK(openrac_online.hud.views == 2 && openrac_online.hud.beside == beside);
             CHECK(openrac_online.hud.scores[view] == view);
