@@ -1334,8 +1334,26 @@ bool UiPainter::cut_item(const UiItem& item, DirectState& s, DirectVertex (&corn
     const bool upright = corners[0].x == corners[2].x && corners[1].x == corners[3].x
                          && corners[0].x != corners[1].x;
 
-    // Only an upright item on the screen can be cut by its corners.
-    if (m_panel != 0 || !upright) {
+    if (m_panel != 0) {
+        return true;
+    }
+
+    // Only an upright item can be cut by its corners. What a slanted one is cut to goes out with it,
+    // where the way is known: its element goes as a whole. Deadlocked's radar is cut to its octagon
+    // by four slanted shapes, which were left in the box's old place.
+    if (!upright) {
+        const std::int32_t width = static_cast<std::int32_t>(m_config.screen_width);
+
+        if (item.place != 0 && (item.flags & kUiItemWhole) != 0 && (item.flags & kUiItemView) == 0
+            && (s.scissor.x0 > 0 || s.scissor.x1 < width - 1)) {
+            const auto way = static_cast<std::int32_t>(std::lround(
+                item.side * static_cast<float>(width) / std::max(item.screen_width, 1.0f)
+            ));
+
+            s.scissor.x0 += way;
+            s.scissor.x1 += way;
+        }
+
         return true;
     }
 
