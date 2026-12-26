@@ -32,7 +32,12 @@ struct coop_link {
     unsigned (*here)(void);
     /* Those who still have their seat: the ones here, and who may come back to his. */
     unsigned (*seated)(void);
+    /* A load begins, so this player will not answer for a while; 0: it is over. */
+    void (*loads)(int on);
 };
+
+/* The room as the campaign's link (coop_online.c); NULL in no such room. */
+const struct coop_link* coop_link_room(void);
 
 /* TEST ONLY: the players are programs of this machine. OPENRAC_RAC4_COOP names the port, the seat and the
  * number of seats; `lost` percent of the input packets are dropped, and all wait `ms` longer. */
