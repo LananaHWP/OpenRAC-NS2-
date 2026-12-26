@@ -163,6 +163,18 @@ void openrac_frame_wide(int asked) {
     wide_now = asked;
 }
 
+/* The split frame holds the window wide across its draws until the HUD releases it. */
+static int wide_held;
+
+void rac4_wide_holds(int on) {
+    wide_held = on;
+    openrac_frame_wide(on);
+}
+
+void rac4_wide(int on) {
+    openrac_frame_wide(on || wide_held);
+}
+
 void openrac_ui_view(const openrac_ui_split_view* view) {
     CHECK(!wide_now);
 

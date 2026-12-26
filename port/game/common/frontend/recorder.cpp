@@ -232,6 +232,11 @@ bool ui_item(std::span<const std::uint8_t> ram, const openrac_game_ui_item& item
     // An item that names no screen is on the console's 512 by 448 (assumed).
     out.screen_width = item.screen_width > 0.0f ? item.screen_width : 512.0f;
     out.screen_height = item.screen_height > 0.0f ? item.screen_height : 448.0f;
+    // The recorder passes flags through unchanged, so a light must never become a stencil.
+    static_assert(OPENRAC_UI_ADD == renderer::kUiItemAdd);
+    static_assert(OPENRAC_UI_SHAPE == renderer::kUiItemShape);
+    static_assert(OPENRAC_UI_OUTSIDE == renderer::kUiItemOutside);
+    static_assert(OPENRAC_UI_WHOLE == renderer::kUiItemWhole);
     out.flags = item.flags;
     out.side = item.side;
     // A place means something only for an item placed beside the picture.
