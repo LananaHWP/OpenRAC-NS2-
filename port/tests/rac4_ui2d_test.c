@@ -1143,6 +1143,8 @@ void rac4_menu_log_glyph(void);
 void rac4_menu_log_glyph(void) {}
 void rac4_menu_cleared(void);
 void rac4_menu_cleared(void) {}
+void rac4_menu_covered(void);
+void rac4_menu_covered(void) {}
 void rac4_menu_log_left_out(uint64_t texture, float x, float y);
 void rac4_menu_log_left_out(uint64_t texture, float x, float y) {
     (void)texture, (void)x, (void)y;

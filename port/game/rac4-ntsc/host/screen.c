@@ -153,6 +153,10 @@ void func_00449BF8(int red, int green, int blue, int alpha) {
     /* A cover of the whole screen is one of the whole window. */
     if (view_rect(rect)) {
         openrac_frame_fill(NULL, rgba, rac4_blend() | OPENRAC_PICTURE_WHOLE);
+
+        if (rgba == 0x80000000u) {
+            rac4_menu_covered();
+        }
     } else {
         openrac_frame_fill(rect, rgba, rac4_blend());
     }

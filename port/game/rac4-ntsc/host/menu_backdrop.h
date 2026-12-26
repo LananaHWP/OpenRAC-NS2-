@@ -10,5 +10,7 @@
 void rac4_menu_backdrop_next(int score);
 /* The whole frame was cleared (func_004594C8). */
 void rac4_menu_cleared(void);
+/* A solid black box was drawn over the whole screen (func_00449BF8). */
+void rac4_menu_covered(void);
 
 #endif
