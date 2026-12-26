@@ -32,6 +32,7 @@
 
 extern "C" {
 #include "game/rac4-ntsc/host/draw_state.h"
+#include "game/rac4-ntsc/host/views.h"
 }
 
 using namespace openrac::renderer;
@@ -339,12 +340,12 @@ std::vector<Group> groups(int split) {
             box(0.137f, 0.304f, 0.223f, 0.281f),
             box(0.42f, 0.207f, 0.3f, 0.04f)}}}}
     );
-    // The health with the experience and the level, across the middle.
+    // Health stays in the middle except in a match's quarters, where it is on the right.
     all.push_back(
         {"health",
          0x08,
          0,
-         0.0f,
+         split >= 2 ? 1.0f : 0.0f,
          {{0.5f,
            {box(0.318f, 0.084f, 0.03f, 0.03f),
             box(0.432f, 0.094f, 0.234f, 0.029f),
@@ -413,23 +414,28 @@ void rac4_screen_size(int* width, int* height) {
 
 void rac4_view_interface(int) {}
 
-// No two views stand side by side (host/views.c).
-int rac4_beside_hud(void* /*hud*/) {
+// The game's layouts, without the port's side-by-side option (rac4_views_test.c).
+int rac4_views_beside(void) {
     return 0;
 }
 
-int rac4_views_beside() {
+int rac4_beside_hud(rac4_hud_beside*) {
     return 0;
 }
 
-void rac4_wide_holds(int) {}
-
-// A player's HUD layout: 4 is that of a quarter, which three and four players have.
-int func_00497810(unsigned /*player*/) {
-    return GREF(std::int32_t, kSplit) >= 2 ? 4 : 0;
+int func_00497810(unsigned player) {
+    const auto split = GREF(std::int32_t, kSplit);
+    if (player > static_cast<unsigned>(split)) {
+        return player == kShared ? 0 : -1;
+    }
+    return split == 0 ? 2 : split == 1 ? 3 : 4;
 }
 
 void openrac_frame_wide(int) {}
+
+void rac4_wide_holds(int on) {
+    openrac_frame_wide(on);
+}
 
 void openrac_frame_screen(float, float) {}
 
@@ -660,10 +666,7 @@ bool holds(const Group& group, int split, float wider, bool edges) {
     const float side = edges ? static_cast<float>(static_cast<int>(256.0f * (wider - 1.0f))) : 0.0f;
     // A view's middle goes out as the picture grows, and the way out in it is its share.
     const float middle = viewed ? ((left + right) / 2 - 0.5f) * kWidth * (wider - 1.0f) : 0.0f;
-    // In a quarter's layout the health is the right corner's.
-    const bool corner = group.slot == 8 && split >= 2;
-    const float toward = corner ? 1.0f : group.toward;
-    const float expected = middle + toward * side * (viewed ? right - left : 1.0f);
+    const float expected = middle + group.toward * side * (viewed ? right - left : 1.0f);
     std::string fault;
 
     if (before.empty() || before.size() != after.size()) {

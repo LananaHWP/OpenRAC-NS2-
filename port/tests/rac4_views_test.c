@@ -20,6 +20,9 @@
 
 void func_L00_005AEA40(int layout);
 void func_004970F8(int again);
+int func_00497810(unsigned player);
+int func_00497848(unsigned player);
+void func_00497880(int player, gaddr x, gaddr y);
 
 uint8_t* openrac_guest_base;
 uint32_t openrac_guest_ram_size = 0x02000000u;
@@ -71,6 +74,7 @@ void rac4_screen_size(int* width, int* height) {
 
 /* What the recorder and the shared 2D were told. */
 static int begun, ended, view;
+static int frame_wide;
 static openrac_frame_viewport share;
 static openrac_ui_split_view over;
 static int over_set;
@@ -89,6 +93,10 @@ void openrac_frame_view_end(void) {
     ++ended;
 }
 
+void openrac_frame_wide(int on) {
+    frame_wide = on;
+}
+
 void openrac_ui_view(const openrac_ui_split_view* v) {
     over_set = v != NULL;
 
@@ -97,29 +105,35 @@ void openrac_ui_view(const openrac_ui_split_view* v) {
     }
 }
 
-void openrac_frame_wide(int on) {
-    (void)on;
-}
-
 void func_00447988(void) {}
 
-/* The game's HUD: no layout of its own is asked for. */
+/* The HUD records 0x004970F8 sets up for a match or a pair playing co-op. */
+static int coop, players_in_hud;
+
 void func_004970F8__game(int again) {
-    (void)again;
+    CHECK(again == 0);
+    players_in_hud = 1 + GREF(int32_t, SPLIT);
 }
 
 int func_00497810__game(unsigned player) {
-    (void)player;
-    return 0;
+    if (player >= (unsigned)players_in_hud) {
+        return player == 4 ? 0 : -1;
+    }
+    if (coop) {
+        return 1;
+    }
+    return players_in_hud == 1 ? 2 : players_in_hud == 2 ? 3 : 4;
 }
 
 int func_00497848__game(unsigned player) {
-    (void)player;
-    return 0;
+    const int layout = func_00497810__game(player);
+    return player >= 4 ? -1 : layout < 2 ? 0 : layout * 0x1E;
 }
 
 void func_00497880__game(int player, gaddr x, gaddr y) {
-    (void)player, (void)x, (void)y;
+    const int active = (unsigned)player < (unsigned)players_in_hud;
+    GREF(float, x) = active && players_in_hud > 2 && (player & 1) ? 0.5f : 0.0f;
+    GREF(float, y) = active && (players_in_hud == 2 ? player == 1 : player >= 2) ? 0.5f : 0.0f;
 }
 
 gaddr func_00448A20(int layout) {
@@ -222,26 +236,39 @@ static void picture(int players, int first, float w, int side) {
     wider = w;
     beside = side;
     GREF(int32_t, SPLIT) = players - 1;
-    CHECK(!rac4_views_drawing());
-    /* The option counts from the HUD's layout on. */
     func_004970F8(0);
+    CHECK(!rac4_views_drawing());
 
     for (int i = 0; i < players; ++i) {
         func_L00_005AEA40(first + i);
         CHECK(rac4_views_drawing() && begun == i + 1 && ended == i && view == i && over_set);
         check_points();
 
-        /* The interface: the game's part of its own screen, of two tall views the upper half. */
-        const int half = players == 2 && side;
-
+        /* A tall view uses its upper half for the HUD. Co-op keeps both corners of a full row. */
         rac4_view_interface(1);
-        CHECK(rect_is(
-            (int)(share.x1 - share.x0),
-            (int)(share.y1 - share.y0) >> half,
-            (int)share.x0,
-            (int)share.y0
-        ));
+        if (players == 2) {
+            const unsigned player = (unsigned)i;
+            CHECK(func_00497810(player) == (coop ? 1 : side ? 4 : 3));
+            CHECK(func_00497848(player) == (coop ? 0 : side ? 0x78 : 0x5A));
+            func_00497880(i, 0x100, 0x104);
+            CHECK(GREF(float, 0x100) == (side ? 0.5f * i : 0.0f));
+            CHECK(GREF(float, 0x104) == (side ? 0.0f : 0.5f * i));
+        }
+        if (players == 2 && side) {
+            CHECK(share.x0 == 256 * i && share.x1 == 256 * (i + 1));
+            CHECK(share.y0 == 0 && share.y1 == 416);
+            CHECK(rect_is(coop ? 512 : 256, 208, coop ? 0 : 256 * i, 0));
+            CHECK(row(first + i, 4) == (coop ? 1.0f : 0.5f) && row(first + i, 5) == 0.5f);
+        } else {
+            CHECK(rect_is(
+                (int)(share.x1 - share.x0), (int)(share.y1 - share.y0), (int)share.x0, (int)share.y0
+            ));
+        }
         rac4_view_interface(0);
+        if (players == 2 && side) {
+            CHECK(row(first + i, 4) == 1.0f && row(first + i, 5) == 1.0f);
+            CHECK(rect_is((int)roundf(256 * w), 416, (int)roundf(over.canvas[0]), 0));
+        }
         CHECK(over_set && !turned(208, 209, 0, 512));
         /* The option is the picture's: it does not change between two views. */
         beside = side ^ 1;
@@ -257,6 +284,12 @@ int main(void) {
     openrac_guest_base = calloc(1, openrac_guest_ram_size);
     CHECK(openrac_guest_base != NULL);
     stock_rows();
+
+    rac4_wide_holds(1);
+    rac4_wide(0);
+    CHECK(frame_wide && rac4_wide_held());
+    rac4_wide_holds(0);
+    CHECK(!frame_wide && !rac4_wide_held());
 
     /* One player: no view, the game's row as it was. */
     func_L00_005AEA40(0);
@@ -279,6 +312,9 @@ int main(void) {
         CHECK(share.x0 == 256.0f && share.x1 == 512.0f && share.y0 == 0.0f && share.y1 == 416.0f);
         CHECK(NEAR(over.rect[0], 256.0f) && NEAR(over.rect[2], 256.0f + 256.0f * w));
         CHECK(!turned(100, 200, 0, 512) && turned(208, 209, 0, 512) && !turned(208, 209, 0, 512));
+        coop = 1;
+        picture(2, 1, w, 1);
+        coop = 0;
 
         /* Three and four: the game's quarters, their rows untouched. */
         picture(3, 3, w, 0);
@@ -290,6 +326,7 @@ int main(void) {
     /* One player again. */
     GREF(int32_t, SPLIT) = 0;
     CHECK(rac4_views_wider() == wider);
+    free(openrac_guest_base);
     puts("rac4 views: two players' halves, quarters, the line between and the view tests");
     return 0;
 }

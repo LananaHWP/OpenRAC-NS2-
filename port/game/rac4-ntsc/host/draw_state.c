@@ -236,6 +236,9 @@ PREPARED(func_0044CFE8, (gaddr known), (known))
 /* The usual depth buffer and filter, when others were set. */
 PREPARED(func_0044D1B8, (gaddr a), (a))
 PREPARED(func_0044D238, (gaddr a), (a))
+/* The levels' copies of the two, which have names of their own. */
+PREPARED(func_L00_005B5040, (gaddr a), (a))
+PREPARED(func_L00_005B50C0, (gaddr a), (a))
 /* The blend by its number, the wrap by its own. */
 PREPARED(func_0044D2B8, (gaddr a, int blend, int wrap, int b), (a, blend, wrap, b))
 PREPARED(func_0044D6D0, (gaddr a, int wrap), (a, wrap))

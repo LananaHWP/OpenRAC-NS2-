@@ -611,6 +611,10 @@ openrac_add_c_test(rac4_controls NO_FP_CONTRACT MATH
           game/rac4-ntsc/host/camera_latch.c game/rac4-ntsc/host/touch.c
   INCLUDES . runtime/include game/common/include
   LIBS openrac_ps2float)
+# The skins' models of Deadlocked's port pages let go before a level's change.
+openrac_add_c_test(rac4_skin_model NO_STRICT_ALIASING WRAPV
+  SOURCES tests/rac4_skin_model_test.c game/rac4-ntsc/host/skin_model.c
+  INCLUDES . runtime/include game/common/include)
 # Deadlocked's 2D layer: what its draw routines, settings and frame calls hand the recorder.
 openrac_add_c_test(rac4_ui2d NO_FP_CONTRACT MATH
   SOURCES tests/rac4_ui2d_test.c game/rac4-ntsc/host/draw_state.c game/rac4-ntsc/host/hud.c
