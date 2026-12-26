@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "coop.h"
 #include "mod_calls.h"
 #include "mp_protocol.h"
 #include "mp_wide.h"
@@ -116,6 +117,11 @@ gaddr rac4_hero(void) {
     /* The heroes' table is only filled in a level. */
     if (!rac4_in_level()) {
         return 0;
+    }
+
+    /* In a campaign online every hero counts as this console's. */
+    if (rac4_coop_on()) {
+        return hero_of(rac4_coop_own());
     }
 
     for (int slot = 0; slot < mp_wide_slots(); slot++) {

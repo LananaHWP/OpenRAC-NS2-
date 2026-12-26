@@ -626,8 +626,13 @@ openrac_add_c_test(rac4_text_check
 openrac_add_c_test(rac4_controls NO_FP_CONTRACT MATH DISCARD_UNUSED
   SOURCES tests/rac4_controls_test.c game/rac4-ntsc/host/aim_mouse.c
           game/rac4-ntsc/host/camera_latch.c game/rac4-ntsc/host/touch.c game/rac4-ntsc/host/coop.c
+          game/rac4-ntsc/host/coop_mouse.c
   INCLUDES . runtime/include game/common/include
   LIBS openrac_ps2float)
+# The mouse in a campaign online turns the cameras as a local game's.
+openrac_add_test(rac4_coop_mouse
+  SOURCES tests/rac4_coop_mouse_test.cpp game/rac4-ntsc/host/coop_mouse.c
+  INCLUDES . ../sdk/include runtime/include game/common/include)
 # The skins' models of Deadlocked's port pages let go before a level's change.
 openrac_add_c_test(rac4_skin_model NO_STRICT_ALIASING WRAPV
   SOURCES tests/rac4_skin_model_test.c game/rac4-ntsc/host/skin_model.c

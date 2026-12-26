@@ -13,8 +13,9 @@
 #include <math.h>
 #include <stdint.h>
 
-#include "game/common/lib/camera_turn.h"
 #include "coop.h"
+#include "coop_mouse.h"
+#include "game/common/lib/camera_turn.h"
 #include "mouse_cameras.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
@@ -87,7 +88,13 @@ void func_L00_0058E6A8(gaddr camera, gaddr x, gaddr y) {
 
     /* Online each player's comes with his pad: every computer turns every camera alike. */
     if (rac4_coop_on()) {
-        scale_turn(player, x, rac4_coop_camera_speed((int)player), GREF(gaddr, camera + 0x70u) + 0x1E0u);
+        float up[3];
+
+        axis_of(player < PLAYERS ? player : 0, up);
+        rac4_coop_mouse_follow(player, GREF(gaddr, camera + 0x70u), y, up);
+        scale_turn(
+            player, x, rac4_coop_camera_speed((int)player), GREF(gaddr, camera + 0x70u) + 0x1E0u
+        );
         return;
     }
 
