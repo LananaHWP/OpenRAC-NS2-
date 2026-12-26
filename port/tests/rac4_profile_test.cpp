@@ -172,6 +172,41 @@ void draws_each_player_in_his_skin() {
     CHECK(mobys.size() == 2 && mobys[0].model_class == 6016 && mobys[1].model_class == 6005);
 }
 
+// The third and fourth hero of the campaign wear the second armour, green and yellow, or the third while
+// it is worn; not in a match.
+void gives_the_added_heroes_suits() {
+    Ram ram = memory();
+
+    put(ram, 0x0022140C, kTable + 0x800);
+    put(ram, 0x00221410, kTable + 0x800);
+
+    for (std::uint32_t i = 0; i < 4; ++i) {
+        const std::uint32_t hero = 0x00A00000u + 0x4000 * i, moby = kTable + 0x200 * i;
+
+        put_moby(ram, moby, 9207, 10.0f * static_cast<float>(i + 1));
+        put(ram, moby + 0x36, static_cast<std::int16_t>(i == 0 ? 0x8810 : 0x8010));
+        put(ram, 0x003367B8 + 4 * i, hero);
+        put(ram, hero + 0x2EF0, moby);
+    }
+
+    const auto suits = [&](int slot, int model_class, int palette) {
+        const auto mobys = profile().read_state(ram, 1).mobys;
+        const auto at = static_cast<std::size_t>(slot);
+
+        return mobys.size() == 4 && mobys[at].model_class == model_class
+            && mobys[at].palette == palette;
+    };
+
+    CHECK(suits(0, -1, 1) && suits(1, -1, 0) && suits(2, 6001, 1) && suits(3, 6001, 0));
+    put(ram, 0x001DFC80, 1);
+    CHECK(suits(2, 6002, 1) && suits(3, 6002, 0));
+    put(ram, 0x001DFC60, 16);
+    CHECK(suits(2, 6016, 0));
+    put(ram, 0x001DFC60, 0);
+    put(ram, 0x0021EDD4, 1);
+    CHECK(suits(2, -1, 0));
+}
+
 // The class whose data a moby is drawn with, its bangles, and a mission's own models before the
 // level's.
 void names_the_models_drawn() {
@@ -292,6 +327,7 @@ int main() {
     reads_the_camera_and_view();
     reads_the_mobys();
     draws_each_player_in_his_skin();
+    gives_the_added_heroes_suits();
     names_the_models_drawn();
     shows_the_loading_screens_world();
     knows_the_mode_of_the_holograms();

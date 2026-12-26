@@ -2,8 +2,10 @@
 
 import struct
 import unittest
+from unittest import mock
 
 import deadlocked
+import moby_class
 from formats import Texture
 from level import HERO_TEXTURES, Level, hero_look_texture
 from moby_class import HERO_LOOK_CLASSES, moby_classes
@@ -59,6 +61,16 @@ class DeadlockedTests(unittest.TestCase):
         self.assertEqual(set(classes[9867].mesh.faces), {("moby", 1400)})
         self.assertEqual(set(classes[9207].mesh.faces), {("moby", HERO_TEXTURES)})
         self.assertEqual(set(classes[HERO_LOOK_CLASSES + 1].mesh.faces), {("moby", hero_look_texture(1, 0))})
+
+    def test_a_suit_has_its_other_colour(self):
+        found = BoundTextureTests.Level("rac4", [BoundTextureTests.entry(9207, 0)])
+        found.hero_packs = [bytes(fixture(texture=0, compact=True))] * 2
+        own = Texture(4, 4, bytes(16), bytes(1024))
+        found.textures = {("moby", n): own for n in (HERO_TEXTURES, hero_look_texture(1, 0))}
+        other = {1: {7: own}}
+        with mock.patch.object(moby_class, "class_palettes", return_value=other):
+            classes = moby_classes(found)
+        self.assertEqual([classes[n].palettes for n in (9207, HERO_LOOK_CLASSES + 1)], [other, other])
 
 
 if __name__ == "__main__":

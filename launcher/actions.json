@@ -4695,7 +4695,7 @@
           "disc",
           "python"
         ],
-        "artifact": "assets/port/rac4/ntsc/levels-6.json",
+        "artifact": "assets/port/rac4/ntsc/levels-7.json",
         "docs": "extractor/README.md",
         "todo": "Run it from the desktop app. From a shell on macOS (2026-10-20) the same command read every level of this disc (extractor/README.md, \"The later games\")."
       },
@@ -4732,7 +4732,7 @@
         ],
         "needs": [
           {
-            "path": "assets/port/rac4/ntsc/levels-6.json",
+            "path": "assets/port/rac4/ntsc/levels-7.json",
             "from": "the levels (Get the levels ready)"
           }
         ],
@@ -4763,7 +4763,7 @@
         ],
         "needs": [
           {
-            "path": "assets/port/rac4/ntsc/levels-6.json",
+            "path": "assets/port/rac4/ntsc/levels-7.json",
             "from": "the levels (Get the levels ready)"
           }
         ],
@@ -4869,7 +4869,7 @@
             "from": "the disc's files (Unpack the disc's files)"
           },
           {
-            "path": "assets/port/rac4/ntsc/levels-6.json",
+            "path": "assets/port/rac4/ntsc/levels-7.json",
             "from": "the levels (Get the levels ready)"
           }
         ],
@@ -4922,7 +4922,7 @@
         ],
         "needs": [
           {
-            "path": "assets/port/rac4/ntsc/levels-6.json",
+            "path": "assets/port/rac4/ntsc/levels-7.json",
             "from": "the levels (Get the levels ready)"
           }
         ],
@@ -5022,7 +5022,7 @@
         "artifact": "port/build/release/openrac-enhanced-baker.exe",
         "needs": [
           {
-            "path": "assets/port/rac4/ntsc/levels-6.json",
+            "path": "assets/port/rac4/ntsc/levels-7.json",
             "from": "the levels (Get the levels ready)"
           }
         ],
@@ -5090,7 +5090,7 @@
             "from": "the disc's files (Unpack the disc's files)"
           },
           {
-            "path": "assets/port/rac4/ntsc/levels-6.json",
+            "path": "assets/port/rac4/ntsc/levels-7.json",
             "from": "the levels (Get the levels ready)"
           }
         ]
@@ -5130,7 +5130,7 @@
             "from": "the disc's files (Unpack the disc's files)"
           },
           {
-            "path": "assets/port/rac4/ntsc/levels-6.json",
+            "path": "assets/port/rac4/ntsc/levels-7.json",
             "from": "the levels (Get the levels ready)"
           }
         ]
@@ -5164,7 +5164,7 @@
           "disc",
           "python"
         ],
-        "artifact": "assets/port/rac4/pal/levels-6.json",
+        "artifact": "assets/port/rac4/pal/levels-7.json",
         "docs": "extractor/README.md",
         "todo": "Run it from the desktop app. From a shell on macOS (2026-10-20) the same command read every level of this disc (extractor/README.md, \"The later games\")."
       },
@@ -5201,7 +5201,7 @@
         ],
         "needs": [
           {
-            "path": "assets/port/rac4/pal/levels-6.json",
+            "path": "assets/port/rac4/pal/levels-7.json",
             "from": "the levels (Get the levels ready)"
           }
         ],
@@ -5232,7 +5232,7 @@
         ],
         "needs": [
           {
-            "path": "assets/port/rac4/pal/levels-6.json",
+            "path": "assets/port/rac4/pal/levels-7.json",
             "from": "the levels (Get the levels ready)"
           }
         ],
@@ -5285,7 +5285,7 @@
         ],
         "needs": [
           {
-            "path": "assets/port/rac4/pal/levels-6.json",
+            "path": "assets/port/rac4/pal/levels-7.json",
             "from": "the levels (Get the levels ready)"
           }
         ],
@@ -5385,7 +5385,7 @@
         "artifact": "port/build/release/openrac-enhanced-baker.exe",
         "needs": [
           {
-            "path": "assets/port/rac4/pal/levels-6.json",
+            "path": "assets/port/rac4/pal/levels-7.json",
             "from": "the levels (Get the levels ready)"
           }
         ],
@@ -5453,7 +5453,7 @@
             "from": "the disc's files (Unpack the disc's files)"
           },
           {
-            "path": "assets/port/rac4/pal/levels-6.json",
+            "path": "assets/port/rac4/pal/levels-7.json",
             "from": "the levels (Get the levels ready)"
           }
         ]
@@ -5493,7 +5493,7 @@
             "from": "the disc's files (Unpack the disc's files)"
           },
           {
-            "path": "assets/port/rac4/pal/levels-6.json",
+            "path": "assets/port/rac4/pal/levels-7.json",
             "from": "the levels (Get the levels ready)"
           }
         ]
