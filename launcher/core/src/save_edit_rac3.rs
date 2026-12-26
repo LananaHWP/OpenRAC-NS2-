@@ -43,10 +43,11 @@
 //! Owning, versions and experience are shown, not changed,
 //! until a save the game wrote in a level shows what else changes with them.
 
+pub use crate::save_sections::{Chunk, Section, SLOTS};
+use crate::save_sections::{Layout, Slot};
 use crate::saves::{self, SaveBackupInfo, RAC3_PLANETS};
 use serde::{Deserialize, Serialize};
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 // ---------------------------------------------------------------------------------------------
 // The checksum and the container.
@@ -67,109 +68,7 @@ pub fn crc16(data: &[u8]) -> u16 {
     if data.len() > GLOBAL_SECTION {
         return 0;
     }
-    let mut crc: u32 = 0xEDB8_8320;
-    for &b in data {
-        crc ^= (b as u32) << 8;
-        for _ in 0..8 {
-            crc = if crc & 0x8000 != 0 { (crc << 1) ^ 0x1F45 } else { crc << 1 };
-        }
-    }
-    (crc & 0xFFFF) as u16
-}
-
-fn align4(n: usize) -> usize {
-    (n + 3) & !3
-}
-
-fn u32_at(b: &[u8], at: usize) -> Option<u32> {
-    b.get(at..at + 4).map(|w| u32::from_le_bytes(w.try_into().unwrap()))
-}
-
-/// One `{id, size, bytes}` chunk; `pad` is the bytes up to the next multiple of 4, kept as read.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Chunk {
-    pub id: i32,
-    pub data: Vec<u8>,
-    pub pad: Vec<u8>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Section {
-    pub chunks: Vec<Chunk>,
-}
-
-impl Section {
-    /// Reads a section at the start of `bytes`; fails on a bad checksum, as the game's load does.
-    pub fn decode(bytes: &[u8]) -> Result<Section, String> {
-        let size = u32_at(bytes, 0).ok_or("a section is cut short")? as usize;
-        let stored = u32_at(bytes, 4).ok_or("a section is cut short")?;
-        let data = bytes.get(8..8 + size).ok_or("a section is longer than the file")?;
-        if stored == 0 || crc16(data) as u32 != stored {
-            return Err("a section's checksum does not match: the game would not load this save".into());
-        }
-        let mut chunks = Vec::new();
-        let mut at = 0;
-        loop {
-            let id = u32_at(data, at).ok_or("a section has no end marker")? as i32;
-            let len = u32_at(data, at + 4).ok_or("a section has no end marker")? as usize;
-            if id == -1 {
-                break;
-            }
-            let body = data.get(at + 8..at + 8 + align4(len)).ok_or("a chunk runs past its section")?;
-            chunks.push(Chunk { id, data: body[..len].to_vec(), pad: body[len..].to_vec() });
-            at += 8 + align4(len);
-        }
-        Ok(Section { chunks })
-    }
-
-    /// `func_0039EBA8`: `{size, crc16}`, the chunks, `{-1, 0}`. A checksum of 0 would make the game
-    /// refuse the section, so then one padding byte (never read) is changed.
-    pub fn encode(&self) -> Vec<u8> {
-        let mut out = self.encode_raw();
-        if u32_at(&out, 4) == Some(0) {
-            let mut fixed = self.clone();
-            if let Some(at) = fixed.chunks.iter().position(|c| !c.pad.is_empty()) {
-                for v in 1..=255u8 {
-                    fixed.chunks[at].pad[0] = v;
-                    out = fixed.encode_raw();
-                    if u32_at(&out, 4) != Some(0) {
-                        break;
-                    }
-                }
-            }
-        }
-        out
-    }
-
-    fn encode_raw(&self) -> Vec<u8> {
-        let mut v = vec![0u8; 8];
-        for c in &self.chunks {
-            v.extend_from_slice(&c.id.to_le_bytes());
-            v.extend_from_slice(&(c.data.len() as u32).to_le_bytes());
-            v.extend_from_slice(&c.data);
-            let n = align4(c.data.len()) - c.data.len();
-            v.extend((0..n).map(|k| c.pad.get(k).copied().unwrap_or(0)));
-        }
-        v.extend_from_slice(&(-1i32).to_le_bytes());
-        v.extend_from_slice(&0u32.to_le_bytes());
-        let size = (v.len() - 8) as u32;
-        let crc = crc16(&v[8..]) as u32;
-        v[0..4].copy_from_slice(&size.to_le_bytes());
-        v[4..8].copy_from_slice(&crc.to_le_bytes());
-        v
-    }
-
-    fn get(&self, id: i32) -> &[u8] {
-        &self.chunks.iter().find(|c| c.id == id).expect("the layout check guarantees every chunk").data
-    }
-
-    fn get_mut(&mut self, id: i32) -> &mut Vec<u8> {
-        &mut self.chunks.iter_mut().find(|c| c.id == id).expect("the layout check guarantees every chunk").data
-    }
-
-    fn layout(&self) -> Vec<(i32, usize)> {
-        self.chunks.iter().map(|c| (c.id, c.data.len())).collect()
-    }
+    crate::save_sections::crc16(data)
 }
 
 /// The global table (0x00332388), `(id, size)` in file order, as the PAL executable lists it.
@@ -220,9 +119,7 @@ pub const GLOBAL_LAYOUT: &[(i32, usize)] = &[
 pub const LEVEL_LAYOUT: &[(i32, usize)] =
     &[(3001, 1), (3002, 2048), (3003, 8), (3004, 16), (3005, 1024), (4002, 4), (4005, 64), (4007, 4), (4008, 4)];
 
-fn section_size(layout: &[(i32, usize)]) -> usize {
-    8 + layout.iter().map(|&(_, n)| 8 + align4(n)).sum::<usize>() + 8
-}
+const LAYOUT: Layout<'static> = Layout { global: GLOBAL_LAYOUT, level: LEVEL_LAYOUT, count: LEVEL_SLOTS };
 
 /// A whole `saveN.bin`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -234,38 +131,13 @@ pub struct SaveFile {
 impl SaveFile {
     /// Reads a save, refusing anything the game would not load or the editor does not know.
     pub fn parse(bytes: &[u8]) -> Result<SaveFile, String> {
-        let gs = u32_at(bytes, 0).ok_or("the file is too short to be a save")? as usize;
-        let ls = u32_at(bytes, 4).ok_or("the file is too short to be a save")? as usize;
-        if gs != GLOBAL_SECTION || ls != LEVEL_SECTION {
-            return Err("this save was not written by a version of the game the editor knows".into());
-        }
-        if bytes.len() != FILE_SIZE {
-            return Err(format!("the file is {} bytes; a save is {FILE_SIZE}", bytes.len()));
-        }
-        let global = Section::decode(&bytes[8..8 + gs])?;
-        let mut levels = Vec::with_capacity(LEVEL_SLOTS);
-        for l in 0..LEVEL_SLOTS {
-            let at = 8 + gs + l * ls;
-            levels.push(Section::decode(&bytes[at..at + ls])?);
-        }
-        let file = SaveFile { global, levels };
-        let known = file.global.layout() == GLOBAL_LAYOUT && file.levels.iter().all(|l| l.layout() == LEVEL_LAYOUT);
-        if !known {
-            return Err("this save holds data the editor does not know; it is left as it is".into());
-        }
-        Ok(file)
+        let (global, levels) = LAYOUT.decode(bytes)?;
+        Ok(Self { global, levels })
     }
 
-    /// SavePack: the two sizes, then every section with a fresh checksum.
+    /// SavePack, with the padding fallback for a zero checksum.
     pub fn to_bytes(&self) -> Vec<u8> {
-        let mut v = Vec::with_capacity(FILE_SIZE);
-        v.extend_from_slice(&(section_size(GLOBAL_LAYOUT) as u32).to_le_bytes());
-        v.extend_from_slice(&(section_size(LEVEL_LAYOUT) as u32).to_le_bytes());
-        v.extend_from_slice(&self.global.encode());
-        for l in &self.levels {
-            v.extend_from_slice(&l.encode());
-        }
-        v
+        LAYOUT.encode(&self.global, &self.levels, Section::encode)
     }
 
     /// The level the save resumes on; -1 in a slot never saved to (the game writes all four
@@ -1016,34 +888,22 @@ pub fn view(serial: &str, slot: usize, bytes: &[u8], file: &SaveFile) -> Rac3Sav
 // ---------------------------------------------------------------------------------------------
 // The card on disk.
 
-/// Save slots on a card (`save0.bin` .. `save3.bin`).
-pub const SLOTS: usize = 4;
-
-fn slot_path(card_dir: &Path, slot: usize) -> Result<PathBuf, String> {
-    if slot >= SLOTS {
-        return Err(format!("there is no slot {}", slot + 1));
-    }
-    let folder = saves::find_game_folder(card_dir).ok_or("there are no saves on this card yet")?;
-    Ok(folder.join(format!("save{slot}.bin")))
-}
-
-fn read_slot(card_dir: &Path, serial: &str, slot: usize) -> Result<(PathBuf, Vec<u8>, SaveFile), String> {
+fn read_slot<'a>(card_dir: &'a Path, serial: &str, slot: usize) -> Result<(Slot<'a>, SaveFile), String> {
     if !edits_serial(serial) {
         return Err("the save editor does not know this game's saves yet".into());
     }
-    let path = slot_path(card_dir, slot)?;
-    let bytes = fs::read(&path).map_err(|e| format!("slot {} cannot be read: {e}", slot + 1))?;
-    let file = SaveFile::parse(&bytes)?;
+    let source = Slot::open(card_dir, slot)?;
+    let file = SaveFile::parse(&source.bytes)?;
     if file.is_empty() {
         return Err(format!("slot {} is empty", slot + 1));
     }
-    Ok((path, bytes, file))
+    Ok((source, file))
 }
 
 /// Reads slot `slot` of the card in `card_dir` for the editor.
 pub fn read_save(card_dir: &Path, serial: &str, slot: usize) -> Result<Rac3SaveView, String> {
-    let (_, bytes, file) = read_slot(card_dir, serial, slot)?;
-    Ok(view(serial, slot, &bytes, &file))
+    let (source, file) = read_slot(card_dir, serial, slot)?;
+    Ok(view(serial, slot, &source.bytes, &file))
 }
 
 /// Writes `want` into slot `slot` with rac1's guards ([`crate::save_edit::write_save`]): no game
@@ -1057,27 +917,23 @@ pub fn write_save(
     want: &Rac3SaveFields,
     in_use: impl Fn() -> Result<Option<String>, String>,
 ) -> Result<Rac3WriteResult, String> {
-    if let Some(game) = in_use()? {
-        return Err(format!("{game} is running with this memory card: close it first, so the save is not overwritten"));
-    }
-    let (path, bytes, mut file) = read_slot(card_dir, serial, slot)?;
-    if crate::save_edit::fingerprint(&bytes) != fingerprint_seen {
-        return Err("the save changed since it was opened (the game saved?): open it again".into());
-    }
+    let (source, mut file) = read_slot(card_dir, serial, slot)?;
+    source.check(fingerprint_seen, in_use)?;
     file.apply(want)?;
     let out = file.to_bytes();
     let check = SaveFile::parse(&out)?;
     if check.fields() != *want {
         return Err("the edited save did not read back as asked; nothing was written".into());
     }
-    let backup = saves::backup_card(card_dir, Some(&format!("before_edit_slot{}", slot + 1)))?;
-    crate::save_edit::replace_save(&path, &out)?;
+    let backup = source.commit(&out)?;
     Ok(Rac3WriteResult { backup, view: view(serial, slot, &out, &check) })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::save_sections::section_size;
+    use std::fs;
 
     /// Slot 0 as the PAL game writes it when it makes its folder on a fresh card (a hidden run of
     /// the port): an empty slot, level -1, a new game's item rows.
