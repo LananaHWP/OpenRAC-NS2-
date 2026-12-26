@@ -335,6 +335,13 @@ static int covered(int slot) {
     }
 }
 
+/* The score bar over a split screen's views is being drawn. */
+static int s_over_views;
+
+int rac4_hud_over_views(void) {
+    return s_over_views;
+}
+
 /* 0x0050C2B0: draws an element of the interface, one of the page's slots or a group's part. `rect` (its
  * parent's rectangle) and `arg` stay in $a1 and $a2 for the element's own draw function, so the game's C
  * does not name them (hostgen.json extra_params). */
@@ -387,7 +394,11 @@ void func_0050C2B0(gaddr element, float opacity, int rect, int arg) {
         openrac_ui_view(&moved);
     }
 
+    const int over_views = s_over_views;
+
+    s_over_views = over_views || (s_frame && slot == SLOT_COUNTERS);
     func_0050C2B0__game(element, opacity, rect, arg);
+    s_over_views = over_views;
 
     if (moves) {
         openrac_ui_view(moves == OF_A_VIEW ? &view : NULL);
