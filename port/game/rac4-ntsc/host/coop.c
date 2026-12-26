@@ -83,6 +83,7 @@
 
 void func_0045CA60(int level, int save, int mission); /* level_change_request */
 void func_004660F8(gaddr save);                       /* a whole save is unpacked */
+void func_004661D8(void);                             /* the disc's save of a new game is unpacked */
 void func_004B7A68__game(int yes);
 int func_00498950(int player); /* the colour of his HUD */
 int func_00505B20(void);       /* the player whose menu is open */
@@ -390,6 +391,9 @@ static void end_as(int end) {
     for (int i = 0; i < COOP_SEATS; i++) {
         s.now[i] = coop_pad_rest();
     }
+
+    /* The title's own campaign begins without what was won here. */
+    RAC4_HERE(uint8_t, TITLE_RESETS) = 1;
 
     if (RAC4_HERE(int32_t, CHANGE_PENDING) == 0) {
         RAC4_HERE(int32_t, MENUS_BEGIN) = BEGIN_NETWORK;
@@ -1029,7 +1033,9 @@ static struct coop_pad own_pad(void) {
         s.hush = 0;
     }
 
-    rac4_coop_mouse_pad(&pad);
+    if (coop_step_wants(&s.step)) {
+        rac4_coop_mouse_pad(&pad);
+    }
 
     return s.hush ? coop_pad_rest() : pad;
 }
@@ -1315,11 +1321,18 @@ static void go_to_level(void) {
     s.loads = rac4_program_loads();
     s.link->loads(1);
 
+    /* The multiplayer menus' program loads a map as online games do, and would wait for its players. */
+    RAC4_HERE(int32_t, MULTIPLAYER) = 0;
+
     if (s.save >= 0 && s.own == s.host && !load_save(s.save)) {
         fprintf(stderr, "[error] rac4: co-op: the saved game %d cannot be read\n", s.save);
         s.phase = RUNNING;
         end_as(RAC4_COOP_NOT_ALIKE);
         return;
+    }
+    if (s.dressed && s.save < 0) {
+        /* A new campaign: nothing of one played before it. The game keeps its settings through this. */
+        func_004661D8();
     }
 
     /* What the first two wear; the others wear the second's. */
@@ -1330,8 +1343,6 @@ static void go_to_level(void) {
     s.save = -1;
     s.dressed = 0;
     RAC4_HERE(int32_t, DIFFICULTY) = s.difficulty;
-    /* The multiplayer menus' program loads a map as online games do, and would wait for its players. */
-    RAC4_HERE(int32_t, MULTIPLAYER) = 0;
     func_0045CA60(s.level, 0, s.mission);
     s.level = 0;
 }

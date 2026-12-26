@@ -521,3 +521,5 @@ code	func_004636C8	0x004636C8	level_read_program	step 0 reserves the largest mis
 code	func_00464AF8	0x00464AF8	card_set_state	stores the next card callback index, 2 for a successful load and 22 for a read error
 code	func_00465788	0x00465788	card_load_end	reports 2 or 22 when the card job finishes
 code	func_004CB378	0x004CB378	menu_resume_save	requests the saved level in solo or co-op unless the card reported 22
+code	func_004661D8	0x004661D8	save_unpack_new_game	reads the disc's save of a new game and unpacks it, all but the settings (D_001711D0, D_00171D38); no slot is saved to any more
+data	D_0021F660	0x0021F660	title_resets	the title's first page (func_004A1E70) calls func_004661D8 when it opens next
