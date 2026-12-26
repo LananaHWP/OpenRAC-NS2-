@@ -502,6 +502,10 @@ int coop_room_take_start(struct coop_room* r, struct rac4_coop_plan* out) {
         .host = r->host
     };
 
+    for (int n = 0; n < COOP_ROOM_SEATS; n++) {
+        out->skin[n] = r->seat[n].skin;
+    }
+
     return 1;
 }
 

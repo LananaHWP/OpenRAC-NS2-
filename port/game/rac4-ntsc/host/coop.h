@@ -36,6 +36,8 @@ struct rac4_coop_plan {
     int slot; /* the host's saved game that is played on, -1 for a new one; the guests' own are not read */
     unsigned seats; /* a bit for each player, seat 0 first */
     int own, host;  /* seats */
+    int skin
+        [4]; /* each seat's, as the room had them at the start (the multiplayer skins' numbers) */
 };
 
 /* Why a campaign online is over. */

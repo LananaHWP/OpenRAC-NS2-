@@ -1223,7 +1223,8 @@ static void test_coop(void) {
     CHECK(state.stage == OPENRAC_FRONT_STAGE_ROOM && state.coop.room);
     CHECK(strcmp(state.coop.code, "ROOM09") == 0 && state.coop.option_count == 1);
     CHECK(state.people_count == 2 && state.match.most == 2 && state.match.host);
-    CHECK(state.people[0].flags & OPENRAC_FRONT_HOST && state.people[1].team == 1);
+    CHECK(state.people[0].flags & OPENRAC_FRONT_HOST && state.people[0].team == 1);
+    CHECK(state.people[1].slot == 1 && state.people[1].team == 0);
     CHECK(!state.match.can_start && state.match.countdown == -1);
     CHECK(state.match.ready == 1 && !state.match.can_ready); /* the host starts instead */
     give(OPENRAC_FRONT_DO_COOP_STEP, 0, 1, 0, "");
