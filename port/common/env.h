@@ -207,6 +207,8 @@ enum class Var : std::uint16_t {
     Rac4MenuLog,
     Rac4MpDuel,
     Rac4MpPlay,
+    Rac4MpRules,
+    Rac4MpScript,
     Rac4NetLog,
     Rac4Next,
     Reach,

@@ -4,6 +4,8 @@
  * A Conquest node keeps each player's vote for its next upgrade, one byte a player for each of the three kinds, ten
  * players a kind. A room has 24: the votes of all of them are at 0x50700000 (GUEST_PORT_LOW, behind the skins of
  * overlay_707A98.c), 32 bytes a kind, 0x60 a node, by the node's place in the level's memory. */
+extern void *D_L41_00344C38[]; /* the players' heroes; ten in the game's memory, the rest in the port's */
+
 void func_L41_0040F438(u8 *arg0, s32 arg1, s32 arg2) {
     void **slot = D_L41_00344C38;
     u8 *obj = D_L41_00344C38[0];

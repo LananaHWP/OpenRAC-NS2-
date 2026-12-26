@@ -567,6 +567,7 @@
   "folded_calls": "tables/folded_calls.tsv",
   "misnamed_calls": "tables/misnamed_calls.tsv",
   "misnamed_guard": true,
+  "idle_rows": "ci",
   "data_copies": "tables/data_copies.tsv",
   "aliases": [
     "config/us/library_names.h"

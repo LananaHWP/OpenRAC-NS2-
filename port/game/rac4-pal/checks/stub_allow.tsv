@@ -23,6 +23,4 @@ D_00509420	never called, only its address is handed on, and the function table a
 D_005453C0	never called, only its address is handed on, and the function table answers that: code at 0x005453C0
 D_00545E88	never called, only its address is handed on, and the function table answers that: code at 0x00545E88
 D_L41_003BD380	never called, only its address is handed on, and the function table answers that: code at 0x003BD380
-abs	Clang's own: written as the operation, not as a call
-fabsf	Clang's own: written as the operation, not as a call
 func_0021DB1C	no code on the disc: the memory there is empty when func_0012FEA8 would call it

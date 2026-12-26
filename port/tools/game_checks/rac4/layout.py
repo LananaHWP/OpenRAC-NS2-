@@ -46,6 +46,7 @@ MASK = 0x40               # only marks where what follows shows
 PIXEL = 1 / 448           # one line of the game's picture
 SLACK = 2.5 * PIXEL       # rounding, and a letter's own overhang
 FAINT = 0x08              # alpha up to here is not seen
+SOLID = 0x78              # alpha from here on hides what is behind
 PANEL = (0.06, 0.03)      # the smallest box that counts as a panel, across and down
 LIGHT = 0x60              # each colour of a selection box's edge, 0x80 full
 OVERLAP = 0.35            # of the smaller string's area
@@ -302,17 +303,27 @@ def apart(t: Text) -> list[tuple[str, str, str]]:
 
 
 def overlaps(frame: Frame) -> list[tuple[str, str, str]]:
-    """Strings over each other, a string's own shadow left aside."""
+    """Strings over each other, a string's own shadow left aside, and one under a pop-up's panel too."""
     out = []
+    order = {id(i): n for n, i in enumerate(frame.items)}
+    solid = [(n, i.box) for n, i in enumerate(frame.items)
+             if i.kind not in ("text", "area") and i.alpha >= SOLID and not i.flags & MASK]
     rows = [t for t in frame.texts if t.alpha > 0x20 and not t.shadow and (t.text.strip() or not t.text)]
     for n, a in enumerate(rows):
         for b in rows[n + 1:]:
             if a.text == b.text and a.text:
                 continue
             both = a.box.meets(b.box)
-            if both and both.area > OVERLAP * min(a.box.area, b.box.area) and letters_meet(a, b):
+            if both and both.area > OVERLAP * min(a.box.area, b.box.area) and letters_meet(a, b) \
+                    and not hidden(a, b, both, order, solid):
                 out.append(("overlap", a.text, f"with {shown(b.text)} at {both}"))
     return out
+
+
+def hidden(a: Text, b: Text, both: Box, order: dict[int, int], solid: list[tuple[int, Box]]) -> bool:
+    """Whether something solid was drawn between the two strings, where they meet."""
+    first, last = sorted((order[id(a.glyphs[-1])], order[id(b.glyphs[-1])]))
+    return any(first < n < last and (m := box.meets(both)) and m.area > 0.95 * both.area for n, box in solid)
 
 
 def letters_meet(a: Text, b: Text) -> bool:

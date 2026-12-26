@@ -428,3 +428,5 @@ code	func_L01_004FE788	0x004FE788	turret_hit	it takes a hit
 code	func_L01_004A4DF0	0x004A4DF0	bot_take_order	a bot takes the squad's order
 code	func_L00_006D1D98	0x006D1D98	hud_xp_bar	the EXP bar
 code	func_L01_00577C70	0x00577C70	collision_relocate	a level's collision addresses after its load
+code	func_0044CFE8	0x0044CFE8	effects_begin	the effects' pass begins: seven settings from 0x003D76C0 (blend, tests, wrap, fog colour, filter, depth) sent, and written into the record at 0x00239540, so that none is sent again while it holds
+data	-	0x00239540	draw_settings_known	what the effects' pass has set: +0x00 in use, +0x18 blend, +0x20 wrap, +0x28 fog colour, +0x30 tests, +0x38 filter, +0x40 texture, +0x48 depth

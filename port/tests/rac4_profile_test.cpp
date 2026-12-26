@@ -221,14 +221,15 @@ void places_a_menus_model() {
 
     put(ram, 0x001D3F40, std::array{512, 416});
     put(ram, kModels + 4, kTable + 0x100);
-    put(ram, kModels + 0x24, std::array{0x7C0, 0x160});
+    put(ram, kModels + 0x24, std::array{0x7C0, 0x160, 0x120, 0x1FF, 0x34, 0x19F});
     CHECK(!profile().model_window(ram, kTable + 0x100));
     put(ram, kModels + 0x20, 1);
     CHECK(!profile().model_window(ram, kTable));
     CHECK(!profile().model_window(ram, 0));
     const auto window = profile().model_window(ram, kTable + 0x100);
 
-    CHECK(window && *window == (std::array{124.0f / 256.0f, 22.0f / 208.0f}));
+    CHECK(window && window->centre == (std::array{124.0f / 256.0f, 22.0f / 208.0f}));
+    CHECK(window && window->cut == (std::array{288.0f / 512.0f, 52.0f / 416.0f, 1.0f, 1.0f}));
     put(ram, 0x001D3F40, 0);
     CHECK(!profile().model_window(ram, kTable + 0x100));
 }

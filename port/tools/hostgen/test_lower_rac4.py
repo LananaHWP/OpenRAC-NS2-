@@ -15,10 +15,30 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_hostgen  # noqa: E402
+import lower  # noqa: E402
+from program import Program  # noqa: E402
 
 PLACES = ("# name\tkind\tsize\tfingerprint\tremnant\tlevels\tplaces\n"
           "func_L01_00500000\tlevel\t16\t-\t0\t1\t01:00500000\n"
           "func_L01_00500100\tlevel\t16\t-\t0\t1\t01:00500100\n")
+
+
+class CopyAddresses(unittest.TestCase):
+    def test_a_split_callback_uses_its_own_operand_not_the_other_arguments(self):
+        caller, target = "func_L00_00622CE0", "func_L00_00623208"
+        for enabled, extra in ((True, []), (False, []), (True, [(0, 0x623228)])):
+            with self.subTest(enabled=enabled, extra=extra):
+                p = Program(places={caller: [(0, 0x622CE0), (4, 0x58C2D0)], target: [(0, 0x623208), *extra]},
+                            splits={target: [(4, 0x58C7D8)]}, sizes={caller: 336}, split_addresses_by_copy=enabled)
+                p.relocate = (0x21E180, 0x780000)
+                unit = lower.Unit(p, "src/levels/shared/L00_00622CE0.c", {}, lower.UnitReport("test"))
+                unit.fn = lower._Fn(caller, None, [], report=lower.FnReport(caller, "translated"))
+                ref = {"kind": "DeclRefExpr", "referencedDecl": {"kind": "FunctionDecl", "name": target, "id": "t"}}
+                expr = unit.function_value(ref)
+                if enabled and not extra:
+                    self.assertEqual(expr, "openrac_code_in_copy(0, 0x00622CE0u, 336u, openrac_self_, 0x00623208u)")
+                else:
+                    self.assertTrue(expr.startswith("openrac_folded_address("), expr)
 
 
 @unittest.skipUnless(test_hostgen.have_compiler(), "needs Clang on a POSIX host")

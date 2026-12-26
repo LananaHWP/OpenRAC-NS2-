@@ -228,6 +228,9 @@ void func_004E7A70(int x0, int x1, int y0, int y1) {
 
 /* A frame's first settings: the view's cut and fog. */
 PREPARED(func_00448788, (void), ())
+/* The effects' pass begins: every setting an effect relies on, which the game then takes for set
+ * (0x00239540) and does not send again for an effect that wants the same. */
+PREPARED(func_0044CFE8, (gaddr known), (known))
 /* The usual depth buffer and filter, when others were set. */
 PREPARED(func_0044D1B8, (gaddr a), (a))
 PREPARED(func_0044D238, (gaddr a), (a))
