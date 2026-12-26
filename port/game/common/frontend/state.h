@@ -726,6 +726,12 @@ std::optional<std::uint64_t> env_frame(env::Var var);
 // Returns OPENRAC_SHOT read, once (frontend.cpp).
 const Shots& shots();
 
+// Whether OPENRAC_NO_RENDER is `shots`: only the frames up to each of OPENRAC_SHOT's are drawn.
+bool pictures_at_shots();
+
+// Whether window frame `frame` is drawn at all (OPENRAC_NO_RENDER).
+bool picture_wanted(std::uint64_t frame);
+
 // Whether a development switch keeps one frame a tick whatever the settings say (frontend.cpp).
 bool one_frame_a_tick();
 

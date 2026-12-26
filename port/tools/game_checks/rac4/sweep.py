@@ -5,7 +5,7 @@
 
     python3 port/tools/game_checks/rac4/sweep.py run --exe <openrac-rac4-ntsc> --data <data> --levels <levels>
         --out DIR [--seed 1] [--passes safe,mortal] [--only 1,4:3,21-35] [--jobs 4] [--through "slot.sh"]
-        [--headless] [--again]
+        [--headless | --software] [--again]
     python3 port/tools/game_checks/rac4/sweep.py one ... --case LEVEL[:MISSION]:PASS:SEED   one run again
     python3 port/tools/game_checks/rac4/sweep.py report DIR --exe <openrac-rac4-ntsc>       the tables again
 
@@ -24,8 +24,10 @@ had them, OUT/looks.tsv the runs worth a look: memory that grows, flat pictures,
 reached, a hero who never moved, a run that ended early.
 
 --headless draws nothing (OPENRAC_NO_RENDER): crashes and hangs only, for a computer without a
-graphics card. --through is a command each run is started through, for a queue several people share.
-Runs that OUT has already are not played again, unless --again. Exit status 0 without a fault.
+graphics card. --software draws the kept pictures alone, on the processor: the same with a sheet, and what
+crashes while drawing. --through is a command each run is started through, for a queue several people share.
+Runs that OUT has already are not played again, unless --again; those the system
+ended for want of memory (k) are. A game takes about 1.6 GB: choose --jobs by that. Exit status 0 without a fault.
 """
 
 from __future__ import annotations
@@ -63,7 +65,9 @@ SPLIT = 20             # a split-screen copy runs under its level's own number, 
 PLAY = 0               # the game's mode while a level is played
 FLAT = 0.985           # the part of a picture in one colour that makes it flat
 GROWTH_MB = 250        # memory gained over the second half of a run
-SIZE = "854x480"
+SETTINGS = {"window_size": "854x480"}
+# What a processor draws in good time: the game's own picture, small.
+SOFTWARE = {"window_size": "640x360", "msaa": "1", "anisotropy": "1", "enhanced_graphics": "0", "texture_pack": "0"}
 
 # The rows in use of each level's list of challenges (the disc's level index, 0x20 bytes a row, a first word of -1
 # in an empty one), which is what OPENRAC_RAC4_NEXT's mission counts: the game reads no mission data for an
@@ -74,7 +78,7 @@ MISSIONS = {
     13: (0, 1, 2, 3, 5, 6), 14: range(4), 15: range(4)}
 
 # How a run ended, as the table shows it.
-LETTERS = {"ok": ".", "crash": "C", "hang": "H", "slow": "s", "ended": "e", "missing": "?"}
+LETTERS = {"ok": ".", "crash": "C", "hang": "H", "slow": "s", "ended": "e", "killed": "k"}
 
 
 @dataclass(frozen=True)
@@ -209,13 +213,14 @@ def pad(case: Case, frames: int, player: int = 0) -> str:
     return ",".join(script.entries)
 
 
-def environment(case: Case, frames: int, headless: bool) -> dict[str, str]:
-    """The names a run of CASE is started with, beside the hidden run's own."""
+def environment(case: Case, frames: int, drawn: str = "") -> dict[str, str]:
+    """The names a run of CASE is started with, beside the hidden run's own. DRAWN: OPENRAC_NO_RENDER's value for a
+    computer without a graphics card (`1` nothing is drawn, `shots` the kept pictures alone)."""
     rng = random.Random(f"{case.name}/env")
     env = {"OPENRAC_STUCK": str(STUCK), "OPENRAC_FOCUSED_PACING": "1",
            "OPENRAC_RAC4_LOAD_SECONDS": "2", "OPENRAC_PRESS": pad(case, frames)}
-    if headless:
-        env |= {"OPENRAC_NO_RENDER": "1", "OPENRAC_SOFTWARE_GL": "1", "SDL_VIDEODRIVER": "offscreen"}
+    if drawn:
+        env |= {"OPENRAC_NO_RENDER": drawn, "OPENRAC_SOFTWARE_GL": "1", "SDL_VIDEODRIVER": "offscreen"}
     if case.level == 0:
         return env
     env["OPENRAC_RAC4_NEXT"] = f"{NEXT_FRAME}:{case.level}" + (f":{case.mission}" if case.mission >= 0 else "")
@@ -394,15 +399,29 @@ def resident(pid: int) -> int:
     return 0
 
 
+def out_of_memory(events: Path | None = None) -> int:
+    """How many programs the system has ended for want of memory in this one's control group (Linux; else 0)."""
+    try:
+        if events is None:
+            group = Path("/proc/self/cgroup").read_text().strip().rpartition(":")[2]
+            events = Path("/sys/fs/cgroup" + group) / "memory.events"
+        return sum(int(line.split()[1]) for line in events.read_text().splitlines() if line.startswith("oom_kill "))
+    except OSError:
+        return 0
+
+
 def ran(log: str) -> int:
     """The frames a run that ended well says it drew."""
     said = re.findall(r"\] (\d+) frames, \d+ a second", log)
     return int(said[-1]) if said else 0
 
 
-def outcome(status: str, code: int | None, crashed: bool, whole: bool) -> str:
+def outcome(status: str, code: int | None, crashed: bool, whole: bool, starved: bool = False) -> str:
     """hidden_run's status as the table's: a hang is the stuck check's exit, a run stopped while its frames
-    still came is slow, one that left by itself before the whole of its frames ended."""
+    still came is slow, one that left by itself before the whole of its frames ended. STARVED: the system ended a
+    program for want of memory meanwhile, which with no crash report was this one: no fault of the game's."""
+    if not crashed and not whole and (code in (-9, 137) and status != "stopped" or starved):
+        return "killed"
     if code == 4:
         return "hang"
     if status == "crash" or crashed:
@@ -419,11 +438,11 @@ def play(case: Case, a: argparse.Namespace) -> dict:
     (out / "crash.txt").unlink(missing_ok=True)
     hidden_run.nobody_plays()  # the sweep is long: someone may have started one since
     memory: list[int] = []
-    exe = a.exe.resolve()
+    exe, starved = a.exe.resolve(), out_of_memory()
     result = hidden_run.run(
         exe, a.data.resolve(), a.levels.resolve(), out, frames=a.frames, every=SHOT_EVERY, start=SHOT_EVERY,
-        seconds=a.seconds, most=a.seconds, alone=False, settings={"window_size": SIZE},
-        env=environment(case, a.frames, a.headless), args=shlex.split(a.game_args),
+        seconds=a.seconds, most=a.seconds, alone=False, settings=SOFTWARE if a.software else SETTINGS,
+        env=environment(case, a.frames, "1" if a.headless else "shots" if a.software else ""), args=shlex.split(a.game_args),
         watch=lambda pid: memory.append(resident(pid)))
     log = result.log.read_text(errors="replace")
     named_report = re.search(r"crash-[\d_-]+\.txt", log)
@@ -435,7 +454,7 @@ def play(case: Case, a: argparse.Namespace) -> dict:
     flat = [f for f, p in result.shots.items() if of_frame.get(f) == PLAY and one_colour(p) > FLAT]
     kept = {"case": case.text, "level": case.level, "mission": case.mission, "way": case.way, "seed": case.seed,
             "outcome": outcome(result.status, result.exit_code, (out / "crash.txt").exists(),
-                               ran(log) >= a.frames),
+                               ran(log) >= a.frames, out_of_memory() > starved),
             "exit": result.exit_code, "game": game_line(out / "crash.txt"), "seconds": result.seconds, "memory": memory[::5], "most_mb": max(memory, default=0),
             "growth_mb": memory_growth(memory), "flat": flat, "lines": worth_lines(log), **way}
     # The sheet stays, the pictures only where one is to be looked at; the trace is long.
@@ -470,12 +489,12 @@ def looks(r: dict) -> list[str]:
 
 def table(results: list[dict]) -> str:
     """A line a level and pass, a letter a mission; the worst of a mission's runs."""
-    order = "HC?es."
+    order = "HCeks."
     cells: dict[tuple, str] = {}
     for r in results:
         key, letter = (r["level"], r["way"], r["mission"]), LETTERS.get(r["outcome"], "?")
         cells[key] = min(cells.get(key, "."), letter, key=order.index)
-    lines = ["level pass    missions from 0 on (or the level's one run)      . ok  C crash  H hang  s slow  e ended"]
+    lines = ["level pass    missions from 0 on (or the level's one run)      . ok  C crash  H hang  s slow  e ended  k killed, no memory"]
     for level, way in sorted({(k[0], k[1]) for k in cells}, key=lambda k: (k[0], PASSES.index(k[1]))):
         row = {m: c for (lv, w, m), c in cells.items() if (lv, w) == (level, way)}
         text = "".join(row.get(m, " ") for m in range(min(row), max(row) + 1))
@@ -527,6 +546,11 @@ def write_reports(out: Path, exe: Path) -> int:
     return len(faults)
 
 
+def finished(result: Path) -> bool:
+    """Whether a case has been played: one the system ended for want of memory has not."""
+    return result.exists() and json.loads(result.read_text())["outcome"] != "killed"
+
+
 def run_all(a: argparse.Namespace) -> int:
     """Every case of the sweep, --jobs at once, each a process of its own; then the reports."""
     hidden_run.nobody_plays()
@@ -534,9 +558,9 @@ def run_all(a: argparse.Namespace) -> int:
     cases = [Case(level, mission, way, a.seed) for way in a.passes.split(",")
              for level, mission in chosen(a.only, missions(a.levels))]
     if not a.again:
-        cases = [c for c in cases if not (a.out / c.name / "result.json").exists()]
+        cases = [c for c in cases if not finished(a.out / c.name / "result.json")]
     given = ["--exe", a.exe, "--data", a.data, "--levels", a.levels, "--out", a.out, "--frames", a.frames,
-             "--seconds", a.seconds, f"--game-args={a.game_args}", *(["--headless"] if a.headless else [])]
+             "--seconds", a.seconds, f"--game-args={a.game_args}", *(["--headless"] if a.headless else ["--software"] if a.software else [])]
 
     def start(case: Case) -> None:
         command = [*shlex.split(a.through), sys.executable, __file__, "one", *map(str, given), "--case", case.text]
@@ -558,7 +582,9 @@ def main(argv: list[str] | None = None) -> int:
             c.add_argument(f"--{path}", type=Path, required=True)
         c.add_argument("--frames", type=int, default=FRAMES)
         c.add_argument("--seconds", type=float, default=170.0)
-        c.add_argument("--headless", action="store_true")
+        how = c.add_mutually_exclusive_group()
+        how.add_argument("--headless", action="store_true", help="draw nothing")
+        how.add_argument("--software", action="store_true", help="draw the kept pictures alone, without a graphics card")
         c.add_argument("--game-args", default="", help="more of the game's own options")
         if name == "one":
             c.add_argument("--case", type=read_case, required=True)

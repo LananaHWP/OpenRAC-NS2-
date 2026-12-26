@@ -615,19 +615,20 @@ bool skip_tick(const TickRead& tick, const TickPackets& packets) {
     // OPENRAC_NO_RENDER: no picture is ever drawn, so the tick ends here as a skipped one does,
     // with the list walked (draw coverage, the list stream) but no mobys posed. Game logic poses
     // the mobys it needs itself (openrac_game_moby_chain), so its memory stays the same.
-    static const bool no_render = env::flag(env::Var::NoRender);
+    // With `shots` the ticks away from a shot end the same way.
+    const bool unseen = !picture_wanted(g->index);
 
     // Catch up before posing hundreds of objects for a picture that will never be displayed.
     const bool catch_up = pacing.late > pacing.period && g->skipped < kMostSkipped && g->index > 1
                           && tick.world_ran && (tick.draws & OPENRAC_DRAW_TERRAIN) != 0 && g->hud;
 
-    // The tick's images are kept for those after it.
-    if (catch_up) {
+    // The tick's images are kept for those after it, where any is drawn.
+    if (g->hud && (catch_up || (unseen && pictures_at_shots()))) {
         g->hud->keep_images(packets.recording, packets.splices);
     }
 
     // Either way no picture is drawn this tick, so the poses wait.
-    if (no_render || catch_up) {
+    if (unseen || catch_up) {
         g->skipped += catch_up ? 1 : 0;
         ++g->index;
         g->moby_cameras.clear();
@@ -835,10 +836,8 @@ bool prepare_frame(std::span<const std::uint8_t> ram, std::uint32_t chain) try {
     }
 
     // Synchronous frames have no job to overlap. A list-only run leaves moby poses to the game.
-    static const bool no_render = env::flag(env::Var::NoRender);
-
-    // No window state, no job to run alongside, or no picture at all: nothing to prepare.
-    if (!g || !render_pending() || no_render) {
+    // No window state, no job to run alongside, or no picture this tick: nothing to prepare.
+    if (!g || !render_pending() || !picture_wanted(g->index)) {
         return true;
     }
 
