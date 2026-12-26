@@ -17,16 +17,21 @@
 extern "C" {
 #endif
 
+/* openrac_game_ui_image::swizzled, what the game keeps in the order of the console's chip: the entries
+ * of a 256-colour palette; the pixels of a 4 or 8 bit image (Size Matters sends its pictures so, 8
+ * bits as 32-bit pixels and 4 bits as 16-bit ones), with which an 8 bit image has its palette so too. */
+#define OPENRAC_UI_SWIZZLED_PALETTE 1u
+#define OPENRAC_UI_SWIZZLED_PIXELS 2u
+/* Beside it: a 4 bit image was sent as 16-bit pixels with its sides as they are (Deadlocked), not with
+ * the two exchanged (Size Matters). */
+#define OPENRAC_UI_SWIZZLED_UPRIGHT 4u
+
 /* An image of the 2D layer in game memory: `pixels` and `palette` are game addresses (palette 0
  * for 32-bit pixels), `bits` 4, 8 or 32 per pixel in rows top first (4: the low nibble first), the
  * palette 16 or 256 32-bit colours (RGBA, alpha 0x80 opaque); `swizzled`: a 256-colour palette in
- * the game's stored order, whose entries 8 to 15 and 16 to 23 of each 32 trade places.
- * Deadlocked keeps the texels of some images in an order of its own too: `swizzled` then has
- * OPENRAC_UI_IMAGE_TILED beside the palette's 1.
+ * the game's stored order, whose entries 8 to 15 and 16 to 23 of each 32 trade places (1), and
+ * pixels that are not in rows (OPENRAC_UI_SWIZZLED_PIXELS).
  * For a glyph only, zero bits names a host picture set by openrac_frame_picture_set in pixels. */
-#define OPENRAC_UI_IMAGE_PALETTE_ORDER 1u
-#define OPENRAC_UI_IMAGE_TILED 2u
-
 typedef struct openrac_game_ui_image {
     uint32_t pixels;
     uint32_t palette;
@@ -88,6 +93,9 @@ typedef struct openrac_game_ui_item {
      * placement then goes out from the view's middle third, `side` across and `down` up or down. */
     float view[4];
     float down;
+    /* The line of text the item is part of, 0 for none: the items of one line in a placement are one
+     * element, however far apart its words are. */
+    uint32_t line;
 } openrac_game_ui_item;
 
 #ifdef __cplusplus

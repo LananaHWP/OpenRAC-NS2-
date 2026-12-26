@@ -187,7 +187,7 @@ static int front_page(int font, int page, openrac_game_ui_image* out) {
     out->width = (uint16_t)(1u << wide);
     out->height = (uint16_t)(1u << high);
     out->bits = small ? 4 : 8;
-    out->swizzled = OPENRAC_UI_IMAGE_TILED | (small ? 0u : OPENRAC_UI_IMAGE_PALETTE_ORDER);
+    out->swizzled = (OPENRAC_UI_SWIZZLED_PIXELS | OPENRAC_UI_SWIZZLED_UPRIGHT) | (small ? 0u : OPENRAC_UI_SWIZZLED_PALETTE);
 
     return out->pixels < GUEST_RAM_SIZE && out->palette < GUEST_RAM_SIZE;
 }

@@ -259,6 +259,7 @@ enum class Var : std::uint16_t {
     TraceMissing,
     TraceRelocation,
     TraceSif,
+    TraceThreads,
     TraceWad,
     UiColors,
     UiLog,

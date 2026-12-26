@@ -40,10 +40,9 @@ UiPixels decode_ui_image(
     std::span<const std::uint8_t> palette
 );
 
-// Returns the texels of an 8-bit image Deadlocked stores tiled (`width` by `height`, a byte a texel in
-// `pixels`), in row order: each 32-byte run of a pair of rows holds blocks of four columns by four
-// rows, every other run turned by one byte (extractor/level.py's unswizzle, the same order). Its
-// particle textures are stored so too (GameProfile::particles_tiled).
+// Returns the texels of an 8-bit image whose pixels are in the order of the console's chip (`width` by
+// `height`, a byte a texel in `pixels`; OPENRAC_UI_SWIZZLED_PIXELS) in rows. Deadlocked's particle
+// textures are stored so (GameProfile::particles_tiled).
 std::vector<std::uint8_t> untiled_texels(
     std::span<const std::uint8_t> pixels, std::size_t width, std::size_t height
 );

@@ -553,7 +553,7 @@ static void test_textures(void) {
     func_0044A080(10, 20, 30, 40, 0, 0, 64, 32, 0x80402010u, func_00448F98(2));
     CHECK(quads == 1 && quad.image.pixels == 0x004000C0u && quad.image.palette == 0x00400040u);
     CHECK(quad.image.width == 64 && quad.image.height == 32 && quad.image.bits == 8);
-    CHECK(quad.image.swizzled == (OPENRAC_UI_IMAGE_PALETTE_ORDER | OPENRAC_UI_IMAGE_TILED));
+    CHECK(quad.image.swizzled == (OPENRAC_UI_SWIZZLED_PALETTE | (OPENRAC_UI_SWIZZLED_PIXELS | OPENRAC_UI_SWIZZLED_UPRIGHT)));
     CHECK(NEAR(quad.x[0], 9.5f) && NEAR(quad.y[0], 19.5f));
     CHECK(NEAR(quad.x[3], 39.5f) && NEAR(quad.y[3], 59.5f));
     CHECK(quad.u[1] == 64.0f && quad.v[2] == 32.0f && quad.rgba[3] == 0x80402010u);
@@ -569,7 +569,7 @@ static void test_textures(void) {
     GREF(gaddr, 0x00502000u + 8u) = 0x00610000u;
     func_0044A080(0, 0, 8, 8, 0, 0, 8, 8, 0x80808080u, func_0045EC28(1));
     CHECK(quads == 2 && quad.image.pixels == 0x00600000u && quad.image.palette == 0x00610000u);
-    CHECK(quad.image.swizzled == OPENRAC_UI_IMAGE_PALETTE_ORDER);
+    CHECK(quad.image.swizzled == OPENRAC_UI_SWIZZLED_PALETTE);
 
     /* A buffer of the frame's is no image. */
     func_0044A080(0, 0, 8, 8, 0, 0, 8, 8, 0x80808080u, func_00448F98(-5));

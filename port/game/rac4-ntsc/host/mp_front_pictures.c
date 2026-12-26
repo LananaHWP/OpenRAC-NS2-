@@ -183,7 +183,7 @@ static int read_art(int number, uint32_t at, openrac_game_ui_image* out) {
                                    .width = (uint16_t)head[0],
                                    .height = (uint16_t)head[1],
                                    .bits = 8,
-                                   .swizzled = OPENRAC_UI_IMAGE_PALETTE_ORDER};
+                                   .swizzled = OPENRAC_UI_SWIZZLED_PALETTE};
 
     return 1;
 }
