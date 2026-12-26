@@ -229,7 +229,7 @@ const char* const kCommands = R"(not json
 {"id": 13, "cmd": "shot", "path": "x.png"}
 {"id": 14, "cmd": "review_view"}
 {"id": 15, "cmd": "line", "from": [0, 0, 0], "to": [1, 1, 1]}
-{"id": 16, "cmd": "step", "ticks": 2, "buttons": 24, "right": [0, 300]}
+{"id": 16, "cmd": "step", "ticks": 2, "buttons": 24, "right": [0, 300], "others": [{"buttons": 32768}, {"left": [255, 0]}]}
 {"id": 17, "cmd": "wait", "until": "level", "level": 2}
 {"id": 18, "cmd": "step", "ticks": -5}
 {"id": 19, "cmd": "wait", "until": "scene_end", "skip": true, "max_ticks": 2}
@@ -248,6 +248,9 @@ struct Transcript {
 
     std::uint16_t step_buttons = 0;    // The buttons the two-tick step pressed.
     std::uint8_t step_analog[4] = {};  // The sticks the two-tick step pressed.
+    std::uint16_t second_buttons = 0;  // The buttons it pressed on the second player's pad.
+    std::uint8_t third_analog[4] = {};  // The sticks it held on the third's.
+    std::uint16_t fourth_buttons = 0;  // The fourth's, whom it did not name.
     std::uint16_t skip_buttons = 0;    // The buttons the wait for a scene's end pressed.
     std::uint16_t plain_buttons = 0;   // The buttons the wait for a scene pressed.
 
@@ -308,6 +311,15 @@ void run_ticks(Transcript& t) {
 
     control::pad(t.step_buttons, analog);
     std::copy(std::begin(analog), std::end(analog), std::begin(t.step_analog));
+
+    // The other local players' pads.
+    std::uint8_t second[4] = {9, 9, 9, 9};
+    std::uint16_t third = 0xFFFF;
+
+    t.second_buttons = t.fourth_buttons = 0xFFFF;
+    control::other_pad(1, t.second_buttons, second);
+    control::other_pad(2, third, t.third_analog);
+    control::other_pad(3, t.fourth_buttons, second);
 
     // Ticks 2 and 3 end the step; tick 3 also answers the wait already reached (id 17) and starts
     // the one-tick step (id 18).
@@ -508,6 +520,14 @@ void test_a_step_presses_buttons_and_sticks() {
     CHECK(transcript().step_analog[2] == 128 && transcript().step_analog[3] == 128);
 }
 
+// The same step holds the other local players' pads, and leaves alone the one it does not name.
+void test_a_step_holds_the_other_players_pads() {
+    CHECK(transcript().second_buttons == 0x7FFF);
+    CHECK(transcript().third_analog[0] == 128 && transcript().third_analog[1] == 128);
+    CHECK(transcript().third_analog[2] == 255 && transcript().third_analog[3] == 0);
+    CHECK(transcript().fourth_buttons == 0xFFFF);
+}
+
 // A step answers when its ticks have run; a wait already reached answers at once; a negative
 // step runs one tick.
 void test_steps_and_waits_answer_after_their_ticks() {
@@ -550,6 +570,7 @@ int main() {
     test_no_window_refuses_shot_and_review_view();
     test_line_reports_blocked();
     test_a_step_presses_buttons_and_sticks();
+    test_a_step_holds_the_other_players_pads();
     test_steps_and_waits_answer_after_their_ticks();
     test_a_skipping_wait_presses_start_in_a_scene();
     test_quit_ends_the_commands();

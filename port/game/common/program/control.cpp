@@ -352,6 +352,14 @@ double degrees(double radians) {
     return radians * 180.0 / 3.14159265358979323846;
 }
 
+// What a step holds on the pad of another local player.
+struct OtherPad {
+    std::uint16_t buttons = 0;  // pressed, active high
+
+    // The sticks held: right x, y, left x, y; 128 is a stick at rest.
+    std::uint8_t analog[4] = {128, 128, 128, 128};
+};
+
 // The command running ticks now.
 struct Run {
     bool on = false;            // True while the run goes on.
@@ -365,6 +373,7 @@ struct Run {
 
     // The sticks held: right x, y, left x, y; 128 is a stick at rest.
     std::uint8_t analog[4] = {128, 128, 128, 128};
+    std::vector<OtherPad> others;  // step: the second player's pad and on, in order
     bool skip = false;  // wait: Start pressed now and then while a scene plays, to skip it
     long ran = 0;       // The ticks run so far.
 };
@@ -969,6 +978,15 @@ bool start_run(const Value& c, const Value& id, const std::string& cmd) {
         stick(c["left"], run.analog[2], run.analog[3]);
     }
 
+    // The other local players' pads: each as the first's, in the order of their ports.
+    for (const Value& v : c["others"].items) {
+        OtherPad& other = run.others.emplace_back();
+
+        other.buttons = buttons_of(v);
+        stick(v["right"], other.analog[0], other.analog[1]);
+        stick(v["left"], other.analog[2], other.analog[3]);
+    }
+
     // A wait already over is answered now, with no tick run.
     if (cmd == "wait" && waited(run)) {
         run.on = false;
@@ -1360,6 +1378,22 @@ void pad(std::uint16_t& buttons, std::uint8_t analog[4]) {
             analog[i] = run.analog[i];
         }
     }
+}
+
+void other_pad(int port, std::uint16_t& buttons, std::uint8_t analog[4]) {
+    const Run& run = g_control.run;
+
+    // Only a step that names this player holds his pad.
+    if (!g_control.on || !run.on || run.kind != "step" || port < 1
+        || static_cast<std::size_t>(port) > run.others.size()) {
+        return;
+    }
+
+    const OtherPad& other = run.others[static_cast<std::size_t>(port) - 1];
+
+    // Active low on the pad, as the first player's.
+    buttons = static_cast<std::uint16_t>(buttons & ~other.buttons);
+    std::copy_n(other.analog, 4, analog);
 }
 
 std::string take_shot() {

@@ -829,6 +829,8 @@ bool pad(int port, std::uint16_t* buttons, std::uint8_t analog[4]) {
     if (port == 0) {
         scripted_pad(*buttons, analog);           // [debug tools] OPENRAC_RECORD, _REPLAY and _WALK
         program::control::pad(*buttons, analog);  // --control's step and wait
+    } else {
+        program::control::other_pad(port, *buttons, analog);  // --control's step, its `others`
     }
 
     // The camera speed is the first player's.
