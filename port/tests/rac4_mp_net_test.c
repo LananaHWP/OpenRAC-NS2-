@@ -495,6 +495,33 @@ int func_005185D0__hooked(gaddr hero, int apply) {
     return apply;
 }
 
+static int g_vehicle_sends;
+
+void func_L00_006F3BC8(gaddr vehicle, int now);
+
+void func_L00_006F3BC8__game(gaddr vehicle, int now) {
+    if (now >= GREF(int32_t, vehicle + 0x2C0) + 67) {
+        GREF(int32_t, vehicle + 0x2C0) = now;
+        g_vehicle_sends++;
+    }
+}
+
+static void test_vehicle(void) {
+    const gaddr vehicle = SHOT_PAD;
+    const int32_t alone = GREF(int32_t, NET_ALONE);
+
+    GREF(int32_t, NET_ALONE) = 0;
+    GREF(int32_t, vehicle + 0x2C0) = 1000;
+    func_L00_006F3BC8(vehicle, 1017);
+    CHECK(g_vehicle_sends == 0 && GREF(int32_t, vehicle + 0x2C0) == 1000);
+    func_L00_006F3BC8(vehicle, 1034);
+    CHECK(g_vehicle_sends == 1 && GREF(int32_t, vehicle + 0x2C0) == 1034);
+    GREF(int32_t, NET_ALONE) = 1;
+    func_L00_006F3BC8(vehicle, 1070);
+    CHECK(g_vehicle_sends == 1);
+    GREF(int32_t, NET_ALONE) = alone;
+}
+
 /* mp_spectate.c: nobody is out of the match here. */
 int rac4_watched(int local) {
     (void)local;
@@ -1256,6 +1283,7 @@ int main(void) {
     openrac_guest_base = calloc(1, openrac_guest_ram_size);
     CHECK(openrac_guest_base != NULL);
     test_shots();
+    test_vehicle();
     test_hits_closed();
     test_closed();
     set_up_library();
