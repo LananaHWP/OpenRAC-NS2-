@@ -13,7 +13,8 @@
  *
  * Outside the lists, what the game asks the sphere test for an effect's sake is camera_test_sphere
  * (0x0047BDC0: smoke, explosions, lights that go out when no camera sees them), opened as an update's
- * (fix_wide_moby_effects).
+ * (fix_wide_moby_effects). So are the four sides of the picture that a doorway's rain, mist and tint
+ * are cut to (view_side_planes_build, level 0's 0x0068DBF8), made from the same cull matrix.
  */
 #include <stdint.h>
 
@@ -59,6 +60,7 @@ static gaddr g_first;
 int func_00453CB0__game(gaddr sphere, float far);
 int func_00453DA8__game(gaddr sphere, gaddr camera, float radius, gaddr out);
 int func_0047BDC0__game(__int128 centre, float radius, gaddr out);
+void func_L00_0068DBF8__game(void);
 
 /* Whether the callback's argument is a moby the game has freed. */
 static int gone(gaddr argument) {
@@ -159,4 +161,23 @@ int func_0047BDC0(__int128 centre, float radius, gaddr out) {
     g_effects--;
 
     return result;
+}
+
+/* view_side_planes_build (level 0's 0x0068DBF8): the picture's four sides, which the weather seen through
+ * a doorway is cut to, as far out as the picture goes. */
+void func_L00_0068DBF8(void) {
+    float taller;
+    const float wider = wide_wider_for(&g_fix_effects, "fix_wide_moby_effects", &taller);
+
+    /* The game's own view, or a list's run has the matrix open already. */
+    if (!(wider > 1.0f) || g_lists > 0) {
+        func_L00_0068DBF8__game();
+        return;
+    }
+
+    wide_opened matrix;
+
+    wide_open_matrix(&matrix, wider, taller);
+    func_L00_0068DBF8__game();
+    wide_close_view(&matrix);
 }
