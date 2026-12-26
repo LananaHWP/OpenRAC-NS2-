@@ -170,7 +170,7 @@ class Folds(unittest.TestCase):
         programs = mock.Mock(table=[("func_L01_00500000", 16, [])], copies=lambda *_: copies)
         family = {"func_L01_00501000": {(1, 0x501000), (1, 0x501100), (2, 0x601000)}}
         self.assertEqual(tables.folded(programs, family),
-                         [("func_L01_00500000", "func_L01_00501000", 1, 1, 0x500000, 16, 0x501100, 0)])
+                         [("func_L01_00500000", "func_L01_00501000", 1, 1, 0x500000, 16, 0x501100, 0, 2)])
 
 
 class FakeAddresses:

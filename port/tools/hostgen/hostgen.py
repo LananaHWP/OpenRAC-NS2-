@@ -2423,7 +2423,8 @@ def configure_program(program: Program, args: argparse.Namespace, cfg: dict, sou
         rows = [line.split("\t") for line in (args.game.parent / cfg["folded_calls"]).read_text().splitlines()
                 if line and not line.startswith("#")]
         program.folded_rows = {(caller, function, int(k)): (int(home), int(canon, 16), int(size), int(own, 16), int(exe, 16))
-                               for caller, function, k, home, canon, size, own, exe in rows}
+                               for caller, function, k, home, canon, size, own, exe, *_ in rows}
+        program.folded_jals = {(row[0], row[1]): int(row[8]) for row in rows if len(row) > 8}
     if cfg.get("data_copies"):
         rows = [line.split("\t") for line in (args.game.parent / cfg["data_copies"]).read_text().splitlines()
                 if line and not line.startswith("#")]

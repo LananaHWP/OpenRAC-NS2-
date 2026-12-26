@@ -49,6 +49,10 @@ _TICKS = ((re.compile(r"\bs32 (?=func_0012E370\()"), "s64 "),
 CORRECTED = {
     # The word at 0x0021F1F0 is 0x461C4000; the match leaves the contents of the constants' pool out.
     "src/game/0046FD40.c": (("vu0_load_pair(set->fA0, 0)", "vu0_load_pair(set->fA0, 10000.0f)"),),
+    # The second set of $vf15, which its comment says leaves no code: each turn changes the register, so the disc's
+    # third and fourth joints go on from there.
+    "src/overlays/shared/L02_004C9E30.c": (("""        vu0_vf15 = word;
+        vu0_turn_axis_held_by(""", "        vu0_turn_axis_held_by("),),
     # The callee gives an s32 (func_0045D7B0's code), left in $v0; func_L01_00507260 reads it.
     "src/overlays/shared/L00_005C98F0.c": (("extern void func_L00_005C9638(", "extern s32 func_L00_005C9638("),
                                            ("        func_L00_005C9638(", "        return func_L00_005C9638(")),

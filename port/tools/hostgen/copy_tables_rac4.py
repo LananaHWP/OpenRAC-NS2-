@@ -215,7 +215,8 @@ def folded(programs: Programs, families: dict[str, set[tuple[int, int]]]) -> lis
     catalogue has at several places of one program (FAMILIES: its places, its variants' among them) that some copy
     of the caller makes to another function altogether, or not as its k-th. By the k-th such call of the copy that
     runs, the port took a neighbour of the right one: func_L01_004DABD0 calls func_L00_0061E5D0 twice, and level
-    41's copy calls func_L00_005C07A8 there. HOME is the copy whose C it is; the row says where its call goes."""
+    41's copy calls func_L00_005C07A8 there. HOME is the copy whose C it is; the row says where its call goes, and how many such
+    calls that copy has: the C can have more (lower.py folded_row)."""
     member: dict[tuple[int, int], list[str]] = {}
     for name, places in families.items():
         for place in places:
@@ -234,6 +235,7 @@ def folded(programs: Programs, families: dict[str, set[tuple[int, int]]]) -> lis
             return None if target is None else (copy[0], target)
 
         counts: Counter = Counter()
+        found = []
         for i in range(len(home[2])):
             place = called(home, i)
             for function in member.get(place, ()):
@@ -243,7 +245,8 @@ def folded(programs: Programs, families: dict[str, set[tuple[int, int]]]) -> lis
                 if all(called(c, i) in there and sum(called(c, j) in there for j in range(i)) == k for c in copies):
                     continue
                 exe = called(main, i) if main else None
-                out.append((name, function, k, *home[:2], size, place[1], exe[1] if exe else 0))
+                found.append((name, function, k, *home[:2], size, place[1], exe[1] if exe else 0))
+        out += [(*row, counts[row[1]]) for row in found]
     return sorted(out)
 
 
@@ -537,9 +540,9 @@ def main() -> int:
                                                 + "".join(row + "\n" for row in variants))
     (folder / "call_copies.tsv").write_text(f"# caller\tcallee\thome\tcanon\tsize\town\texe\twords -- {NAME}\n"
                                             + "".join(row + "\n" for row in copies))
-    (folder / "folded_calls.tsv").write_text(f"# caller\tfunction\tk\thome\tcanon\tsize\town\texe -- {NAME}\n" + "".join(
-        f"{name}\t{function}\t{k}\t{home}\t{canon:08X}\t{size}\t{own:08X}\t{exe:08X}\n"
-        for name, function, k, home, canon, size, own, exe in folds))
+    (folder / "folded_calls.tsv").write_text(f"# caller\tfunction\tk\thome\tcanon\tsize\town\texe\tcalls -- {NAME}\n" + "".join(
+        f"{name}\t{function}\t{k}\t{home}\t{canon:08X}\t{size}\t{own:08X}\t{exe:08X}\t{calls}\n"
+        for name, function, k, home, canon, size, own, exe, calls in folds))
     (folder / "data_copies.tsv").write_text(f"# Written by {NAME} from the level programs; do not edit.\n"
                                             + "".join(f"{name}\t{address:08X}\n" for name, address in globals_)
                                             + "".join(f"{name}\t{address:08X}\t{home}\t{own:08X}\n"

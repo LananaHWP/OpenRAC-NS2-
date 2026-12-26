@@ -24,6 +24,7 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 HERE = Path(__file__).resolve().parent
@@ -3335,6 +3336,9 @@ class Places(unittest.TestCase):
             path.write_text("func_L01_004CDC38\tfunc_L01_00412708\t1\t004CDC38\t620\t00412708\t00000000\t80,113,130\n")
             read_call_copies(path, program)
         self.assertIsNone(call_copy(program, "func_L01_004CDC38", "func_0011A264"))
+        # Nor is one the compiler writes itself: Deadlocked's func_L00_0060F080 got its one callee for abs().
+        self.assertIsNone(call_copy(program, "func_L01_004CDC38", "abs"))
+        self.assertIsNotNone(call_copy(program, "func_L01_004CDC38", "func_L07_00412708"))
 
     def test_a_translated_copys_call_keeps_the_float_its_callee_returns(self):
         # Up Your Arsenal's func_L01_00516220, the levels' copies of a front-end function in
@@ -4223,6 +4227,38 @@ class Places(unittest.TestCase):
             self.assertNotIn("OPENRAC_DATA(", text)
 
     @unittest.skipUnless(have_compiler(), "needs Clang on a POSIX host")
+    def test_a_static_helper_named_as_a_level_function_has_the_files_level(self):
+        # Deadlocked's func_L01_006ACE20 scales by a table through a static func_L01_006B2358_scale: no function of
+        # the disc, it read level 1's address in every level.
+        out = self.rac4("L01_006ACE20", "extern float D_003BD3C8[];\n"
+                             "static float func_L01_006B2358_scale(int i) { return D_003BD3C8[i]; }\n"
+                             "float func_L01_006ACE20(int i) { return func_L01_006B2358_scale(i) + D_003BD3C8[1]; }\n",
+                             "func_L01_006ACE20\tshared\t8\tfp\t2\t01:006ACE20,41:00614F10\n")
+        self.assertEqual(out.count("OPENRAC_LDATA(1, 0x003BD3C8u)"), 2)
+
+    def test_an_executable_function_named_by_its_level_copy_is_taken_in_the_executable(self):
+        # func_0043DAF0 stores func_004144E0, whose C is func_L01_003D2688's: every level ran level 1's address.
+        out = self.rac4("L01_003D2688", "void func_L01_003D2688(void) {}\nextern void func_004144E0(void);\n"
+                             "void func_0043DAF0(void (**p)(void)) { *p = func_004144E0; }\n",
+                             "func_004144E0\tmain\t8\tfp\t2\t01:003D2688,02:003C07F8\n"
+                             "func_0043DAF0\tmain\t8\tfp2\t2\t01:00401000,02:003F1000\n")
+        self.assertIn("OPENRAC_CODE(0x004144E0u)", out)
+
+    def rac4(self, unit, source, places):
+        """The generated C of a unit the levels share, with Deadlocked's switches."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "game"
+            (src / "src/levels/shared").mkdir(parents=True)
+            (src / f"src/levels/shared/{unit}.c").write_text(source)
+            (src / "functions.tsv").write_text(places)
+            (root / "hostgen.json").write_text(json.dumps({
+                "sources": ["src"], "includes": [], "places": "functions.tsv", "relocate": [0x21E180, 0x780000],
+                "level_file_data": True, "other_spelling_answers": True}))
+            self.assertEqual(hostgen.main(["--game", str(root / "hostgen.json"), "--source", str(src),
+                                           "--out", str(root / "gen"), "--jobs", "1", "--quiet"]), 0)
+            return (root / f"gen/levels/shared/{unit}.c").read_text()
+
     def test_level_file_data_makes_a_static_helpers_datum_the_levels(self):
         # Deadlocked's func_L00_005D3C40: its helper reads the table's pointer the function stored.
         with tempfile.TemporaryDirectory() as tmp:
@@ -4581,6 +4617,19 @@ class Places(unittest.TestCase):
         # The first call has no row and stays the nearest place; the second is looked up.
         self.assertEqual(text.count("openrac_call_in_copy("), 1)
         self.assertRegex(text, r"openrac_folded_call\((?s:.*)openrac_call_in_copy\(0, 0x00300000u, 104u, openrac_self_, ")
+
+    def test_two_calls_the_compiler_made_one_of_are_both_looked_up(self):
+        # func_L01_004DABD0: three calls in the C, two in the code, each with its row.
+        from lower import folded_row
+        row = (1, 0x4DABD0, 2644, 0x5A85F8, 0)
+
+        def third(jals, *rows):
+            program = SimpleNamespace(folded_rows={("a", "b", k): r for k, r in enumerate(rows)},
+                                      folded_jals={("a", "b"): jals})
+            return folded_row(program, "a", "b", 2)
+        self.assertEqual(third(2, row, row), row)
+        self.assertIsNone(third(3, row, row))  # the third jal has no row: the nearest place is right
+        self.assertIsNone(third(2, row, (*row[:3], 0x5A8600, 0)))
 
     def test_such_a_call_that_no_lookup_can_make_is_refused(self):
         source = ("void func_L00_00320000(int a, ...) {}\n"
