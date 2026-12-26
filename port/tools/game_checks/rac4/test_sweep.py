@@ -87,6 +87,28 @@ class Player(unittest.TestCase):
         self.assertNotIn("OPENRAC_NO_RENDER", safe)
         self.assertNotIn("OPENRAC_PRESS2", safe)
 
+    def test_the_first_level_s_mission_is_asked_for_again_after_its_lesson(self):
+        self.assertEqual(sweep.environment(sweep.Case(1, 3, "safe", 1), 4800)["OPENRAC_RAC4_NEXT"], "60:1:3,1000:1:3")
+
+    def test_a_map_is_a_match_started_through_the_menus_by_every_pad(self):
+        case = sweep.Case(64, -1, "safe", 1)
+        players = sweep.match(case)[0]
+        env = sweep.environment(case, sweep.MATCH_FRAMES)
+        self.assertIn(players, (3, 4))
+        self.assertNotIn("OPENRAC_RAC4_NEXT", env)
+        self.assertEqual([f"OPENRAC_PRESS{n}" in env for n in (2, 3, 4)], [n <= players for n in (2, 3, 4)])
+        self.assertEqual(sweep.match(sweep.Case(44, -1, "safe", 1))[0], 2)
+
+        def readies(player):
+            script = sweep.Pad(None, 0)
+            script.to_match(2, 1, 3, player)
+            return [e for e in script.entries if e.split(":")[1] == f"{sweep.mask('cross'):x}"], script.at
+
+        (first, end), (second, other_end) = readies(0), readies(1)
+        self.assertEqual(end, other_end)
+        self.assertEqual(len(second), 1)
+        self.assertEqual(second[0], first[-2])
+
 
 class Faults(unittest.TestCase):
     def test_a_report_s_calls_are_named_without_the_handler(self):
