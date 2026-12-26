@@ -238,7 +238,16 @@ class Variants(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "seed.c"
             path.write_text("D_0021DC80 = D_0021DC80 * 0x3343FD + 0x269EC3;")
-            self.assertEqual(rac4.hand_names([path], names, {}, {}, {}), [("seed.c", "D_0021DC80", "D_0021DD80")])
+            self.assertEqual(rac4.hand_names([path], names, {}, {}, {}, {}), [("seed.c", "D_0021DC80", "D_0021DD80")])
+
+    def test_a_hand_file_defines_the_variant_under_its_split_name(self):
+        names = rac4.Names(*discs(), addresses(), {})
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "read.c"
+            path.write_text("int func_L01_00400008(void) { return 0; }")
+            split = {"func_L01_00400008": "func_L02_00400010"}
+            self.assertEqual(rac4.hand_names([path], names, {}, {}, {}, split),
+                             [("read.c", "func_L01_00400008", "func_L02_00400010")])
 
     def test_the_callee_is_what_the_discs_code_calls(self):
         self.assertEqual(rac4.called(self.ROW, "func_L01_00500010", ["func_L00_00600000"]), self.ROW)

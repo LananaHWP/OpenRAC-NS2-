@@ -475,7 +475,8 @@ def hand_address(names: Names, home: int, number: int) -> int | None:
     return number if number in SEED_CONSTANTS else names.addresses.at(home, number)
 
 
-def hand_names(files: list[Path], names: Names, report: dict, by_hand: dict, levels: dict[str, int]) -> list[tuple[str, str, str]]:
+def hand_names(files: list[Path], names: Names, report: dict, by_hand: dict, levels: dict[str, int],
+               parted: dict[str, str]) -> list[tuple[str, str, str]]:
     """hand/names.tsv. LEVELS: the file of a level's function -> that level, whose data its bare names are."""
     out = []
     for path in files:
@@ -487,7 +488,8 @@ def hand_names(files: list[Path], names: Names, report: dict, by_hand: dict, lev
                 new = None if at is None else f"0x{at:08X}"
             else:
                 m = NAME.match(word)
-                new = m and names.word(m[0], home if m[1] == "D" else MAIN) + word[m.end():]
+                # The definition in a shared file must agree with its split name in hand/units.tsv.
+                new = m and (parted.get(m[0]) or names.word(m[0], home if m[1] == "D" else MAIN)) + word[m.end():]
             if new is None or f"_{release.DEAD}_" in new:
                 report["hand_unresolved"].setdefault(path.name, []).append(word)
             elif new != word:
@@ -692,7 +694,7 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
                                       *("\t".join(r) for r in unit_data if f"_{release.DEAD}_" not in r[2])]),
         "libraries.tsv": text([f"# Written by {ME} from port/game/rac4-ntsc/libraries.tsv; do not edit.", *library]),
         "hand/names.tsv": text([f"# rac4-ntsc's hand C in PAL's names. Written by {ME}; do not edit.", "# file\tNTSC-U's\tPAL's",
-                                *("\t".join(r) for r in hand_names(hand, names, report, facts.get("host_addresses", {}), levels))]),
+                                *("\t".join(r) for r in hand_names(hand, names, report, facts.get("host_addresses", {}), levels, parted))]),
         "host/rac4_names.tsv": text([f"# The shared host C's functions and addresses, NTSC-U's and PAL's. Written by {ME}; do not edit.",
                                      *(f"{a}\t{b}" for a, b in (functions | values).items())]),
     }
