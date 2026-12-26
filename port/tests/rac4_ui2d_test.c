@@ -864,6 +864,15 @@ static void test_shapes(void) {
 /* The frame: its clear, a picture put straight into it, and its end, which sends no list. */
 static void test_frame(void) {
     GREF(uint32_t, 0x0020C428u) = 0x80332211u;
+    /* Before a list is open the game leaves the picture and drawing state alone. */
+    GREF(gaddr, 0x00221E20u) = 0;
+    func_00459430();
+    func_004594C8(1);
+    CHECK(clears == 0);
+    CHECK(openrac_ui_state_now()->material.depth_test == OPENRAC_MATERIAL_DEPTH_NEARER);
+
+    GREF(gaddr, 0x00221E18u) = 0x01000000u;
+    GREF(gaddr, 0x00221E20u) = 0x01000000u;
     func_004594C8(0);
     CHECK(clears == 1 && clear_colour == 0x80332211u);
     func_004594C8(1);
@@ -1003,6 +1012,7 @@ static void test_world_quads(void) {
  * clear after it, and the copy at a frame's end, draw everywhere again. */
 static void test_environment(void) {
     usual();
+    GREF(gaddr, 0x00221E20u) = 0x01000000u;
     func_004E7990(0x42, 0x8000000048ull, 0);
     func_004E7990(0x4C, 0xFFFFFFFF00080000ull, 0);
     func_004E7A70(16, 99, 0, 100);

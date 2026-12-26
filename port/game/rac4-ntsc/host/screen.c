@@ -119,6 +119,11 @@ static int view_rect(float rect[4]) {
 
 /* 0x004594C8: the view cleared, its depth too: to the frame's colour, or with `black` to black. */
 void func_004594C8(int black) {
+    /* With no list open the game leaves the previous picture and its tests alone. */
+    if (RAC4_WORD(gaddr, LIST_CURSOR) == 0) {
+        return;
+    }
+
     const uint32_t rgba = black ? 0 : RAC4_WORD(uint32_t, CLEAR_COLOUR);
     float rect[4];
 
