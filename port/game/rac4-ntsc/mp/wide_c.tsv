@@ -43,7 +43,7 @@ func_00498D18	value HUD_RESET	0xC4
 func_00498DE8	ea HUD_ORDER	D_002F3408.f84[k - 1]
 func_00498FF0	ea HUD_ORDER	D_002F3408.f84[i - 1]
 # Frontbin has its own copy of the hero list.
-func_FB_00437C30	ea HERO_LIST	D_003365B8[n]
+func_L99_00437C30	ea HERO_LIST	D_003365B8[n]
 # Local arrays indexed by team. Redirect both the clear and the subscripts.
 func_00542168	value TEAM_COUNTS	counts
 func_00542168	value TEAM_BYTES	sizeof(counts)
