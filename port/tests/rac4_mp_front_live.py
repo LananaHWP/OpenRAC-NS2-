@@ -365,6 +365,105 @@ def rooms(a: argparse.Namespace, folder: Path) -> None:
         assert person["slot"] == 0
 
 
+def coop(a: argparse.Namespace, folder: Path) -> None:
+    """The campaign with others: hosting, the list, joining, the start, a late guest, a lost link, the end."""
+    difficulty, access = 0, 2
+
+    def there(count: int):
+        return lambda s: s["coop"]["room"] and len(s["people"]) == count
+
+    def plays(seats: int, begins: int = 1):
+        return lambda s: s["coop"]["playing"] and s["coop"]["begins"] == begins and s["coop"]["seats"] == seats
+
+    with Stage(a, folder) as stage:
+        bob, ann, joe, cora = (stage.online(x) for x in ("Bob", "Ann", "Joe", "Cora"))
+        for console in (bob, ann, joe, cora):
+            console.tell(f"screen {N['COOP']}")
+            assert console.show()["coop"]["offered"], "the server has no campaigns"
+        # Friends only: the friend sees it as one to join, another finds the reason.
+        bob.tell(f"friend {stage.keys['Cora'].root_id}")
+        bob.do("COOP_HOST")
+        code = bob.until("room", there(1))["room"]
+        print("  room", code, bob.show()["coop"]["access"])
+        games = cora.until("the friend's game", lambda s: s["coop"]["games"])["coop"]["games"]
+        assert games[0]["reason"] == "" and games[0]["planet"] == 1, games
+        ann.do("COOP_JOIN", text=code)
+        said = ann.until("refusal", lambda s: s["notice_kind"] == N["NOTICE_ERROR"] and s["notice"])["notice"]
+        print("  a stranger with the code is told:", said)
+        ann.do("ANSWER_NOTICE", ann.show()["notice_id"], 1)
+        cora.do("COOP_JOIN", key=games[0]["key"])
+        cora.until("room", there(2))
+        cora.do("LEAVE_GAME")
+        bob.until("Cora gone", there(1))
+        bob.do("LEAVE_GAME")
+        bob.until("the menu", lambda s: not s["coop"]["room"])
+
+        # Everybody: the list, the staging and what the host changes there.
+        for _ in range(2):
+            bob.do("COOP_STEP", access, 1)
+        bob.do("COOP_HOST")
+        bob.until("room", there(1))
+        games = ann.until("open game", lambda s: s["coop"]["games"] and s["coop"]["games"][0]["host"] == "Bob")["coop"]["games"]
+        ann.do("COOP_JOIN", key=games[0]["key"])
+        ann.until("room", there(2))
+        state = bob.until("Ann", there(2))
+        assert state["coop"]["host"] and not state["coop"]["can_start"] and state["coop"]["options"] == 1, state["coop"]
+        ann.do("READY")
+        bob.until("Ann ready", lambda s: s["coop"]["can_start"])
+        bob.do("COOP_STEP", difficulty, 1)
+        state = ann.until("new difficulty", lambda s: s["coop"]["difficulty"] == 2)
+        assert state["coop"]["ready"] == 0 and not bob.show()["coop"]["can_start"]
+        ann.do("READY")
+        bob.until("Ann ready again", lambda s: s["coop"]["can_start"])
+        ann.tell("say ready when you are")
+        bob.until("chat", lambda s: any(x["text"] == "ready when you are" for x in s["lines"]))
+        bob.do("START")
+        ann.until("count", lambda s: s["coop"]["countdown"] > 0)
+        for console in (bob, ann):
+            console.until("the game", plays(3), 20)
+        for console, other in ((bob, 1), (ann, 0)):
+            console.until("the other's pads and memory", lambda s, n=other: s["coop"]["heard"][n] > 60
+                          and s["coop"]["states"] == 1 << n and s["coop"]["here"] == 3)
+        print("  Bob and Ann play:", ann.show()["coop"]["heard"], "pads heard by Ann")
+
+        # Joe comes into the running game, from the list.
+        games = joe.until("the running game", lambda s: s["coop"]["games"]
+                          and s["coop"]["games"][0]["flags"] & N["GAME_STARTED"])
+        game = games["coop"]["games"][0]
+        assert game["players"] == 2 and not game["reason"], game
+        joe.do("COOP_JOIN", key=game["key"])
+        joe.until("the game", plays(7), 20)
+        for console in (bob, ann):
+            console.until("Joe's pads", lambda s: s["coop"]["heard"][2] > 30 and s["coop"]["here"] == 7)
+
+        # Ann's link breaks: her seat waits for her, and her game goes on in it.
+        ann.tell("break")
+        bob.until("Ann away", lambda s: s["coop"]["here"] == 5 and s["coop"]["seated"] == 7, 20)
+        ann.until("her seat again", lambda s: s["coop"]["here"] == 7 and s["coop"]["playing"], 30)
+        before = bob.show()["coop"]["heard"][1]
+        bob.until("Ann's pads again", lambda s: s["coop"]["heard"][1] > before + 30)
+        assert ann.show()["coop"]["begins"] == 1
+
+        # The host leaves: somebody else hosts, the others play on. Their end leads into the room.
+        bob.tell("campaign 1")
+        bob.until("the menu", lambda s: not s["coop"]["room"] and not s["coop"]["playing"])
+        state = ann.until("Bob gone", lambda s: s["coop"]["seated"] == 6 and s["coop"]["here"] == 6)
+        assert state["coop"]["playing"]
+        for console in (ann, joe):
+            console.tell("campaign 3")
+        state = ann.until("room", there(2))
+        joe.until("room", there(2))
+        hosts = [c for c in (ann, joe) if c.show()["coop"]["host"]]
+        assert len(hosts) == 1, "one host"
+        guest = joe if hosts[0] is ann else ann
+        guest.do("READY")
+        hosts[0].until("ready", lambda s: s["coop"]["can_start"])
+        hosts[0].do("START")
+        for console, begins in ((ann, 2), (joe, 2)):
+            console.until("a second game", plays(6, begins), 20)
+        print("  a late guest, a lost link, a new host and a second game")
+
+
 def full(a: argparse.Namespace, folder: Path) -> None:
     """A room of 24 consoles: the server's seats, the staging room, the start."""
     with Stage(a, folder) as stage:
@@ -477,7 +576,7 @@ def ladder(a: argparse.Namespace, folder: Path) -> None:
         assert any(r["name"].startswith("Bob") for r in state["ranks"])
 
 
-TESTS = {f.__name__: f for f in (hub, direct, locked, chat, rooms, full, staff, ladder)}
+TESTS = {f.__name__: f for f in (hub, direct, locked, chat, rooms, coop, full, staff, ladder)}
 
 
 def main() -> int:

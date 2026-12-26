@@ -102,7 +102,7 @@ std::size_t Inbox<Capacity>::pop(
 
 // Only authenticated, unique packets reach this counter. A late arrival fills its gap.
 struct SequenceTotals {
-    std::array<std::uint64_t, 4> high{};
+    std::array<std::uint64_t, kKinds> high{};
     std::uint64_t received = 0, expected = 0;
 
     void record(const Message& message) {
@@ -139,6 +139,9 @@ public:
     bool send(Kind kind, Bytes body);
     std::size_t speech(Buffer output, Kind& kind, unsigned& drops);
     std::size_t state(Buffer output, unsigned& drops);
+    // The next message of a campaign's players, 0 for none. Sending one (Kind::Input) says whether the
+    // path is sure to work; while it is not, the message has to go over TCP too.
+    std::size_t input(Buffer output);
 
 private:
     void start();
@@ -157,6 +160,7 @@ private:
     SequenceTotals totals_;
     Inbox<256> movement_;
     Inbox<64> audio_;
+    Inbox<256> input_;
     JoiningThread thread_;
 };
 
