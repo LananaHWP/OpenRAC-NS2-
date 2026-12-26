@@ -935,6 +935,13 @@ openrac_add_c_test(mp_server NO_STRICT_ALIASING
   game/common/lib/mp_listing.c game/common/lib/mp_ladder.c game/common/lib/mp_filter_rows.c
   game/common/lib/mp_text.c game/common/net/frame.c
   INCLUDES . game/common/include runtime/include ../sdk/include LIBS openrac_words Threads::Threads)
+# The campaign online: the players' pads in step, a copy of the game packed, and carried in pieces.
+openrac_add_c_test(rac4_coop_step SOURCES tests/rac4_coop_step_test.c game/rac4-ntsc/host/coop_step.c
+  INCLUDES .)
+openrac_add_c_test(rac4_coop_pack SOURCES tests/rac4_coop_pack_test.c game/rac4-ntsc/host/coop_pack.c
+  INCLUDES .)
+openrac_add_c_test(rac4_coop_pipe SOURCES tests/rac4_coop_pipe_test.c game/rac4-ntsc/host/coop_pipe.c
+  INCLUDES .)
 # The game's calls into DME, its objects and Medius, on a room written in the test.
 openrac_add_c_test(rac4_mp_net NO_STRICT_ALIASING
   SOURCES tests/rac4_mp_net_test.c game/rac4-ntsc/host/mp_net.c game/rac4-ntsc/host/mp_dme.c

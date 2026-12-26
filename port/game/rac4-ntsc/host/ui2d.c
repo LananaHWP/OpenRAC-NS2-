@@ -300,7 +300,10 @@ void func_00449E98(int y0, int y1, int x0, int x1, unsigned long long rgba) {
     memset(&quad, 0, sizeof quad);
     rac4_ui_install();
     rac4_screen_size(&width, &height);
-    rac4_view_line(&y0, &y1, &x0, &x1);
+
+    if (!rac4_view_line(&y0, &y1, &x0, &x1)) {
+        return;
+    }
 
     const int blend = rac4_blend();
 
