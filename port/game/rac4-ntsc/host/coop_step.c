@@ -71,9 +71,18 @@ void coop_step_sample(struct coop_step* s, const struct coop_pad* pad) {
     struct coop_seat* own = &s->seat[s->own];
     const uint32_t last = s->tick + (uint32_t)s->delay;
 
+    struct coop_pad held = *pad;
+
+    /* The pad is the newest tick's; the mouse turned once, however many ticks hold the rest of it. */
+    held.look[0] = held.look[1] = 0;
+
     for (; own->have <= last; own->have++) {
-        own->pads[own->have % COOP_KEPT] = *pad;
+        own->pads[own->have % COOP_KEPT] = own->have == last ? *pad : held;
     }
+}
+
+int coop_step_wants(const struct coop_step* s) {
+    return s->seat[s->own].have <= s->tick + (uint32_t)s->delay;
 }
 
 unsigned coop_step_missing(const struct coop_step* s) {

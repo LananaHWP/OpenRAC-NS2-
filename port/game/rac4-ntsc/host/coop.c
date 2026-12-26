@@ -1036,7 +1036,9 @@ static struct coop_pad own_pad(void) {
         s.hush = 0;
     }
 
-    rac4_coop_mouse_pad(&pad);
+    if (coop_step_wants(&s.step)) {
+        rac4_coop_mouse_pad(&pad);
+    }
 
     return s.hush ? coop_pad_rest() : pad;
 }
