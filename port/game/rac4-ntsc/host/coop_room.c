@@ -22,6 +22,8 @@ enum {
 #define START_BYTES 8
 #define EVERYBODY (-1)
 #define NO_MISSION 0xFFFF
+/* In the plan's difficulty byte: the difficulty follows the heroes' number. */
+#define SCALED 0x80
 
 /* ---- What goes out ---- */
 
@@ -51,7 +53,7 @@ static void say_plan(struct coop_room* r, int to) {
          (uint8_t)r->revision,
          (uint8_t)(p->mission >> 8),
          (uint8_t)p->mission,
-         (uint8_t)p->difficulty,
+         (uint8_t)(p->difficulty | (p->scaled ? SCALED : 0)),
          (uint8_t)(p->slot + 1),
          (uint8_t)p->access};
 
@@ -362,9 +364,10 @@ static void take_plan(struct coop_room* r, const uint8_t* body) {
     const struct coop_room_plan plan =
         {.level = body[1],
          .mission = mission == NO_MISSION ? -1 : mission,
-         .difficulty = body[6],
+         .difficulty = body[6] & ~SCALED,
          .slot = body[7] - 1,
-         .access = body[8]};
+         .access = body[8],
+         .scaled = (body[6] & SCALED) != 0};
 
     if (!is_plan(&plan)) {
         return;
@@ -508,6 +511,7 @@ int coop_room_take_start(struct coop_room* r, struct rac4_coop_plan* out) {
         .level = r->plan.level,
         .mission = r->plan.mission,
         .difficulty = r->plan.difficulty,
+        .scaled = r->plan.scaled,
         .slot = r->plan.slot,
         .seats = r->players,
         .own = r->own,

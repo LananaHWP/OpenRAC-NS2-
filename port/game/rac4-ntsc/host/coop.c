@@ -138,6 +138,7 @@ static struct {
     struct coop_step step;
     struct coop_pad now[COOP_SEATS];
     int difficulty;
+    int scaled;
     int level, mission; /* to ask the game for, 0 for none */
     int dressed;        /* the skins the room had are to be put on */
     int look[COOP_SEATS];
@@ -1217,6 +1218,30 @@ static void follow_menu(void) {
     }
 }
 
+/* The difficulty for the heroes who play the tick just taken: the level's two at the room's, a step harder
+ * for each past them, a step easier for one alone. Every game has the same seats in a tick, so each writes
+ * the same at the same place. */
+static void follow_difficulty(void) {
+    const uint32_t tick = s.step.tick - 1;
+    int playing = 0, difficulty;
+
+    if (!s.scaled) {
+        return;
+    }
+
+    for (int i = 0; i < COOP_SEATS; i++) {
+        playing += s.step.seat[i].from <= tick && tick < s.step.seat[i].until;
+    }
+
+    difficulty = s.difficulty + playing - 2;
+    difficulty = difficulty < 0 ? 0 : difficulty >= MP_COOP_DIFFICULTIES ? MP_COOP_DIFFICULTIES - 1 : difficulty;
+
+    if (RAC4_HERE(int32_t, DIFFICULTY) != difficulty) {
+        fprintf(stderr, "[info] rac4: co-op: %d heroes from tick %u: difficulty %d\n", playing, tick, difficulty);
+        RAC4_HERE(int32_t, DIFFICULTY) = difficulty;
+    }
+}
+
 static void run_tick(void) {
     /* A load takes everyone his own time. */
     if (GREF(int32_t, GAME_MODE) == MODE_LOADING || s.loads != rac4_program_loads()) {
@@ -1263,6 +1288,7 @@ static void run_tick(void) {
     coop_step_take(&s.step, s.now);
     rac4_coop_mouse_tick(s.step.tick - 1, s.own, s.now);
     follow_menu();
+    follow_difficulty();
 
     if (s.step.tick % 600 == 0) {
         fprintf(
@@ -1517,6 +1543,7 @@ static void begin(const struct coop_link* link, const struct rac4_coop_plan* pla
     s.dressed = 1;
     memcpy(s.look, plan->look, sizeof s.look);
     s.difficulty = plan->difficulty;
+    s.scaled = plan->scaled;
     s.delay = FIRST_DELAY;
     s.meet = COOP_NO_END;
     s.who[s.own] = (uint32_t)openrac_net_ms() * 2654435761u | 1u;
@@ -1637,6 +1664,7 @@ void rac4_coop_install(void) {
     }
 
     s_test = 1;
+    s_plan.scaled = openrac_game_option("game_coop_scale_difficulty", 1) != 0;
     s.save = s.quitter = -1;
     rac4_coop_mouse_reset();
     s.link = coop_link_test(port, s.own, s_plan.seats, ms, lost);

@@ -2256,7 +2256,7 @@ static void test_campaign_room(void) {
     struct coop_room *a = &console[0].room, *b = &console[1].room, *c = &console[2].room;
     struct mp_client* const host = &console[0].client;
     struct coop_room_plan plan =
-        {.level = 26, .mission = 3, .difficulty = 2, .slot = 1, .access = COOP_ROOM_CODE};
+        {.level = 26, .mission = 3, .difficulty = 2, .slot = 1, .access = COOP_ROOM_CODE, .scaled = 1};
     const struct mp_coop_advert advert = {.level = 26, .difficulty = 2, .mission = 3};
     uint8_t rest[64], bytes[MP_COOP_STATE_MOST];
     size_t size = campaign_head(rest);
@@ -2313,7 +2313,7 @@ static void test_campaign_room(void) {
     assert(coop_room_look(0) == 0 && coop_room_look(1) == -1 && coop_room_look(19) == -1);
     assert(coop_room_look(-1) == -1 && coop_room_look(200) == -1 && coop_room_look(18) == 12);
     assert(two.level == 27 && two.mission == -1 && two.slot == 1 && two.seats == 3 && !two.host);
-    assert(two.difficulty == 2 && coop_room_here(a) == 3 && host->room.started);
+    assert(two.difficulty == 2 && two.scaled && one.scaled && coop_room_here(a) == 3 && host->room.started);
 
     /* The game's messages wait for it in their order, and the room's stay out of them. */
     memset(bytes, 5, sizeof bytes);

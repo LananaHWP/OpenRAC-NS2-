@@ -10,6 +10,7 @@
 #include "mp_front_live.h"
 #include "mp_net.h"
 #include "mpui/words.h"
+#include "openrac/game_host.h"
 #include "openrac/net_frame.h"
 #include "openrac/net_wire.h"
 #include "openrac/social.h"
@@ -386,7 +387,8 @@ static void host_game(void) {
          .mission = first_mission(level),
          .difficulty = g_new.difficulty,
          .slot = saved != 0 ? g_new.save : -1,
-         .access = g_new.access};
+         .access = g_new.access,
+         .scaled = openrac_game_option("game_coop_scale_difficulty", 1) != 0};
     const struct mp_coop_advert advert =
         {.level = plan.level, .difficulty = plan.difficulty, .mission = plan.mission};
     const openrac_social_profile* profile = openrac_social_read();

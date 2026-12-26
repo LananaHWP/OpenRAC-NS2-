@@ -35,6 +35,7 @@ struct coop_room_plan {
     int difficulty;
     int slot;   /* the host's saved game, -1 for a new one */
     int access; /* enum coop_room_access */
+    int scaled; /* the difficulty follows the number of heroes who play (coop.h) */
 };
 
 struct coop_room_seat {

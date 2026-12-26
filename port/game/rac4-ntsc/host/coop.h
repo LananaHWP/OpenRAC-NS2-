@@ -36,6 +36,8 @@ int rac4_coop_skin(int seat);
 struct rac4_coop_plan {
     int level, mission; /* 21 to 35, and the place in the level's list, -1 for none */
     int difficulty;
+    /* The difficulty follows the heroes who play: a step harder for each past two, a step easier alone. */
+    int scaled;
     int slot; /* the host's saved game that is played on, -1 for a new one; the guests' own are not read */
     unsigned seats; /* a bit for each player, seat 0 first */
     int own, host;  /* seats */
