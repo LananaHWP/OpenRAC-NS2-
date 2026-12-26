@@ -80,7 +80,7 @@ void func_0044ABC0(int top, int bottom, int left, int right, int alpha, int rgb)
 void func_00497980(int sound);
 long long func_00496E38(int local); /* the map where he chooses his place is open */
 void func_L00_0059EEB0(gaddr marker, float x, float y);
-int func_L00_0061E508(gaddr text, int frames);
+void func_L00_0061E508(gaddr text, int frames);
 
 void func_L00_0059F8E8__game(int view);
 int func_00541060__game(void);
