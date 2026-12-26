@@ -1245,12 +1245,11 @@ void tab_act(controls::Store& store, ControlsMenu& w, Id id, int by) {
             }
 
             break;
-        // Every player's controller and keyboard choice erased from the global file.
+        // Only the players shown here lose their controller and keyboard choices.
         case Id::PlayersReset:
             // Only when the global file can be written.
             if (!store.file(Scope::Global).read_only()) {
-                // Those of a game with more ports too.
-                for (int p = 0; p < platform::kPlayers; ++p) {
+                for (int p = 0; p < pad_ports(); ++p) {
                     store.erase(Scope::Global, platform::player_key(p));
                 }
             }
@@ -1265,7 +1264,7 @@ void tab_act(controls::Store& store, ControlsMenu& w, Id id, int by) {
 
             // The second press: the file's controls are erased.
             if (w.confirm_reset) {
-                store.reset(scope());
+                store.reset(scope(), pad_ports());
                 w.message = w.global ? "Every game's controls are the defaults again"
                                      : "This game's controls are those of every game again";
             }
