@@ -1407,6 +1407,31 @@ static void test_wide(void) {
         CHECK(rac4_mp_wide_address(first - 1, t) == first - 1);
     }
 
+    /* 00498DE8 inserts a player into the sorted pointer list immediately after the
+     * ten HUD rows. Insert each one first, moving the older rows across the split. */
+    const gaddr scores = 0x002F3414u, order = 0x002F348Cu;
+    for (unsigned i = 0; i < 24; i++) {
+        const gaddr row = rac4_mp_wide_address(scores + 12 * i, WIDE_HUD_ROWS);
+        if (i >= 10) {
+            CHECK(GREF(int32_t, row) == -1);
+        }
+        GREF(unsigned, row) = i;
+        GREF(unsigned, row + 8) = 100 + i;
+        for (unsigned j = i; j; j--) {
+            GREF(gaddr, rac4_mp_wide_address(order + j * 4, WIDE_HUD_ORDER)) =
+                GREF(gaddr, rac4_mp_wide_address(order + (j - 1) * 4, WIDE_HUD_ORDER));
+        }
+        GREF(gaddr, order) = row;
+    }
+    for (unsigned i = 0; i < 24; i++) {
+        const gaddr row = GREF(gaddr, mp_wide_at(WIDE_HUD_ORDER, i));
+        CHECK(GREF(unsigned, row) == 23 - i && GREF(unsigned, row + 8) == 123 - i);
+    }
+    CHECK(!GREF(gaddr, order + 40));
+    CHECK(rac4_mp_wide_address(0xC4, WIDE_HUD_RESET) == 0xC4);
+    CHECK(GREF(int32_t, mp_wide_at(WIDE_HUD_ROWS, 23)) == -1);
+    CHECK(!GREF(gaddr, mp_wide_at(WIDE_HUD_ORDER, 10)));
+
     /* 00542168 and 00418CE8 both use a local array indexed by the hero's team. */
     const gaddr counts = rac4_mp_wide_address(BUFFER, WIDE_TEAM_COUNTS);
     const gaddr seen = rac4_mp_wide_address(BUFFER, WIDE_TEAM_SEEN);

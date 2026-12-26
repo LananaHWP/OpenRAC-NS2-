@@ -37,6 +37,11 @@ func_0054AFB8	value SEEN	buf[0] @ buf[0] & 15
 func_0054AFB8	value WHOLE	buf[0] & 15
 func_L00_00703588	value SEEN	t @ t & 15
 func_L00_00703588	value WHOLE	t & 15
+# The HUD clears 0xC4 bytes and marks the ten scores unused. The address of
+# order[i - 1] before adding i is inside the last score.
+func_00498D18	value HUD_RESET	0xC4
+func_00498DE8	ea HUD_ORDER	D_002F3408.f84[k - 1]
+func_00498FF0	ea HUD_ORDER	D_002F3408.f84[i - 1]
 # Two local arrays indexed by team. Redirect both the clear and the subscripts.
 func_00542168	value TEAM_COUNTS	counts
 func_00542168	value TEAM_BYTES	sizeof(counts)

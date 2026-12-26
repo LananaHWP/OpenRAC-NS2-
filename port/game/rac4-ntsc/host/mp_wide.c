@@ -103,6 +103,15 @@ int mp_wide_slots(void) {
     return wide.slots ? wide.slots : MP_DISC_SLOTS;
 }
 
+/* 00498D18 starts each row at id -1. A zero row already belongs to player zero. */
+static void reset_hud(void) {
+    memset(G(port_rows(WIDE_HUD_ROWS)), 0, MP_WIDE_ROWS * tables[WIDE_HUD_ROWS].bytes);
+    memset(G(port_rows(WIDE_HUD_ORDER)), 0, MP_WIDE_ROWS * tables[WIDE_HUD_ORDER].bytes);
+    for (int i = MP_DISC_SLOTS; i < MP_ROOM_MAX; i++) {
+        GREF(int32_t, mp_wide_at(WIDE_HUD_ROWS, i)) = -1;
+    }
+}
+
 void mp_wide_open(int capacity) {
     const int slots = mp_slots(capacity);
 
@@ -117,6 +126,7 @@ void mp_wide_open(int capacity) {
         }
     }
 
+    reset_hud();
     mp_wide_settings_clear(mp_wide_settings());
     wide.slots = slots;
 }
@@ -182,6 +192,11 @@ uint32_t rac4_mp_wide_address(uint32_t address, int table) {
 
     if (table == WIDE_MEMBERS) {
         return member(address);
+    }
+
+    if (table == WIDE_HUD_RESET) {
+        reset_hud();
+        return address;
     }
 
     if (table == WIDE_CLEAR_RESULTS) {

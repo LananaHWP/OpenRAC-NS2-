@@ -50,6 +50,8 @@
     X(NET_RECORDS, 0x01F31380u, 0xAD0) /* the players' network records */                          \
     X(NET_ALONE, 0x002121A0u, 0xC0)    /* their data in a match without a network */               \
     X(HERO_LIST, 0x003367B8u, 4)                                                                   \
+    X(HUD_ROWS, 0x002F3414u, 12)                                                                   \
+    X(HUD_ORDER, 0x002F348Cu, 4)                                                                   \
     X(CAMERA_MODES, 0x00171DE0u, 1)        /* a player's camera mode, in the options */            \
     X(CHOSEN_MODES, 0x001711D0u, 4)        /* and the one he has chosen */
 
@@ -177,7 +179,8 @@ enum mp_wide_table {
     WIDE_CLEAR_RESULTS, /* match_finish clears the previous results */
     WIDE_TEAM_COUNTS,   /* match update's local counts[10] */
     WIDE_TEAM_BYTES,    /* sizeof(counts) in its clear */
-    WIDE_TEAM_SEEN      /* flag update's local seen[10] */
+    WIDE_TEAM_SEEN,     /* flag update's local seen[10] */
+    WIDE_HUD_RESET      /* clear and mark the additional score rows unused */
 };
 
 /* What a match on the network has for rows: 10, or the room's size past that. It holds until the

@@ -42,6 +42,14 @@ class Rooms(unittest.TestCase):
             if name.startswith("COLOR_"):
                 self.assertNotRegex(storage, "003DDA40|00397F60")
 
+    def test_hud_order(self):
+        self.assertEqual(WIDE["storage"]["HUD_ROWS"], "at 002F3414 12 10:41=002F9FD4")
+        self.assertEqual(WIDE["storage"]["HUD_ORDER"], "at 002F348C 4 10:41=002FA04C")
+        for name in ("func_00547670", "func_L00_006FEA60", "func_L41_00626338"):
+            self.assertIn("bound", WIDE["functions"][name].split("; "))
+        for name, index in (("func_00498DE8", "k"), ("func_00498FF0", "i")):
+            self.assertIn([name, "ea HUD_ORDER", f"D_002F3408.f84[{index} - 1]"], EDITS)
+
 
 if __name__ == "__main__":
     unittest.main()
