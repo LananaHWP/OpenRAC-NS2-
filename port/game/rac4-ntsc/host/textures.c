@@ -116,6 +116,16 @@ int rac4_strip_image(uint64_t texture, openrac_game_ui_image* out) {
         return OPENRAC_STRIP_PICTURE;
     }
 
+    /* Weather seen through an opening (level 0, 0068E1C0). The game's strip samples
+     * a 32-bit copy of this view at the screen positions projected by 004963C8. */
+    if ((texture & ~0x3FFFull) == 0x620010000ull) {
+        const uint32_t copy = GREF(uint32_t, OPENRAC_LDATA(0, 0x00223084u));
+
+        if (copy && (copy >> 8) == (uint32_t)picture_place(texture)) {
+            return OPENRAC_STRIP_PICTURE;
+        }
+    }
+
     return rac4_texture_image(texture, out) ? OPENRAC_STRIP_IMAGE : OPENRAC_STRIP_NO_IMAGE;
 }
 

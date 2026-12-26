@@ -3,13 +3,14 @@ func_0011D6F0	extern int func_0011C2D8(int); int func_0011D6F0(int file) { retur
 func_0012CBE0	extern int func_0012C680(int, int, int, int *); int func_0012CBE0(int path, int arguments, int size, int *result) { return func_0012C680(path, arguments, size, result); }
 func_0013C478	core_13C478.c
 func_0015DB98	extern void func_0015DB58(int); void func_0015DB98(int block) { func_0015DB58(block); }
+func_L00_004F42F0	#include "../game/003FBDD8.c" func_003FBDD8=func_L00_004F42F0 func_003FB530=func_L00_004F3A48 D_0035618C=D_L00_004077CC
 func_L00_005311E8	#include "../game/003FD508.c" func_003FD508=func_L00_005311E8 func_00403210=func_L00_00533700
-func_L00_00531FB0	#include "../game/003FE500.c" func_003FE500=func_L00_00531FB0 func_003FE6C0=func_L00_00532170 func_003FD508=func_L00_005311E8
-func_L00_00532170	#include "../game/003FE6C0.c" func_003FE6C0=func_L00_00532170 func_003FE7D0=func_L00_00532280
-func_L00_00532280	#include "../game/003FE7D0.c" func_003FE7D0=func_L00_00532280
-func_L00_005322A0	#include "../game/003FE7F0.c" func_003FE7F0=func_L00_005322A0
-func_L00_005338A0	#include "../game/004033B0.c" func_004033B0=func_L00_005338A0
-func_L00_00533930	#include "../game/00403440.c" func_00403440=func_L00_00533930
+func_L00_00531FB0	#include "../game/003FE500.c" func_003FE500=func_L00_00531FB0 func_003FE6C0=func_L00_00532170 func_003FD508=func_L00_005311E8 func_00403308=func_L00_005337F8
+func_L00_00532170	#include "../game/003FE6C0.c" func_003FE6C0=func_L00_00532170 func_003FE7D0=func_L00_00532280 func_00403308=func_L00_005337F8
+func_L00_00532280	#include "../game/003FE7D0.c" func_003FE7D0=func_L00_00532280 func_00403308=func_L00_005337F8
+func_L00_005322A0	#include "../game/003FE7F0.c" func_003FE7F0=func_L00_005322A0 func_00403440=func_L00_00533930
+func_L00_005338A0	#include "../game/004033B0.c" func_004033B0=func_L00_005338A0 func_003FB530=func_L00_004F3A48
+func_L00_00533930	#include "../game/00403440.c" func_00403440=func_L00_00533930 func_003FB868=func_L00_004F3D80
 func_L00_005533E8	#include "../game/00413C50.c" func_00413C50=func_L00_005533E8 func_00403308=func_L00_005337F8 func_00403440=func_L00_00533930
 func_L00_0057AD20	#include "../game/00416F60.c" func_00416F60=func_L00_0057AD20 func_00416EC8=func_L00_0057AC88 D_0021E4E0=D_L00_00221E20 D_0021E4E8=D_L00_00221E28
 func_L00_005C9970	#include "../game/0045C960.c" func_0045D158=func_L00_005C9970 func_0045D0C0=func_L00_005C98D8
@@ -93,7 +94,7 @@ func_L01_0052CAA8	extern void func_00445B08(void); void func_L01_0052CAA8(void) 
 func_L01_0052CAC8	extern void func_00445BE0(void); void func_L01_0052CAC8(void) { func_00445BE0(); }
 func_L01_0052CAE8	extern s32 func_00445C70(void); s32 func_L01_0052CAE8(void) { return func_00445C70(); }
 func_L01_0052CB08	extern void func_L00_005AB038(void); void func_L01_0052CB08(void) { func_L00_005AB038(); }
-func_L00_0068B1F8	extern u8 D_L01_003B3B30[], D_L01_003B3BB0[]; extern u8 *D_L01_0022FFA0[]; void func_L00_0068B1F8(void); void func_L00_0068B1F8(void) { D_L01_0022FFA0[2] = D_L01_003B3BB0; D_L01_0022FFA0[1] = D_L01_003B3B30; }
+func_L01_005309A8	extern u8 D_L01_003B3B30[], D_L01_003B3BB0[]; extern u8 *D_L01_0022FFA0[]; void func_L01_005309A8(void); void func_L01_005309A8(void) { D_L01_0022FFA0[2] = D_L01_003B3BB0; D_L01_0022FFA0[1] = D_L01_003B3B30; }
 func_L01_0053CF08	#include "../levels/shared/L00_005A02D8.c" func_L00_005A1258=func_L01_0053CF08 func_L00_005A1250=func_L00_0052E698
 func_L01_0054A320	extern void func_00459C48(void); void func_L01_0054A320(void) { func_00459C48(); }
 func_L01_00563AF0	extern s32 func_00454C38(s32, s32, s32); s32 func_L01_00563AF0(s32 a0, s32 a1, s32 a2) { return func_00454C38(a0, a1, a2); }
@@ -105,7 +106,7 @@ func_L01_0056AF20	extern void func_0045CE28(void); void func_L01_0056AF20(void) 
 func_L01_0056B1D8	extern void func_0045CF60(s32); void func_L01_0056B1D8(s32 a0) { func_0045CF60(a0); }
 func_L01_0056B270	#include "../game/0045C960.c" func_0045D158=func_L01_0056B270 func_0045D0C0=func_L01_0056B1D8
 func_L01_00579B20	#include "../game/00461E08.c" func_00462648=func_L01_00579B20 func_004621D0=func_L01_005796A8
-func_L00_006F4858	typedef struct { s32 id, value; } variant_entry; extern s32 D_L01_0021EC60; extern variant_entry D_L01_0026A618[]; variant_entry *func_L00_006F4858(s32 id); variant_entry *func_L00_006F4858(s32 id) { s32 i; for (i = 0; i < D_L01_0021EC60; i++) if (D_L01_0026A618[i].id == id) return &D_L01_0026A618[i]; return 0; }
+func_L01_0058A6C0	typedef struct { s32 id, value; } variant_entry; extern s32 D_L01_0021EC60; extern variant_entry D_L01_0026A618[]; variant_entry *func_L01_0058A6C0(s32 id); variant_entry *func_L01_0058A6C0(s32 id) { s32 i; for (i = 0; i < D_L01_0021EC60; i++) if (D_L01_0026A618[i].id == id) return &D_L01_0026A618[i]; return 0; }
 func_L01_005923B8	extern void func_0046FE10(s32); void func_L01_005923B8(s32 a0) { func_0046FE10(a0); }
 func_L01_005981F8	extern s32 func_00454480(s32, s32, f32); s32 func_L01_005981F8(s32 a0, s32 a1, f32 a2) { return func_00454480(a0, a1, a2); }
 func_L01_0059B080	extern void func_00477AD0(s32, s32); void func_L01_0059B080(s32 a0, s32 a1) { func_00477AD0(a0, a1); }
@@ -226,7 +227,7 @@ func_L01_006503D8	extern void func_004FAB48(void); void func_L01_006503D8(void) 
 func_L01_0065B6C8	#include "../levels/shared/L00_00663E90.c" func_L00_00667258=func_L01_0065B6C8 func_0049BF40=func_004492A8
 func_L01_0065B6E8	extern void func_004493D8(void); void func_L01_0065B6E8(void) { func_004493D8(); }
 func_L01_0065C258	#include "../game/005024D0.c" func_00503540=func_L01_0065C258 func_005034B8=func_L00_00541360
-func_L00_0069F928	overlay_659100.c
+func_L01_0065E258	overlay_659100.c
 func_L01_00660920	extern s32 func_00505148(u32); s32 func_L01_00660920(u32 a0) { return func_00505148(a0); }
 func_L01_00667078	extern void func_L01_00667078(s32); void func_L01_00667078(s32 a0) { func_L01_00667078(a0); }
 func_L01_0066B840	extern void func_L00_006EFC78(void); void func_L01_0066B840(void) { func_L00_006EFC78(); }

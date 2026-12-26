@@ -14,6 +14,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -66,6 +67,19 @@ enum class ScreenEffectKind : std::uint8_t {
     None,    // no effect
     Glow,    // the pixels whose alpha passes the threshold, tinted, blurred and added back
     Soften,  // the frame blurred and mixed back over itself
+    Atmosphere,  // world only, before compositing the views and drawing the HUD
+};
+
+// Only views with weather or a colour filter carry these parameters.
+struct Atmosphere {
+    std::uint32_t distance_tint = 0, fixed_tint = 0;
+    bool distance_add = false, fixed_add = false;
+    float view_height = 1.0f;
+    std::shared_ptr<const Rgba8Image> veil;
+    std::array<std::array<float, 8>, 2> uv{};
+    std::array<std::uint32_t, 2> colour{};
+    bool veil_add = false, veil_uses_alpha = false;
+    std::uint32_t monochrome = 0;
 };
 
 // One screen effect's values as the game gave them.
@@ -74,14 +88,16 @@ struct ScreenEffect {
     std::uint32_t tint = 0x80808080u;                // 0xAABBGGRR, 0x80 = 1.0
     std::uint32_t threshold = 0;    // Glow: alpha (0x80 = 1.0) a pixel must be above
     std::uint32_t strength = 0x80;  // how much of the blurred copy goes back, 0x80 = all
-    std::uint8_t blur = 0;          // extra blur passes at the largest size (0 to 2)
+    std::uint8_t blur = 0;          // extra glow passes (0 to 2) or weather blur steps (0 to 3)
     std::uint32_t depth = 0;  // Soften: the game's depth the blur starts behind; 0: the whole frame
     // With a depth: the game's near and far planes, in world units.
     float near_plane = 0.0f, far_plane = 0.0f;
+    std::shared_ptr<const Atmosphere> atmosphere;
 
     // Weighed by distance: the target's depth is read.
     [[nodiscard]] bool reads_depth() const {
-        return kind == ScreenEffectKind::Soften && depth != 0;
+        return (kind == ScreenEffectKind::Soften || kind == ScreenEffectKind::Atmosphere)
+               && depth != 0;
     }
 
     bool operator==(const ScreenEffect&) const = default;
@@ -328,6 +344,11 @@ public:
 
     // True while a split-screen view is open.
     [[nodiscard]] bool view_open() const { return m_view_open; }
+
+    // The id of the open view (FrameView::view) plus one, 0 while none is open.
+    [[nodiscard]] std::uint32_t open_view() const {
+        return m_view_open && !m_open.views.empty() ? m_open.views.back().view + 1 : 0;
+    }
 
     // Appends `command` with the current anchor; returns its index.
     std::uint32_t push(FrameCommand command);

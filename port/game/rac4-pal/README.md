@@ -35,10 +35,26 @@ It stops at an address or a function of the shared host C that PAL has no known 
 |---|---|---|
 | `hostgen.json`, `libraries.tsv`, `hand/*.tsv`, `host/rac4_names.tsv`, `release/release_names.json`, `skip.txt`, `release_carry.json` | `release_rac4.py` | the decompilation's tables |
 | `release/addresses.tsv`, `twins.tsv`, `measured_names.tsv` | `version_relocs_rac4.py` | a built decompilation and both discs' programs |
-| `hand/*.tsv`, `tables/unit_data.tsv`, `ps2_float.tsv` | `release_rac4.py` | NTSC-U's tables, `release/variant_calls.tsv` |
+| `mp/wide.json`, `mp/wide_c.tsv`, `hand/*.tsv`, `tables/unit_data.tsv`, `ps2_float.tsv` | `release_rac4.py` | NTSC-U's tables, `release/variant_calls.tsv` |
 | the other `tables/*.tsv`, `release/variant_calls.tsv` | `copy_tables_rac4.py` | PAL's programs |
 | `host/pal60_words.h` | `rac4_pal60.py` | both discs' programs and level files |
 | `release/release.json`, `host/rac4_version.h`, `pal60.c`, `scene60.c` | by hand | |
+
+## Checking a release
+
+```sh
+python3 port/tools/hostgen/rac4_pal_check.py --source games/rac4/decomp
+```
+
+With both sets of dumped programs, this checks their identities and entries, call sites, save and
+item layouts, shared C addresses and PAL60 program words. Add `--full` with both disc images and
+the decompilation's existing `build/obj` to replay the relocation, copy, release and file tables.
+The checks leave the generated files alone. `--evidence <file.tsv>` records the basis of each
+rename. Only the full check distinguishes object fields from the address runs they support.
+A full check also reads each disc's movie ranges, streamed bank table, level slots and eight text
+blocks per level. It reconstructs the card folder name from the executable and sector 1000.
+A match by instruction order or interpolation still needs judgment. A marked name has no PAL
+address and the release generator checks whether any retained C uses it.
 
 ## 60 frames a second
 
@@ -47,7 +63,9 @@ ticks 5/6 of NTSC-U's, speeds 1.2 times, accelerations 1.44 times. The port runs
 PAL's program runs NTSC-U's function wherever that is all there is to it. The same numbers held as data
 (the weapons' waits and spreads, the mobys' rates) are set to NTSC-U's as each program comes into memory
 (`host/pal60.c`). The front end's scenes, 80 frames a block on PAL and 96 on NTSC-U, are spread over 96
-ticks (`host/scene60.c`, with Up Your Arsenal's arithmetic: common/lib/scene_spread.h).
+ticks (`host/scene60.c`, with Up Your Arsenal's arithmetic in common/lib/scene_spread.h).
+The timing check compares the entire `.lit` and `.data` of each distinct overlay, including
+tables outside the address ranges supported by relocations.
 
 PAL's C converts most of the levels' own times from 60 Hz as it reads them. The level files of both discs
 were compared (47 gameplay files and every mission's): 29 different ones of PAL's hold 172 numbers 6:5 (0.44 for
@@ -58,4 +76,4 @@ durations of the classes' animations are the same on both discs (755 classes of 
 
 - The online menus run PAL's C with PAL's times.
 - 416 lines: the code that lays out for PAL's 448 runs NTSC-U's numbers. PAL's data for it is PAL's.
-- The memory card's folder is named by the other games' PAL discs; no PAL save has been seen.
+- The disc code constructs `BESCES-53285RATCHET`. Loading an actual PAL save remains untested.

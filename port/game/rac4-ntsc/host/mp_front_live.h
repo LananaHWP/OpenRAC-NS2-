@@ -20,6 +20,8 @@
 /* Whether the online screens are up, and what closes them: the title menu is under them. */
 int rac4_front_is_open(void);
 void rac4_front_close(void);
+/* They begin with the co-op games the next time they open (title_coop.c). */
+void rac4_front_want_coop(void);
 
 /* mp_front_pictures.c */
 int rac4_front_picture(int id, openrac_game_ui_image* out);

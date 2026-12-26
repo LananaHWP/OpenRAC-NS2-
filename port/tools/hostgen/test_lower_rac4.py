@@ -40,6 +40,12 @@ class CopyAddresses(unittest.TestCase):
         for defs in ([helper], [helper, function]):
             unit = lower.Unit(p, "test", {"inner": defs}, lower.UnitReport("test"))
             self.assertEqual("place_of" in unit._inline_helpers(), function in defs)
+        # A function with its C under the spelling of a level's copy.
+        p.placed[1, 0x47FC20] = "func_00401000"
+        p.places[caller] = [(1, 0x47FC20)]
+        p.call_copy_callees = {"func_00401000": [(getter, frozenset({263}))]}
+        unit = lower.Unit(p, "test", {"inner": [helper, function]}, lower.UnitReport("test"))
+        self.assertIn("place_of", unit._inline_helpers())
 
     def test_a_split_callee_cannot_borrow_the_call_in_the_next_case(self):
         caller, split, other = "func_L01_0047D6D8", "func_L00_006B8FD8", "func_L01_0047D6A8"
@@ -68,6 +74,28 @@ class CopyAddresses(unittest.TestCase):
                     self.assertEqual(expr, "openrac_code_in_copy(0, 0x00622CE0u, 336u, openrac_self_, 0x00623208u)")
                 else:
                     self.assertTrue(expr.startswith("openrac_folded_address("), expr)
+
+
+class WordShifts(unittest.TestCase):
+    def shift(self, target, count, enabled=True, compound=False):
+        unit = lower.Unit(SimpleNamespace(mask_shifts=enabled), "word.c", {}, lower.UnitReport("word.c"))
+        operand = {"kind": "DeclRefExpr", "type": {"qualType": target}}
+        amount = {"kind": "IntegerLiteral", "type": {"qualType": "int"}, "value": str(count)}
+        unit.rv = lambda n: "word" if n is operand else str(count)
+        unit.lv = lambda n: lower.LV("word")
+        expr = {"opcode": "<<", "inner": [operand, amount], "type": operand["type"]}
+        if compound:
+            return unit.rv_CompoundAssignOperator(dict(expr, opcode="<<="))
+        return unit.rv_BinaryOperator(expr)
+
+    def test_shift_the_bits_then_read_the_signed_word(self):
+        self.assertEqual(self.shift("int", 32), "((int)((unsigned int)(word) << (32 & 31)))")
+        self.assertEqual(self.shift("long long", 63), "((long long)((unsigned long long)(word) << 63))")
+        self.assertEqual(self.shift("int", 24, compound=True), f"(word = {self.shift('int', 24)})")
+
+    def test_quadword_and_other_games(self):
+        self.assertEqual(self.shift("unsigned __int128", 64), "(word << 64)")
+        self.assertEqual(self.shift("int", 4, enabled=False), "(word << 4)")
 
 
 class CompoundDivision(unittest.TestCase):
@@ -111,6 +139,53 @@ class Rac4(unittest.TestCase):
         """})
         # Its first value is worked out once, and the second only when that is 0.
         self.assertEqual(out, ["7", "101", "102", "5", "2.500"])
+
+    def test_a_helpers_local_whose_address_it_returns_is_read_by_the_caller(self):
+        # func_L01_0046E348's target_of: the aim of a thrown turret, which the next call's frame wrote over.
+        out = self.run_program({"main.c": """
+            typedef struct { f32 at[4]; } Aim;
+            static __inline__ Aim *aim_of(f32 x, f32 z) { Aim aim; aim.at[0] = x; aim.at[2] = z; return &aim; }
+            static f32 other(f32 *used) { f32 own[8]; s32 i; for (i = 0; i < 8; i++) own[i] = -99.0f; return own[3] + *used; }
+            void thrown(void) {
+                Aim *aim = aim_of(12.5f, 3.25f);
+                f32 used = 1.0f;
+                test_print_float(other(&used));
+                test_print_float(aim->at[0]);
+                test_print_float(aim->at[2]);
+            }
+            static void place(s32 *out) { f32 own[4]; own[0] = 0.0f; other(own); *out = (s32)own; }
+            s32 test_main(void) {
+                s32 before, after;
+                place(&before);
+                thrown();
+                place(&after);
+                test_print(before == after);
+                return 0;
+            }
+        """})
+        self.assertEqual(out, ["-98.000", "12.500", "3.250", "1"])
+
+    def test_a_result_left_before_a_bare_return_is_returned(self):
+        # func_0054D5E0: void in the C, and its caller takes the text the last call left.
+        out = self.run_program({"text.c": "s32 text(s32 id) { return id + 1000; }\n", "name.c": """
+            extern void text(s32);
+            void name(s32 level) {
+                switch (level) {
+                case 41: text(1); return;
+                case 42: text(2); return;
+                }
+                text(-1);
+            }
+        """, "main.c": """
+            extern s32 name(s32);
+            s32 test_main(void) {
+                test_print(name(41));
+                test_print(name(42));
+                test_print(name(43));
+                return 0;
+            }
+        """})
+        self.assertEqual(out, ["1001", "1002", "999"])
 
     def test_the_consoles_largest_number_goes_through_inline_assembly(self):
         # Its bits are a NaN to the host: sqrt.s in assembly gave one back (func_0043E500).

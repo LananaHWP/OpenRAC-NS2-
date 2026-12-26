@@ -482,9 +482,9 @@ namespace {
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables): the frame loop's free functions carry no state pointer (11.4)
 std::chrono::steady_clock::duration g_shot_time{};
 
-// Writes the frame `output` showed as a shot PNG (`between_index`: its number after the tick's
-// first frame), and counts the time it took into the shots' time.
-void write_shot(const FramePresentation& output, int between_index) {
+// Writes the frame `output` showed as the shot PNG of frame `due` (`between_index`: its number after the
+// tick's first frame), and counts the time it took into the shots' time.
+void write_shot(const FramePresentation& output, std::uint64_t due, int between_index) {
     const bool first = output.first;
     const unsigned shown = output.shown;
     const int width = output.width;
@@ -492,7 +492,7 @@ void write_shot(const FramePresentation& output, int between_index) {
     const auto writing = std::chrono::steady_clock::now();
 
     // A frame between ticks adds its number after the tick's; an enhanced frame says so.
-    const std::string path = shots().prefix + std::to_string(output.tick)
+    const std::string path = shots().prefix + std::to_string(due)
                              + (first ? std::string() : "_b" + std::to_string(between_index))
                              + (output.enhanced_graphics ? "_enhanced" : "") + ".png";
     // As the screen shows it: the frame's alpha is what the GS blends wrote, not a picture's
@@ -548,8 +548,17 @@ void capture_frame(const FramePresentation& output) {
 
     // A tick's first frame, or any frame when shots between ticks are on, from the first frame
     // wanted.
-    if ((first || shot_between) && shots().due(output.tick) && output.tick >= shot_from) {
-        write_shot(output, between_index);
+    static std::uint64_t shown_before = 0;  // the tick whose picture came before this one's
+    static std::optional<std::uint64_t> due;
+
+    // The frames between ticks go with their tick's first.
+    if (first) {
+        due = shots().stands_for(output.tick, shown_before);
+        shown_before = output.tick;
+    }
+
+    if ((first || shot_between) && due && output.tick >= shot_from) {
+        write_shot(output, *due, between_index);
     }
 }
 

@@ -172,6 +172,8 @@ func_00448788	draw	FrameSettings	wrap	a frame's first settings, a view's cut and
 func_0044CFE8	draw	BeginEffects	wrap	the effects' pass begins with all its settings, which the game takes for set from then on: followed (host/draw_state.c)	void (unsigned int)
 func_0044D1B8	draw	RestoreDepthBuffer	wrap	the usual depth settings when others were set: followed (host/draw_state.c)	void (unsigned int)
 func_0044D238	draw	RestoreFilter	wrap	the usual filter when another was set: followed (host/draw_state.c)	void (unsigned int)
+func_L00_005B5040	draw	RestoreDepthBufferLevel	wrap	the levels' copy of RestoreDepthBuffer, under a name of its own (host/draw_state.c)	void (unsigned int)
+func_L00_005B50C0	draw	RestoreFilterLevel	wrap	the levels' copy of RestoreFilter, under a name of its own (host/draw_state.c)	void (unsigned int)
 func_0044D2B8	draw	SetBlendMode	wrap	a prepared blend by its number, and a wrap: followed (host/draw_state.c)	void (unsigned int, int, int, int)
 func_0044D6D0	draw	SetWrapMode	wrap	a prepared wrap by its number: followed (host/draw_state.c)	void (unsigned int, int)
 func_00459430	draw	PutDrawEnv	host	the frame's drawing environment: the whole screen and the usual settings (host/draw_state.c); rac3 func_00392698	void (void)
@@ -182,7 +184,8 @@ func_004594C8	draw	ClearView	host	the view and its depth cleared, to the frame's
 func_004596E0	draw	PutDisplayBuffer	host	drawing pointed at the shown buffer: nothing, the window shows what was drawn (host/screen.c); rac3 func_003927B0	void (void)
 func_004597B8	draw	FrameHandOver	host	the drawn frame copied to the shown buffer: nothing (host/screen.c)	void (int)
 func_004F5428	draw	FrameHandOverTransition	host	the same during a transition: nothing (host/screen.c)	void (void)
-func_00459758	draw	FrameCopy	host	the drawn frame copied for the next one's effects: nothing (host/screen.c)	void (void)
+func_00459758	draw	FrameCopy	host	the settings left by the drawn frame's copy for the next effects (host/screen.c)	void (void)
+func_L00_005C50F8	draw	FrameCopyLevel	host	the levels' copy of FrameCopy, after the target markers (host/screen.c)	void (void)
 func_004494E8	draw	FadeToBlack	host	the picture faded to black over a number of frames, the sound with it (host/screen.c); rac3 func_0038A618	void (int, int)
 func_00449BF8	draw	CoverView	host	r, g, b, a over the view by the blend that holds (host/screen.c); rac3 func_0038B200	void (int, int, int, int)
 func_L00_0067FAE0	draw	UpgradeFrame	wrap	a weapon's upgrade: the black that clears its frame is not laid over the weapon (host/screen.c); rac3 func_L01_004CA8C8	void (void)
@@ -198,10 +201,16 @@ func_004BA958	menu	BuildVideoOptions	wrap	the audio and video options' page: the
 func_004B9DF8	menu	CloseVideoOptions	wrap	the page goes: the port's Video page with it (host/options.c)	void (void)
 func_004BA888	menu	VideoOptionsButtons	wrap	the page's buttons, the port's rows' while they show (host/options.c); rac3 func_L01_00490970	void (void)
 func_004BA338	menu	WidePictureRow	host	the wide picture's row opens the port's Video page; the byte stays off (host/options.c); rac3 func_003B6588	void (int)
+func_L00_006421B8	menu	WidePictureRowLevel	host	the levels' copy of WidePictureRow, which their page's table names (host/options.c)	void (int)
 func_L00_005940A0	draw	DrawSplitFrame	wrap	the lines between a split screen's views and the panels beside them, over the whole of a wider window (host/hud.c)	void (void)
 func_L00_005B0A10	draw	DrawLetterbox	wrap	the cutscenes' bars, drawn by the window (host/letterbox.c); rac3 func_L01_004054F0	void (void)
 func_004FA8D0	draw	StartScreenGlow	host	the frame's glowing pixels copied and blurred: the window's own passes (host/screen.c); rac3 func_L01_004DE670	void (void)
 func_004FAAA8	draw	DrawScreenGlow	host	the glow added over the frame (host/screen.c); rac3 func_L01_004DE6F0	void (void)
+func_L00_0068C370	draw	WeatherCopy	host	the current view as the source for both weather tints (host/screen.c)	void (void)
+func_L00_0068BEE0	draw	WeatherLayer	host	a scrolling weather texture, its two mappings and their weights (host/screen.c)	void (unsigned int, int)
+func_004F8778	draw	WeatherComposite	wrap	the depth and fixed colour layers of the weather (host/screen.c)	void (int, int, int, int, int, int, unsigned int, unsigned int)
+func_L00_0068AC58	draw	Monochrome	host	Colorblind and Sepia Tone, from the green channel of the world (host/screen.c)	void (int, int, int)
+func_004FB940	draw	FinishScreenEffects	wrap	weather and colour filter together before the HUD (host/screen.c)	void (void)
 func_0011D920	libc	sprintf	host	newlib's, which walks the saved argument registers: formatted by the port (host/print.c); rac3 func_0011B2E8	int (unsigned int, unsigned int, ...)
 func_0011D878	libc	snprintf	host	newlib's: formatted by the port (host/print.c)	int (unsigned int, unsigned int, unsigned int, ...)
 func_0011D5D8	libc	printf	host	newlib's, to the console's TTY: formatted by the port, to the log (host/print.c); rac3 func_0011AF48	int (unsigned int, ...)
@@ -225,6 +234,9 @@ func_0044AA58	draw	DrawShadedBox	host	a box shaded from left to right (host/ui2d
 func_0044B278	draw	DrawScreenQuad	host	the interface's quad: four points, a colour each, its image or none (host/ui2d.c)	void (unsigned int, unsigned int, unsigned long long)
 func_0044B800	draw	DrawScreenPicture	host	a picture on a parallelogram over the interface's part of the screen (host/ui2d.c)	void (unsigned int, unsigned int, unsigned long long)
 func_0045EE90	draw	DrawTurnedSprite	host	a sprite turned about its centre (host/ui2d.c); rac3 func_00397A18	void (float, float, float, float, float, int, int, unsigned long long)
+func_L00_005B1D30	draw	DrawTargetMarker	host	a target marker turned about its pivot, optionally mirrored (host/ui2d.c); rac3 func_0038C0B8	void (float, float, float, float, float, int, int, long long, long long, int, unsigned char, unsigned char, float, float)
+func_L00_005B2130	draw	DrawRingSegment	host	one textured segment of a target's health arc (host/ui2d.c); rac3 func_0038C518	void (unsigned int, unsigned int, unsigned int, long long, int)
+func_L00_005CAD80	draw	DrawHudIcon	host	the HUD picture behind the spinning sprite (host/ui2d.c)	void (int, int, int, int, int, int)
 func_004EE5C0	draw	DrawShapePart	host	a sprite file's shape: filled quads or lines of points in the scratchpad (host/ui2d.c)	void (unsigned int, unsigned int, int)
 func_00454A70	draw	FontPrint	wrap	a string: what its glyphs draw is text (host/ui2d.c); rac3 func_0038EBC8	void (float, float, float, float, unsigned long long, unsigned int, int, int, int, unsigned long long, float, float)
 func_004553D8	draw	FontPrintShaded	wrap	a string with a colour a corner (host/ui2d.c); rac3 func_0038F458	void (unsigned int, unsigned int, int, int, int, unsigned long long, float, float, float, float, float, float)
@@ -371,7 +383,7 @@ func_0054ACE8	mission	Mission_IsAvailable	hook	challenge_is_available: whether a
 func_0046B3B8	mission	Mission_BoltReward	hook	challenge_bolt_reward: the bolts a mission pays. A hook point for mods; the game's C with none.
 func_0046B330	mission	Mission_PointsReward	hook	challenge_experience_reward: the Dread Points a mission pays, half as much each time it was done before. A hook point for mods; the game's C with none.
 func_L01_0064FAF0	skill_point	SkillPoint_Complete	hook	challenge_complete: earns a skill point of level, once. A hook point for mods; the game's C with none.
-func_L01_005842A8	mission	Mission_Complete	hook	mission_complete: the current mission won. A hook point for mods; the game's C with none.
+func_L01_00584568	mission	Mission_Complete	hook	mission_complete: the current mission won. A hook point for mods; the game's C with none.
 func_004F3DA8	level	Level_Load	hook	level_change_begin: the way to the next level. A hook point for mods; the game's C with none.
 func_0045CA60	level	Level_Request	hook	level_change_request: asks for a level. A hook point for mods; the game's C with none.
 func_L00_00664CF8	level	Level_RestoreCheckpoint	hook	checkpoint_restore_level: puts the players, the fog and the level's part back as the last checkpoint kept them, or clears it when there is none. A hook point for mods; the game's C with none.
@@ -400,7 +412,7 @@ func_L00_006796D0	graph	RestoreFrame	host	that picture drawn over the window, ea
 # From hand-written assembly (h1): the program started again, a thread woken from an interrupt, a matrix turned.
 func_0012D9D8	kernel	rac4LoadExec	host	LoadExecPS2's wrapper (0x0012D8B8 builds the argument block, then syscall 6): the game started again with "multi" or without (host/exec.c); rac3 func_00124ED8	void (unsigned int, int, unsigned int)
 func_00127968	kernel	WakeupThread	host	iGetThreadId, then iWakeupThread or a queued wake-up for the calling thread itself, from the SIF calls' end and an alarm; rac3's multiplayer func_00127068
-func_0013C518	vu0	sceVu0RotMatrixZ	host	the instructions of rac3-pal func_0012FFE0
+func_0013C518	vu0	rac4RotMatrixZ	host	turn about Z using the same series as the X and Y turns (host/trig.c)	void (void *, void *, float)
 # Hand-written routines whose work the port does another way.
 func_0011A1F0	libc	memchr	host	newlib's in assembly (src/core/0011A1F0.c); rac3 func_00119F3C
 func_0011A370	libc	memcpy	host	newlib's in assembly (src/core/0011A370.c); rac3 func_0011A0B0
@@ -472,6 +484,7 @@ func_0015C2D8	online	ConsoleCameOrLeft	wrap	frees a leaver's slots and kept plac
 func_0015C6E8	online	ObjectId	wrap	the id of a player or a shot has its creator's fifth bit (host/mp_wide_ids.c); rac3 func_00197498	int (int)
 func_00511318	online	GuberId	wrap	guber_make_id: the same for a guber (host/mp_wide_ids.c); rac3 func_L39_0061D800	int (int, int, int)
 func_0053C920	online	EventNew	wrap	an event has its sender's fifth bit (host/mp_wide_ids.c)	unsigned int (unsigned int, int, int, int)
+func_0053CA80	online	EventTake	wrap	extend the shared free list before its last record (host/mp_wide_ids.c)	unsigned int (void)
 func_L00_00703320	online	ReceiveShot	wrap	a shot of a player past 16 (host/mp_wide_ids.c); rac3 func_L39_00677A20	int (int, int, int, unsigned int)
 func_L00_007034B8	online	ReceivePush	wrap	a push of a player past 16 (host/mp_wide_ids.c); rac3 func_L39_00677BB8	int (int, int, int, unsigned int)
 func_L00_006EA9C8	online	SendPush	wrap	a push names its whole slot (host/mp_wide_ids.c)	void (unsigned int, unsigned int, int, signed char, int)
@@ -492,6 +505,10 @@ func_L00_00707F28	menu	MenuDrawFrame	wrap	mp_menu_draw_frame: the picture behind
 func_L00_006F7E18	online	TakeScores	wrap	the host's scores: before the last ones the kills that wait are counted (host/mp_results.c)	void (unsigned int)
 func_0054C8C0	menu	LoadingScreenDraw	wrap	loading_screen_draw: a match of the port's own menus keeps its map's picture (host/mp_front.c)	void (void)
 func_0054CC60	menu	LoadingScreenDrawBars	wrap	the bars above and below the loading texts, drawn last: the port's page in their place (host/mp_front.c)	void (void)
+func_004A2020	menu	TitleCoopOpen	wrap	COOPERATIVE PLAY opens without a second controller: online needs none (host/title_coop.c)	void (void)
+func_004A2158	menu	TitleCampaignRows	wrap	the page of New Game and Load: ONLINE under them for two players (host/title_coop.c)	int (int)
+func_004A22E8	menu	TitleNewGame	wrap	New Game: two players here need the second controller (host/title_coop.c)	void (void)
+func_004A2308	menu	TitleLoad	wrap	Load, and ONLINE, whose row has the same call (host/title_coop.c)	void (void)
 # What a player sees during an online match (rac4/m3).
 func_L00_0059F8E8	hud	ViewReticles	wrap	reticles_draw: a view's reticles, then the port's match HUD and marks (host/mp_hud.c); rac3 func_L39_00588CE0	void (int)
 func_00541060	hud	KillLines	wrap	the last kills, at the HUD's side and not under the port's pages (host/mp_hud.c); rac3 func_L39_0066FC08	int (void)

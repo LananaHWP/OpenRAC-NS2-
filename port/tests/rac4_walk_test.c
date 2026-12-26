@@ -61,6 +61,17 @@ int rac4_level_known(int level) {
     return level == 1 || level == 4;
 }
 
+/* Two mission sets here, indexed by row rather than level. */
+int func_0054AAD8(int level) {
+    CHECK(rac4_level_known(level));
+    return level == 1 ? 0 : 1;
+}
+
+int func_0054AA58(int set) {
+    CHECK(set == 0 || set == 1);
+    return set == 0 ? 8 : 3;
+}
+
 int rac4_in_level(void) {
     return in_level;
 }
@@ -70,7 +81,7 @@ const char* openrac_env_string(const char* name) {
         return LOG;
     }
 
-    return strcmp(name, "OPENRAC_RAC4_NEXT") == 0 ? "60:1,200:1:7,300:4:2,400:77" : NULL;
+    return strcmp(name, "OPENRAC_RAC4_NEXT") == 0 ? "60:1,200:1:7,250:4:3,300:4:2,400:77" : NULL;
 }
 
 /* The game's own requests. */
@@ -124,7 +135,9 @@ int main(void) {
     openrac_game_on_frame(201);
     CHECK(swapped == 7 && asked_count == 1);
 
-    /* Another level, with its mission; the unknown level after it ended the list. */
+    /* One past the other set is refused. Its last mission still works. */
+    openrac_game_on_frame(250);
+    CHECK(asked_count == 1 && swapped == 7);
     openrac_game_on_frame(300);
     CHECK(asked_count == 2 && asked_level == 4 && asked_mission == 2);
     openrac_game_on_frame(500);

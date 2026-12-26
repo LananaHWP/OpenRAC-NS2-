@@ -189,8 +189,13 @@ void test_players_own_controls(const fs::path& dir) {
     CHECK(pad0(0, Button::R1) == SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1);
     // The global reset takes the players' own keys too.
     store.set(Scope::Global, "p1.bind_square", "PadMisc1");
+    store.set(Scope::Global, "p3.bind_square", "PadEast");
     CHECK(store.reset(Scope::Global));
     CHECK(read_file(dir / "global.ini").find("p1.") == std::string::npos);
+    // A game with two ports leaves the bindings it cannot show alone.
+    CHECK(read_file(dir / "global.ini").find("p3.bind_square = PadEast") != std::string::npos);
+    CHECK(store.reset(Scope::Global, 4));
+    CHECK(read_file(dir / "global.ini").find("p3.") == std::string::npos);
 }
 
 // The bindings the version's settings file held move into the game's file, unless it has them.

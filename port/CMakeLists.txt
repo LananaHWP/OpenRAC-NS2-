@@ -229,6 +229,8 @@ add_library(openrac_mpui STATIC
   mpui/front/deadlocked/online.cpp
   mpui/front/deadlocked/create.cpp
   mpui/front/deadlocked/staging.cpp
+  mpui/front/deadlocked/coop.cpp
+  mpui/front/deadlocked/coop_staging.cpp
   mpui/front/painter.cpp
   mpui/front/server_pages.cpp
   mpui/front/text_edit.cpp
@@ -262,7 +264,8 @@ openrac_add_test(mpui_front LIBS openrac_mpui)
 add_executable(mpui_shots EXCLUDE_FROM_ALL tools/mpui_shots/mpui_shots.cpp
   game/common/lib/mp_front.cpp game/common/lib/mp_front_demo.c game/common/lib/mp_front_settings.c
   game/common/lib/mp_filter_rows.c game/common/lib/mp_text.c
-  game/rac4-ntsc/host/mp_front_create.c game/rac4-ntsc/host/mp_front_demo.c
+  game/rac4-ntsc/host/mp_front_campaign.c game/rac4-ntsc/host/mp_front_create.c
+  game/rac4-ntsc/host/mp_front_demo.c
   game/rac4-ntsc/host/mp_front_filter.c game/rac4-ntsc/host/mp_front_letters.c
   game/rac4-ntsc/host/mp_front_words.c)
 target_include_directories(mpui_shots PRIVATE . game/common/include runtime/include
@@ -581,6 +584,12 @@ openrac_add_c_test(rac4_options
   SOURCES tests/rac4_options_test.c game/rac4-ntsc/host/options.c
   INCLUDES . runtime/include game/common/include
   LIBS openrac_words)
+# Deadlocked's movie cues and title prompt with each release's language selection.
+foreach(disc IN ITEMS ntsc pal)
+  openrac_add_c_test(rac4_movie_${disc} MATH
+    SOURCES tests/rac4_movie_test.c game/rac4-ntsc/host/movie.c
+    INCLUDES runtime/include game/common/include game/rac4-${disc}/host)
+endforeach()
 # Deadlocked's play calls, the window's tools and the saves, on memory laid out here.
 openrac_add_c_test(rac4_play MATH
   SOURCES tests/rac4_play_test.c game/rac4-ntsc/host/play.c game/rac4-ntsc/host/save_marks.c
@@ -602,6 +611,10 @@ openrac_add_c_test(rac4_controls NO_FP_CONTRACT MATH
           game/rac4-ntsc/host/camera_latch.c game/rac4-ntsc/host/touch.c
   INCLUDES . runtime/include game/common/include
   LIBS openrac_ps2float)
+# The skins' models of Deadlocked's port pages let go before a level's change.
+openrac_add_c_test(rac4_skin_model NO_STRICT_ALIASING WRAPV
+  SOURCES tests/rac4_skin_model_test.c game/rac4-ntsc/host/skin_model.c
+  INCLUDES . runtime/include game/common/include)
 # Deadlocked's 2D layer: what its draw routines, settings and frame calls hand the recorder.
 openrac_add_c_test(rac4_ui2d NO_FP_CONTRACT MATH
   SOURCES tests/rac4_ui2d_test.c game/rac4-ntsc/host/draw_state.c game/rac4-ntsc/host/hud.c
@@ -956,7 +969,8 @@ openrac_add_c_test(rac4_mp_trust NO_STRICT_ALIASING
 openrac_add_c_test(rac4_mp_match NO_STRICT_ALIASING WRAPV NO_FP_CONTRACT MATH
   SOURCES tests/rac4_mp_match_test.c game/rac4-ntsc/host/mp_chat.c game/rac4-ntsc/host/mp_ping.c
           game/rac4-ntsc/host/mp_hud.c game/rac4-ntsc/host/mp_spectate.c
-          game/rac4-ntsc/host/mp_match_look.c game/rac4-ntsc/host/mp_steel.c mpui/steel.cpp
+          game/rac4-ntsc/host/mp_match_look.c game/rac4-ntsc/host/coop_look.c
+          game/rac4-ntsc/host/mp_steel.c mpui/steel.cpp
           game/rac4-ntsc/host/mp_controls.c game/rac4-ntsc/host/mp_wide.c
           game/rac4-ntsc/host/mp_ids.c
           game/rac4-ntsc/host/mp_front_letters.c game/common/lib/mp_talk.c game/common/lib/mp_pings.c

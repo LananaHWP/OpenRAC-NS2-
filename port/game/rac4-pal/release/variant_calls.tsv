@@ -1,5 +1,6 @@
 # What each variant of split_places.tsv calls (release_rac4.py's check of its row) -- port/tools/hostgen/copy_tables_rac4.py
 # variant	functions
+func_L00_004F42F0	func_L00_004F3A48
 func_L00_005311E8	func_L00_00533700
 func_L00_00531840	func_L00_00533820
 func_L00_00531930	func_L00_00533820
@@ -225,6 +226,7 @@ func_L01_006503D8	func_004FAB48
 func_L01_0065B6C8	func_004492A8
 func_L01_0065B6E8	func_004493D8
 func_L01_0065C258	func_L00_00541360
+func_L01_0065E258	func_00501658,func_00502150
 func_L01_00660920	func_00505148
 func_L01_0066B840	func_L00_006EFC78
 func_L01_0067ACF0	func_L00_006BB798,func_L00_006BBBB0,func_L00_006BC418

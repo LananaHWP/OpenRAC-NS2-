@@ -3,6 +3,8 @@
 # Copyright (c) 2026 the OpenRAC contributors
 """Tests layout.py on made-up logs: no game, no disc."""
 
+import contextlib
+import io
 import sys
 import tempfile
 import unittest
@@ -44,6 +46,17 @@ class Layout(unittest.TestCase):
         (self.run_folder / "menu.log").write_text(f"20\tmode=0\theld=0000\tout={out}{prints}\n")
         rows = layout.check_run(self.run_folder, None, list(allowed))
         return sorted(r["check"] for r in rows if not r["allowed"])
+
+    def test_a_run_nothing_was_measured_of_fails(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(layout.main([str(self.run_folder)]), 1)
+            self.assertEqual(self.faults([]), [])
+            self.assertEqual(layout.main([str(self.run_folder)]), 0)
+            (self.run_folder / "run.log").write_text("")
+            self.assertEqual(layout.main([str(self.run_folder)]), 1)
+        self.assertIn("no run.log and no menu.log", out.getvalue())
+        self.assertIn("ok, 1 frames and 0 strings measured", out.getvalue())
+        self.assertIn("no frame was dumped", out.getvalue())
 
     def test_a_string_in_its_panel_is_right(self):
         self.assertEqual(self.faults([("SAVE", word("SAVE", 0.3, 0.3))], [drawn("colour", 0.2, 0.2, 0.6, 0.6)]), [])

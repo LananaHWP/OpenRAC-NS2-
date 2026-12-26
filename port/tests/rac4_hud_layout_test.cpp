@@ -30,6 +30,11 @@
 #include "polaris/features/direct/ui_painter.h"
 #include "tests/check.h"
 
+extern "C" {
+#include "game/rac4-ntsc/host/draw_state.h"
+#include "game/rac4-ntsc/host/views.h"
+}
+
 using namespace openrac::renderer;
 
 namespace {
@@ -335,12 +340,12 @@ std::vector<Group> groups(int split) {
             box(0.137f, 0.304f, 0.223f, 0.281f),
             box(0.42f, 0.207f, 0.3f, 0.04f)}}}}
     );
-    // The health with the experience and the level, across the middle.
+    // Health stays in the middle except in a match's quarters, where it is on the right.
     all.push_back(
         {"health",
          0x08,
          0,
-         0.0f,
+         split >= 2 ? 1.0f : 0.0f,
          {{0.5f,
            {box(0.318f, 0.084f, 0.03f, 0.03f),
             box(0.432f, 0.094f, 0.234f, 0.029f),
@@ -409,7 +414,28 @@ void rac4_screen_size(int* width, int* height) {
 
 void rac4_view_interface(int) {}
 
+// The game's layouts, without the port's side-by-side option (rac4_views_test.c).
+int rac4_views_beside(void) {
+    return 0;
+}
+
+int rac4_beside_hud(rac4_hud_beside*) {
+    return 0;
+}
+
+int func_00497810(unsigned player) {
+    const auto split = GREF(std::int32_t, kSplit);
+    if (player > static_cast<unsigned>(split)) {
+        return player == kShared ? 0 : -1;
+    }
+    return split == 0 ? 2 : split == 1 ? 3 : 4;
+}
+
 void openrac_frame_wide(int) {}
+
+void rac4_wide_holds(int on) {
+    openrac_frame_wide(on);
+}
 
 void openrac_frame_screen(float, float) {}
 
@@ -417,6 +443,15 @@ void openrac_frame_screen(float, float) {}
 // No page of an online match is up (host/mp_hud.c).
 int rac4_match_hud_covered(int) {
     return 0;
+}
+
+// The mission's title, drawn out by the 2D routines (ui2d.c): the last one asked for.
+rac4_spread g_spread;
+
+void rac4_spread_set(const rac4_spread* spread) {
+    if (spread != nullptr) {
+        g_spread = *spread;
+    }
 }
 
 int func_00448A68(int player) {
@@ -649,9 +684,8 @@ bool holds(const Group& group, int split, float wider, bool edges) {
             fault = "came apart";
         } else if (!near(moved, expected)) {
             fault = "went to the wrong place";
-        } else if (
-            group.boxed && (after[i].x0 < after[0].x0 - 0.05f || after[i].x1 > after[0].x1 + 0.05f)
-        ) {
+        } else if (group.boxed
+                   && (after[i].x0 < after[0].x0 - 0.05f || after[i].x1 > after[0].x1 + 0.05f)) {
             fault = "has a text outside its box";
         }
     }
