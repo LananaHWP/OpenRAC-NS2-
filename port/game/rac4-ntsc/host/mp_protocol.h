@@ -16,11 +16,11 @@
 /* The largest room, on the wire and in what the port keeps for each player. A message names a player
  * as mp_ids.h has it. */
 #define MP_ROOM_MAX 24
-/* The largest room this build makes or enters. It becomes MP_ROOM_MAX with the game's own tables and
- * ids, which end at 10 rows and 16 players (docs/MP_PROTOCOL.md, section 9): in a larger room the
- * game would write past them. */
+/* The largest room this build makes or enters, and what CREATE GAME starts with. Past the game's own
+ * tables and ids, which end at 10 rows and 16 players, the port keeps the rows (docs/MP_PROTOCOL.md,
+ * section 9). */
 #ifndef MP_ROOM_LIMIT
-#define MP_ROOM_LIMIT MP_DISC_SLOTS
+#define MP_ROOM_LIMIT MP_ROOM_MAX
 #endif
 _Static_assert(MP_ROOM_LIMIT <= MP_ROOM_MAX, "every player has a row");
 

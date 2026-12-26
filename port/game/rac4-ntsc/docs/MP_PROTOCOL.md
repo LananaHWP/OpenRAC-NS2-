@@ -175,7 +175,8 @@ such a row nor a reason in `checks/player_rows_allow.tsv`:
 
 It does not follow a slot that was kept in an object or came in a message.
 
-`MP_ROOM_LIMIT` stays 10 until matches of 12, 16 and 24 consoles have been played.
+`MP_ROOM_LIMIT` is 24: every room is made for 24 players unless its host chooses fewer. Played so far, each
+console a real game: 12 in all five modes, 16 in Team Deathmatch and Conquest, 24 in Team Deathmatch.
 
 Ids of 4 bits **C**:
 
@@ -227,8 +228,7 @@ separately from the game's limited set of visible rows.
 ## 10. For the port's screens
 
 A screen reads `struct mp_client` (`rac4_mp_client()`, NULL while closed) and never writes it. All of
-it is the game thread's. Constants of a room's size are `MP_ROOM_LIMIT` (rooms this build makes, 10 now
-and 24 later) and `MP_DISC_SLOTS` (rows of the game's own tables).
+it is the game thread's. Constants of a room's size are `MP_ROOM_LIMIT` (rooms this build makes, 24) and `MP_DISC_SLOTS` (rows of the game's own tables).
 
 **The link** (`mp_net.h`)
 
