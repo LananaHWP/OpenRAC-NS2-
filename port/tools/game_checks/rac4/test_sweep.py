@@ -45,17 +45,14 @@ class Cases(unittest.TestCase):
         for case in (sweep.Case(4, 3, "safe", 7), sweep.Case(41, -1, "mortal", 1), sweep.Case(0, -1, "safe", 2)):
             self.assertEqual(sweep.read_case(case.text), case)
 
-    def test_missions_come_from_the_levels_and_the_flights_are_left_out(self):
+    def test_a_level_s_missions_are_the_rows_in_use_and_the_flights_are_left_out(self):
         with tempfile.TemporaryDirectory() as folder:
-            for name in ("level_04/missions/mission_00.json", "level_04/missions/mission_03.json",
-                         "level_41/manifest.json", "level_95/manifest.json"):
-                path = Path(folder) / name
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.touch()
+            for name in ("level_04", "level_24", "level_41", "level_95"):
+                (Path(folder) / name).mkdir()
             found = sweep.missions(Path(folder))
-        self.assertEqual(found, {4: [0, 3], 41: []})
-        self.assertEqual(sweep.chosen("", found), [(4, 0), (4, 3), (41, -1)])
-        self.assertEqual(sweep.chosen("4:3,40-50", found), [(4, 3), (41, -1)])
+        self.assertEqual(found, {4: [0, 1, 2, 3, 5, 6], 24: [0, 1, 2, 3, 5, 6], 41: []})
+        self.assertEqual(sweep.chosen("4:3,4:4,40-50", found), [(4, 3), (41, -1)])
+        self.assertEqual(len(sweep.chosen("", found)), 13)
 
 
 class Player(unittest.TestCase):
