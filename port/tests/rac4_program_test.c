@@ -168,7 +168,10 @@ int main(void) {
     CHECK(strcmp(order, "c") == 0 && openrac_game_loaded_overlay() == 4);
     GREF(int32_t, CURRENT_LEVEL) = 74;
     read_program(MAPS_ENTRY);
+    /* Five bytes followed by three bytes of padding leave the second header at the same word. */
+    GREF(uint32_t, RECORDS + 4u) = 5;
     func_001579A0();
+    CHECK(pieces == 2 && piece_size[0] == 5 && piece_base[1] == 0x00400000u);
     CHECK(piece_overlay == 41 && openrac_game_loaded_overlay() == 41);
     CHECK(openrac_game_loaded_level() == 74);
 
