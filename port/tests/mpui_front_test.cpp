@@ -2074,8 +2074,9 @@ bool collides(const Recorder& canvas) {
 }
 
 // Whether what the selected row holds stands clear of the light corners of Deadlocked's selection,
-// which reach this far into it.
-bool clear_of_the_marks(const Recorder& canvas) {
+// which reach this far into it. Of a popup, only the texts from its `title` on count: the page
+// behind it is still drawn.
+bool clear_of_the_marks(const Recorder& canvas, std::string_view title = {}) {
     constexpr float kCorner = 7.7f;
     const Area& box = canvas.marked;
 
@@ -2093,15 +2094,18 @@ bool clear_of_the_marks(const Recorder& canvas) {
     };
 
     // Every text follows its own shadow.
+    bool counts = title.empty();
+
     for (std::size_t n = 1; n < canvas.lines.size(); n += 2) {
         const Recorder::Line& line = canvas.lines[n];
+        counts = counts || line.text == title;
 
-        if (!stands(line.at.x, line.at.x + line.wide, line.at.y + 6.0f)) {
+        if (counts && !stands(line.at.x, line.at.x + line.wide, line.at.y + 6.0f)) {
             return false;
         }
     }
 
-    return std::ranges::all_of(canvas.icons, [&](const Area& icon) {
+    return !title.empty() || std::ranges::all_of(canvas.icons, [&](const Area& icon) {
         return icon.w > 20.0f || stands(icon.x, icon.right(), icon.middle_y());
     });
 }
@@ -2144,6 +2148,35 @@ void test_the_selection_covers_nothing() {
                 }
 
                 CHECK(clear_of_the_marks(session.canvas));
+            }
+        }
+    }
+}
+
+// Nor in the popups with rows: a player's card, and the filters of FIND GAME.
+void test_the_selection_covers_nothing_in_popups() {
+    struct Way {
+        int screen;
+        std::uint32_t press;
+        const char* title;
+    };
+
+    for (const Way way :
+         {Way{OPENRAC_FRONT_FRIENDS, PRESS_ACCEPT, "PLAYER DETAILS"},
+          Way{OPENRAC_FRONT_FIND, PRESS_SQUARE, "FILTERS"}}) {
+        for (const float width : {kNarrowWidth, kWideWidth, look().widest}) {
+            Session session(width);
+            session.frame();
+            session.open(way.screen);
+            settle(session);
+            session.press(way.press);
+            settle(session);
+            CHECK(session.front.popup_open() && session.canvas.shows(way.title));
+
+            for (int n = 0; n < 12; ++n) {
+                CHECK(clear_of_the_marks(session.canvas, way.title));
+                session.press(PRESS_DOWN);
+                settle(session);
             }
         }
     }
@@ -2657,6 +2690,7 @@ void test_all() {
     test_a_players_own_servers();
     test_long_texts_stay_apart();
     test_the_selection_covers_nothing();
+    test_the_selection_covers_nothing_in_popups();
     test_a_record_has_no_selection();
     test_columns_keep_a_gap();
     test_scrolled_rows_are_whole();
