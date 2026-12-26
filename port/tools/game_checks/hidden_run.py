@@ -164,10 +164,12 @@ def nobody_plays() -> None:
 def run(exe: Path, data: Path, levels: Path | None, out: Path, *, press: str = "", frames: int = 1500,
         shots: list[int] | None = None, every: int = 100, start: int = 0, seconds: float = 55.0,
         settings: dict[str, str] | None = None, card: Path | None = None, env: dict[str, str | None] | None = None,
-        args: list[str] | None = None, movies: bool = False, alone: bool = True) -> Result:
+        args: list[str] | None = None, movies: bool = False, alone: bool = True,
+        most: float = MOST_SECONDS) -> Result:
     """Plays one hidden run into OUT. shots: the frames to keep; without it every `every`th from
     `start` on. press: OPENRAC_PRESS's text. movies: play them, as they are skipped otherwise.
-    alone: False for one of several runs at once, whose caller has called nobody_plays() itself."""
+    alone: False for one of several runs at once, whose caller has called nobody_plays() itself.
+    most: the longest this run may last, for the online matches, which take longer to begin."""
     if alone:
         nobody_plays()
     out = out.resolve()
@@ -211,7 +213,7 @@ def run(exe: Path, data: Path, levels: Path | None, out: Path, *, press: str = "
     with (out / "run.log").open("w") as log:
         process = subprocess.Popen(command, env=environment, stdout=log, stderr=subprocess.STDOUT, cwd=out)
         try:
-            code = process.wait(timeout=min(seconds, MOST_SECONDS))
+            code = process.wait(timeout=min(seconds, most))
         except subprocess.TimeoutExpired:
             stopped = True
         finally:

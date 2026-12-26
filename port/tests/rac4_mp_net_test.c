@@ -928,11 +928,36 @@ static void leaves(int client) {
 
 int func_0015F2F8(int mode, int teams, int wanted, int slot);
 
+/* Players without a wish take the 24 slots one after the other. With teams on, each joins the smaller of
+ * the first two; with teams off everybody has a team of his own, his slot's, as on the disc. */
+static void test_teams_of_24(int teams) {
+    int in[24] = {0};
+
+    GREF(gaddr, NET_SETTINGS) = SETUP;
+    mp_wide_open(24);
+
+    for (int i = 0; i < 24; i++) {
+        GREF(uint8_t, mp_wide_at(WIDE_GS_CLIENTS, i)) = 0xFF;
+        GREF(uint8_t, mp_wide_at(WIDE_GS_TEAMS, i)) = 0;
+    }
+
+    for (int i = 0; i < 24; i++) {
+        const int team = func_0015F2F8(MODE_DEATHMATCH, teams, -1, i);
+
+        CHECK(team >= 0 && team < 24);
+        GREF(uint8_t, mp_wide_at(WIDE_GS_CLIENTS, i)) = (uint8_t)i;
+        GREF(uint8_t, mp_wide_at(WIDE_GS_TEAMS, i)) = (uint8_t)team;
+        in[team]++;
+        CHECK(teams ? in[0] - in[1] == (i + 1) % 2 : in[team] == 1);
+    }
+}
+
 /* Without a wish: the smaller of the first two teams, his own place left out; no teams, his slot. */
 static void test_team_of_slot(void) {
     GREF(gaddr, NET_SETTINGS) = 0;
     CHECK(func_0015F2F8(MODE_DEATHMATCH, 1, -1, 0) == 0);
     GREF(gaddr, NET_SETTINGS) = SETUP;
+    mp_wide_open(24);
 
     for (int i = 0; i < 24; i++) {
         GREF(uint8_t, mp_wide_at(WIDE_GS_CLIENTS, i)) = i < 3 ? (uint8_t)i : 0xFF;
@@ -1110,6 +1135,8 @@ int main(void) {
     test_wide();
     test_numbers();
     test_team_of_slot();
+    test_teams_of_24(1);
+    test_teams_of_24(0);
     test_room();
     free(openrac_guest_base);
     printf("rac4_mp_net: ok\n");
