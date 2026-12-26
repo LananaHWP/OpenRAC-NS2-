@@ -2438,6 +2438,13 @@ class Unit:
             # formation of any place put 0x26B2B8 in entry 5.
             sibling = self.fn is not None and sym in self.fn.sibling_named
             places = self._folded_places(sym) if named == sym and self.fn is not None and not sibling else []
+            # Deadlocked splits wrappers even with just one place per level. The caller's
+            # own instructions then identify the callback unambiguously. Searching by
+            # family first can find a different argument: in level 4 func_L00_00622CE0
+            # forms 0058C7D8 for a1 where level 0's a2 family happens to have its place.
+            if (places and self.program.split_addresses_by_copy and len({o for o, _ in places}) == len(places)
+                    and self._copy_places() is not None):
+                return address
             own_size = getattr(self.program, "sizes", {}).get(self.fn.code) or 0 if places else 0
             if places and own_size:
                 # A name the catalogue folded, whose places in one program are other functions (each
