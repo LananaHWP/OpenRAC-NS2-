@@ -158,6 +158,11 @@ int rac4_corner_quad(gaddr positions, gaddr colours, gaddr coordinates) {
     memcpy(quad.quad.corner, G(positions), sizeof quad.quad.corner);
     memcpy(quad.quad.rgba, G(colours), sizeof quad.quad.rgba);
     memcpy(quad.quad.st, G(coordinates), sizeof quad.quad.st);
+
+    if (rac4_quads_wide) {
+        widen_backdrop(&quad.quad);
+    }
+
     name_quad(&quad.quad);
 
     /* The lines over a monitor: Cd is lifted first, then their picture taken from it. */
