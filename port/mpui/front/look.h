@@ -71,6 +71,8 @@ struct Look {
     void (*box)(Painter& paint, const Area& area) = nullptr;
     void (*heading)(Painter& paint, const Area& line) = nullptr;
     void (*scroll_bar)(Painter& paint, const Area& track, const Area& thumb, bool lit) = nullptr;
+    // Draws the server over a page, in the place its frame gives (Frame::status).
+    void (*status)(Front& front, const Area& area) = nullptr;
     // Screens of the game's own, which draw their frame themselves and return its places.
     Frame (*online)(Front& front, std::string_view title) = nullptr;
     Frame (*create)(Front& front, std::string_view title) = nullptr;
