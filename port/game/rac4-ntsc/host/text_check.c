@@ -88,7 +88,10 @@ static void on_frame(unsigned frame) {
     }
 
     /* On the way between levels the texts are not there yet, or are being written over. */
-    if (!rac4_in_level() || GREF(int32_t, GAME_MODE) == MODE_LOADING) {
+    /* The multiplayer menu is level 0, with texts of its own but no player to show one to. */
+    const int menu = openrac_game_loaded_overlay() == 0;
+
+    if ((!menu && !rac4_in_level()) || GREF(int32_t, GAME_MODE) == MODE_LOADING) {
         s_running = 0;
         return;
     }
@@ -105,7 +108,7 @@ static void on_frame(unsigned frame) {
     }
 
     /* The box fades by itself, so a text is asked for on every frame of its turn. */
-    if (s_show_count > 0 && s_running > SETTLED) {
+    if (!menu && s_show_count > 0 && s_running > SETTLED) {
         const unsigned turn = (s_running - SETTLED - 1) / (unsigned)s_show_frames;
 
         if (turn < (unsigned)s_show_count) {

@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "mp_controls.h"
+#include "mp_log.h"
 #include "mp_match.h"
 #include "mp_net.h"
 #include "mp_wide.h"
@@ -127,6 +128,10 @@ static void stop(int trouble, int reason) {
     enter(MATCH_NONE);
     match.trouble = trouble;
     match.reason = reason;
+
+    if (trouble) {
+        rac4_mp_log("the room was left or refused: trouble %d, reason %d", trouble, reason);
+    }
 }
 
 static void copy_text(gaddr to, const char* from, size_t size) {
@@ -609,5 +614,6 @@ void rac4_mp_match_refused(int reason) {
 void rac4_mp_match_out(int kicked) {
     if (match.phase != MATCH_NONE && kicked) {
         match.trouble = TROUBLE_KICKED;
+        rac4_mp_log("removed from the room");
     }
 }

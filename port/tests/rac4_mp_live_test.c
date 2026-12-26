@@ -234,11 +234,11 @@ int main(int argc, char** argv) {
     setvbuf(stdout, NULL, _IOLBF, 0);
 
     const int host = strcmp(argv[1], "host") == 0, players = atoi(argv[4]);
-    const char* leave = getenv("OPENRAC_LIVE_LEAVE");
+    const char* leave = openrac_env_string("OPENRAC_LIVE_LEAVE");
     const int64_t begun = wall_ms();
     int64_t until = begun + 30000, asked = 0, started = 0;
     int number = 0;
-    const char* nap = getenv("OPENRAC_LIVE_SLEEP");
+    const char* nap = openrac_env_string("OPENRAC_LIVE_SLEEP");
     const int talks = openrac_env_string("OPENRAC_LIVE_TALK") != NULL;
 
     mp_client_init(&client, &events);

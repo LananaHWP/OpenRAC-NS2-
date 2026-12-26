@@ -10,6 +10,7 @@
  *   pair [DISTANCE]        behind the hero of the slot beside his own (0 and 1, 2 and 3, ...), facing him
  *   ring SLOT RADIUS       on a circle about the hero in SLOT, each slot in its own place, facing him
  *   to X Y Z [YAW]         a place of the map
+ *   pin MS                 stands where he is for so long, unhurt, whatever pushes him
  *   item N                 gives an item with full ammo, as a pickup of the map does (func_L41_0043BB28)
  *   take N                 takes an item he has into the hand
  *   swap N                 the same through the game's own quick select
@@ -46,6 +47,7 @@
 #define MOBY_GONE 0xFD /* and past it: not alive */
 #define NODE_CLASS 0x2075
 #define NODE_TEAM 0x2E4u
+#define NODE_ORB 0x0Cu
 #define ROOM_CLOCK 0x00172378u
 #define MATCH_BEGAN (MATCH_STATE + 0x04u)
 #define MATCH_ENDED (MATCH_STATE + 0x64u)
@@ -71,6 +73,7 @@ gaddr func_0045E038(int text);
 int func_0054A370(gaddr inventory, int item, int mod);
 int func_00439D28(int);
 int func_004981F8(int player, int item);
+int func_005112C8(int moby);
 int func_0053EF90(gaddr vehicle, gaddr hero);
 int openrac_rac4_equip(int32_t item);
 
@@ -145,6 +148,19 @@ void rac4_mp_probe_pad(uint8_t packet[32]) {
                 packet[PRESSURES + n] = 0xFF;
             }
         }
+    }
+}
+
+static struct {
+    int64_t until;
+    float place[3];
+} pin;
+
+static void hold_pin(gaddr hero) {
+    if (openrac_net_ms() < pin.until && GREF(float, hero + HERO_HEALTH) > 0.0f) {
+        memcpy(G(hero + HERO_POSITION), pin.place, sizeof pin.place);
+        memcpy(G(GREF(gaddr, hero + HERO_MOBY) + MOBY_PLACE), pin.place, sizeof pin.place);
+        GREF(float, hero + HERO_HEALTH) = 50.0f;
     }
 }
 
@@ -391,6 +407,9 @@ static void run_command(const char* name, const char* words) {
         fprintf(stderr, "mp-probe swap %d\n", func_004981F8(0, atoi(words)));
     } else if (strcmp(name, "mod") == 0 && sscanf(words, "%d %d", &item, &mod) == 2) {
         func_0054A370(GREF(gaddr, hero + HERO_INVENTORY), item, mod);
+    } else if (strcmp(name, "pin") == 0) {
+        memcpy(pin.place, G(hero + HERO_POSITION), sizeof pin.place);
+        pin.until = openrac_net_ms() + atoi(words);
     } else if (strcmp(name, "health") == 0) {
         GREF(float, hero + HERO_HEALTH) = strtof(words, NULL);
     }
@@ -407,6 +426,21 @@ static void tell_nodes(void) {
             i ? "," : " nodes ",
             GREF(uint8_t, GREF(gaddr, m + MOBY_VARS) + NODE_TEAM)
         );
+
+        /* How far its orb is turned, to whom it goes, and which console has it. */
+        const gaddr orb = GREF(gaddr, GREF(gaddr, m + MOBY_VARS) + NODE_ORB);
+
+        if (orb && GREF(float, GREF(gaddr, orb + MOBY_VARS)) != 0.0f) {
+            const gaddr object = (gaddr)func_005112C8((int)orb);
+
+            fprintf(
+                stderr,
+                "(%.3f>%d by %d)",
+                GREF(float, GREF(gaddr, orb + MOBY_VARS)),
+                GREF(int32_t, GREF(gaddr, orb + MOBY_VARS) + 8),
+                object ? GREF(int32_t, object + 4) : -2
+            );
+        }
     }
 }
 
@@ -484,6 +518,10 @@ void rac4_mp_probe_script(void) {
     }
 
     const int32_t ms = GREF(int32_t, ROOM_CLOCK) - began;
+    if (rac4_hero()) {
+        hold_pin(rac4_hero());
+    }
+
     if (points_made() != script.points) {
         script.points = points_made();
         fprintf(stderr, "mp-probe points at %d ms\n", ms);

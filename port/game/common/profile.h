@@ -427,6 +427,10 @@ public:
         return {-1, -1, -1};
     }
 
+    // The split-screen loop draws all views together and can wait another blank without
+    // sending a picture. Only that intervening blank continues the same motion.
+    [[nodiscard]] virtual bool interpolates_split_screen() const { return false; }
+
     // Whether a frame drawn between ticks moves each effect quad that carries an id (a particle's
     // slot) part way from its last tick's corners, with the mobys' fraction, rather than drawing
     // the latest tick's: Going Commando's Lancer halo led the gun by up to a tick at 120 fps.

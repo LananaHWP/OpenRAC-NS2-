@@ -1976,6 +1976,7 @@ def call_copy_by_registers(program: Program, caller: str, callee: str) -> bool:
 # The compiler's own functions, which it writes as instructions: no jal is theirs. Deadlocked's func_L00_0060F080 takes
 # abs() beside its one call, and got that call's function for it.
 COMPILER_NAMES = frozenset(("abs", "labs", "fabs", "fabsf"))
+ADDRESS_NAME = re.compile(r"func_(?:\w+_)?[0-9A-Fa-f]{8}")
 
 
 def _misnamed_call_copy(program: Program, caller: str, callee: str):
@@ -1993,6 +1994,11 @@ def _misnamed_call_copy(program: Program, caller: str, callee: str):
         return None
     levels = {o for o, _ in program.run_places(caller)}
     callee_places = program.code_places(callee)
+    # Another level's function has an address in its name or a place in the catalogue. One with neither is the port's
+    # own, put in by an edit of the source (rac4_campaign.py's coop_bag): Deadlocked's func_L01_004AF358 then called
+    # its one listed jal, the weapon mask, with a pointer for the hero's number, and crashed as the level began.
+    if getattr(program, "misnamed_guard", False) and not callee_places and not ADDRESS_NAME.fullmatch(callee):
+        return None
     if not levels or levels & {o for o, _ in callee_places}:
         return None
     # A split can leave the name with level 0 alone. Deadlocked's callers still

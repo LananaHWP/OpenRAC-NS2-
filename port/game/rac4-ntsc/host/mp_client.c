@@ -1245,6 +1245,31 @@ static void on_coop(struct mp_client* c, const struct mp_member* m, int kind, re
     TELL(c, coop, m->client, channel, r.p, r.n);
 }
 
+/* The pads that came over UDP, each with its sender in front: late, lost or twice, as the game expects. */
+static void read_inputs(struct mp_client* c) {
+    uint8_t body[4 + MP_COOP_INPUT_MOST];
+    size_t size;
+
+    for (int i = 0;
+         i < 256 && c->events.datagrams.receive_input
+         && (size = c->events.datagrams.receive_input(c->events.user, body, sizeof body));
+         i++) {
+        reader r = {body, size};
+        const struct mp_member* m = find(&c->room, openrac_net_read_i32(&r));
+
+        c->traffic.datagrams_in += size;
+        c->traffic.received++;
+
+        if (!c->room.campaign || !m || m->client < 0 || m->session == c->session
+            || !coop_takes(MP_COOP_INPUT, 0, r.n)) {
+            c->dropped++;
+            continue;
+        }
+
+        TELL(c, coop, m->client, MP_COOP_INPUT, r.p, r.n);
+    }
+}
+
 static void on_relay(struct mp_client* c, int32_t session, reader r) {
     struct mp_member* m = find(&c->room, session);
 
@@ -1433,6 +1458,13 @@ int mp_client_coop_send(
         || (to != -1 && (!m || m->session == c->session))
         || (c->resume.until && channel != MP_COOP_CONTROL)) {
         return 0;
+    }
+
+    if (channel == MP_COOP_INPUT && c->state.granted && c->events.datagrams.send_input
+        && c->events.datagrams.send_input(c->events.user, body, size)) {
+        c->traffic.datagrams_out += size;
+        c->traffic.sent++;
+        return 1;
     }
 
     message[0] = MP_CLASS_GAME;
@@ -1906,6 +1938,7 @@ void mp_client_pump(struct mp_client* c) {
 
     if (c->stream && c->state.granted && c->room.in) {
         read_samples(c);
+        read_inputs(c);
     }
 
     if (c->stream

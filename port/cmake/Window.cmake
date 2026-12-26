@@ -1117,6 +1117,9 @@ openrac_add_test(effects_dump SOURCES tests/effects_dump_test.cpp
                  game/common/frontend/effects_dump.cpp INCLUDES . LIBS openrac_renderer)
 openrac_add_test(frontend_pacing SOURCES tests/frontend_pacing_test.cpp
                  game/common/frontend/pacing.cpp INCLUDES .)
+openrac_add_test(split_motion SOURCES tests/split_motion_test.cpp
+                 game/common/frontend/split_motion.cpp game/common/frontend/geometry.cpp
+                 polaris/core/frame/frame_record.cpp INCLUDES .)
 openrac_add_test(frame_limiter SOURCES tests/frame_limiter_test.cpp
                  game/common/frontend/pacing.cpp INCLUDES .)
 openrac_add_test(frontend_latch_fade SOURCES tests/frontend_latch_fade_test.cpp

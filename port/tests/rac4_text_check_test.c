@@ -25,7 +25,7 @@ uint32_t openrac_guest_ram_size = 0x02000000u;
 gaddr openrac_relocate_low, openrac_relocate_high;
 void (*openrac_game_on_frame)(unsigned frame);
 
-static int in_level, looked_up, shown[3], shown_count, spoken;
+static int overlay = 2, in_level, looked_up, shown[3], shown_count, spoken;
 static uint32_t loads = 1;
 
 #define CHECK(value) check((value), __LINE__)
@@ -43,6 +43,10 @@ gaddr openrac_relocate_code(gaddr address) {
 
 gaddr openrac_relocate_data(gaddr address) {
     return address;
+}
+
+int openrac_game_loaded_overlay(void) {
+    return overlay;
 }
 
 int rac4_in_level(void) {
@@ -112,11 +116,18 @@ int main(void) {
     frames(31);
     CHECK(looked_up == 0x10002);
 
+    /* So are the multiplayer menu's, and nothing is shown there. */
+    overlay = in_level = shown_count = 0;
+    loads = 3;
+    GREF(int32_t, CURRENT_LEVEL) = 0;
+    frames(40);
+    CHECK(looked_up == 0x18002 && shown_count == 0);
+
     char text[64] = {0};
     FILE* const in = fopen(OUT, "r");
     CHECK(in != NULL && fread(text, 1, sizeof text - 1, in) > 0);
     fclose(in);
-    CHECK(strcmp(text, "2 3 7 12204f4b\n4 3 7 12204f4b\n") == 0);
+    CHECK(strcmp(text, "2 3 7 12204f4b\n4 3 7 12204f4b\n0 3 7 12204f4b\n") == 0);
     remove(OUT);
 
     return 0;

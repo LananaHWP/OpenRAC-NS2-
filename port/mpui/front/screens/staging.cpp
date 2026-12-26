@@ -360,7 +360,7 @@ void take_room_presses(Front& front, const openrac_front_person* selected, bool 
 
     ui.hints(
         {{PRESS_ACCEPT, choose},
-         {PRESS_CIRCLE, say(ready ? unready : "READY"), match.can_ready != 0},
+         {PRESS_CIRCLE, say(ready && match.can_ready != 0 ? unready : "READY"), match.can_ready != 0},
          {PRESS_SQUARE, say("QUICK CHAT")},
          {PRESS_BACK, say("LEAVE")}}
     );

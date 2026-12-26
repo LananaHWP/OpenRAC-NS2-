@@ -23,20 +23,17 @@
 #include <string>
 #include <vector>
 
+#include "common/env.h"
+#include "game/rac4-ntsc/host/mp_front.h"
+#include "game/rac4-ntsc/host/mp_front_parts.h"
 #include "mpui/steel.h"
 #include "mpui/words.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
+#include "openrac/host_env.h"
 #include "openrac/mp_front.h"
 #include "openrac/social.h"
 #include "openrac/ui.h"
-
-extern "C" {
-#include "game/rac4-ntsc/host/mp_front_parts.h"
-int rac4_front_demo(openrac_front_state* state);
-void rac4_front_demo_command(const openrac_front_command* command);
-void rac4_front_text(char* out, size_t size, int id);
-}
 
 namespace {
 
@@ -62,6 +59,8 @@ std::map<std::array<int, 3>, float> g_kerning;
 std::map<std::pair<int, int>, std::string> g_texts;
 std::map<std::uint32_t, std::vector<std::uint8_t>> g_kept;
 openrac_front_shape g_shapes[OPENRAC_STEEL_SHAPES];
+// The demo callback borrows the screen name from main's arguments on the drawing thread.
+const char* g_screen = nullptr;
 float g_wider = 1.0f;
 int g_wide = 0;
 std::vector<float> g_picture;  // Red, green and blue, 0 to 1.
@@ -354,8 +353,7 @@ void draw_background() {
 
 }  // namespace
 
-extern "C" {
-
+// Supplies the software canvas to the C front end through ui.h.
 void openrac_ui_screen(float* width, float* height) {
     *width = kGameWide;
     *height = kGameHigh;
@@ -418,8 +416,9 @@ int openrac_game_option(const char*, int fallback) {
 
 void openrac_game_set_option(const char*, int) {}
 
+// Returns the screen argument for the demo, the only option this fixture supplies.
 const char* openrac_env_string(const char*) {
-    return std::getenv("OPENRAC_RAC4_FRONT_DEMO");
+    return g_screen;
 }
 
 void rac4_front_text(char* out, size_t size, int id) {
@@ -428,8 +427,8 @@ void rac4_front_text(char* out, size_t size, int id) {
         out, size, reinterpret_cast<const std::uint8_t*>(found != g_texts.end() ? found->second.c_str() : "")
     );
 }
-}
 
+// Draws the selected screen after the requested button presses have settled.
 int main(int count, char** values) {
     if (count < 6) {
         std::fprintf(stderr, "mpui_shots PACK OUT.ppm SCREEN WIDER LANGUAGE [PRESSES]\n");
@@ -439,7 +438,7 @@ int main(int count, char** values) {
     static std::vector<std::uint8_t> memory(32u << 20);
     openrac_guest_base = memory.data();
     read_pack(values[1]);
-    setenv("OPENRAC_RAC4_FRONT_DEMO", values[3], 1);
+    g_screen = values[3];
     g_wider = std::strtof(values[4], nullptr);
     g_wide = static_cast<int>(std::lround(kHigh * 4.0f / 3.0f * g_wider));
     g_picture.resize(static_cast<std::size_t>(g_wide * kHigh) * 3);
@@ -466,8 +465,8 @@ int main(int count, char** values) {
           {"kind":"button","label":"FIND GAME","action":"game:find"}]}]})";
 
     // Up Your Arsenal's look with these fonts: a change of the shared pages must leave it alone.
-    if (std::getenv("MPUI_SHOTS_LOOK") != nullptr) {
-        g_host.look = std::atoi(std::getenv("MPUI_SHOTS_LOOK"));
+    if (const auto look = openrac::env::system_variable("MPUI_SHOTS_LOOK")) {
+        g_host.look = std::atoi(look->c_str());
         g_host.shape = nullptr;
         g_host.wide = 1.35f;
     }

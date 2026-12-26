@@ -197,11 +197,13 @@ static int talk_blocked(int32_t session, uint64_t account) {
 static void talk_activity(int platform, int input, const char* label) {
     const struct mp_client* c = rac4_mp_client();
     const openrac_social_profile* profile = openrac_social_read();
-    char address[sizeof c->host + sizeof c->port];
+    char address[sizeof c->host + sizeof c->port], status[OPENRAC_FRIEND_STATUS + 1];
 
     if (c == NULL || profile == NULL || profile->invisible) {
         return;
     }
+
+    rac4_mp_status(status, sizeof status);
 
     snprintf(
         address,
@@ -211,9 +213,7 @@ static void talk_activity(int platform, int input, const char* label) {
         c->port
     );
     openrac_social_activity(
-        openrac_online.match ? "In match"
-        : c->room.in         ? "In staging"
-                             : "In lobby",
+        status,
         address,
         !c->room.in,
         platform,

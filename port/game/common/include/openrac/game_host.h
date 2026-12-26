@@ -362,6 +362,10 @@ struct openrac_online_session {
     /* Secure UDP setup, bind, state echo, state support and running bits, in that order. */
     unsigned (*network)(uint64_t* received, uint64_t* expected);
     size_t (*state_receive)(uint8_t* body, size_t capacity, unsigned* dropped);
+    /* The pads of a campaign online. Returns 0 while UDP may not work: the message then has to go over
+     * TCP, though it may have gone out. A received one has its sender's session in front. */
+    int (*input_send)(const uint8_t* body, size_t size);
+    size_t (*input_receive)(uint8_t* body, size_t capacity);
 
     /* A negotiated game server supplies the available actions for each current session.
      * `trusted`: host for trusted players only (the server checks scores; none go on the wire). */

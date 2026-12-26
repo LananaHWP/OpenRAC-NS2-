@@ -507,8 +507,8 @@ void rac4_coop_draw(int view) {
         memset(&g, 0, sizeof g);
         return;
     }
-    /* Each player has the whole picture: the partners' views are not drawn. */
-    if (view != 0 || !rac4_hud_page(&v)) {
+    /* Each player has the whole picture: the partners' views are drawn for nobody. */
+    if (view != rac4_coop.own || !rac4_hud_page(&v)) {
         return;
     }
 

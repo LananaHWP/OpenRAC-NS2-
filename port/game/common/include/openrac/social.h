@@ -108,6 +108,8 @@ int openrac_social_set_voice(const char* key, int volume, int muted);
 int openrac_social_invisible(int enabled);
 /* Publish a clan message against the displayed message revision, or clear it with empty text. */
 int openrac_social_clan_message(const char* text, uint32_t message_id);
+/* The longest text of an activity. */
+#define OPENRAC_FRIEND_STATUS 40
 /* Supply current activity for the next visible poll. A hidden card uses -1 for both enums. */
 int openrac_social_activity(
     const char* text, const char* server, int joinable, int platform, int input, const char* label

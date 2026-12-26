@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "game/common/keyboard_mouse/core.hpp"
@@ -350,6 +351,56 @@ void show_keys(const Tick& t) {
     openrac_rac4_key_icons(shown.data());
 }
 
+// Whether `key` moves the player, presses a button or takes a gun in play.
+bool has_play_job(int key) {
+    // The actions of play alone: a menu's may share their keys.
+    for (int i = 0; i < kbm::kActionCount; ++i) {
+        const Action a = static_cast<Action>(i);
+
+        if (kbm::kActions[static_cast<std::size_t>(i)].group != kbm::Group::Play) {
+            continue;
+        }
+
+        const kbm::Binds& binds = g_set.binds.of(a);
+
+        // One of the action's binds is enough.
+        if (std::find(binds.begin(), binds.end(), key) != binds.end()) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+// The d-pad in play, which gives the combat bots their orders: the keys of the menus' directions,
+// but for those that do something else in play (the arrows, moving by the Arrow keys preset).
+std::uint16_t bot_orders(const Tick& t) {
+    constexpr std::array<std::pair<Action, std::uint16_t>, 4> kOrders = {{
+        {Action::MenuUp, kbm::kUp},
+        {Action::MenuDown, kbm::kDown},
+        {Action::MenuLeft, kbm::kLeft},
+        {Action::MenuRight, kbm::kRight},
+    }};
+    unsigned buttons = 0;
+
+    // The port's menu over the game and a text entry have the keys to themselves.
+    if (t.where != Context::Play || t.in->overlay != 0 || t.typing) {
+        return 0;
+    }
+
+    for (const auto& [action, button] : kOrders) {
+        for (const int key : g_set.binds.of(action)) {
+            // Keys alone: the wheel and the mouse have their own jobs in play.
+            if (key != OPENRAC_BIND_NONE && !kbm::is_mouse(key) && !has_play_job(key)
+                && (openrac_bind_held(t.in, key) || openrac_bind_pressed(t.in, key))) {
+                buttons |= button;
+            }
+        }
+    }
+
+    return static_cast<std::uint16_t>(buttons);
+}
+
 // The tick's pad from the keyboard and mouse, over the gamepad's `pad`.
 void step(const openrac_input* in, kbm::PadState pad) {
     const Tick t = kbm::touch_tick<Tick>(in, kbm4::context_of);
@@ -370,6 +421,7 @@ void step(const openrac_input* in, kbm::PadState pad) {
     v.held |= kbm::strafes(t.touch)     ? kbm::foot_strafe_buttons(held)
               : kbm4::in_vehicle(t.touch) ? kbm4::vehicle_buttons(held)
                                           : kbm::buttons_with_dialog(t.where, held);
+    v.held = static_cast<std::uint16_t>(v.held | bot_orders(t));
     g_play.menu_steps(g_set.binds, t, held, true, play, v);
     const bool ring = g_play.quick_select(t, held, g_set, v);
 

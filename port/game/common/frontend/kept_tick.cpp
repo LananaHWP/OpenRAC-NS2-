@@ -306,7 +306,8 @@ void keep_tick(
     std::span<const std::uint8_t> ram,
     const host::GameState& state,
     std::uint32_t draws,
-    TickMobys&& mobys
+    TickMobys&& mobys,
+    bool adjacent
 ) {
     const profiling::Zone trace("Capture world");
 
@@ -319,7 +320,22 @@ void keep_tick(
         drop_level(k);
     }
 
-    const bool adjacent = g->index == k.frame + 1;
+    const bool was_cutscene = k.cutscene;
+    k.backdrop = g->backdrop.drawing;
+
+    // The level program's camera mode has no bearing on a menu flight.
+    if (k.backdrop) {
+        k.gameplay_camera = k.cutscene = false;
+        k.hero_airborne.reset();
+    } else {
+        keep_modes(k, ram);
+    }
+
+    if (pacing.split.active() && (!k.has_state || was_cutscene != k.cutscene)) {
+        adjacent = false;
+    }
+
+    k.adjacent = adjacent;
 
     keep_paces(k, adjacent);
 
@@ -334,16 +350,6 @@ void keep_tick(
     keep_shadows(k, mobys, adjacent);
 
     keep_scenery(k, mobys, adjacent);
-    k.backdrop = g->backdrop.drawing;
-
-    // The level program's camera mode has no bearing on a menu flight.
-    if (k.backdrop) {
-        k.gameplay_camera = k.cutscene = false;
-        k.hero_airborne.reset();
-    } else {
-        keep_modes(k, ram);
-    }
-
     k.state = state;
     k.has_state = true;
     k.live = std::move(mobys.live);

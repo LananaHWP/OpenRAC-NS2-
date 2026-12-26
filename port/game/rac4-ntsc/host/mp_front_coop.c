@@ -195,7 +195,9 @@ static void fill_person(openrac_front_state* state, const struct coop_room* room
     const struct mp_client* c = room->client;
     const struct mp_member* member = mp_client_member(c, at->session);
     openrac_front_person* out = &g_people[state->people_count++];
-    const int own = seat == room->own, ready = coop_room_is_ready(room, seat);
+    const int own = seat == room->own;
+    /* The host says that he is ready with the start. */
+    const int ready = seat == room->host || coop_room_is_ready(room, seat);
 
     rac4_front_person(out, at->session, member != NULL ? member->name : "");
     out->slot = out->team = seat;
@@ -213,6 +215,7 @@ static void fill_person(openrac_front_state* state, const struct coop_room* room
         out->ping = out->ping < 0 && c->clock.known ? (int)c->clock.rtt : out->ping;
         state->me.team = state->match.my_team = seat;
         state->me.skin = at->skin;
+        state->me.flags |= out->flags & OPENRAC_FRONT_READY;
     }
 }
 
@@ -231,7 +234,7 @@ static void fill_room(openrac_front_state* state, const struct coop_room* room) 
 
     match->host = room->own == room->host;
     match->can_start = coop_room_can_start(room);
-    match->can_ready = room->known && room->starts == 0;
+    match->can_ready = !match->host && room->known && room->starts == 0;
     match->players = state->people_count;
     match->most = room->client->room.capacity;
     match->countdown = left < 0 ? -1 : (left + 999) / 1000;
