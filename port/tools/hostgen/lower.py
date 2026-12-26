@@ -973,6 +973,7 @@ class Unit:
             # function (shared: the copy's calls are the caller's next ones, as the jals in its code are).
             caller = inline[1]
             self.fn.home = caller.code
+            report.misnamed = caller.report.misnamed
             for counts in ("folded_calls", "family_calls", "hook_calls", "folded_addresses"):
                 if getattr(caller, counts, None) is None:
                     setattr(caller, counts, {})
