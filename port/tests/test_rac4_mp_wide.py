@@ -50,6 +50,15 @@ class Rooms(unittest.TestCase):
         for name, index in (("func_00498DE8", "k"), ("func_00498FF0", "i")):
             self.assertIn([name, "ea HUD_ORDER", f"D_002F3408.f84[{index} - 1]"], EDITS)
 
+    def test_front_end(self):
+        self.assertEqual(WIDE["functions"]["func_FB_00544408"], "bound")
+        self.assertIn(["func_FB_00437C30", "ea HERO_LIST", "D_003365B8[n]"], EDITS)
+        for name, clear in (("func_L00_007575D8", "func_0011A518"),
+                            ("func_L41_00418CE8", "func_00453608")):
+            self.assertIn("bound", WIDE["functions"][name].split("; "))
+            self.assertIn([name, "value TEAM_SEEN", "seen"], EDITS)
+            self.assertIn([name, "bound", f"{clear}(seen, 0, 10)"], EDITS)
+
 
 if __name__ == "__main__":
     unittest.main()
