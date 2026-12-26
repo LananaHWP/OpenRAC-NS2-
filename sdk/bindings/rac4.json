@@ -456,12 +456,12 @@
     {
       "id": "rac4.mission.complete",
       "name": "Mission_Complete",
-      "signature": "i32()",
+      "signature": "void()",
       "params": [],
       "symbols": {
-        "ntsc": "func_L01_005842A8"
+        "ntsc": "func_L01_00584568"
       },
-      "about": "The current mission won (mission_complete): its completed bit (level_progress, 0x001F87F0) and an autosave."
+      "about": "The current mission won (mission_complete), as its end page opens: counts the win, pays its Dread Points and bolts, opens what it unlocks and saves. rac4.mission.start is where a mission begins."
     },
     {
       "id": "rac4.level.load",

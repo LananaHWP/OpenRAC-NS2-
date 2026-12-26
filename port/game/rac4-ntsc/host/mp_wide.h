@@ -178,7 +178,7 @@ enum mp_wide_table {
     WIDE_CLEAR_RESULTS, /* match_finish clears the previous results */
     WIDE_TEAM_COUNTS,   /* match update's local counts[10] */
     WIDE_TEAM_BYTES,    /* sizeof(counts) in its clear */
-    WIDE_TEAM_SEEN,     /* flag update's local seen[10] */
+    WIDE_TEAM_SEEN,     /* local seen[10] in flag and menu updates */
     WIDE_HUD_RESET,     /* clear and mark the additional score rows unused */
     WIDE_COLOR_INDEX    /* a colour lookup whose table varies by program */
 };

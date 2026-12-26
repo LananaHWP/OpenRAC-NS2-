@@ -19,7 +19,7 @@ void func_L41_003DF780(s32 index, u8 *shot, Moby *moby) {
                 entry = D_00222794 + (vars->f1C << 8);
             }
             part = func_L41_003E06E8((u8 *)moby, shot);
-            if (func_L00_006EBFC0(moby, player->f2F10 % 10) == 0 && player->f25CC != 0x66 && part != -1) {
+            if (func_L00_006EBFC0(moby, 0x100 + player->f2F10) == 0 && player->f25CC != 0x66 && part != -1) {
                 place = moby->f10;
                 raise(&place, vu0_const_x(0x3E4CCCCD));
                 func_L41_003DF440(moby, player->f2F10, &place, entry != NULL, part, player->f2EF0->fF8);

@@ -605,6 +605,7 @@ struct State {
     // (a level's tick without a world: the vendor's darkening), else a cleared frame.
     TickPictures tick_pictures;
     bool movie_playing = false;      // set_movie_playing
+    bool movie_anamorphic = true;    // stretch a squeezed movie back to 16:9 in a wide picture
     bool scene_crop_wanted = false;  // set_scene_crop
     SceneCrop scene_crop;            // The scene crop, tick by tick (geometry.h)
     // What the window is in now of the player's settings (apply_settings): the display mode, the

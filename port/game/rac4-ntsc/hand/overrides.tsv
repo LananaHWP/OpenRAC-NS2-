@@ -59,6 +59,7 @@ func_00512650	game_512650.c
 # Rooms of more than ten players (mp/wide.json)
 func_00546A68	game_546A68.c
 func_00547380	game_547380.c
+func_0053C9F0	game_53C9F0.c
 func_0053FAC8	game_53FAC8.c
 func_005420D0	game_5420D0.c
 func_00543398	game_543398.c

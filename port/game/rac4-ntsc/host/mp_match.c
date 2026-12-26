@@ -226,7 +226,7 @@ static void start_map(void) {
     mp_client_loading(rac4_mp_client(), MAP_LOAD_S);
     /* A page's models go while the level that made them is there: the loading picture lets go of what is
      * left of them, and would look for it for ever. */
-    rac4_skin_close();
+    rac4_skin_leave();
     func_L00_00707A98();
     func_L00_0075C110();
     GREF(uint8_t, s + 0x1A8) = GREF(uint8_t, s + SETTINGS_PLAYERS);

@@ -44,6 +44,7 @@ func_L00_0071F8B0	overlay_71BA48.c
 func_00513728	game_512650.c
 func_00547FB0	game_546A68.c
 func_005488C8	game_547380.c
+func_0053DDA0	game_53C9F0.c
 func_00540EC8	game_53FAC8.c
 func_00543618	game_5420D0.c
 func_005448E0	game_543398.c

@@ -58,7 +58,8 @@ extern bool g_reports_draws;
 // paces it without one), runs the per-frame work of the program (the sound, the crash report's
 // state, the mods, the debug variables), and waits for the next tick's time. Returns the field the
 // console would report, 0 or 1 by turns. Ends the program when the window closes, or at --frames.
-int end_game_tick();
+// A recorded movie frame is a whole picture in its own right, with no game list or world layers.
+int end_game_tick(bool recorded_movie = false);
 
 // openrac_game_play_movie's body (game_host.h): plays the PSS movie of `bytes` bytes at sector
 // `lsn` from the player's disc image in the window, with the ADPCM channel `channel`, blocking as
@@ -66,13 +67,15 @@ int end_game_tick();
 // --skip-movies), 0 if played to the end or when there is no window or no movie support to play it.
 // With an `overlay` (openrac_game_play_movie_over), each blank is a tick of the game instead: the
 // overlay is handed the picture and the movie's blanks since the last one, and sends the game's
-// list that draws it, and vsync draws and paces it.
+// list that draws it, and vsync draws and paces it. With just `captions`, the player itself records
+// the 4:3 picture and fade around the game's text on the same clock.
 int play_movie(
     std::uint32_t lsn,
     std::uint32_t bytes,
     int channel,
     int start_skips,
-    void (*overlay)(const std::uint8_t* rgba, int width, int height, int blanks) = nullptr
+    void (*overlay)(const std::uint8_t* rgba, int width, int height, int blanks) = nullptr,
+    void (*captions)(int blanks) = nullptr
 );
 
 // The command line, read by main before anything else runs (program/options.h).

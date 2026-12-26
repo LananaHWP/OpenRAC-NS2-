@@ -5,6 +5,7 @@ release_host.py do for them. No disc and no decompilation is needed.
 
 Run with python3 -m unittest discover -s port/tools/hostgen -p test_release_rac4.py."""
 import json
+import re
 import struct
 import sys
 import tempfile
@@ -85,6 +86,22 @@ def addresses(by_hand=None):
 
 
 class Generator(unittest.TestCase):
+    def test_multiplayer_storage_and_hand_edits_move_in_their_own_programs(self):
+        names = rac4.Names(*discs(), addresses(), {})
+        wide = {"settings": "00400010", "rows": "00400040 120 3", "functions": {"func_00400000": "bound"},
+                "storage": {"items": "at 00400000 4 10:1=00400000", "skins": "settings 00000040 1 10"}}
+        hand = [["func_00400000", "not bound", "D_00400040 >= 10"]]
+        moved, edits = rac4.wide_tables(wide, hand, names, {})
+        self.assertEqual(moved["settings"], "00400020")
+        self.assertEqual(moved["rows"], "00400050 120 3")
+        self.assertEqual(moved["storage"]["skins"], wide["storage"]["skins"])
+        self.assertEqual(moved["storage"]["items"], "at 00400010 4 10:1=00400020")
+        self.assertEqual(moved["functions"], {"func_00400010": "bound"})
+        self.assertEqual(edits, ["func_00400010\tnot bound\tD_00400050 >= 10"])
+        wide["storage"]["items"] = "at 00400000 4 10:2=00400000"
+        with self.assertRaisesRegex(ValueError, "2:00400000"):
+            rac4.wide_tables(wide, hand, names, {})
+
     def test_overlay_entry_and_text_length_take_precedence_over_boot_addresses(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -146,6 +163,35 @@ class Generator(unittest.TestCase):
         self.assertEqual(rac4.merge({"a": 1, "b": {"c": 2, "d": 3}, "e": 4}, {"about": "x", "b": {"c": 5}, "e": None}),
                          {"a": 1, "b": {"c": 5, "d": 3}})
 
+    def test_a_table_for_24_players_is_found_in_every_program(self):
+        """A table at one address in two programs of NTSC-U's can be at two on PAL."""
+        table = rac4.Addresses([["main", "00300000", "00310000", "0x0", "9"], ["level_06", "00300000", "00310000", "-0x80", "9"],
+                                ["level_41", "00300000", "00310000", "0x40", "9"]], {},
+                               [["8", "002F0000", "002F0010", "-0x80", "9"], ["8", "00320000", "00320010", "-0x80", "9"]])
+        unplaced = []
+        self.assertEqual(rac4.wide_place("at 00300010 4 10:41=00300100", table, unplaced),
+                         "at 00300010 4 10:6=002FFF90,8=002FFF90,41=00300140")
+        self.assertEqual(unplaced, [0, 1, 2, 4, 5, 7, 10, 11, 13, 14, 15])
+        self.assertEqual(rac4.wide_place("settings 00000124 4 10", table, []), "settings 00000124 4 10")
+        with self.assertRaises(ValueError):
+            rac4.wide_place("at 00300010 4 10:1=00300100", table, [])
+
+    def test_the_rooms_tables_are_where_the_host_c_reads_them(self):
+        """mp_wide.h's addresses in PAL's names (host/rac4_names.tsv) are mp/wide.json's, a map's in the maps' program."""
+        def places(folder):
+            wide = json.loads((folder / "mp/wide.json").read_text(encoding="utf-8"))["storage"]
+            return {name: (m[1], m[2]) for name, place in wide.items()
+                    if (m := re.match(r"at (\w+) \d+ \d+(?:.*\b41=(\w+))?", place))}
+        ours, pals = places(rac4.PRIMARY), places(rac4.RELEASE)
+        header = (rac4.PRIMARY / "host/mp_wide.h").read_text(encoding="utf-8")
+        names = dict(row[:2] for row in rac4.rows(rac4.RELEASE / "host/rac4_names.tsv"))
+        found = 0
+        for name, at in re.findall(r"^    X\((\w+), 0x([0-9A-F]{8})u", header, re.M):
+            k = ours[name].index(at)
+            self.assertEqual(names.get(f"0x{at}", f"0x{at}"), f"0x{pals[name][k]}", name)
+            found += 1
+        self.assertGreater(found, 25)
+
     def test_two_functions_that_are_one_on_pal_are_named_once(self):
         class Names:
             def word(self, text, level):
@@ -166,6 +212,8 @@ class Generator(unittest.TestCase):
         pals = json.loads((rac4.RELEASE / "hostgen.json").read_text(encoding="utf-8"))
         own = json.loads((rac4.RELEASE / "release/release.json").read_text(encoding="utf-8"))["hostgen"]
         names = json.loads((rac4.RELEASE / "release/release_names.json").read_text(encoding="utf-8"))["names"]
+        for key in ("wide", "wide_c"):
+            self.assertTrue((rac4.RELEASE / pals["asm"][key]).is_file(), key)
         self.assertEqual([k for k in ours if k not in pals and k not in own], [])
         for key, value in ours.items():
             if key in own or key == "about":

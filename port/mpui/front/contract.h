@@ -36,9 +36,9 @@ enum openrac_front_screen_id {
     OPENRAC_FRONT_STATS,
     OPENRAC_FRONT_SETTINGS,
     OPENRAC_FRONT_MAP_LOADS, /* LOADING: a match's map is on its way */
-    OPENRAC_FRONT_COOP,      /* COOPERATIVE PLAY: the campaign with a partner, open games to join */
+    OPENRAC_FRONT_COOP,      /* COOPERATIVE PLAY: the campaign with others, open games to join */
     OPENRAC_FRONT_COOP_HOST, /* a game of one's own: which save, how hard, who may join */
-    OPENRAC_FRONT_COOP_STAGING, /* the two before their mission (openrac_front_coop::room) */
+    OPENRAC_FRONT_COOP_STAGING, /* its players before their mission (openrac_front_coop::room) */
     OPENRAC_FRONT_PAGE,      /* a page of the server's own (openrac_front_describe) */
     OPENRAC_FRONT_SCREENS
 };
@@ -378,10 +378,10 @@ typedef struct openrac_front_match {
     char team_names[OPENRAC_FRONT_TEAMS][16];
 } openrac_front_match;
 
-/* ---- The campaign for two ----
+/* ---- The campaign with others ----
  *
- * The two players, their skins and who is ready are openrac_front_state::people and ::match, as in
- * any other room. */
+ * Its two to four players, in the order of their seats, their skins and who is ready are
+ * openrac_front_state::people and ::match, as in any other room. */
 
 /* The difficulties the campaign has; each is as many stars as its number and one more. */
 #define OPENRAC_FRONT_DIFFICULTIES 5
@@ -395,12 +395,13 @@ typedef struct openrac_front_planet {
     char name[32];
 } openrac_front_planet;
 
-/* A campaign someone waits in for a partner. */
+/* A campaign someone opened to others. */
 typedef struct openrac_front_coop_game {
     uint64_t key;
     uint32_t flags; /* OPENRAC_FRONT_GAME_FRIENDS, _INVITED, _STARTED, _REFUSED, _VOICE */
     int ping;
     int difficulty; /* 0 to 4 */
+    int players, most;
     openrac_front_planet planet;
     char host[33];
     char mission[64];
@@ -425,7 +426,7 @@ typedef struct openrac_front_mission {
 } openrac_front_mission;
 
 typedef struct openrac_front_coop {
-    int offered;   /* 1: this server has games for two */
+    int offered;   /* 1: this server has cooperative games */
     int room;      /* 1: the room this player is in is one of them */
     int searching; /* the list is being fetched */
     const openrac_front_coop_game* games;
@@ -447,7 +448,7 @@ typedef struct openrac_front_coop {
     const openrac_front_mission* missions;
     int mission_count;
     int mission;   /* the chosen one, an index of `missions`, -1 for none */
-    char code[16]; /* what a partner types to come in, "" when there is none */
+    char code[16]; /* what a friend types to come in, "" when there is none */
     char access[48]; /* who may join, "Friends only" */
 } openrac_front_coop;
 
@@ -681,6 +682,10 @@ int openrac_front_take(openrac_front_command* out);
 /* Opens `screen` as the player would, over the online menu. OPENRAC_FRONT_PAGE is the server's first
  * page. */
 void openrac_front_open(int screen);
+
+/* The first screen of the menus from the next login or room on, until openrac_front_reset():
+ * OPENRAC_FRONT_ONLINE unless something else is said. Going back from it leaves them. */
+void openrac_front_begin(int screen);
 
 /* Takes what the server describes for these menus (docs/port/MULTIPLAYER_LOBBY.md, section 4): its
  * own pages, the screens that offer them, and the commands it leaves out. It stays until the next
