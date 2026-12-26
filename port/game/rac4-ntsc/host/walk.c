@@ -5,8 +5,10 @@
  * port/tools/regress), as Up Your Arsenal's rac3-pal/host/menu_log.c and program.c have it:
  *
  * - OPENRAC_RAC4_MENU_LOG=PATH: one line a frame of what the interface showed: the window frame, the
- *   game's mode, the level, the program loaded, the page drawn, the buttons held, and every string
- *   the font printed that frame with its place;
+ *   game's mode, the level, the program loaded, the page drawn, the buttons held, the quads left out
+ *   because their image is not known, and every string the font printed that frame with its place
+ *   and the glyphs it drew, its shadow's too (with OPENRAC_DUMP_DRAWS, whose text comes in the same
+ *   order, that gives each string's box: port/tools/game_checks/rac4/layout.py);
  * - OPENRAC_RAC4_NEXT=FRAME:LEVEL[:MISSION],...: at each window frame the game is sent to that level,
  *   with that mission in it, as its own menus do; --level N with OPENRAC_DIRECT is one such entry.
  *
@@ -44,6 +46,8 @@ typedef struct {
 static FILE* s_log;
 static char s_texts[16384];
 static size_t s_used;
+/* The glyphs drawn since the frame began, and the quads left out. */
+static unsigned s_glyphs, s_left_out;
 
 static next_level s_next[NEXT_MAX];
 static int s_next_count, s_next_done;
@@ -85,6 +89,46 @@ void rac4_menu_log_text(float x, float y, gaddr text, int length) {
     }
 }
 
+/* A glyph is drawn: text of the print that runs. */
+void rac4_menu_log_glyph(void) {
+    ++s_glyphs;
+}
+
+/* The print named last has ended: how many glyphs it drew, behind its text's place. */
+void rac4_menu_log_text_end(void) {
+    static unsigned before;
+    const unsigned drawn = s_glyphs >= before ? s_glyphs - before : s_glyphs;
+
+    before = s_glyphs;
+
+    if (s_log == NULL) {
+        return;
+    }
+
+    const int w = snprintf(s_texts + s_used, sizeof s_texts - s_used, "\tglyphs=%u", drawn);
+
+    if (w > 0 && s_used + (size_t)w < sizeof s_texts) {
+        s_used += (size_t)w;
+    } else {
+        s_texts[s_used] = '\0';
+    }
+}
+
+/* A quad is not drawn: the image `texture` names is not known. */
+void rac4_menu_log_left_out(uint64_t texture, float x, float y) {
+    ++s_left_out;
+
+    if (s_log != NULL) {
+        fprintf(
+            stderr,
+            "[info] rac4: walk: a quad at %.0f,%.0f left out: no image %016llx\n",
+            (double)x,
+            (double)y,
+            (unsigned long long)texture
+        );
+    }
+}
+
 /* Writes the frame's line and starts the next one. */
 static void log_frame(unsigned frame) {
     if (s_log == NULL) {
@@ -93,7 +137,7 @@ static void log_frame(unsigned frame) {
 
     fprintf(
         s_log,
-        "%u\tmode=%d\tlevel=%d\tprogram=%d\tloads=%u\tpage=%x\theld=%04x%s\n",
+        "%u\tmode=%d\tlevel=%d\tprogram=%d\tloads=%u\tpage=%x\theld=%04x\tout=%u%s\n",
         frame,
         (int)GREF(int32_t, GAME_MODE),
         (int)GREF(int32_t, CURRENT_LEVEL),
@@ -101,10 +145,12 @@ static void log_frame(unsigned frame) {
         (unsigned)rac4_program_loads(),
         (unsigned)RAC4_HERE(gaddr, INTERFACE_PAGES),
         (unsigned)(GREF(uint32_t, PADS + PAD_HELD) & 0xFFFFu),
+        s_left_out,
         s_texts
     );
     fflush(s_log);
     s_used = 0;
+    s_left_out = 0;
     s_texts[0] = '\0';
 }
 

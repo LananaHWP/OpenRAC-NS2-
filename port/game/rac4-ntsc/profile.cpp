@@ -467,6 +467,9 @@ public:
         }
     }
 
+    // A local game is for up to four (host/pad.c).
+    [[nodiscard]] int pad_ports() const override { return 4; }
+
     // One of the models over a menu's 2D, by its place among the eight.
     [[nodiscard]] std::optional<std::array<float, 2>> model_window(
         std::span<const std::uint8_t> ram, std::uint32_t moby
@@ -617,6 +620,9 @@ public:
     [[nodiscard]] std::uint32_t hero_air_frames() const override { return 0x2FE; }
 
     [[nodiscard]] bool interpolates_effect_quads() const override { return true; }
+
+    // Sent as they lie (0x00490C50's table of them): sparks, smoke, casings, stones and lightning.
+    [[nodiscard]] bool particles_tiled() const override { return true; }
 
     [[nodiscard]] std::array<std::uint32_t, 4> scenery_matrices() const override {
         return kScenery;

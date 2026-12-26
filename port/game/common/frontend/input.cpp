@@ -560,9 +560,9 @@ KeyboardMouseView keyboard_mouse() {
             || debug_overlay::takes_input()
     };
 
-    // The keyboard is player 2's (players.h): the port's own keyboard table presses its pad, and
+    // The keyboard is another player's (players.h): the port's own keyboard table presses its pad, and
     // a mod on pad 0 reads nothing held.
-    if (g->input.keyboard_player() == 1) {
+    if (g->input.keyboard_player() > 0) {
         static platform::KeyboardMouse none;
 
         none.tick = g->input.keyboard_mouse().tick;
@@ -613,6 +613,9 @@ void open_controls(const std::filesystem::path& dir, const std::string& game) {
             log::info("controls: {} controller mapping(s) from {}", added, mappings.string());
         }
     }
+
+    // Before the store gives the players' choices.
+    g->input.set_ports(g->render.profile != nullptr ? g->render.profile->pad_ports() : 2);
 
     // Called by the store on the game's thread, when a controls file is read or changed.
     const auto apply = [](const controls::Store::PlayerBindings& bindings,
@@ -711,6 +714,24 @@ void set_local_players(int count) {
     }
 }
 
+namespace {
+
+// The script of `port`'s pad: OPENRAC_PRESS for the first, OPENRAC_PRESS2 to 4 for the others.
+const std::optional<std::string>& press_of(int port) {
+    static const std::array<std::optional<std::string>, platform::kPadPorts> scripts{
+        env_string(env::Var::Press),
+        env_string(env::Var::Press2),
+        env_string(env::Var::Press3),
+        env_string(env::Var::Press4),
+    };
+    static const std::optional<std::string> none;
+
+    // A port the input does not have has no script.
+    return port >= 0 && port < platform::kPadPorts ? scripts[static_cast<std::size_t>(port)] : none;
+}
+
+}  // namespace
+
 int player_input(int port, std::string& name) {
     name.clear();
 
@@ -727,8 +748,8 @@ int player_input(int port, std::string& name) {
         name = pad->name;
     }
 
-    // A scripted second player (OPENRAC_PRESS2) counts as one with a controller.
-    if (port == 1 && input == platform::PlayerInput::None && env_string(env::Var::Press2)) {
+    // A scripted player (OPENRAC_PRESS2 to 4) counts as one with a controller.
+    if (port > 0 && input == platform::PlayerInput::None && press_of(port)) {
         return static_cast<int>(platform::PlayerInput::Controller);
     }
 
@@ -771,8 +792,8 @@ void refresh_pads() {
 }
 
 bool pad(int port, std::uint16_t* buttons, std::uint8_t analog[4]) {
-    // No window, or a port the input does not have.
-    if (!g || port < 0 || port >= platform::kPadPorts) {
+    // No window, or a port the game does not have.
+    if (!g || port < 0 || port >= g->input.ports()) {
         return false;
     }
 
@@ -798,13 +819,10 @@ bool pad(int port, std::uint16_t* buttons, std::uint8_t analog[4]) {
         latch_scripted_stick(analog[0]);
     }
 
-    // OPENRAC_PRESS2: port 1's buttons and sticks by script (a second local player), in the form of
-    // OPENRAC_PRESS.
-    static const std::optional<std::string> press2 = env_string(env::Var::Press2);
-
-    // The second player's pad, when OPENRAC_PRESS2 is set.
-    if (port == 1 && press2) {
-        press_script(*press2, buttons, analog);
+    // OPENRAC_PRESS2 to 4: the other ports' buttons and sticks by script (the other local players), in
+    // the form of OPENRAC_PRESS.
+    if (const std::optional<std::string>& other = press_of(port); port > 0 && other) {
+        press_script(*other, buttons, analog);
     }
 
     // The scripts and the control protocol drive the first player's pad.

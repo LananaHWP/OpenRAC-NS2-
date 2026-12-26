@@ -150,12 +150,40 @@ std::vector<std::uint8_t> untiled_pairs(
     return rows;
 }
 
-// Returns the texels of an 8-bit image Deadlocked stores tiled, in row order: each 32-byte run of a
-// pair of rows holds blocks of four columns by four rows, every other run turned by one byte
-// (extractor/level.py's unswizzle, the same order).
-std::vector<std::uint8_t> untiled(const openrac_game_ui_image& image, std::span<const std::uint8_t> pixels) {
-    const std::size_t width = image.width;
-    const std::size_t count = width * image.height;
+// Returns the indices of a 256-colour `image` and its palette in index order, undoing the stored
+// order, for a PCSX2-format pack's names.
+std::shared_ptr<renderer::UiIndexed> indices_of(
+    const openrac_game_ui_image& image,
+    std::span<const std::uint8_t> pixels,
+    std::span<const std::uint8_t> palette
+) {
+    auto indexed = std::make_shared<renderer::UiIndexed>();
+
+    // The names are of the texels in rows.
+    if (texels_tiled(image)) {
+        indexed->indices = untiled_texels(pixels, image.width, image.height);
+    } else {
+        indexed->indices.assign(pixels.begin(), pixels.end());
+    }
+
+    indexed->palette.resize(256);  // one entry a colour
+
+    // The palette is copied in index order, undoing the stored order.
+    for (std::uint32_t i = 0; i < 256; ++i) {
+        const std::uint32_t at = palette_in_stored_order(image) ? stored_entry(i) : i;
+
+        std::memcpy(&indexed->palette[i], palette.data() + static_cast<std::size_t>(at) * 4, 4);
+    }
+
+    return indexed;
+}
+
+}  // namespace
+
+std::vector<std::uint8_t> untiled_texels(
+    std::span<const std::uint8_t> pixels, std::size_t width, std::size_t height
+) {
+    const std::size_t count = width * height;
     std::vector<std::uint8_t> rows(count);
 
     // Each stored byte goes to the texel it is.
@@ -175,36 +203,6 @@ std::vector<std::uint8_t> untiled(const openrac_game_ui_image& image, std::span<
 
     return rows;
 }
-
-// Returns the indices of a 256-colour `image` and its palette in index order, undoing the stored
-// order, for a PCSX2-format pack's names.
-std::shared_ptr<renderer::UiIndexed> indices_of(
-    const openrac_game_ui_image& image,
-    std::span<const std::uint8_t> pixels,
-    std::span<const std::uint8_t> palette
-) {
-    auto indexed = std::make_shared<renderer::UiIndexed>();
-
-    // The names are of the texels in rows.
-    if (texels_tiled(image)) {
-        indexed->indices = untiled(image, pixels);
-    } else {
-        indexed->indices.assign(pixels.begin(), pixels.end());
-    }
-
-    indexed->palette.resize(256);  // one entry a colour
-
-    // The palette is copied in index order, undoing the stored order.
-    for (std::uint32_t i = 0; i < 256; ++i) {
-        const std::uint32_t at = palette_in_stored_order(image) ? stored_entry(i) : i;
-
-        std::memcpy(&indexed->palette[i], palette.data() + static_cast<std::size_t>(at) * 4, 4);
-    }
-
-    return indexed;
-}
-
-}  // namespace
 
 std::size_t ui_image_pixel_bytes(const openrac_game_ui_image& image) {
     // A description this cannot hold has no pixels to read.
@@ -248,7 +246,7 @@ UiPixels decode_ui_image(
 
     // Texels in a stored order of their own are put in rows first.
     if (texels_tiled(image)) {
-        rows = image.bits == 8 ? untiled(image, pixels)
+        rows = image.bits == 8 ? untiled_texels(pixels, image.width, image.height)
                                : untiled_pairs(image, pixels.first(ui_image_pixel_bytes(image)));
         pixels = rows;
     }

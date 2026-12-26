@@ -25,8 +25,11 @@ void rac4_front_close(void);
 int rac4_front_picture(int id, openrac_game_ui_image* out);
 /* Forgets the pictures held, when another program came over the one they were read for. */
 void rac4_front_pictures_reset(void);
-/* The picture behind a menu, over the whole window; before anything else of the frame is drawn. */
-void rac4_front_backdrop(void);
+/* Reads the file of the table's entry `entry`, in the group that starts at `start`: NULL when it has
+ * not `least` bytes. The caller frees it. */
+uint8_t* rac4_front_read_file(uint32_t start, uint32_t entry, uint32_t least);
+/* The photo of map `map` as `rgba`, `side` pixels square, a half of its size or less. */
+int rac4_front_photo_pixels(int map, int side, uint8_t* rgba);
 
 /* mp_front_servers.c */
 

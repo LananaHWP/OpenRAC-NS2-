@@ -255,6 +255,7 @@
   "vu0_assembly_from_retail": true,
   "variadic_thunks": true,
   "helpers_data_copies": true,
+  "level_spellings": true,
   "stack_arguments": {
     "func_L01_004A70D8": 7,
     "func_L15_004D6800": 11
@@ -390,6 +391,7 @@
   "long_long_128": {"except_units": ["src/levels/00_multiplayer_menu/L00_00546F50.c"]},
   "folded_calls": "tables/folded_calls.tsv",
   "misnamed_calls": "tables/misnamed_calls.tsv",
+  "misnamed_guard": true,
   "data_copies": "tables/data_copies.tsv",
   "aliases": ["config/us/library_names.h"],
   "unit_aliases": {

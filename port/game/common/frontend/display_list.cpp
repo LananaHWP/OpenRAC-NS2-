@@ -660,6 +660,13 @@ struct ListDecoder {
         run_commands(SIZE_MAX);
         mark_early_effects();
     }
+
+    // Runs every command of the recording at once, for a frame with no list to place them in.
+    void run_all() {
+        command_vif.assign(recording->commands.size(), 0);
+        run_commands(SIZE_MAX);
+        mark_early_effects();
+    }
 };
 
 }  // namespace
@@ -689,6 +696,28 @@ void walk_display_list(
     ListDecoder decoder(list, recording, decoded);
 
     decoder.decode();
+}
+
+void read_standalone_recording(
+    const renderer::FrameRecording& recording, DecodedDisplayList& decoded
+) {
+    // The commands go at the 2D path's start and say nothing of the places in the list.
+    DecodedDisplayList read;
+    const TickDisplayList none;
+
+    read.images = std::move(decoded.images);
+    read.strips = std::move(decoded.strips);
+    read.strip_vertices = std::move(decoded.strip_vertices);
+
+    ListDecoder decoder(none, &recording, read);
+
+    decoder.run_all();
+
+    decoded.images = std::move(read.images);
+    decoded.strips = std::move(read.strips);
+    decoded.strip_vertices = std::move(read.strip_vertices);
+    decoded.splices = std::move(read.splices);
+    decoded.texture_mobys = std::move(read.texture_mobys);
 }
 
 }  // namespace openrac::frontend

@@ -98,12 +98,50 @@ void test_two_views_in_one_buffer() {
     CHECK(std::ranges::find(places, kDropped) == places.end());
 }
 
+// A frame handed over in commands alone (Deadlocked's): its strips are drawn, a liquid's before the
+// mobys, though no list has a place for them; the world's place stays as the list has it.
+void test_strips_without_a_list() {
+    openrac::renderer::FrameRecording r;
+    openrac::frontend::DecodedDisplayList decoded;
+
+    // A plain strip of three corners, then the same as a liquid.
+    for (const bool liquid : {false, true}) {
+        openrac::renderer::StripRecord strip;
+
+        strip.first = static_cast<std::uint32_t>(r.strip_vertices.size());
+        strip.count = 3;
+        strip.untextured = true;
+        strip.liquid = liquid;
+        r.strip_vertices.resize(r.strip_vertices.size() + 3);
+        r.strips.push_back(strip);
+    }
+
+    // The world, then each strip.
+    for (const std::uint32_t n : {0u, 1u, 2u}) {
+        openrac::renderer::FrameCommand c;
+
+        c.op = n == 0 ? openrac::renderer::FrameOp::World : openrac::renderer::FrameOp::Strip;
+        c.index = n == 0 ? 0 : n - 1;
+        r.commands.push_back(c);
+    }
+
+    openrac::frontend::read_standalone_recording(r, decoded);
+
+    CHECK(decoded.strips.size() == 2);
+    CHECK(decoded.strip_vertices.size() == 6);
+    CHECK(!decoded.strips[0].before_mobys && decoded.strips[1].before_mobys);
+    CHECK(decoded.strips[1].first == 3);
+    CHECK(decoded.splices.size() == 3);
+    CHECK(decoded.world_at == SIZE_MAX);
+}
+
 }  // namespace
 
 // Runs the tests in order.
 int main() {
     test_a_sent_list_outlives_its_buffer();
     test_two_views_in_one_buffer();
+    test_strips_without_a_list();
 
     return openrac::test::result();
 }
