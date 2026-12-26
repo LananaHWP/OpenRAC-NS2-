@@ -531,23 +531,28 @@ static int console_language(int game) {
 }
 
 static void (*s_previous_on_frame)(unsigned frame);
+static int s_restored; /* the kept options are back in the program that runs */
+
+/* The game started its program anew (a quit to the title): its options are the defaults again, but for
+ * those it hands itself, which leave out the subtitles. */
+void rac4_options_restarted(void) {
+    s_restored = 0;
+}
 
 /* Each frame: the wide picture off, and the options as the player left them, for the next run. */
 static void on_frame(unsigned frame) {
-    static int restored;
-
     if (s_previous_on_frame != NULL) {
         s_previous_on_frame(frame);
     }
 
     GREF(uint8_t, OPTION_WIDESCREEN) = 0;
 
-    /* The first frame puts back what the last run had: the game's own values are its defaults. */
-    if (!restored) {
+    /* A program's first frame puts back what was kept: the game's own values are its defaults. */
+    if (!s_restored) {
         const int subtitles = openrac_game_option("game_subtitles", -1);
         const int sound = openrac_game_option("game_playback", -1);
 
-        restored = 1;
+        s_restored = 1;
 
         if (subtitles == 0 || subtitles == 1) {
             GREF(uint8_t, OPTION_SUBTITLES) = (uint8_t)subtitles;
