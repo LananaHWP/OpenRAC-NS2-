@@ -354,7 +354,8 @@ void read_option(Options& o, MobyStatesAsked& moby_states, Cursor& at) {
     usage("unknown option " + a);
 }
 
-// --control (control.h): driven over stdin and stdout, without movies. tools/game_mcp.py also
+// --control (control.h): driven over stdin and stdout, without movies unless
+// OPENRAC_CONTROL_MOVIES asks for them. tools/game_mcp.py also
 // sets OPENRAC_DIRECT, which skips the title's notices (rac1/host/boot.c).
 void apply_control(Options& o) {
     // Only a run --control asked for is driven.
@@ -367,7 +368,7 @@ void apply_control(Options& o) {
         openrac_game_direct_start = 1;
     }
 
-    o.skip_movies = true;
+    o.skip_movies = o.skip_movies || !env::flag(env::Var::ControlMovies);
 }
 
 // --moby-states FILE (moby_states.h): straight into the --level, no movies, no card of the
