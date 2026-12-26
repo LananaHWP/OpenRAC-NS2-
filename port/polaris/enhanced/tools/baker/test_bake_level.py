@@ -52,7 +52,7 @@ class LevelBake(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()  # macOS: /var is a link
         self.level = self.root/'level'
         self.level.mkdir()
         self.manifest = {'game': 'rac1', 'version': 'ntsc', 'level': 1,
