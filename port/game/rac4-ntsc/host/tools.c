@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "loading_scene.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
 #include "openrac/hero_mobys.h"
@@ -353,8 +354,6 @@ enum {
     LOADING_FIRST = 1,
     LOADING_PICTURES = 3
 };
-
-int rac4_loading_scene(void);
 
 int rac4_loading_scene(void) {
     return GREF(int16_t, LOADING_PACK);
