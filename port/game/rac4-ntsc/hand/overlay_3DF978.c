@@ -90,7 +90,7 @@ void func_L41_003DF978(Moby *moby) {
                                 if (part != -1) {
                                     vu0_q place;
 
-                                    if (func_L00_006EBFC0(moby, player->index % 10) != 0) {
+                                    if (func_L00_006EBFC0(moby, 0x100 + player->index) != 0) {
                                         break;
                                     }
                                     if (player->state == 0x66) {

@@ -59,6 +59,16 @@ class Rooms(unittest.TestCase):
             self.assertIn([name, "value TEAM_SEEN", "seen"], EDITS)
             self.assertIn([name, "bound", f"{clear}(seen, 0, 10)"], EDITS)
 
+    def test_teleport_lookup(self):
+        hand = GAME / "hand"
+        self.assertIn("func_0053C9F0\tgame_53C9F0.c", (hand / "overrides.tsv").read_text())
+        for addr, slot in (("3DF780", "f2F10"), ("3DF978", "index")):
+            self.assertIn(f"func_L00_006EBFC0(moby, 0x100 + player->{slot})",
+                          (hand / f"overlay_{addr}.c").read_text())
+        send = (hand / "overlay_3DF440.c").read_text()
+        self.assertIn("func_L01_006B4FC0(object, arg1 % 10, 0, -1)", send)
+        self.assertIn("local0 = arg1;", send)
+
     def test_pad_storage(self):
         # Both kinds of pad use the same two banks per moby. Check all writers and readers.
         guest = (GAME.parents[1] / "runtime/include/openrac/guest.h").read_text()
