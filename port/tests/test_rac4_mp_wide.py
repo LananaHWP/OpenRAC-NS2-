@@ -40,7 +40,7 @@ class Rooms(unittest.TestCase):
         # 00541060 indexes the 26 variants from 00519958, independently of the players.
         for name, storage in WIDE["storage"].items():
             if name.startswith("COLOR_"):
-                self.assertNotRegex(storage, "003DDA40|00397F60")
+                self.assertNotRegex(storage, "003DDA40|00397F60|00398218")
 
     def test_hud_order(self):
         self.assertEqual(WIDE["storage"]["HUD_ROWS"], "at 002F3414 12 10:41=002F9FD4")

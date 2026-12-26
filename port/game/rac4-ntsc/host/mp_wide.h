@@ -156,8 +156,7 @@
     X(COLOR_HERO, 0x00398070u, 4)                                                                  \
     X(COLOR_MAP, 0x00398098u, 4)                                                                   \
     X(COLOR_GLOW, 0x003980C8u, 8)                                                                  \
-    X(COLOR_VEHICLE, 0x00398120u, 16)                                                              \
-    X(COLOR_RESULT, 0x00398218u, 4)
+    X(COLOR_VEHICLE, 0x00398120u, 16)
 
 #define MATCH_STATE 0x00354630u   /* the match's own record, in the map's data */
 #define MATCH_RESULTS 0x001E0D78u /* what the results screens show */
