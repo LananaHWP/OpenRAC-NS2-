@@ -5,7 +5,13 @@
  * strips are its owner's, and whether the world's quad is being drawn (world_quad.c). */
 #pragma once
 
+#include <stdint.h>
+
 #include "openrac/guest.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 /* The running draw callback's argument and function, 0 outside them, and how many world quads it
  * has drawn so far. */
@@ -25,3 +31,11 @@ extern int rac4_quads_wide;
  * draws the quads after the strips and the world, in their order; as strips, the black surface behind
  * the screens hid them. Returns 0 when the texture is neither a panel nor a picture of the game's. */
 int rac4_corner_quad(gaddr positions, gaddr colours, gaddr coordinates);
+
+/* How visible the moby of `record` (its bytes in the game's memory or a copy) is while it is a vehicle
+ * that comes in: 0 to 0x80, and 0x80 for any other. */
+int rac4_arrival_fade(const uint8_t* record);
+
+#ifdef __cplusplus
+}
+#endif
