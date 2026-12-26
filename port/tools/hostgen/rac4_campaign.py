@@ -383,7 +383,7 @@ EDITS = {
         ("(D_3091A0 + (player * 0x50))", "coop_bolt_row(D_3091A0, player)"),
     ],
     "L00_006356E8": [  # the levels' own C of 004AD868
-        ("(D_0030EFA0 + (arg0 * 0x50))", "coop_bolt_row(D_0030EFA0, arg0)"),
+        ("(D_0030EFA0 + (index * 0x50))", "coop_bolt_row(D_0030EFA0, index)"),
     ],
     "004AD888": [
         ("func_00505B20() * 0x50;", "func_00505B20();"),
