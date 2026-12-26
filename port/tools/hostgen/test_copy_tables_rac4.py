@@ -172,6 +172,14 @@ class Folds(unittest.TestCase):
         (unit.source / unit.files[parent]).read_text.return_value = "int func_00400000() { return func_00401000(); }"
         row = unit.body(name, parent, (0, 0x500000), (j(0x500008), NOP, j(0x501000), NOP))
         self.assertEqual(row, '#include "../game/body.c" func_00400000=func_L00_00500000 func_00401000=func_L00_00501000')
+    def test_both_catalogues_split_the_same_field_accesses(self):
+        root = Path(__file__).resolve().parents[2] / "game"
+        names = json.loads((root / "rac4-pal/release/release_names.json").read_text())["names"]
+        for name in ("func_L00_00687A30", "func_L00_0069C148", "func_L00_006F0C48"):
+            self.assertEqual(tables.OTHER_FIELDS[name], tables.OTHER_FIELDS[names[name]])
+            for disc, symbol in (("ntsc", name), ("pal", names[name])):
+                splits = (root / f"rac4-{disc}/tables/split_places.tsv").read_text()
+                self.assertIn(f"\n{symbol}\tfunc_L01_", splits)
 
     def test_a_small_reader_is_told_apart_by_its_field(self):
         # func_L00_00540E68: lw $v0, 0($a0) in level 0 and lw $v0, 0x2F14($a0) in the others.

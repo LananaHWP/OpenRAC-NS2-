@@ -85,6 +85,20 @@ def addresses(by_hand=None):
 
 
 class Generator(unittest.TestCase):
+    def test_overlay_entry_and_text_length_take_precedence_over_boot_addresses(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for version, entry, size in (("us", "00400008", "00150000"), ("pal", "00401008", "00152000")):
+                folder = root / "config" / version
+                folder.mkdir(parents=True)
+                (folder / "levels.tsv").write_text(f"1\t-\t-\t-\t-\t{entry}\n")
+                (folder / "programs.tsv").write_text(f"main\t-\t-\t-\t00100000\t.text:00400000:{size}:1\n")
+            names = rac4.Names(*discs(), addresses(), {}, programs=rac4.program_values(root))
+            path = root / "program.c"
+            path.write_text("unsigned start = 0x00400008u, size = 0x00150000u;")
+            self.assertEqual(rac4.host_addresses([path], names, {}, {}),
+                             {"0x00400008": "0x00401008", "0x00150000": "0x00152000"})
+
     def test_an_address_is_its_programs(self):
         table = addresses({"main:00500000": {"is": "00500044"}})
         self.assertEqual(table.at(-1, 0x400004), 0x400014)
@@ -103,6 +117,18 @@ class Generator(unittest.TestCase):
         self.assertEqual(gone, {"func_00400110": ["src/pal/game/b.c"], "func_00400200": ["src/game/c.c"]})
         self.assertEqual(empty, ["src/game/c.c", "src/pal/game/b.c"])
         self.assertEqual(sorted(kept.values()), sorted(pal.places))
+
+    def test_a_match_to_the_next_setter_does_not_mask_the_60_hz_twin(self):
+        us, pal = discs()
+        key = ("src/game/b.c", "func_00400100")
+        pal.c[key] = ("func_00400010", (-1, 0x400010))
+        names = rac4.Names(us, pal, addresses(), {"func_00400100": "func_00400110"})
+        rac4.respect_twins(pal, names.twins)
+        ours = rac4.at_60(us, pal, names, set(), set())
+        self.assertEqual(ours[key], "func_00400110")
+        _, empty, kept = rac4.definitions(us, pal, set(), ours)
+        self.assertIn("src/pal/game/b.c", empty)
+        self.assertEqual(list(kept.values()).count("func_00400110"), 1)
 
     def test_a_function_in_assembly_is_not_taken_from_ntsc(self):
         us, pal = discs()
@@ -257,6 +283,29 @@ class Variants(unittest.TestCase):
     """The rows of hand/units.tsv in PAL's names."""
 
     ROW = '#include "../game/a.c" func_00400010=func_L01_00500010 func_00400110=func_L00_00600000'
+
+    def test_a_port_include_keeps_its_keys_and_moves_values_in_the_callers_level(self):
+        names = rac4.Names(*discs(), addresses(), {})
+        body = '#include "port/game/rac4-ntsc/hand/a.c" func_00400000=func_L01_00400008 0x00400000=0x00400004u'
+        rows = rac4.own_c_rows("func_L01_00400008\t" + body, names, {}, "hand", {}, [])
+        self.assertEqual(rows, ['func_L01_00400028\t#include "port/game/rac4-ntsc/hand/a.c" '
+                                'func_00400000=func_L01_00400028 0x00400000=0x00400024u'])
+
+    def test_seed_arithmetic_does_not_move_with_the_data_around_it(self):
+        names = rac4.Names(*discs(), rac4.Addresses([["main", "00200000", "003FFFFF", "0x100"]], {}), {})
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "seed.c"
+            path.write_text("D_0021DC80 = D_0021DC80 * 0x3343FD + 0x269EC3;")
+            self.assertEqual(rac4.hand_names([path], names, {}, {}, {}, {}), [("seed.c", "D_0021DC80", "D_0021DD80")])
+
+    def test_a_hand_file_defines_the_variant_under_its_split_name(self):
+        names = rac4.Names(*discs(), addresses(), {})
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "read.c"
+            path.write_text("int func_L01_00400008(void) { return 0; }")
+            split = {"func_L01_00400008": "func_L02_00400010"}
+            self.assertEqual(rac4.hand_names([path], names, {}, {}, {}, split),
+                             [("read.c", "func_L01_00400008", "func_L02_00400010")])
 
     def test_the_callee_is_what_the_discs_code_calls(self):
         self.assertEqual(rac4.called(self.ROW, "func_L01_00500010", ["func_L00_00600000"]), self.ROW)
