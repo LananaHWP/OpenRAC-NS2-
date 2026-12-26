@@ -1325,6 +1325,9 @@ static void test_wide(void) {
     GREF(gaddr, NET_SETTINGS) = SETUP;
     mp_wide_open(8);
     CHECK(mp_wide_slots() == 10 && rac4_mp_wide_bound(10) == 10 && rac4_mp_wide_bound(9) == 9);
+    CHECK(rac4_mp_wide_address(BUFFER, WIDE_TEAM_COUNTS) == BUFFER);
+    CHECK(rac4_mp_wide_address(40, WIDE_TEAM_BYTES) == 40);
+    CHECK(rac4_mp_wide_address(BUFFER, WIDE_TEAM_SEEN) == BUFFER);
     CHECK(rac4_mp_wide_address(SETUP + SETTINGS_TEAMS + 12, WIDE_GS_TEAMS) == SETUP + 0x106);
     mp_wide_open(24);
     CHECK(mp_wide_slots() == 24 && rac4_mp_wide_bound(10) == 24 && rac4_mp_wide_bound(9) == 23);
@@ -1342,6 +1345,16 @@ static void test_wide(void) {
 
         CHECK(rac4_mp_wide_address(first + 24 * size, t) == first + 24 * size);
         CHECK(rac4_mp_wide_address(first - 1, t) == first - 1);
+    }
+
+    /* 00542168 and 00418CE8 both use a local array indexed by the hero's team. */
+    const gaddr counts = rac4_mp_wide_address(BUFFER, WIDE_TEAM_COUNTS);
+    const gaddr seen = rac4_mp_wide_address(BUFFER, WIDE_TEAM_SEEN);
+    CHECK(counts != BUFFER && seen != BUFFER && rac4_mp_wide_address(40, WIDE_TEAM_BYTES) == 96);
+    memset(G(counts), 0, rac4_mp_wide_address(40, WIDE_TEAM_BYTES));
+    memset(G(seen), 1, rac4_mp_wide_bound(10));
+    for (int i = 0; i < 24; i++) {
+        CHECK(!GREF(int32_t, counts + i * 4) && GREF(uint8_t, seen + i));
     }
 
     /* 0061E808 clears all ten team columns. At 14 players the elapsed-time column would

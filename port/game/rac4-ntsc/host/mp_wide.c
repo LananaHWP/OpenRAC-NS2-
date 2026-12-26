@@ -198,6 +198,18 @@ uint32_t rac4_mp_wide_address(uint32_t address, int table) {
         return color_of(address >> 11) << 11;
     }
 
+    /* These two scans clear their arrays on entry and finish before calling out. */
+    if (table == WIDE_TEAM_COUNTS || table == WIDE_TEAM_SEEN) {
+        static gaddr counts;
+        if (!counts) {
+            counts = openrac_guest_static(MP_ROOM_MAX * (sizeof(int32_t) + 1));
+        }
+        return table == WIDE_TEAM_COUNTS ? counts : counts + MP_ROOM_MAX * sizeof(int32_t);
+    }
+    if (table == WIDE_TEAM_BYTES) {
+        return wide.slots * sizeof(int32_t);
+    }
+
     if (table >= WIDE_TABLES) {
         return wide.slots > MP_NARROW ? whole(address, table) : address;
     }

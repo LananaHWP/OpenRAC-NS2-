@@ -137,7 +137,10 @@
     "EVENT_SENDER",
     "MEMBERS",
     "TINT",
-    "CLEAR_RESULTS"
+    "CLEAR_RESULTS",
+    "TEAM_COUNTS",
+    "TEAM_BYTES",
+    "TEAM_SEEN"
   ],
   "storage": {
     "GS_NAMES": "settings 00000000 16 10",

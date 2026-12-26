@@ -175,7 +175,10 @@ enum mp_wide_table {
     WIDE_EVENT_SENDER, /* bits 10 to 14 of an event's head */
     WIDE_MEMBERS,      /* a player's place in a team's list, which holds twenty (RESULT_TEAMS) */
     WIDE_TINT,         /* a team in the four bits of a model's flags, from bit 11: only its colour */
-    WIDE_CLEAR_RESULTS /* match_finish clears the previous results */
+    WIDE_CLEAR_RESULTS, /* match_finish clears the previous results */
+    WIDE_TEAM_COUNTS,   /* match update's local counts[10] */
+    WIDE_TEAM_BYTES,    /* sizeof(counts) in its clear */
+    WIDE_TEAM_SEEN      /* flag update's local seen[10] */
 };
 
 /* What a match on the network has for rows: 10, or the room's size past that. It holds until the
