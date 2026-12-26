@@ -15,9 +15,9 @@ func_0052CBA8	not bound	hero->f370 < 10
 func_00534D70	not bound	o->f370 < 10
 func_00534D70	not bound	o->f370 >= 10
 func_00544548	not bound	j < 9
-func_L41_003DF978	not bound	i < 10
 func_L41_0061E808	not bound	j < 9
 func_L01_003D7900	not bound	vars->rest < 10
+func_L00_00707A98	not bound	i == 10
 # The options by mode and slot, where their address is taken.
 func_004B7750	rowoff	D_00171E78[option][category]
 func_004B77F0	rowoff	D_00171E00[option][category]

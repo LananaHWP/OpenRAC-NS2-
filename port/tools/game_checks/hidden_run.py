@@ -4,7 +4,7 @@
 """Runs a built game hidden and muted for under a minute, and puts its pictures on one sheet.
 
     python3 port/tools/game_checks/hidden_run.py run --exe <openrac-GAME> --data <data> --levels <levels>
-        --out DIR [--press 420:4000:4,560:8:4] [--every 100 | --shots 300,420,900] [--frames 1500]
+        --out DIR [--press 420:4000:4,560:8:4] [--press2 ...] [--every 100 | --shots 300,420,900] [--frames 1500]
         [--size 1280x720] [--aspect 16:9] [--card FOLDER] [--set KEY=VALUE ...] [--env NAME=VALUE ...]
         [-- more of the game's own options]
     python3 port/tools/game_checks/hidden_run.py sheet DIR      the sheet of a folder of pictures again
@@ -27,10 +27,12 @@ import argparse
 import ipaddress
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -84,16 +86,30 @@ def desktop_env() -> dict[str, str]:
     return {k: os.environ.get(k, v) for k, v in found.items()}
 
 
+def ps(*options: str) -> str:
+    """What ps prints with these options."""
+    listed = subprocess.run(["ps", *options], capture_output=True, check=False).stdout
+    return listed.decode(errors="replace")
+
+
+def mac_player() -> int | None:
+    """someone_plays() without /proc (macOS), where ps shows the environment of the user's own
+    programs. A game's file is openrac-rac..., or Ratchet... in its application bundle."""
+    for line in ps("-axo", "pid=,comm=").splitlines():
+        pid, _, path = line.strip().partition(" ")
+        name = Path(path.strip()).name
+        if not name.startswith("openrac-rac") and not (name.startswith("Ratchet") and ".app/Contents/MacOS/" in path):
+            continue
+        command = ps("-Eww", "-o", "command=", "-p", pid)
+        if command and " OPENRAC_HIDDEN=" not in command:
+            return int(pid)
+    return None
+
+
 def someone_plays(proc: Path = Path("/proc")) -> int | None:
-    """The process number of a game open without OPENRAC_HIDDEN, or None. Without /proc (macOS) any
-    game counts, since its environment cannot be read."""
+    """The process number of a game open without OPENRAC_HIDDEN, or None."""
     if not proc.is_dir():
-        listed = subprocess.run(["ps", "-axo", "pid=,comm="], capture_output=True, text=True, check=False).stdout
-        for line in listed.splitlines():
-            pid, _, name = line.strip().partition(" ")
-            if Path(name.strip()).name.startswith("openrac-rac"):
-                return int(pid)
-        return None
+        return mac_player()
     for folder in proc.iterdir():
         if not folder.name.isdigit():
             continue
@@ -130,6 +146,8 @@ def shots_in(folder: Path) -> dict[int, Path]:
 
 def make_sheet(shots: dict[int, Path], out: Path, columns: int = 4, width: int = 480) -> Path | None:
     """One picture of all the shots in rows, each with its frame number over it. Needs Pillow."""
+    if not shots:
+        return None
     from PIL import Image, ImageDraw
 
     pictures = []
@@ -154,6 +172,19 @@ def make_sheet(shots: dict[int, Path], out: Path, columns: int = 4, width: int =
     return out
 
 
+def ended_in(process: subprocess.Popen, seconds: float, watch: Callable[[int], None] | None) -> bool:
+    """Waits for PROCESS to end, SECONDS at most, with WATCH called on the way; whether it did."""
+    until = time.monotonic() + seconds
+    while (left := until - time.monotonic()) > 0:
+        try:
+            process.wait(timeout=min(left, 1.0) if watch else left)
+            return True
+        except subprocess.TimeoutExpired:
+            if watch:
+                watch(process.pid)
+    return False
+
+
 def nobody_plays() -> None:
     """Ends the script when a game someone plays is open."""
     player = someone_plays()
@@ -165,11 +196,12 @@ def run(exe: Path, data: Path, levels: Path | None, out: Path, *, press: str = "
         shots: list[int] | None = None, every: int = 100, start: int = 0, seconds: float = 55.0,
         settings: dict[str, str] | None = None, card: Path | None = None, env: dict[str, str | None] | None = None,
         args: list[str] | None = None, movies: bool = False, alone: bool = True,
-        most: float = MOST_SECONDS) -> Result:
+        most: float = MOST_SECONDS, watch: Callable[[int], None] | None = None) -> Result:
     """Plays one hidden run into OUT. shots: the frames to keep; without it every `every`th from
     `start` on. press: OPENRAC_PRESS's text. movies: play them, as they are skipped otherwise.
     alone: False for one of several runs at once, whose caller has called nobody_plays() itself.
-    most: the longest this run may last, for the online matches, which take longer to begin."""
+    most: the longest this run may last, for the online matches, which take longer to begin.
+    watch: called about once a second with the game's process number while it runs."""
     if alone:
         nobody_plays()
     out = out.resolve()
@@ -213,9 +245,7 @@ def run(exe: Path, data: Path, levels: Path | None, out: Path, *, press: str = "
     with (out / "run.log").open("w") as log:
         process = subprocess.Popen(command, env=environment, stdout=log, stderr=subprocess.STDOUT, cwd=out)
         try:
-            code = process.wait(timeout=min(seconds, most))
-        except subprocess.TimeoutExpired:
-            stopped = True
+            stopped = not ended_in(process, min(seconds, most), watch)
         finally:
             if process.poll() is None:  # also when this script is stopped
                 process.terminate()
@@ -281,6 +311,8 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--levels", type=Path)
     r.add_argument("--out", type=Path, required=True)
     r.add_argument("--press", default="")
+    for port in (2, 3, 4):
+        r.add_argument(f"--press{port}", default="", help=f"the same for local player {port}")
     r.add_argument("--frames", type=int, default=1500)
     r.add_argument("--movies", action="store_true", help="play the movies (skipped otherwise)")
     r.add_argument("--shots", type=lambda t: [int(n) for n in t.split(",")])
@@ -301,8 +333,9 @@ def main(argv: list[str] | None = None) -> int:
         made = make_sheet(shots_in(a.dir / "shots"), a.dir / "sheet.png", a.columns, a.width)
         print(made or "no pictures")
         return 0 if made else 1
+    others = {f"OPENRAC_PRESS{port}": text for port in (2, 3, 4) if (text := getattr(a, f"press{port}"))}
     result = run(a.exe, a.data, a.levels, a.out, press=a.press, frames=a.frames, shots=a.shots, every=a.every,
-                 start=a.start, seconds=a.seconds, card=a.card, env=dict(a.env), args=more, movies=a.movies,
+                 start=a.start, seconds=a.seconds, card=a.card, env=others | dict(a.env), args=more, movies=a.movies,
                  settings={"window_size": a.size, "aspect": a.aspect} | dict(a.set))
     print(f"{result.status}: exit {result.exit_code}, {result.seconds} s, last frame {result.last_frame}, "
           f"{len(result.shots)} pictures; {result.sheet or 'no sheet'}")

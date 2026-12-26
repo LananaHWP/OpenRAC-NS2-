@@ -305,7 +305,7 @@ constexpr std::array<Variable, kVariableCount> kVariables = {{
      "Windows: the game and the window pump in one loop, not in fibers"},
     {Var::NoRender, "OPENRAC_NO_RENDER",
      Kind::Flag, Truth::Set, "off",
-     "no frame is drawn or presented (the game's tick, net and scripted pad run as always): for the extra clients of a many-player test"},
+     "no frame is drawn or presented (the game's tick, net and scripted pad run as always): for the extra clients of a many-player test; shots: only the frames up to each OPENRAC_SHOT are drawn"},
     {Var::OpaqueColourBatchOff, "OPENRAC_OPAQUE_COLOUR_BATCH_OFF",
      Kind::Flag, Truth::Set, "off",
      "reference: opaque colour in per-layer order"},

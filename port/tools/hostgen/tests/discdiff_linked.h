@@ -37,6 +37,10 @@ typedef struct discdiff_case {
     uint32_t constant_count;
     const uint32_t* globals;
     uint32_t global_count;
+    const uint32_t* formed; /* every address its code forms, functions' too, sorted */
+    uint32_t formed_count;
+    const uint32_t* pointers; /* the functions it calls that return one, sorted */
+    uint32_t pointer_count;
     /* Calls the function with a word for each argument; its result goes to `result`, by words. */
     void (*call)(const uint32_t* arguments, uint32_t* result);
     void* function;
