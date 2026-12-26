@@ -18,6 +18,7 @@
 #include "../../common/lib/ee_number.h"
 #include "../../common/lib/picture_sides.h"
 #include "../../common/lib/ui_state.h"
+#include "coop.h"
 #include "draw_state.h"
 #include "menu_backdrop.h"
 #include "menu_font.h"
@@ -809,6 +810,11 @@ void func_0044B278(gaddr points, gaddr colours, unsigned long long texture) {
         }
 
         quad.rgba[i] = GREF(uint32_t, colours + 4u * i);
+    }
+
+    /* In a campaign online each player's view fills the screen: no quarter is empty. */
+    if (panel && rac4_coop_on()) {
+        return;
     }
 
     /* GAME SCORE needs the same panel after the map's textures are gone. */
