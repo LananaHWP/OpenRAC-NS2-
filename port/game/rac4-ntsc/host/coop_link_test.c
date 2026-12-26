@@ -7,6 +7,10 @@
 
 #ifdef _WIN32
 
+static void link_loads(int on) {
+    (void)on;
+}
+
 const struct coop_link* coop_link_test(int port, int seat, int seats, int ms, int lost) {
     (void)port, (void)seat, (void)seats, (void)ms, (void)lost;
     return NULL;
@@ -295,7 +299,7 @@ static unsigned link_seated(void) {
 }
 
 const struct coop_link* coop_link_test(int port, int seat, int seats, int ms, int lost) {
-    static const struct coop_link link = {link_send, link_receive, link_wait, link_here, link_seated};
+    static const struct coop_link link = {link_send, link_receive, link_wait, link_here, link_seated, link_loads};
 
     l.seat = seat;
     l.seats = seats;

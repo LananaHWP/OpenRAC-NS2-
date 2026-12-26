@@ -16,7 +16,6 @@
 #include <time.h>
 
 #include "coop_link.h"
-#include "coop_online.h"
 #include "coop_pipe.h"
 #include "coop_state.h"
 #include "coop_step.h"
@@ -47,6 +46,7 @@
 #define MEET_AHEAD 40
 /* The words of a date: the second, minute, hour, day, month from 0 and year from 1900. */
 #define DATE_WORDS 6
+#define DIFFICULTY 0x0021DF64u
 /* The delay before the line is known. */
 #define FIRST_DELAY 6
 /* The frame from which a test's level may be asked for. */
@@ -72,7 +72,8 @@ enum {
 enum phase {
     OFF,
     LOADING, /* the pads rest and nobody waits */
-    RUNNING
+    RUNNING,
+    LEAVING /* back to the menus: the pads rest until their program is there */
 };
 
 static struct {
@@ -86,7 +87,9 @@ static struct {
     unsigned long blanks;
     struct coop_step step;
     struct coop_pad now[COOP_SEATS];
+    int difficulty;
     int level, mission; /* to ask the game for, 0 for none */
+    int end;            /* enum rac4_coop_end, while LEAVING */
     uint32_t meet;      /* a meeting at this tick or after, COOP_NO_END for none */
 
     /* The memory's sums: this round's, and for the host each round's here and there: whichever comes
@@ -283,6 +286,29 @@ static void follow_seats(void) {
     }
 }
 
+/* Back to the menus, whose program is level 0's. */
+static void end_as(int end) {
+    if (s.phase == OFF || s.phase == LEAVING) {
+        return;
+    }
+
+    fprintf(stderr, "[info] rac4: co-op: seat %d is out of the game (%d)\n", s.own, end);
+    s.phase = LEAVING;
+    s.level = 0;
+    s.meet = COOP_NO_END;
+    s.end = end;
+    s.loads = rac4_program_loads();
+    s.link->loads(0);
+
+    for (int i = 0; i < COOP_SEATS; i++) {
+        s.now[i] = coop_pad_rest();
+    }
+
+    if (RAC4_HERE(int32_t, CHANGE_PENDING) == 0) {
+        rac4_start_level(0);
+    }
+}
+
 static void take_control(int from, const uint8_t* p, size_t size) {
     if (size == 7 && p[0] == SAY_LEVEL && from == s.host) {
         s.seats = p[1];
@@ -351,6 +377,15 @@ static void take_state(int from, const uint8_t* piece, size_t size) {
         in->bytes = NULL;
         take_long(from, bytes, in->size);
     }
+}
+
+/* Whether this player still has his seat; without it his game is over. */
+static int still_in(void) {
+    if (s.phase != LEAVING && !(s.link->seated() >> s.own & 1u)) {
+        end_as(RAC4_COOP_LINK_LOST);
+    }
+
+    return s.phase != LEAVING;
 }
 
 /* Everything that came, and the pieces that may go. */
@@ -445,7 +480,7 @@ static void meet_as_host(uint32_t tick) {
 
     unsigned left = s.seats & ~(1u << s.host);
 
-    while (left != 0) {
+    while ((left &= s.link->seated()) != 0 && still_in()) {
         pump();
 
         for (int i = 0; i < COOP_SEATS; i++) {
@@ -490,6 +525,9 @@ static uint32_t meet_as_guest(void) {
         if (s.copy != NULL && word_of(s.copy + 4) == s.run) {
             break;
         }
+        if (!still_in()) {
+            return 0;
+        }
 
         s.link->wait(AGAIN_MS);
     }
@@ -523,6 +561,9 @@ static void meet(uint32_t tick) {
         meet_as_host(tick);
     } else {
         tick = meet_as_guest();
+    }
+    if (s.phase == LEAVING) {
+        return;
     }
 
     start_ticks(tick);
@@ -560,7 +601,7 @@ static void wait_for_pads(void) {
         if (openrac_net_ms() - s.said >= AGAIN_MS) {
             send_pads();
         }
-    } while (coop_step_missing(&s.step) != 0);
+    } while (coop_step_missing(&s.step) != 0 && still_in());
 
     const int64_t took = openrac_net_ms() - from;
 
@@ -601,11 +642,15 @@ static void run_tick(void) {
     /* A load takes everyone his own time. */
     if (GREF(int32_t, GAME_MODE) == MODE_LOADING || s.loads != rac4_program_loads()) {
         s.phase = LOADING;
+        s.link->loads(1);
         return;
     }
 
     if (s.step.tick >= s.meet && GREF(int32_t, GAME_MODE) == MODE_PLAY) {
         meet(s.step.tick);
+    }
+    if (s.phase == LEAVING) {
+        return;
     }
 
     const struct coop_pad pad = own_pad();
@@ -614,6 +659,10 @@ static void run_tick(void) {
     send_pads();
     pump();
     wait_for_pads();
+
+    if (s.phase == LEAVING) {
+        return;
+    }
 
     /* A blank's time is made up for in the next few: the others catch up a little in each. */
     if (coop_step_tune(&s.step)) {
@@ -665,14 +714,16 @@ void rac4_coop_pads_read(void) {
         s.now[i] = coop_pad_rest();
     }
 
-    pump();
-
     /* The level is there: its first reading of the pads. */
     if (s.loads != rac4_program_loads() && rac4_in_level()
         && GREF(int32_t, GAME_MODE) != MODE_LOADING) {
         s.loads = rac4_program_loads();
+        s.link->loads(0);
         meet(0);
-        run_tick();
+
+        if (s.phase == RUNNING) {
+            run_tick();
+        }
     }
 }
 
@@ -718,11 +769,13 @@ static void go_to_level(void) {
     );
     s.phase = LOADING;
     s.loads = rac4_program_loads();
+    s.link->loads(1);
+    RAC4_HERE(int32_t, DIFFICULTY) = s.difficulty;
     func_0045CA60(s.level, 0, s.mission);
     s.level = 0;
 }
 
-static int s_end;
+static int s_end; /* until it is taken */
 
 static void begin(const struct coop_link* link, const struct rac4_coop_plan* plan) {
     for (int i = 0; i < COOP_SEATS; i++) {
@@ -739,9 +792,15 @@ static void begin(const struct coop_link* link, const struct rac4_coop_plan* pla
     s.seats = plan->seats;
     s.level = plan->level;
     s.mission = plan->mission;
+    s.difficulty = plan->difficulty;
     s.delay = FIRST_DELAY;
     s.meet = COOP_NO_END;
     s_end = RAC4_COOP_GOES_ON;
+}
+
+/* Until the room's link is there (coop_online.c). */
+__attribute__((weak)) const struct coop_link* coop_link_room(void) {
+    return NULL;
 }
 
 int rac4_coop_start(const struct rac4_coop_plan* plan) {
@@ -756,18 +815,6 @@ int rac4_coop_start(const struct rac4_coop_plan* plan) {
 
     begin(link, plan);
     return 1;
-}
-
-/* Back to the menus, whose program is level 0's. */
-static void end_as(int end) {
-    if (s.phase == OFF && s.level == 0) {
-        return;
-    }
-
-    s.phase = OFF;
-    s.level = 0;
-    s_end = end;
-    rac4_start_level(0);
 }
 
 void rac4_coop_leave(void) {
@@ -821,6 +868,11 @@ static void on_frame(unsigned frame) {
             pump();
             start_test();
         }
+    }
+
+    if (s.phase == LEAVING && s.loads != rac4_program_loads()) {
+        s.phase = OFF;
+        s_end = s.end;
     }
 
     go_to_level();
