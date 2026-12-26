@@ -86,6 +86,24 @@ inline Area rows_of(const Area& panel) {
     return panel.inset(-2.6f * kAcross, 0.0f);
 }
 
+// A command in a panel of its own. Returns whether it was chosen.
+bool draw_button(Front& front, const Area& area, std::string_view label, bool enabled = true);
+
+// A heading in the band over a list: its name, and at the right how many it holds.
+void draw_label(Painter& paint, const Area& area, std::string_view label, std::string_view count);
+
+// Returns as much of `text` as prints within `width` in just this style, "..." at its end if it is
+// cut. Rows that shall look alike use it: Painter::text prints a long one smaller.
+std::string cut_to(Painter& paint, std::string_view text, TextStyle style, float width);
+
+// The pictures of a planet of the campaign, in their shapes on the disc.
+inline constexpr float kStripShape = 4.0f * kAcross / kDown;
+inline constexpr float kGlobeShape = 2.0f * kAcross / kDown;
+
+// Shows how hard a campaign is, from the left of `area`: 0 to 4 are one star to five. Returns the
+// width.
+float draw_stars(Painter& paint, const Area& area, int difficulty, float size);
+
 // A player in 3D before red art, over `area`.
 void draw_hero(Front& front, const Area& area, const openrac_front_person& person, int art);
 

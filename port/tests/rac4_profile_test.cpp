@@ -203,6 +203,12 @@ void shows_the_loading_screens_world() {
     CHECK(profile().loading_world() == 95);
 }
 
+// The mode bit of the holograms (MobyProc, 0x004719D0), and the fields its glow and shine come from.
+void knows_the_mode_of_the_holograms() {
+    CHECK(profile().moby_whole_mode() == 0x2000);
+    CHECK(profile().moby_glow_word() == 0x60 && profile().moby_shine() == 0x66);
+}
+
 // The paint job loaded, one of twelve, picks the player's pictures.
 void binds_the_paint_job() {
     Ram ram = memory();
@@ -242,6 +248,7 @@ int main() {
     draws_each_player_in_his_skin();
     names_the_models_drawn();
     shows_the_loading_screens_world();
+    knows_the_mode_of_the_holograms();
     binds_the_paint_job();
     places_a_menus_model();
 

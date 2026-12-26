@@ -37,6 +37,9 @@
 /* The game's sine and cosine (host/trig.c). */
 float func_00453928(float angle);
 float func_00453940(float angle);
+void func_0044DE80(int list, int name, unsigned long long word, int always);
+void func_004E7990(int name, unsigned long long word, int unused);
+unsigned long long func_0045EC28(int number);
 /* The view's part of the screen the interface draws in, in pixels: left, right, top, bottom. */
 void func_00501E20(gaddr left, gaddr right, gaddr top, gaddr bottom);
 /* View `view`'s rectangle on the screen, in pixels: left, top, right, bottom. */
@@ -176,12 +179,56 @@ static void on_to_edges(openrac_ui_quad* quad) {
     }
 }
 
+/* The element drawn out over a wider picture now, if `s_spreads` (draw_state.h). */
+static rac4_spread s_spread;
+static int s_spreads;
+
+void rac4_spread_set(const rac4_spread* spread) {
+    s_spreads = spread != NULL;
+
+    if (spread != NULL) {
+        s_spread = *spread;
+    }
+}
+
+/* Gives four mixed colours whose alpha is over 0x80 what the console shows for them. It mixes with
+ * (source - drawn) * alpha / 0x80 + drawn, so 0xB4 brightens the source by 180 / 128 (the digits
+ * that count up in a weapon's upgrade, 0x004ECAC0), where the window's alpha ends at 0x80. What the
+ * console takes from the drawn picture beside is left out: these lie on dark panels. */
+static void brighten(uint32_t rgba[4]) {
+    if (rac4_blend() != OPENRAC_BLEND_MIX) {
+        return;
+    }
+
+    for (int i = 0; i < 4; ++i) {
+        const uint32_t from = rgba[i], alpha = from >> 24;
+
+        if (alpha <= 0x80u) {
+            continue;
+        }
+
+        rgba[i] = 0x80000000u;
+
+        /* Red, green and blue. */
+        for (int bit = 0; bit < 24; bit += 8) {
+            const uint32_t value = (from >> bit & 0xFFu) * alpha >> 7;
+
+            rgba[i] |= (value > 0xFFu ? 0xFFu : value) << bit;
+        }
+    }
+}
+
 /* Draws `quad` with the image `texture` names (0: in its colours alone). One whose image is not
  * known is left out. */
 static void draw(openrac_ui_quad* quad, uint64_t texture) {
     float width, height;
 
     rac4_ui_install();
+    brighten(quad->rgba);
+
+    for (int i = 0; s_spreads && i < 4; ++i) {
+        quad->x[i] += quad->x[i] < s_spread.split ? s_spread.left : s_spread.right;
+    }
 
     if (rac4_hud_over_views()) {
         on_to_edges(quad);
@@ -282,6 +329,12 @@ void func_00449E98(int y0, int y1, int x0, int x1, unsigned long long rgba) {
     }
 }
 
+/* Sprites and accepted glyphs leave their texture set and tell the game's cache (0x0044DF08).
+ * Keep both in step so a later strip can reuse the texture without setting it again. */
+static void sprite_texture(uint64_t texture) {
+    func_0044DE80((int)OPENRAC_DATA(0x00221270u), 6, texture, 1);
+}
+
 /* 0x0044A080: a sprite of whole pixels, `w` by `h` at (x, y), of the tw by th texels at (u, v). */
 void func_0044A080(
     int x,
@@ -306,6 +359,7 @@ void func_0044A080(
         rac4_wide(1);
         draw(&quad, texture);
         rac4_wide(0);
+        sprite_texture(texture);
         return;
     }
 
@@ -314,6 +368,7 @@ void func_0044A080(
     }
 
     draw(&quad, texture);
+    sprite_texture(texture);
 }
 
 /* 0x0044A238: the same at fractions of a pixel. */
@@ -342,10 +397,11 @@ void func_0044A238(
     sample(&quad, (float)u, (float)v, (float)tw, (float)th);
     colour(&quad, (uint32_t)rgba);
     draw(&quad, texture);
+    sprite_texture(texture);
 }
 
 /* A glyph's corners as its builders work them out, left, top, right, bottom; with `snap` on whole
- * pixels. 0 when it is off the console's window, where the game draws none. */
+ * pixels. 0 when it is off the picture. */
 static int glyph_corners(float x, float y, float w, float h, int snap, int out[4]) {
     rac4_view_canvas view;
 
@@ -353,6 +409,10 @@ static int glyph_corners(float x, float y, float w, float h, int snap, int out[4
     out[1] = openrac_ps2_ftoi(y * 16.0f) + rac4_offset_y() - 8;
     out[2] = openrac_ps2_ftoi((x + w) * 16.0f) + rac4_offset_x() - 8;
     out[3] = openrac_ps2_ftoi((y + h) * 16.0f) + rac4_offset_y() - 8;
+
+    /* Text slides in from beside a wider picture and stands in it, so the window ends where the
+     * picture does (a mission's title). */
+    openrac_ui_room((float)rac4_picture_beside());
 
     /* A split screen's view reaches past the window, and the layer cuts what it draws to the view. */
     if (!rac4_split_canvas(&view) && openrac_ui_glyph_outside(out, 0)) {
@@ -384,9 +444,10 @@ static void draw_cell(
         return;
     }
 
+    const float along = s_spreads ? s_spread.text : 0.0f;
     openrac_ui_glyph glyph = {
         .cell = {(float)u, (float)v, (float)(u + tw), (float)(v + th)},
-        .rect = {quad.x[0], quad.y[0], quad.x[3], quad.y[3]},
+        .rect = {quad.x[0] + along, quad.y[0], quad.x[3] + along, quad.y[3]},
     };
 
     /* A page the font has not sent yet draws nothing. */
@@ -401,6 +462,7 @@ static void draw_cell(
         }
 
         memcpy(glyph.rgba, rgba, sizeof glyph.rgba);
+        brighten(glyph.rgba);
         rac4_ui_install();
         rac4_menu_log_glyph();
         openrac_ui_draw_glyph(&glyph);
@@ -430,6 +492,7 @@ int func_0044A410(
     }
 
     draw_cell(corners, u, v, tw, th, colours, texture);
+    sprite_texture(texture);
 
     return 1;
 }
@@ -460,6 +523,7 @@ int func_0044A5C8(
     }
 
     draw_cell(corners, u, v, tw, th, colours, texture);
+    sprite_texture(texture);
 
     return 1;
 }
@@ -502,6 +566,7 @@ int func_0044A7D0(
 
     draw_cell(below, u, v, tw, th, shadows, texture);
     draw_cell(corners, u, v, tw, th, colours, texture);
+    sprite_texture(texture);
 
     return 1;
 }
@@ -803,6 +868,77 @@ void func_0045EE90(
 
     colour(&quad, TURNED_COLOUR);
     draw(&quad, texture);
+}
+
+/* Level 0's 0x005B1D30, shared by the levels. The target markers turn about a point given as
+ * fractions of their width and height. Their first texel is 1 on each axis, even when mirrored. */
+void func_L00_005B1D30(
+    float x, float y, float width, float height, float angle, int columns, int rows,
+    long long texture, long long z, int rgba, unsigned char flip_u, unsigned char flip_v,
+    float pivot_u, float pivot_v
+) {
+    const float c = func_00453928(angle), s = func_00453940(angle);
+    const float across_x = width * c, across_y = -width * s;
+    const float down_x = height * s, down_y = height * c;
+    openrac_ui_quad quad = {0};
+
+    (void)z; /* The 2D layer draws in call order. */
+    for (int i = 0; i < 4; ++i) {
+        const int right = i & 1, above = i >> 1;
+        const float u = right ? pivot_u : -(1.0f - pivot_u);
+        const float v = above ? -pivot_v : 1.0f - pivot_v;
+        const float px = x + across_x * u + down_x * v;
+        const float py = y + across_y * u + down_y * v;
+
+        rac4_from_chip(
+            openrac_ps2_ftoi(px * 16.0f) + rac4_offset_x() - 8,
+            openrac_ps2_ftoi(py * 16.0f) + rac4_offset_y() - 8,
+            &quad.x[i],
+            &quad.y[i]
+        );
+        quad.u[i] = right != (flip_u != 0) ? (float)columns : 1.0f;
+        quad.v[i] = above != (flip_v != 0) ? (float)rows : 1.0f;
+    }
+
+    colour(&quad, (uint32_t)rgba);
+    draw(&quad, (uint64_t)texture);
+    sprite_texture((uint64_t)texture);
+}
+
+/* Level 0's 0x005B2130. The game lays out the health arcs a segment at a time, the track
+ * before the remaining health. Each triangle takes the colour of its last vertex. */
+void func_L00_005B2130(gaddr corners, gaddr uv, gaddr colours, long long texture, int clamp) {
+    openrac_ui_quad quad = {0};
+
+    for (gaddr i = 0; i < 4; ++i) {
+        const uint32_t xy = GREF(uint32_t, corners + 8u * i);
+        const uint32_t st = GREF(uint32_t, uv + 4u * i);
+
+        rac4_from_chip((int)(xy & 0xFFFFu), (int)(xy >> 16), &quad.x[i], &quad.y[i]);
+        quad.u[i] = (float)(st & 0x3FFFu) / 16.0f;
+        quad.v[i] = (float)((st >> 16) & 0x3FFFu) / 16.0f;
+        quad.rgba[i] = GREF(uint32_t, colours + 4u * i);
+    }
+
+    func_004E7990(8, clamp ? 5 : 0, 0);
+    draw(&quad, (uint64_t)texture);
+    sprite_texture((uint64_t)texture);
+}
+
+/* Level 0's 0x005CAD80. The HUD lookup returns the same width and height exponents as the
+ * image table. The game draws the whole image before its spinning overlay. */
+void func_L00_005CAD80(int index, int x, int y, int w, int h, int alpha) {
+    const uint64_t texture = func_0045EC28(index);
+    const int tw = 1 << ((texture >> 26) & 0xFu);
+    const int th = 1 << ((texture >> 30) & 0xFu);
+    openrac_ui_quad quad = {0};
+
+    place(&quad, chip_x(x), chip_y(y), chip_x(x + w), chip_y(y + h));
+    sample(&quad, 0.0f, 0.0f, (float)tw, (float)th);
+    colour(&quad, (uint32_t)alpha << 24 | 0x7F7F7Fu);
+    draw(&quad, texture);
+    /* This draw sets the texture directly, without updating the game's cache. */
+    func_004E7990(6, texture, 0);
 }
 
 /* The sprite files' shapes (0x004EE5C0): a list of points by their numbers, which 0x004EE370 and its

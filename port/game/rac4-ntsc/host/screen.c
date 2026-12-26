@@ -15,6 +15,7 @@
 
 #include "../../common/lib/picture_sides.h"
 #include "draw_state.h"
+#include "kept_picture.h"
 #include "menu_backdrop.h"
 #include "openrac/frame.h"
 #include "openrac/game_host.h"
@@ -35,12 +36,18 @@
 /* The console's drawing channel, which a tick of the port is paced by. */
 #define DRAWING_CHANNEL 0x10009000u
 
+/* The layers the frame draws, and those of the mobys and the effects alone (level 0's DrawFrame). */
+#define LAYERS 0x00222188u
+#define LAYERS_MOBYS 0x70
+
 /* The view: width, height, and its centre's place from the screen's (0x00449BF8). */
 #define VIEW 0x001D3F40u
 /* The places of the console's buffers, in bytes: shown, drawn into, depth. */
 #define BUFFERS 0x001DFCF0u
 /* The colour the frame is cleared to (0x004594C8). */
 #define CLEAR_COLOUR 0x0020C428u
+/* The texture handle the display setup (0x004588D0) gives the frame copy. */
+#define FRAME_COPY_TEXTURE (0x0020BCB0u + 8u * 8u)
 /* The frames since the program started. */
 #define FRAME_COUNT 0x002211CCu
 /* The six sound groups' volumes the fade turns down (0x004494E8). */
@@ -56,6 +63,7 @@ void func_004E7830(int mask);
 void func_00459430(void);
 int func_004E0858(void);
 void func_004E7990(int name, unsigned long long word, int unused);
+void func_0044DE80(int list, int name, unsigned long long word, int always);
 int func_00138D70(int mode);
 
 /* 0x004E7638: the list started over in its first buffer. */
@@ -118,6 +126,11 @@ static int view_rect(float rect[4]) {
 
 /* 0x004594C8: the view cleared, its depth too: to the frame's colour, or with `black` to black. */
 void func_004594C8(int black) {
+    /* With no list open the game leaves the previous picture and its tests alone. */
+    if (RAC4_WORD(gaddr, LIST_CURSOR) == 0) {
+        return;
+    }
+
     const uint32_t rgba = black ? 0 : RAC4_WORD(uint32_t, CLEAR_COLOUR);
     float rect[4];
 
@@ -155,10 +168,18 @@ void func_00449BF8(int red, int green, int blue, int alpha) {
 
     const uint32_t rgba = ((uint32_t)red & 0xFFu) | ((uint32_t)green & 0xFFu) << 8
                           | ((uint32_t)blue & 0xFFu) << 16 | ((uint32_t)alpha & 0xFFu) << 24;
+    const int list = (int)OPENRAC_DATA(0x00221270u);
+    const uint32_t depth = 0x31000000u | (RAC4_WORD(uint32_t, BUFFERS + 8u) >> 13);
     float rect[4];
 
     rac4_ui_install();
+    /* The cover keeps the depth beneath it. The next strip can reuse the restored setting. */
+    func_0044DE80(list, 0x4E, depth | 0x100000000ull, 0);
     rac4_draw_everywhere();
+
+    if (!rac4_picture_covered(rgba)) {
+        return;
+    }
 
     /* A cover of the whole screen is one of the whole window. */
     if (view_rect(rect)) {
@@ -167,6 +188,8 @@ void func_00449BF8(int red, int green, int blue, int alpha) {
         rac4_view_covers(rect);
         openrac_frame_fill(rect, rgba, rac4_blend());
     }
+
+    func_0044DE80(list, 0x4E, depth, 0);
 }
 
 /* The frames of mobys alone: a weapon's upgrade (level 0's 0x0067FAE0, game mode 8) and a moby's own
@@ -178,10 +201,45 @@ void func_00449BF8(int red, int green, int blue, int alpha) {
 void func_L00_0067FAE0__game(void);
 void func_L00_005AF6F8__game(void);
 
+/* The upgrade's frame is a model made for a 4:3 picture: past it, loose ends of the model stood in a
+ * wider window. They are covered in black, as what the console never shows. */
+static void cover_sides(void) {
+    const uint32_t black[4] = {0x80000000u, 0x80000000u, 0x80000000u, 0x80000000u};
+    int width, height;
+
+    rac4_ui_install();
+    rac4_screen_size(&width, &height);
+
+    /* A side's width where the screen's is the whole window's (openrac_frame_wide). */
+    const float side = 0.5f * (1.0f - 1.0f / openrac_game_picture_wider()) * (float)width;
+
+    /* A 4:3 picture has no sides. */
+    if (side <= 0.0f) {
+        return;
+    }
+
+    const float sides[2][4] = {
+        {0.0f, 0.0f, side, (float)height},
+        {(float)width - side, 0.0f, (float)width, (float)height},
+    };
+
+    rac4_whole_screen();
+    rac4_draw_everywhere();
+    openrac_frame_wide(1);
+    openrac_ui_draw_rect(NULL, sides[0], NULL, black, OPENRAC_UI_FLAT);
+    openrac_ui_draw_rect(NULL, sides[1], NULL, black, OPENRAC_UI_FLAT);
+    openrac_frame_wide(0);
+}
+
 void func_L00_0067FAE0(void) {
     s_frame_clear = 1;
     func_L00_0067FAE0__game();
     s_frame_clear = 0;
+
+    /* The weapon alone, not the level that fades out before it and in after it. */
+    if (GREF(int32_t, OPENRAC_LDATA(0, LAYERS)) == LAYERS_MOBYS) {
+        cover_sides();
+    }
 }
 
 void func_L00_005AF6F8(void) {
@@ -332,6 +390,12 @@ void func_00459758(void) {
     func_004E7990(0x47, 0x31001, 0);
     func_004E7990(0x08, 0x5, 0);
     func_004E7990(0x14, 0x100000261ull, 0);
+    func_004E7990(6, RAC4_WORD(uint64_t, FRAME_COPY_TEXTURE), 0);
+}
+
+/* The levels point at the same prepared settings through their own entry point. */
+void func_L00_005C50F8(void) {
+    func_00459758();
 }
 
 /* The screen glow, as Up Your Arsenal's (rac3-pal/host/screen.c): each frame that something drew

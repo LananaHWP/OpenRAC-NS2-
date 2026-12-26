@@ -90,17 +90,13 @@ inline void follow_camera_mouse(
         return;
     }
 
-    std::array<Vec3, 2> arms = {read_vec(m, data + kFollowArm), read_vec(m, data + kFollowEasedArm)};
+    std::array<Vec3, 2> arms =
+        {read_vec(m, data + kFollowArm), read_vec(m, data + kFollowEasedArm)};
     const bool moved = cams.turn_follow(arms, kFollowTiltRange, f.dx, f.dy, look);
 
     write_arms(m, data + kFollowArm, data + kFollowEasedArm, arms, moved);
     hold_tilt(
-        m,
-        cams.tilt,
-        kFollowTiltRange,
-        data + kFollowTiltTarget,
-        data + kFollowTiltSpeed,
-        tilt
+        m, cams.tilt, kFollowTiltRange, data + kFollowTiltTarget, data + kFollowTiltSpeed, tilt
     );
 }
 

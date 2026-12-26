@@ -183,7 +183,8 @@ func_00459CE0	draw	ClearView	host	the view and its depth cleared, to the frame's
 func_00459EF8	draw	PutDisplayBuffer	host	drawing pointed at the shown buffer: nothing, the window shows what was drawn (host/screen.c); rac3 func_003927B0	void (void)
 func_00459FD0	draw	FrameHandOver	host	the drawn frame copied to the shown buffer: nothing (host/screen.c)	void (int)
 func_004F64A8	draw	FrameHandOverTransition	host	the same during a transition: nothing (host/screen.c)	void (void)
-func_00459F70	draw	FrameCopy	host	the drawn frame copied for the next one's effects: nothing (host/screen.c)	void (void)
+func_00459F70	draw	FrameCopy	host	the settings left by the drawn frame's copy for the next effects (host/screen.c)	void (void)
+func_L00_005C63B8	draw	FrameCopyLevel	host	the levels' copy of FrameCopy, after the target markers (host/screen.c)	void (void)
 func_00449B28	draw	FadeToBlack	host	the picture faded to black over a number of frames, the sound with it (host/screen.c); rac3 func_0038A618	void (int, int)
 func_0044A2A0	draw	CoverView	host	r, g, b, a over the view by the blend that holds (host/screen.c); rac3 func_0038B200	void (int, int, int, int)
 func_L00_00683260	draw	UpgradeFrame	wrap	a weapon's upgrade: the black that clears its frame is not laid over the weapon (host/screen.c); rac3 func_L01_004CA8C8	void (void)
@@ -226,6 +227,9 @@ func_0044B100	draw	DrawShadedBox	host	a box shaded from left to right (host/ui2d
 func_0044B920	draw	DrawScreenQuad	host	the interface's quad: four points, a colour each, its image or none (host/ui2d.c)	void (unsigned int, unsigned int, unsigned long long)
 func_0044BEA8	draw	DrawScreenPicture	host	a picture on a parallelogram over the interface's part of the screen (host/ui2d.c)	void (unsigned int, unsigned int, unsigned long long)
 func_0045F6A8	draw	DrawTurnedSprite	host	a sprite turned about its centre (host/ui2d.c); rac3 func_00397A18	void (float, float, float, float, float, int, int, unsigned long long)
+func_L00_005B2D98	draw	DrawTargetMarker	host	a target marker turned about its pivot, optionally mirrored (host/ui2d.c); rac3 func_0038C0B8	void (float, float, float, float, float, int, int, long long, long long, int, unsigned char, unsigned char, float, float)
+func_L00_005B3198	draw	DrawRingSegment	host	one textured segment of a target's health arc (host/ui2d.c); rac3 func_0038C518	void (unsigned int, unsigned int, unsigned int, long long, int)
+func_L00_005CC040	draw	DrawHudIcon	host	the HUD picture behind the spinning sprite (host/ui2d.c)	void (int, int, int, int, int, int)
 func_004EF608	draw	DrawShapePart	host	a sprite file's shape: filled quads or lines of points in the scratchpad (host/ui2d.c)	void (unsigned int, unsigned int, int)
 func_00455288	draw	FontPrint	wrap	a string: what its glyphs draw is text (host/ui2d.c); rac3 func_0038EBC8	void (float, float, float, float, unsigned long long, unsigned int, int, int, int, unsigned long long, float, float)
 func_00455BF0	draw	FontPrintShaded	wrap	a string with a colour a corner (host/ui2d.c); rac3 func_0038F458	void (unsigned int, unsigned int, int, int, int, unsigned long long, float, float, float, float, float, float)
@@ -401,7 +405,7 @@ func_L00_0067CD40	graph	RestoreFrame	host	that picture drawn over the window, ea
 # From hand-written assembly (h1): the program started again, a thread woken from an interrupt, a matrix turned.
 func_0012D9D8	kernel	rac4LoadExec	host	LoadExecPS2's wrapper (0x0012D8B8 builds the argument block, then syscall 6): the game started again with "multi" or without (host/exec.c); rac3 func_00124ED8	void (unsigned int, int, unsigned int)
 func_00127968	kernel	WakeupThread	host	iGetThreadId, then iWakeupThread or a queued wake-up for the calling thread itself, from the SIF calls' end and an alarm; rac3's multiplayer func_00127068
-func_0013C518	vu0	sceVu0RotMatrixZ	host	the instructions of rac3-pal func_0012FFE0
+func_0013C518	vu0	rac4RotMatrixZ	host	turn about Z using the same series as the X and Y turns (host/trig.c)	void (void *, void *, float)
 # Hand-written routines whose work the port does another way.
 func_0011A1F0	libc	memchr	host	newlib's in assembly (src/core/0011A1F0.c); rac3 func_00119F3C
 func_0011A370	libc	memcpy	host	newlib's in assembly (src/core/0011A370.c); rac3 func_0011A0B0
@@ -473,6 +477,7 @@ func_0015C2E8	online	ConsoleCameOrLeft	wrap	frees a leaver's slots and kept plac
 func_0015C6F8	online	ObjectId	wrap	the id of a player or a shot has its creator's fifth bit (host/mp_wide_ids.c); rac3 func_00197498	int (int)
 func_005123F0	online	GuberId	wrap	guber_make_id: the same for a guber (host/mp_wide_ids.c); rac3 func_L39_0061D800	int (int, int, int)
 func_0053DCD0	online	EventNew	wrap	an event has its sender's fifth bit (host/mp_wide_ids.c)	unsigned int (unsigned int, int, int, int)
+func_0053DE30	online	EventTake	wrap	extend the shared free list before its last record (host/mp_wide_ids.c)	unsigned int (void)
 func_L00_007070B8	online	ReceiveShot	wrap	a shot of a player past 16 (host/mp_wide_ids.c); rac3 func_L39_00677A20	int (int, int, int, unsigned int)
 func_L00_00707250	online	ReceivePush	wrap	a push of a player past 16 (host/mp_wide_ids.c); rac3 func_L39_00677BB8	int (int, int, int, unsigned int)
 func_L00_006EE588	online	SendPush	wrap	a push names its whole slot (host/mp_wide_ids.c)	void (unsigned int, unsigned int, int, signed char, int)

@@ -63,7 +63,13 @@ def fields(code: tuple[int, ...]) -> tuple[int, ...]:
 # copies. The two callbacks func_L00_00687A30 sets are slots 1 and 2 in level 1 and 97 and 127 in the others;
 # func_L00_0069C148 reads +0x1C in level 0 and +0x14 in the others; func_L00_006F0C48 looks through records of 0x340
 # bytes in level 0 and of 8 in the others. The value says which words differ.
-OTHER_FIELDS = {"func_L00_00687A30": (6, 8), "func_L00_0069C148": (35,), "func_L00_006F0C48": (13,)}
+# PAL has the same differences at the same words, under its own catalogue names.
+OTHER_FIELDS = {"func_L00_00687A30": (6, 8), "func_L00_0069C148": (35,), "func_L00_006F0C48": (13,),
+                "func_L00_0068B1F8": (6, 8), "func_L00_0069F928": (35,), "func_L00_006F4858": (13,)}
+
+# The size check makes this wrapper longer than MAX_WRAPPER. It ends in j,
+# so the jal-only call_copies lookup cannot select level 0's allocator.
+LONG_WRAPPERS = {"func_003FBDD8"}
 
 
 def callees(at: int, code: tuple[int, ...]) -> list[int]:
@@ -124,7 +130,7 @@ class Programs:
             parted = {}
             for name, size, places in self.table:
                 apart = OTHER_FIELDS.get(name, ())
-                if not 8 <= size <= MAX_WRAPPER and not apart:
+                if not 8 <= size <= MAX_WRAPPER and not apart and name not in LONG_WRAPPERS:
                     continue
                 groups: dict[tuple, list] = {}
                 for program, at, code in self.copies(name, size, places):
@@ -453,43 +459,45 @@ def strayed_in(release: Programs, primary: list[tuple[str, int, int, int, int]],
     return out
 
 
-def misnamed(programs: Programs, source: Path, text: str) -> list[str]:
-    """misnamed_calls.tsv for a release, from the primary's (TEXT): the calls of the same C at the release's own
-    addresses, at the words its code has the calls at."""
-    import decomp_view
+def misnamed(programs: Programs, source: Path, text: str, split: list) -> list[str]:
+    """Follow the same jal as the primary, using the names the caller's C actually gets.
+
+    The per-file relocation may already repair the name. A level variant of that
+    named function is handled by the regular copy tables, as for any other call.
+    Looking up the callee by address alone can find a different call of the same
+    shape, even in the same caller (L01_005CE1B8, words 22 and 26).
+    """
+    import release_carry_rac3
     import release_rac4 as rel
-    with decomp_view.address_view(source, "rac4") as view:
-        us, pal = rel.Disc(view, "us"), rel.Disc(view, "pal")
-    facts = json.loads((rel.RELEASE / "release/release.json").read_text(encoding="utf-8"))
-    names = rel.Names(us, pal, rel.Addresses(rel.rows(rel.RELEASE / "release/addresses.tsv"), facts["addresses"]), {},
-                      {(rel.program_number(r[0]), int(r[1], 16)): int(r[2], 16)
-                       for r in rel.rows(rel.RELEASE / "release/twins.tsv")})
-    own_c = rel.own_functions(facts)
-    sizes = {name: size for name, size, _ in programs.table}
-    places = {name: found for name, _, found in programs.table}
-    out = []
+    table = rel.release.Release.load(rel.RELEASE / "release/release_names.json")
+    files = {rac4_view.own_name(name): rel.viewed(file) for name, file, status, *_ in rel.rows(source / "config/us/map.tsv")
+             if status == "match"}
+    roots = {variant: name for name, variant, _ in split}
+    places = {name: (size, dict(at)) for name, size, at in programs.table}
+    first = Programs(source)
+    out = {}
     for line in text.splitlines():
         if not line or line.startswith("#"):
             continue
-        caller, callee, home, canon, _size, own, exe, at = line.split("\t")
-        here = names.function(caller)
-        if not here or here in own_c:
-            continue
+        row = line.split("\t")
+        caller, _, home, canon, size, own, exe, at = row
+        file = files[caller]
+        if file in table.gone_in.get(caller, ()):
+            continue  # PAL reads its own file instead
         level = int(home)
-        there = next((a for p, a in places.get(here, []) if p == level), None)
-        target = names.addresses.at(level, int(own, 16)) or names.by_order.get((level, int(own, 16)))
-        if target is None:
-            twin = names.function(us.name_at(level, int(own, 16)) or f"func_{own}")
-            target = next((a for p, a in pal.places.get(twin, []) if p in (level, MAIN)), None)
-        code = there and words(programs.code[level], there, sizes[here])
-        calls_there = [i for i, w in enumerate(code or ()) if target and jal_target(w) == target]
-        if len(calls_there) != len(at.split(",")):
-            print(f"misnamed_calls: {caller} -> {callee}: {here} calls {target and hex(target)} "
-                  f"{len(calls_there)} times, not {len(at.split(','))}", file=sys.stderr)
-            continue
-        out.append("\t".join([here, names.word(callee, MAIN), home, f"{there:08X}", str(sizes[here]), f"{target:08X}", exe,
-                              ",".join(map(str, calls_there))]))
-    return out
+        code = words(first.code[level], int(canon, 16), int(size))
+        if int(exe, 16) or not code or any(jal_target(code[int(i)]) != int(own, 16) for i in at.split(",")):
+            raise ValueError(f"misnamed_calls: check the primary's row: {line}")
+        [carried] = release_carry_rac3.misnamed_calls(
+            [row], lambda name: table.text(name, file), places,
+            lambda p, a, n: words(first.code[p], a, n), lambda p, a, n: words(programs.code[p], a, n))
+        here, called = carried[:2]
+        target = programs.name(level, int(carried[5], 16))
+        if roots.get(target, target) == called:
+            continue  # the file's own name already reaches this family
+        if out.setdefault((here, called), carried) != carried:
+            raise ValueError(f"misnamed_calls: two targets for {here} -> {called}")
+    return ["\t".join(row) for row in out.values()]
 
 
 def variant_calls(programs: Programs, split: list) -> list[tuple[str, list[str]]]:
@@ -555,7 +563,7 @@ def main() -> int:
                                                       for name, address, home, own in borrowed_))
     if config.get("release"):
         primary = (args.game.parent / config["host_shared"][0]).resolve().parent / "tables/misnamed_calls.tsv"
-        rows = misnamed(programs, args.source, primary.read_text())
+        rows = misnamed(programs, args.source, primary.read_text(), split)
         found = aligned(Programs(args.source, "us"), programs, args.source, int(first["asm"]["gp"], 0), moved[2])
         (folder.parent / "release/aligned.tsv").write_text(
             f"# What functions whose code differs say of the addresses release/addresses.tsv has no run for -- {NAME}\n"

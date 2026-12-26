@@ -142,15 +142,6 @@ void draw_card(Front& front, const Area& area, bool hero) {
     }
 }
 
-// A heading in the band over a list at the foot: its name, and how many it holds.
-void draw_label(Painter& paint, const Area& area, std::string_view label, std::string_view count) {
-    Area line = area.inset(8.0f, 0.0f);
-    const float wide = paint.width(count, kHeadingText) + 1.0f;
-    paint.text(line.cut_right(wide), count, kHeadingText, theme::kGold);
-    line.cut_right(8.0f);
-    paint.text(line, label, kHeadingText, theme::kGold);
-}
-
 }  // namespace
 
 Frame draw_online_page(Front& front, std::string_view title) {

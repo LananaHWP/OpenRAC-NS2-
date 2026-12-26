@@ -85,6 +85,7 @@
    "why": "The pointer level 7 has at 0x00220E34, and PAL's at 0x00220EE4 beside the same words."
   },
   "main:0021FD40": {"is": "0021FDE0", "why": "func_00454170, PAL's twin of func_00453958, reads the console's constant there."},
+  "main:0021F2E0": {"is": "0021F360", "why": "The first wait setter stores at gp - 0x669F on both discs (0047F53C and 0047FE84). The next setter stores four bytes later."},
   "level_06:002218B8": {"is": "00221968", "why": "func_L06_00480C30, PAL's twin of func_L06_0047F860, reads it in the same place."},
   "level_06:002218C0": {"is": "00221970", "why": "func_L06_00480C30, PAL's twin of func_L06_0047F860, reads it in the same place."},
   "level_08:00347A48": {"is": "003479C8", "why": "func_L08_005D4CD8, PAL's twin of func_L08_005D0618, reads it in the same place."},
@@ -126,6 +127,15 @@
   }
  },
  "own_c": [
+  {
+   "why": "The map also matches their US files to neighbouring functions. Use PAL's own calls, including the allocation entry that skips the opening test.",
+   "functions": [
+    "func_004382D0",
+    "func_00438310",
+    "func_L01_005D2928",
+    "func_L01_005D4228"
+   ]
+  },
   {
    "why": "PAL sends the packet's first part every time and has no flag for it (NTSC-U's 0x002209F4).",
    "functions": [

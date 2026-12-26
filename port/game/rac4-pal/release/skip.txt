@@ -1,5 +1,7 @@
 # Files with no function of PAL's left in them. Written by port/tools/hostgen/release_rac4.py; do not edit.
 src/core/00157C58.c
+src/game/00437DD0.c
+src/game/00437E10.c
 src/game/00437EB0.c
 src/game/00438688.c
 src/game/00445630.c
@@ -126,6 +128,8 @@ src/levels/shared/L00_00672B48.c
 src/levels/shared/L00_006735D8.c
 src/levels/shared/L01_003C9108.c
 src/levels/shared/L01_003FD788.c
+src/levels/shared/L01_005CDFC0.c
+src/levels/shared/L01_005CF8B8.c
 src/levels/shared/L01_0062F6A8.c
 src/levels/shared/L02_0044F2B0.c
 src/levels/shared/L05_003E3FD0.c
@@ -935,6 +939,7 @@ src/pal/game/0047D970.c
 src/pal/game/0047DE58.c
 src/pal/game/0047F640.c
 src/pal/game/0047F8D8.c
+src/pal/game/0047FE68.c
 src/pal/game/004801E8.c
 src/pal/game/00481A48.c
 src/pal/game/00481BE0.c

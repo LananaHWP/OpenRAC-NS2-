@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "mp_net.h"
 #include "mp_results.h"
 #include "mp_wide.h"
 #include "openrac/guest.h"
@@ -44,6 +45,7 @@ void func_L00_006F7E18__game(gaddr message);
 void func_L00_006F7E18(gaddr message) {
     if (GREF(uint8_t, message + SCORE_KIND) == SCORE_END) {
         func_00543338();
+        mp_dme_finish_scores();
     }
 
     func_L00_006F7E18__game(message);

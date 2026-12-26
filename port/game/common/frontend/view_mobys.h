@@ -9,8 +9,10 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <optional>
 #include <span>
 #include <vector>
@@ -80,6 +82,19 @@ std::vector<T> drawn_in_view(
     }
 
     return drawn;
+}
+
+// Returns the effects of `all` (quads or strips) that split-screen view `view` draws: its own, and
+// those of no view.
+template <typename Effect>
+[[nodiscard]] std::vector<Effect> effects_of_view(std::span<const Effect> all, std::uint32_t view) {
+    std::vector<Effect> own;
+
+    std::ranges::copy_if(all, std::back_inserter(own), [view](const Effect& effect) {
+        return effect.view == 0 || effect.view == view + 1;
+    });
+
+    return own;
 }
 
 }  // namespace openrac::frontend

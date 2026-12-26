@@ -261,6 +261,7 @@ class _Fn:
     frame: list = field(default_factory=list)        # (field, type)
     report: FnReport | None = None
     tail_id: str | None = None                       # the last statement, a call whose result is returned
+    early_ids: frozenset[str] = frozenset()          # the same call before a bare `return;`: its result too
     fallen_id: str | None = None                     # the call a closing `if` tests, whose result is returned
     labels: dict = field(default_factory=dict)       # label decl id -> name
     label_arrays: dict = field(default_factory=dict)  # decl id of a local array of &&labels -> label names
@@ -302,6 +303,29 @@ def _strip_parens(n: dict) -> dict:
     while n.get("kind") == "ParenExpr":
         n = _inner(n)[0]
     return n
+
+
+def _called_name(n: dict) -> str | None:
+    """The function a call statement names, or None."""
+    if n.get("kind") != "CallExpr":
+        return None
+    ref = _strip_casts(_inner(n)[0])
+    return ref.get("referencedDecl", {}).get("name") if ref.get("kind") == "DeclRefExpr" else None
+
+
+def _early_calls(n: dict, name: str | None) -> list[str]:
+    """The calls of `name` that a bare `return;` follows at once: the register still has what they gave,
+    as after the function's last call (func_0054D5E0, a map's name by its level)."""
+    kids = [s for s in _inner(n) if s.get("kind")]
+    found = [i for s in kids for i in _early_calls(s, name)]
+    for one, after in zip(kids, kids[1:]):
+        # `case 1: call(); return;`: the call hangs under the label.
+        while one.get("kind") in ("CaseStmt", "DefaultStmt", "LabelStmt"):
+            one = [s for s in _inner(one) if s.get("kind")][-1]
+        if (name and after.get("kind") == "ReturnStmt" and not _inner(after)
+                and _called_name(one) == name):
+            found.append(one.get("id"))
+    return found
 
 
 def _fallen_call(body: dict) -> tuple[dict | None, bool]:
@@ -1013,7 +1037,9 @@ class Unit:
         self.fn.body_node = body
         self.fn.sibling_named = self._sibling_named(body)
         if inherits:
-            self.fn.tail_id = [s for s in _inner(body) if s.get("kind")][-1].get("id")
+            tail = [s for s in _inner(body) if s.get("kind")][-1]
+            self.fn.tail_id = tail.get("id")
+            self.fn.early_ids = frozenset(_early_calls(body, _called_name(tail)))
         elif getattr(self.program, "fallen_results", False) and self.cls(sig_t.ret) in ("int", "ptr"):
             # hostgen.json "fallen_results": a function with a result that ends without a return leaves its
             # callers the last call's, as the register does (func_L39_004FAA68, a certificate's field read:
@@ -1466,7 +1492,8 @@ class Unit:
             for d in _inner(n):
                 out.extend(self.local_decl(d, depth))
             return out
-        if self.fn is not None and self.fn.tail_id is not None and n.get("id") == self.fn.tail_id:
+        if self.fn is not None and self.fn.tail_id is not None and (
+                n.get("id") == self.fn.tail_id or n.get("id") in self.fn.early_ids):
             ret = self.host(ctype.strip_quals(self.fn.sig.ret))
             call = self.rv(n)
             if call.startswith("GFN(void (*)"):
@@ -2951,7 +2978,12 @@ class Unit:
         if helper:
             return f"{helper}({self.rv(a)}, {self.rv(b)})"
         if op in ("<<", ">>"):
-            return f"({self.rv(a)} {op} {self._shift_count(b, self.ty(n))})"
+            left = self.rv(a)
+            t = self.ty(n)
+            count = self._shift_count(b, t)
+            if op == "<<" and self._signed_shift(t):
+                return self._shift_left(left, count, t)
+            return f"({left} {op} {count})"
         return f"({self.rv(a)} {op} {self.rv(b)})"
 
     def _shift_count(self, count: dict, t: ctype.Type) -> str:
@@ -2959,9 +2991,27 @@ class Unit:
         like six). C leaves a count of the width or more open, and Clang makes use of it: it dropped the masks of
         RC6's data-dependent turns, and the cipher of the online library came out wrong ("mask_shifts")."""
         text = self.rv(count)
-        if not getattr(self.program, "mask_shifts", False) or _constant(_strip_casts(count)) is not None:
+        if not getattr(self.program, "mask_shifts", False):
             return text
-        return f"({text} & {63 if self._wide(t) else 31})"
+        mask = 63 if self._wide(t) else 31
+        if self.canon(t) in ("__int128", "unsigned __int128"):
+            mask = 127  # whole quadword packing, including shifts by 64
+        literal = _constant(_strip_casts(count))
+        if literal is not None and 0 <= literal <= mask:
+            return text
+        return f"({text} & {mask})"
+
+    def _signed_shift(self, t: ctype.Type) -> bool:
+        """A signed word or doubleword in a game that asks for the EE's shifts."""
+        return (getattr(self.program, "mask_shifts", False)
+                and self.canon(t) in ("int", "signed", "signed int", "long long", "long long int",
+                                      "signed long long", "signed long long int"))
+
+    def _shift_left(self, left: str, count: str, t: ctype.Type) -> str:
+        """Shift the bits, then recover the signed result for a following comparison or right shift.
+        Even -1 << 63 (004F2728's texture word) is undefined in signed C despite -fwrapv."""
+        word = "long long" if self._wide(t) else "int"
+        return f"(({word})((unsigned {word})({left}) << {count}))"
 
     def _int_divide(self, op: str, t: ctype.Type, divisor: dict) -> str | None:
         """The EE's divide for a 32-bit int's / or % by a divisor that is not a constant (guest.h, openrac_sdiv):
@@ -3023,7 +3073,13 @@ class Unit:
         if helper and lv.addr is None:
             return f"({lv.text} = {helper}({lv.text}, {self.rv(b)}))"
         if op in ("<<=", ">>="):
-            return f"({lv.text} {op} {self._shift_count(b, ta)})"
+            count = self._shift_count(b, ta)
+            if op == "<<=" and self._signed_shift(ta):
+                if lv.addr is None:
+                    return f"({lv.text} = {self._shift_left(lv.text, count, ta)})"
+                ref = self.gref(ta, "pa_")
+                return f"({{ gaddr pa_ = (gaddr)({lv.addr}); {ref} = {self._shift_left(ref, count, ta)}; }})"
+            return f"({lv.text} {op} {count})"
         return f"({lv.text} {op} {self.rv(b)})"
 
     def rv_ConditionalOperator(self, n: dict) -> str:
@@ -4385,7 +4441,13 @@ class Unit:
             listed = getattr(self.program, "call_copy_callees", {})
             for decl in _inner(self.ast):
                 if decl.get("kind") == "FunctionDecl" and has_body(decl):
-                    corrected.update(callee for callee, _ in listed.get(self._defined_symbol(decl), ()))
+                    caller = self._defined_symbol(decl)
+                    # Some C is named for a level's place of an executable
+                    # function. Its rows still have the catalogue's name.
+                    if caller not in listed and LEVEL_NAME.match(caller):
+                        caller = next((self.program.placed[p] for p in self.program.code_places(caller)
+                                       if self.program.placed.get(p) in listed), caller)
+                    corrected.update(callee for callee, _ in listed.get(caller, ()))
             needed |= {sym for sym, out in calls.items() if out & corrected}
         grew = True
         while grew:

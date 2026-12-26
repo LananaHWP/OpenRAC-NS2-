@@ -310,15 +310,24 @@ static void test_report(void) {
         CHECK(out.body[31 + i] == 0);
     }
 
-    /* Captures are a team's points, and the winner is a team. */
-    GREF(uint8_t, SETTINGS + SETTINGS_MODE) = MODE_CAPTURE_THE_FLAG;
-    end[0x448 + 2] = 3;
+    /* One who left: his row is empty, and his team keeps what he did, as when the game counts. */
+    GREF(uint8_t, mp_wide_at(WIDE_NET_SAVED_NAMES, 18)) = 'L';
+    GREF(uint8_t, mp_wide_at(WIDE_NET_SAVED_TEAMS, 18)) = 1;
     teams = 1;
     rac4_mp_report_start((openrac_net_reader){start, sizeof start});
     rac4_mp_report_sent(MP_RELIABLE, -1, CHANNEL_MATCH_STATE, end, sizeof end);
-    CHECK(out.count == 3 && out.body[30] == 1 && out.body[32] == 3 && out.body[34] == 0);
+    CHECK(out.count == 3 && out.body[34] == 44 + 12 + 77 && row(18)[1] == 0);
+
+    /* Captures: the team's own count, whoever is still there, and the winner is a team. */
+    GREF(uint8_t, SETTINGS + SETTINGS_MODE) = MODE_CAPTURE_THE_FLAG;
+    end[0x448 + 2] = 3;
+    GREF(uint8_t, mp_wide_at(WIDE_SCORE_TEAM_FLAGS, 0)) = 4;
+    rac4_mp_report_start((openrac_net_reader){start, sizeof start});
+    rac4_mp_report_sent(MP_RELIABLE, -1, CHANNEL_MATCH_STATE, end, sizeof end);
+    CHECK(out.count == 4 && out.body[30] == 1 && out.body[32] == 4 && out.body[34] == 0);
     CHECK(row(2)[6] == 3 && row(3)[1] == 44);
     GREF(uint8_t, SETTINGS + SETTINGS_MODE) = MODE_DEATHMATCH;
+    GREF(uint8_t, mp_wide_at(WIDE_NET_SAVED_NAMES, 18)) = 0;
 
     /* The running match has the message's columns, ten words more after the first floats. */
     CHECK(mp_wide_at(WIDE_SCORE_KILLS, 0) == 0x00354A48u);

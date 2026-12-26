@@ -60,6 +60,7 @@ FRAMES = 4800          # a run's length: the load and about 75 seconds
 STUCK = 20             # seconds without a frame that make a hang
 SHOT_EVERY = 240
 PAUSE_ROWS = 7         # WEAPONS, CHALLENGES, PLANETS, EQUIPMENT, HELP, OPTIONS, EXTRAS
+MATCH_ROWS = 5         # CAMERA, LEFT/RIGHT, UP/DOWN, SPEED, VIBRATION; then QUIT
 LEAVING_ROWS = (1, 2, 5)  # pages with a row that leaves the level: only looked through
 UNDER = -2000.0        # a height no level reaches down to
 SPLIT = 20             # a split-screen copy runs under its level's own number, this much less
@@ -170,16 +171,16 @@ class Pad:
         self.entries.append(f"{self.at + 12}:0:14:{x}:{y}:{x}:{y}")
         self.at += 40
 
-    def pause(self) -> None:
-        """The pause menu, down to one of its pages, about in it, and back out with Triangle alone (Start
-        would open the menu again if something had closed it)."""
-        row = self.rng.randrange(PAUSE_ROWS)
+    def pause(self, match: bool) -> None:
+        """The pause menu (a MATCH's own, whose sixth row leaves it), down to one of its pages, about in it, and
+        back out with Triangle alone (Start would open the menu again if something had closed it)."""
+        row = self.rng.randrange(MATCH_ROWS if match else PAUSE_ROWS)
         self.at += 10
         self.tap("start", 50)
         for _ in range(row):
             self.tap("down", 12)
         self.tap("cross", 50)
-        looks = ["up", "down", "left", "right", "r1", "l1"] + (["cross"] if row not in LEAVING_ROWS else [])
+        looks = ["up", "down", "left", "right", "r1", "l1"] + (["cross"] if row not in LEAVING_ROWS and not match else [])
         for _ in range(self.rng.randrange(3, 9)):
             self.tap(self.rng.choice(looks), self.rng.randrange(12, 30))
         for _ in range(4):
@@ -247,7 +248,7 @@ def pad(case: Case, frames: int, player: int = 0) -> str:
     while script.at < frames:
         if pauses and script.at >= pauses[0]:
             pauses.pop(0)
-            script.pause()
+            script.pause(case.level >= FIRST_MAP)
         elif rng.random() < 0.15:
             script.weapon()
         else:
@@ -491,7 +492,8 @@ def play(case: Case, a: argparse.Namespace) -> dict:
     result = hidden_run.run(
         exe, a.data.resolve(), a.levels.resolve(), out, frames=frames, every=SHOT_EVERY, start=SHOT_EVERY,
         seconds=a.seconds, most=a.seconds, alone=False, settings=SOFTWARE if a.software else SETTINGS,
-        env=environment(case, frames, "1" if a.headless else "shots" if a.software else ""), args=shlex.split(a.game_args),
+        env=environment(case, frames, "1" if a.headless else "shots" if a.software else ""),
+        args=shlex.split(a.game_args),
         watch=lambda pid: memory.append(resident(pid)))
     log = result.log.read_text(errors="replace")
     named_report = re.search(r"crash-[\d_-]+\.txt", log)
@@ -504,7 +506,8 @@ def play(case: Case, a: argparse.Namespace) -> dict:
     kept = {"case": case.text, "level": case.level, "mission": case.mission, "way": case.way, "seed": case.seed,
             "outcome": outcome(result.status, result.exit_code, (out / "crash.txt").exists(),
                                ran(log) >= frames, out_of_memory() > starved),
-            "exit": result.exit_code, "game": game_line(out / "crash.txt"), "seconds": result.seconds, "memory": memory[::5], "most_mb": max(memory, default=0),
+            "exit": result.exit_code, "game": game_line(out / "crash.txt"), "seconds": result.seconds,
+            "memory": memory[::5], "most_mb": max(memory, default=0),
             "growth_mb": memory_growth(memory), "flat": flat, "lines": worth_lines(log), **way}
     # The sheet stays, the pictures only where one is to be looked at; the trace is long.
     if not flat:
@@ -609,7 +612,8 @@ def run_all(a: argparse.Namespace) -> int:
     if not a.again:
         cases = [c for c in cases if not finished(a.out / c.name / "result.json")]
     given = ["--exe", a.exe, "--data", a.data, "--levels", a.levels, "--out", a.out, "--frames", a.frames,
-             "--seconds", a.seconds, f"--game-args={a.game_args}", *(["--headless"] if a.headless else ["--software"] if a.software else [])]
+             "--seconds", a.seconds, f"--game-args={a.game_args}",
+             *(["--headless"] if a.headless else ["--software"] if a.software else [])]
 
     def start(case: Case) -> None:
         command = [*shlex.split(a.through), sys.executable, __file__, "one", *map(str, given), "--case", case.text]

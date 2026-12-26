@@ -113,9 +113,9 @@ void mp_dme_wide_match(int32_t session, const uint8_t* body, size_t size) {
     }
 }
 
-/* The result's scores past ten go where the game's handler puts the ten. In a room that is wider the
- * result is nothing without them. */
-static int take_rows(int client, const uint8_t* body) {
+/* A wide result needs the host's preceding rows. They become live only after the
+ * last queued kills have been counted, alongside the first ten (mp_results.c). */
+static int has_rows(int client, const uint8_t* body) {
     const struct mp_client* c = mp_net_client();
     const int slots = mp_wide_slots();
     const struct mp_member* from = mp_client_member_at(c, client);
@@ -124,10 +124,15 @@ static int take_rows(int client, const uint8_t* body) {
         return 1;
     }
 
-    return from && from->session == dme.rows_from
-           && mp_wide_match_read(
-               dme.rows, (size_t)(slots - MP_DISC_SLOTS) * MP_MATCH_WIDE_ROW, slots
-           );
+    return from && dme.rows_from && from->session == dme.rows_from;
+}
+
+void mp_dme_finish_scores(void) {
+    const int slots = mp_wide_slots();
+
+    if (slots > MP_DISC_SLOTS && dme.rows_from) {
+        mp_wide_match_read(dme.rows, (size_t)(slots - MP_DISC_SLOTS) * MP_MATCH_WIDE_ROW, slots);
+    }
 }
 
 /* The scores past ten, before each match state and to the same players. */
@@ -155,7 +160,7 @@ void mp_dme_message(int client, int channel, const uint8_t* body, size_t size) {
         return;
     }
 
-    if (channel == CHANNEL_MATCH_STATE && !take_rows(client, body)) {
+    if (channel == CHANNEL_MATCH_STATE && !has_rows(client, body)) {
         return;
     }
 
@@ -178,6 +183,10 @@ void mp_dme_message(int client, int channel, const uint8_t* body, size_t size) {
 
     GFN(int (*)(int, int, int, gaddr),
         dme.handler[channel])(MP_CONNECTION, channel, client, buffer);
+
+    if (channel == CHANNEL_MATCH_STATE) {
+        dme.rows_from = 0;
+    }
 
     if (movement) {
         openrac_net_playback_received();

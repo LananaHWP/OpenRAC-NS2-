@@ -32,6 +32,19 @@ int rac4_offset_y(void);
 /* The size of the game's screen in pixels: 512 x 416, or its progressive modes'. */
 void rac4_screen_size(int* width, int* height);
 
+/* How far the picture reaches past the game's screen on each side, in its pixels, whatever the
+ * player's HUD setting (hud.c). */
+int rac4_picture_beside(void);
+
+/* An element drawn out over a wider picture (hud.c, title_part): what the 2D routines draw left of
+ * `split` moves by `left`, the rest by `right`, corner by corner, and text whole by `text`; all in the
+ * game's pixels. NULL ends it. */
+typedef struct {
+    float split, left, right, text;
+} rac4_spread;
+
+void rac4_spread_set(const rac4_spread* spread);
+
 /* Hands the shared 2D layer the game's screen. Later calls do nothing. */
 void rac4_ui_install(void);
 

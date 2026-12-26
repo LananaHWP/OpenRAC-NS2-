@@ -109,6 +109,7 @@ void mp_dme_message(int client, int channel, const uint8_t* body, size_t size);
 
 /* The rows past ten of the match state that `session` sends next. */
 void mp_dme_wide_match(int32_t session, const uint8_t* body, size_t size);
+void mp_dme_finish_scores(void);
 
 /* The hero in a slot, 0 for none, and whether he takes messages. */
 gaddr mp_hero(int slot);

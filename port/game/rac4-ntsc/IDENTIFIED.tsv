@@ -430,3 +430,7 @@ code	func_L00_006D1D98	0x006D1D98	hud_xp_bar	the EXP bar
 code	func_L01_00577C70	0x00577C70	collision_relocate	a level's collision addresses after its load
 code	func_0044CFE8	0x0044CFE8	effects_begin	the effects' pass begins: seven settings from 0x003D76C0 (blend, tests, wrap, fog colour, filter, depth) sent, and written into the record at 0x00239540, so that none is sent again while it holds
 data	-	0x00239540	draw_settings_known	what the effects' pass has set: +0x00 in use, +0x18 blend, +0x20 wrap, +0x28 fog colour, +0x30 tests, +0x38 filter, +0x40 texture, +0x48 depth
+data	D_003DA650	0x003DA650	moby_blend_rows	MobyProc's settings, six rows: +0x20 ALPHA (its low half 0x48 for mode bit 0x200), +0x30 TEST 0x5360b, +0x40 TEST 0x52001 (mode bit 0x2000: depth alone, then 0x51001, colour alone), +0x50 ALPHA by a fixed weight
+code	func_L01_00524DD0	0x00524DD0	any_input	whether a player presses a button (Start not counted) or moves a stick by more than 0.1
+code	func_L01_00524D18	0x00524D18	scene_camera_leave	ends the camera a scene leaves behind (kind 0x17) at the first input: until then its last view stays, without the HUD, as at the start of levels 4 and 5
+code	func_0043AF40	0x0043AF40	camera_choose	picks a player's camera of 48 by each kind's own test and its priority, then runs it; the kind the hero wants is at hero +0x2DDC
