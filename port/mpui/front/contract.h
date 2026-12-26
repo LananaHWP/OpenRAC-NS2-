@@ -550,6 +550,7 @@ typedef struct openrac_front_state {
     int game_mutes;         /* this player's mutes end with the game: they have no length */
     int penalty_limit;      /* the longest ban or mute this player may give, minutes; 0 for any */
     int result_icons;       /* the results show everyone's platform and device */
+    int result_last;        /* The room is gone, so there is no playing again. */
     char map_about[200];
     openrac_front_coop coop;
 
