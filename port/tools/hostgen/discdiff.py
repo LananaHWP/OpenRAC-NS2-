@@ -836,6 +836,7 @@ def compile_case(check: Check, disc: Disc, gen: Path, unit: Path, seed: Path | N
         "    float f; bits &= bits & 0x7F800000 ? ~0u : 0x80000000u; memcpy(&f, &bits, 4); return f;\n}\n"
         f"[[maybe_unused]] uint64_t call_c([[maybe_unused]] const uint32_t* a) {{ {loads}{back} }}\n")
     given = [f'-DSEED_FILE="{seed.resolve()}"'] if seed else []
+    given += ["-DVU0_RANDOM"] if VU0_RANDOM else []
     if isinstance(disc, DiscRac4):
         at, address, size = VU0_PROGRAMS["rac4"]
         given += ["-DDISCDIFF_HIGH_STACK", f"-DVU0_PACKET={at:#x}", f"-DVU0_ADDRESS={address:#x}", f"-DVU0_BYTES={size}"]
@@ -845,6 +846,8 @@ def compile_case(check: Check, disc: Disc, gen: Path, unit: Path, seed: Path | N
     return work / "case"
 
 
+# --random-vu0: the seeds do not set the vector registers a caller leaves.
+VU0_RANDOM: list[bool] = []
 # --search: a function's groups of literals and the numbers to try in them, each [[literal, number], ...].
 SEARCH: dict[str, list] = {}
 DEFINITION = re.compile(r"^(?P<head>[A-Za-z_][\w *]*?\b(?P<name>func_\w+)\([^;{]*\))\s*\{.*?^\}$", re.M | re.S)
@@ -887,6 +890,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--seed-file", type=Path, help="in place of the row's")
     ap.add_argument("--run", help="in place of the row's")
     ap.add_argument("--search", type=Path, help="a file of numbers to try in the C (literal_trial.py)")
+    ap.add_argument("--random-vu0", action="store_true",
+                    help="the caller's vector registers random where a seed sets them: shows what depends on them")
     ap.add_argument("--guided", action="store_true",
                     help="build the trials on those that ran something new (tests/discdiff_guide.h): for a long function")
     ap.add_argument("--trials", type=int, default=500)
@@ -894,6 +899,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--jobs", type=int, default=os.cpu_count())
     ap.add_argument("names", nargs="*")
     args = ap.parse_args(argv)
+    VU0_RANDOM[:] = [True] * args.random_vu0
     cfg = json.loads((args.game / "hostgen.json").read_text(encoding="utf-8"))
     QUADS[:] = [True] if cfg.get("game") == "rac4" else []
     args.source = args.source or REPO / "games" / cfg.get("game", "rac3") / "decomp"
