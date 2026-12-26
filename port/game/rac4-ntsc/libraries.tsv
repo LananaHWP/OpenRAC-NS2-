@@ -480,6 +480,7 @@ func_0012D058	kernel	_InitTLB	host	on a 32 MB console the library writes the TLB
 func_L00_00719430	menu	MenuChangePage	wrap	mp_menu_change_page: the port's online screens in place of the network setup (host/mp_front.c)	void (unsigned int)
 func_L00_00718910	menu	MenuUpdate	wrap	mp_menu_manager_update: stands still while the online screens are up (host/mp_front.c)	void (unsigned int)
 func_L00_00707F28	menu	MenuDrawFrame	wrap	mp_menu_draw_frame: the picture behind the menus, then the online screens (host/mp_front.c)	void (void)
+func_L00_006F7E18	online	TakeScores	wrap	the host's scores: before the last ones the kills that wait are counted (host/mp_results.c)	void (unsigned int)
 func_0054C8C0	menu	LoadingScreenDraw	wrap	loading_screen_draw: a match of the port's own menus keeps its map's picture (host/mp_front.c)	void (void)
 func_0054CC60	menu	LoadingScreenDrawBars	wrap	the bars above and below the loading texts, drawn last: the port's page in their place (host/mp_front.c)	void (void)
 # What a player sees during an online match (rac4/m3).
