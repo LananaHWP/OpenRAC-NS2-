@@ -65,6 +65,14 @@ FLAT = 0.985           # the part of a picture in one colour that makes it flat
 GROWTH_MB = 250        # memory gained over the second half of a run
 SIZE = "854x480"
 
+# The rows in use of each level's list of challenges (the disc's level index, 0x20 bytes a row, a first word of -1
+# in an empty one), which is what OPENRAC_RAC4_NEXT's mission counts: the game reads no mission data for an
+# empty row (func_004636C8) and stops (func_L00_006965E0). The co-op copies have the same lists.
+MISSIONS = {
+    1: (*range(7), *range(8, 27), 28, 34, *range(36, 42), 43, 44), 2: range(7), 4: (0, 1, 2, 3, 5, 6),
+    5: (*range(7), 8, 9, 10), 6: range(7), 7: range(6), 8: range(6), 10: range(5), 11: range(4),
+    13: (0, 1, 2, 3, 5, 6), 14: range(4), 15: range(4)}
+
 # How a run ended, as the table shows it.
 LETTERS = {"ok": ".", "crash": "C", "hang": "H", "slow": "s", "ended": "e", "missing": "?"}
 
@@ -100,14 +108,10 @@ def read_case(text: str) -> Case:
 
 
 def missions(levels: Path) -> dict[int, list[int]]:
-    """Each level the export has and its missions (none: the level has none of its own). The loading
-    flights (95 and up) are worlds, not levels."""
-    found = {}
-    for folder in sorted(levels.glob("level_*")):
-        number = int(folder.name[6:])
-        if number < 90:
-            found[number] = sorted(int(p.stem[8:]) for p in (folder / "missions").glob("mission_*.json"))
-    return found
+    """Each level the export has and its missions (none: the level has no list). The loading flights (95 and
+    up) are worlds, not levels."""
+    numbers = sorted(int(folder.name[6:]) for folder in levels.glob("level_*"))
+    return {n: list(MISSIONS.get(n - SPLIT if 20 < n < 40 else n, ())) for n in numbers if n < 90}
 
 
 def chosen(text: str, all_levels: dict[int, list[int]]) -> list[tuple[int, int]]:
@@ -293,6 +297,12 @@ def reason(report: str) -> str:
     return re.sub(r"0x[0-9A-Fa-f]{6,}", "0x..", line[7:].strip())
 
 
+def game_line(crash: Path) -> str:
+    """Where the game was, as the crash report says it."""
+    lines = crash.read_text(errors="replace").splitlines() if crash.exists() else []
+    return next((line[5:].strip() for line in lines if line.startswith("Game:")), "")
+
+
 def fault_key(kind: str, why: str, names: list[str]) -> str:
     """What makes two crashes one fault: the first three calls (and the reason, without any calls)."""
     return f"{kind}: " + (" < ".join(names[:3]) or why)
@@ -426,7 +436,7 @@ def play(case: Case, a: argparse.Namespace) -> dict:
     kept = {"case": case.text, "level": case.level, "mission": case.mission, "way": case.way, "seed": case.seed,
             "outcome": outcome(result.status, result.exit_code, (out / "crash.txt").exists(),
                                ran(log) >= a.frames),
-            "exit": result.exit_code, "seconds": result.seconds, "memory": memory[::5], "most_mb": max(memory, default=0),
+            "exit": result.exit_code, "game": game_line(out / "crash.txt"), "seconds": result.seconds, "memory": memory[::5], "most_mb": max(memory, default=0),
             "growth_mb": memory_growth(memory), "flat": flat, "lines": worth_lines(log), **way}
     # The sheet stays, the pictures only where one is to be looked at; the trace is long.
     if not flat:
@@ -492,11 +502,11 @@ def write_reports(out: Path, exe: Path) -> int:
     for _, fault in ranked:
         fault["runs"].sort(key=lambda r: r["last"])  # the soonest is the one to repeat
     with (out / "faults.tsv").open("w") as f:
-        f.write("runs\tfault\treason\trepeat with\tframe\twhere\tcalls\n")
+        f.write("runs\tfault\treason\trepeat with\tgame\twhere\tcalls\n")
         for key, fault in ranked:
             runs = fault["runs"]
             where = " ".join(sorted({f"{r['level']}" + (f":{r['mission']}" if r["mission"] >= 0 else "") for r in runs}))
-            f.write("\t".join((str(len(runs)), key, fault["why"], runs[0]["case"], str(runs[0]["last"]), where,
+            f.write("\t".join((str(len(runs)), key, fault["why"], runs[0]["case"], runs[0].get("game", ""), where,
                                " < ".join(fault["names"][:12]))) + "\n")
     lines: dict[str, list[dict]] = {}
     for r in results:
