@@ -1,9 +1,9 @@
 {
 "about": "PAL's view of rac4-decomp. Written by port/tools/hostgen/release_rac4.py; do not edit.",
 "evidence": {
-"function: at most of its places": 135,
-"function: at the same places": 17008,
-"function: by hand (release.json twins)": 2
+"function: at most of its places": 133,
+"function: at the same places": 17005,
+"function: by hand (release.json twins)": 7
 },
 "names": {
 "D_001599A8": "D_001599D8",
@@ -5531,9 +5531,9 @@
 "func_00437CA8": "func_004381A8",
 "func_00437CD8": "func_004381D8",
 "func_00437DC8": "func_004382C8",
-"func_00437DD0": "func_004382F0",
+"func_00437DD0": "func_004382D0",
 "func_00437DF0": "func_004382F0",
-"func_00437E10": "func_00438318",
+"func_00437E10": "func_00438310",
 "func_00437E18": "func_00438318",
 "func_00437E40": "func_00438400",
 "func_00437E70": "func_00438430",
@@ -6374,7 +6374,7 @@
 "func_0047EE10": "func_0047F740",
 "func_0047EF38": "func_0047F868",
 "func_0047EFA8": "func_0047F8D8",
-"func_0047F538": "func_0047FE90",
+"func_0047F538": "func_0047FE68",
 "func_0047F548": "func_0047FE90",
 "func_0047F550": "func_0047FE98",
 "func_0047F568": "func_0047FEB0",
@@ -17164,10 +17164,10 @@
 "func_L01_005C9898": "func_L01_005CE1B8",
 "func_L01_005C9A48": "func_L01_005CE368",
 "func_L01_005CA0A0": "func_L01_005CE9C0",
-"func_L01_005CDFC0": "func_L00_006195F0",
+"func_L01_005CDFC0": "func_L01_005D2928",
 "func_L01_005CE538": "func_L01_005D2EA0",
 "func_L01_005CF2A8": "func_L01_005D3C20",
-"func_L01_005CF8B8": "func_L00_0061AB40",
+"func_L01_005CF8B8": "func_L01_005D4228",
 "func_L01_005D2148": "func_L01_005D6B28",
 "func_L01_005D2798": "func_L01_005D7178",
 "func_L01_005D47A0": "func_L01_005D9250",
