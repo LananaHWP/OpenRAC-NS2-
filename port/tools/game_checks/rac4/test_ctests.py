@@ -87,17 +87,21 @@ class Checks(unittest.TestCase):
     def test_archive_failure(self):
         """Each user of a broken archive gets the same diagnostic exactly once."""
         test = ctests.entry("sample", True, ["LIBS", "openrac_words"])
-        programs = {"first": test, "second": test}
+        # One user is in the early group, the other runs with the rest.
+        programs = {"key_prompts": test, "second": test}
         errors = io.StringIO()
+        calls = []
 
         def command(args, *unused):
+            calls.append(args[0])
             return "archive error" if args[0] == "ar" else ""
 
         with tempfile.TemporaryDirectory() as folder, patch.object(ctests, "command", command):
             with redirect_stderr(errors), redirect_stdout(io.StringIO()):
                 self.assertEqual(ctests.run(programs, Path(folder), 2, False, False), 1)
+        self.assertEqual(calls.count("ar"), 1)
         self.assertEqual(errors.getvalue().splitlines(),
-                         ["first: archive error", "second: archive error"])
+                         ["key_prompts: archive error", "second: archive error"])
 
     def test_failed_steps(self):
         # Two programs use the same source. Even a shared build failure counts against both.

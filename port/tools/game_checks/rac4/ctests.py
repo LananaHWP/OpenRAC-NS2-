@@ -8,6 +8,7 @@
 With no names, runs the whole list (--list). Needs clang, clang++ and ar. The display list
 and texture tests use the SDL3 and xxHash headers. Add --luau SOURCE for rac4_script with
 a local copy of the release in cmake/Luau.cmake. No game, window, server or disc is used.
+Up to eight commands run at a time. Each failed check prints its first diagnostic on one line.
 Exit status 1 for a missing check, a build error, a timeout or a failed check.
 """
 
@@ -155,7 +156,8 @@ def entry(name: str, c: bool, args: list[str]) -> Test:
     if "DISCARD_UNUSED" in switches or (not c and partial.intersection(libs)):
         # Drop unused functions that call the rest of the game, renderer or asset reader.
         links.append("-Wl,-dead_strip" if sys.platform == "darwin" else "-Wl,--gc-sections")
-    return Test(sources, flags, list(dict.fromkeys(libs)), links)
+    # A dependency can export a path the test already includes. Share identical compilations.
+    return Test(sources, list(dict.fromkeys(flags)), list(dict.fromkeys(libs)), links)
 
 
 def tests(luau=None) -> dict[str, Test]:
@@ -258,6 +260,30 @@ def command(args, cwd=PORT, env=None) -> str:
     return ""
 
 
+def compile_args(source: str, folder: Path) -> list[str]:
+    """Use the game's C dialect and the host's C++ dialect for mixed-source checks."""
+    if source.endswith(".c"):
+        return ["clang", "-std=gnu11", "-O1"]
+    args = ["clang++", "-std=c++20"]
+    if sys.platform == "darwin":
+        # Parse the SDK and standard library once for the C++ checks.
+        args.extend(["-fmodules", "-fcxx-modules", "-fmodules-cache-path=" + str(folder / "modules")])
+    # These checks draw thousands of layouts, glyphs and textures.
+    if source.endswith(("texture_fields.cpp", "ui_painter.cpp", "rac4_hud_layout_test.cpp",
+                        "key_prompts.cpp", "key_prompts_test.cpp", "sharp_cells.cpp")):
+        args.append("-O2")
+    return args
+
+
+def build_error(inputs) -> str:
+    """Propagate the first failed input in source order, independent of worker timing."""
+    for _, task in inputs:
+        error = task.result()
+        if error:
+            return error
+    return ""
+
+
 def run(chosen: dict[str, Test], folder: Path, jobs: int, sanitize: bool, verbose: bool, luau=None) -> int:
     if not 1 <= jobs <= MAX_JOBS:
         raise ValueError(f"--jobs must be between 1 and {MAX_JOBS}")
@@ -271,49 +297,41 @@ def run(chosen: dict[str, Test], folder: Path, jobs: int, sanitize: bool, verbos
     if Path("/opt/homebrew/include").is_dir():
         common.append("-I/opt/homebrew/include")
 
-    commands = {}
-
-    def objects(sources, flags):
-        paths = []
-        for source in sources:
-            compiler = ["clang", "-std=gnu11", "-O1"] if source.endswith(".c") else ["clang++", "-std=c++20"]
-            # These checks draw thousands of layouts, glyphs and textures.
-            if source.endswith(("texture_fields.cpp", "ui_painter.cpp", "rac4_hud_layout_test.cpp",
-                                "key_prompts.cpp", "key_prompts_test.cpp", "sharp_cells.cpp")):
-                compiler.append("-O2")
-            args = (*compiler, *common, *flags, "-c", source)
-            paths.append(commands.setdefault(args, folder / f"{len(commands)}.o"))
-        return paths
-
-    needed = dict.fromkeys(lib for test in chosen.values() for lib in test.libraries)
-    libraries = {lib: objects(*library(lib, luau)) for lib in needed}
-    if "openrac_common" in libraries:
-        libraries["openrac_common"] += objects([str(folder / "build_info.cpp")], ["-I."])
-    programs = {name: objects(test.sources, test.flags) for name, test in chosen.items()}
-
+    # Each worker waits only for earlier jobs. A long check can run while other tests compile.
     with ThreadPoolExecutor(jobs) as pool:
-        def compile_one(item):
-            args, path = item
-            return path, command([*args, "-o", path])
+        commands = {}
+        archives = {}
 
-        diagnostics = dict(pool.map(compile_one, commands.items()))
+        def objects(sources, flags):
+            inputs = []
+            for source in sources:
+                args = (*compile_args(source, folder), *common, *flags, "-c", source)
+                if args not in commands:
+                    path = folder / f"{len(commands)}.o"
+                    commands[args] = path, pool.submit(command, [*args, "-o", path])
+                inputs.append(commands[args])
+            return inputs
 
-        def build_error(paths):
-            return next((diagnostics[p] for p in paths if diagnostics[p]), "")
+        def make_archive(path, inputs):
+            return build_error(inputs) or command(["ar", "rcs", path, *[p for p, _ in inputs]])
 
         def archive(lib):
-            path = folder / (lib + ".a")
-            return path, build_error(libraries[lib]) or command(["ar", "rcs", path, *libraries[lib]])
+            if lib not in archives:
+                inputs = objects(*library(lib, luau))
+                if lib == "openrac_common":
+                    inputs += objects([str(folder / "build_info.cpp")], ["-I."])
+                path = folder / (lib + ".a")
+                archives[lib] = path, pool.submit(make_archive, path, inputs)
+            return archives[lib]
 
-        diagnostics.update(pool.map(archive, libraries))
-
-        def check(name):
+        def check(name, inputs):
+            error = build_error(inputs)
+            if error:
+                return error
             start = time.monotonic()
-            test = chosen[name]
             exe = folder / name
-            archives = [folder / (lib + ".a") for lib in test.libraries]
-            inputs = programs[name] + archives
-            error = build_error(inputs) or command(["clang++", *san, *inputs, *test.link, "-o", exe])
+            args = ["clang++", *san, *[p for p, _ in inputs], *chosen[name].link, "-o", exe]
+            error = command(args)
             if error:
                 return error
             work = folder / (name + ".run")
@@ -328,10 +346,20 @@ def run(chosen: dict[str, Test], folder: Path, jobs: int, sanitize: bool, verbos
                 print(f"{name} {time.monotonic() - start:.2f}s", flush=True)
             return error
 
+        # Build the slowest checks first so they finish alongside the short ones.
+        slow = ("key_prompts", "net_playback", "renderer_texture", "rac4_hud_layout")
+        results = {}
+        for early in (True, False):
+            names = [name for name in chosen if (name in slow) == early]
+            programs = {name: objects(chosen[name].sources, chosen[name].flags) for name in names}
+            for name in names:
+                programs[name].extend(archive(lib) for lib in chosen[name].libraries)
+            for name, inputs in programs.items():
+                results[name] = pool.submit(check, name, inputs)
+
         bad = 0
-        # Start the longest runs first so the short checks can finish alongside them.
-        order = sorted(chosen, key=lambda n: n not in ("key_prompts", "renderer_texture", "rac4_hud_layout"))
-        for name, error in zip(order, pool.map(check, order)):
+        for name, task in results.items():
+            error = task.result()
             if error:
                 print(f"{name}: {error}", file=sys.stderr)
                 bad += 1
