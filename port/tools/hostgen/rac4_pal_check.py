@@ -204,7 +204,7 @@ def palettes(us, pal, host):
     rooms = [wide_c.rooms(json.loads((folder / "mp/wide.json").read_text()), {},
                           wide_c.read_hand(folder / "mp/wide_c.tsv")) for folder in (US, PAL)]
     for name, row in rooms[0].tables.items():
-        if not name.startswith("COLOR_"):
+        if not name.startswith("COLOR_") or 41 not in row.at:  # (COLOR_INDEX is a number, no table)
             continue
         a, b = row.at[41], rooms[1].tables[name].at[41]
         require(translate(host, a) == b, f"{name}: mp_wide.h and wide.json disagree")
