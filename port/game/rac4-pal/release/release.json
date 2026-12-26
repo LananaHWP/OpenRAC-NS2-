@@ -111,9 +111,8 @@
   }
  },
  "host_levels": {
-  "about": "The menus, previews, camera and scenery use level 0's addresses. mp_wide.h's are the maps', from mp/wide.json.",
+  "about": "Addresses of the shared host C that are a level's own, file:address -> level (mp_wide.h's are the maps', from mp/wide.json).",
   "mp_front.c:0x002209A4": 0,
-  "mp_front.c:0x00220D14": 0,
   "camera_latch.c:0x0022CAE0": 0,
   "camera_latch.c:0x0022CBD0": 0,
   "skin_model.c:0x00223240": 0,
@@ -127,7 +126,8 @@
   "profile.cpp:0x00222D4C": 0,
   "profile.cpp:0x0032C400": 0,
   "profile.cpp:0x00329960": 0,
-  "profile.cpp:0x0022218C": 0
+  "profile.cpp:0x0022218C": 0,
+  "mp_front.c:0x00220D14": 0
  },
  "host_addresses": {
   "about": "Numbers of the shared host C: PAL's value, why.",
