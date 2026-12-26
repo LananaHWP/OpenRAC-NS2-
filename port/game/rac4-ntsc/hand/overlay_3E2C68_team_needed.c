@@ -1,0 +1,52 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 the OpenRAC contributors */
+/* Says whether a team is played, or stands against the only team that is. Without teams a room of 24 has 24. */
+static __inline__ s32 team_needed(Vars *vars) {
+    s32 needed = 0;
+    s32 teams = 0;
+    s32 last = 10;
+    u8 seen[24];
+    s32 i;
+    Player *player;
+
+    func_00453608(seen, 0, sizeof(seen));
+    player = D_00344C38[0];
+    for (i = 0; i < 10; player = D_00344C38[++i]) {
+        if (player != NULL) {
+            if (player->f2F14 == vars->f0) {
+                needed = 1;
+                break;
+            }
+            if (!seen[player->f2F14]) {
+                teams++;
+            }
+            seen[player->f2F14] = 1;
+            last = player->f2F14;
+        }
+    }
+    if (!needed && teams < 2) {
+        switch (last) {
+        case 0:
+            if (vars->f0 == 1) {
+                needed = 1;
+            }
+            break;
+        case 1:
+            if (vars->f0 == 0) {
+                needed = 1;
+            }
+            break;
+        case 2:
+            if (vars->f0 == 3) {
+                needed = 1;
+            }
+            break;
+        case 3:
+            if (vars->f0 == 2) {
+                needed = 1;
+            }
+            break;
+        }
+    }
+    return needed;
+}

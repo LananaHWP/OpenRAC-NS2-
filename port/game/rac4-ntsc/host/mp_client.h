@@ -131,12 +131,19 @@ struct mp_queued {
     uint8_t bytes[];
 };
 
+/* Bytes and datagrams of the link since it opened, without the headers of the network. */
+struct mp_traffic {
+    uint64_t stream_out, stream_in, datagrams_out, datagrams_in; /* bytes */
+    uint32_t sent, received;                                     /* datagrams */
+};
+
 struct mp_client {
     struct mp_events events;
     enum mp_phase phase;
     openrac_transport* stream;
     openrac_ticket* ticket;
     openrac_net_pulse pulse;
+    struct mp_traffic traffic;
     char host[254], port[8], name[17];
     int locals; /* this console's players, 1 or 2 */
     /* EXT_ bits beside this file's own. Set between mp_client_init and mp_client_open: a seat is
@@ -260,6 +267,9 @@ int mp_client_send_part(struct mp_client* c, const uint8_t* packet, size_t size,
 
 /* Whose movement is to come at the full rate, a bit for each DME client. */
 void mp_client_wanted(struct mp_client* c, uint32_t clients);
+
+/* What the link has carried (struct mp_client's traffic). */
+const struct mp_traffic* mp_client_traffic(const struct mp_client* c);
 
 /* Everybody in the room, the second players of a console too. */
 int mp_client_players(const struct mp_client* c);
