@@ -363,6 +363,9 @@ python3 port/tools/hostgen/discgate.py --gen GEN --source <rac4-decomp> --work D
 `check` fails on a function that differs and has no row with a reason in the game's `checks/discgate.tsv`, and on a row
 whose function no longer differs that way. The verdicts are at the head of the file.
 
+[addresses_rac4.py](addresses_rac4.py) (`--gen GEN --source <rac4-decomp>`, a minute, any machine) compares the addresses
+the C names with those the disc's code at the same place can form, in the functions no trial reaches too.
+
 Work in that order: read what the routine does, write the C, run the second command on it alone
 (seconds, no build), then add its rows to `hand.tsv`, `checks.tsv` and `"ps2_float"`. When it
 says an instruction never ran, write a seed file that leads there. Build the port once for a
@@ -686,6 +689,7 @@ and a function's per-caller alias is the function at its place (`"words"`):
 | [wide_c.py](wide_c.py), [test_wide_c.py](test_wide_c.py) | more players than the game's tables have slots for, in the functions' C: where the edits of `"asm"` `"wide"` (rac3-pal's `mp/wide.json`) go |
 | [test_hostgen.py](test_hostgen.py), [tests/harness.c](tests/harness.c) | small programs in the console's C, translated, built, run and checked |
 | [discgate.py](discgate.py), [tests/discdiff_linked.h](tests/discdiff_linked.h), [test_discgate.py](test_discgate.py) | Every function's C against the disc's instructions (above). |
+| [addresses_rac4.py](addresses_rac4.py), [test_addresses_rac4.py](test_addresses_rac4.py) | Every address the C names against the disc's code (above). |
 | [discdiff.py](discdiff.py), [tests/discdiff.cpp](tests/discdiff.cpp), [tests/discdiff_calls.h](tests/discdiff_calls.h), [tests/discdiff_guide.h](tests/discdiff_guide.h), [tests/discdiff_wide.h](tests/discdiff_wide.h) | hand C against the disc's own instructions, for `hand/checks.tsv` ([above](#checking-hand-c-against-the-disc)) |
 | [release_hand.py](release_hand.py), [rac3_hand_pairs.py](rac3_hand_pairs.py), [test_rac3_hand_pairs.py](test_rac3_hand_pairs.py) | the primary release's hand C read in another release's names (`hand_shared`); rac3's names, paired from both discs |
 | [game_copies_rac3.py](game_copies_rac3.py), [test_game_copies_rac3.py](test_game_copies_rac3.py) | Up Your Arsenal's multiplayer functions that run the main game's C: `mp/game_copies.tsv` |
