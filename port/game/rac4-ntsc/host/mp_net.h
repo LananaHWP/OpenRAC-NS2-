@@ -115,4 +115,8 @@ extern const struct openrac_net_hits_game mp_hits_game;
 void mp_netobj_reset_types(void);
 extern const struct mp_object_host mp_netobj_host;
 
+/* The ticks the disc would keep this pad back in a match (mp_shots.c). The others' consoles count on
+ * a movement packet's place being that much behind its buttons. */
+int rac4_mp_pad_lead(gaddr pad);
+
 #endif

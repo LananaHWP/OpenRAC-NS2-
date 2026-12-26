@@ -62,7 +62,7 @@ void func_L00_006066F0(gaddr pad, int ticks) {
     func_L00_006066F0__game(pad, 0);
 }
 
-static int lead_of(gaddr pad) {
+int rac4_mp_pad_lead(gaddr pad) {
     for (int i = 0; i < LOCALS; i++) {
         if (pad != 0 && leads[i].pad == pad) {
             return leads[i].ticks;
@@ -106,7 +106,7 @@ int func_00548620(
         return func_00548620__game(queue, kind, pad, local, time, source, item, slot, moby, data);
     }
 
-    const int lead = time == -1 && GREF(int32_t, NET_ALONE) == 0 ? lead_of(pad) : 0;
+    const int lead = time == -1 && GREF(int32_t, NET_ALONE) == 0 ? rac4_mp_pad_lead(pad) : 0;
 
     if (lead <= 0 || GREF(int32_t, pad + PAD_LEAD) != 0) {
         return func_00548620__game(queue, kind, pad, local, time, source, item, slot, moby, data);

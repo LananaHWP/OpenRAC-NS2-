@@ -431,7 +431,7 @@ void func_L00_006E8DC8(gaddr hero) {
     }
 
     openrac_net_hits_update(hero);
-    openrac_net_playback_own_begin(hero, 0);
+    openrac_net_playback_own_begin(hero, rac4_mp_pad_lead(GREF(gaddr, hero + HERO_PAD)));
     func_L00_006E8DC8__game(hero);
     openrac_net_playback_own_end();
 }
