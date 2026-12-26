@@ -188,7 +188,7 @@ static void put(const PingCamera* camera, int local, int slot, int kind) {
 
     if (hero != 0 && first != 0 && end > first && (end - first) % MOBY_BYTES == 0) {
         const PingLook look =
-            {func_00441088, OPENRAC_DATA(LINE_HIT), first, (end - first) / MOBY_BYTES};
+            {func_00441088, OPENRAC_DATA(LINE_HIT), first, (end - first) / MOBY_BYTES, 1};
 
         if (mp_ping_look(camera, &look, GREF(int32_t, hero + HERO_MOBY), &point)) {
             mp_ping_put(local, slot, kind, point);

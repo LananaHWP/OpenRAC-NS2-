@@ -25,8 +25,12 @@ int mp_ping_look(const PingCamera* camera, const PingLook* look, int skip, PingP
         return 0;
     }
     const gaddr cache = GREF(gaddr, hit + 4), tags = GREF(gaddr, hit + 8);
-    if (!cache || cache > GUEST_RAM_SIZE - 0x4000 || !tags || tags > GUEST_RAM_SIZE - 64
-        || GREF(unsigned, hit + 12) >= 8 || !GREF(gaddr, hit)) {
+    if (!GREF(gaddr, hit)) {
+        return 0;
+    }
+    if (!look->uncached
+        && (!cache || cache > GUEST_RAM_SIZE - 0x4000 || !tags || tags > GUEST_RAM_SIZE - 64
+            || GREF(unsigned, hit + 12) >= 8)) {
         return 0;
     }
 
@@ -48,8 +52,10 @@ int mp_ping_look(const PingCamera* camera, const PingLook* look, int skip, PingP
     memcpy(G(ray + 16), end, sizeof end);
     memcpy(saved.scratch, G(GUEST_SCRATCHPAD), sizeof saved.scratch);
     memcpy(saved.result, G(hit), sizeof saved.result);
-    memcpy(saved.cache, G(cache), sizeof saved.cache);
-    memcpy(saved.tags, G(tags), sizeof saved.tags);
+    if (!look->uncached) {
+        memcpy(saved.cache, G(cache), sizeof saved.cache);
+        memcpy(saved.tags, G(tags), sizeof saved.tags);
+    }
     saved.vu = openrac_vu0;
     for (unsigned i = 0; i < look->mobys; i++) {
         stamps[i] = GREF(uint32_t, look->first + MOBY_BYTES * i + MOBY_STAMP);
@@ -64,8 +70,10 @@ int mp_ping_look(const PingCamera* camera, const PingLook* look, int skip, PingP
     }
     free(stamps);
     openrac_vu0 = saved.vu;
-    memcpy(G(tags), saved.tags, sizeof saved.tags);
-    memcpy(G(cache), saved.cache, sizeof saved.cache);
+    if (!look->uncached) {
+        memcpy(G(tags), saved.tags, sizeof saved.tags);
+        memcpy(G(cache), saved.cache, sizeof saved.cache);
+    }
     memcpy(G(hit), saved.result, sizeof saved.result);
     memcpy(G(GUEST_SCRATCHPAD), saved.scratch, sizeof saved.scratch);
     memcpy(G(ray), arguments, sizeof arguments);

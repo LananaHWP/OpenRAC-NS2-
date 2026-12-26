@@ -33,8 +33,9 @@ with --level. Verdicts, a line each in DIR/verdicts.tsv:
 Sums are the host's in the first run (tools/interpreter's fp.h, host_adder): the port's floats are the host's on
 purpose. A function that differs is run again another way (WAYS below), and its best verdict counts.
 
-The allow list is checks/discgate.tsv beside hostgen.json: name, verdict, reason. A row whose function no longer
-has that verdict is told too.
+The allow list is checks/discgate.tsv beside hostgen.json: name, program, verdict, reason, how it was judged and what
+may differ (parts_of's words). A difference in anything else is told, whatever the reason says; so is a row whose
+function no longer has that verdict.
 """
 from __future__ import annotations
 
@@ -786,10 +787,54 @@ def run(game: Game, args) -> int:
 MILDER = ("lane", "nan", "wrong")
 
 
+def parts_of(said: str) -> set[str]:
+    """What differs in what the trials of a function said: result, result2 (its upper half), ram, scratchpad, vu0,
+    calls (one side makes a call the other does not), argN (a call's Nth word), stopped (the C did not end). Of a
+    trial that ran twice only the second time counts; last places do not."""
+    found: set[str] = set()
+    trial: list[str] = []
+    for line in (raw.strip() for raw in said.splitlines()):
+        if not line.startswith("^ "):
+            trial = [] if line.startswith("the next is") else [*trial, line]
+            continue
+        if not line.startswith("^ last"):
+            for text, after in zip(trial, [*trial[1:], ""]):
+                if m := re.match(r"result word (\d)", text):
+                    found.add("result" if m[1] == "0" else "result2")
+                elif m := re.match(r"(RAM|scratchpad|VU0)\b", text):
+                    found.add(m[1].lower())
+                elif text.startswith("the C stopped"):
+                    found.add("stopped")
+                elif re.match(r"call \d+, disc:", text):
+                    disc, c = (re.search(r": (\w+)\((.*?)\)", x) for x in (text, after))
+                    if not disc or not c or disc[1] != c[1]:
+                        found.add("calls")
+                        continue
+                    left, right = disc[2].split(), c[2].split()
+                    found |= {f"arg{i}" for i in range(max(len(left), len(right))) if left[i:i + 1] != right[i:i + 1]
+                              and not _near(left[i:i + 1], right[i:i + 1])}
+        trial = []
+    return found
+
+
+def _near(left: list[str], right: list[str]) -> bool:
+    """Whether two words of a call are a float's last places apart, or both addresses of the caller's own frame."""
+    if not left or not right:
+        return False
+    a, b = int(left[0], 16), int(right[0], 16)
+    return a >> 31 == b >> 31 and abs(a - b) <= 64 and a > 0x02000000 or all(0x01F00000 <= x < 0x02000000 for x in (a, b))
+
+
 def allowed(game: Game) -> dict[tuple[str, str], tuple[str, str]]:
     """The allow list: (name, program or * for each) -> verdict and reason; a row without a reason allows nothing."""
     path = game.game / "checks/discgate.tsv"
     return {(r[0], r[1]): (r[2], r[3]) for r in rows(path) if len(r) > 3 and r[3].strip()} if path.is_file() else {}
+
+
+def rows_by_place(game: Game) -> dict[tuple[str, str], list[str]]:
+    """The allow list's rows by name and program."""
+    path = game.game / "checks/discgate.tsv"
+    return {(r[0], r[1]): r for r in rows(path) if len(r) > 1} if path.is_file() else {}
 
 
 def seeded(game: Game) -> set[str]:
@@ -815,12 +860,20 @@ def report(game: Game, strict: bool) -> int:
         said = [allow[name, p][0] for p in (program, "*") if (name, p) in allow]
         return name in apart or any(MILDER.index(verdict) <= MILDER.index(v) for v in said if v in MILDER)
 
-    new = [r for r in bad if not reason(*r[:3])]
+    may = {k: set(r[5].split()) for k, r in rows_by_place(game).items() if len(r) > 5}
+    other = {}
+    for r in bad:
+        path = game.work / f"said/{r[0]}.{r[1]}"
+        may_here = [may[r[0], p] for p in (r[1], "*") if (r[0], p) in may]
+        if r[0] not in apart and may_here and path.is_file():
+            if more := parts_of(path.read_text(errors="replace")) - set().union(*may_here):
+                other[r[0], r[1]] = " ".join(sorted(more))
+    new = [r for r in bad if not reason(*r[:3]) or (r[0], r[1]) in other]
     stale = [k for k, (verdict, _) in allow.items()
              if k[1] != "*" and any((r[0], r[1]) == k and r[2] != verdict for r in found)]
     print(f"{len(bad)} differ, {len(new)} of them not in checks/discgate.tsv")
     for r in new if strict else new[:40]:
-        print("  " + "\t".join(r))
+        print("  " + "\t".join(r) + (f"\tdiffers in {other[r[0], r[1]]} too" if (r[0], r[1]) in other else ""))
     print("".join(f"  stale row: {name} {program}\n" for name, program in stale), end="")
     return 1 if strict and (new or stale) else 0
 

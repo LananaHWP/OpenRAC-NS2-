@@ -55,6 +55,12 @@ class Discgate(unittest.TestCase):
                          [("same", "host", "abc"), ("last", "ps2", "abc"), ("wrong", "host", "abc")])
         self.assertEqual(ran[:2], [("host", 3), ("ps2", 2)])
 
+    def test_what_differs_is_the_deciding_runs(self):
+        text = ("  RAM at 01800000: disc 00000001, C 00000002\n  the next is trial 1 with a zero for each denormal it loaded\n"
+                "  result word 1: disc 00000001, C 00000000\n  call 0, disc: 00200000( 1f7ff00 3f800000 5 )\n"
+                "  call 0, C: 00200000( 1f7ff80 3f800001 6 )\n  ^ wrong\n  RAM at 01800000: disc 3f800000, C 3f800001\n  ^ last place\n")
+        self.assertEqual(discgate.parts_of(text), {"result2", "arg2"})
+
     def test_check_wants_a_row_for_every_difference_and_no_stale_one(self):
         with tempfile.TemporaryDirectory() as t:
             game = SimpleNamespace(work=Path(t), game=Path(t))
@@ -72,6 +78,13 @@ class Discgate(unittest.TestCase):
             self.assertEqual(check(row.replace("a reason", "")), 1)
             self.assertEqual(check(row, "func_00100010\t3\twrong\tfixed since\n"), 1)
             self.assertEqual(check(row.replace("-1", "*")), 0)
+            # A row with its last column allows a difference in that alone.
+            whole = "func_00100000\t-1\twrong\ta reason\tread\t"
+            text = "  call 0, disc: 00200000( 1 2 3 )\n  call 0, C: 00200000( 1 2 4 )\n  trial 1, arguments:\n  ^ wrong\n"
+            (Path(t) / "said").mkdir(exist_ok=True)
+            (Path(t) / "said/func_00100000.-1").write_text(text)
+            self.assertEqual(check(whole + "arg2 ram\n"), 0)
+            self.assertEqual(check(whole + "result\n"), 1)
             # The port's own C with a seed file is discdiff.py's.
             (Path(t) / "hand").mkdir()
             (Path(t) / "hand/checks.tsv").write_text("func_00100000\t0\tp\tseeds.h\n")

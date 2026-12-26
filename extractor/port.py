@@ -128,8 +128,9 @@ FORMAT = 4
 # bangles as classes of their own; the pictures of the classes with empty slots, the hero's other
 # classes and the online skins (deadlocked.py), the chrome and glass maps, and the stashed moby textures
 # in the right order; the gameplay copy and the liquid surfaces the probe baker reads (bake-inputs),
-# as Up Your Arsenal's 11 and 14.
-GAME_FORMATS = {"rac1": 25, "rac2": 26, "rac3": 23, "rac4": 6}
+# as Up Your Arsenal's 11 and 14. 7: the other palettes of the hero's classes and of the missions'
+# classes (manifest "moby_palettes"): his suit is red, not palette 0's blue, which the second player's is.
+GAME_FORMATS = {"rac1": 25, "rac2": 26, "rac3": 23, "rac4": 7}
 
 
 def levels_format(game: str) -> int:

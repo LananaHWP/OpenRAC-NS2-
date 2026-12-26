@@ -52,8 +52,8 @@
     X(HERO_LIST, 0x003367B8u, 4)                                                                   \
     X(HUD_ROWS, 0x002F3414u, 12)                                                                   \
     X(HUD_ORDER, 0x002F348Cu, 4)                                                                   \
-    X(CAMERA_MODES, 0x00171DE0u, 1)        /* a player's camera mode, in the options */            \
-    X(CHOSEN_MODES, 0x001711D0u, 4)        /* and the one he has chosen */
+    X(CAMERA_MODES, 0x00171DE0u, 1) /* a player's camera mode, in the options */                   \
+    X(CHOSEN_MODES, 0x001711D0u, 4) /* and the one he has chosen */
 
 /* The match's: its scores, in the order RELAY_WIDE_MATCH has them. */
 #define MP_WIDE_MATCH(X)                                                                           \
@@ -134,21 +134,21 @@
 
 /* What the game keeps for each hero of its own. From MAP_DATA on, the addresses are the maps' (level 41). */
 #define MP_WIDE_HERO(X)                                                                            \
-    X(HERO_POOL, 0x01F0C850u, 0x3AB0) /* the heroes of other consoles */                           \
+    X(HERO_POOL, 0x01F0C850u, 0x3AB0)  /* the heroes of other consoles */                          \
     X(HERO_ITEMS, 0x001D3F90u, 0x12B0) /* weapons, levels and ammo */                              \
-    X(HERO_START, 0x00171B67u, 1)     /* the weapon a hero starts with */                          \
-    X(HERO_MODEL, 0x001DFBF0u, 4)     /* his skin's model */                                       \
-    X(HERO_TEXTURES, 0x001DFC18u, 4)  /* and its textures */                                       \
+    X(HERO_START, 0x00171B67u, 1)      /* the weapon a hero starts with */                         \
+    X(HERO_MODEL, 0x001DFBF0u, 4)      /* his skin's model */                                      \
+    X(HERO_TEXTURES, 0x001DFC18u, 4)   /* and its textures */                                      \
     X(HERO_BADGE, 0x00223580u, 4)                                                                  \
     X(HERO_TARGETS, 0x00248A40u, 0x110)                                                            \
-    X(HERO_NEAR, 0x002765F8u, 0x80)   /* the mobys around him */                                   \
+    X(HERO_NEAR, 0x002765F8u, 0x80) /* the mobys around him */                                     \
     X(HERO_COUNT_SHOTS, 0x00337F8Cu, 4)                                                            \
     X(HERO_THROWN, 0x00372E30u, 4)                                                                 \
     X(HERO_HEALING, 0x0036E150u, 16)                                                               \
-    X(HERO_REQUEST, 0x003919A8u, 28)  /* what is asked of him from outside */                      \
-    X(HERO_SHIELDS, 0x003360E0u, 16)   /* his four shields, which his team's shots go through */     \
-    X(SHOT_NORMALS, 0x00335780u, 0xF0) /* the last fifteen grounds his aim lay on, */               \
-    X(SHOT_COUNT, 0x00395940u, 4)       /* and how many there were */
+    X(HERO_REQUEST, 0x003919A8u, 28)   /* what is asked of him from outside */                     \
+    X(HERO_SHIELDS, 0x003360E0u, 16)   /* his four shields, which his team's shots go through */   \
+    X(SHOT_NORMALS, 0x00335780u, 0xF0) /* the last fifteen grounds his aim lay on, */              \
+    X(SHOT_COUNT, 0x00395940u, 4)      /* and how many there were */
 
 /* The teams' colours, eleven of each: ten teams and nobody. Without teams everybody is one, and the
  * twelfth player has the first colour again. */
@@ -173,11 +173,11 @@ enum mp_wide_table {
     /* No tables: a player's number cut to four bits. SEEN has the value it is cut from, the next one
      * gives the whole number for the cut one (mp_ids.h). */
     WIDE_SEEN = WIDE_TABLES,
-    WIDE_WHOLE,       /* a byte */
-    WIDE_CREATOR,     /* the top of an id */
+    WIDE_WHOLE,        /* a byte */
+    WIDE_CREATOR,      /* the top of an id */
     WIDE_EVENT_SENDER, /* bits 10 to 14 of an event's head */
     WIDE_MEMBERS,      /* a player's place in a team's list, which holds twenty (RESULT_TEAMS) */
-    WIDE_TINT,         /* a team in the four bits of a model's flags, from bit 11: only its colour */
+    WIDE_TINT, /* a team in the four bits of a model's flags, from bit 11: only its colour */
     WIDE_CLEAR_RESULTS, /* match_finish clears the previous results */
     WIDE_TEAM_COUNTS,   /* match update's local counts[10] */
     WIDE_TEAM_BYTES,    /* sizeof(counts) in its clear */
@@ -186,7 +186,7 @@ enum mp_wide_table {
     WIDE_COLOR_INDEX,   /* a colour lookup whose table varies by program */
     WIDE_SAVED_PAD,     /* a player's slot where the save's options go by pad */
     WIDE_START_TURN,    /* a player's slot as his place on the ring of eight he starts on */
-    WIDE_OWN_SLOT       /* a player's slot in his own weapons' ten entries, of which only his is used */
+    WIDE_OWN_SLOT /* a player's slot in his own weapons' ten entries, of which only his is used */
 };
 
 /* What a match on the network has for rows: 10, or the room's size past that. It holds until the
