@@ -4734,6 +4734,25 @@ class Places(unittest.TestCase):
             self.assertIn("0u, 0u, 0)", text)                              # the helper itself, for unplaced
             self.assertRegex(text, r"int game_unplaced\(int n\)\s*\{\s*return \(int\)\(\(\(int\)\(game_frames\(")
 
+    def test_a_corrected_call_in_a_static_helper_is_its_callers(self):
+        # Deadlocked's score displays set the time and the points through static inline helpers, whose calls
+        # misnamed_calls.tsv corrects for the caller. "misnamed_guard" said that these rows did nothing.
+        with tempfile.TemporaryDirectory() as tmp:
+            head = "# caller\tcallee\thome\tcanon\tsize\town\texe\twords\n"
+            (Path(tmp) / "copies.tsv").write_text(head)
+            (Path(tmp) / "misnamed.tsv").write_text(
+                head + "func_L01_004C4000\tfunc_L01_00516000\t1\t004C4000\t96\t00516100\t00000000\t4\n")
+            out = self.generate(Path(tmp),
+                "extern void func_L01_00516000(int);\n"
+                "static void score_set_time(int n) { func_L01_00516000(n); }\n"
+                "void func_L01_004C4000(int n) { score_set_time(n); }\n",
+                "func_L01_00516000\tlevel\t172\tfp\t1\t01:00516000\n"
+                "func_L01_004C4000\tlevel\t96\tfp2\t1\t01:004C4000\n",
+                {"relocate": [0x15F000, 0x600000], "call_copies": str(Path(tmp) / "copies.tsv"),
+                 "misnamed_calls": str(Path(tmp) / "misnamed.tsv"), "misnamed_guard": True})
+            self.assertIn("openrac_self_, 0x00516100u)", (out / "a.c").read_text())
+            self.assertEqual(json.loads((out / "report.json").read_text())["corrections_without_effect"], [])
+
     def test_a_static_helpers_cast_call_goes_where_its_callers_level_has_the_function(self):
         # rac3/pal's func_L01_004C44D8 (the ship vendor) shows its button's text through a static inline
         # helper that calls func_L01_00516D60 through a cast. The helper has no place, so it called
