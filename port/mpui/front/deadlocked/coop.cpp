@@ -90,7 +90,6 @@ void draw_game(Front& front, const ListRow& row, float landscape) {
     const bool refused = (game.flags & OPENRAC_FRONT_GAME_REFUSED) != 0;
     const Colour tone = lit ? theme::kBright : refused ? theme::kDisabled : theme::kGold;
     Area line = row.area.inset(6.0f, 3.0f * kDown);
-    line.cut_left(5.0f);
     draw_landscape(paint, line, game.planet.thumb, landscape, lit);
     const float each = line.h / 3.0f;
     Area first = line.cut_top(each);

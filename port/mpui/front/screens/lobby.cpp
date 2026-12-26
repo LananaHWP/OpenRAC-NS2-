@@ -49,7 +49,10 @@ void draw_lobby(Front& front, Area body) {
 
     if (front.wide()) {
         const Area rows = draw_heading(
-            ui, draw_box(ui, body.cut_left(150.0f)), say("ROOMS"), count_text(state.room_count)
+            ui,
+            draw_box(ui, body.cut_left(look().row_mark > 0.0f ? 196.0f : 150.0f)),
+            say("ROOMS"),
+            count_text(state.room_count)
         );
         body.cut_left(theme::kGap);
         ListSpec spec;

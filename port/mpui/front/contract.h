@@ -213,6 +213,7 @@ typedef struct openrac_front_game {
     char rules[160];  /* "All weapons, vehicles on" */
     char reason[128]; /* why this player cannot join it, "" when they can */
     char people[8][33];
+    int plan; /* the map's own, as openrac_front_state::map_plan; 0: none */
 } openrac_front_game;
 
 /* A chat room of the server's lobby. */

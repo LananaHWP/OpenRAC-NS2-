@@ -18,6 +18,7 @@ class Front;
 class Painter;
 class Ui;
 struct Frame;
+struct ListRow;
 
 // The gold and amber names are Up Your Arsenal's; each game puts its own colours in their places.
 struct Colours {
@@ -81,6 +82,9 @@ struct Look {
     void (*side_player)(
         Front& front, const Area& side, const openrac_front_person& person, std::string_view about
     ) = nullptr;
+    // An open game's row in FIND GAME and its height, in the place of one line of columns.
+    void (*game_row)(Front& front, const ListRow& row, const openrac_front_game& game) = nullptr;
+    float game_pitch = 0.0f;
     // Screens of the game's own, which draw their frame themselves and return its places.
     Frame (*online)(Front& front, std::string_view title) = nullptr;
     Frame (*create)(Front& front, std::string_view title) = nullptr;

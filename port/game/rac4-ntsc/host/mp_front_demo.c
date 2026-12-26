@@ -476,6 +476,10 @@ static int weapon_picture(int n) {
 }
 
 static void fill(openrac_front_state* state) {
+    for (int n = 0; n < COUNT(g_games); n++) {
+        g_games[n].plan = rac4_front_plan(map_picture(rac4_front_map_of(g_games[n].map)));
+    }
+
     rac4_front_fill_filters(state);
     rac4_front_fill_create(state);
     openrac_front_fill_settings(state);

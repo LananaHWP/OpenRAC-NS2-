@@ -43,7 +43,8 @@ public:
 
     void start() {
         lines.clear();
-        focus = {};
+        icons.clear();
+        focus = marked = {};
         thumb = {};
         unknown = 0;
         hourglasses = 0;
@@ -71,6 +72,7 @@ public:
                        : drawn_in(theme::kBar) && box.w > 8 && box.h > 5
                              && std::abs(ink.a - theme::kBar.a) < 0.001f) {
             focus = box;
+            marked = m_clip ? intersect(box, *m_clip) : box;
         }
         // The list uses a three-unit thumb, bright while held; Deadlocked's is as wide as its bar.
         if (deadlocked ? drawn_in({0, 0, 0, 0.0f}) && std::abs(box.w - look().bar) < 0.01f && box.h > 10
@@ -102,6 +104,7 @@ public:
 
     void icon(Icon icon, const Area& area, Colour) override {
         unknown += icon == Icon::UNKNOWN_DEVICE;
+        icons.push_back(area);
         hourglasses += icon == Icon::HOURGLASS;
         broken += std::isfinite(area.x) && area.w >= 0.0f ? 0 : 1;
     }
@@ -133,9 +136,11 @@ public:
     }
 
     Area focus, thumb;
+    Area marked;  // As much of the selection as is seen.
     int unknown = 0;
     int hourglasses = 0;
     std::vector<Line> lines;
+    std::vector<Area> icons;
     int broken = 0;  // Places that are no number, opacities outside 0 to 1.
 
 private:
@@ -2068,6 +2073,127 @@ bool collides(const Recorder& canvas) {
     return false;
 }
 
+// Whether what the selected row holds stands clear of the light corners of Deadlocked's selection,
+// which reach this far into it.
+bool clear_of_the_marks(const Recorder& canvas) {
+    constexpr float kCorner = 7.7f;
+    const Area& box = canvas.marked;
+
+    // A small one has no corners.
+    if (&look() != &kDeadlocked || box.w < 28.0f || box.h < 12.0f) {
+        return true;
+    }
+
+    const float left = box.x + kCorner;
+    const float right = box.right() - kCorner;
+    const auto stands = [&](float x, float past, float middle) {
+        const bool in_row =
+            middle > box.y && middle < box.bottom() && past > box.x && x < box.right();
+        return !in_row || (x >= left && past <= right);
+    };
+
+    // Every text follows its own shadow.
+    for (std::size_t n = 1; n < canvas.lines.size(); n += 2) {
+        const Recorder::Line& line = canvas.lines[n];
+
+        if (!stands(line.at.x, line.at.x + line.wide, line.at.y + 6.0f)) {
+            return false;
+        }
+    }
+
+    return std::ranges::all_of(canvas.icons, [&](const Area& icon) {
+        return icon.w > 20.0f || stands(icon.x, icon.right(), icon.middle_y());
+    });
+}
+
+// The selection's corners cover no letter and no icon, on every page and every tab of it.
+void test_the_selection_covers_nothing() {
+    for (const float width : {kNarrowWidth, kWideWidth, look().widest}) {
+        for (int screen = OPENRAC_FRONT_ONLINE; screen < OPENRAC_FRONT_SCREENS; ++screen) {
+            if (screen == OPENRAC_FRONT_PAGE || !exists(screen)) {
+                continue;
+            }
+
+            Session session(width);
+            session.world.state.stage =
+                screen == OPENRAC_FRONT_STAGING   ? OPENRAC_FRONT_STAGE_ROOM
+                : screen == OPENRAC_FRONT_LOADING ? OPENRAC_FRONT_STAGE_LOADING
+                : screen == OPENRAC_FRONT_RESULTS ? OPENRAC_FRONT_STAGE_RESULTS
+                                                  : OPENRAC_FRONT_STAGE_MENU;
+            session.frame();
+
+            if (session.world.state.stage == OPENRAC_FRONT_STAGE_MENU) {
+                session.open(screen);
+            }
+
+            for (const std::uint32_t press :
+                 {0u,
+                  PRESS_DOWN | 0u,
+                  PRESS_DOWN | 0u,
+                  PRESS_R1 | 0u,
+                  PRESS_DOWN | 0u,
+                  PRESS_R1 | 0u,
+                  PRESS_RIGHT | 0u}) {
+                session.press(press);
+                settle(session);
+
+                if (!clear_of_the_marks(session.canvas)) {
+                    std::printf(
+                        "the selection covers something: screen %d, width %.0f\n", screen, width
+                    );
+                }
+
+                CHECK(clear_of_the_marks(session.canvas));
+            }
+        }
+    }
+}
+
+// A record is only read: no row of it is marked.
+void test_a_record_has_no_selection() {
+    if (&look() != &kDeadlocked) {
+        return;
+    }
+
+    Session session;
+    session.frame();
+    session.open(OPENRAC_FRONT_STATS);
+    settle(session);
+    CHECK(session.canvas.focus.w == 0.0f);
+}
+
+// A ranked name of 15 letters keeps a gap to the clan beside it, and a member's place reads as a
+// friend's does.
+void test_columns_keep_a_gap() {
+    for (const float width : {kNarrowWidth, kWideWidth, look().widest}) {
+        Session session(width);
+        std::array<openrac_front_rank, 1> ranks{};
+        put(ranks[0].name, "WWWWWWWWWWWWWWW");
+        put(ranks[0].clan, "QFRCQ");
+        put(ranks[0].record, "9999 - 9999");
+        put(ranks[0].score, "99999");
+        ranks[0].place = 31;
+        session.world.state.ranks = ranks.data();
+        session.world.state.rank_count = 1;
+        put(session.world.friends[0].where, "Catacrom Graveyard, Conquest");
+        session.world.state.clan = session.world.friends.data();
+        session.frame();
+        session.front.memory().stat_tab = 3;
+        session.open(OPENRAC_FRONT_STATS);
+        settle(session);
+        const Recorder::Line* name = nullptr;
+        const Recorder::Line* clan = nullptr;
+
+        for (const Recorder::Line& line : session.canvas.lines) {
+            name = line.text.starts_with("WWWWW") ? &line : name;
+            clan = line.text == "QFRCQ" ? &line : clan;
+        }
+
+        CHECK(name != nullptr);
+        CHECK(clan == nullptr || name == nullptr || name->at.x + name->wide + 6.0f <= clan->at.x);
+    }
+}
+
 // Long names keep out of each other's way on every screen.
 void test_long_texts_stay_apart() {
     for (const float width : {kNarrowWidth, kWideWidth, look().widest}) {
@@ -2257,6 +2383,8 @@ void click_row(Session& session) {
 
 // Let the opening transition settle before reading the selected control.
 void open_for_pointer(Session& session, int screen) {
+    // Deadlocked's record has no selection; its ranking, the last tab, has one.
+    session.front.memory().stat_tab = &look() == &kDeadlocked ? 3 : 0;
     session.frame();
     session.open(screen);
     Input idle;
@@ -2528,6 +2656,9 @@ void test_all() {
     test_every_rules_box_draws();
     test_a_players_own_servers();
     test_long_texts_stay_apart();
+    test_the_selection_covers_nothing();
+    test_a_record_has_no_selection();
+    test_columns_keep_a_gap();
     test_scrolled_rows_are_whole();
     test_pointer_on_each_screen();
     test_any_order_of_presses();
