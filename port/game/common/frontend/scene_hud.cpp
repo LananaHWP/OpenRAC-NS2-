@@ -417,9 +417,7 @@ void set_packets(SceneFrame& frame) {
     input.sky_shells_under_sprites = scene.sky_shells_under_sprites;
 
     blend_sky_shells(frame);
-    // A shadow puts the alpha of what was drawn before it back (WorldGlow::background).
-    input.world_glow =
-        {.strength = scene.recording.world_glow, .background = scene.shadow_sets.empty()};
+    input.world_glow = {.strength = scene.recording.world_glow};
     input.effect_images = scene.effect_images;
     input.recording = scene.recording.empty() ? nullptr : &scene.recording;
     if (frame.output.alpha < 1.0f && !scene.split_motion.hud.empty()) {

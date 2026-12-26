@@ -29,7 +29,7 @@ int func_00453CB0(gaddr sphere, float far);
 int func_0047BDC0(__int128 centre, float radius, gaddr out);
 
 extern gaddr rac4_draw_owner, rac4_draw_callback;
-extern int rac4_in_world_quad;
+extern int rac4_in_world_quad, rac4_in_corner_quad;
 
 static uint8_t* memory;
 uint8_t* openrac_guest_base;
@@ -338,9 +338,10 @@ static void test_strips(void) {
     rac4_in_world_quad = 0;
     CHECK(strips == 2);
 
-    /* Four textured corners that show a panel the game drew go to the window as a quad; a strip of
+    /* Four textured corners of the routine for a quad that show a panel the game drew go to the window as a quad; a strip of
      * another count, one without a texture and one with a picture stay strips. */
     panel_shown = 1;
+    rac4_in_corner_quad = 1;
     func_0044CE08(4, at, at + 0x100u, at + 0x200u, 0, 1);
     CHECK(strips == 2 && panels == 1);
     CHECK(panel_corners[0] == at && panel_corners[1] == at + 0x100u && panel_corners[2] == at + 0x200u);
@@ -350,6 +351,13 @@ static void test_strips(void) {
     panel_shown = 0;
     func_0044CE08(4, at, at + 0x100u, at + 0x200u, 0, 1);
     CHECK(strips == 5 && panels == 1);
+
+    /* Four corners of any other routine stay a strip: a piece of the lava. */
+    panel_shown = 1;
+    rac4_in_corner_quad = 0;
+    func_0044CE08(4, at, at + 0x100u, at + 0x200u, 0, 1);
+    CHECK(strips == 6 && panels == 1);
+    panel_shown = 0;
 }
 
 /* Two callbacks: the first adds a node behind the last. */

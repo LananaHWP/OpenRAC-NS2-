@@ -22,6 +22,9 @@ extern unsigned rac4_draw_ordinal;
 /* How many times func_0044DB58 is running: its strip is the quad itself, already recorded. */
 extern int rac4_in_world_quad;
 
+/* How many times func_0044DAB0 or func_L01_0054FF10 is running: its strip is a quad of the world. */
+extern int rac4_in_corner_quad;
+
 /* Set while a frame made for a 4:3 picture is drawn (a weapon's upgrade, host/screen.c): the flat
  * quad behind it all reaches the sides of a wider one. */
 extern int rac4_quads_wide;

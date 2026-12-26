@@ -96,12 +96,10 @@ void EffectRenderer::collect_glow(const FrameInput& input, RenderState& state) {
 
     // The strips this part draws.
     for (const EffectStrip& strip : input.strips) {
-        // What the game's shadows came after glows no more, and a copy of the frame has no alpha
-        // of its own.
+        // A copy of the frame has no alpha of its own.
         if (strip.count < 3
             || static_cast<std::size_t>(strip.first) + strip.count > input.strip_vertices.size()
-            || !draws(strip) || strip.frame_copy
-            || (strip.before_mobys && !input.world_glow.background)) {
+            || !draws(strip) || strip.frame_copy) {
             continue;
         }
 

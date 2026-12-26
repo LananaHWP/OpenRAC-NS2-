@@ -20,6 +20,8 @@
 #define KNOWN_SETTINGS 0x00239540u
 
 void func_0044DB58__game(gaddr list, gaddr record, gaddr matrix, int flags);
+void func_0044DAB0__game(gaddr arrays, int flags);
+void func_L01_0054FF10__game(gaddr arrays, gaddr matrix, int flags);
 int func_0044DF08(int list, unsigned int name, long long word);
 void func_004E7990(int name, unsigned long long word, int unused);
 
@@ -176,6 +178,20 @@ int rac4_corner_quad(gaddr positions, gaddr colours, gaddr coordinates) {
     openrac_world_quad_draw(&quad, found);
 
     return 1;
+}
+
+/* 0x0044DAB0: the world's quad without a matrix, its corners, colours and coordinates in `arrays`. */
+void func_0044DAB0(gaddr arrays, int flags) {
+    rac4_in_corner_quad++;
+    func_0044DAB0__game(arrays, flags);
+    rac4_in_corner_quad--;
+}
+
+/* L01 0x0054FF10: the same, its corners moved by `matrix` first. */
+void func_L01_0054FF10(gaddr arrays, gaddr matrix, int flags) {
+    rac4_in_corner_quad++;
+    func_L01_0054FF10__game(arrays, matrix, flags);
+    rac4_in_corner_quad--;
 }
 
 /* 0x0044DE80: one setting, left out when it is known to be set and need not be repeated. The
