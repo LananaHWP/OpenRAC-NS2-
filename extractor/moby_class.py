@@ -598,6 +598,8 @@ def moby_classes(level) -> dict[int, MobyClass | None]:
             # Deadlocked's missions' classes with their bangles, as the level's own.
             if fmt.moby_bangles and level.missions:
                 result.update(bangle_classes(blob, remap, class_id, fmt, level.problems))
+            if fmt.moby_palettes and level.missions and result[class_id] is not None:
+                result[class_id].palettes = class_palettes(level, blob, remap)
     # His ship's hull is the disc's in every level, over any class 3412 of the level's own: the
     # game loads it over the class on each load (func_002925F0, from func_L00_002A3B88).
     for number, body in enumerate(level.ship_bodies):
@@ -615,6 +617,9 @@ def hero_classes(level, own: bytes, result: dict, fmt: games.Format) -> None:
         remap = deadlocked.hero_remap(number)
         result[class_id] = lenient(level, blob, remap, class_id, fmt, sequences=[] if number else class_sequences(own))
         result.update(bangle_classes(blob, remap, class_id, fmt, level.problems))
+        # His suit's other colour: the first player wears palette 1, the second palette 0.
+        if result[class_id] is not None:
+            result[class_id].palettes = class_palettes(level, blob, remap)
 
 
 def lenient(level, data: bytes, remap: list[int], class_id: int, fmt: games.Format,
