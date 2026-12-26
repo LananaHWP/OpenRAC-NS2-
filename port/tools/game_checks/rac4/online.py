@@ -6,7 +6,7 @@
     python3 port/tools/game_checks/rac4/online.py --exe <openrac-rac4-ntsc> --data <data> --levels <levels>
         --server-jar <server.jar> [--java JAVA] [--out build/rac4-online] [--players 2] [--map 44] [--mode 2]
         [--link "delay=80 jitter=20 loss=3"] [--seconds 90] [--every 200] [--free] [--duel KILLS] [--room-only]
-        [--script "CONSOLE SECONDS COMMAND;..."] [--rules OFFSET=VALUE,...] [--drawn 2]
+        [--script "CONSOLE SECONDS COMMAND;..."] [--rules OFFSET=VALUE,...] [--drawn 2] [--fight KILLS]
         [--lan ADDRESS --room 24] [--join HOST:PORT --first 9 --room 24]
 
 The first console opens MULTIPLAYER, makes a room and starts the match when everybody is in it; the others
@@ -24,6 +24,8 @@ but the first behind a bad line of its own (rac3/badlink.py has the words; Linux
 the first console's hero until the match ends after KILLS kills, and fails unless every console saw the same
 deaths and has the same results. --script has a console (0: every one) do what it is told in place of running
 about (OPENRAC_RAC4_MP_SCRIPT, port/game/rac4-ntsc/host/mp_probe_script.c). --room-only ends well once everybody is in the room.
+--fight is a match for a full room: all meet around the first hero, then half of them die at one time by the hands of the
+other half, by turns, until somebody has KILLS kills; the results are compared as a duel's are.
 --drawn N has only the first N consoles draw (OPENRAC_NO_RENDER for the others, which then take a third of the memory).
 
 A room too large for one computer is split over two: the first runs with --lan and its own address in the local
@@ -96,6 +98,16 @@ def presses(console: int, duel: int) -> str:
         x, y = STICKS[(i * (console % 5 + 1) + console) % len(STICKS)]
         runs.append(f"{frame}:0:{TURN}:{x}:{y}")
     return ",".join([MENU, *runs])
+
+
+def fight(kills: int) -> str:
+    """The script of a full room (mp_probe_script.c has the words), long enough for KILLS kills of each half."""
+    steps = ["4 ring 0 5"]
+    for start in range(9, 9 + 12 * (kills + 2), 12):
+        for after, attack, die in ((0, "odd", "even"), (6, "even", "odd")):
+            t = start + after
+            steps += [f"{t} {attack} pair 2.5", f"{t + 0.5} {die} health 1", f"{t + 0.7} {attack} press 800 1500"]
+    return ";".join(steps)
 
 
 class View:
@@ -252,6 +264,7 @@ def main() -> int:
                    help="the pictures' shapes, a console each and round again, as 4:3,21:9")
     p.add_argument("--env", action="append", default=[], help="NAME=VALUE for every console")
     p.add_argument("--free", action="store_true", help="no teams: everybody against everybody")
+    p.add_argument("--fight", type=int, default=0, metavar="KILLS")
     p.add_argument("--duel", type=int, default=0, metavar="KILLS")
     p.add_argument("--script", action="append", default=[], metavar='"CONSOLE SECONDS COMMAND;..."')
     p.add_argument("--rules", default="", help="bytes over the mode's rules: OFFSET=VALUE,..., the offset hexadecimal")
@@ -263,6 +276,10 @@ def main() -> int:
     p.add_argument("--room", type=int, default=0, help="the players in all, with --lan and --join")
     a = p.parse_args()
     a.room = a.room or a.players
+    ends = a.duel or a.fight  # the kills that end a match
+    if a.fight:
+        a.script.append(f"0 {fight(a.fight)}")
+        a.rules = ",".join(filter(None, (a.rules, f"19={a.fight}")))  # RULE_KILLS
     if a.join and (a.first < 2 or a.link):
         p.error("--join needs --first of 2 or more, and has no --link")
     from menus import LocalServer  # rac3's, which the lab there uses too
@@ -299,9 +316,9 @@ def main() -> int:
         server.stop()
     texts = [r.log.read_text(errors="replace") if r else "" for r in runs]
     views = [View(t) for t in texts]
-    pairs, wrong = judge(views, a.room_only or bool(a.duel), a.room, a.first)
-    if a.duel and not wrong:
-        wrong = judge_duel(views, a.duel)
+    pairs, wrong = judge(views, a.room_only or bool(ends), a.room, a.first)
+    if ends and not wrong:
+        wrong = judge_duel(views, ends)
         print(f"{views[0].matches} matches, deaths by client {views[0].ended}, "
               f"results (slot, kills, deaths) {views[0].results}")
     wrong += [f"console {i + 1} crashed (exit {r.exit_code})" if r else f"console {i + 1} did not start"
