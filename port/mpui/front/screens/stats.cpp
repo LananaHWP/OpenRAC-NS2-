@@ -249,7 +249,20 @@ void draw_stats(Front& front, Area body) {
     memory.stat_tab =
         std::min(ui.tabs(top, tabs, memory.stat_tab), static_cast<int>(tabs.size()) - 1);
 
-    if (memory.stat_tab == static_cast<int>(tabs.size()) - 1) {
+    const bool ranking = memory.stat_tab == static_cast<int>(tabs.size()) - 1;
+
+    // Whose record it is. The ranking needs the whole width for its columns.
+    if (look().side_player != nullptr && front.wide() && !ranking) {
+        const openrac_front_person& me = state.me;
+        const std::string rank = has(me, OPENRAC_FRONT_GUEST)
+                                     ? std::string(say("Guest, not ranked"))
+                                 : me.rank > 0 ? say("Rank {0}", std::to_string(me.rank))
+                                               : std::string(say("Not ranked yet"));
+        look().side_player(front, body.cut_right(190.0f), me, rank);
+        body.cut_right(theme::kGap);
+    }
+
+    if (ranking) {
         draw_ranking(front, body);
     } else {
         draw_record(front, body, memory.stat_tab);

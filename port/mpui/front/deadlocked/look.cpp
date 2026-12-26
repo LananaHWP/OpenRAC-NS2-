@@ -84,6 +84,19 @@ Area side_art(Front& front, Area& side, int screen, float keep) {
     return picture;
 }
 
+void side_player(
+    Front& front, const Area& side, const openrac_front_person& person, std::string_view about
+) {
+    Painter& paint = front.paint();
+    draw_hero(front, side, person, ART_HERO);
+    Area words = side;
+    words = words.cut_bottom(48.0f);
+    paint.fill_down(words, {0, 0, 0, 0.0f}, {0, 0, 0, 0.75f});
+    words = words.inset(8.0f, 3.0f);
+    paint.text(words.cut_top(23.0f), person.name, kBodyText, name_colour(person.flags, true));
+    paint.text(words, about, kSmallText, theme::kGold);
+}
+
 Area popup(Ui& ui, const Area& box, std::string_view title) {
     Painter& paint = ui.paint();
     constexpr float kHead = 24.0f;
@@ -197,6 +210,7 @@ constinit const Look kDeadlocked{
     .scroll_bar = scroll_bar,
     .status = draw_server_status,
     .side_art = side_art,
+    .side_player = side_player,
     .online = draw_online_page,
     .create = draw_create_page,
     .staging = draw_staging_page,

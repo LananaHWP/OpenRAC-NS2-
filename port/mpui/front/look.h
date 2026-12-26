@@ -9,6 +9,7 @@
 
 #include <string_view>
 
+#include "mpui/front/contract.h"
 #include "mpui/front/geometry.h"
 
 namespace openrac::mpui::front {
@@ -76,6 +77,10 @@ struct Look {
     // Draws the picture of `screen` at the top of a page's side, leaves `keep` of its height for the
     // rest and takes what it used off `side`. Returns where it is; nothing where none fits.
     Area (*side_art)(Front& front, Area& side, int screen, float keep) = nullptr;
+    // Shows a player in 3D over a page's side, with the name and `about` at the foot.
+    void (*side_player)(
+        Front& front, const Area& side, const openrac_front_person& person, std::string_view about
+    ) = nullptr;
     // Screens of the game's own, which draw their frame themselves and return its places.
     Frame (*online)(Front& front, std::string_view title) = nullptr;
     Frame (*create)(Front& front, std::string_view title) = nullptr;
