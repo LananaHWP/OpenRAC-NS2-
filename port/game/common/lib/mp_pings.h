@@ -94,12 +94,14 @@ int mp_ping_ray(const PingCamera* camera, float end[4]);
 int mp_ping_point(const float position[3], PingPoint* point);
 
 /* What a look for a mark reads and must leave as it was: the game's collision query and its record of
- * the hit (the cache's address at +4, its tags' at +8, the count at +0x10, the place at +0x20). */
+ * the hit (the cache's address at +4, its tags' at +8, the count at +0x10, the place at +0x20).
+ * Deadlocked's query has no cache, and leaves +4 to +0xC empty. */
 typedef struct {
     int (*line)(int from, int to, int flags, int skip, int damage);
     uint32_t hit;   /* the record's address */
     uint32_t first; /* the first moby, of 256 bytes each with its stamp at +0xA0 */
     unsigned mobys;
+    int uncached; /* the query has no cache to keep */
 } PingLook;
 
 /* The first thing in the camera's way besides the moby `skip`. Everything the query writes is put
