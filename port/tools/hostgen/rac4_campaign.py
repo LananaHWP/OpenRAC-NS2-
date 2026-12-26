@@ -11,6 +11,12 @@ from __future__ import annotations
 import re
 
 IMPORTS = {
+    "coop_stats": "void * coop_stats(void *, int)",
+    "coop_stat_slot": "int coop_stat_slot(int)",
+    "coop_compare": "void coop_compare(void)",
+    "coop_changed": "int coop_changed(int, int)",
+    "coop_sum": "int coop_sum(void *)",
+    "coop_backup": "void coop_backup(int)",
     "coop_weapon": "void * coop_weapon(void *, int)",
     "coop_start": "void * coop_start(void *, int)",
     "coop_limit": "int coop_limit(int)",
@@ -21,6 +27,32 @@ IMPORTS = {
 }
 
 EDITS = {
+    "004D64F0": [
+        ("total_ += D_0020B480[1].field;",
+         "total_ += D_0020B480[1].field + coop_sum(&D_0020B480[0].field);"),
+    ],
+    "L15_004EC300": [
+        ("func_L00_005BCBF0(save7, D_20B480, 0x540);",
+         "func_L00_005BCBF0(save7, D_20B480, 0x540); coop_backup(0);"),
+        ("func_L00_005BCBF0(D_20B480, save7, 0x540);",
+         "func_L00_005BCBF0(D_20B480, save7, 0x540); coop_backup(1);"),
+    ],
+    "L01_00498D70": [
+        ("D_0039DEA8 = *b;", "D_0039DEA8 = *b; coop_compare();"),
+    ],
+    "L01_00497EC0": [
+        # Retain the disc's first pair, object tests, and type vs group distinction.
+        ("!= liveTotal(1)", "!= liveTotal(1) || coop_changed(0, 0)"),
+        ("!= liveOther(1)", "!= liveOther(1) || coop_changed(16, 16)"),
+        ("!= liveType(1, i)", "!= liveType(1, i) || coop_changed(0xB4 + 4*i, 0xB4 + 4*i)"),
+        ("!= liveType(1, s->exclude)",
+         "!= liveType(1, s->exclude) || coop_changed(0xB4 + 4*s->exclude, 0xB4 + 4*s->exclude)"),
+        ("!= liveGroup(1, i)", "!= liveGroup(1, i) || coop_changed(0x218 + 4*i, 0x218 + 4*i)", 2),
+        ("== liveType(1, s->type)",
+         "== liveType(1, s->type) && !coop_changed(0xB4 + 4*s->type, 0xB4 + 4*s->type)"),
+        ("== liveGroup(1, s->group)",
+         "== liveGroup(1, s->group) && !coop_changed(0x218 + 4*s->type, 0x218 + 4*s->group)"),
+    ],
     "L00_006E8DC8": [
         ("D_00220690[hero->f2FEA] = hero->f2318;",
          "s32 *item = coop_weapon(D_00220690, hero->f2FEA); if (item) *item = hero->f2318;"),
@@ -62,6 +94,32 @@ EDITS = {
         ('func_005BCAE0(&D_307B30, 0, 0x470);', 'func_005BCAE0(&D_307B30, 0, 0x470); coop_level();'),
     ],
 }
+
+
+# Only the guards paired with writes to these rows. Several units use a different
+# name for the same 2A0-byte layout.
+for unit, index, kind, guards, writes in (
+    ("00415F40", "idx", "Stats", 2, 2),
+    ("004FC6F0", "idx", "Stats", 4, 6),
+    ("005185D0", "hero->index", "PlayerStat", 1, 1),
+    ("00519958", "hero->index", "PlayerStat", 1, 1),
+    ("005274A0", "p->f2F10", "PlayerStats", 1, 1),
+    ("L00_006E9E28", "hero->f2F10", "Stats", 2, 2),
+    ("L01_003D2D68", "p->index", "Stats", 1, 1),
+    ("L01_003D7900", "player->index", "Stats", 1, 1),
+    ("L01_003E85C8", "player", "PlayerStat", 2, 2),
+    ("L01_003F3928", "index", "Stats", 2, 2),
+    ("L01_00406F30", "player", "Stats", 2, 2),
+    ("L01_0040E5B8", "index", "Stats", 2, 2),
+    ("L01_00415060", "player", "Stats", 2, 2),
+    ("L01_00425200", "player->index", "Stats", 1, 1),
+    ("L01_0044ECC0", "i", "Stats", 4, 4),
+    ("L01_004FA678", "idx", "Stats", 4, 6),
+):
+    EDITS.setdefault(unit, []).extend([
+        (f"{index} < 2)", f"coop_stat_slot({index}))", guards),
+        (f"D_0020B480[{index}].", f"(({kind} *)coop_stats(D_0020B480, {index}))->", writes),
+    ])
 
 
 def path_for(name: str) -> str:

@@ -150,6 +150,40 @@ static void weapons(int n) {
     CHECK(GREF(uint8_t, game_coop_start(starts, n - 1)) == n + 2);
 }
 
+static void stats(int n) {
+    const gaddr base = 0x20B480;
+    rows(n, game_coop_stats, base, 0x2A0);
+    CHECK(game_coop_stat_slot(n - 1));
+    CHECK(!game_coop_stat_slot(4));
+    if (n > 2) CHECK(!game_coop_stat_slot(-1) && !game_coop_stat_slot(n));
+    game_coop_compare();
+    CHECK(!game_coop_changed(0, 0));
+    save();
+    if (n > 2) {
+        const gaddr last = game_coop_stats(base, n - 1);
+        GREF(int, last + 0xB4)++;
+        GREF(int, last + 0x218)++;
+        CHECK(game_coop_changed(0xB4, 0xB4));
+        CHECK(game_coop_changed(0x21C, 0x218));
+        CHECK(!game_coop_changed(0x218, 0x21C));
+        CHECK(!game_coop_changed(0, 0));
+        game_coop_compare();
+        CHECK(!game_coop_changed(0xB4, 0xB4));
+    }
+    restore();
+    CHECK(!game_coop_changed(0xB4, 0xB4));
+    for (int i = 0; i < n; ++i) GREF(int, game_coop_stats(base, i) + 0xBC) = i;
+    const int sum = n == 4 ? 5 : n == 3 ? 2 : 0;
+    CHECK(game_coop_sum(base + 0xBC) == sum);
+    game_coop_backup(0);
+    game_coop_progress();
+    CHECK(game_coop_sum(base + 0xBC) == 0);
+    game_coop_backup(1);
+    CHECK(game_coop_sum(base + 0xBC) == sum);
+    CHECK(GREF(uint8_t, base + 0x540) == 0xBC);
+    CHECK(GREF(uint8_t, game_coop_start(PROGRESS + 0x27, n - 1)) == n + 2);
+}
+
 int main(void) {
     openrac_guest_base = calloc(1, GUEST_RAM_SIZE);
     CHECK(openrac_guest_base);
@@ -157,6 +191,7 @@ int main(void) {
         start(n);
         history(n);
         weapons(n);
+        stats(n);
         guards();
         if (n <= 2) CHECK(!sites.used);
         RAC4_HERE(int, MULTIPLAYER) = 1;

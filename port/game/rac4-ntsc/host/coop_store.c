@@ -11,6 +11,9 @@
 #include "rac4_game.h"
 
 enum {
+    STATS = 4,
+    COMPARE = 5,
+    BACKUP = 6,
     WEAPON = 2,
     START = 3,
     HISTORY = 1,
@@ -84,6 +87,7 @@ gaddr game_coop_start(gaddr base, int slot) {
 
 void game_coop_progress(void) {
     if (seats()) {
+        memset(G(extra(STATS, 0, 0x540)), 0, 0x540);
         memset(G(extra(WEAPON, 0, 8)), 0, 8);
         memset(G(extra(START, 0, 2)), 0, 2);
     }
@@ -100,4 +104,66 @@ int game_coop_forget(gaddr weapons, gaddr starts, int item) {
         if (GREF(uint8_t, byte) == item) GREF(uint8_t, byte) = 2;
     }
     return n != 0;
+}
+
+#define STAT_BASE 0x0020B480u
+#define STAT_BYTES 0x2A0u
+
+gaddr game_coop_stats(gaddr base, int slot) {
+    return row(base, slot, STAT_BYTES, STATS);
+}
+
+int game_coop_stat_slot(int slot) {
+    const int n = seats();
+    return n ? (unsigned)slot < (unsigned)n : slot < 2;
+}
+
+void game_coop_compare(void) {
+    const int n = seats();
+    if (n) {
+        memcpy(G(extra(COMPARE, 0, 2 * STAT_BYTES)), G(game_coop_stats(STAT_BASE, 2)),
+               (unsigned)(n - 2) * STAT_BYTES);
+    }
+}
+
+int game_coop_changed(int before, int now) {
+    const int n = seats();
+    if ((unsigned)before >= STAT_BYTES || (unsigned)now >= STAT_BYTES || ((before | now) & 3)) {
+        return 0;
+    }
+    for (int i = 2; i < n; ++i) {
+        const gaddr old = extra(COMPARE, 0, 2 * STAT_BYTES) + (unsigned)(i - 2) * STAT_BYTES;
+        if (GREF(int, old + before) != GREF(int, game_coop_stats(STAT_BASE, i) + now)) return 1;
+    }
+    return 0;
+}
+
+int game_coop_sum(gaddr field) {
+    const int n = seats();
+    unsigned total = 0;
+    for (int i = 2; i < n; ++i) {
+        total += GREF(unsigned, game_coop_stats(STAT_BASE, i) + (field - STAT_BASE));
+    }
+    return (int)total;
+}
+
+/* The final level temporarily replaces progress with a fresh save. Its original 540-byte
+ * stack copy and 3C-byte progress copy stay exactly as they are. */
+void game_coop_backup(int restore) {
+    const int n = seats();
+    if (!n) return;
+    const gaddr saved = extra(BACKUP, 0, 2 * STAT_BYTES + 10);
+    const gaddr live = game_coop_stats(STAT_BASE, 2);
+    const gaddr start = game_coop_start(PROGRESS + 0x27, 2);
+    const gaddr weapon = game_coop_weapon(0, 2);
+    const unsigned size = (unsigned)(n - 2) * STAT_BYTES;
+    if (restore) {
+        memcpy(G(live), G(saved), size);
+        memcpy(G(weapon), G(saved + size), 8);
+        memcpy(G(start), G(saved + size + 8), 2);
+    } else {
+        memcpy(G(saved), G(live), size);
+        memcpy(G(saved + size), G(weapon), 8);
+        memcpy(G(saved + size + 8), G(start), 2);
+    }
 }

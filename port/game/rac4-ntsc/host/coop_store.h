@@ -19,4 +19,11 @@ int game_coop_limit(int);
 int game_coop_forget(gaddr, gaddr, int);
 void game_coop_progress(void);
 
+gaddr game_coop_stats(gaddr, int);
+int game_coop_stat_slot(int);
+void game_coop_compare(void);
+int game_coop_changed(int, int);
+int game_coop_sum(gaddr);
+void game_coop_backup(int);
+
 #endif
