@@ -500,7 +500,7 @@ typedef struct openrac_moby_query {
     uint32_t flags;
     uint32_t class_count;
     int32_t classes[OPENRAC_MOBY_QUERY_CLASSES];
-    float near[3];
+    float near_point[3];  /* not "near": windows.h makes that an empty macro */
     float radius;
     uint32_t max;
 } openrac_moby_query;

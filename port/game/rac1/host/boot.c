@@ -524,7 +524,7 @@ static int moby_query(const openrac_moby_query* q, uint32_t* out, uint32_t capac
                 continue;
             }
             for (int c = 0; c < 3; ++c) {
-                d2 += (p[c] - q->near[c]) * (p[c] - q->near[c]);
+                d2 += (p[c] - q->near_point[c]) * (p[c] - q->near_point[c]);
             }
             if (q->radius > 0.0f && d2 > q->radius * q->radius) {
                 continue;

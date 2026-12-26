@@ -1161,7 +1161,7 @@ int omni_mobys(lua_State* L) {
     openrac_moby_query q{};
     q.flags = static_cast<std::uint32_t>(luaL_optinteger(L, 1, 0));
     for (int i = 0; i < 3; ++i) {
-        q.near[i] = static_cast<float>(luaL_optnumber(L, 2 + i, 0.0));
+        q.near_point[i] = static_cast<float>(luaL_optnumber(L, 2 + i, 0.0));
     }
     q.radius = static_cast<float>(luaL_optnumber(L, 5, 0.0));
     q.max = static_cast<std::uint32_t>(luaL_optinteger(L, 6, 0));
