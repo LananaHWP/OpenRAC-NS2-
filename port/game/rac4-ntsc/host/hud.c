@@ -55,6 +55,9 @@
 /* An element's place across, in parts of the screen. */
 #define ELEMENT_X 0x14u
 
+/* Half the height of the score's bar between the views, with some room, in the game's pixels. */
+#define SCORE_BAR_HALF 14.0f
+
 /* The slots of the parts that leave the middle (func_00505B70's first argument at each part's
  * set-up). */
 enum {
@@ -161,7 +164,7 @@ static int split_view(openrac_ui_split_view* view) {
     const float wider = openrac_game_picture_wider();
 
     if (RAC4_WORD(int32_t, SPLIT_SCREEN) == 0 || player < 0 || player >= EVERY_PLAYER
-        || wider <= 1.001f) {
+        || (wider <= 1.001f && rac4_view_below_hud() == 0.0f)) {
         return 0;
     }
 
@@ -173,20 +176,62 @@ static int split_view(openrac_ui_split_view* view) {
 
     const float w = (float)width, h = (float)height;
     const float left = GREF(float, place) * w, right = GREF(float, place + 4u) * w;
+    const float bottom = GREF(float, place + 12u) * h - rac4_view_below_hud();
 
     *view = (openrac_ui_split_view){
         .rect =
             {0.5f * w + (left - 0.5f * w) * wider,
              GREF(float, place + 8u) * h,
              0.5f * w + (right - 0.5f * w) * wider,
-             GREF(float, place + 12u) * h},
-        .canvas = {left, GREF(float, place + 8u) * h, right, GREF(float, place + 12u) * h},
+             bottom},
+        .canvas = {left, GREF(float, place + 8u) * h, right, bottom},
         .scale = 1.0f,
         /* The way out for a view's share of the picture. The player's setting is in what moves. */
         .side = (float)way_out() * (right - left) / w,
     };
 
     return 1;
+}
+
+/* What an element that is moved belongs to. */
+enum {
+    OF_A_VIEW = 1,
+    OF_ALL_VIEWS
+};
+
+/* With two views side by side, where the parts go that stand at the foot of a view or between two lying
+ * ones: the radar to the foot of its view, the score's bar to that of the screen, below the radar. `view`
+ * is what holds without, `moved` what the element is drawn with. Returns 0 for one that stays. */
+static int beside_place(int slot, openrac_ui_split_view* view, openrac_ui_split_view* moved) {
+    const float below = rac4_view_below_hud();
+    const int player = page_player();
+
+    if (slot == SLOT_RADAR && below > 0.0f && split_view(view)) {
+        *moved = *view;
+        moved->rect[1] += below - 2.0f * SCORE_BAR_HALF;
+        moved->rect[3] += below - 2.0f * SCORE_BAR_HALF;
+        return OF_A_VIEW;
+    }
+
+    if ((slot == SLOT_COUNTERS || slot == SLOT_METER) && rac4_views_beside()
+        && (player < 0 || player >= EVERY_PLAYER)) {
+        int width, height;
+
+        rac4_screen_size(&width, &height);
+
+        const float w = (float)width, h = (float)height;
+        const float more = 0.5f * w * (openrac_game_picture_wider() - 1.0f);
+        const float down = 0.5f * h - SCORE_BAR_HALF;
+
+        *moved = (openrac_ui_split_view){
+            .rect = {-more, down, w + more, h + down},
+            .canvas = {-more, 0.0f, w + more, h},
+            .scale = 1.0f,
+        };
+        return OF_ALL_VIEWS;
+    }
+
+    return 0;
 }
 
 /* 0x005002A8: draws the current page, `page` the address of its place in the manager. */
@@ -196,7 +241,7 @@ void func_005002A8(gaddr page) {
 
     /* The page over a split screen's frame is no part of it. */
     if (s_frame) {
-        openrac_frame_wide(0);
+        rac4_wide_holds(0);
     }
 
     rac4_view_interface(1);
@@ -217,7 +262,7 @@ void func_005002A8(gaddr page) {
     rac4_view_interface(0);
 
     if (s_frame) {
-        openrac_frame_wide(1);
+        rac4_wide_holds(1);
     }
 }
 
@@ -225,9 +270,9 @@ void func_005002A8(gaddr page) {
  * the panels beside them, over the whole of a wider window as the views are. */
 void func_L00_005940A0(void) {
     s_frame = 1;
-    openrac_frame_wide(1);
+    rac4_wide_holds(1);
     func_L00_005940A0__game();
-    openrac_frame_wide(0);
+    rac4_wide_holds(0);
     s_frame = 0;
 }
 
@@ -291,7 +336,18 @@ void func_0050C2B0(gaddr element, float opacity, int rect, int arg) {
         openrac_ui_place_whole(side, toward);
     }
 
+    openrac_ui_split_view view, moved;
+    const int moves = beside_place(slot, &view, &moved);
+
+    if (moves) {
+        openrac_ui_view(&moved);
+    }
+
     func_0050C2B0__game(element, opacity, rect, arg);
+
+    if (moves) {
+        openrac_ui_view(moves == OF_A_VIEW ? &view : NULL);
+    }
 
     if (toward != MIDDLE) {
         openrac_ui_place_end();
