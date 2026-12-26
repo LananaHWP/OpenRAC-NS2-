@@ -1,0 +1,233 @@
+# Differences port/tools/hostgen/discgate.py finds that are no fault of the port: a row a function, sorted by name,
+# each with its reason. What has no row is not explained or not fixed yet.
+# name	program (* for each)	verdict	reason
+func_00122AF8	*	wrong	printf's arguments and format are random words; the C reads as many of them as the disc's, from other places of the stack
+func_00123E28	*	wrong	printf's arguments and format are random words; the C reads as many of them as the disc's, from other places of the stack
+func_00127A08	*	wrong	the library's status register and $gp, which the port has not: nothing reads them
+func_00131A90	*	nan	no number: the library's own is a global the gate fills with random words
+func_00131E80	*	nan	no number: the library's own is a global the gate fills with random words
+func_00132BA8	*	nan	no number: the library's own is a global the gate fills with random words
+func_001370F8	*	wrong	the library's status register and $gp, which the port has not: nothing reads them
+func_0013C8D8	*	wrong	an index or a length out of range, which reads or writes past a local's end
+func_001480F8	*	wrong	a random length: the C does not end in the trial's time
+func_00149570	*	wrong	an index or a length out of range, which reads or writes past a local's end
+func_00149C70	*	wrong	an index or a length out of range, which reads or writes past a local's end
+func_003F1038	*	wrong	the callback of the online library's check, which the port does not run
+func_003F19A0	*	wrong	the callback of the online library's check, which the port does not run
+func_00422CB0	*	lane	the fourth word of a position or a direction, which nothing reads
+func_004239C8	*	wrong	an argument its callee does not use, or shifts out
+func_00424040	*	lane	the fourth word of a position or a direction, which nothing reads
+func_0042F918	*	wrong	an argument its callee does not use, or shifts out
+func_004338F8	*	lane	the fourth word of a position or a direction, which nothing reads
+func_004420A0	*	wrong	its code starts a program of the vector unit; the port's is C and leaves that unit's memory alone
+func_00442EC0	*	wrong	its code starts a program of the vector unit; the port's is C and leaves that unit's memory alone
+func_00443A38	*	wrong	its code starts a program of the vector unit; the port's is C and leaves that unit's memory alone
+func_00444C98	*	wrong	the callee is a header's inline C in the port, so the disc's call has no partner
+func_00444CA8	*	wrong	the callee is a header's inline C in the port, so the disc's call has no partner
+func_00444CE8	*	wrong	its code starts a program of the vector unit; the port's is C and leaves that unit's memory alone
+func_00444ED0	*	wrong	its code starts a program of the vector unit; the port's is C and leaves that unit's memory alone
+func_004450F0	*	wrong	its code keeps the tube in the vector unit's registers, the port in a record of its own
+func_00454350	*	wrong	an index or a length out of range, which reads or writes past a local's end
+func_004697C0	*	wrong	its code asks the console's DMA for the transfer; the port copies at once
+func_00469840	*	wrong	its code asks the console's DMA for the transfer; the port copies at once
+func_0046E8A0	*	wrong	a trap the linker left, one word: no function
+func_0046FD40	*	wrong	a constant of the decompilation, 0 for 10000.0f (DECOMP-FIXES.md)
+func_004700F0	*	wrong	the callee is a header's inline C in the port, so the disc's call has no partner
+func_00470338	*	wrong	a bit already clear: the disc's code stops there in an endless loop, by design
+func_00470410	*	wrong	the callee is a header's inline C in the port, so the disc's call has no partner
+func_00474818	*	lane	the fourth word of a position or a direction, which nothing reads
+func_004777C8	*	wrong	a local no path has set with this random data
+func_00493BF8	*	wrong	a local no path has set with this random data
+func_004963C8	*	wrong	the last places of a product of large numbers
+func_00499DF8	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_00499F38	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_0049A068	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_0049A938	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_0049B3D8	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_004A3A28	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_004A52E0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_004A66E0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_004A9E50	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_004AD690	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_004AE040	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_004AF740	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_004AFA38	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_004B7BC0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_004B8FF0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_004B99D0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_004BAD90	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_004BD468	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_004C14F0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_004C5670	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_004C94F8	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_004CB620	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_004CD740	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_004CE448	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_004CF208	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_004CFEE8	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_004D14F0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_004D20A8	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_004D5C30	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_004D7250	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_004D8380	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_004D8B80	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_004D95C8	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_004E02C0	*	wrong	the last places of an angle's difference, cut to an integer
+func_004E9D60	*	lane	the fourth word of a position or a direction, which nothing reads
+func_004ED7F8	*	lane	the fourth word of a position or a direction, which nothing reads
+func_004F8F30	*	wrong	one or three trials of numbers no game has (above 1e19): the rounding of what cancels
+func_004FE4A0	*	wrong	its code starts a program of the vector unit; the port's is C and leaves that unit's memory alone
+func_0051B168	*	wrong	one or three trials of numbers no game has (above 1e19): the rounding of what cancels
+func_0051BF10	*	lane	the fourth word of a position or a direction, which nothing reads
+func_0051C940	*	lane	the fourth word of a position or a direction, which nothing reads
+func_005256E0	*	lane	the fourth word of a position or a direction, which nothing reads
+func_01E9ACB0	*	wrong	no return value on that path
+func_01EA0668	*	wrong	an argument the caller has not given
+func_01EABAF8	*	wrong	a counter off by one in one trial, when its lock's word is random
+func_01EB5EA0	*	wrong	a local no path has set with this random data
+func_01EC3028	*	wrong	a local no path has set with this random data
+func_01ED94F0	*	wrong	alloca of a random length: the addresses are the stack's
+func_01ED9820	*	wrong	alloca of a random length: the addresses are the stack's
+func_01ED9CA0	*	wrong	alloca of a random length: the addresses are the stack's
+func_01EDA9E0	*	wrong	an argument the caller has not given
+func_01EDB980	*	wrong	alloca of a random length: the addresses are the stack's
+func_01EDBA40	*	wrong	alloca of a random length: the addresses are the stack's
+func_01EDF418	*	wrong	an argument the caller has not given
+func_01EE2CE0	*	wrong	a local no path has set with this random data
+func_01EE5CF0	*	wrong	a word of the disc patched over the call: the C clears what the disc's code skips
+func_01EE6254	*	wrong	a word of the disc patched over the call: the C clears what the disc's code skips
+func_01EE62AC	*	wrong	a word of the disc patched over the call: the C clears what the disc's code skips
+func_01EE6304	*	wrong	a word of the disc patched over the call: the C clears what the disc's code skips
+func_01EE8090	*	wrong	a random length writes a zero past the local it is for
+func_01EE8160	*	wrong	a random length writes a zero past the local it is for
+func_01EF5330	*	wrong	a structure by value: its address in the C, its words in the disc's registers
+func_01EFB224	*	wrong	a random length writes a zero past the local it is for
+func_01EFEBA8	*	wrong	no return value on that path
+func_01F06F10	*	wrong	a random length writes a zero past the local it is for
+func_L00_004F4008	*	wrong	the online library's decrypted code, which the port does not run
+func_L00_004F4830	*	wrong	the online library's decrypted code, which the port does not run
+func_L00_004F6560	*	wrong	the online library's decrypted code, which the port does not run
+func_L00_004F6878	*	wrong	the online library's decrypted code, which the port does not run
+func_L00_00501F20	*	wrong	the address of a local, which is elsewhere in the C's frame
+func_L00_00510530	*	wrong	random lengths and divisors: no end, or a division by 0
+func_L00_00519B40	*	wrong	an argument the caller has not given, or the upper half of one its callee does not read
+func_L00_00519BB8	*	wrong	an argument the caller has not given, or the upper half of one its callee does not read
+func_L00_00519CC0	*	wrong	an argument the caller has not given, or the upper half of one its callee does not read
+func_L00_00519D90	*	wrong	an argument the caller has not given, or the upper half of one its callee does not read
+func_L00_0052BB78	*	wrong	the address of a local, which is elsewhere in the C's frame
+func_L00_00531AB0	*	wrong	the C calls the main image's copy of the same function (hand/units.tsv)
+func_L00_00531C70	*	wrong	the C calls the main image's copy of the same function (hand/units.tsv)
+func_L00_00531D80	*	wrong	the C calls the main image's copy of the same function (hand/units.tsv)
+func_L00_005333A0	*	wrong	the C calls the main image's copy of the same function (hand/units.tsv)
+func_L00_00533430	*	wrong	the C calls the main image's copy of the same function (hand/units.tsv)
+func_L00_0053BCF0	*	wrong	random lengths and divisors: no end, or a division by 0
+func_L00_00590790	*	lane	the fourth word of a position or a direction, which nothing reads
+func_L00_00595720	*	wrong	no return value on the path that ends the function
+func_L00_0059BBA0	*	wrong	an argument the caller has not given, or the upper half of one its callee does not read
+func_L00_0059C110	*	wrong	an argument the caller has not given, or the upper half of one its callee does not read
+func_L00_005A5730	*	wrong	its code starts a program of the vector unit; the port's is C and leaves that unit's memory alone
+func_L00_005A7230	*	wrong	its code starts a program of the vector unit; the port's is C and leaves that unit's memory alone
+func_L00_005B4DD8	*	wrong	its code keeps the tube in the vector unit's registers, the port in a record of its own
+func_L00_005B4E08	*	wrong	its code keeps the tube in the vector unit's registers, the port in a record of its own
+func_L00_005C98F0	*	wrong	a return the decompilation has not (DECOMP-FIXES.md)
+func_L00_005E85D0	*	wrong	an argument the caller has not given, or the upper half of one its callee does not read
+func_L00_0060BAE0	*	wrong	the index of a kind of particle past its four gravities: random data reads what lies behind
+func_L00_006147E0	*	wrong	the last place of a sum
+func_L00_00618F18	*	wrong	numbers no game has (above 1e19)
+func_L00_00622240	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_L00_00622CE0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_L00_0062B4A8	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_L00_0062CEB0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_L00_0062E2B0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_L00_00631CD0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_L00_00635510	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_L00_00635EC0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_L00_006375C0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_L00_006378B8	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_L00_0063FA40	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_L00_00640E70	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_L00_00641850	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_L00_00642C10	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_L00_006452E8	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_L00_00649370	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_L00_0064D4F0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_L00_00651378	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_L00_006534A0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_L00_006555C0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_L00_006562C8	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_L00_00657088	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_L00_00657D68	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_L00_00659370	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_L00_00659F28	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_L00_0065DC48	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_L00_0065F268	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_L00_00660398	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_L00_00660B98	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_L00_006615E0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind
+func_L00_006CEE20	*	wrong	the address of a local, which is elsewhere in the C's frame
+func_L00_0070D548	*	wrong	an argument the caller has not given, or the upper half of one its callee does not read
+func_L00_0070F498	*	wrong	an argument the caller has not given, or the upper half of one its callee does not read
+func_L00_007106C0	*	wrong	an argument the caller has not given, or the upper half of one its callee does not read
+func_L00_00710D08	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_007110F8	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00711668	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00711F78	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00712108	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00712608	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_007132F0	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00713490	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_007143D8	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00714A58	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00714E50	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00715760	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00716888	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_007182A8	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_0071A5B8	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_0071C470	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_0071CC50	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_0071DD18	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_0071F430	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00720EE0	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00721C10	*	wrong	the empty text: the same byte, at another address
+func_L00_00721FB0	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_007225B8	*	wrong	the empty text: the same byte, at another address
+func_L00_00722AD0	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00723D80	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00726200	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00727D68	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00729B70	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00731078	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00732870	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00737208	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00739608	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_0073B2C8	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_0073E978	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00740838	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00742F08	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00745338	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00746898	*	wrong	the empty text: the same byte, at another address
+func_L00_00747118	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00748908	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00749120	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_0074A280	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_0074C1A0	*	wrong	the empty text: the same byte, at another address
+func_L00_0074D140	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_0074FF50	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00752488	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00754078	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00756A48	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_007576A8	*	wrong	the empty text: the same byte, at another address
+func_L00_00758C10	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_0075DC10	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_0075FE70	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00762570	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00762FA0	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00763760	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads
+func_L00_00766A78	*	wrong	an argument the caller has not given, or the upper half of one its callee does not read
+func_L00_00768240	*	wrong	an argument the caller has not given, or the upper half of one its callee does not read
+func_L00_00771528	*	wrong	an argument the caller has not given, or the upper half of one its callee does not read
+func_L00_007716D8	*	wrong	an argument the caller has not given, or the upper half of one its callee does not read
+func_L00_00771BD8	*	wrong	an argument the caller has not given, or the upper half of one its callee does not read
+func_L00_00771C70	*	wrong	an argument the caller has not given, or the upper half of one its callee does not read
+func_L00_0077D588	*	wrong	an argument the caller has not given, or the upper half of one its callee does not read
+func_L00_0077D690	*	wrong	an argument the caller has not given, or the upper half of one its callee does not read
