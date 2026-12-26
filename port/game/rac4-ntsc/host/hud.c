@@ -82,6 +82,7 @@ enum {
     SLOT_QUICK_SELECT = 0x0B, /* with the weapon in hand and its ammunition */
     SLOT_RESULTS = 0x0C,
     SLOT_TITLE = 0x0D, /* a mission's name and task, as it begins */
+    SLOT_BOX = 0x13,   /* the messages' */
     SLOT_MESSAGES = 0x16
 };
 
@@ -323,8 +324,8 @@ void func_L00_005940A0(void) {
     s_frame = 0;
 }
 
-/* Whether the element in `slot` is of the HUD and the view shows a full page of the port's instead:
- * the online chat's composer, or the scores (mp_hud.c). Messages and menus stay. */
+/* Whether the view shows a full page of the port's instead of the element in `slot`: the online chat's
+ * composer, or the scores (mp_hud.c), which also say what the game's box does. Menus stay. */
 static int covered(int slot) {
     const gaddr manager = RAC4_WORD(gaddr, INTERFACE_PAGES);
 
@@ -335,7 +336,18 @@ static int covered(int slot) {
         case SLOT_HEALTH:
         case SLOT_METER:
         case SLOT_QUICK_SELECT:
-            return manager != 0 && rac4_match_hud_covered(GREF(int32_t, manager + CURRENT_PLAYER));
+        case SLOT_BOX:
+        case SLOT_MESSAGES:
+            if (manager == 0) {
+                return 0;
+            }
+
+            /* A single view's scores stand on the page of all views. */
+            if (GREF(int32_t, manager + CURRENT_PLAYER) == EVERY_PLAYER) {
+                return RAC4_WORD(int32_t, SPLIT_SCREEN) == 0 && rac4_match_hud_covered(0);
+            }
+
+            return rac4_match_hud_covered(GREF(int32_t, manager + CURRENT_PLAYER));
         default:
             return 0;
     }

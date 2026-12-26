@@ -21,7 +21,7 @@ void rac4_match_board(MpBoard* board, int mode, const int* slots, const int* tea
 enum {
     MATCH_ART_HEAD = 35,
     MATCH_ART_TIME = 38,
-    MATCH_ICON_HEADSET = 95599
+    MATCH_ICON_HEADSET = 0x756F
 };
 
 /* Draws the part `cell` of picture `number` over `rect` (left, top, right, bottom in the picture's
