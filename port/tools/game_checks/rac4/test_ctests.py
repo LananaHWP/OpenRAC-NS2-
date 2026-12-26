@@ -3,6 +3,7 @@
 """The standalone runner's choice of tests, build commands and failures."""
 
 import io
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -52,6 +53,52 @@ class Checks(unittest.TestCase):
         with patch.object(sys, "argv", ["ctests.py", "rac4_misspelt"]), redirect_stderr(io.StringIO()):
             self.assertEqual(ctests.main(), 1)
 
+    def test_jobs(self):
+        """Reject an invalid worker count before starting any commands."""
+        for jobs in (0, 9):
+            with self.subTest(jobs=jobs), self.assertRaisesRegex(ValueError, "--jobs"):
+                ctests.run({}, Path("."), jobs, False, False)
+
+    def test_diagnostics(self):
+        """Warnings, progress and linker summaries must not hide the first failure."""
+        for output, expected in (
+            ("In file included from io.c:5:\npad.c:7:5: warning: unused\n"
+             "pad.c:8:5: fatal error: missing header\n1 error generated.",
+             "pad.c:8:5: fatal error: missing header"),
+            ('Undefined symbols for architecture arm64:\n  "_missing", referenced from:\n'
+             '    _main in main.o\n  "_next", referenced from:', 'undefined symbol "_missing"'),
+            ("ld: warning: ignoring duplicate libraries\nduplicate symbol '_twice' in:\na.o\nb.o",
+             "duplicate symbol '_twice' in:"),
+            ("/usr/bin/ld: in function main:\nmain.c: undefined reference to 'func'\n"
+             "clang: error: linker command failed", "main.c: undefined reference to 'func'"),
+            ("starting\nfile.cpp:8: check failed: value\n1 check(s) failed",
+             "file.cpp:8: check failed: value"),
+            ("[info] startup\nrac4 snow check failed at line 42", "rac4 snow check failed at line 42"),
+            ("[info] drawing\nframe.c:1:4: runtime error: overflow\nSUMMARY: ...",
+             "frame.c:1:4: runtime error: overflow"),
+            ("==123==ERROR: AddressSanitizer: stack-buffer-overflow\nREAD of size 1",
+             "==123==ERROR: AddressSanitizer: stack-buffer-overflow"),
+            ("", "sample exited 1"),
+        ):
+            result = subprocess.CompletedProcess(["sample"], 1, "", "\n" + output)
+            with self.subTest(output=output), patch("subprocess.run", return_value=result):
+                self.assertEqual(ctests.command(["sample"]), expected)
+
+    def test_archive_failure(self):
+        """Each user of a broken archive gets the same diagnostic exactly once."""
+        test = ctests.entry("sample", True, ["LIBS", "openrac_words"])
+        programs = {"first": test, "second": test}
+        errors = io.StringIO()
+
+        def command(args, *unused):
+            return "archive error" if args[0] == "ar" else ""
+
+        with tempfile.TemporaryDirectory() as folder, patch.object(ctests, "command", command):
+            with redirect_stderr(errors), redirect_stdout(io.StringIO()):
+                self.assertEqual(ctests.run(programs, Path(folder), 2, False, False), 1)
+        self.assertEqual(errors.getvalue().splitlines(),
+                         ["first: archive error", "second: archive error"])
+
     def test_failed_steps(self):
         # Two programs use the same source. Even a shared build failure counts against both.
         test = ctests.entry("sample", True, ["SOURCES", "same.c"])
@@ -65,7 +112,8 @@ class Checks(unittest.TestCase):
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as folder:
                 output = io.StringIO()
                 programs = {"first": test, "second": test}
-                with patch.object(ctests, "command", command), redirect_stderr(io.StringIO()), redirect_stdout(output):
+                errors = io.StringIO()
+                with patch.object(ctests, "command", command), redirect_stderr(errors), redirect_stdout(output):
                     result = ctests.run(programs, Path(folder), 1, True, False)
                 self.assertEqual(result, int(bool(failure)))
                 self.assertEqual(sum(args[0] == "clang" for args in calls), 1)
@@ -75,8 +123,12 @@ class Checks(unittest.TestCase):
                         self.assertIn("-fno-sanitize-recover=all", args)
                 if failure == "first":
                     self.assertIn("1 ok, 1 bad", output.getvalue())
+                    self.assertEqual(errors.getvalue(), "first: failed\n")
                 elif failure:
                     self.assertIn("0 ok, 2 bad", output.getvalue())
+                    self.assertEqual(errors.getvalue(), "first: failed\nsecond: failed\n")
+                else:
+                    self.assertEqual(errors.getvalue(), "")
 
 
 if __name__ == "__main__":

@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 PORT = Path(__file__).resolve().parents[3]
+MAX_JOBS = 8
 # In addition to every rac4 C test, run these standalone checks of the same parts.
 SHARED = set("""
     level_descriptor level_program load_exec graph_dma coll_line water_plane ps2float ps2double
@@ -226,18 +227,40 @@ def generated_files(folder: Path) -> None:
                       + ", ".join(map(json.dumps, values)) + "},\n")
 
 
+def first_error(output: str, fallback: str) -> str:
+    """Find the first diagnostic, past include stacks, warnings and progress messages."""
+    lines = [line.strip() for line in output.splitlines() if line.strip()]
+    for line in lines:
+        # Apple's linker puts the symbol on the line after the architecture.
+        if line.startswith('"') and ", referenced from:" in line:
+            return "undefined symbol " + line.split(", referenced from:", 1)[0]
+        if ": warning:" in line or ": note:" in line:
+            continue
+        if re.search(r"\berror:|undefined reference|duplicate symbol|multiple definition|"
+                     r"failed at line|check failed|assertion failed|^[\w./-]+:\d+: |^ld: ",
+                     line, re.I):
+            return line
+    return lines[0] if lines else fallback
+
+
 def command(args, cwd=PORT, env=None) -> str:
+    """Return one diagnostic on failure and an empty string on success."""
     try:
         result = subprocess.run(args, cwd=cwd, env=env, capture_output=True, text=True,
                                 errors="replace", timeout=120)
-    except (OSError, subprocess.TimeoutExpired) as error:
-        return str(error)
+    except subprocess.TimeoutExpired as error:
+        return f"{Path(args[0]).name} timed out after {error.timeout}s"
+    except OSError as error:
+        return str(error).splitlines()[0]
     if result.returncode:
-        return f"{args[0]} exited {result.returncode}\n{result.stdout}{result.stderr}"
+        return first_error(result.stderr + "\n" + result.stdout,
+                           f"{Path(args[0]).name} exited {result.returncode}")
     return ""
 
 
 def run(chosen: dict[str, Test], folder: Path, jobs: int, sanitize: bool, verbose: bool, luau=None) -> int:
+    if not 1 <= jobs <= MAX_JOBS:
+        raise ValueError(f"--jobs must be between 1 and {MAX_JOBS}")
     generated_files(folder)
     san = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-fno-omit-frame-pointer",
            "-gline-tables-only"] if sanitize else []
@@ -271,32 +294,26 @@ def run(chosen: dict[str, Test], folder: Path, jobs: int, sanitize: bool, verbos
     with ThreadPoolExecutor(jobs) as pool:
         def compile_one(item):
             args, path = item
-            error = command([*args, "-o", path])
-            if error:
-                print(f"{args[-1]}: {error}", file=sys.stderr)
-            return path if error else None
+            return path, command([*args, "-o", path])
 
-        failed = set(pool.map(compile_one, commands.items())) - {None}
+        diagnostics = dict(pool.map(compile_one, commands.items()))
+
+        def build_error(paths):
+            return next((diagnostics[p] for p in paths if diagnostics[p]), "")
 
         def archive(lib):
-            if failed.intersection(libraries[lib]):
-                return lib
-            error = command(["ar", "rcs", folder / (lib + ".a"), *libraries[lib]])
-            if error:
-                print(f"{lib}: {error}", file=sys.stderr)
-                return lib
-            return None
+            path = folder / (lib + ".a")
+            return path, build_error(libraries[lib]) or command(["ar", "rcs", path, *libraries[lib]])
 
-        broken = set(pool.map(archive, libraries)) - {None}
+        diagnostics.update(pool.map(archive, libraries))
 
         def check(name):
             start = time.monotonic()
             test = chosen[name]
-            if failed.intersection(programs[name]) or broken.intersection(test.libraries):
-                return "compilation failed"
             exe = folder / name
             archives = [folder / (lib + ".a") for lib in test.libraries]
-            error = command(["clang++", *san, *programs[name], *archives, *test.link, "-o", exe])
+            inputs = programs[name] + archives
+            error = build_error(inputs) or command(["clang++", *san, *inputs, *test.link, "-o", exe])
             if error:
                 return error
             work = folder / (name + ".run")
@@ -307,7 +324,7 @@ def run(chosen: dict[str, Test], folder: Path, jobs: int, sanitize: bool, verbos
                 args.append("env")
                 env["OPENRAC_SHOW_MISSING"] = "1"
             error = command(args, work, env)
-            if verbose:
+            if verbose and not error:
                 print(f"{name} {time.monotonic() - start:.2f}s", flush=True)
             return error
 
@@ -325,7 +342,8 @@ def run(chosen: dict[str, Test], folder: Path, jobs: int, sanitize: bool, verbos
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("names", metavar="NAME", nargs="*")
-    parser.add_argument("--jobs", "-j", type=int, default=8, help="maximum concurrent jobs")
+    parser.add_argument("--jobs", "-j", type=int, default=MAX_JOBS,
+                        help=f"maximum concurrent jobs (1 to {MAX_JOBS})")
     parser.add_argument("--sanitize", action="store_true", help="use AddressSanitizer and UndefinedBehaviorSanitizer")
     parser.add_argument("--list", action="store_true", help="list checks and exit")
     parser.add_argument("--verbose", "-v", action="store_true", help="show each link and run time")
