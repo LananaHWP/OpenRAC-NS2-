@@ -51,6 +51,7 @@ import type { Rac2WriteResult } from "./generated/Rac2WriteResult";
 import type { Rac3SaveFields } from "./generated/Rac3SaveFields";
 import type { Rac3SaveView } from "./generated/Rac3SaveView";
 import type { Rac3WriteResult } from "./generated/Rac3WriteResult";
+import type { Rac4SaveFields } from "./generated/Rac4SaveFields";
 import type { RemoteInstalled } from "./generated/RemoteInstalled";
 import type { RemotePreview } from "./generated/RemotePreview";
 import type { ReportEntry } from "./generated/ReportEntry";
@@ -99,6 +100,8 @@ import {
 } from "./mockIndex";
 import { mockPlayerAccount, type MockPlayerRequest, mockPlayerSocial } from "./mockPlayer";
 import { mockRac2Extra, mockWriteRac2Extra } from "./mockRac2Extra";
+import { mockSaveRac4, mockUndoRac4, mockWriteRac4 } from "./mockSaveRac4";
+import { deadlockedSaves } from "./saves";
 import type { UpdateInfo, UpdateProgressCallback } from "./updates";
 
 // ---- the files, as the Rust side parses them --------------------------------------
@@ -4568,18 +4571,27 @@ export async function mockCall(
     case "inspect_saves": {
       const serial = typeof args.serial === "string" ? args.serial : "SCES_509.16";
 
+      const rac4 = deadlockedSaves(serial);
+      const pal = serial === "SCES_532.85";
+      const folder = rac4
+        ? pal
+          ? "BESCES-53285RATCHET"
+          : "BASCUS-97465RATCHET"
+        : "BESCES-50916RATCHET";
+      const size = rac4 ? (pal ? 49092 : 49080) : 59912;
+
       return delay({
         serial,
         memcardDir: `/home/you/.local/share/openrac/memcard/${serial}`,
         exists: true,
-        gameFolderName: "BESCES-50916RATCHET",
-        title: "Ratchet & Clank",
+        gameFolderName: folder,
+        title: rac4 ? (pal ? "Ratchet: Gladiator" : "Ratchet: Deadlocked") : "Ratchet & Clank",
         coopSaves: [
           {
             slotIndex: 0,
-            path: `/home/you/.local/share/openrac/memcard/${serial}/BESCES-50916RATCHET-coop/save0.bin`,
-            bolts: 4200,
-            planetName: "Novalis",
+            path: `/home/you/.local/share/openrac/memcard/${serial}/${folder}-coop/save0.bin`,
+            bolts: rac4 ? mockSaveRac4(serial, 0, true).fields.bolts : 4200,
+            planetName: rac4 ? "DreadZone Station" : "Novalis",
             timestamp: "2026-10-30 21:14:02",
             host: "Kero",
           },
@@ -4588,14 +4600,14 @@ export async function mockCall(
           {
             slotIndex: 0,
             filename: "save0.bin",
-            path: `/home/you/.local/share/openrac/memcard/${serial}/BESCES-50916RATCHET/save0.bin`,
-            size: 59912,
+            path: `/home/you/.local/share/openrac/memcard/${serial}/${folder}/save0.bin`,
+            size,
             exists: true,
             isEmpty: false,
             editable: true,
-            bolts: 1250,
-            planetId: 0,
-            planetName: "Veldin",
+            bolts: rac4 ? mockSaveRac4(serial, 0, false).fields.bolts : 1250,
+            planetId: rac4 ? 1 : 0,
+            planetName: rac4 ? "DreadZone Station" : "Veldin",
             timestamp: "2026-10-09 17:01:21",
             modifiedMillis: Date.now() - 3600000,
             // Played with mods: the mark beside the save (port/game/common/lib/mc.c).
@@ -4607,14 +4619,14 @@ export async function mockCall(
           {
             slotIndex: 1,
             filename: "save1.bin",
-            path: `/home/you/.local/share/openrac/memcard/${serial}/BESCES-50916RATCHET/save1.bin`,
-            size: 59912,
+            path: `/home/you/.local/share/openrac/memcard/${serial}/${folder}/save1.bin`,
+            size,
             exists: true,
             isEmpty: false,
             editable: true,
-            bolts: 4890,
-            planetId: 3,
-            planetName: "Kerwan",
+            bolts: rac4 ? mockSaveRac4(serial, 1, false).fields.bolts : 4890,
+            planetId: rac4 ? 2 : 3,
+            planetName: rac4 ? "Catacrom Four" : "Kerwan",
             timestamp: "2026-10-09 17:21:44",
             modifiedMillis: Date.now() - 1800000,
             mods: null,
@@ -4622,8 +4634,8 @@ export async function mockCall(
           {
             slotIndex: 2,
             filename: "save2.bin",
-            path: `/home/you/.local/share/openrac/memcard/${serial}/BESCES-50916RATCHET/save2.bin`,
-            size: 59912,
+            path: `/home/you/.local/share/openrac/memcard/${serial}/${folder}/save2.bin`,
+            size,
             exists: true,
             isEmpty: true,
             editable: false,
@@ -4636,8 +4648,8 @@ export async function mockCall(
           {
             slotIndex: 3,
             filename: "save3.bin",
-            path: `/home/you/.local/share/openrac/memcard/${serial}/BESCES-50916RATCHET/save3.bin`,
-            size: 59912,
+            path: `/home/you/.local/share/openrac/memcard/${serial}/${folder}/save3.bin`,
+            size,
             exists: true,
             isEmpty: true,
             editable: false,
@@ -4650,8 +4662,8 @@ export async function mockCall(
           {
             slotIndex: 4,
             filename: "save4.bin",
-            path: `/home/you/.local/share/openrac/memcard/${serial}/BESCES-50916RATCHET/save4.bin`,
-            size: 59912,
+            path: `/home/you/.local/share/openrac/memcard/${serial}/${folder}/save4.bin`,
+            size,
             exists: true,
             isEmpty: true,
             editable: false,
@@ -4661,7 +4673,7 @@ export async function mockCall(
             timestamp: null,
             modifiedMillis: null,
           },
-        ],
+        ].slice(0, rac4 ? 4 : 5),
         backups: [
           {
             name: ".backup_1791560000_checkpoint",
@@ -4917,6 +4929,18 @@ export async function mockCall(
           Number(args.slot ?? 0),
         ),
       );
+    case "read_save_rac4":
+    case "write_save_rac4":
+    case "undo_save_rac4": {
+      const view = mockSaveRac4(String(args.serial), Number(args.slot), Boolean(args.party));
+
+      if (command === "read_save_rac4") return delay(view);
+      if (command === "write_save_rac4")
+        return delay(mockWriteRac4(view, args.fields as Rac4SaveFields));
+      mockUndoRac4(view);
+
+      return delay(null);
+    }
     case "read_save_rac3":
       return delay<Rac3SaveView>(mockSaveRac3(String(args.serial), Number(args.slot ?? 0)));
     case "write_save_rac3": {
