@@ -281,7 +281,7 @@ std::size_t world_split(
     // before them is under them, wherever the first panel was. Models over all of the 2D
     // (GameProfile::model_window) are drawn in it instead, and split nothing.
     const bool over_2d = std::ranges::any_of(g->moby_cameras, [](const auto& own) {
-        return own.second.picture_shift.has_value();
+        return own.second.picture_window.has_value();
     });
 
     if (mobys_at != SIZE_MAX && !over_2d && g->render.profile->own_mobys_split_the_2d()) {

@@ -164,6 +164,24 @@ void draw_target_mobys(SceneRenderState& owner, const Kept& scene, const MobyTar
     draw_preview_items(owner, scene, target.mobys, panel, state);
 }
 
+// Where the sides of `window` are on `target`, whose rows count from the bottom.
+renderer::gpu::Rect window_on(
+    const renderer::RenderTarget& target, const host::PictureWindow& window
+) {
+    const auto width = static_cast<float>(target.width);
+    const auto height = static_cast<float>(target.height);
+    const float left = 0.5f * width * (1.0f - target.picture_scale_x);
+    const auto across = [&](float share) {
+        return static_cast<int>(std::lround(left + share * width * target.picture_scale_x));
+    };
+    const auto down = [&](float share) {
+        return static_cast<int>(std::lround(share * height));
+    };
+    const auto [x0, y0, x1, y1] = window.sides;
+
+    return {across(x0), target.height - down(y1), across(x1) - across(x0), down(y1) - down(y0)};
+}
+
 // Draws a menu's mobys on the screen over the world drawn under it (frontend/menu_layers.h), with
 // the camera and the frustum the menu drew them with, into `target` (bound). `clear_depth`: the
 // first of the frame, which no longer test against the world's depth.
@@ -211,18 +229,25 @@ void draw_screen_mobys(
     menu.camera.projection = camera->projection(aspect / target.picture_scale_x, 0.05f, 2000.0f);
 
     // A model's window moves its centre, by shares of the game's picture in the middle of the target.
-    if (camera->picture_shift) {
+    // The window also cuts it, where a hand or a weapon reaches over the page beside it.
+    std::optional<renderer::gpu::Rect> cut;
+
+    if (camera->picture_window) {
+        const host::PictureWindow& window = *camera->picture_window;
         renderer::Mat4 offset = renderer::identity();
 
-        offset[12] = (*camera->picture_shift)[0] * target.picture_scale_x;
-        offset[13] = -(*camera->picture_shift)[1];
+        offset[12] = window.shift[0] * target.picture_scale_x;
+        offset[13] = -window.shift[1];
+        cut = window_on(target, window);
         menu.camera.projection = renderer::multiply(offset, menu.camera.projection);
     }
 
     menu.camera.position = camera->camera_position;
     renderer::RenderState state{owner.renderer->textures(), target, {}};
 
+    renderer::gpu::keep_inside(cut);
     owner.scene.draw_mobys(instances, menu, state);
+    renderer::gpu::keep_inside(std::nullopt);
 }
 
 // Sets `input`'s water interactor to the first hero shadow anchor of `scene`, when its place is

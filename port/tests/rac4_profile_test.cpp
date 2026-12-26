@@ -214,21 +214,29 @@ void binds_the_paint_job() {
 }
 
 // The skin in EDIT PROFILE stands in a window right of and below the screen's centre; any other moby,
-// and every moby while the menu shows no model, has no window.
+// and every moby while the menu shows no model, has no window. The window's last
+// pixels are inside it.
 void places_a_menus_model() {
     constexpr std::uint32_t kModels = 0x00266A88;
     Ram ram = memory();
 
     put(ram, 0x001D3F40, std::array{512, 416});
     put(ram, kModels + 4, kTable + 0x100);
-    put(ram, kModels + 0x24, std::array{0x7C0, 0x160});
+    put(ram, kModels + 0x24, std::array{0x7C0, 0x160, 256, 507, 104, 355});
     CHECK(!profile().model_window(ram, kTable + 0x100));
     put(ram, kModels + 0x20, 1);
     CHECK(!profile().model_window(ram, kTable));
     CHECK(!profile().model_window(ram, 0));
     const auto window = profile().model_window(ram, kTable + 0x100);
 
-    CHECK(window && *window == (std::array{124.0f / 256.0f, 22.0f / 208.0f}));
+    CHECK(
+        window
+        && *window
+               == (host::PictureWindow{
+                   {124.0f / 256.0f, 22.0f / 208.0f},
+                   {0.5f, 0.25f, 508.0f / 512.0f, 356.0f / 416.0f}
+               })
+    );
     put(ram, 0x001D3F40, 0);
     CHECK(!profile().model_window(ram, kTable + 0x100));
 }
