@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 the OpenRAC contributors
-"""Walks Deadlocked's menus by script and checks every page, on a 4:3, a 16:9 and a 21:9 picture.
+"""Walks Deadlocked's menus by script and checks every page, on a 4:3, a 16:9, a 21:9 and a 32:9 picture.
 
 Each route is one hidden, muted run of under a minute (hidden_run.py) on a memory card folder of
 its own, never the player's. The port writes what the interface printed every frame
@@ -11,10 +11,11 @@ wait; at the end of the wait the page must:
 - print the strings the step expects, none of them "(null)";
 - respond: what it prints, or its picture, changed after the press (unless the step says not);
 - be in the state the step names (the level, the game's mode);
-- run: the frames still come.
+- run: the frames still come;
+- lie right: no string past its panel or the window, none over another, no page on black (layout.py).
 
     python3 port/tools/game_checks/rac4/menus.py --exe <openrac-rac4-ntsc> --data <data> --levels <levels>
-        [--out build/rac4-menus] [--only ROUTE,...] [--aspects 4:3,16:9,21:9] [--card FOLDER] [--list]
+        [--out build/rac4-menus] [--only ROUTE,...] [--aspects 4:3,16:9,21:9,32:9] [--card FOLDER] [--list]
 
 OUT/ASPECT/ROUTE has the run's log, the picture at the end of every step and a sheet of them;
 OUT/report.md and report.json hold every step's result. The strings a route prints must be the same
@@ -37,14 +38,16 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(1, str(Path(__file__).resolve().parents[2] / "regress"))
+sys.path.insert(2, str(Path(__file__).resolve().parent))
 import hidden_run  # noqa: E402
+import layout  # noqa: E402
 import routes as regress_routes  # noqa: E402
 
 HOLD = 4          # frames a button is held
 WINDOW = 8        # the frames before a check whose strings it reads (a blinking page skips some)
 GRID = 20         # every wait is a multiple of this, so one picture spacing holds every check
 # Each aspect's window: small, so its pictures are written as fast as they come.
-SIZES = {"4:3": "640x480", "16:9": "1280x720", "21:9": "1680x720"}
+SIZES = {"4:3": "960x720", "16:9": "1280x720", "21:9": "1680x720", "32:9": "2560x720"}
 # The game's modes (0x0021DDB4): play and the pause menu.
 PLAY, PAUSE = "0", "3"
 # Sarathos: every row of its pause menu is on (DreadZone Station keeps two off until its first
@@ -90,6 +93,7 @@ def routes() -> list[Route]:
     pause_rows = ["WEAPONS", "CHALLENGES", "PLANETS", "EQUIPMENT", "HELP", "OPTIONS", "EXTRAS"]
     paused = [Step("the level", None, 20, changes=False, empty=True, state={"level": str(LEVEL), "mode": PLAY}),
               Step("pause", "start", 80, expect=pause_rows, state={"mode": PAUSE})]
+    menus = [*title, *downs(2), Step("open MULTIPLAYER", "cross", 900, expect=["ONLINE PLAY", "EDIT PROFILES"])]
     option_rows = ["CONTROL OPTIONS", "GAME SETTINGS", "SAVE", "LOAD", "QUIT"]
     options = [*paused, *downs(5), Step("open OPTIONS", "cross", 80, expect=option_rows, absent=["EQUIPMENT"])]
     settings = ["SOUND:", "SUBTITLES:", "MUSIC VOLUME:", "EFFECTS VOLUME:", "DIALOGUE VOLUME:", "HELP TEXT:"]
@@ -121,8 +125,14 @@ def routes() -> list[Route]:
                              Step("load the first slot", "cross", 1200, empty=True, state={"mode": PLAY})], saved=True),
         Route("coop", [*title, *downs(1), Step("open COOPERATIVE PLAY", "cross", 160),
                        Step("back", "triangle", 100, expect=rows)]),
-        Route("multiplayer", [*title, *downs(2), Step("open MULTIPLAYER", "cross", 400),
-                              ]),
+        Route("multiplayer-profiles", [*menus, *downs(2),
+                                       Step("open EDIT PROFILES", "cross", 100, expect=["CREATE NEW PROFILE"]),
+                                       Step("create a profile", "cross", 160, expect=["USERNAME", "CAM. SPEED"]),
+                                       Step("back", "triangle", 160)]),
+        Route("multiplayer-local", [*menus, *downs(1),
+                                    Step("open LOCAL PLAY", "cross", 160, expect=["GAME TYPE", "WEAPON OPTIONS"]),
+                                    *downs(10), Step("to STAGING", "circle", 200, expect=["STAGING", "Press"]),
+                                    Step("the next skin", "right", 80)]),
         Route("pause", [*paused, *downs(7), Step("up", "up", 40),
                         Step("resume", "start", 60, absent=["EQUIPMENT"], empty=True, state={"mode": PLAY})],
               level=LEVEL),
@@ -247,13 +257,27 @@ def run_route(route: Route, exe: Path, data: Path, levels: Path | None, out: Pat
     out.mkdir(parents=True, exist_ok=True)
     log = out / "menu.log"
     log.unlink(missing_ok=True)
-    env: dict[str, str | None] = {"OPENRAC_RAC4_MENU_LOG": str(log)}
+    env: dict[str, str | None] = {"OPENRAC_RAC4_MENU_LOG": str(log),
+                                 "OPENRAC_DUMP_DRAWS": f"0-{checks[-1][1]}/{GRID}"}
     if route.level is not None:
         env["OPENRAC_RAC4_NEXT"] = f"60:{route.level}"
     result = hidden_run.run(exe, data, levels, out, press=press, shots=[frame for _, frame in checks],
                             frames=checks[-1][1] + 10, card=card if route.saved else None, env=env,
                             settings={"window_size": SIZES[aspect], "aspect": aspect})
-    return check(route, read_log(log), result.shots, result.status)
+    steps = check(route, read_log(log), result.shots, result.status)
+    w, h = SIZES[aspect].split("x")
+    add_layout(steps, layout.check_run(out, int(w) / int(h), layout.read_allowed()))
+    return steps
+
+
+def add_layout(steps: list[dict], faults: list[dict]) -> None:
+    """Adds what layout.py found to the first step after the frame it was seen in."""
+    for f in faults:
+        if f["allowed"]:
+            continue
+        step = next((s for s in steps if s["frame"] >= f["frames"][0]), steps[-1])
+        name = f" {layout.shown(f['text'])}" if f["text"] else ""
+        step["problems"].append(f"{f['check']}{name} {f['what']} (frame {f['frames'][0]})")
 
 
 def compare_aspects(by_aspect: dict[str, list[dict]]) -> list[str]:

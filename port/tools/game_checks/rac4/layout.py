@@ -141,7 +141,7 @@ def read_draws(path: Path) -> dict[int, Frame]:
     drawn twice (a picture between two ticks) counts once."""
     frames: dict[int, Frame] = {}
     now: Frame | None = None
-    for line in path.read_text(errors="replace").splitlines():
+    for line in path.read_text(errors="replace").splitlines() if path.exists() else []:
         if m := FRAME.search(line):
             number = int(m[1])
             now = frames.setdefault(number, Frame(number))
@@ -156,7 +156,7 @@ def read_draws(path: Path) -> dict[int, Frame]:
 def read_prints(path: Path) -> dict[int, tuple[list[tuple[str, int]], int]]:
     """Each frame's strings with their glyphs' numbers, and how many quads it left out."""
     out = {}
-    for line in path.read_text(errors="replace").splitlines():
+    for line in path.read_text(errors="replace").splitlines() if path.exists() else []:
         first, *rest = line.split("\t")
         if not first.isdigit():
             continue
@@ -243,8 +243,8 @@ def check_frame(frame: Frame, half: float) -> list[tuple[str, str, str]]:
     for i in frame.items:
         w, h = i.box.x1 - i.box.x0, i.box.y1 - i.box.y0
         # A triangle in the picture's very corner is what is left of a selection box with no size.
-        if i.kind != "text" and i.alpha > FAINT and not i.flags & (SHAPE | MASK) \
-                and abs(i.box.x0) < 0.03 and abs(i.box.y0) < 0.03 and i.box.x1 < 0.028 and i.box.y1 < 0.028 and w > 0 and h > 0:
+        if i.kind != "text" and i.alpha > FAINT and not i.flags & (SHAPE | MASK) and w > 0 and h > 0 \
+                and abs(i.box.x0) < 0.03 and abs(i.box.y0) < 0.03 and max(i.box.x1, i.box.y1) < 0.028:
             out.append(("empty-box", "", f"a bit of a box at {i.box}, colour {i.rgba:08x}"))
     if frame.lost:
         out.append(("left-out", "", f"{frame.lost} quads have no image"))
@@ -342,11 +342,9 @@ def is_allowed(check: str, text: str, prints: list[str], allowed: list[tuple[str
 
 def check_run(run: Path, picture: float | None, allowed: list) -> list[dict]:
     """The faults of one run, each once, with the frames that have it."""
-    settings = {}
-    for line in (run / "settings.ini").read_text().splitlines():
-        key, _, value = line.partition("=")
-        settings[key.strip()] = value.strip()
     if picture is None:
+        settings = dict(line.replace(" ", "").split("=", 1) for line in (run / "settings.ini").read_text().splitlines()
+                        if "=" in line)
         w, h = settings["window_size"].split("x")
         picture = int(w) / int(h)
     frames = read_draws(run / "run.log")
