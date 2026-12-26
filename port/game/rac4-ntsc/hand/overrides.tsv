@@ -51,3 +51,4 @@ func_L00_00619EA8	overlay_619EA8.c
 # decompilation writes it as .word): the first ends after one entry, the second would clear nothing, which does no harm.
 patched_step	static s32 patched_step(s32 i) { return 11; }
 patched_zero	static s32 patched_zero(void) { return 0; }
+func_L00_0071BA48	overlay_71BA48.c
