@@ -6,11 +6,6 @@
 #include <algorithm>
 #include <iterator>
 
-// newlib's <sys/types.h> (through <iterator> on the Switch) defines `quad` as a macro.
-#ifdef quad
-#undef quad
-#endif
-
 namespace openrac::mpui::front::deadlocked {
 namespace {
 

@@ -78,7 +78,7 @@ static int invitation(int index, openrac_tab_invite* out) {
     return 1;
 }
 
-static int access(void) {
+static int operator_access(void) {
     const struct mp_client* c = rac4_mp_client();
     const int role = c != NULL ? openrac_staff_role(c->session) : OPENRAC_STAFF_PLAYER;
 
@@ -155,7 +155,7 @@ void rac4_front_tab_open(void) {
         .length = length,
         .ip_warning = address_warning,
         .moderate = openrac_staff_act,
-        .operator_access = access,
+        .operator_access = operator_access,
         .ask = openrac_staff_ask,
         .total = openrac_staff_count,
         .item = item,
