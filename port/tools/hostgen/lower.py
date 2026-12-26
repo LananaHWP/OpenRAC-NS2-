@@ -193,6 +193,8 @@ class FnReport:
     status: str                  # "translated", "stub"
     reason: str = ""
     passthrough: int = 0         # arguments passed through from the caller's registers
+    # The same by call: "CALLEE i1", the callee's second integer register (f0: its first float one).
+    handed_on: list = field(default_factory=list)
     zero_args: list = field(default_factory=list)  # calls short of arguments the caller had none for
     # Computed gotos through a table hostgen.json "jump_tables" does not name yet (jumptables.py reads them):
     # {"table", "labels": [[label, what follows it first], ...]} in the function's source order.
@@ -4681,6 +4683,7 @@ class Unit:
                 # The callee reads a register the call did not set: on the
                 # console it still held the caller's own argument.
                 self.fn.report.passthrough += 1
+                self.fn.report.handed_on.append(f"{sym} {'f' if pc == 'f' else 'i'}{k}")
                 if regs[k] in self.fn.record_params:
                     # The caller's own argument was a record: as for a record passed
                     # where a scalar is taken, the register held its first eight bytes.

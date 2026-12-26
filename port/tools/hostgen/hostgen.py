@@ -1114,6 +1114,7 @@ def write_report(out: Path, reports: list[UnitReport], program: Program, extra: 
         "functions_without_c_asm": sum(1 for f in no_c if f.asm),
         "functions_without_c_other_spelling": sum(1 for f in no_c if program.canonical(f.symbol) != f.symbol),
         "arguments_passed_through": sum(f.passthrough for f in fns),
+        "arguments_handed_on": {f.name: f.handed_on for f in fns if f.handed_on},
         "arguments_filled_with_zero": {f.name: f.zero_args for f in fns if f.zero_args},
         "computed_gotos": {f.name: f.computed_gotos for f in fns if getattr(f, "computed_gotos", None)},
         "call_site_mismatches": {f.name: sorted(set(f.mismatches)) for f in fns if f.mismatches},
