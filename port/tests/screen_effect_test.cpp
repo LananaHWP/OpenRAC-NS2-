@@ -231,9 +231,7 @@ void test_atmosphere() {
             const auto& rgb = context.blits[2 * i];
             const auto& depth = context.blits[2 * i + 1];
             CHECK(rgb.from == 11000 + i && rgb.pictures == gpu::kColour);
-            CHECK(
-                depth.from == view.framebuffer && depth.pictures == (gpu::kDepth | gpu::kStencil)
-            );
+            CHECK(depth.from == view.framebuffer && depth.pictures == gpu::kDepth);
             CHECK(rgb.to == depth.to && rgb.to != view.framebuffer);
             CHECK(rgb.source.width == view.width && rgb.source.height == view.height);
             CHECK(depth.place.width == view.width && depth.place.height == view.height);
