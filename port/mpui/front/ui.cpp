@@ -893,7 +893,7 @@ ListResult Ui::list(
     scroll(state, area, spec.pitch, most);
     state.scroll = settle_scroll(state, id);
 
-    const bool has_bar = most > 0.0f;
+    const bool has_bar = most > 0.01f;  // Past what the pitch lost in rounding.
     const float beside = spec.steady ? look().bar + 5.0f : bar;
     const Area rows{area.x, area.y, area.w - beside, area.h};
     const int first = std::max(0, static_cast<int>(state.scroll / spec.pitch));
