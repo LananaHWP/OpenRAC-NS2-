@@ -285,7 +285,8 @@ void draw_servers(Front& front, Area body) {
 
     // The headings stand over their columns.
     const Area rows = draw_heading(ui, table, "");
-    Area head = Area{table.x, table.y, table.w, theme::kRow}.inset(theme::kPad * 0.5f, 0.0f);
+    Area head = Area{table.x, table.y, table.w, theme::kRow}
+                    .inset(theme::kPad * 0.5f + look().row_mark, 0.0f);
 
     head.cut_right(Ui::bar_width(rows, static_cast<int>(list.size())));
     front.paint()

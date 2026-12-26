@@ -142,9 +142,8 @@ void mp_net_integrity_receive(reader* r) {
 
     if (op == 3 && r->n == 8 && !memcmp(r->p, check->challenge + 2, 8)) {
         check->waiting = check->pending = 0;
-    } else if (
-        (op == 0 || op == 1) && r->n == sizeof check->challenge && r->p[0] == 1 && r->p[1] < 5
-    ) {
+    } else if ((op == 0 || op == 1) && r->n == sizeof check->challenge && r->p[0] == 1
+               && r->p[1] < 5) {
         memcpy(check->challenge, r->p, sizeof check->challenge);
         check->pending = 1;
         check->waiting = op == 0;

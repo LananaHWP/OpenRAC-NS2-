@@ -588,3 +588,11 @@ void rac4_mp_probe_rules(uint8_t rules[PROBE_RULES]) {
         text += *text == ',';
     }
 }
+
+int rac4_mp_probe_first_slot(int slots) {
+    const char* text = openrac_env_string("OPENRAC_RAC4_MP_RULES");
+    const char* at = text ? strstr(text, "slot=") : NULL;
+    const int first = at ? atoi(at + 5) : 0;
+
+    return first > 0 && first < slots ? first : 0;
+}

@@ -391,11 +391,6 @@ public:
     // on a tick that draws no world, so the tick was taken for a menu's gap and its images lost.
     [[nodiscard]] virtual bool repeated_ticks_send_images() const { return false; }
 
-    // Whether the game's 2D reaches the window through the recorder alone, never as a list of
-    // packets: a tick that draws its world and no 2D is then a whole frame (Deadlocked's loading
-    // flight), not a list the game has not finished (frontend/tick_picture.h).
-    [[nodiscard]] virtual bool world_without_list_is_whole() const { return false; }
-
     // How the game's point lights light the mobys (a third directional light from the lights in
     // reach of a moby's sphere centre), the terrain, the ties and the shrubs; None: not at all.
     [[nodiscard]] virtual scene::PointLightRules point_light_rules() const {
@@ -479,6 +474,12 @@ public:
     // Going Commando's gp + 0x3180, 0x44 before it.
     [[nodiscard]] virtual std::uint32_t terrain_before_tie_records() const { return 0x44; }
 
+    // Where the table of the ties' classes is, by a record's slot (+0x1D), named as
+    // scenery_matrices' words are. It says that the records hold the ties' occlusion words (+0x10),
+    // which TieProc tests in the occlusion mask, and the classes the distances within which it
+    // leaves out a tie's back faces. 0: every tie is drawn, both sides (the others, not looked at).
+    [[nodiscard]] virtual std::uint32_t tie_class_table() const { return 0; }
+
     // The terrain the port hides from afar though the game's occlusion mask shows it: pieces of
     // rooms that hang in the sky of another place. None for a game without such pieces.
     [[nodiscard]] virtual std::span<const NearTerrain> near_terrain() const { return {}; }
@@ -517,6 +518,12 @@ public:
     // Whether the port has the game's levels extracted (extractor/port.py), so that a level whose
     // scenery cannot be read is something missing, not a game with no scenery yet.
     [[nodiscard]] virtual bool has_levels() const { return false; }
+
+    // Whether the game hands its world over in commands (openrac_frame_strip, openrac/frame.h) and
+    // sends no display list for the window to read: with no extracted level its strips are the
+    // whole world, and a tick with a world and no list is a finished picture (Size Matters,
+    // Deadlocked).
+    [[nodiscard]] virtual bool world_in_commands() const { return false; }
 
     // Whether the game adds a glow by its textures' alpha above 0x80 (openrac_frame_world_glow).
     [[nodiscard]] virtual bool marked_glow() const { return false; }

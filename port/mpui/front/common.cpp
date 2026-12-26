@@ -422,9 +422,10 @@ void draw_chat_lines(Front& front, const Area& box, std::string_view name) {
             const bool own =
                 (each.line->flags & (OPENRAC_FRONT_SELF | OPENRAC_FRONT_IS_FRIEND)) != 0;
             const int team = each.line->team;
-            const Colour sender = team >= 0 && team < static_cast<int>(std::size(theme::kTeams)) ? theme::kTeams[team]
-                                  : own                 ? theme::kFriend
-                                                        : theme::kBright;
+            const Colour sender = team >= 0 && team < static_cast<int>(std::size(theme::kTeams))
+                                      ? theme::kTeams[team]
+                                  : own ? theme::kFriend
+                                        : theme::kBright;
             const float wide = paint.text(line, each.sender, kSmallText, sender);
             const std::string_view rest = std::string_view(each.text).substr(
                 std::min(each.sender.size() + 1, each.text.size())

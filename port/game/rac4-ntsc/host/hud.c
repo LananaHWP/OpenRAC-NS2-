@@ -37,6 +37,7 @@
  */
 #include <math.h>
 
+#include "coop.h"
 #include "draw_state.h"
 #include "mp_chat.h"
 #include "openrac/frame.h"
@@ -152,8 +153,10 @@ static float slot_toward(int slot) {
     switch (slot) {
         case SLOT_COUNTERS:
         case SLOT_METER:
-            /* Between two or more views these are bars across the screen, from 0.0 to 1.0. */
-            return shared && RAC4_WORD(int32_t, SPLIT_SCREEN) != 0 ? MIDDLE : RIGHT;
+            /* Between two or more views these are bars across the screen, from 0.0 to 1.0. Online co-op
+             * has as many heroes, but each player the whole picture, and with it their usual shape. */
+            return shared && RAC4_WORD(int32_t, SPLIT_SCREEN) != 0 && !rac4_coop_on() ? MIDDLE
+                                                                                      : RIGHT;
 
         case SLOT_RADAR: {
             /* The radar grows into the map, which stands at 0.29 to 0.95 with its texts: it comes in from

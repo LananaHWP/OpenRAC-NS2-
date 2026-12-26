@@ -486,3 +486,42 @@ data	D_003092A0	0x003092A0	hud_dpad_rows	the D-pad cross of the campaign's HUD, 
 data	D_003091A0	0x003091A0	hud_bolts_rows	the bolts panel, two rows of 0x50; as above
 code	func_004F4D28	0x004F4D28	flight_lap_step	advances the loading scene and reports the lap end to 0x004F5B50, always zero in multiplayer
 code	func_0054C250	0x0054C250	online_loading_screen_update	times the multiplayer picture on trips to and from level zero, ending the last fade once loaded
+code	func_004660F8	0x004660F8	save_unpack	a whole save (func_00468A78 packs it) copied back: the global table, then fifteen levels; only when its sizes are the tables' own
+code	func_00468E58	0x00468E58	save_unpack_section	one section of a save into its table's places, by the chunks' ids; counts what is unknown, short or missing
+code	func_004B7A68	0x004B7A68	quit_answered	the pause menu's "quit?": with yes every hero's menu is taken apart, one player is left and the title is asked for
+code	func_00505B20	0x00505B20	menu_player	the player of the open menu in a match, whose menus are each player's own (the campaign's pause menu hears all)
+code	func_00454350	0x00454350	font_set	the font to print with: its page record, glyphs and kerning at 0x0021DE88, its number at 0x0021DEC4
+code	func_004E0248	0x004E0248	sound_share	how much of a sound a listener hears, in 1024ths: from the sound's record, its place and the listener's camera
+data	-	0x0021DA30	video_memory_next	the next free video memory of the frame, in bytes; func_00449120 and func_00449298 take from it
+data	-	0x0021ECE0	font_frame	the frame the font's pages were asked for in; at +4 and +8 the rows of handles printed with
+data	-	0x003D7BC0	font_page_handles	16 words a font: the pages' places in video memory; 0x003D7C80 the palettes', 0x003D7D40 the colours a print changes to
+data	-	0x001D24C0	sounds_playing	52 of 0x80 bytes: +0x4 what it is, +0xC volume, +0x20 place, +0x54 flags (0x10 heard the same everywhere)
+data	-	0x00171948	save_job	the card service's state: a record a card (+0x18 the slot autosaves go to, +0x34 five saves of 0x20 bytes), +0x1B0 the card in use, +0x1CC the step, +0x1E4 autosave on
+code	func_00468B40	0x00468B40	save_section_size	aligned data sizes plus eight bytes each for the section header, each chunk header and the terminator
+code	func_00468B78	0x00468B78	save_checksum	low 16 bits after starting at 0xEDB88320 and folding each byte high bit first with 0x1F45
+code	func_00468C38	0x00468C38	save_section_valid	requires a nonzero checksum over the body, padding and end marker
+code	func_00468C78	0x00468C78	save_pack_section	writes each table entry as its id, size and data, then the end marker and checksum
+code	func_00468D90	0x00468D90	save_slot_summary	the level, bolts, Challenge Mode passes, play time and date of a slot
+data	-	0x003D82D0	save_level_table	one 772-byte record, id 7009, for each of fifteen levels. The preceding global table has 29 data entries including id 0, then a null row
+data	-	0x00171B48	campaign_xp	func_004729D8 and func_L01_0064FD68 add XP here for func_L00_006D1C68
+data	-	0x00171B50	max_nanotech	the halfword func_L00_006D1EF8 sets from the XP thresholds
+data	-	0x00171B52	player_one_skin	the first player's equipped skin, func_004E7000 kind 12
+data	-	0x00171B58	skins_unlocked	bits 1 through 15 in the word, func_004E7000 kind 12
+data	-	0x00171B61	medal_counts	five bytes in award order, func_L01_00585828 adds one on the first win of a mission with a medal
+data	-	0x00171B74	player_two_skin	the second player's equipped skin, func_004E7000 kind 12
+data	-	0x00171BA8	skill_point_flags	func_L01_0064FAF0 sets bit key minus 30 times the level index, one word per level
+data	-	0x001D3F90	campaign_inventory	chunk 7008 shared by both heroes in func_00527050, items at +0xA30 with stride 0x44
+data	-	0x001F87F0	campaign_missions	chunk 7009, 0x304 bytes per level, func_L01_00584568 updates wins and best difficulty at bytes 9 and 10 of each 12-byte entry
+code	func_L01_00517048	0x00517048	transporter_beam_draw	the green beam of DreadZone Station's transporter: two rings joined by L01_00555628, colour 208020, added
+code	func_L01_00555628	0x00555628	tube_draw	rings of points round a matrix's first axis joined into strips: texture, scroll, blend kind, sides
+data	-	0x0021DAE8	vendor_omega_unlocked	a byte for each omega mod: 1 puts it in the vendor (func_004E73D8)
+data	-	0x0020FF20	bot_vendor_unlocked	a byte for each bot weapon and upgrade, 1 to 16 (func_004E7428)
+code	func_00159AB0	0x00159AB0	level_read_headers	loads the level header from +8 of a 24-byte disc entry, then the shared headers
+code	func_004636C8	0x004636C8	level_read_program	step 0 reserves the largest mission buffer, step 1 uses the default file at +0x800 if there is no mission
+code	func_00464AF8	0x00464AF8	card_set_state	stores the next card callback index, 2 for a successful load and 22 for a read error
+code	func_00465788	0x00465788	card_load_end	reports 2 or 22 when the card job finishes
+code	func_004CB378	0x004CB378	menu_resume_save	requests the saved level in solo or co-op unless the card reported 22
+code	func_004661D8	0x004661D8	save_unpack_new_game	reads the disc's save of a new game and unpacks it, all but the settings (D_001711D0, D_00171D38); no slot is saved to any more
+data	D_0021F660	0x0021F660	title_resets	the title's first page (func_004A1E70) calls func_004661D8 when it opens next
+code	func_L01_00522F20	0x00522F20	scene_camera_update	a level scene's fades, path and states 1 to 5; ends black unless its record has +0xB3 and +0xB4 set
+code	func_L01_00538260	0x00538260	view_fade_from_black	sets a player's black weight (0x00222A50 of level 1) to 1 and lets it fall over a number of ticks

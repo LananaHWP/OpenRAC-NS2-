@@ -20,13 +20,13 @@
 #include "game/common/frontend/mouse_turn.h"
 #include "game/common/keyboard_mouse/core.hpp"
 #include "game/common/keyboard_mouse/kbm.hpp"
+#include "game/common/keyboard_mouse/menus.hpp"
+#include "game/common/lib/menu_texts.h"
 #include "game/common/mods.h"
 #include "game/rac3-pal/host/menu_grids.h"
-#include "game/common/lib/menu_texts.h"
 #include "game/rac3-pal/host/mouse_cameras.h"
 #include "game/rac3/keyboard_mouse/grids.hpp"
 #include "game/rac3/keyboard_mouse/keyboard_mouse.h"
-#include "game/common/keyboard_mouse/menus.hpp"
 #include "game/rac3/keyboard_mouse/places.hpp"
 #include "openrac/game_host.h"
 #include "openrac/openrac_mod.h"
@@ -1147,7 +1147,7 @@ void menu_reads() {
     };
     CHECK(kbm3::slider_on(f, bar).there);
     CHECK(std::abs(kbm3::slider_on(f, bar).knob - 366.0f) < 0.5f);
-    CHECK(!kbm3::slider_on({{}, {}, {bar}}, bar).there);
+    CHECK(!kbm3::slider_on({{}, {}, {bar}, {}, {}}, bar).there);
 
     // "Select" and "Back" of the page, then the question's "Yes" and "No".
     f = {};

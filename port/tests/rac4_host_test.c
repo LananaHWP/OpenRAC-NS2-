@@ -135,12 +135,21 @@ static int options_installed;
 
 /* The options' part of the port, started before the main loop. */
 void rac4_play_host_install(void) {}
+
 void rac4_play_install(void) {}
+
 void rac4_tools_install(void) {}
+
 void rac4_camera_latch_install(void) {}
+
 void rac4_walk_install(void) {}
+
 void rac4_players_install(void) {}
+
+void rac4_scene_sound_install(void) {}
+
 void rac4_text_check_install(void) {}
+
 void rac4_options_install(void) {
     options_installed = 1;
 }
@@ -249,7 +258,7 @@ static void test_vu0_programs(void) {
     v[0] = v[1] = 0.0f;
     v[2] = v[3] = sqrtf(0.5f);
     rac4_vu0_quaternion_rows();
-    const float(*rows)[4] = (const float(*)[4])openrac_vu0.vf[27];
+    const float (*rows)[4] = (const float (*)[4])openrac_vu0.vf[27];
 
     CHECK(fabsf(rows[0][0]) < 1e-5f && fabsf(rows[0][1] + 1.0f) < 1e-5f);
     CHECK(fabsf(rows[1][0] - 1.0f) < 1e-5f && fabsf(rows[1][1]) < 1e-5f);

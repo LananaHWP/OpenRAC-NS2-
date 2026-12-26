@@ -1768,8 +1768,7 @@ void test_player_paints() {
     file.close();
     CHECK(manifest.starts_with('{'));
     manifest.insert(
-        1,
-        R"("paints":[["textures/paint.png","textures/unused.png"],["textures/paint_b.png"],[]],)"
+        1, R"("paints":[["textures/paint.png","textures/unused.png"],["textures/paint_b.png"],[]],)"
     );
     write_text(dir / "manifest.json", manifest);
 

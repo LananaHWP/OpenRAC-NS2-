@@ -10,7 +10,7 @@ Insomniac Games' fourth Ratchet game, released on the PlayStation 2 in 2005 (in 
 | Version | Disc | Serial | Decomp | Port |
 |---|---|---|---|---|
 | `rac4/ntsc` | NTSC-U (North America), disc v1.00 | `SCUS_974.65` | [decomp/](decomp/README.md) ([rac4-decomp](https://git.openrac.dev/OpenRAC/rac4-decomp)) | [`port/game/rac4-ntsc/`](../../port/game/rac4-ntsc/) |
-| `rac4/pal` | PAL (Europe), disc v1.00 | `SCES_532.85` | [decomp/](decomp/README.md) ([rac4-decomp](https://git.openrac.dev/OpenRAC/rac4-decomp)) | not built yet |
+| `rac4/pal` | PAL (Europe), disc v1.00 | `SCES_532.85` | [decomp/](decomp/README.md) ([rac4-decomp](https://git.openrac.dev/OpenRAC/rac4-decomp)) | [`port/game/rac4-pal/`](../../port/game/rac4-pal/) |
 <!-- versions:end -->
 
 ## In this folder

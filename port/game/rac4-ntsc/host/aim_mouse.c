@@ -13,6 +13,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "coop.h"
+#include "coop_mouse.h"
 #include "game/common/lib/ee_number.h"
 #include "mouse_cameras.h"
 #include "openrac/game_host.h"
@@ -28,10 +30,6 @@ int func_00548DA0(gaddr inventory, int item);
 #define LOOK_PLAYER 0x138u
 /* The quick select's pages, eight items each (func_004A90E8). The first has the eight guns. */
 #define QUICK_ROWS 0x003D17A0u
-/* The switch a pick makes (func_00516C30): the item asked back into the first hand, and the word
- * that asks. */
-#define HERO_ASKED_ITEM 0x26A4u
-#define HERO_ASKED 0x26BCu
 /* How many frames the gun hook's last run counts for. */
 #define GUN_FRAMES 3u
 
@@ -59,7 +57,11 @@ void func_L00_005C2100(
     float rate
 ) {
     /* The hook set, and the camera the first player's and not held still. */
-    if (s_free_look != NULL && stopped == 0 && GREF(int32_t, camera + LOOK_PLAYER) == 0) {
+    if (rac4_coop_on()) {
+        if (stopped == 0) {
+            rac4_coop_mouse_free_look(GREF(uint32_t, camera + LOOK_PLAYER), camera);
+        }
+    } else if (s_free_look != NULL && stopped == 0 && GREF(int32_t, camera + LOOK_PLAYER) == 0) {
         s_free_look(camera);
     }
 
@@ -68,6 +70,10 @@ void func_L00_005C2100(
 
 /* Turns the gun whose yaw and pitch are at `yaw` and `pitch` for the hero at `hero`. */
 static void turn_gun(gaddr hero, gaddr yaw, gaddr pitch) {
+    if (rac4_coop_on() && GREF(int16_t, hero + HERO_STUNNED) == 0) {
+        rac4_coop_mouse_gun(GREF(uint32_t, hero + HERO_PLAYER), yaw, pitch);
+        return;
+    }
     /* Only the first player's gun, while he can act. */
     if (s_gun_mouse == NULL || hero != rac4_hero() || GREF(int16_t, hero + HERO_STUNNED) != 0) {
         return;
@@ -101,9 +107,7 @@ gaddr func_L01_004E8DB0(
 ) {
     turn_gun(hero, yaw, pitch);
 
-    return func_L01_004E8DB0__game(
-        moby, vehicle, hero, yaw, yaw_speed, pitch, pitch_speed, flag
-    );
+    return func_L01_004E8DB0__game(moby, vehicle, hero, yaw, yaw_speed, pitch, pitch_speed, flag);
 }
 
 /* A flying vehicle's gun: the mouse, then the sticks. */
@@ -156,6 +160,11 @@ int openrac_rac4_quick_select(int32_t items[8], int32_t* held) {
 int openrac_rac4_equip(int32_t item) {
     const gaddr hero = rac4_hero();
 
+    /* Online he gets it in every game at once. */
+    if (rac4_coop_on()) {
+        rac4_coop_mouse_item(item);
+        return 1;
+    }
     /* The game takes only an item he owns, and one switch at a time. */
     if (hero == 0 || GREF(int32_t, hero + HERO_ASKED) != 0
         || func_00548DA0(GREF(gaddr, hero + HERO_INVENTORY), item) == 0) {

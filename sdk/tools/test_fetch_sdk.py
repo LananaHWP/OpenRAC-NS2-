@@ -18,7 +18,7 @@ FETCH = Path(__file__).resolve().parent.parent / "template" / "tools" / "fetch_s
 @unittest.skipUnless(shutil.which("git"), "no git")
 class FetchSdk(unittest.TestCase):
     def setUp(self) -> None:
-        self.tmp = Path(tempfile.mkdtemp())
+        self.tmp = Path(tempfile.mkdtemp()).resolve()  # macOS: /var is a link
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         # A small OpenRAC: sdk/ and one file beside it, three releases (1.3.0 an annotated tag).
         self.origin = self.tmp / "origin"

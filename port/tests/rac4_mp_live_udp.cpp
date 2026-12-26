@@ -17,7 +17,7 @@
 #include "voice/transport.h"
 
 namespace {
-    std::optional<openrac::voice::Transport> udp;
+std::optional<openrac::voice::Transport> udp;
 }
 
 extern "C" {
@@ -53,9 +53,9 @@ size_t live_input_receive(void*, uint8_t* body, size_t capacity) {
 
 // What the runtime and the launcher give the client.
 namespace openrac::program {
-    std::filesystem::path data_home() {
-        return openrac_env_string("OPENRAC_LIVE_HOME");
-    }
+std::filesystem::path data_home() {
+    return openrac_env_string("OPENRAC_LIVE_HOME");
+}
 }  // namespace openrac::program
 
 extern "C" {
@@ -100,9 +100,10 @@ openrac_login_result openrac_player_answer(
     answer[0] = 0;
 
     // A challenge has letters, digits, colons and hyphens alone: nothing for the shell to read.
-    if (sign && words.find_first_not_of(
-                    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-"
-                ) == std::string::npos) {
+    if (sign
+        && words.find_first_not_of(
+               "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-"
+           ) == std::string::npos) {
         const auto command = std::string(sign) + (hub ? " hub " : " game ") + words;
 
         if (FILE* from = popen(command.c_str(), "r")) {

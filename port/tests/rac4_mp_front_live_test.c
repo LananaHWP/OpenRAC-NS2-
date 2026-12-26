@@ -52,6 +52,7 @@ size_t live_input_receive(void* user, uint8_t* body, size_t capacity);
 gaddr openrac_relocate_low, openrac_relocate_high;
 struct openrac_online_session openrac_online;
 int openrac_game_language = 1;
+const char* openrac_game_card_dir; /* no card */
 
 gaddr openrac_relocate_data(gaddr address) {
     return address;

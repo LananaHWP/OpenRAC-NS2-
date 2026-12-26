@@ -173,15 +173,20 @@ static void fill_choices(openrac_front_coop* coop, const struct coop_room* room)
     coop->option_count = !room->in ? CHOICES : room->own == room->host ? 1 : 0;
 }
 
-/* The missions of the planet. A new game has only its first one yet. */
-static void fill_missions(openrac_front_coop* coop, int chosen, int is_new) {
+/* The missions of the planet. A new game has only its first one yet, a saved one what it opened; the
+ * host alone reads his `save`, -1 for none. */
+static void fill_missions(openrac_front_coop* coop, int chosen, int is_new, int save) {
     coop->missions = g_missions;
     coop->mission_count = rac4_front_missions(g_missions, MISSIONS, coop->planet.level);
     coop->mission = -1;
 
     for (int n = 0; n < coop->mission_count; n++) {
         g_missions[n].open = !is_new || n == 0;
+    }
 
+    rac4_front_save_missions(save, g_missions, coop->mission_count);
+
+    for (int n = 0; n < coop->mission_count; n++) {
         if (g_missions[n].id == chosen) {
             coop->mission = n;
         }
@@ -189,6 +194,10 @@ static void fill_missions(openrac_front_coop* coop, int chosen, int is_new) {
 }
 
 /* ---- The room ---- */
+
+/* The colour of a seat's HUD in the campaign (0x00498950, coop_menu.c), a team's number: red, blue, then
+ * the next two. */
+static const int SEAT_TEAM[COOP_ROOM_SEATS] = {1, 0, 2, 3};
 
 static void fill_person(openrac_front_state* state, const struct coop_room* room, int seat) {
     const struct coop_room_seat* at = &room->seat[seat];
@@ -200,7 +209,8 @@ static void fill_person(openrac_front_state* state, const struct coop_room* room
     const int ready = seat == room->host || coop_room_is_ready(room, seat);
 
     rac4_front_person(out, at->session, member != NULL ? member->name : "");
-    out->slot = out->team = seat;
+    out->slot = seat;
+    out->team = SEAT_TEAM[seat];
     out->skin = at->skin;
     rac4_front_copy(out->skin_name, sizeof out->skin_name, rac4_front_skin_name(at->skin));
     out->flags |= seat == room->host ? OPENRAC_FRONT_HOST : 0u;
@@ -213,7 +223,7 @@ static void fill_person(openrac_front_state* state, const struct coop_room* room
     }
     if (own) {
         out->ping = out->ping < 0 && c->clock.known ? (int)c->clock.rtt : out->ping;
-        state->me.team = state->match.my_team = seat;
+        state->me.team = state->match.my_team = SEAT_TEAM[seat];
         state->me.skin = at->skin;
         state->me.flags |= out->flags & OPENRAC_FRONT_READY;
     }
@@ -255,10 +265,19 @@ void rac4_front_fill_coop(openrac_front_state* state) {
     coop->offered = c->campaigns && (c->offer & OFFER_FILTERS) != 0;
     coop->room = room->in;
     coop->searching = coop->offered && !rac4_front_is_listed();
+    coop->saves = rac4_front_saves(&coop->save_count);
+
+    /* The chosen one can go from the card. */
+    if (rac4_front_save_level(g_new.save) == 0) {
+        g_new.save = -1;
+    }
+
     coop->save = g_new.save;
     fill_games(coop);
 
-    const int planet = room->in ? room->plan.level - LEVELS_APART : 1;
+    const int planet = room->in          ? room->plan.level - LEVELS_APART
+                       : g_new.save >= 0 ? rac4_front_save_level(g_new.save)
+                                         : 1;
 
     rac4_front_planet(&coop->planet, planet);
     coop->difficulty = room->in ? room->plan.difficulty : g_new.difficulty;
@@ -271,8 +290,13 @@ void rac4_front_fill_coop(openrac_front_state* state) {
         coop->difficulty_about, sizeof coop->difficulty_about, coop->difficulty
     );
     fill_choices(coop, room);
+    const int save = room->in ? room->plan.slot : g_new.save;
+
     fill_missions(
-        coop, room->in ? room->plan.mission : 0, room->in ? room->plan.slot < 0 : g_new.save < 0
+        coop,
+        room->in ? room->plan.mission : 0,
+        save < 0,
+        !room->in || room->own == room->host ? save : -1
     );
 
     if (room->in) {
@@ -323,14 +347,34 @@ static int can_ask(struct mp_client* c) {
     return 1;
 }
 
+/* The mission a game begins with: a saved one goes on with the first that is open and not won. */
+static int first_mission(int level) {
+    openrac_front_mission list[MISSIONS];
+    const int count = rac4_front_missions(list, MISSIONS, level);
+
+    rac4_front_save_missions(g_new.save, list, count);
+
+    for (int n = 0; g_new.save >= 0 && n < count; n++) {
+        if (list[n].open && list[n].stars == 0) {
+            return list[n].id;
+        }
+    }
+
+    return 0;
+}
+
 static void host_game(void) {
     struct mp_client* c = rac4_mp_client();
+    const int saved = rac4_front_save_level(g_new.save);
+    const int level = saved != 0 ? saved : 1;
     const struct coop_room_plan plan =
-        {.level = MP_COOP_LEVEL_FIRST,
+        {.level = level + LEVELS_APART,
+         .mission = first_mission(level),
          .difficulty = g_new.difficulty,
-         .slot = g_new.save,
+         .slot = saved != 0 ? g_new.save : -1,
          .access = g_new.access};
-    const struct mp_coop_advert advert = {.level = plan.level, .difficulty = plan.difficulty};
+    const struct mp_coop_advert advert =
+        {.level = plan.level, .difficulty = plan.difficulty, .mission = plan.mission};
     const openrac_social_profile* profile = openrac_social_read();
     const int friends = profile != NULL ? profile->friend_count : 0;
     uint8_t rest[8192];
@@ -481,7 +525,7 @@ int rac4_front_coop_command(const openrac_front_command* command) {
             join(command->key, command->text);
             return 1;
         case OPENRAC_FRONT_DO_COOP_SAVE:
-            g_new.save = -1;
+            g_new.save = rac4_front_save_level(command->value) != 0 ? command->value : -1;
             return 1;
         case OPENRAC_FRONT_DO_COOP_STEP:
             step(command->id, command->value);

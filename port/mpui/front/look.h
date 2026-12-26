@@ -9,6 +9,7 @@
 
 #include <string_view>
 
+#include "mpui/front/contract.h"
 #include "mpui/front/geometry.h"
 
 namespace openrac::mpui::front {
@@ -17,6 +18,7 @@ class Front;
 class Painter;
 class Ui;
 struct Frame;
+struct ListRow;
 
 // The gold and amber names are Up Your Arsenal's; each game puts its own colours in their places.
 struct Colours {
@@ -59,12 +61,13 @@ struct Look {
     float text_size = 1.0f;
     float small_size = 1.0f;
     float shadow_across = 0.25f;
-    float slide = 1.0f;  // How much of the way up a screen comes in from below.
-    float row_side = 0.5f;  // Beside an invited friend's row, in pads.
-    float row_mark = 0.0f;  // What a chosen row's own mark takes at its right end.
-    float bar = 3.0f;    // The width of a list's scroll bar.
+    float slide = 1.0f;       // How much of the way up a screen comes in from below.
+    float row_side = 0.5f;    // Beside an invited friend's row, in pads.
+    float row_mark = 0.0f;    // What a chosen row's own mark takes at its right end.
+    float bar = 3.0f;         // The width of a list's scroll bar.
+    bool columns = false;     // Up and down stay in the selection's column while it has more.
     bool clear_keys = false;  // A popup moves up while the on-screen keys are out.
-    bool rules = true;   // A line under every row, a colon after the name of an option.
+    bool rules = true;        // A line under every row, a colon after the name of an option.
     float touch_result_pitch = 19.0f;    // Least height of a score row under a finger.
     bool split_loading_players = false;  // Allow a second column for a crowded room.
     // Draws a box's panel, a heading's band and a scroll bar in the place of the plain ones.
@@ -73,6 +76,16 @@ struct Look {
     void (*scroll_bar)(Painter& paint, const Area& track, const Area& thumb, bool lit) = nullptr;
     // Draws the server over a page, in the place its frame gives (Frame::status).
     void (*status)(Front& front, const Area& area) = nullptr;
+    // Draws the picture of `screen` at the top of a page's side, leaves `keep` of its height for the
+    // rest and takes what it used off `side`. Returns where it is; nothing where none fits.
+    Area (*side_art)(Front& front, Area& side, int screen, float keep) = nullptr;
+    // Shows a player in 3D over a page's side, with the name and `about` at the foot.
+    void (*side_player)(
+        Front& front, const Area& side, const openrac_front_person& person, std::string_view about
+    ) = nullptr;
+    // An open game's row in FIND GAME and its height, in the place of one line of columns.
+    void (*game_row)(Front& front, const ListRow& row, const openrac_front_game& game) = nullptr;
+    float game_pitch = 0.0f;
     // Screens of the game's own, which draw their frame themselves and return its places.
     Frame (*online)(Front& front, std::string_view title) = nullptr;
     Frame (*create)(Front& front, std::string_view title) = nullptr;

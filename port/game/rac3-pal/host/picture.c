@@ -18,9 +18,9 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "../../common/lib/picture_sides.h"
 #include "openrac/frame.h"
 #include "openrac/game_host.h"
-#include "../../common/lib/picture_sides.h"
 #include "openrac/guest.h"
 #include "rac3_version.h"
 #include "ui2d.h"

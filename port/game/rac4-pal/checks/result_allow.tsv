@@ -23,12 +23,12 @@ func_01F070D0	func_01F072C8	hands up what the call leaves in $v0; no caller on t
 func_01F07E40	func_01EE7A88	hands up what the call leaves in $v0; slot +0x14 of a message handler's table: its one call, 0x01EE747C, does not read the result
 func_01F07F04	func_01EE8B88	hands up what the call leaves in $v0; slot +0x14 of a message handler's table: its one call, 0x01EE747C, does not read the result
 func_01F07FC8	func_01EE8B88	hands up what the call leaves in $v0; slot +0x14 of a message handler's table: its one call, 0x01EE747C, does not read the result
-func_003FE6C0	func_L00_005337F8	hands up what the call leaves in $v0; no direct call on the disc reads it
-func_003FE7D0	func_L00_005337F8	hands up what the call leaves in $v0; no direct call on the disc reads it
-func_003FE7F0	func_00403440	hands up what the call leaves in $v0; no direct call on the disc reads it
-func_L00_005434C0	func_00403230	passes a method on to a part of its object, and the method has no result; no direct call on the disc reads it
-func_L00_00543718	func_00403230	passes a method on to a part of its object, and the method has no result; no direct call on the disc reads it
-func_0040A0D0	func_00403230	passes a method on to a part of its object, and the method has no result; no direct call on the disc reads it
+func_L00_00532170	func_L00_005337F8	hands up what the call leaves in $v0; no direct call on the disc reads it
+func_L00_00532280	func_L00_005337F8	hands up what the call leaves in $v0; no direct call on the disc reads it
+func_L00_005322A0	func_L00_00533930	hands up what the call leaves in $v0; no direct call on the disc reads it
+func_L00_005434C0	func_L00_00533720	passes a method on to a part of its object, and the method has no result; no direct call on the disc reads it
+func_L00_00543718	func_L00_00533720	passes a method on to a part of its object, and the method has no result; no direct call on the disc reads it
+func_L00_00548860	func_L00_00533720	passes a method on to a part of its object, and the method has no result; no direct call on the disc reads it
 func_L00_00596148	func_0045CD90	hands up what the call leaves in $v0; no caller on the disc reads it
 func_L00_0061A6C0	func_004915B0	hands up what the call leaves in $v0; a particle routine (D_002765C0[94]): its one call, 0x00607BC8, does not read the result
 func_L00_0069C908	func_00502518	hands up what the call leaves in $v0; nothing holds its address; its callers end with it and their results are not read (screens' callbacks, void)
@@ -88,34 +88,43 @@ func_L00_00764E80	func_L00_0071EDF0	a C++ destructor (it sets its class's table 
 func_L00_00767580	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
 func_L00_00767FB0	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
 func_L00_00768770	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
-func_L00_004FF988	func_L01_0045AB50	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
-func_L00_00566770	func_L01_0046A0A8	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
-func_L00_0069C908	func_L01_004966F0	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
-func_L00_0076AA50	func_L01_004AF568	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
+func_L01_0045E8D8	func_L01_0045AB50	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
+func_L01_0046B0C0	func_L01_0046A0A8	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
+func_L01_004972A8	func_L01_004966F0	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
+func_L01_004AF738	func_L01_004AF568	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
 func_L01_004B5B68	func_L01_004B47F0	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
 func_L01_004BAB30	func_L01_004B8618	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
 func_L01_004C9BC8	func_L01_004C9A80	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
 func_L01_0065B238	func_00502518	hands up what the call leaves in $v0; nothing holds its address; its callers end with it and their results are not read (screens' callbacks, void)
-func_L00_00566770	func_00502518	hands up what the call leaves in $v0; nothing holds its address; its callers end with it and their results are not read (screens' callbacks, void)
-func_L00_004FF988	func_L01_004B8618	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
-func_L00_00566770	func_L01_0045AB50	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
-func_L00_004FF988	func_L01_004B47F0	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
+func_L02_0060ABE8	func_00502518	hands up what the call leaves in $v0; nothing holds its address; its callers end with it and their results are not read (screens' callbacks, void)
+func_L04_003F2E10	func_L01_004B8618	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
+func_L04_003FCF38	func_L01_0045AB50	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
+func_L05_004639D0	func_L01_004B47F0	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
 func_L05_0046B9C8	func_L05_00468570	hands up what the call leaves in $v0; slot +0x20 of the vehicle's table (class query 6): no call through it reads the result
-func_L00_00566770	func_L01_004B8618	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
-func_L00_0069C908	func_L01_0045AB50	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
-func_L00_0051AE70	func_L05_00492668	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
-func_L01_004B5B68	func_L01_0046A0A8	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
+func_L05_00473AE8	func_L01_004B8618	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
+func_L05_004867F8	func_L01_0045AB50	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
+func_L05_004942D0	func_L05_00492668	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
+func_L05_00497718	func_L01_0046A0A8	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
 func_L05_004E1C30	func_L05_004E06A8	hands up what the call leaves in $v0; slot +4 of the table of class query 19: level 5's calls through it do not read the result
-func_L01_004BAB30	func_00502518	hands up what the call leaves in $v0; nothing holds its address; its callers end with it and their results are not read (screens' callbacks, void)
-func_L00_0069C908	func_L01_004C9A80	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
-func_L00_0076AA50	func_00502518	hands up what the call leaves in $v0; nothing holds its address; its callers end with it and their results are not read (screens' callbacks, void)
-func_L00_0069C908	func_L01_004AF568	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
-func_L00_0069C908	func_L01_004B8618	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
+func_L05_00631238	func_00502518	hands up what the call leaves in $v0; nothing holds its address; its callers end with it and their results are not read (screens' callbacks, void)
+func_L06_00418D80	func_L01_004C9A80	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
+func_L06_00602D68	func_00502518	hands up what the call leaves in $v0; nothing holds its address; its callers end with it and their results are not read (screens' callbacks, void)
+func_L07_003FB018	func_L01_004AF568	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
+func_L08_004B1E58	func_L01_004B8618	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
 func_L08_004B9C08	func_00474368	hands up what the call leaves in $v0; no caller on the disc reads it
 func_L08_004B9CC0	func_00474368	hands up what the call leaves in $v0; no caller on the disc reads it
-func_L00_0076AA50	func_L01_004C9A80	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
-func_L01_004B5B68	func_00502518	hands up what the call leaves in $v0; nothing holds its address; its callers end with it and their results are not read (screens' callbacks, void)
-func_L00_00566770	func_L01_004AF568	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
-func_L00_0076AA50	func_L01_0046A0A8	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
-func_L00_004FF988	func_00502518	hands up what the call leaves in $v0; nothing holds its address; its callers end with it and their results are not read (screens' callbacks, void)
+func_L10_00472418	func_L01_004C9A80	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
+func_L10_00618408	func_00502518	hands up what the call leaves in $v0; nothing holds its address; its callers end with it and their results are not read (screens' callbacks, void)
+func_L14_003EF910	func_L01_004AF568	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
+func_L15_004D78A0	func_L01_0046A0A8	hands up what the call leaves in $v0; slot +0x14 of the table of class query 14: no call through it reads the result
+func_L41_005C1E38	func_00502518	hands up what the call leaves in $v0; nothing holds its address; its callers end with it and their results are not read (screens' callbacks, void)
 set_state	func_01EEBEA4	an inline of three functions that hand up what the call leaves in $v0; no direct call on the disc reads it
+func_L01_005DC0F8	func_004ABEA0	a wrapper, handing up what the call leaves in $v0; none of its callers in the level's program reads it
+func_L02_0058C3D0	func_004ABEA0	a wrapper, handing up what the call leaves in $v0; none of its callers in the level's program reads it
+func_L05_005B20C0	func_004ABEA0	a wrapper, handing up what the call leaves in $v0; none of its callers in the level's program reads it
+func_L06_00584158	func_004ABEA0	a wrapper, handing up what the call leaves in $v0; none of its callers in the level's program reads it
+func_L07_00577130	func_004ABEA0	a wrapper, handing up what the call leaves in $v0; none of its callers in the level's program reads it
+func_L10_00599470	func_004ABEA0	a wrapper, handing up what the call leaves in $v0; none of its callers in the level's program reads it
+func_L13_0059FAB8	func_004ABEA0	a wrapper, handing up what the call leaves in $v0; none of its callers in the level's program reads it
+func_L15_005AA338	func_004ABEA0	a wrapper, handing up what the call leaves in $v0; none of its callers in the level's program reads it
+func_L41_00543F88	func_004ABEA0	a wrapper, handing up what the call leaves in $v0; none of its callers in the level's program reads it

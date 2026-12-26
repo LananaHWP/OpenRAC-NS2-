@@ -65,6 +65,7 @@ static openrac_ui_quad s_panel;
 
 void rac4_menu_keep_panel(const openrac_ui_quad* panel) {
     const unsigned program = rac4_program_loads();
+
     /* The picture and its rectangle stay fixed throughout the match. */
     if (program == s_panel_program) {
         return;

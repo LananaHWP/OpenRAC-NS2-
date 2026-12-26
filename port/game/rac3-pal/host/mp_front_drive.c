@@ -8,6 +8,8 @@
  *
  * The game's message box and keyboard still open under the front end, unseen, so that the lobby's
  * own waiting works as it always did: the front end shows their text and presses their button. */
+#include "../../common/lib/mp_rules.h"
+#include "../../common/lib/mp_text.h"
 #include "mp_admin.h"
 #include "mp_connection.h"
 #include "mp_front.h"
@@ -17,9 +19,7 @@
 #include "mp_menus.h"
 #include "mp_net_internal.h"
 #include "mp_rooms.h"
-#include "../../common/lib/mp_rules.h"
 #include "mp_servers.h"
-#include "../../common/lib/mp_text.h"
 #include "mpui/words.h"
 #include "openrac/game_host.h"
 #include "openrac/social.h"

@@ -687,8 +687,9 @@ public:
 
     [[nodiscard]] std::optional<std::uint32_t> freeze_mode() const override { return 4; }
 
-    // Every 2D writer of the game records its shapes (host/ui2d.c); none leaves packets in the list.
-    [[nodiscard]] bool world_without_list_is_whole() const override { return true; }
+    // Every 2D writer and world strip of the game is recorded (host/ui2d.c, host/render.c); none
+    // leaves packets in the list.
+    [[nodiscard]] bool world_in_commands() const override { return true; }
 
     // The world of the loading screen that plays, a pack of its own on the disc (level_change_begin,
     // 0x004F3DA8, picks it by the trip): exported as levels 95 to 97 (extractor/level.py,
@@ -741,6 +742,10 @@ public:
     [[nodiscard]] std::uint32_t tie_cap_after_records() const override { return 0x50; }
 
     [[nodiscard]] std::uint32_t terrain_before_tie_records() const override { return 0x48; }
+
+    // TieProc's classes (level 0's 0x006707F0 and 0x00671770). Sarathos's first camera stands
+    // inside a rock, which shows nothing from within: only its back faces are there.
+    [[nodiscard]] std::uint32_t tie_class_table() const override { return kTieClasses; }
 
     [[nodiscard]] std::array<std::vector<std::array<float, 2>>, 2> scenery_sway(
         std::span<const std::uint8_t> ram, int level

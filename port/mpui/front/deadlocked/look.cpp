@@ -6,13 +6,14 @@
 // (mpui/steel.h, kit.h). ONLINE PLAY, CREATE GAME and STAGING are its own screens; the others stand
 // in the same frame.
 
+#include "mpui/front/look.h"
+
 #include <algorithm>
 #include <array>
 
 #include "mpui/front/chrome.h"
 #include "mpui/front/deadlocked/kit.h"
 #include "mpui/front/deadlocked/screens.h"
-#include "mpui/front/look.h"
 #include "mpui/front/theme.h"
 
 namespace openrac::mpui::front {
@@ -51,6 +52,50 @@ Frame frame(Ui& ui, std::string_view title) {
 
 void draw_server_status(Front& front, const Area& area) {
     draw_server_line(front, area);
+}
+
+// Which of the disc's pictures a page shows beside its list, as ONLINE PLAY shows it for the command
+// that opens the page.
+int art_of(int screen) {
+    switch (screen) {
+        case OPENRAC_FRONT_CLAN:
+            return ART_CLAN;
+        case OPENRAC_FRONT_FRIENDS:
+            return ART_FRIENDS;
+        case OPENRAC_FRONT_SETTINGS:
+            return ART_ARMOUR;
+        default:
+            return 0;
+    }
+}
+
+Area side_art(Front& front, Area& side, int screen, float keep) {
+    const int art = art_of(screen);
+    constexpr float kLeast = 64.0f;  // Less cuts the heads off.
+    const float high = std::min(side.w * 0.5f * kDown / kAcross, side.h - keep);
+
+    if (art == 0 || high < kLeast) {
+        return {side.x, side.y, 0.0f, 0.0f};
+    }
+
+    const Area picture = side.cut_top(high);
+    side.cut_top(3.0f * kDown);
+    draw_art(front.paint(), art, picture);
+
+    return picture;
+}
+
+void side_player(
+    Front& front, const Area& side, const openrac_front_person& person, std::string_view about
+) {
+    Painter& paint = front.paint();
+    draw_hero(front, side, person, ART_HERO);
+    Area words = side;
+    words = words.cut_bottom(48.0f);
+    paint.fill_down(words, {0, 0, 0, 0.0f}, {0, 0, 0, 0.75f});
+    words = words.inset(8.0f, 3.0f);
+    paint.text(words.cut_top(23.0f), person.name, kBodyText, name_colour(person.flags, true));
+    paint.text(words, about, kSmallText, theme::kGold);
 }
 
 Area popup(Ui& ui, const Area& box, std::string_view title) {
@@ -157,6 +202,7 @@ constinit const Look kDeadlocked{
     .row_side = 1.0f,
     .row_mark = 8.0f,
     .bar = 10.0f * kAcross,
+    .columns = true,
     .clear_keys = true,
     .rules = false,
     .touch_result_pitch = 25.0f,
@@ -165,6 +211,10 @@ constinit const Look kDeadlocked{
     .heading = heading,
     .scroll_bar = scroll_bar,
     .status = draw_server_status,
+    .side_art = side_art,
+    .side_player = side_player,
+    .game_row = draw_game_row,
+    .game_pitch = 49.0f * kDown,
     .online = draw_online_page,
     .create = draw_create_page,
     .staging = draw_staging_page,

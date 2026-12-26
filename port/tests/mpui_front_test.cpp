@@ -15,9 +15,9 @@
 #include <string_view>
 #include <vector>
 
-#include "mpui/front/look.h"
 #include "mpui/front/front.h"
 #include "mpui/front/keys.h"
+#include "mpui/front/look.h"
 #include "mpui/front/theme.h"
 #include "mpui/words.h"
 #include "tests/check.h"
@@ -43,7 +43,8 @@ public:
 
     void start() {
         lines.clear();
-        focus = {};
+        icons.clear();
+        focus = marked = {};
         thumb = {};
         unknown = 0;
         hourglasses = 0;
@@ -71,10 +72,12 @@ public:
                        : drawn_in(theme::kBar) && box.w > 8 && box.h > 5
                              && std::abs(ink.a - theme::kBar.a) < 0.001f) {
             focus = box;
+            marked = m_clip ? intersect(box, *m_clip) : box;
         }
         // The list uses a three-unit thumb, bright while held; Deadlocked's is as wide as its bar.
-        if (deadlocked ? drawn_in({0, 0, 0, 0.0f}) && std::abs(box.w - look().bar) < 0.01f && box.h > 10
-                       : drawn_in(theme::kLineHot) && box.w == 3 && box.h > 10 && ink.a > 0.74f) {
+        if (deadlocked
+                ? drawn_in({0, 0, 0, 0.0f}) && std::abs(box.w - look().bar) < 0.01f && box.h > 10
+                : drawn_in(theme::kLineHot) && box.w == 3 && box.h > 10 && ink.a > 0.74f) {
             thumb = box;
         }
         for (const Point corner : corners) {
@@ -102,6 +105,7 @@ public:
 
     void icon(Icon icon, const Area& area, Colour) override {
         unknown += icon == Icon::UNKNOWN_DEVICE;
+        icons.push_back(area);
         hourglasses += icon == Icon::HOURGLASS;
         broken += std::isfinite(area.x) && area.w >= 0.0f ? 0 : 1;
     }
@@ -133,9 +137,11 @@ public:
     }
 
     Area focus, thumb;
+    Area marked;  // As much of the selection as is seen.
     int unknown = 0;
     int hourglasses = 0;
     std::vector<Line> lines;
+    std::vector<Area> icons;
     int broken = 0;  // Places that are no number, opacities outside 0 to 1.
 
 private:
@@ -2068,6 +2074,202 @@ bool collides(const Recorder& canvas) {
     return false;
 }
 
+// Whether what the selected row holds stands clear of the light corners of Deadlocked's selection,
+// which reach this far into it. Of a popup, only the texts from its `title` on count: the page
+// behind it is still drawn.
+bool clear_of_the_marks(const Recorder& canvas, std::string_view title = {}) {
+    constexpr float kCorner = 7.7f;
+    const Area& box = canvas.marked;
+
+    // A small one has no corners.
+    if (&look() != &kDeadlocked || box.w < 28.0f || box.h < 12.0f) {
+        return true;
+    }
+
+    const float left = box.x + kCorner;
+    const float right = box.right() - kCorner;
+    const auto stands = [&](float x, float past, float middle) {
+        const bool in_row =
+            middle > box.y && middle < box.bottom() && past > box.x && x < box.right();
+        return !in_row || (x >= left && past <= right);
+    };
+
+    // Every text follows its own shadow.
+    bool counts = title.empty();
+
+    for (std::size_t n = 1; n < canvas.lines.size(); n += 2) {
+        const Recorder::Line& line = canvas.lines[n];
+        counts = counts || line.text == title;
+
+        if (counts && !stands(line.at.x, line.at.x + line.wide, line.at.y + 6.0f)) {
+            return false;
+        }
+    }
+
+    return !title.empty() || std::ranges::all_of(canvas.icons, [&](const Area& icon) {
+        return icon.w > 20.0f || stands(icon.x, icon.right(), icon.middle_y());
+    });
+}
+
+// The selection's corners cover no letter and no icon, on every page and every tab of it.
+void test_the_selection_covers_nothing() {
+    for (const float width : {kNarrowWidth, kWideWidth, look().widest}) {
+        for (int screen = OPENRAC_FRONT_ONLINE; screen < OPENRAC_FRONT_SCREENS; ++screen) {
+            if (screen == OPENRAC_FRONT_PAGE || !exists(screen)) {
+                continue;
+            }
+
+            Session session(width);
+            session.world.state.stage =
+                screen == OPENRAC_FRONT_STAGING   ? OPENRAC_FRONT_STAGE_ROOM
+                : screen == OPENRAC_FRONT_LOADING ? OPENRAC_FRONT_STAGE_LOADING
+                : screen == OPENRAC_FRONT_RESULTS ? OPENRAC_FRONT_STAGE_RESULTS
+                                                  : OPENRAC_FRONT_STAGE_MENU;
+            session.frame();
+
+            if (session.world.state.stage == OPENRAC_FRONT_STAGE_MENU) {
+                session.open(screen);
+            }
+
+            for (const std::uint32_t press :
+                 {0u,
+                  PRESS_DOWN | 0u,
+                  PRESS_DOWN | 0u,
+                  PRESS_R1 | 0u,
+                  PRESS_DOWN | 0u,
+                  PRESS_R1 | 0u,
+                  PRESS_RIGHT | 0u}) {
+                session.press(press);
+                settle(session);
+
+                if (!clear_of_the_marks(session.canvas)) {
+                    std::printf(
+                        "the selection covers something: screen %d, width %.0f\n", screen, width
+                    );
+                }
+
+                CHECK(clear_of_the_marks(session.canvas));
+            }
+        }
+    }
+}
+
+// Nor in the popups with rows: a player's card, and the filters of FIND GAME.
+void test_the_selection_covers_nothing_in_popups() {
+    struct Way {
+        int screen;
+        std::uint32_t press;
+        const char* title;
+    };
+
+    for (const Way way :
+         {Way{OPENRAC_FRONT_FRIENDS, PRESS_ACCEPT, "PLAYER DETAILS"},
+          Way{OPENRAC_FRONT_FIND, PRESS_SQUARE, "FILTERS"}}) {
+        for (const float width : {kNarrowWidth, kWideWidth, look().widest}) {
+            Session session(width);
+            session.frame();
+            session.open(way.screen);
+            settle(session);
+            session.press(way.press);
+            settle(session);
+            CHECK(session.front.popup_open() && session.canvas.shows(way.title));
+
+            for (int n = 0; n < 12; ++n) {
+                CHECK(clear_of_the_marks(session.canvas, way.title));
+                session.press(PRESS_DOWN);
+                settle(session);
+            }
+        }
+    }
+}
+
+// A record is only read: no row of it is marked.
+void test_a_record_has_no_selection() {
+    if (&look() != &kDeadlocked) {
+        return;
+    }
+
+    Session session;
+    session.frame();
+    session.open(OPENRAC_FRONT_STATS);
+    settle(session);
+    CHECK(session.canvas.focus.w == 0.0f);
+}
+
+// A ranked name of 15 letters keeps a gap to the clan beside it, and a member's place reads as a
+// friend's does.
+void test_columns_keep_a_gap() {
+    for (const float width : {kNarrowWidth, kWideWidth, look().widest}) {
+        Session session(width);
+        std::array<openrac_front_rank, 1> ranks{};
+        put(ranks[0].name, "WWWWWWWWWWWWWWW");
+        put(ranks[0].clan, "QFRCQ");
+        put(ranks[0].record, "9999 - 9999");
+        put(ranks[0].score, "99999");
+        ranks[0].place = 31;
+        session.world.state.ranks = ranks.data();
+        session.world.state.rank_count = 1;
+        put(session.world.friends[0].where, "Catacrom Graveyard, Conquest");
+        session.world.state.clan = session.world.friends.data();
+        session.frame();
+        session.front.memory().stat_tab = 3;
+        session.open(OPENRAC_FRONT_STATS);
+        settle(session);
+        const Recorder::Line* name = nullptr;
+        const Recorder::Line* clan = nullptr;
+
+        for (const Recorder::Line& line : session.canvas.lines) {
+            name = line.text.starts_with("WWWWW") ? &line : name;
+            clan = line.text == "QFRCQ" ? &line : clan;
+        }
+
+        CHECK(name != nullptr);
+        CHECK(clan == nullptr || name == nullptr || name->at.x + name->wide + 6.0f <= clan->at.x);
+    }
+}
+
+// A game's name ends before the number of its players, however long it is.
+void test_a_game_keeps_its_name_clear() {
+    for (const float width : {kNarrowWidth, kWideWidth, look().widest}) {
+        Session session(width);
+        put(session.world.games[0].name, "Tower free for all nights");
+        session.world.games[0].players = 23;
+        session.world.games[0].most = 24;
+        session.frame();
+        session.open(OPENRAC_FRONT_FIND);
+        settle(session);
+        const Recorder::Line* name = nullptr;
+        const Recorder::Line* players = nullptr;
+
+        for (const Recorder::Line& line : session.canvas.lines) {
+            name = name == nullptr && line.text.starts_with("Tower") ? &line : name;
+            players = players == nullptr && line.text == "23/24" ? &line : players;
+        }
+
+        CHECK(name != nullptr && players != nullptr);
+
+        if (name != nullptr && players != nullptr) {
+            const bool beside = std::abs(name->at.y - players->at.y) < 8.0f;
+            CHECK(!beside || name->at.x + name->wide + 5.0f <= players->at.x);
+        }
+    }
+}
+
+// The lobby's rooms and its players show which one is selected.
+void test_the_lobby_shows_its_selection() {
+    for (const std::uint32_t way : {PRESS_LEFT | 0u, PRESS_RIGHT | 0u}) {
+        Session session(kWideWidth);
+        session.frame();
+        session.open(OPENRAC_FRONT_LOBBY);
+        settle(session);
+        session.press(way);
+        settle(session);
+        const Area& box = session.canvas.marked;
+        CHECK(box.w > 60.0f && box.h > 12.0f);
+        CHECK(way == PRESS_LEFT ? box.x < kWideWidth * 0.2f : box.x > kWideWidth * 0.6f);
+    }
+}
+
 // Long names keep out of each other's way on every screen.
 void test_long_texts_stay_apart() {
     for (const float width : {kNarrowWidth, kWideWidth, look().widest}) {
@@ -2257,6 +2459,8 @@ void click_row(Session& session) {
 
 // Let the opening transition settle before reading the selected control.
 void open_for_pointer(Session& session, int screen) {
+    // Deadlocked's record has no selection; its ranking, the last tab, has one.
+    session.front.memory().stat_tab = &look() == &kDeadlocked ? 3 : 0;
     session.frame();
     session.open(screen);
     Input idle;
@@ -2454,8 +2658,26 @@ void test_the_coop_campaign() {
     const openrac_front_command join = session.find(OPENRAC_FRONT_DO_COOP_JOIN);
     CHECK(join.key == 0 && std::string_view(join.text) == "K7RQ");
 
+    // Up and down stay among the options and their button, round and round; HOST GAME comes first.
     session.open(OPENRAC_FRONT_COOP_HOST);
     settle(session);
+
+    for (const std::uint32_t way : {PRESS_DOWN, PRESS_UP}) {
+        for (int round = 0; round < 2; ++round) {
+            for (int n = 0; n < state.coop.option_count; ++n) {
+                session.press(way);
+                session.drop();
+                session.press(PRESS_RIGHT);
+                CHECK(session.find(OPENRAC_FRONT_DO_COOP_STEP).kind == OPENRAC_FRONT_DO_COOP_STEP);
+            }
+
+            session.press(way);
+            session.drop();
+            session.press(PRESS_ACCEPT);
+            CHECK(session.find(OPENRAC_FRONT_DO_COOP_HOST).kind == OPENRAC_FRONT_DO_COOP_HOST);
+        }
+    }
+
     session.drop();
     session.press(PRESS_CIRCLE);
     CHECK(session.find(OPENRAC_FRONT_DO_COOP_HOST).kind == OPENRAC_FRONT_DO_COOP_HOST);
@@ -2528,6 +2750,12 @@ void test_all() {
     test_every_rules_box_draws();
     test_a_players_own_servers();
     test_long_texts_stay_apart();
+    test_the_selection_covers_nothing();
+    test_the_selection_covers_nothing_in_popups();
+    test_a_record_has_no_selection();
+    test_columns_keep_a_gap();
+    test_a_game_keeps_its_name_clear();
+    test_the_lobby_shows_its_selection();
     test_scrolled_rows_are_whole();
     test_pointer_on_each_screen();
     test_any_order_of_presses();

@@ -25,9 +25,9 @@ constexpr float kDefaultScreenWidth = 512.0f;
 constexpr float kDefaultScreenHeight = 448.0f;
 
 // The flags a caller gives a quad.
-constexpr std::uint32_t kQuadFlags =
-    OPENRAC_UI_FLAT | OPENRAC_UI_SHADED | OPENRAC_UI_NEAREST | OPENRAC_UI_REPEAT | OPENRAC_UI_MASK
-    | OPENRAC_UI_SHAPE | OPENRAC_UI_OUTSIDE | OPENRAC_UI_ADD;
+constexpr std::uint32_t kQuadFlags = OPENRAC_UI_FLAT | OPENRAC_UI_SHADED | OPENRAC_UI_NEAREST
+                                     | OPENRAC_UI_REPEAT | OPENRAC_UI_MASK | OPENRAC_UI_SHAPE
+                                     | OPENRAC_UI_OUTSIDE | OPENRAC_UI_ADD;
 
 // The HUD's placement in effect (openrac_ui_place_begin): its width, its number, how deep.
 float g_side = 0.0f;
@@ -42,6 +42,10 @@ bool g_place_held = false;
 
 // Its items go up or down but not across (openrac_ui_place_hold_across).
 bool g_place_across_held = false;
+
+// The line of text being drawn (openrac_ui_line_begin): its number, how deep.
+std::uint32_t g_line = 0;
+int g_line_depth = 0;
 
 // The split-screen view drawn into (openrac_ui_view), and the scissor in it.
 std::optional<openrac_ui_split_view> g_view;
@@ -132,6 +136,8 @@ void put_in_view(openrac_game_ui_item& item) {
 
 // An item to the recorder, with the placement in effect.
 int record(openrac_game_ui_item& item) {
+    item.line = g_line_depth > 0 ? g_line : 0;
+
     // In a split-screen view the view says where things go.
     if (g_view) {
         put_in_view(item);
@@ -298,6 +304,18 @@ void openrac_ui_place_whole(int side, float toward) {
 void openrac_ui_place_end(void) {
     if (g_place_depth > 0 && --g_place_depth == 0) {
         g_side = 0.0f;
+    }
+}
+
+void openrac_ui_line_begin(void) {
+    if (g_line_depth++ == 0) {
+        g_line = g_line + 1 != 0 ? g_line + 1 : 1;
+    }
+}
+
+void openrac_ui_line_end(void) {
+    if (g_line_depth > 0) {
+        --g_line_depth;
     }
 }
 

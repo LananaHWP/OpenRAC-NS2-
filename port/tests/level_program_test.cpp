@@ -24,13 +24,13 @@
 namespace fs = std::filesystem;
 
 // The game levels.cpp reads for, as a program's generated C defines it.
-extern "C" const openrac_game_info openrac_game = {
-    "rac4-ntsc", "Ratchet: Deadlocked (NTSC-U)", "rac4", "SCUS_974.65", 60, nullptr, 60
-};
+extern "C" const openrac_game_info openrac_game =
+    {"rac4-ntsc", "Ratchet: Deadlocked (NTSC-U)", "rac4", "SCUS_974.65", 60, nullptr, 60};
 
 namespace openrac::program {
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables): main.cpp's, as program.h declares it
 Options g_options;
+
 std::string program_name() {
     return "openrac-rac4-ntsc";
 }
@@ -64,8 +64,12 @@ constexpr std::uint32_t kEntry = 0x004E1418;
 
 // Writes a record of `size` bytes of `fill` at `at` and returns where the next goes.
 std::size_t record(
-    std::vector<std::uint8_t>& image, std::size_t at, std::uint32_t address, std::uint32_t size,
-    std::uint32_t entry, std::uint8_t fill
+    std::vector<std::uint8_t>& image,
+    std::size_t at,
+    std::uint32_t address,
+    std::uint32_t size,
+    std::uint32_t entry,
+    std::uint8_t fill
 ) {
     put32(image, at, address);
     put32(image, at + 4, size);
@@ -78,8 +82,12 @@ std::size_t record(
 // Writes level `level`: its row in the level table, its header at sector `header` and its data
 // `data` sectors into the file at sector `file`.
 void level(
-    std::vector<std::uint8_t>& image, std::size_t row, int level, std::uint32_t header,
-    std::uint32_t file, std::uint8_t fill
+    std::vector<std::uint8_t>& image,
+    std::size_t row,
+    int level,
+    std::uint32_t header,
+    std::uint32_t file,
+    std::uint8_t fill
 ) {
     constexpr std::uint32_t kData = 3;
     const std::size_t table = kToc + kGlobalHeader + 8;  // a global header, then padding
@@ -118,7 +126,9 @@ void write_disc(const fs::path& data) {
     level(image, 1, 44, 1030, 1120, 0x40);
     fs::create_directories(data / "iso_data");
     std::ofstream(data / "iso_data" / "rac4", std::ios::binary)
-        .write(reinterpret_cast<const char*>(image.data()), static_cast<std::streamsize>(image.size()));
+        .write(
+            reinterpret_cast<const char*>(image.data()), static_cast<std::streamsize>(image.size())
+        );
 }
 
 }  // namespace
@@ -140,7 +150,8 @@ void openrac_guest_clear_level_programs(void) {
 
 int main() {
     const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-    const fs::path data = fs::temp_directory_path() / ("openrac-level-program-" + std::to_string(stamp));
+    const fs::path data =
+        fs::temp_directory_path() / ("openrac-level-program-" + std::to_string(stamp));
 
     write_disc(data);
     openrac::program::g_options.data = data;
