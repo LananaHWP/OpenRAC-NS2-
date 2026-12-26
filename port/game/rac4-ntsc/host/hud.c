@@ -105,7 +105,7 @@ enum {
 #define NEAR_RIGHT 0.65f
 
 void func_005002A8__game(gaddr page);
-void func_0050C2B0__game(gaddr element, float opacity, int rect, int arg);
+void func_0050C2B0__game(gaddr element, gaddr rect, int arg, float opacity);
 
 void func_L00_005940A0__game(void);
 /* The view layout of player `player`, and a layout's place on the screen. */
@@ -380,7 +380,7 @@ static int s_title_group;
  * other, so they are drawn out to the picture's: what lies left of `split` goes to the left side, the
  * rest to the right one, and the bar between them grows. The text goes with its plate, the emblem to
  * the right. While a group waits it is as far beyond the picture as it is beyond the screen. */
-static void title_part(gaddr element, float opacity, int rect, int arg) {
+static void title_part(gaddr element, gaddr rect, int arg, float opacity) {
     /* Between the plate and its line, and just past the lower line's end. */
     static const float splits[2] = {0.8f, 0.3f};
     const float away = GREF(float, element + ELEMENT_X) - 0.5f;
@@ -399,14 +399,14 @@ static void title_part(gaddr element, float opacity, int rect, int arg) {
 
     ++s_title_group;
     rac4_spread_set(&spread);
-    func_0050C2B0__game(element, opacity, rect, arg);
+    func_0050C2B0__game(element, rect, arg, opacity);
     rac4_spread_set(NULL);
 }
 
 /* 0x0050C2B0: draws an element of the interface, one of the page's slots or a group's part. `rect` (its
- * parent's rectangle) and `arg` stay in $a1 and $a2 for the element's own draw function, so the game's C
- * does not name them (hostgen.json extra_params). */
-void func_0050C2B0(gaddr element, float opacity, int rect, int arg) {
+ * parent's rectangle) and `arg` are for the element's own draw function. The order is that of the game's C
+ * (game_protos.h): on Windows an argument's place decides its register. */
+void func_0050C2B0(gaddr element, gaddr rect, int arg, float opacity) {
     const int slot = slot_of(element);
 
     if (covered(slot)) {
@@ -415,7 +415,7 @@ void func_0050C2B0(gaddr element, float opacity, int rect, int arg) {
 
     if (slot < 0 && s_parts_of == SLOT_TITLE) {
         s_parts_of = 0;
-        title_part(element, opacity, rect, arg);
+        title_part(element, rect, arg, opacity);
         s_parts_of = SLOT_TITLE;
         return;
     }
@@ -471,7 +471,7 @@ void func_0050C2B0(gaddr element, float opacity, int rect, int arg) {
     const int over_views = s_over_views;
 
     s_over_views = over_views || (s_frame && slot == SLOT_COUNTERS);
-    func_0050C2B0__game(element, opacity, rect, arg);
+    func_0050C2B0__game(element, rect, arg, opacity);
     s_over_views = over_views;
 
     if (moves) {

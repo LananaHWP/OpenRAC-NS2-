@@ -100,7 +100,7 @@ void func_004F8778(
 );
 void func_L00_0068AC58(int red, int green, int blue);
 void func_004FB940(void);
-void func_0050C2B0(gaddr element, float opacity, int rect, int arg);
+void func_0050C2B0(gaddr element, gaddr rect, int arg, float opacity);
 void func_0044DE80(int list, int name, unsigned long long word, int always);
 void func_004597B8(int alternate);
 void func_00459758(void);
@@ -637,7 +637,7 @@ void openrac_ui_place_end(void) {
 static uint64_t slots_left, slots_right;
 static int part_side;
 
-void func_0050C2B0__game(gaddr element, float opacity, int rect, int arg) {
+void func_0050C2B0__game(gaddr element, gaddr rect, int arg, float opacity) {
     CHECK(rect == 0 && arg == 0);
     CHECK(opacity == 1.0f);
 
@@ -652,13 +652,13 @@ void func_0050C2B0__game(gaddr element, float opacity, int rect, int arg) {
     slots_right |= (uint64_t)(side_now == 85 && toward_now == 1.0f) << slot;
 
     if (slot == 6) {
-        func_0050C2B0(PART, opacity, 0, 0);
+        func_0050C2B0(PART, 0, 0, opacity);
     }
 }
 
 void func_005002A8__game(gaddr page) {
     for (unsigned i = 0; i < 0x23; ++i) {
-        func_0050C2B0(GREF(gaddr, GREF(gaddr, page) + 0x58 + 4 * i), 1.0f, 0, 0);
+        func_0050C2B0(GREF(gaddr, GREF(gaddr, page) + 0x58 + 4 * i), 0, 0, 1.0f);
     }
 }
 
@@ -1393,7 +1393,7 @@ static void test_hud(void) {
 
     /* Outside a page nothing is placed. */
     slots_left = slots_right = 0;
-    func_0050C2B0(ELEMENT(5), 1.0f, 0, 0);
+    func_0050C2B0(ELEMENT(5), 0, 0, 1.0f);
     CHECK(slots_left == 0 && slots_right == 0);
     CHECK(views == 0);
 

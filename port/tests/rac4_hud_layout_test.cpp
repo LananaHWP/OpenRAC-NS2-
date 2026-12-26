@@ -522,19 +522,19 @@ int openrac_frame_ui_item(const openrac_game_ui_item* item) {
 }
 
 void func_005002A8(gaddr page);
-void func_0050C2B0(gaddr element, float opacity, int rect, int arg);
+void func_0050C2B0(gaddr element, gaddr rect, int arg, float opacity);
 void func_L00_005940A0(void);
 
 void func_L00_005940A0__game(void) {}
 
 // The game's draw of an element: the slot's root draws its parts, a part its quads.
-void func_0050C2B0__game(gaddr element, float opacity, int, int) {
+void func_0050C2B0__game(gaddr element, gaddr, int, float opacity) {
     if (element >= kRoots) {
         const int slot = static_cast<int>((element - kRoots) / kRootBytes);
 
         for (std::size_t i = 0; i < g_group->parts.size(); ++i) {
             if (slot_of(g_group->parts[i]) == slot) {
-                func_0050C2B0(kPart + kPartBytes * static_cast<gaddr>(i), opacity, 0, 0);
+                func_0050C2B0(kPart + kPartBytes * static_cast<gaddr>(i), 0, 0, opacity);
             }
         }
 
@@ -578,7 +578,7 @@ void func_005002A8__game(gaddr page) {
         const gaddr element = GREF(gaddr, GREF(gaddr, page) + 0x58u + 4u * slot);
 
         if (element != 0) {
-            func_0050C2B0(element, 1.0f, 0, 0);
+            func_0050C2B0(element, 0, 0, 1.0f);
         }
     }
 }
