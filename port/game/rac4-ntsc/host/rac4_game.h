@@ -54,6 +54,7 @@ enum {
 #define HERO_INVENTORY 0x26E4u
 #define HERO_HEALTH 0x2E20u     /* a float */
 #define HERO_MAX_HEALTH 0x2F24u /* a float */
+#define HERO_CARRIED 0x2EE8u /* a flag he carries, a moby (0x00417BB8 in the maps) */
 #define HERO_MOBY 0x2EF0u
 #define HERO_VEHICLE 0x2EF4u
 #define HERO_SEAT 0x2EFCu
