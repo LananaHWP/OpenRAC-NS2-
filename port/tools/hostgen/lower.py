@@ -2439,8 +2439,6 @@ class Unit:
             sibling = self.fn is not None and sym in self.fn.sibling_named
             places = self._folded_places(sym) if named == sym and self.fn is not None and not sibling else []
             own_size = getattr(self.program, "sizes", {}).get(self.fn.code) or 0 if places else 0
-            if places and self._places_elsewhere_split(sym, places) and address.startswith("openrac_code_in_copy("):
-                return address
             if places and own_size:
                 # A name the catalogue folded, whose places in one program are other functions (each
                 # wrapper calls its own; split_places.tsv): the place the caller's own code forms,
@@ -4462,18 +4460,6 @@ class Unit:
             overlays = [o for o, _ in places]
             cache[sym] = places if len(overlays) != len(set(overlays)) else []
         return cache[sym]
-
-    def _places_elsewhere_split(self, sym: str, places: list[tuple[int, int]]) -> bool:
-        """Whether sym's places outside the program this copy is written for are all other functions
-        (split_places.tsv) and there is one in it. An address of them a copy's code forms is then another
-        function's, and what stands for sym in a copy is what its code forms at the same instructions
-        (openrac_code_in_copy). Deadlocked's func_L00_00622CE0 registers two wrappers a screen of the pause menu,
-        one to open it and one to close it: level 7's place of the first is the second there, so the k-th place
-        its code forms closed the screen, and the menu never came."""
-        copy = self._copy_places()
-        split = getattr(self.program, "splits", {}).get(sym, [])
-        return (copy is not None and bool(split) and sum(o == copy[0] for o, _ in places) == 1
-                and all(p in split for p in places if p[0] != copy[0]))
 
     def _own_address(self) -> str:
         """This function's address in the program loaded when it runs."""
