@@ -3,11 +3,11 @@
  *
  * See mp_probe.h. The variable is one of
  *
- *   host ADDRESS NAME PLAYERS MAP MODE    makes a room and starts once PLAYERS are in it and ready
- *   join ADDRESS NAME                     enters the first room listed
+ *   host ADDRESS NAME PLAYERS MAP MODE [TEAMS]    makes a room and starts once PLAYERS are in it and ready
+ *   join ADDRESS NAME                             enters the first room listed
  *
  * With OPENRAC_RAC4_MP_DUEL=KILLS the match ends after that many kills, and every console but the host's
- * puts its hero right behind the host's, facing him, every two seconds: a script only has to fire.
+ * puts its hero right beside the host's, facing him, every two seconds: a script only has to fire.
  *
  * It writes to stderr each change of the link and the match, and twice a second in a match where this
  * console sees every player: "mp-probe see t=MS slot=N client=N state=N x y z hp=N", with the health
@@ -39,7 +39,7 @@ void func_0051FDC0(gaddr hero, gaddr place, gaddr rotation, int, int, int, int, 
 
 static struct {
     int asked, playing; /* the variable was read, and is set */
-    int host, players, map, mode;
+    int host, players, map, mode, teams;
     char address[262], name[17];
     int opened, ready, phase, match, count;
     int duel; /* the kills it lasts, 0 without one */
@@ -62,16 +62,18 @@ static int read_variable(void) {
     probe.players = 2;
     probe.map = 44;
     probe.mode = MODE_DEATHMATCH;
+    probe.teams = -1;
 
     const int n = sscanf(
         text,
-        "%7s %261s %16s %d %d %d",
+        "%7s %261s %16s %d %d %d %d",
         role,
         probe.address,
         probe.name,
         &probe.players,
         &probe.map,
-        &probe.mode
+        &probe.mode,
+        &probe.teams
     );
 
     const char* duel = openrac_env_string("OPENRAC_RAC4_MP_DUEL");
@@ -94,6 +96,10 @@ static void make_room(void) {
     };
 
     rac4_mp_match_rules(probe.mode, game.rules);
+
+    if (probe.teams >= 0) {
+        game.rules[RULE_TEAMS] = (uint8_t)(probe.teams != 0);
+    }
 
     if (probe.duel) {
         game.rules[RULE_KILLS] = (uint8_t)probe.duel;
@@ -212,7 +218,13 @@ static void tell_results(void) {
 
     const int count = rac4_mp_results(&r);
 
-    fprintf(stderr, "mp-probe results players=%d winner=%d\n", count, r.winning_slot);
+    fprintf(
+        stderr,
+        "mp-probe results players=%d %s=%d\n",
+        count,
+        r.teams ? "team" : "slot",
+        r.teams ? r.winning_team : r.winning_slot
+    );
 
     for (int i = 0; i < count; i++) {
         const struct mp_result_player* p = &r.player[i];

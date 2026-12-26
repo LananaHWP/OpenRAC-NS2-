@@ -75,6 +75,8 @@ void mp_objects_send_all(struct mp_objects* s, int32_t session);
 void mp_objects_receive(struct mp_objects* s, int32_t session, int kind, openrac_net_reader body);
 void mp_objects_departed(struct mp_objects* s, int client);
 void mp_objects_host(struct mp_objects* s, int now);
+/* Both forget every object; leaving tells the room about this console's own. */
 void mp_objects_reset(struct mp_objects* s);
+void mp_objects_leave(struct mp_objects* s);
 
 #endif

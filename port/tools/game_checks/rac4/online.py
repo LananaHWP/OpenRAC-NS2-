@@ -5,7 +5,7 @@
 
     python3 port/tools/game_checks/rac4/online.py --exe <openrac-rac4-ntsc> --data <data> --levels <levels>
         --server-jar <server.jar> [--java JAVA] [--out build/rac4-online] [--players 2] [--map 44] [--mode 2]
-        [--link "delay=80 jitter=20 loss=3"] [--seconds 58] [--every 200] [--duel KILLS] [--room-only]
+        [--link "delay=80 jitter=20 loss=3"] [--seconds 90] [--every 200] [--free] [--duel KILLS] [--room-only]
 
 The first console opens MULTIPLAYER, makes a room and starts the match when everybody is in it; the others
 join. Nobody chooses anything by hand (OPENRAC_RAC4_MP_PLAY, port/game/rac4-ntsc/host/mp_probe.c). In the
@@ -47,13 +47,14 @@ import hidden_run  # noqa: E402
 # The title, then MULTIPLAYER in the main menu.
 MENU = "760:40:4,790:40:4,830:4000:4"
 FAST = 820  # frames: up to here nothing waits, so that the minute of a run goes to the match
-RUN_FROM, RUN_TO, TURN = 1500, 4000, 60  # frames: when the consoles run about, and how long one way
+RUN_FROM, RUN_TO, TURN = 1500, 10000, 60  # frames: when the consoles run about, and how long one way
 DUEL_FROM = 1900  # after the map has loaded: before it, a button would be one for the menu
 FIRE, CROSS = 800, 4000  # R1 and Cross in OPENRAC_PRESS, both hexadecimal
 STICKS = ((128, 0), (255, 128), (128, 255), (0, 128), (255, 0), (0, 255))
 SEE = re.compile(r"mp-probe see t=(-?\d+) slot=(\d+) client=(\d+) state=(-?\d+) (\S+) (\S+) (\S+) hp=(\S+)")
 RESULT = re.compile(r"mp-probe result slot=(\d+) .* kills=(-?\d+) deaths=(-?\d+)")
 STATE = re.compile(r"mp-probe link=(-?\d+) ended=\d+ match=(-?\d+) .*members=(\d+) me=(-?\d+)")
+MOST = 180.0     # seconds a run may last
 PLAYING = 6      # enum mp_match_phase's MATCH_PLAYING
 LATEST = 1000    # ms: the longest delay looked for
 STEP = 10        # ms between two tried delays
@@ -81,7 +82,8 @@ class View:
         self.paths: dict[int, list[tuple[int, tuple[float, ...]]]] = {}
         self.deaths: dict[int, int] = {}  # by client: how often its health fell to 0
         self.health: dict[int, float] = {}
-        self.results = sorted({tuple(map(int, m)) for m in RESULT.findall(text)})
+        self.results = [tuple(map(int, m)) for m in RESULT.findall(text)]  # of every match, in turn
+        self.matches, self.ended = 0, {}  # and the deaths seen until the last one's end
         for line in text.splitlines():
             if m := SEE.search(line):
                 client, health = int(m[3]), float(m[8])
@@ -92,6 +94,8 @@ class View:
                 path = self.paths.setdefault(int(m[3]), [])
                 if all(map(math.isfinite, place)) and (not path or int(m[1]) > path[-1][0]):
                     path.append((int(m[1]), place))
+            elif "mp-probe results " in line:
+                self.matches, self.ended = self.matches + 1, dict(self.deaths)
             elif m := STATE.search(line):
                 self.phase = max(self.phase, int(m[2]))
                 self.members = max(self.members, int(m[3]))
@@ -132,12 +136,12 @@ def play(a: argparse.Namespace, server, links: list) -> list:
     def one(i: int) -> None:
         folder = a.out / f"console{i + 1}"
         address = links[i].endpoint if links[i] else server.endpoint
-        what = f"join {address} Guest{i + 1}" if i else f"host {address} Host {a.players} {a.map} {a.mode}"
+        what = f"join {address} Guest{i + 1}" if i else f"host {address} Host {a.players} {a.map} {a.mode} {int(not a.free)}"
         env = {"OPENRAC_RAC4_MP_PLAY": what, "XDG_DATA_HOME": str(folder / "home"), "OPENRAC_UNCAPPED": None,
                "OPENRAC_RAC4_LOAD_SECONDS": "0", "OPENRAC_UNCAPPED_UNTIL": str(FAST), "OPENRAC_NO_BLEND": "1",
                "OPENRAC_RAC4_MP_DUEL": str(a.duel) if a.duel else None, **dict(e.split("=", 1) for e in a.env)}
         results[i] = hidden_run.run(a.exe, a.data, a.levels, folder, press=presses(i, a.duel), frames=100000,
-                                    shots=None, every=a.every, start=RUN_FROM, seconds=a.seconds, env=env,
+                                    shots=None, every=a.every, start=RUN_FROM, seconds=a.seconds, most=MOST, env=env,
                                     alone=False)
 
     hidden_run.nobody_plays()
@@ -152,15 +156,14 @@ def play(a: argparse.Namespace, server, links: list) -> list:
 def judge_duel(views: list[View], kills: int) -> list[str]:
     """What is wrong with a duel: other deaths or other results than on the first console, or no end."""
     first, wrong = views[0], []
-    if first.deaths.get(first.me, 0) != kills:
-        wrong.append(f"console 1 died {first.deaths.get(first.me, 0)} times, not {kills}")
+    if first.ended.get(first.me, 0) != kills * first.matches:
+        wrong.append(f"console 1 died {first.ended.get(first.me, 0)} times in {first.matches} matches to {kills}")
     for i, v in enumerate(views):
-        if not v.results:
+        if not v.matches:
             wrong.append(f"console {i + 1}: the match never ended")
-        elif v.results != first.results:
-            wrong.append(f"console {i + 1} has other results: {v.results}, not {first.results}")
-        if v.deaths != first.deaths:
-            wrong.append(f"console {i + 1} saw other deaths: {v.deaths}, not {first.deaths}")
+        elif (v.matches, v.results, v.ended) != (first.matches, first.results, first.ended):
+            wrong.append(f"console {i + 1} saw {v.matches} matches, results {v.results}, deaths {v.ended}; "
+                         f"console 1 {first.matches}, {first.results}, {first.ended}")
     return wrong
 
 
@@ -197,9 +200,10 @@ def main() -> int:
     p.add_argument("--map", type=int, default=44, help="the level's number, 41 to 53")
     p.add_argument("--mode", type=int, default=2, help="the disc's mode number: 2 is Deathmatch")
     p.add_argument("--link", default="")
-    p.add_argument("--seconds", type=float, default=58)
+    p.add_argument("--seconds", type=float, default=90)
     p.add_argument("--every", type=int, default=200, help="frames between two pictures")
     p.add_argument("--env", action="append", default=[], help="NAME=VALUE for every console")
+    p.add_argument("--free", action="store_true", help="no teams: everybody against everybody")
     p.add_argument("--duel", type=int, default=0, metavar="KILLS")
     p.add_argument("--room-only", action="store_true")
     a = p.parse_args()
@@ -236,7 +240,8 @@ def main() -> int:
     pairs, wrong = judge(views, a.room_only or bool(a.duel))
     if a.duel and not wrong:
         wrong = judge_duel(views, a.duel)
-        print("deaths by client", views[0].deaths, "results (slot, kills, deaths)", views[0].results)
+        print(f"{views[0].matches} matches, deaths by client {views[0].ended}, "
+              f"results (slot, kills, deaths) {views[0].results}")
     wrong += [f"console {i + 1} crashed (exit {r.exit_code})" if r else f"console {i + 1} did not start"
               for i, r in enumerate(runs) if not r or r.status == "crash"]
     for x in pairs:

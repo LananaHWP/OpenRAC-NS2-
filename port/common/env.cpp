@@ -484,7 +484,7 @@ constexpr std::array<Variable, kVariableCount> kVariables = {{
      "Deadlocked online, test only: a played match ends after that many kills, and the others keep to the host's hero"},
     {Var::Rac4MpPlay, "OPENRAC_RAC4_MP_PLAY",
      Kind::Text, Truth::NotAFlag, "off",
-     "Deadlocked online, test only: host ADDRESS NAME PLAYERS MAP MODE, or join ADDRESS NAME, plays a match with no menu"},
+     "Deadlocked online, test only: host ADDRESS NAME PLAYERS MAP MODE [TEAMS], or join ADDRESS NAME, plays a match with no menu"},
     {Var::Rac4NetLog, "OPENRAC_RAC4_NET_LOG",
      Kind::Flag, Truth::NotEmptyOrZero, "off",
      "Deadlocked online: the match's pings and chat between the consoles, in the log"},
