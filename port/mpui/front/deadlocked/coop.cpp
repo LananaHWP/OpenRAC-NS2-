@@ -387,7 +387,11 @@ Frame draw_coop_host_page(Front& front, std::string_view title) {
     ListSpec spec;
     spec.name = "co-op saves";
     spec.count = coop.save_count + 1;
-    spec.pitch = std::max(panel.h / static_cast<float>(spec.count), kGameHigh * kDown * 0.9f);
+    // A new game and the disc's four saves fill the panel; fewer keep their size.
+    constexpr int kSaves = 5;
+    spec.pitch = std::max(
+        panel.h / static_cast<float>(std::max(spec.count, kSaves)), kGameHigh * kDown * 0.9f
+    );
     const ListResult saves = ui.list(rows_of(panel), spec, [&](const ListRow& row) {
         draw_save(front, row, wide ? 112.0f : 84.0f);
     });

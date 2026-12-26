@@ -706,6 +706,10 @@ uint32_t func_00498918(int team, int shade) {
     return INKS[team];
 }
 
+void rac4_mp_status(char* out, size_t size) {
+    snprintf(out, size, "In lobby");
+}
+
 const char* rac4_front_map_name(int map) {
     return map == 3 ? "Sarathos Swamp" : "";
 }
