@@ -17,7 +17,7 @@ void func_00474488__hooked(gaddr moby, gaddr record);
 void func_00474580__game(
     gaddr moby, int source, int flags, __int128 place, __int128 push, float damage
 );
-int func_005185D0__game(gaddr hero, int apply);
+int func_005185D0__hooked(gaddr hero, int apply);
 int func_00517BB0__game(gaddr player, gaddr moby, int keep);
 float func_00548478(int inventory, int weapon, int part, int level);
 
@@ -131,7 +131,7 @@ int func_005185D0(gaddr hero, int apply) {
     const int dead = on() && !(GREF(float, hero + HERO_HEALTH) > 0);
     const int32_t attacker = GREF(int32_t, hero + mp_hits_game.at.attacker);
     const int32_t weapon = GREF(int32_t, hero + mp_hits_game.at.weapon);
-    const int hit = func_005185D0__game(hero, apply);
+    const int hit = func_005185D0__hooked(hero, apply);
 
     if (dead) {
         GREF(int32_t, hero + mp_hits_game.at.attacker) = attacker;

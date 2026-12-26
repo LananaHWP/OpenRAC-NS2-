@@ -490,7 +490,7 @@ static void test_shots(void) {
     GREF(int32_t, NET_ALONE) = alone;
 }
 
-int func_005185D0__game(gaddr hero, int apply) {
+int func_005185D0__hooked(gaddr hero, int apply) {
     (void)hero;
     return apply;
 }
