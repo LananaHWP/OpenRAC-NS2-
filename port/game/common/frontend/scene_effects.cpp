@@ -294,7 +294,7 @@ void set_effect_quads(SceneFrame& frame, const EffectParents& attachments) {
             continue;
         }
 
-        const auto previous = scene.prev_effect_corners.find(quad.id);
+        const auto previous = scene.prev_effect_corners.find(quad.motion_key());
 
         // Unidentified quads and newly allocated world-space slots have no interpolation source.
         if (quad.id != 0 && previous != scene.prev_effect_corners.end()
