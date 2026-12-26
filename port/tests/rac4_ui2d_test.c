@@ -115,6 +115,10 @@ void openrac_panel_close(gaddr cursor) {
 }
 
 /* No draw callback runs here (host/wide_view.c, host/render.c). */
+/* mp_probe.c counts the steps of the game; nothing here looks at them. */
+void rac4_probe_steps(void);
+void rac4_probe_steps(void) {}
+
 gaddr rac4_draw_owner;
 gaddr rac4_draw_callback;
 unsigned rac4_draw_ordinal;
