@@ -363,6 +363,41 @@ int rac4_match_hud_covered(int local) {
     return local == covered_player;
 }
 
+int func_00497810(unsigned player) {
+    (void)player;
+    return 0;
+}
+
+/* The whole picture's work without a split screen (views.c). */
+int rac4_view_covers(float rect[4]) {
+    (void)rect;
+    return 0;
+}
+
+int rac4_views_beside(void) {
+    return 0;
+}
+
+static int wide_held;
+
+int rac4_wide_held(void) {
+    return wide_held;
+}
+
+void rac4_wide_holds(int on) {
+    wide_held = on;
+    openrac_frame_wide(on);
+}
+
+void rac4_wide(int on) {
+    openrac_frame_wide(on || wide_held);
+}
+
+int rac4_beside_hud(rac4_hud_beside* hud) {
+    (void)hud;
+    return 0;
+}
+
 void func_00454A70__game(
     float x,
     float y,
@@ -757,6 +792,26 @@ static void test_interface(void) {
     func_0044B278(points, colours, PAGE);
     CHECK(quad.flags == OPENRAC_UI_SHADED && quad.rgba[2] == 0x80000002u);
     CHECK(quad.u[3] == 64.0f && quad.v[3] == 32.0f && NEAR(quad.x[3], 109.5f));
+
+    /* A selection box without a size goes, its corner pieces too; what comes after it stays. */
+    const float piece[8] = {-7.5f, -8.5f, -2.5f, -8.5f, -7.5f, -2.5f, -2.5f, -2.5f};
+
+    for (int i = 0; i < 8; ++i) {
+        GREF(float, points + 4u * i) = -0.5f;
+    }
+
+    memset(&quad, 0, sizeof quad);
+    func_0044B278(points, colours, 0);
+    memcpy(G(points), piece, sizeof piece);
+    func_0044B278(points, colours, PAGE);
+    CHECK(quad.flags == 0);
+    memcpy(G(points), corners, sizeof corners);
+    func_0044B278(points, colours, PAGE);
+    CHECK(quad.flags == OPENRAC_UI_SHADED);
+    memcpy(G(points), piece, sizeof piece);
+    func_0044B278(points, colours, PAGE);
+    CHECK(quad.x[3] < 0.0f);
+    memcpy(G(points), corners, sizeof corners);
 
     /* No colour written: a shape. Then only nearer: outside it. */
     func_004E7990(0x4C, 0xFFFFFFFF00080000ull, 0);
