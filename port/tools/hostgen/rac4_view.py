@@ -30,7 +30,7 @@ _OWN = re.compile(r"\b(func|D)_FB_(?=[0-9A-F]{8})")
 # A function of the resident program (below 0x00200000) called by a level's name for it: there is one, which no level
 # replaces (L00_007182D0.c's func_L00_0015DB80 is 0x0015DB80, the placement new).
 _RESIDENT = re.compile(r"\bfunc_L\d\d_(?=00[01][0-9A-F]{5}\b)")
-_PAST = re.compile(r"\b(?P<name>func_(?P<prefix>L(?P<level>\d\d)_)?(?P<at>[0-9A-F]{8}))(?P<close>\)?)"
+_PAST = re.compile(r"\b(?P<name>func_(?P<prefix>L(?P<level>\d\d)_)?(?P<at>[0-9A-F]{8}))(?P<close>\)*)"
                    r"\s*\+\s*(?P<past>0x[0-9A-Fa-f]+|\d+)\b")
 # Globals a file both releases share names by PAL's address (`D_0021EC9C__pal`), where US's address for the name is
 # another global: US's address, read in the disc's code of the function that uses it. The decompilation's match leaves

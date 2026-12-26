@@ -229,6 +229,7 @@ class DeadlockedView(unittest.TestCase):
         self.assertIn("extern void func_L00_00608F78();\n", made)
         self.assertIn("p[0] = (void *)((char *)func_L00_00608F78 + 0);\np[1] = (void *)func_L00_006091A8;", made)
         self.assertIn("(u32)&func_004C1FA8 + 0)", rac4_view.past_remnants("((u32)&func_004C1FA0 + 8)", code))
+        self.assertIn("((u32) (&func_004C1FA8)) + 0;", rac4_view.past_remnants("((u32) (&func_004C1FA0)) + 8;", code))
         # Inside a function, and past one with no function there.
         for same in ("(u8 *)func_L00_00672068 + 0x148", "(u8 *)func_L00_00608F70 + 4", "func_L01_00608F70 + 8"):
             self.assertEqual(rac4_view.past_remnants(same, code), same)
