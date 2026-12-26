@@ -32,6 +32,14 @@ class Checks(unittest.TestCase):
         self.assertIn("view_mobys", tests)
         self.assertIn("rac4_script", ctests.tests(Path("luau")))
 
+    def test_tether_links_only_the_functions_it_calls(self):
+        """The placement and roster files also contain unrelated calls into the game."""
+        tether = ctests.tests()["rac4_coop_tether"]
+        strip = "-Wl,-dead_strip" if sys.platform == "darwin" else "-Wl,--gc-sections"
+        self.assertIn(strip, tether.link)
+        self.assertIn("game/rac4-ntsc/host/coop_place.c", tether.sources)
+        self.assertIn("game/rac4-ntsc/host/coop_heroes.c", tether.sources)
+
     def test_loop_uses_its_own_items(self):
         self.assertEqual(ctests.expand_discs(
             "foreach(disc IN ITEMS one two three)run(${disc})endforeach()"),

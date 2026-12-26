@@ -79,7 +79,7 @@ LIBRARIES = {
 WHOLE = {"openrac_words", "openrac_ps2float", "openrac_sharp_cells", "openrac_overlay_images",
          "openrac_mods"}
 FIELDS = ("SOURCES", "INCLUDES", "DEFINITIONS", "LIBS")
-SWITCHES = ("NO_STRICT_ALIASING", "WRAPV", "NO_FP_CONTRACT", "MATH", "NO_TEST")
+SWITCHES = ("NO_STRICT_ALIASING", "WRAPV", "NO_FP_CONTRACT", "MATH", "DISCARD_UNUSED", "NO_TEST")
 
 
 @dataclass
@@ -150,9 +150,9 @@ def entry(name: str, c: bool, args: list[str]) -> Test:
     for lib in libs:
         if lib not in LIBRARIES and lib not in WHOLE:
             raise ValueError(f"{name}: unknown library {lib}")
-    if not c and set(libs).intersection(("openrac_renderer", "openrac_game_rac4_ntsc_profile",
-                                         "openrac_assets_disc")):
-        # Drop unused functions that call the rest of the renderer or asset reader.
+    partial = {"openrac_renderer", "openrac_game_rac4_ntsc_profile", "openrac_assets_disc"}
+    if "DISCARD_UNUSED" in switches or (not c and partial.intersection(libs)):
+        # Drop unused functions that call the rest of the game, renderer or asset reader.
         links.append("-Wl,-dead_strip" if sys.platform == "darwin" else "-Wl,--gc-sections")
     return Test(sources, flags, list(dict.fromkeys(libs)), links)
 
