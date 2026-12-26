@@ -47,6 +47,9 @@
 /* The words of a date: the second, minute, hour, day, month from 0 and year from 1900. */
 #define DATE_WORDS 6
 #define DIFFICULTY 0x0021DF64u
+/* The page level 0's menus begin with: 2 is the network's. */
+#define MENUS_BEGIN 0x0021DE80u
+#define BEGIN_NETWORK 2
 /* The delay before the line is known. */
 #define FIRST_DELAY 6
 /* The frame from which a test's level may be asked for. */
@@ -305,6 +308,7 @@ static void end_as(int end) {
     }
 
     if (RAC4_HERE(int32_t, CHANGE_PENDING) == 0) {
+        RAC4_HERE(int32_t, MENUS_BEGIN) = BEGIN_NETWORK;
         rac4_start_level(0);
     }
 }
@@ -796,11 +800,6 @@ static void begin(const struct coop_link* link, const struct rac4_coop_plan* pla
     s.delay = FIRST_DELAY;
     s.meet = COOP_NO_END;
     s_end = RAC4_COOP_GOES_ON;
-}
-
-/* Until the room's link is there (coop_online.c). */
-__attribute__((weak)) const struct coop_link* coop_link_room(void) {
-    return NULL;
 }
 
 int rac4_coop_start(const struct rac4_coop_plan* plan) {
