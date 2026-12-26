@@ -17,6 +17,9 @@
 #include <vector>
 #include <volk.h>
 
+#include "common/env.h"
+#include "common/log.h"
+
 #include "polaris/backends/vulkan/commands/graph_queue.h"
 #include "polaris/backends/vulkan/commands/render_passes.h"
 #include "polaris/backends/vulkan/graph/graph_barriers.h"
@@ -522,6 +525,45 @@ constexpr VkBufferUsageFlags kOwnUsage =
     | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT
     | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;
 
+// Where a static buffer's own copy goes, which OPENRAC_VK_STATIC_MEMORY may choose: mapped
+// host-coherent memory, mapped host-cached memory flushed after the write, or device-only memory
+// filled by a copy. On Switch 2 device-only is the default: its GPU read the ties' vertices from
+// coherent memory at less than half the speed (Marcadia: GPU 20.2 ms coherent, 9.5 cached, 8.4
+// device-only, the same picture). Elsewhere coherent stays the default.
+enum class StaticKind {
+    Coherent,
+    Cached,
+    Staged
+};
+
+// OPENRAC_VK_STATIC_MEMORY, read once; the platform's default when unset or unknown.
+StaticKind static_kind() {
+    static const StaticKind kind = [] {
+        const auto text = env::value(env::Var::VkStaticMemory);
+
+        // A kind named.
+        if (text == "cached") {
+            return StaticKind::Cached;
+        }
+
+        if (text == "staged") {
+            return StaticKind::Staged;
+        }
+
+        if (text == "coherent") {
+            return StaticKind::Coherent;
+        }
+
+#if defined(OPENRAC_SWITCH2)
+        return StaticKind::Staged;
+#else
+        return StaticKind::Coherent;
+#endif
+    }();
+
+    return kind;
+}
+
 // Works out, once, which memory a static buffer's own copy goes into (StaticMemory).
 const StaticMemory& static_memory_of() {
     StaticMemory& memory = g->static_memory;
@@ -629,9 +671,15 @@ bool allocate_own(VkDeviceSize size, bool staged, const StaticMemory& memory, Ow
 
     alloc.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
 
-    // Device-only memory, filled by the GPU; or one allocation the host writes.
+    // Device-only memory, filled by the GPU; or one allocation the host writes, cached and
+    // flushed when OPENRAC_VK_STATIC_MEMORY asks.
     if (staged) {
         alloc.memoryTypeBits = memory.device_only_types;
+    } else if (static_kind() == StaticKind::Cached) {
+        alloc.flags =
+            VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
+        alloc.requiredFlags =
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
     } else {
         alloc.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT
                       | VMA_ALLOCATION_CREATE_MAPPED_BIT;
@@ -661,6 +709,8 @@ void fill_own(Buffer& b, const OwnBuffer& own, const Chunk& staging, bool staged
         b.staged_recording = g->recording;
     } else {
         std::memcpy(own.got.pMappedData, b.data.data(), b.data.size());
+        // Cached memory the host wrote is flushed for the GPU (nothing where it is coherent).
+        vmaFlushAllocation(g->allocator, own.allocation, 0, VK_WHOLE_SIZE);
     }
 }
 
@@ -729,7 +779,8 @@ bool make_own_copy(Buffer& b) {
 bool make_resident(Buffer& b) {
     const StaticMemory& memory = static_memory_of();
     const bool force = render_opt::enabled(render_opt::Opt::StaticBuffersForceStaging);
-    const bool staged = memory.device_only_types != 0 && (!memory.mappable || force);
+    const bool staged = memory.device_only_types != 0
+                        && (!memory.mappable || force || static_kind() == StaticKind::Staged);
     const VkDeviceSize size = b.size;
     OwnBuffer own;
 
@@ -756,6 +807,17 @@ bool make_resident(Buffer& b) {
     VkMemoryPropertyFlags flags = 0;
 
     vmaGetAllocationMemoryProperties(g->allocator, own.allocation, &flags);
+    static bool told = false;
+
+    // The first static buffer says which memory they get.
+    if (!told) {
+        told = true;
+        log::info(
+            "vulkan: static buffers go into memory of flags {:#x}{}",
+            unsigned{flags},
+            staged ? ", staged" : ""
+        );
+    }
 
     // In memory the host can see, which a discrete GPU without resizable BAR reads over the bus.
     if ((flags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) != 0) {

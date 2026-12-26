@@ -11,6 +11,7 @@
 #include <mutex>
 
 #include "common/log.h"
+#include "polaris/assets/textures/button_glyphs.h"
 #include "polaris/assets/textures/pcsx2_pack.h"
 #include "polaris/assets/textures/pcsx2_pack_internal.h"
 
@@ -249,11 +250,24 @@ bool match_crops(
 
         bool later = false;
 
-        learn_play_picture(crop.file, AlphaScale::Gs);
+        // While a menu trades the A and B buttons (button_glyphs.h) the Cross and Circle cells of the font sheet (at its row 96, columns 0
+        // and 72) show each other's picture.
+        const Crop* shown = &crop;
+        if (renderer::button_glyphs::menu_swapped() && crop.top == 96
+            && (crop.left == 0 || crop.left == 72)) {
+            for (const auto& other : entries) {
+                if (other.top == 96 && other.left == (crop.left == 0 ? 72 : 0)) {
+                    shown = &other;
+                    break;
+                }
+            }
+        }
+
+        learn_play_picture(shown->file, AlphaScale::Gs);
         auto picture = texels(
-            crop.file,
+            shown->file,
             AlphaScale::Gs,
-            picture_for(crop.file, AlphaScale::Gs, pending != nullptr ? &later : nullptr)
+            picture_for(shown->file, AlphaScale::Gs, pending != nullptr ? &later : nullptr)
         );
         waiting = waiting || later;
 

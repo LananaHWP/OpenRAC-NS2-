@@ -320,7 +320,13 @@ Limits VulkanBackend::limits() const {
         .depth_clamp = g->features.depthClamp != VK_FALSE,
         // n / d in a 24-bit depth parts close surfaces no better than -w to w depth, and worse up
         // close.
+#if defined(OPENRAC_SWITCH2)
+        // Not on the Switch 2: the games there draw with the normal depth (24 bits), as the released ports did; the precise path showed
+        // effect quads through walls, and its 32-bit float depth is twice the memory of the multisampled frame.
+        .precise_depth = false,
+#else
         .precise_depth = g->float_depth_format == VK_FORMAT_D32_SFLOAT_S8_UINT,
+#endif
         .ordered_passes = true,
         .any_thread = true,
     };

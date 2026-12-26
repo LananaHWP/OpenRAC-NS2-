@@ -18,6 +18,14 @@ PFN_vkGetPipelineExecutableStatisticsKHR openrac_vk_ptr_vkGetPipelineExecutableS
 PFN_vkGetQueueCheckpointDataNV openrac_vk_ptr_vkGetQueueCheckpointDataNV;
 PFN_vkSetHdrMetadataEXT openrac_vk_ptr_vkSetHdrMetadataEXT;
 PFN_vkWaitForPresentKHR openrac_vk_ptr_vkWaitForPresentKHR;
+PFN_vkCmdBeginRendering openrac_vk_ptr_vkCmdBeginRendering;
+PFN_vkCmdEndRendering openrac_vk_ptr_vkCmdEndRendering;
+PFN_vkCreateRenderPass2 openrac_vk_ptr_vkCreateRenderPass2;
+PFN_vkCmdPipelineBarrier2 openrac_vk_ptr_vkCmdPipelineBarrier2;
+PFN_vkCmdBeginRenderingKHR openrac_vk_ptr_vkCmdBeginRenderingKHR;
+PFN_vkCmdEndRenderingKHR openrac_vk_ptr_vkCmdEndRenderingKHR;
+PFN_vkCreateRenderPass2KHR openrac_vk_ptr_vkCreateRenderPass2KHR;
+PFN_vkCmdPipelineBarrier2KHR openrac_vk_ptr_vkCmdPipelineBarrier2KHR;
 
 static VkInstance g_instance;
 
@@ -36,4 +44,12 @@ void openrac_vk_load_device(VkDevice device) {
     openrac_vk_ptr_vkGetQueueCheckpointDataNV = (PFN_vkGetQueueCheckpointDataNV)vkGetDeviceProcAddr(device, "vkGetQueueCheckpointDataNV");
     openrac_vk_ptr_vkSetHdrMetadataEXT = (PFN_vkSetHdrMetadataEXT)vkGetDeviceProcAddr(device, "vkSetHdrMetadataEXT");
     openrac_vk_ptr_vkWaitForPresentKHR = (PFN_vkWaitForPresentKHR)vkGetDeviceProcAddr(device, "vkWaitForPresentKHR");
+    openrac_vk_ptr_vkCmdBeginRendering = (PFN_vkCmdBeginRendering)vkGetDeviceProcAddr(device, "vkCmdBeginRendering");
+    openrac_vk_ptr_vkCmdEndRendering = (PFN_vkCmdEndRendering)vkGetDeviceProcAddr(device, "vkCmdEndRendering");
+    openrac_vk_ptr_vkCreateRenderPass2 = (PFN_vkCreateRenderPass2)vkGetDeviceProcAddr(device, "vkCreateRenderPass2");
+    openrac_vk_ptr_vkCmdPipelineBarrier2 = (PFN_vkCmdPipelineBarrier2)vkGetDeviceProcAddr(device, "vkCmdPipelineBarrier2");
+    openrac_vk_ptr_vkCmdBeginRenderingKHR = (PFN_vkCmdBeginRenderingKHR)vkGetDeviceProcAddr(device, "vkCmdBeginRenderingKHR");
+    openrac_vk_ptr_vkCmdEndRenderingKHR = (PFN_vkCmdEndRenderingKHR)vkGetDeviceProcAddr(device, "vkCmdEndRenderingKHR");
+    openrac_vk_ptr_vkCreateRenderPass2KHR = (PFN_vkCreateRenderPass2KHR)vkGetDeviceProcAddr(device, "vkCreateRenderPass2KHR");
+    openrac_vk_ptr_vkCmdPipelineBarrier2KHR = (PFN_vkCmdPipelineBarrier2KHR)vkGetDeviceProcAddr(device, "vkCmdPipelineBarrier2KHR");
 }

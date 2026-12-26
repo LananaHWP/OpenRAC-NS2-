@@ -27,6 +27,16 @@ extern PFN_vkGetPipelineExecutableStatisticsKHR openrac_vk_ptr_vkGetPipelineExec
 extern PFN_vkGetQueueCheckpointDataNV openrac_vk_ptr_vkGetQueueCheckpointDataNV;
 extern PFN_vkSetHdrMetadataEXT openrac_vk_ptr_vkSetHdrMetadataEXT;
 extern PFN_vkWaitForPresentKHR openrac_vk_ptr_vkWaitForPresentKHR;
+// Dynamic rendering, synchronization2 and the second render pass call: Polaris points the core names at the extensions' (or its own
+// render passes) below Vulkan 1.3 (vk_device.cpp, use_extension_commands), so they are variables here as in volk.
+extern PFN_vkCmdBeginRendering openrac_vk_ptr_vkCmdBeginRendering;
+extern PFN_vkCmdEndRendering openrac_vk_ptr_vkCmdEndRendering;
+extern PFN_vkCreateRenderPass2 openrac_vk_ptr_vkCreateRenderPass2;
+extern PFN_vkCmdPipelineBarrier2 openrac_vk_ptr_vkCmdPipelineBarrier2;
+extern PFN_vkCmdBeginRenderingKHR openrac_vk_ptr_vkCmdBeginRenderingKHR;
+extern PFN_vkCmdEndRenderingKHR openrac_vk_ptr_vkCmdEndRenderingKHR;
+extern PFN_vkCreateRenderPass2KHR openrac_vk_ptr_vkCreateRenderPass2KHR;
+extern PFN_vkCmdPipelineBarrier2KHR openrac_vk_ptr_vkCmdPipelineBarrier2KHR;
 #ifdef __cplusplus
 }
 #endif
@@ -41,6 +51,14 @@ extern PFN_vkWaitForPresentKHR openrac_vk_ptr_vkWaitForPresentKHR;
 #define vkGetQueueCheckpointDataNV openrac_vk_ptr_vkGetQueueCheckpointDataNV
 #define vkSetHdrMetadataEXT openrac_vk_ptr_vkSetHdrMetadataEXT
 #define vkWaitForPresentKHR openrac_vk_ptr_vkWaitForPresentKHR
+#define vkCmdBeginRendering openrac_vk_ptr_vkCmdBeginRendering
+#define vkCmdEndRendering openrac_vk_ptr_vkCmdEndRendering
+#define vkCreateRenderPass2 openrac_vk_ptr_vkCreateRenderPass2
+#define vkCmdPipelineBarrier2 openrac_vk_ptr_vkCmdPipelineBarrier2
+#define vkCmdBeginRenderingKHR openrac_vk_ptr_vkCmdBeginRenderingKHR
+#define vkCmdEndRenderingKHR openrac_vk_ptr_vkCmdEndRenderingKHR
+#define vkCreateRenderPass2KHR openrac_vk_ptr_vkCreateRenderPass2KHR
+#define vkCmdPipelineBarrier2KHR openrac_vk_ptr_vkCmdPipelineBarrier2KHR
 
 static inline VkResult volkInitialize(void) {
     return VK_SUCCESS;

@@ -71,7 +71,12 @@ bool OpenGlBackend::start(Loader load, const std::filesystem::path& programs, st
         .texture_side = number(GL_MAX_TEXTURE_SIZE),
         .samples = std::max(number(GL_MAX_SAMPLES), 1),
         .depth_clamp = m_dialect.depth_clamp,
+#if defined(OPENRAC_SWITCH2)
+        // The Switch 2 draws with the normal depth (24 bits), as on Vulkan there (gpu_resources.cpp).
+        .precise_depth = false,
+#else
         .precise_depth = m_gl.ClipControl != nullptr,
+#endif
     };
 
     // The highest number of pixels, where the context says one.
