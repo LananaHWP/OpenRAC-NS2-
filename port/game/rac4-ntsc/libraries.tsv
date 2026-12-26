@@ -400,7 +400,7 @@ func_L00_006796D0	graph	RestoreFrame	host	that picture drawn over the window, ea
 # From hand-written assembly (h1): the program started again, a thread woken from an interrupt, a matrix turned.
 func_0012D9D8	kernel	rac4LoadExec	host	LoadExecPS2's wrapper (0x0012D8B8 builds the argument block, then syscall 6): the game started again with "multi" or without (host/exec.c); rac3 func_00124ED8	void (unsigned int, int, unsigned int)
 func_00127968	kernel	WakeupThread	host	iGetThreadId, then iWakeupThread or a queued wake-up for the calling thread itself, from the SIF calls' end and an alarm; rac3's multiplayer func_00127068
-func_0013C518	vu0	sceVu0RotMatrixZ	host	the instructions of rac3-pal func_0012FFE0
+func_0013C518	vu0	rac4RotMatrixZ	host	turn about Z using the same series as the X and Y turns (host/trig.c)	void (void *, void *, float)
 # Hand-written routines whose work the port does another way.
 func_0011A1F0	libc	memchr	host	newlib's in assembly (src/core/0011A1F0.c); rac3 func_00119F3C
 func_0011A370	libc	memcpy	host	newlib's in assembly (src/core/0011A370.c); rac3 func_0011A0B0
