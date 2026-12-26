@@ -162,6 +162,15 @@ class Names:
         self.programs = programs or {}  # program.c's entries and boot text extent
         self.by_order: dict[tuple[int, int], int] = by_order or {}  # release/twins.tsv
         self.us, self.pal, self.addresses, self.twins = us, pal, addresses, twins
+        # A US level file can name its own copy by address even when the catalogue
+        # folds it into main. PAL may have split it back out (L00_005306A0).
+        self.copies = {}
+        for key, (_, place) in us.c.items():
+            if key not in pal.c or key[1] in us.places or not key[1].startswith("func_L"):
+                continue
+            new, (level, at) = pal.c[key]
+            if level == place[0] and at == addresses.at(*place):
+                self.copies[place] = new
         self.evidence: Counter = Counter()
         self.absent: dict[str, str] = {}
         self.function = cache(self.function)
@@ -177,6 +186,8 @@ class Names:
             # Not a catalogue name: an address of the level its name gives, where a function of another name is or none.
             _, level, digits = NAME.fullmatch(name).groups()
             program = int(level) if level else MAIN
+            if (program, int(digits, 16)) in self.copies:
+                return self.copies[program, int(digits, 16)]
             if named := self.us.name_at(program, int(digits, 16)):
                 return self.function(named)
             at = self.addresses.at(program, int(digits, 16))
@@ -215,7 +226,8 @@ class Names:
         else:
             # A level's file says one of its own functions by the address alone.
             named = self.us.name_at(program, int(digits, 16))
-            new = self.function(named) if named else self.in_program("func", program, int(digits, 16), True)
+            new = self.copies.get((program, int(digits, 16))) or (
+                self.function(named) if named else self.in_program("func", program, int(digits, 16), True))
         return new or word.replace(f"{kind}_", f"{kind}_{release.DEAD}_", 1)
 
 
@@ -310,6 +322,20 @@ def unit_edits(facts: dict, kept: dict[tuple[str, str], str]) -> dict[str, list]
         if isinstance(row, dict):
             out[where[name]] += row["edits"]
     return dict(sorted(out.items()))
+
+
+def name_definitions(table: dict, kept: dict[tuple[str, str], str]) -> None:
+    """Give a retained definition its actual PAL placement in its own file.
+
+    Several tiny accessors have identical bodies. The name most callers use can
+    be a neighbour of the entry that this file supplies. Keep the other callers'
+    measured targets and change only the defining file.
+    """
+    release_table = release.Release(table)
+    for (file, name), new in sorted(kept.items()):
+        if own_tree(file) or not NAME.fullmatch(name) or release_table.text(name, file) == new:
+            continue
+        table["units"].setdefault(file, {})[name] = new
 
 
 def names_table(view: Path, names: Names, gone: dict, empty: list[str], measured: list[list[str]], cfg: dict) -> dict:
@@ -678,6 +704,7 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
         report["pal_c"] = {"no twin": sorted({n for k, n in kept.items() if own_tree(k[0])} - set(own_c))}
         edits = unit_edits(facts, kept)
         table = names_table(view, names, gone, empty, rows(RELEASE / "release/measured_names.tsv"), own)
+        name_definitions(table, kept)
     table["edits"] = edits
     report["at_60"] = len(ours)
     report["marked"] = table.pop("marked")
@@ -731,11 +758,17 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
 
     # Which functions compute with floats: the primary's, and PAL's own C (float_functions.py says why the list).
     floats = {name: "" for (file, _), name in kept.items() if own_tree(file)}
-    for name, *reason in rows(PRIMARY / "tables/ps2_float.tsv"):
+    primary_floats = rows(PRIMARY / "tables/ps2_float.tsv")
+    for name, *reason in primary_floats:
         if reason:
             floats[said(name)] = "\t" + reason[0]
         else:
             floats.setdefault(said(name), "")
+    # The C of one US function can supply a second PAL family (L00_0058FCA0).
+    computes = {name for name, *reason in primary_floats if not reason}
+    for (file, old), new in kept.items():
+        if not own_tree(file) and old in computes:
+            floats.setdefault(new, "")
 
     # What nothing reaches there (never_run.py): the same program, the same calls. hostgen's guard names a caller PAL has besides.
     never = [(said(name), why, ",".join(sorted(said(c) for c in more[0].split(",") if c) if more else ()))

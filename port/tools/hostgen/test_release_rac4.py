@@ -53,6 +53,24 @@ def addresses(by_hand=None):
 
 
 class Generator(unittest.TestCase):
+    def test_an_alias_of_main_becomes_its_own_level_function(self):
+        key = "src/levels/01_a/L01_00400008.c", "func_L01_00400008"
+        us, pal = discs()
+        us.names[1, 0x400008] = "func_00400000"
+        us.c[key] = ("func_00400000", (1, 0x400008))
+        pal.c[key] = ("func_L01_00400028", (1, 0x400028))
+        names = rac4.Names(us, pal, addresses(), {})
+        self.assertEqual(names.function(key[1]), "func_L01_00400028")
+        self.assertEqual(names.word("func_00400008", 1), "func_L01_00400028")
+        self.assertEqual(names.function("func_00400000"), "func_00400010")
+
+    def test_a_definition_can_supply_another_placement_than_its_callers_name(self):
+        table = {"names": {"func_00400000": "func_00400010"}, "units": {}}
+        rac4.name_definitions(table, {("src/game/a.c", "func_00400000"): "func_00400020"})
+        view = release.Release(table)
+        self.assertEqual(view.text("func_00400000", "src/game/a.c"), "func_00400020")
+        self.assertEqual(view.text("func_00400000", "src/game/b.c"), "func_00400010")
+
     def test_multiplayer_storage_and_hand_edits_move_in_their_own_programs(self):
         names = rac4.Names(*discs(), addresses(), {})
         wide = {"settings": "00400010", "rows": "00400040 120 3", "functions": {"func_00400000": "bound"},
