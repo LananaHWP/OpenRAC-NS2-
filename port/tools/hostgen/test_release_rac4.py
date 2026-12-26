@@ -237,6 +237,17 @@ class Words(unittest.TestCase):
         self.assertEqual(rac4_pal60.between([1, 60, 2, 3], [1, 50, 2, 3]), [(1, 1)])
         self.assertEqual(rac4_pal60.between([1, 60, 2], [1, 50, 7, 2]), [])
 
+    def test_a_section_without_relocation_runs_and_a_moved_table(self):
+        us = struct.pack("<6I", 7, 60, 8, 48 << 16, bits(0.05), 9)
+        pal = struct.pack("<7I", 42, 7, 50, 8, 40 << 16, bits(0.06), 9)
+        self.assertEqual(rac4_pal60.section_times(us, pal, 0x1000, 0x2000, lambda x: None),
+                         [(0x2008, 50, 60), (0x2010, 40 << 16, 48 << 16), (0x2014, bits(0.06), bits(0.05))])
+
+    def test_a_pointer_that_looks_like_packed_ticks(self):
+        us = struct.pack("<3I", 7, 48 << 16, 9)
+        pal = struct.pack("<3I", 7, 40 << 16, 9)
+        self.assertEqual(rac4_pal60.section_times(us, pal, 0x1000, 0x2000, {48 << 16: 40 << 16}.get), [])
+
     def test_an_instance_files_numbers(self):
         def file(*words):
             return struct.pack(f"<{len(words)}I", *words)
