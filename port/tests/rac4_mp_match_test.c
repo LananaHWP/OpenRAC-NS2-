@@ -1511,6 +1511,27 @@ static void split(void) {
 
         end();
         openrac_online.seats[1] = other;
+
+        /* The player card's rows stand clear of each other. */
+        begin(beside ? "card_beside" : "card_over");
+
+        for (int view = 0; view < 2; view++) {
+            struct openrac_chat_editor* c = &openrac_online.hud.editor[view];
+            const struct openrac_chat_hit* hits = openrac_online.hud.hit[view];
+
+            canvas = views[beside][view];
+            c->open = 1;
+            c->player = 502;
+            c->account = 9001;
+            func_L00_0059F8E8(view);
+            c->open = c->player = 0;
+            CHECK(
+                hits[OPENRAC_CHAT_CANCEL].y - hits[OPENRAC_CHAT_MUTE_VOICE].y > 16.0f / 416
+                && hits[OPENRAC_CHAT_CANCEL].half_h > 0
+            );
+        }
+
+        end();
     }
 
     memset(&canvas, 0, sizeof canvas);
