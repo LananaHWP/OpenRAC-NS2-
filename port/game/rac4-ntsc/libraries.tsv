@@ -461,6 +461,7 @@ func_00474488	combat	NetHitQueue	wrap	online the shooter's console decides about
 func_00474580	combat	NetHitAdd	wrap	the same for a hit in pieces; rac3 func_L39_005B60C8
 func_00517BB0	combat	NetHitAttacker	wrap	a claimed hit keeps its weapon (host/mp_hits.c); rac3 func_L39_00626998
 # Rooms of more than ten players, and of more than 16, whose numbers do not fit in four bits (host/mp_wide.h).
+func_0015F2F8	online	TeamOfSlot	wrap	a player who wants no team joins the smaller of the first two (host/mp_wide_room.c)	int (int, int, int, int)
 func_00160068	online	RoomJoinRequest	wrap	a player asks for a slot: the game's own answer has ten rows on its stack (host/mp_wide_room.c); rac3 func_001970F8	int (int, int, int, unsigned int)
 func_0015C2D8	online	ConsoleCameOrLeft	wrap	frees a leaver's slots and kept places, for any width (host/mp_wide_room.c)	void (unsigned int)
 func_0015C6E8	online	ObjectId	wrap	the id of a player or a shot has its creator's fifth bit (host/mp_wide_ids.c); rac3 func_00197498	int (int)
