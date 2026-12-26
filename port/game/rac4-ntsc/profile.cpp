@@ -29,6 +29,7 @@
 #include "game/common/moby_proc.h"
 #include "game/common/scenery_sway.h"
 #include "game/rac4-ntsc/host/loading_scene.h"
+#include "game/rac4-ntsc/host/render.h"
 #include "openrac/guest.h"
 #include "polaris/core/math.h"
 #include "polaris/features/scene/level.h"
@@ -593,11 +594,14 @@ public:
     }
 
     // MobyProc's instructions are Up Your Arsenal's: undrawn past its draw distance (+0x32, at most
-    // the cap), faded over the last 16 units (0x00470FB8 to 0x00471100).
+    // the cap), faded over the last 16 units (0x00470FB8 to 0x00471100). A vehicle fades in with its light.
     std::optional<std::uint8_t> moby_distance_fade(
         const std::uint8_t* moby, const host::GameState& state
     ) const override {
-        return host::moby_proc_distance_fade(moby, state);
+        const std::optional<std::uint8_t> fade = host::moby_proc_distance_fade(moby, state);
+        const int arrival = rac4_arrival_fade(moby);
+
+        return fade && arrival < *fade ? static_cast<std::uint8_t>(arrival) : fade;
     }
 
     // A menu's models (the skins, the weapons) are drawn over what it drew before them, and one drawn
