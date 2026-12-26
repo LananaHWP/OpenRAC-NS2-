@@ -199,6 +199,10 @@ static void draw_backdrop(int score) {
     openrac_frame_picture(LAST_VIEW, NULL, DARKENED, OPENRAC_BLEND_OPAQUE | OPENRAC_PICTURE_WHOLE);
 }
 
+void rac4_menu_backdrop_draw(void) {
+    draw_backdrop(0);
+}
+
 void rac4_menu_backdrop_next(int score) {
     s_due = 1;
     s_score = score;
