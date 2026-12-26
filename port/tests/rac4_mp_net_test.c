@@ -942,6 +942,36 @@ static void test_back_first(void) {
     rac4_mp_close();
 }
 
+/* A guest changes skin. The host takes the name and clan from this packet. */
+static void test_wide_change(void) {
+    uint8_t* s = G(SETUP);
+    struct mp_client* c = guest_back(s);
+    const int slots[] = {10, 16, 23};
+
+    c->room.capacity = 24;
+    mp_wide_open(24);
+    change(s, 0, 0, SLOT_JOINED);
+    change(s, 1, 0xFF, SLOT_JOINED);
+    for (size_t i = 0; i < sizeof slots / sizeof slots[0]; i++) {
+        const int slot = slots[i];
+        GREF(uint8_t, mp_wide_at(WIDE_GS_CLIENTS, slot)) = 1;
+        strcpy(G(mp_wide_at(WIDE_GS_NAMES, slot)), "Fifteen letters");
+        strcpy(G(mp_wide_at(WIDE_GS_CLANS, slot)), "CLAN");
+        rac4_mp_match_update();
+        const size_t before = c->out_len;
+        CHECK(rac4_mp_match_change(slot, 1, 5, 0));
+        CHECK(c->out_len >= before + 0x20);
+        const uint8_t* body = c->out + c->out_len - 0x20;
+        CHECK(body[-1] == CHANNEL_SLOT_UPDATE && body[0] == slot);
+        CHECK(!strcmp((const char*)body + 7, "Fifteen letters"));
+        CHECK(!strcmp((const char*)body + 0x17, "CLAN"));
+        GREF(uint8_t, mp_wide_at(WIDE_GS_CLIENTS, slot)) = 0xFF;
+    }
+    rac4_mp_match_leave();
+    rac4_mp_close();
+    mp_wide_open(0);
+}
+
 /* The results a map leaves, as match_finish writes them. */
 static void test_results(void) {
     const gaddr r = 0x001E0D78u;
@@ -1396,6 +1426,7 @@ int main(void) {
     test_guest();
     test_match();
     test_back_first();
+    test_wide_change();
     test_results();
     test_wide();
     test_numbers();
