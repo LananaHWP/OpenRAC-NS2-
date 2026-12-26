@@ -212,7 +212,9 @@ def play(a: argparse.Namespace, server, links: list) -> list:
         settings = {"window_size": f"{720 * across // down}x720", "aspect": shape}
         if a.room > CROWD and i > 1:
             settings = {**LIGHT, "aspect": shape}
-        results[n] = hidden_run.run(a.exe, a.data, a.levels, folder,
+        # A console without a picture needs no scenery: 380 MB instead of 800 where a processor draws.
+        levels = a.levels if n < a.drawn else a.out / "nolevels"
+        results[n] = hidden_run.run(a.exe, a.data, levels, folder,
                                     press=MENU if script else presses(i, a.duel), frames=100000,
                                     shots=None, every=a.every, start=RUN_FROM, seconds=a.seconds, most=MOST, env=env,
                                     alone=False, settings=settings)
@@ -311,6 +313,7 @@ def main() -> int:
         shutil.rmtree(a.out)
     a.out.mkdir(parents=True)
     (a.out / "online.json").write_text("{}\n")
+    (a.out / "nolevels").mkdir()
     # What the server gives a game it holds full rooms of, should this jar be older than that, and every
     # console here has one address.
     os.environ.update(FAMILY_PARTY_SIZES="rac3-60-1:24,rac4-60-1:24", HOST_ELECTION_FAMILIES="rac3-60-1,rac4-60-1",
