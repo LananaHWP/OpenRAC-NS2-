@@ -33,6 +33,14 @@ int func_0053F550(gaddr hero);
 /* The first lesson, a mission of the co-op campaign's station, and 0x004563B8 of level 1: whether player
  * `player` still stands on his pad there, his controls the lesson's. */
 #define LESSON_LEVEL 21
+#define LESSON_MISSION 8
+#define CURRENT_MISSION 0x0021EBD8u
+/* The HUD parts each player is to be shown, 0x10 bytes a player with the wanted ones at +4: the lesson
+ * holds back the first two players' orders (8) and radar (0x10). */
+#define HUD_PARTS OPENRAC_DATA(0x00306D20u)
+#define HUD_PARTS_SIZE 0x10u
+#define HUD_PARTS_WANTED 4u
+#define LESSON_PARTS 0x18u
 int64_t func_L01_004563B8(int player);
 
 /* How far apart two heroes are on the ground, squared. */
@@ -92,8 +100,19 @@ gaddr func_0046B4E0(gaddr hero) {
 /* The first lesson has a pad for each of the disc's two heroes and holds them there until the turret has
  * been learnt. The others, who stand beside the second's pad, wait as long. */
 static void hold_in_lesson(gaddr hero) {
-    if (GREF(int32_t, hero + HERO_PLAYER) >= 2 && GREF(int32_t, CURRENT_LEVEL) == LESSON_LEVEL
-        && func_L01_004563B8(1)) {
+    const int player = GREF(int32_t, hero + HERO_PLAYER);
+
+    if (player < 2 || GREF(int32_t, CURRENT_LEVEL) != LESSON_LEVEL
+        || GREF(int32_t, CURRENT_MISSION) != LESSON_MISSION) {
+        return;
+    }
+
+    const uint32_t second = GREF(uint32_t, HUD_PARTS + HUD_PARTS_SIZE + HUD_PARTS_WANTED);
+    const gaddr own = HUD_PARTS + (gaddr)player * HUD_PARTS_SIZE + HUD_PARTS_WANTED;
+
+    GREF(uint32_t, own) = (GREF(uint32_t, own) & ~LESSON_PARTS) | (second & LESSON_PARTS);
+
+    if (func_L01_004563B8(1)) {
         GREF(int16_t, hero + HERO_STUNNED) = 2;
     }
 }
