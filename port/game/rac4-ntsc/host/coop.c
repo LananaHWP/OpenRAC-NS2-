@@ -683,7 +683,7 @@ static void run_tick(void) {
         fprintf(
             stderr,
             "[info] rac4: co-op: seat %d at tick %u, %lu blanks: %lu rounds alike, %lu apart; "
-            "waited %lu times, "
+            "delay %d, waited %lu times, %lu felt, "
             "%lld ms, %lld at most\n",
             s.own,
             s.step.tick,
