@@ -123,10 +123,12 @@ std::vector<std::uint8_t> pixels_in_rows(
     const bool upright = bytes || (image.swizzled & OPENRAC_UI_SWIZZLED_UPRIGHT) != 0;
     const int across = (upright ? image.width : image.height) / 2;
     const int down = (upright ? image.height : image.width) / 2;
+    // Of the pixels alone: a particle's have no palette's address (untiled_texels).
+    const std::size_t size = (std::size_t{image.width} * image.height * image.bits + 7) / 8;
 
     // Buffers are counted in 64 pixels, one at least.
     return renderer::reinterpret(
-        pixels.first(ui_image_pixel_bytes(image)),
+        pixels.first(size),
         bytes ? kPixels32 : kPixels16,
         across,
         down,

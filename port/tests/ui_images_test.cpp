@@ -168,6 +168,11 @@ void test_tiled_texels() {
     for (std::size_t i = 0; i < kRows.size() && out.rgba.size() == 256; ++i) {
         CHECK(out.rgba[i * 4] == kRows[i]);
     }
+
+    // The same texels without a palette, as a particle's come.
+    const auto rows = openrac::frontend::untiled_texels(pixels, 16, 4);
+
+    CHECK(std::ranges::equal(rows, kRows));
 }
 
 // A 4-bit image in Deadlocked's stored order (its font pages) decodes in rows. Both sides of the order
