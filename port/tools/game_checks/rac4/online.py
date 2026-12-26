@@ -232,7 +232,10 @@ def judge_duel(views: list[View], kills: int) -> list[str]:
     """What is wrong with a duel: other results than on the first console, or no end. The deaths each console saw are
     compared with two players only: more of them go on shooting behind the end of the match."""
     first, wrong = views[0], []
-    if first.matches and max(r[1] - r[3] for r in first.results) != kills:
+    # With teams a match ends by the team's kills, and in a full room several fall at one time.
+    most = max((r[1] - r[3] for r in first.results), default=0)
+    enough = most == kills if len(views) == 2 else sum(r[1] for r in first.results) >= kills
+    if first.matches and not enough:
         wrong.append(f"nobody has the {kills} kills that end a match: {first.results}")
     for i, v in enumerate(views):
         if not v.matches:
