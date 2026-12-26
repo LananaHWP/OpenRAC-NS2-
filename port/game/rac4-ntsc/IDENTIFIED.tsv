@@ -381,3 +381,10 @@ data	D_00308B80	0x00308B80	player_maps	the radar and map of each player, 0x170 b
 code	func_0054CC60	0x0054CC60	menu_draw_letterbox	the bars above and below the loading screen's texts, drawn last; before an online match the port draws its own LOADING here
 code	func_00460180	0x00460180	find_network_adaptor	a step of the start: looks for the network adaptor's module and keeps the answer at 0x001723C4
 data	-	0x001723C4	network_adaptor_present	ONLINE PLAY answers with a message box (text 0x1A5F) while it is 0
+code	func_0046D708	0x0046D708	menu_model_make	makes one of the eight models a menu draws over its 2D
+code	func_0046D860	0x0046D860	menu_models_draw	draws them with a camera at the origin, their window moved from the screen's middle and cut to its area (0x0046D6A8 sets it)
+data	D_00266A88	0x00266A88	menu_models	eight mobys, then +0x20 whether there are any, +0x24 the window's move in sixteenths of a pixel, +0x2C its left, right, top and bottom
+code	func_L00_00717B50	0x00717B50	skin_preview_open	starts a page's skin previews with one skin, team, place and area; 0x00717CC8 adds one, 0x00717DF0 changes a skin, 0x007180A0 a team, 0x007180F8 is their tick
+code	func_L00_00717EC8	0x00717EC8	skin_preview_read	reads the previewed skins' packs from the disc and makes their models
+data	D_00223240	0x00223240	skin_previews	the skin (-1 for none) of each of four previews, then their teams and how many are used
+data	D_L00_004D75E8	0x004D75E8	skin_preview_classes	the moby class each skin is previewed as
