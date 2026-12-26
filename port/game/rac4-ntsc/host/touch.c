@@ -8,7 +8,8 @@
  * A level, alone, for two or in a match, by the mode its loop runs (rac4_game.h): play by the
  * hero's state and vehicle, including quick select. The pause menu uses "menu", other overlays,
  * upgrades and moby screens use "dialog", and movies, scenes, loads and waiting use "cutscene".
- * Everything outside a level is "front_end".
+ * Outside a level a movie is "cutscene" as well, the title's "Press the START button" among them:
+ * only Start leaves one. Everything else there is "front_end".
  *
  * The buttons are Up Your Arsenal's: a camera setting other than third person moves R1's and L1's
  * jobs to R2 and L2 (func_004908D0), and R1 then fires as Circle does (func_0053B578). */
@@ -102,9 +103,9 @@ static int quick_select_open(void) {
 int rac4_touch(const char** context, const char* hints[OPENRAC_TOUCH_HINTS_MAX]) {
     hints[0] = NULL;
 
-    /* Outside a level the pad shows the menus. */
+    /* Outside a level the pad shows the menus, or how to leave a movie. */
     if (!rac4_in_level()) {
-        *context = "front_end";
+        *context = rac4_movie_plays() ? "cutscene" : "front_end";
         return 0;
     }
 

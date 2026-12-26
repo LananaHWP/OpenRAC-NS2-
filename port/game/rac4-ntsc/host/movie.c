@@ -254,6 +254,13 @@ static void movie_text(int blanks) {
     RAC4_HERE(gaddr, LIST_CURSOR) = saved_cursor;
 }
 
+/* Set while the native player has a movie on. */
+static int plays;
+
+int rac4_movie_plays(void) {
+    return plays;
+}
+
 /* Plays the movie of `bytes` bytes at disc sector `sector` with the native player, the sound on
  * `channel`. The retail allocator and display mode are not used. */
 int func_004EEEB0(int sector, int bytes, int allocator, int channel, int display_mode) {
@@ -262,9 +269,12 @@ int func_004EEEB0(int sector, int bytes, int allocator, int channel, int display
     /* 0x004EF078 checks both the one-movie lock and the mode on a fresh Start press. */
     const uint32_t flags = RAC4_HERE(uint32_t, MOVIE_FLAGS);
     const int start_skips = !(flags & 0x80u) && (flags & ~0xC0u) != 2;
+
+    plays = 1;
     const int skipped = openrac_game_play_movie_captioned(
         (uint32_t)sector, (uint32_t)bytes, channel, start_skips, movie_text
     );
+    plays = 0;
 
     /* The queue still needs bit 6 to decide whether a skip cancels the next movie. */
     RAC4_HERE(uint32_t, MOVIE_FLAGS) &= ~0x80u;

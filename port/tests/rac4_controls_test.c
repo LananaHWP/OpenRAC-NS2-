@@ -30,7 +30,7 @@ int (*openrac_game_camera_turn)(uint8_t, float, float*, float[3], unsigned*);
 #define STICKS 0x00B40000u
 #define FREE_LOOK 0x00B50000u
 
-static int in_level;
+static int in_level, movie;
 static int follow_calls, look_calls;
 
 static void check(int ok, int line) {
@@ -44,6 +44,9 @@ static void check(int ok, int line) {
 
 int rac4_in_level(void) {
     return in_level;
+}
+int rac4_movie_plays(void) {
+    return movie;
 }
 gaddr rac4_hero(void) {
     return in_level ? HERO : 0;
@@ -91,6 +94,10 @@ static const char* context(void) {
 
 static void test_contexts(void) {
     IS("front_end");
+    /* The title's movie takes Start alone, which a menu's keys never press. */
+    movie = 1;
+    IS("cutscene");
+    movie = 0;
     in_level = 1;
     GREF(float, HERO + HERO_HEALTH) = 50.0f;
     IS("foot");

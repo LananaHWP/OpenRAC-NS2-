@@ -13,6 +13,7 @@
 #include "openrac/game_host.h"
 
 int func_004EEEB0(int sector, int bytes, int allocator, int channel, int display_mode);
+int rac4_movie_plays(void);
 
 static void check(int ok, int line) {
     if (!ok) {
@@ -56,6 +57,7 @@ int openrac_game_play_movie_captioned(
 ) {
     CHECK(sector == 11 && bytes == 55 && audio == 3);
     CHECK(start_skips == skips);
+    CHECK(rac4_movie_plays());
     draw = captions;
     FLAGS |= 0x100; /* the player can change unrelated bits */
     return result;
@@ -67,6 +69,7 @@ static void check_queue(void) {
             FLAGS = flags;
             skips = flags < 128 && flags != 2 && flags != 66;
             CHECK(func_004EEEB0(11, 55, 0, 3, 0) == result);
+            CHECK(!rac4_movie_plays());
             CHECK(FLAGS == ((flags & 127) | 0x100));
         }
     }

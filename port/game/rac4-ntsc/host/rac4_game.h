@@ -101,6 +101,9 @@ int rac4_level_known(int level);
 /* Returns whether the campaign has a co-op program for this room or test destination. */
 int rac4_coop_level_known(int level);
 int rac4_in_level(void);
+
+/* Whether the movie player runs, with the title's "Press the START button" too (movie.c). */
+int rac4_movie_plays(void);
 gaddr rac4_hero(void);
 /* program.c */
 uint32_t rac4_program_loads(void);
