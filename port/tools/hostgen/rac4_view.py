@@ -30,7 +30,7 @@ _OWN = re.compile(r"\b(func|D)_FB_(?=[0-9A-F]{8})")
 # A function of the resident program (below 0x00200000) called by a level's name for it: there is one, which no level
 # replaces (L00_007182D0.c's func_L00_0015DB80 is 0x0015DB80, the placement new).
 _RESIDENT = re.compile(r"\bfunc_L\d\d_(?=00[01][0-9A-F]{5}\b)")
-_PAST = re.compile(r"\b(?P<name>func_(?P<prefix>L(?P<level>\d\d)_)?(?P<at>[0-9A-F]{8}))(?P<close>\)?)"
+_PAST = re.compile(r"\b(?P<name>func_(?P<prefix>L(?P<level>\d\d)_)?(?P<at>[0-9A-F]{8}))(?P<close>\)*)"
                    r"\s*\+\s*(?P<past>0x[0-9A-Fa-f]+|\d+)\b")
 # Globals a file both releases share names by PAL's address (`D_0021EC9C__pal`), where US's address for the name is
 # another global: US's address, read in the disc's code of the function that uses it. The decompilation's match leaves
@@ -203,6 +203,17 @@ def past_remnants(text: str, functions: set[tuple[int, int]]) -> str:
     return out
 
 
+_CALLED_DATUM = re.compile(r"(?m)^(?!extern\b).*?(?<![\w&])D_(?P<at>[0-9A-F]{8})\(")
+
+
+def called_data(text: str, functions: set[tuple[int, int]]) -> str:
+    """TEXT with the function's name where it calls code of the main image by a global's (001399E0.c's D_001294F0):
+    no function has that name, so the call did nothing."""
+    for at in {m["at"] for m in _CALLED_DATUM.finditer(text) if (-1, int(m["at"], 16)) in functions}:
+        text = re.sub(rf"\bD_{at}\b", f"func_{at}", text)
+    return text
+
+
 def us_data(path: str, text: str) -> str:
     """TEXT of a file at PATH with US's addresses for the globals it names by PAL's (US_DATA)."""
     if path.startswith(("src/pal/", "include/pal/")):
@@ -231,6 +242,7 @@ def export(source: Path, folder: Path) -> None:
             text = us_data(path.relative_to(source).as_posix(), _RESIDENT.sub("func_", text))
             text = types_apart(text, functions)
             text = whole_ticks(text)
+            text = called_data(text, code)
             text = past_remnants(text, code) if path.relative_to(source).parts[:2] != ("src", "pal") else text
             text = called_by_address(path.relative_to(source).as_posix(), text, functions)
             if text != given:

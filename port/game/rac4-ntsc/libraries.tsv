@@ -10,6 +10,7 @@
 func_0011A2DC	libc	memcmp	host	config/libc.tsv
 func_0011A8A0	libc	strcmp	host	config/libc.tsv
 func_0011AE00	libc	strncmp	host	config/libc.tsv
+strcpy	libc	strcpy	host	net/01EECD38.c names it; the compiler wrote the copy out there, so the disc has no such function
 func_00131968	vu	sceGsResetPath	host	retail resets VIF/GIF paths and sends setup packets; no asynchronous GPU paths in the native port
 func_00131A08	vu	sceGsSyncPath	host	retail polls DMA/VIF path status; host submissions are synchronous
 func_0012D420	kernel	DIntr	host	retail reads COP0 Status.EIE and disables interrupts; native guest callbacks run at defined points
