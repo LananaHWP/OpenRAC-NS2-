@@ -61,11 +61,6 @@ float voice_gain(std::int16_t v) {
     return static_cast<float>(v) / 32768.0f;
 }
 
-// A slot's left and right gain at a group's master volume.
-std::array<float, 2> slot_gain(const std::array<std::int16_t, 2>& base, std::int32_t master) {
-    return {voice_gain(group_volume(base[0], master)), voice_gain(group_volume(base[1], master))};
-}
-
 }  // namespace
 
 // ---- Volume and pan ----
@@ -101,6 +96,31 @@ std::array<std::int16_t, 2> make_volume(
     }
 
     return place_on_curve(vol, wrap_degrees(pan1 + pan2 + pan3));
+}
+
+std::array<float, 2> pan_gains(int pan) {
+    const auto placed = place_on_curve(0x3fff, wrap_degrees(pan));
+
+    return {static_cast<float>(placed[0]) / 0x3fff, static_cast<float>(placed[1]) / 0x3fff};
+}
+
+// NOLINTNEXTLINE(readability-function-size): six inputs, the library's function with four volumes
+std::array<std::int16_t, 2> make_volume_of_parts(
+    int asked, int own, int lfo, int tone, int pan, bool mono
+) {
+    // The order and the divisions of the disc's function (0x1BFA0 of its module), so the steps agree.
+    int vol = own * own / 0x7f * 258;
+
+    vol = vol * (tone * tone / 0x7f) / 0x7f;
+    vol = vol * lfo / 0x7f;
+    vol = std::min(vol * (std::clamp(asked, 0, 1024) * 0x7f >> 10) / 0x7f, 0x7ffe);
+
+    // Mono: both sides whole, whatever the pan.
+    if (mono) {
+        return {static_cast<std::int16_t>(vol), static_cast<std::int16_t>(vol)};
+    }
+
+    return place_on_curve(vol, wrap_degrees(pan));
 }
 
 std::int16_t group_volume(std::int16_t volume, std::int32_t master) {
@@ -231,6 +251,78 @@ struct SoundPlayer::Script {
 
 SoundPlayer::SoundPlayer() : m_mixer(kVoiceCount), m_slots(kVoiceCount) {
     m_master.fill(kFullVolume);
+    m_duck.fill(1.0f);
+}
+
+std::array<std::int16_t, 2> SoundPlayer::tone_base(
+    const Script& s, int tone_volume, int tone_pan
+) const {
+    // The older builds: the caller's volume and the LFO are in the sound's volume already.
+    if (m_law == VolumeLaw::Product) {
+        return make_volume(127, 0, s.volume, s.pan, tone_volume, tone_pan);
+    }
+
+    return make_volume_of_parts(
+        s.asked_volume,
+        s.own_volume,
+        std::clamp(127 + s.lfo_volume, 0, 127),
+        tone_volume,
+        s.pan + tone_pan,
+        m_mono
+    );
+}
+
+std::array<float, 2> SoundPlayer::gain_in_group(
+    const std::array<std::int16_t, 2>& base, int group
+) const {
+    // A group past the library's has no master volume and no duck.
+    const bool known = group >= 0 && group < static_cast<int>(kVolumeGroups);
+    const std::int32_t master = known ? m_master[static_cast<std::size_t>(group)] : kFullVolume;
+
+    // The older builds square the whole product here.
+    if (m_law == VolumeLaw::Product) {
+        return {
+            voice_gain(group_volume(base[0], master)), voice_gain(group_volume(base[1], master))
+        };
+    }
+
+    const float full = static_cast<float>(master) / kFullVolume;
+    const float duck = known ? m_duck[static_cast<std::size_t>(group)] : 1.0f;
+    const float scale = full * full * duck * duck;
+
+    return {voice_gain(base[0]) * scale, voice_gain(base[1]) * scale};
+}
+
+void SoundPlayer::set_group_duck(std::size_t group, float level) {
+    // Nothing to do for a group the library has not, or one that stays where it is.
+    if (group >= kVolumeGroups || m_duck[group] == level) {
+        return;
+    }
+
+    m_duck[group] = level;
+    set_master_volume(group, m_master[group]);
+}
+
+std::uint32_t SoundPlayer::groups_sounding() const {
+    std::uint32_t mask = 0;
+
+    // Each sound with a voice counts for its group; a paused one is silent.
+    for (const auto& [h, s] : m_scripts) {
+        if (!s->paused && !voices_of(*s).empty()) {
+            mask |= 1u << (s->group & 31);
+        }
+    }
+
+    return mask;
+}
+
+void SoundPlayer::stop_groups(std::uint32_t mask) {
+    // Each sound of the groups is released, so its envelope fades out.
+    for (auto& [h, s] : m_scripts) {
+        if ((mask >> (s->group & 31) & 1) != 0) {
+            finish(*s);
+        }
+    }
 }
 
 SoundPlayer::~SoundPlayer() = default;
@@ -548,7 +640,7 @@ void SoundPlayer::set_master_volume(std::size_t group, std::int32_t volume) {
         for (const std::size_t v : voices_of(*s)) {
             const Slot& slot = m_slots[v];
 
-            m_mixer.voice(v).set_gain(slot_gain(slot.base, volume));
+            m_mixer.voice(v).set_gain(gain_in_group(slot.base, s->group));
         }
     }
 }
@@ -580,15 +672,13 @@ void SoundPlayer::continue_groups(std::uint32_t mask) {
         }
 
         s->paused = false;
-        const std::int32_t master =
-            s->group < static_cast<int>(kVolumeGroups) ? m_master[s->group] : kFullVolume;
 
         // Each voice gets its volume back (with the master as it is now), and apply_pitch restores
         // the pitch.
         for (const std::size_t v : voices_of(*s)) {
             const Slot& slot = m_slots[v];
 
-            m_mixer.voice(v).set_gain(slot_gain(slot.base, master));
+            m_mixer.voice(v).set_gain(gain_in_group(slot.base, s->group));
         }
 
         apply_pitch(*s);
@@ -803,7 +893,7 @@ void SoundPlayer::start_tone(Script& s, const assets::Tone& tone) {
     slot.tone = tone;
     slot.tone_volume = vol;
     slot.tone_pan = pan;
-    slot.base = make_volume(127, 0, s.volume, s.pan, vol, pan);
+    slot.base = tone_base(s, vol, pan);
     Voice& voice = m_mixer.voice(*v);
     const auto pcm = s.bank->pcm.find(tone.sample_offset);
 
@@ -816,9 +906,7 @@ void SoundPlayer::start_tone(Script& s, const assets::Tone& tone) {
     );
     slot.generation = voice.generation();
     voice.set_reverb((tone.flags & assets::kToneToReverb) != 0);
-    const std::int32_t master =
-        s.group < static_cast<int>(kVolumeGroups) ? m_master[s.group] : kFullVolume;
-    voice.set_gain(slot_gain(slot.base, master));
+    voice.set_gain(gain_in_group(slot.base, s.group));
 }
 
 void SoundPlayer::apply_volume(Script& s, std::int32_t volume, std::int32_t pan) {
@@ -845,25 +933,24 @@ void SoundPlayer::apply_volume(Script& s, std::int32_t volume, std::int32_t pan)
         std::clamp(((s.asked_volume * s.own_volume) >> 10) + s.lfo_volume, 0, 127);
     const std::int32_t new_pan = wrap_degrees(s.asked_pan + s.lfo_pan);
 
-    // Nothing changed after the LFO and clamp: skip the volume writes.
-    if (new_volume == s.volume && new_pan == s.pan) {
+    // Nothing changed after the LFO and clamp: skip the volume writes. (The parts are multiplied apart
+    // by the other law, where this product says nothing.)
+    if (m_law == VolumeLaw::Product && new_volume == s.volume && new_pan == s.pan) {
         return;
     }
 
     s.volume = new_volume;
     s.pan = new_pan;
-    const std::int32_t master =
-        s.group < static_cast<int>(kVolumeGroups) ? m_master[s.group] : kFullVolume;
 
     // Every voice of the sound is recomputed from the new sound volume and pan.
     for (const std::size_t v : voices_of(s)) {
         Slot& slot = m_slots[v];
 
-        slot.base = make_volume(127, 0, s.volume, s.pan, slot.tone_volume, slot.tone_pan);
+        slot.base = tone_base(s, slot.tone_volume, slot.tone_pan);
 
         // Paused sounds stay silent: they get the volume when they continue.
         if (!s.paused) {
-            m_mixer.voice(v).set_gain(slot_gain(slot.base, master));
+            m_mixer.voice(v).set_gain(gain_in_group(slot.base, s.group));
         }
     }
 }
