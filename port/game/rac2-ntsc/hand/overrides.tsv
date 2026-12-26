@@ -18,3 +18,5 @@ func_L14_003F4F98	func_L14_003F4F98.c
 # The functional C's two addresses as names, so each release gets its own (USA v2.00 bounce).
 func_00278CE0	func_00278CE0.c
 swap16	swap16.c
+func_L14_0042D018	func_L14_0042D018.c
+func_L19_0041C3D8	func_L19_0041C3D8.c
