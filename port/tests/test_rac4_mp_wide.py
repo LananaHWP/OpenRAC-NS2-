@@ -36,6 +36,12 @@ class Rooms(unittest.TestCase):
             self.assertIn("bound", rules)
             self.assertIn("ea " + column, rules)
 
+    def test_kill_text(self):
+        # 00541060 indexes the 26 variants from 00519958, independently of the players.
+        for name, storage in WIDE["storage"].items():
+            if name.startswith("COLOR_"):
+                self.assertNotRegex(storage, "003DDA40|00397F60")
+
 
 if __name__ == "__main__":
     unittest.main()

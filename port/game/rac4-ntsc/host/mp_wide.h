@@ -151,7 +151,6 @@
     X(COLOR_BEAM, 0x0038DDA8u, 4)                                                                  \
     X(COLOR_SHOT, 0x0038DFF8u, 4)                                                                  \
     X(COLOR_TEXT, 0x00391960u, 4)                                                                  \
-    X(COLOR_ROW, 0x00397F60u, 4)                                                                   \
     X(COLOR_HERO, 0x00398070u, 4)                                                                  \
     X(COLOR_MAP, 0x00398098u, 4)                                                                   \
     X(COLOR_GLOW, 0x003980C8u, 8)                                                                  \
