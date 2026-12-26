@@ -2504,7 +2504,7 @@ int main(int argc, char** argv) {
         side = 0;
         disc.junk = trial_seed * 0x9E3779B97F4A7C15ull | 1;
         disc.wild = false;
-        disc.ee.mirrored = 0;
+        disc.ee.mirrored = disc.ee.rounded = 0;
         const auto vu0_before = disc.vu0.vf;
         const auto vi_before = disc.vu0.vi;
         const auto acc_before = disc.vu0.acc;
@@ -2533,7 +2533,7 @@ int main(int argc, char** argv) {
             calls[0].clear();
             disc.junk = trial_seed * 0x9E3779B97F4A7C15ull | 1;
             disc.wild = false;
-            disc.ee.mirrored = 0;
+            disc.ee.mirrored = disc.ee.rounded = 0;
             guide.change_last(args, {openrac_guest_base, before.data(), disc.memory.ram(0)});
             ran = disc.run(args);
         }
@@ -2632,7 +2632,14 @@ int main(int argc, char** argv) {
         openrac_guest_hi_pending = 0;
 #endif
         side = 1;
-        senseless = DECOMPILED && (disc.wild || disc.ee.mirrored != 0);
+        // A vector at an address that is none of a quadword's: the console rounds it down, C's structures do not, and
+        // the game has no such pointer. (Only for the gate: the hand-written checks choose their pointers.)
+#ifdef DISCDIFF_LINKED
+        const bool between = disc.ee.rounded != 0;
+#else
+        const bool between = false;
+#endif
+        senseless = DECOMPILED && (disc.wild || disc.ee.mirrored != 0 || between);
         openrac_guest_sp = kStack;
         static uint64_t result;
         const int stopped = sigsetjmp(escape, 1);

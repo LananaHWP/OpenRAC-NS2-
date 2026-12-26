@@ -709,6 +709,7 @@ void Ee::step() {
         case 0x1E: {  // LQ
             // A quadword access ignores the low four address bits (documented).
             u32 a = address & ~15u;
+            rounded += a != address;
 
             // Register 0 is never written.
             if (rt) {
@@ -722,6 +723,7 @@ void Ee::step() {
         case 0x1F: {  // SQ
             // A quadword access ignores the low four address bits (documented).
             u32 a = address & ~15u;
+            rounded += a != address;
 
             // Memory takes two doublewords; hardware that has a quadword callback gets it whole.
             if (pointer(a) || !on_write128) {
@@ -869,6 +871,7 @@ void Ee::step() {
         case 0x36: {  // LQC2
             // A quadword access ignores the low four address bits (documented).
             u32 a = address & ~15u;
+            rounded += a != address;
 
             // VU0 must be up to date before its registers change.
             vu0_sync();
@@ -884,6 +887,7 @@ void Ee::step() {
         case 0x3E: {  // SQC2
             // A quadword access ignores the low four address bits (documented).
             u32 a = address & ~15u;
+            rounded += a != address;
 
             // VU0 must be up to date before its registers are read.
             vu0_sync();
