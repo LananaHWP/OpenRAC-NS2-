@@ -1106,6 +1106,7 @@ static void test_coop(void) {
     CHECK(state.people_count == 2 && state.match.most == 2 && state.match.host);
     CHECK(state.people[0].flags & OPENRAC_FRONT_HOST && state.people[1].team == 1);
     CHECK(!state.match.can_start && state.match.countdown == -1);
+    CHECK(state.match.ready == 1 && !state.match.can_ready); /* the host starts instead */
     give(OPENRAC_FRONT_DO_COOP_STEP, 0, 1, 0, "");
     CHECK(asked_campaign.difficulty == 3 && coop_said[0] == 0x41);
 

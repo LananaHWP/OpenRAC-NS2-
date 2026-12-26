@@ -259,6 +259,12 @@ Item Ui::item(Id id, const Area& area, bool enabled, bool bar) {
     return out;
 }
 
+void Ui::keep_reachable() {
+    if (!m_stack.empty() && !m_layers[m_stack.back()].entries.empty()) {
+        m_layers[m_stack.back()].entries.back().enabled = true;
+    }
+}
+
 void Ui::focus(Id id) {
     if (!m_stack.empty()) {
         m_layers[m_stack.back()].wanted = id;

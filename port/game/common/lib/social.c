@@ -417,7 +417,7 @@ int openrac_social_activity(
     const char* text, const char* server, int joinable, int platform, int input, const char* label
 ) {
     char a[81], b[513], c[33], request[COMMAND_BYTES + 1], answer[16];
-    if (!argument(a, text, 40) || !argument(b, server, 256) || !argument(c, label, 16) || !a[0]
+    if (!argument(a, text, OPENRAC_FRIEND_STATUS) || !argument(b, server, 256) || !argument(c, label, 16) || !a[0]
         || (joinable && !b[0]) || platform < -1 || platform > 4 || input < -1 || input > 5
         || ((platform < 0) != (input < 0)) || (platform == 4) != !!c[0]) {
         return 0;
