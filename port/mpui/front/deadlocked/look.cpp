@@ -154,6 +154,8 @@ constinit const Look kDeadlocked{
     .slide = 0.0f,
     .bar = 10.0f * kAcross,
     .rules = false,
+    .touch_result_pitch = 25.0f,
+    .split_loading_players = true,
     .box = recess,
     .heading = heading,
     .scroll_bar = scroll_bar,
