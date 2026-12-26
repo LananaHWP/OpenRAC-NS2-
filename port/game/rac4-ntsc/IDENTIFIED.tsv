@@ -469,3 +469,8 @@ data	D_00329B00	0x00329B00	mission_results	004FC160 copies 29 words, 004B4348 di
 code	func_L00_00593EC8	0x00593EC8	split_frame_load	reads the two-player panels or three-player emblem into the split frame's picture buffer
 code	func_004F4D28	0x004F4D28	flight_lap_step	advances the loading scene and reports the lap end to 0x004F5B50, always zero in multiplayer
 code	func_0054C250	0x0054C250	online_loading_screen_update	times the multiplayer picture on trips to and from level zero, ending the last fade once loaded
+code	func_00159AB0	0x00159AB0	level_read_headers	loads the level header from +8 of a 24-byte disc entry, then the shared headers
+code	func_004636C8	0x004636C8	level_read_program	step 0 reserves the largest mission buffer, step 1 uses the default file at +0x800 if there is no mission
+code	func_00464AF8	0x00464AF8	card_set_state	stores the next card callback index, 2 for a successful load and 22 for a read error
+code	func_00465788	0x00465788	card_load_end	reports 2 or 22 when the card job finishes
+code	func_004CB378	0x004CB378	menu_resume_save	requests the saved level in solo or co-op unless the card reported 22
