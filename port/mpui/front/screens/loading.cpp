@@ -91,12 +91,11 @@ void draw_players(Front& front, const Area& area) {
 
         // A single column keeps the original cut order, including its rounding.
         if (split) {
-            row = {
-                box.x + static_cast<float>(n / rows) * across,
-                box.y + static_cast<float>(n % rows) * high,
-                across,
-                high
-            };
+            row =
+                {box.x + static_cast<float>(n / rows) * across,
+                 box.y + static_cast<float>(n % rows) * high,
+                 across,
+                 high};
         } else {
             row = box.cut_top(high);
         }
