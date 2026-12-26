@@ -82,7 +82,7 @@ int func_00448A68(int player);
 gaddr func_00448A20(int layout);
 void func_004FA8D0(void);
 void func_004FAAA8(void);
-void func_0050C2B0(gaddr element, float opacity);
+void func_0050C2B0(gaddr element, float opacity, int rect, int arg);
 void func_0044DE80(int list, int name, unsigned long long word, int always);
 void func_004597B8(int alternate);
 unsigned long long func_004E7E58(gaddr data, int at, int width, int height);
@@ -245,8 +245,13 @@ void func_0044DB58__game(gaddr list, gaddr record, gaddr matrix, int flags) {
     (void)list, (void)record, (void)matrix, (void)flags;
 }
 
+static uint64_t cached_texture;
+
 int func_0044DF08(int list, unsigned int name, long long word) {
-    (void)list, (void)name, (void)word;
+    if (name == 6) {
+        CHECK(list == 0x00221270);
+        cached_texture = (uint64_t)word;
+    }
     return 1;
 }
 
@@ -453,6 +458,31 @@ int rac4_views_drawing(void) {
     return views_drawing;
 }
 
+/* This fixture exercises the stacked and quarter layouts. */
+int rac4_views_beside(void) {
+    return 0;
+}
+
+float rac4_view_below_hud(void) {
+    return 0.0f;
+}
+
+int rac4_view_covers(float rect[4]) {
+    (void)rect;
+    return 0;
+}
+
+static int wide_held;
+
+void rac4_wide_holds(int on) {
+    wide_held = on;
+    openrac_frame_wide(on);
+}
+
+void rac4_wide(int on) {
+    openrac_frame_wide(on || wide_held);
+}
+
 void rac4_view_interface(int on) {
     (void)on;
 }
@@ -499,7 +529,8 @@ void openrac_ui_place_end(void) {
 static uint64_t slots_left, slots_right;
 static int part_side;
 
-void func_0050C2B0__game(gaddr element, float opacity) {
+void func_0050C2B0__game(gaddr element, float opacity, int rect, int arg) {
+    CHECK(rect == 0 && arg == 0);
     CHECK(opacity == 1.0f);
 
     if (element == PART) {
@@ -513,13 +544,13 @@ void func_0050C2B0__game(gaddr element, float opacity) {
     slots_right |= (uint64_t)(side_now == 85 && toward_now == 1.0f) << slot;
 
     if (slot == 6) {
-        func_0050C2B0(PART, opacity);
+        func_0050C2B0(PART, opacity, 0, 0);
     }
 }
 
 void func_005002A8__game(gaddr page) {
     for (unsigned i = 0; i < 0x23; ++i) {
-        func_0050C2B0(GREF(gaddr, GREF(gaddr, page) + 0x58 + 4 * i), 1.0f);
+        func_0050C2B0(GREF(gaddr, GREF(gaddr, page) + 0x58 + 4 * i), 1.0f, 0, 0);
     }
 }
 
@@ -551,6 +582,7 @@ static void test_textures(void) {
     GREF(uint16_t, 0x00237D40u + 32u + 10u) = 1;
     usual();
     func_0044A080(10, 20, 30, 40, 0, 0, 64, 32, 0x80402010u, func_00448F98(2));
+    CHECK(openrac_strip_state_now().texture == func_00448F98(2));
     CHECK(quads == 1 && quad.image.pixels == 0x004000C0u && quad.image.palette == 0x00400040u);
     CHECK(quad.image.width == 64 && quad.image.height == 32 && quad.image.bits == 8);
     CHECK(quad.image.swizzled == (OPENRAC_UI_IMAGE_PALETTE_ORDER | OPENRAC_UI_IMAGE_TILED));
@@ -580,13 +612,18 @@ static void test_textures(void) {
 static void test_glyphs(void) {
     const int before = quads;
 
+    GREF(uint8_t, 0x00239540u) = 1;
     CHECK(func_0044A410(8, 4, 10, 12, 0x80808080u, PAGE, 0, 5.0f, 6.0f, 10.0f, 12.0f) == 1);
+    CHECK(cached_texture == PAGE && openrac_strip_state_now().texture == PAGE);
     CHECK(quads == before + 1 && glyphs == 0 && quad.u[0] == 8.0f && quad.v[3] == 16.0f);
     func_00454A70(5.0f, 6.0f, 1.0f, 1.0f, 0x80112233u, 0, -1, 0, 0, 0, 0.0f, 0.0f);
     CHECK(quads == before + 1 && glyphs == 1 && glyph.rgba[2] == 0x80112233u);
     CHECK(glyph.cell[0] == 8.0f && glyph.cell[1] == 4.0f && glyph.cell[2] == 18.0f);
     CHECK(NEAR(glyph.rect[0], 4.5f) && NEAR(glyph.rect[3], 17.5f));
     CHECK(func_0044A410(0, 0, 8, 8, 0x80808080u, PAGE, 0, 9000.0f, 0.0f, 8.0f, 8.0f) == 0);
+    CHECK(func_0044A410(0, 0, 8, 8, 0x80808080u, PAGE + 1, 0, 9000.0f, 0.0f, 8.0f, 8.0f) == 0);
+    CHECK(cached_texture == PAGE && openrac_strip_state_now().texture == PAGE);
+    GREF(uint8_t, 0x00239540u) = 0;
 
     /* The port's own text goes on into a wide picture's margins, and only that. */
     CHECK(func_0044A410(0, 0, 8, 8, 0x80808080u, PAGE, 0, -60.0f, 0.0f, 8.0f, 8.0f) == 0);
@@ -778,6 +815,10 @@ static void test_interface(void) {
     func_004E7A70(16, 99, -5, 1000);
     CHECK(scissors == 1 && scissor[0] == 16.0f && scissor[1] == 0.0f && scissor[2] == 100.0f);
     CHECK(scissor[3] == 416.0f);
+    func_004E7A70(0, 0, 2, 9);
+    CHECK(cut_on && scissor[2] == 1.0f && scissor[1] == 2.0f && scissor[3] == 10.0f);
+    func_004E7A70(0, 0, 0, 0);
+    CHECK(cut_on && scissor[2] == 1.0f && scissor[3] == 1.0f);
     func_004E7A70(0, 511, 0, 415);
     CHECK(whole_scissors >= 1);
 }
@@ -1011,7 +1052,7 @@ static void test_hud(void) {
 
     /* Outside a page nothing is placed. */
     slots_left = slots_right = 0;
-    func_0050C2B0(ELEMENT(5), 1.0f);
+    func_0050C2B0(ELEMENT(5), 1.0f, 0, 0);
     CHECK(slots_left == 0 && slots_right == 0);
     CHECK(views == 0);
 
