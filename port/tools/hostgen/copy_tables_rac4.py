@@ -431,9 +431,16 @@ def refiled(release: Programs, source: Path, low: int, high: int, gp: int) -> li
         theirs = int(function[6:8]) if function.startswith("func_L") else MAIN
         forms = {level: set(formed(code, gp).values()) for level, _, code in release.copies(function, size, places)}
         for level, digits in set(re.findall(r"\bD_(?:L(\d\d)_)?([0-9A-F]{8})", rac4_view.own_name((source / file).read_text()))):
-            at = addresses.at(int(level or home), int(digits, 16))
-            if at is not None and low <= at < high and not any(at <= a < at + 0x100 for a in forms.get(theirs, ())):
-                out.append((function, at, int(level or home), at))
+            named = int(level or home)
+            at = addresses.at(named, int(digits, 16))
+            if at is None or not low <= at < high or any(at <= a < at + 0x100 for a in forms.get(theirs, ())):
+                continue
+            # A prefix can describe the US spelling only. Use the PAL copy
+            # that actually loads this address and ignore unused declarations.
+            for owner in (named, home):
+                if at in forms.get(owner, ()):
+                    out.append((function, at, owner, at))
+                    break
     return out
 
 

@@ -9,6 +9,7 @@
 
 #include <stdint.h>
 
+#include "coop.h"
 #include "openrac/game_host.h"
 #include "openrac/host_env.h"
 #include "rac4_game.h"
@@ -97,7 +98,7 @@ void rac4_coop_want(int heroes) {
 /* What the player chose. */
 static int chosen(void) {
     const char* const text = openrac_env_string("OPENRAC_RAC4_COOP_HEROES");
-    int heroes = wanted;
+    int heroes = rac4_coop_on() ? rac4_coop_seats() : wanted;
 
     if (heroes == 0) {
         heroes = text != NULL && text[0] >= '2' && text[0] <= '4' && text[1] == 0

@@ -22,4 +22,9 @@ void rac4_skin_draw(int slot, int skin, int team, const float area[4]);
 /* Lets the models go. Call it when the pages close. */
 void rac4_skin_close(void);
 
+/* The same as level 0 asks for another level, and none is drawn until its program is read. The pages
+ * may stay up through the loading, but the change begins the pool of the models' joints anew, and the
+ * loading screen, which throws the window's models away, would look for theirs in it for good. */
+void rac4_skin_leave(void);
+
 #endif

@@ -14,6 +14,11 @@ float rac4_view_wider(void);
  * than the view context, which is the whole screen's again, the players' views were last drawn. */
 float rac4_views_wider(void);
 
+/* How much the player's Field of View opens the view, up and down as well as across. In a campaign online
+ * these three are the same on every computer, as wide as any picture gets: the game goes by what is in
+ * view (which smoke is made, which moby moves), so it must see alike everywhere. */
+float rac4_view_opened(void);
+
 /* Whether a split screen's views are being drawn: the lists sent meanwhile are one picture. */
 int rac4_views_drawing(void);
 
@@ -38,8 +43,10 @@ int rac4_beside_hud(rac4_hud_beside* hud);
 int rac4_views_beside(void);
 
 /* The line between two views, of which the game draws only one lying: stands it up between two side by
- * side. Any other box is left as it is. */
-void rac4_view_line(int* y0, int* y1, int* x0, int* x1);
+ * side. Any other box is left as it is. Returns 0 for a box that is not drawn: the views' lines (their
+ * drawing is on in between, rac4_view_lines) in a campaign online, whose players have a screen each. */
+int rac4_view_line(int* y0, int* y1, int* x0, int* x1);
+void rac4_view_lines(int on);
 
 /* What the view being drawn covers of the picture, in the same pixels (left, top, right, bottom): past the
  * game's screen in a wider window. Returns 0 outside a split screen's views, with `rect` as it was. */

@@ -202,6 +202,18 @@ public:
     // Returns immutable preparation for supported exports; no callback keeps retail geometry.
     [[nodiscard]] virtual LevelGeometryPreparer level_geometry_preparer() const { return nullptr; }
 
+    // Whether that is for every renderer, not only the enhanced one.
+    [[nodiscard]] virtual bool prepares_every_renderer() const { return false; }
+
+    // Where the parts of a class the port gave joints of its own (level_geometry_preparer) stand in a
+    // picture `wider` times as wide as the 4:3 one: a matrix a joint, in the model's space. Empty for
+    // every other class, which the game poses.
+    [[nodiscard]] virtual std::vector<std::array<float, 16>> parts_in_wide_picture(
+        int /*class_id*/, float /*wider*/
+    ) const {
+        return {};
+    }
+
     // Adds geometry made by a level's own program when a menu uses just the exported scenery.
     [[nodiscard]] virtual LevelGeometryPreparer backdrop_geometry_preparer() const {
         return nullptr;

@@ -153,6 +153,7 @@ constinit const Look kDeadlocked{
     .shadow_across = 0.16f,
     .slide = 0.0f,
     .row_side = 1.0f,
+    .row_mark = 8.0f,
     .bar = 10.0f * kAcross,
     .clear_keys = true,
     .rules = false,

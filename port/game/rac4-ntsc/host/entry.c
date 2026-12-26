@@ -31,6 +31,7 @@ void rac4_camera_latch_install(void); /* camera_latch.c */
 void rac4_walk_install(void);         /* walk.c */
 void rac4_text_check_install(void);   /* text_check.c */
 void rac4_players_install(void);      /* players.c */
+void rac4_coop_install(void);         /* coop.c */
 
 /* The mods' play table is the port's before the game runs, as Up Your Arsenal's: the mods load
  * before the startup below and keep the table they find then. */
@@ -115,6 +116,7 @@ int func_001574E8(void) {
         rac4_walk_install();
         rac4_text_check_install();
         rac4_players_install();
+        rac4_coop_install();
     }
 
     return func_00157C58((int)argc, 0x001BD304);

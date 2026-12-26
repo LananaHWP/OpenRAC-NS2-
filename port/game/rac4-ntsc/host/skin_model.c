@@ -10,10 +10,10 @@
  * own, and is drawn at once, so it stands in the 2D where the page asks for it (GameProfile's
  * model_window).
  */
-#include "skin_model.h"
-
+#include "mp_match.h"
 #include "openrac/guest.h"
 #include "rac4_game.h"
+#include "skin_model.h"
 
 /* The previews' slots: their skins (-1: empty), teams, how many are used, and their animations' times;
  * and where each stands before the camera, a quadword each: x away from it, y across, z up. */
@@ -51,7 +51,7 @@ void func_0046D6A8(int left, int right, int top, int bottom);
 void func_0046D860(void);
 
 static struct {
-    int open;
+    int open, leaving;
     uint32_t program;
     int32_t frame;
     int asked[RAC4_SKIN_MODELS]; /* in the frame before, or this one */
@@ -151,7 +151,8 @@ void rac4_skin_draw(int slot, int skin, int team, const float area[4]) {
     const float width = area[2] - area[0], height = area[3] - area[1];
 
     if (slot < 0 || slot >= RAC4_SKIN_MODELS || skin < 0 || skin > LAST_SKIN || team < 0
-        || team > LAST_TEAM || width < 1.0f || height < 1.0f) {
+        || team > LAST_TEAM || width < 1.0f || height < 1.0f
+        || rac4_mp_match_phase() == MATCH_PLAYING) { /* the menu is on its way out */
         return;
     }
 
@@ -159,6 +160,11 @@ void rac4_skin_draw(int slot, int skin, int team, const float area[4]) {
     if (s_models.program != rac4_program_loads()) {
         s_models.program = rac4_program_loads();
         s_models.open = 0;
+        s_models.leaving = 0;
+    }
+
+    if (s_models.leaving) {
+        return;
     }
 
     place(slot, width, height);
@@ -179,15 +185,37 @@ void rac4_skin_draw(int slot, int skin, int team, const float area[4]) {
     draw_model(slot, area);
 }
 
+static void let_go(void) {
+    func_L00_00717C68();
+    GREF(int32_t, USED) = 0;
+
+    for (int i = 0; i < RAC4_SKIN_MODELS; ++i) {
+        GREF(int32_t, SKINS + 4u * i) = -1;
+    }
+}
+
 void rac4_skin_close(void) {
     if (s_models.open && s_models.program == rac4_program_loads()) {
-        func_L00_00717C68();
-        GREF(int32_t, USED) = 0;
-
-        for (int i = 0; i < RAC4_SKIN_MODELS; ++i) {
-            GREF(int32_t, SKINS + 4u * i) = -1;
-        }
+        let_go();
     }
 
     s_models.open = 0;
+}
+
+void rac4_skin_leave(void) {
+    const gaddr models = OPENRAC_DATA(MODELS);
+    int held = 0;
+
+    for (int i = 0; i < MODELS_MOST; ++i) {
+        held |= GREF(gaddr, models + 4u * i) != 0;
+    }
+
+    /* A page of the disc's may hold some too. */
+    if (held) {
+        let_go();
+    }
+
+    s_models.program = rac4_program_loads();
+    s_models.open = 0;
+    s_models.leaving = 1;
 }

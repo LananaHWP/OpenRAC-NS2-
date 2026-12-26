@@ -597,6 +597,17 @@ void MobyReader::pose_replacement(DrawnMoby& d) {
         const auto& pose = model.preview_poses[g->index % model.preview_poses.size()];
 
         add_palette(d.instance, pose);
+    } else if (d.mod_model == nullptr && d.replacement == nullptr && model.joints == 0) {
+        // A frame made for a 4:3 picture, its sides moved out to a wider one's.
+        const auto parts = g->render.profile->parts_in_wide_picture(
+            d.moby.class_id, openrac_game_picture_wider()
+        );
+
+        if (!parts.empty()) {
+            add_palette(d.instance, parts);
+            d.joints = static_cast<int>(parts.size());
+            d.replacement_pose = true;  // not the game's (queue_pose)
+        }
     }
 }
 

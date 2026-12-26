@@ -27,6 +27,25 @@ class Rooms(unittest.TestCase):
         self.assertIn(["func_00541B68", "bound", "func_00472560(10)"], EDITS)
         self.assertIn(["func_00544548", "not bound", "j < 9"], EDITS)
 
+    def test_weapon_picks(self):
+        # j first scans heroes and then enumerates weapon IDs in three different loops.
+        name = "func_L01_00590358"
+        self.assertIn("bound", WIDE["functions"][name].split("; "))
+        self.assertNotIn([name, "not bound", "j < 10"], EDITS)
+        for width in (10, 11, 15, 17, 24):
+            def limit(comparison):
+                return 10 if [name, "not bound", comparison] in EDITS else width
+
+            eligible = [j for j in range(2, 20) if j != limit("j == 10")
+                        and (j <= limit("j > 10") or j == 15)]
+            self.assertEqual(eligible, [2, 3, 4, 5, 6, 7, 8, 9, 15])
+
+    def test_request_timer(self):
+        name = "func_L00_005F0F58"
+        self.assertIn("bound", WIDE["functions"][name].split("; "))
+        self.assertNotIn([name, "not bound", "i < 10"], EDITS)
+        self.assertIn([name, "not bound", "p->fC < 10"], EDITS)
+
     def test_new_match(self):
         # The record reset counts down from the last index, outside a for initializer.
         self.assertIn(["func_0015E718", "bound", "i = 9"], EDITS)
@@ -51,8 +70,8 @@ class Rooms(unittest.TestCase):
             self.assertIn([name, "ea HUD_ORDER", f"D_002F3408.f84[{index} - 1]"], EDITS)
 
     def test_front_end(self):
-        self.assertEqual(WIDE["functions"]["func_FB_00544408"], "bound")
-        self.assertIn(["func_FB_00437C30", "ea HERO_LIST", "D_003365B8[n]"], EDITS)
+        self.assertEqual(WIDE["functions"]["func_L99_00544408"], "bound")
+        self.assertIn(["func_L99_00437C30", "ea HERO_LIST", "D_003365B8[n]"], EDITS)
         for name, clear in (("func_L00_007575D8", "func_0011A518"),
                             ("func_L41_00418CE8", "func_00453608")):
             self.assertIn("bound", WIDE["functions"][name].split("; "))

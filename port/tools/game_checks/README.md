@@ -1,7 +1,7 @@
 # Game checks
 
-Scripts that run a built game by script and check what it does: pages it prints, pictures it
-draws. Each game has its own folder. They need the player's disc, so CI does not run them.
+Each game has its own folder. Most checks run a built game by script and check the pages it
+prints and the pictures it draws. Those need the player's disc, so CI does not run them.
 
 | Script | What it checks |
 | --- | --- |
@@ -13,6 +13,7 @@ draws. Each game has its own folder. They need the player's disc, so CI does not
 | `rac3/badlink.py` | No check of its own: a bad connection to play through, by hand or in `netlab.py`. |
 | `rac3/widgets.py` | Up Your Arsenal: no check of its own; lists the widgets of a match's HUD from a memory dump. |
 | `rac3/flashes.py` | Up Your Arsenal (NTSC-U): fires the Nitro Launcher and fails on a flat picture or a flash that does not brighten the frame. |
+| `rac4/ctests.py` | Builds and runs Deadlocked's C tests and shared C and C++ checks without CMake, a window or a disc. Needs Clang, ar and the SDL3 and xxHash headers. Use `--list` for names, `--jobs N` to set parallelism, `--sanitize` for address and undefined behaviour checks and `--luau SOURCE` to include the script binding. |
 | `rac4/online.py` | Deadlocked: plays an online match with two or more hidden consoles and a server on this computer, prints how late and how far off each console sees the others, and fails unless everybody is in the match and moves. `--link` puts them on a bad connection. |
 | `rac4/sweep.py` | Deadlocked: starts every level, mission and local match with seeded players who walk, shoot, pause and die, and tables what crashed, hung, grew in memory or showed one colour. `--headless` needs no graphics card. |
 | `rac4/menus.py` | Deadlocked: walks the title, a new game, saving and loading, the pause menu and every page of its options at 4:3, 16:9 and 21:9, and checks each page prints, responds and is the same at every aspect. |

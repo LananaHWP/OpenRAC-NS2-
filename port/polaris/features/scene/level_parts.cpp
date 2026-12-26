@@ -501,21 +501,15 @@ bool format_read(int format, const fs::path& dir, std::string& error) {
 
 void read_pvs(LevelLoad& load) {
     const json::Value& manifest = load.manifest;
-    const std::string game = manifest["game"].string();
     std::string pvs_error;
 
-    // Anything but a pvs.json that matches the export leaves the level without words and grid.
-    if ((game != "rac1" && game != "rac4")
+    // Anything but a pvs.json that matches the export leaves the level without a grid.
+    if (manifest["game"].string() != "rac1"
         || !json::parse_file((load.dir / "pvs.json").string(), load.pvs, pvs_error)
-        || load.pvs["format"].number() != 1 || load.pvs["game"].string() != game
+        || load.pvs["format"].number() != 1 || load.pvs["game"].string() != "rac1"
         || load.pvs["version"].string() != manifest["version"].string()
-        || load.pvs["level"].number(-1) != load.out.level) {
-        load.pvs = {};
-        return;
-    }
-
-    // Deadlocked's holds the ties' words only: the camera's mask is the running game's.
-    if (load.pvs["grid"].string() != "pvs.bin") {
+        || load.pvs["level"].number(-1) != load.out.level
+        || load.pvs["grid"].string() != "pvs.bin") {
         return;
     }
 
