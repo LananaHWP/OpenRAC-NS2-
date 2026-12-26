@@ -18,6 +18,8 @@
 namespace {
 // The loading pack returned to the profile by the test thread.
 int g_loading_scene = 1;
+// The look each seat of a campaign online chose, -1 outside one.
+std::array<int, 4> g_chosen_looks{-1, -1, -1, -1};
 }  // namespace
 
 // The main program is loaded, whose addresses are its own.
@@ -36,6 +38,10 @@ gaddr openrac_relocate_level_data(int /*from*/, gaddr address) {
 
 int rac4_loading_scene(void) {
     return g_loading_scene;
+}
+
+int rac4_coop_skin(int seat) {
+    return g_chosen_looks[static_cast<std::size_t>(seat)];
 }
 
 // No vehicle comes in.
@@ -173,7 +179,7 @@ void draws_each_player_in_his_skin() {
 }
 
 // The third and fourth hero of the campaign wear the second armour, green and yellow, or the third while
-// it is worn; not in a match.
+// it is worn; not in a match. A look chosen online comes first.
 void gives_the_added_heroes_suits() {
     Ram ram = memory();
 
@@ -203,6 +209,9 @@ void gives_the_added_heroes_suits() {
     put(ram, 0x001DFC60, 16);
     CHECK(suits(2, 6016, 0));
     put(ram, 0x001DFC60, 0);
+    g_chosen_looks = {0, 0, 7, 0};
+    CHECK(suits(2, 6007, 0) && suits(3, 6002, 0));
+    g_chosen_looks = {-1, -1, -1, -1};
     put(ram, 0x0021EDD4, 1);
     CHECK(suits(2, -1, 0));
 }

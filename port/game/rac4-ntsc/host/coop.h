@@ -28,6 +28,9 @@ int rac4_coop_pad(int pad, uint16_t* buttons, uint8_t analog[4]);
 int rac4_coop_motor(int pad);
 /* The camera's speed for the right stick of player `player` (camera_latch.c). */
 float rac4_coop_camera_speed(int player);
+/* The skin `seat` chose in the staging room, a multiplayer skin's number, 0 for none; -1 when the campaign is
+ * not online. Only for drawing. The game's memory holds the first two seats' alone. */
+int rac4_coop_skin(int seat);
 
 /* What the room agreed on (the co-op pages, mp_front_coop.c). */
 struct rac4_coop_plan {
