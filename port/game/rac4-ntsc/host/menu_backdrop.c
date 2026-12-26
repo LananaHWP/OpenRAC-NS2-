@@ -212,7 +212,7 @@ static void draw_backdrop(int score, uint32_t level) {
 }
 
 void rac4_menu_backdrop_draw(void) {
-    draw_backdrop(0);
+    draw_backdrop(0, PLAIN);
 }
 
 void rac4_menu_backdrop_next(int score) {

@@ -63,7 +63,9 @@ enum {
     SAY_LEVEL = 1, /* host: u8 seats, u8 delay, s16 level, s16 mission: everybody loads it */
     SAY_ANSWER,    /* u32 id, u32 have: a message of COOP_STATE is here up to there */
     SAY_SUMS, /* u32 run, u32 tick, u32 sums[SPREAD]: the memory's in the ticks from `tick` on */
-    SAY_MEET  /* host: u32 run, u32 tick: at its first moment of play from there on */
+    SAY_MEET, /* host: u32 run, u32 tick: at its first moment of play from there on */
+    SAY_GONE, /* host: u32 run, u32 tick, u8 seat: his last tick was the one before */
+    SAY_APART /* u32 run: this game has gone on without what another still had: a meeting */
 };
 
 /* The messages of COOP_STATE, by their first word; the run is the second. */
