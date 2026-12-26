@@ -104,9 +104,8 @@ Box frame_box(int window_width, int window_height, float aspect) {
     return {(window_width - width) / 2, (window_height - height) / 2, width, height};
 }
 
-float movie_aspect(float aspect) {
-    // Only a picture wider than 4:3 gets the frame stretched back.
-    return aspect > kTvAspect ? kMovieAspect : kTvAspect;
+float movie_aspect(float aspect, bool anamorphic) {
+    return anamorphic && aspect > kTvAspect ? kMovieAspect : kTvAspect;
 }
 
 Box box_inside(const Box& picture, float aspect) {
