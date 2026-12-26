@@ -1173,6 +1173,19 @@ void fill(Disc& disc) {
     disc.vu0.clip = disc.vu0.mac = disc.vu0.status = 0;
 }
 
+#ifdef DISCDIFF_LINKED
+/** Whether a word of the results differs, a vector's fourth told apart as in a call. */
+bool result_differs(int i) {
+    if (i == 3 && difference(back_disc[3], back_c[3]) == kWrong
+        && three_agree(reinterpret_cast<const uint8_t*>(back_disc), reinterpret_cast<const uint8_t*>(back_c))) {
+        seen |= 1u << kLane;
+        return true;
+    }
+
+    return differ(back_disc[i], back_c[i]);
+}
+#endif
+
 /** Compares what the two sides left; prints the differences and returns how many there are. */
 int compare(Disc& disc, uint64_t result) {
     int n = 0;
@@ -1195,7 +1208,7 @@ int compare(Disc& disc, uint64_t result) {
 #ifdef DISCDIFF_LINKED
     for (int i = 0; i < back_words && !openrac_no_result; ++i) {
         if (back_disc[i] == back_again[i] && !(is_local(back_disc[i]) && is_local(back_c[i]))
-            && differ(back_disc[i], back_c[i])) {
+            && result_differs(i)) {
             say("  result word %d: disc %08x, C %08x\n", i, back_disc[i], back_c[i]);
             n++;
         }
@@ -1259,6 +1272,12 @@ int compare(Disc& disc, uint64_t result) {
         }
 
         n++;
+#ifdef DISCDIFF_LINKED
+        // What the port's floats round, or a word nobody set, says nothing of the calls after.
+        if (both && (worst == kLastPlace || worst == kLane)) {
+            continue;
+        }
+#endif
         break;
     }
 
@@ -1863,6 +1882,35 @@ const Callee* callee_at(uint32_t a) {
     }
 
     return nullptr;
+}
+
+/** Whether an argument word is the last of a vector's four, by what the function at the address takes. */
+bool ends_a_vector(uint32_t at, size_t word) {
+    const Callee* const c = callee_at(at);
+    size_t first = 0;
+
+    for (const char* k = c != nullptr ? c->kinds : ""; *k != '\0' && first <= word; ++k) {
+        first += *k == 'o' ? 4 : *k == 'q' || *k == 'd' ? 2 : *k == 'x' || *k == 'y' || *k == 'z' ? 0 : 1;
+
+        if (*k == 'o' && first == word + 1) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+bool argument_differs(const Call& a, const Call& b, size_t i) {
+    if (difference(a.args[i], b.args[i]) == kWrong && ends_a_vector(a.at, i)
+        && three_agree(
+            reinterpret_cast<const uint8_t*>(&a.args[i - 3]), reinterpret_cast<const uint8_t*>(&b.args[i - 3])
+        )) {
+        worst = std::max(worst, kLane);
+        seen |= 1u << kLane;
+        return true;
+    }
+
+    return differ(a.args[i], b.args[i]);
 }
 }  // namespace
 #endif
