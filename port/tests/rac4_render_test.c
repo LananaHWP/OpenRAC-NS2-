@@ -28,7 +28,7 @@ void func_00449448(gaddr list);
 int func_00453CB0(gaddr sphere, float far);
 int func_0047BDC0(__int128 centre, float radius, gaddr out);
 
-extern gaddr rac4_draw_owner;
+extern gaddr rac4_draw_owner, rac4_draw_callback;
 extern int rac4_in_world_quad;
 
 static uint8_t* memory;
@@ -322,7 +322,11 @@ static void test_strips(void) {
         GREF(float, at + 32u + (gaddr)i * 4u) = (float)(i + 1);
     }
 
+    rac4_draw_callback = 0x1234;
+    rac4_draw_owner = 0x5678;
     func_0044CE08(3, at, at + 0x100u, at + 0x200u, 0, 1);
+    CHECK(strip.owner == 0x123400005678ull);
+    rac4_draw_callback = rac4_draw_owner = 0;
     CHECK(strips == 1 && NEAR(strip_position[0], 1.0f) && NEAR(strip_position[2], 3.0f));
     CHECK((strip.flags & OPENRAC_STRIP_FOG) != 0 && strip.fog[0] == 0.25f);
     CHECK((strip.material.flags & OPENRAC_MATERIAL_UNTEXTURED) == 0);

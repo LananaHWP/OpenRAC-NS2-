@@ -63,6 +63,8 @@ struct PointEmitter {
     bool operator==(const PointEmitter&) const = default;
 };
 
+class ScreenEffects;
+
 // The view a frame is drawn from.
 struct Camera {
     Mat4 view = identity();        // world (game axes) to view
@@ -181,6 +183,19 @@ struct EffectStrip {
     // with `cut_matrix`, by columns (strip_clip.h).
     bool cut = false;
     std::array<float, 16> cut_matrix{};
+    std::uint64_t owner = 0;  // Split-view callback and argument, not an attachment.
+};
+
+// The glow a game adds over a view's finished world (docs/port/SCREEN_EFFECTS.md, The marked glow):
+// what was drawn with an alpha above 0x80, by how much, shrunk, blurred and added back.
+struct WorldGlow {
+    std::uint32_t strength = 0;  // How much of it is added, 0x80 = all; 0 for no glow.
+    // What was drawn before the mobys glows too. The game's shadows, drawn right before the mobys,
+    // set the whole view's alpha back to 0x80.
+    bool background = true;
+    float share = 1.0f;  // The view's height as a part of the screen's (split screen).
+
+    bool operator==(const WorldGlow&) const = default;
 };
 
 // Everything one frame is drawn from: what was captured from the tick, and the player's settings.
@@ -231,6 +246,8 @@ struct FrameInput {
     // is a full-screen fill after the world a fade over it (UiPainter::set_over_world); a
     // tick of mobys alone (Going Commando's weapon upgrade) clears its buffer with such fills.
     bool level_drawn = false;
+    // The glow over the world, before its temporal resolve.
+    WorldGlow world_glow{};
     // The camera the frame is drawn from.
     Camera camera;
     // Opt-in developer inspection: render from camera, but retain visibility from this camera.
@@ -263,6 +280,8 @@ struct FrameInput {
     // The frame recorder's commands (docs/port/FRAME_RECORDER.md) and where they go in the 2D
     // path: `recording` drawn in the order of `splices`; the first `splices_before_world` of them before the world. Null: none.
     const FrameRecording* recording = nullptr;
+    // When supplied, the recording's UiItems with split HUD motion applied for this display.
+    std::span<const UiItem> hud_items{};
     std::span<const FrameSplice> splices{};  // The commands, in order.
     std::size_t splices_before_world = 0;    // How many splices come before the world.
     // Split screen: each local player's view picture (a GPU texture, 0 for none,
@@ -381,6 +400,7 @@ struct RenderState {
     RenderTarget target;                       // Where the frame is drawn.
     FrameStats stats;                          // Draw counts so far.
     bool depth_prepass = false;                // True while the depth prepass draws.
+    bool glow_marks = false;                   // True while mark_glow() draws.
     bool prepass_normals = false;              // The prepass writes normals, not depth alone.
     bool reuse_prepass_depth = false;          // World colour reuses the prepass depth.
     SurfaceLightingInputs surface_lighting{};  // The prepass and AO outputs.
@@ -434,6 +454,10 @@ public:
     // Declares colour work with frame-owned inputs; overrides may prepare effect geometry first.
     // The enclosing synchronous chain owns `input` and `state` until recording finishes.
     [[nodiscard]] virtual Result<void> record_colour(const FrameInput& input, RenderState& state);
+
+    // Draws again, into the target's alpha alone, what glows (FrameInput::world_glow): how far each
+    // pixel's alpha is above 0x80 (gpu::kAlpha, 0 where nothing glows), against the world's depth.
+    virtual void mark_glow(const FrameInput&, RenderState&) {}
 
     // Whether render() times itself on the GPU, so the frame does not time the pass.
     [[nodiscard]] virtual bool owns_gpu_timing() const { return false; }
@@ -622,6 +646,8 @@ private:
     // The HUD's boundary: the world resolved, the HUD prepared, depth clamp off, the
     // AfterWorld passes run.
     void enter_hud(FrameWalk& walk, std::size_t i);
+    // Adds the frame's glow over the finished world (FrameInput::world_glow).
+    void draw_world_glow(FrameWalk& walk);
     // Resolves the world's temporal reconstruction into the HUD's target.
     void resolve_world(FrameWalk& walk);
     // Draws renderer `i` when it is enabled.
@@ -630,6 +656,7 @@ private:
     void finish_frame(FrameWalk& walk);
 
     std::unique_ptr<AmbientOcclusion> m_ambient_occlusion;  // Null until one is registered.
+    std::unique_ptr<ScreenEffects> m_world_glow;            // Made by the first frame that glows.
     // Starts normal-writing depth with matching samples; allocation failure logs and returns false.
     [[nodiscard]] bool begin_surface_prepass(RenderState& state);
     // Records world depth/normal writes and their optional Vulkan graph boundary.

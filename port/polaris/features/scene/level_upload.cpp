@@ -497,6 +497,20 @@ void LevelScene::add_textures(
                                       : m_white
         );
 
+        const bool glows = i < level.image_glow.size() && level.image_glow[i].width > 0;
+
+        // What of it glows, sampled as the texture is.
+        m_glow_textures.push_back(
+            glows ? textures.add(
+                        level.image_glow[i],
+                        renderer::AlphaScale::Full,
+                        level.image_paths[i] + " (glow)",
+                        !cutout_moby[i],
+                        cutout_moby[i]
+                    )
+                  : 0
+        );
+
         // A texture pack's animated replacement draws its frames by the game's tick.
         if (i < level.image_animations.size() && level.image_animations[i] != nullptr
             && level.images[i].width > 0) {

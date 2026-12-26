@@ -12,6 +12,7 @@
 // Only the thread that opened the window runs it, once a tick, as with the state it reads
 // (state.h).
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <exception>
@@ -313,20 +314,16 @@ void energy_callback_quads() {
     }
 }
 
-// Keeps in `k` the last tick's corners of its effect quads that carry an id, for the frames drawn
-// between ticks to move each from.
+// Only consecutive pictures supply corners. A camera cut drops its own view's history.
 void keep_effect_corners(Kept& k) {
-    // The last tick's corners of the quads that carry an id, when it was the tick before this
-    // one: a frame drawn between ticks moves each from there, as the mobys move (scene_hud.cpp's
-    // set_packets). Kept effects of an older tick, or of a tick that kept no world, move nothing.
     k.prev_effect_corners.clear();
 
-    // Only a profile that moves effect quads between ticks, and only from the tick right before.
-    if (g->render.profile->interpolates_effect_quads() && k.effects_frame + 1 == k.frame) {
+    if (g->render.profile->interpolates_effect_quads() && k.adjacent) {
         // Each kept quad with an id gives its corners.
         for (const renderer::EffectQuad& e : k.effects) {
             // A quad with no id is not followed from tick to tick.
-            if (e.id != 0) {
+            if (e.id != 0
+                && (!pacing.split.active() || e.view == 0 || k.split_motion.follows(e.view))) {
                 auto& corners = k.prev_effect_corners[e.motion_key()];
 
                 std::memcpy(corners.data(), e.corner, sizeof(e.corner));
@@ -371,17 +368,13 @@ void keep_effects(std::span<const std::uint8_t> ram, const host::GameState& stat
     particle_quads(ram, state);
     energy_callback_quads();
     keep_effect_corners(k);
-
-    const bool adjacent = k.effects_frame + 1 == k.frame;
-
-    k.effects_frame = k.frame;
     k.effects = std::move(g->effects);
-    keep_shaped_places(k, adjacent);
+    keep_shaped_places(k, k.adjacent);
     // The last tick's sky shells, when it was the tick before this one, for a frame drawn between
     // ticks to turn each from (scene_hud.cpp), as the mobys move from theirs: the loading screen's
     // stars and galaxy turn a little each pass (SkyDraw's copy, 0x003CE568).
     k.prev_sky_shells = k.sky_shells;
-    k.prev_sky_shell_mask = adjacent ? k.sky_shell_mask : 0u;
+    k.prev_sky_shell_mask = k.adjacent ? k.sky_shell_mask : 0u;
     k.effect_images = std::move(g->effect_images);
     k.sky_shells = g->sky_shells;
     k.sky_shell_mask = std::exchange(g->sky_shell_mask, 0u);
@@ -487,10 +480,10 @@ bool leave_late_frame() {
         left_out = 0;
     }
 
-    // A late tick is left out while the skip limit allows and its uploads can be kept.
+    // A late picture is left out while the skip limit allows and its uploads can be kept.
     // Not with OPENRAC_NO_RENDER's `shots`, whose few pictures are all wanted.
-    if (!pictures_at_shots() && pacing.late > pacing.period && g->skipped < kMostSkipped && g->kept->has_camera
-        && g->index > 1 && keep_tick_images()) {
+    if (!pictures_at_shots() && pacing.late > pacing.split.span() && g->skipped < kMostSkipped
+        && g->kept->has_camera && g->index > 1 && keep_tick_images()) {
         ++g->skipped;
         ++left_out;
         return true;
@@ -569,6 +562,7 @@ struct TickRead {
     bool world_ran;                         // The world renderers ran.
     bool only_own_camera;                   // Only mobys with a camera of their own were drawn.
     bool under_menu;                        // The world is a level's under a menu.
+    bool adjacent = false;                  // Consecutive pictures, possibly two ticks apart.
     const bool* debug = nullptr;            // OPENRAC_DEBUG's switch, set once it is read.
 };
 
@@ -623,8 +617,10 @@ bool skip_tick(const TickRead& tick, const TickPackets& packets) {
 
     // Catch up before posing hundreds of objects for a picture that will never be displayed. Not with `shots`:
     // the pictures drawn ahead of a shot make its tick late, and it is the one to draw.
-    const bool catch_up = !pictures_at_shots() && pacing.late > pacing.period && g->skipped < kMostSkipped
-                          && g->index > 1 && tick.world_ran && (tick.draws & OPENRAC_DRAW_TERRAIN) != 0 && g->hud;
+    // A split picture more than one tick late can still supply its second half.
+    const bool catch_up = !pictures_at_shots() && pacing.late > pacing.split.span()
+                          && g->skipped < kMostSkipped && g->index > 1 && tick.world_ran
+                          && (tick.draws & OPENRAC_DRAW_TERRAIN) != 0 && g->hud;
 
     // The tick's images are kept for those after it, where any is drawn.
     if (g->hud && (catch_up || (unseen && pictures_at_shots()))) {
@@ -633,6 +629,7 @@ bool skip_tick(const TickRead& tick, const TickPackets& packets) {
 
     // Either way no picture is drawn this tick, so the poses wait.
     if (unseen || catch_up) {
+        pacing.split = {};
         g->skipped += catch_up ? 1 : 0;
         ++g->index;
         g->moby_cameras.clear();
@@ -686,16 +683,28 @@ bool world_read_back() {
 // Keeps the tick's 2D path (`packets`) and where its world goes; `under_menu`: a level's world
 // under a menu.
 void keep_packets(TickPackets& packets, bool under_menu) {
-    g->kept->length = packets.length;
-    g->kept->strip_vertices = std::move(packets.strip_vertices);
-    g->kept->strips = std::move(packets.strips);
-    g->kept->haze.insert(g->kept->haze.end(), packets.haze.begin(), packets.haze.end());
-    g->kept->before_world = bytes_before_world(packets.before_world, under_menu);
-    g->kept->splices_before_world =
-        splices_before_world(packets.recording, packets.splices, g->kept->before_world);
-    g->kept->recording = std::move(packets.recording);
-    g->kept->splices = std::move(packets.splices);
-    g->kept->views = std::move(packets.views);
+    Kept& k = *g->kept;
+
+    k.length = packets.length;
+    if (pacing.split.active() && k.adjacent && interpolating()) {
+        k.split_motion.match_hud(k.recording, packets.recording);
+        k.split_motion.match_strips(
+            {k.strips, k.strip_vertices, k.effect_images},
+            {packets.strips, packets.strip_vertices, g->effect_images}
+        );
+    } else {
+        k.split_motion = {};
+    }
+
+    k.strip_vertices = std::move(packets.strip_vertices);
+    k.strips = std::move(packets.strips);
+    k.haze.insert(k.haze.end(), packets.haze.begin(), packets.haze.end());
+    k.before_world = bytes_before_world(packets.before_world, under_menu);
+    k.splices_before_world =
+        splices_before_world(packets.recording, packets.splices, k.before_world);
+    k.recording = std::move(packets.recording);
+    k.splices = std::move(packets.splices);
+    k.views = std::move(packets.views);
 }
 
 // Keeps effects and schedules the committed tick (`tick`) unless
@@ -747,7 +756,7 @@ bool pose_and_finish(
     g->render.scene.set_moby_point_lights(mobys.point_lit);
     g->render.scene.set_point_light_rules(g->render.profile->point_light_rules());
     part.emplace("tick kept");
-    keep_tick(tick.ram, tick.state, tick.draws, std::move(mobys));
+    keep_tick(tick.ram, tick.state, tick.draws, std::move(mobys), tick.adjacent);
     g->kept->world_under_menu = tick.under_menu;
     g->kept->world_read_back = tick.world_ran && world_read_back();
     g->kept->overlay_phase = mods::overlay_phase();
@@ -935,9 +944,25 @@ bool frame(std::span<const std::uint8_t> ram, std::uint32_t chain, std::uint32_t
 
     TickPackets packets = capture_tick_packets(tick, chain);
 
+    // Both split loops draw all players together. A console drawing every update has no
+    // intervening keep_picture and retains a single tick's duration.
+    const bool split = g->render.profile->interpolates_split_screen() && world_ran && !under_menu
+                       && !one_frame_a_tick()
+                       && settings::get().frame_rate != settings::FrameRate::Original
+                       && std::ranges::count_if(packets.views, [](const auto& view) {
+                              return view.has_world && view.valid();
+                          }) >= 2;
+    tick.adjacent = pacing.split.capture(
+        split, g->index - g->kept->frame, pacing.tick, pacing.period, pacing.late
+    );
+
     // A tick that draws no picture ends here.
     if (skip_tick(tick, packets)) {
         return true;
+    }
+
+    if (split && tick.adjacent) {
+        tick.adjacent = g->kept->split_motion.match_views(g->kept->views, packets.views);
     }
 
     return pose_and_finish(tick, packets, part, scene);
@@ -963,6 +988,21 @@ bool keep_picture() {
     // The run's frames are done.
     if (run_over()) {
         return false;
+    }
+
+    // The second blank of a split picture still has the same two complete snapshots. Keep
+    // the cap and any pending first frame, without posing again or advancing the recording.
+    if (pacing.split.active()
+        && (g->render.repeat_frame || g->kept->level != openrac_game_loaded_level())) {
+        pacing.split = {};
+    }
+
+    if (pacing.split.hold() && wants_between()) {
+        if (frame_due(std::chrono::steady_clock::now())) {
+            draw_kept(std::exchange(pacing.first_pending, false));
+        }
+
+        return !g->render_failed;
     }
 
     // The console shows its frame buffer as it is: the picture stands and nothing is drawn again.
