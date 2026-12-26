@@ -71,6 +71,7 @@ enum class Var : std::uint16_t {
     CollCheckPrint,
     CollTrace,
     ControlFrames,
+    ControlMovies,
     CrashTest,
     Data,
     Debug,
