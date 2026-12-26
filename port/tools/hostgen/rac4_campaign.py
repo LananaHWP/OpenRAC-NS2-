@@ -42,6 +42,7 @@ IMPORTS = {
     "coop_forget": "int coop_forget(void *, void *, int)",
     "coop_progress": "void coop_progress(void)",
     "coop_history": "void *coop_history(void *, int)",
+    "coop_prepare": "void coop_prepare(void)",
     "coop_level": "void coop_level(void)",
     "coop_pad_row": "void *coop_pad_row(void *, int)",
 }
@@ -214,6 +215,10 @@ EDITS = {
     "L00_005DCC30": [
         ('((*(s32 *)(arg0 + 0x2F10) * 0x110) + D_L00_00247C80);',
          'coop_history(D_L00_00247C80, *(s32 *)(arg0 + 0x2F10)); if (!ptr2) return 0;'),
+    ],
+    "00464980": [
+        ("func_00453608(D_003367B8, 0, sizeof(s32));",
+         "func_00453608(D_003367B8, 0, sizeof(s32)); coop_prepare();"),
     ],
     "L00_00664CB8": [
         ('func_005BCAE0(&D_307B30, 0, 0x470);', 'func_005BCAE0(&D_307B30, 0, 0x470); coop_level();'),

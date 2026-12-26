@@ -5,12 +5,12 @@
 
 #include "openrac/guest.h"
 
-/* Call at campaign setup. Every lookup also works after a guest snapshot changes the site map. */
-void rac4_coop_store_install(void);
+/* The relocated ring used by placement, including after a guest snapshot. */
 gaddr rac4_coop_history(int slot);
 
 /* Addressless imports in libraries.tsv. The caller supplies the relocated disc address. */
 gaddr game_coop_history(gaddr base, int slot);
+void game_coop_prepare(void);
 void game_coop_level(void);
 gaddr game_coop_pad_row(gaddr base, int slot);
 

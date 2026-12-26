@@ -75,7 +75,8 @@ static void start(int n) {
     GREF(int, COUNT) = n;
     RAC4_HERE(int, MULTIPLAYER) = 0;
     RAC4_HERE(int, COOPERATIVE) = n > 1;
-    rac4_coop_store_install();
+    game_coop_prepare();
+    CHECK(sites.used == (n > 2 ? 9u : 0u));
 }
 
 /* Check every byte in each row, the unused seat and the two neighboring objects. */
@@ -121,9 +122,16 @@ static void history(int n) {
     for (int i = 0; i < n; ++i) {
         CHECK(rac4_coop_history(i) == game_coop_history(base, i));
     }
+    game_coop_prepare();
+    CHECK(sites.used == (n > 2 ? 9u : 0u));
+    CHECK(GREF(uint8_t, rac4_coop_history(n - 1)) == n);
     game_coop_level();
     if (n > 2) CHECK(GREF(int, rac4_coop_history(n - 1) + 0x104) == 0);
     CHECK(GREF(uint8_t, base + 0x220) == 0xBC);
+}
+
+static void pad_rows(int n) {
+    rows(n, game_coop_pad_row, OPENRAC_DATA(0x3092A0), 0x64);
 }
 
 static void weapons(int n) {
@@ -393,6 +401,7 @@ int main(void) {
     for (int n = 1; n <= 4; ++n) {
         start(n);
         history(n);
+        pad_rows(n);
         weapons(n);
         stats(n);
         kills(n);

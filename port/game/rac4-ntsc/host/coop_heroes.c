@@ -6,6 +6,7 @@
  * What the disc has room for: a local match has up to four players on a console, so their records, pads,
  * cameras, HUDs and views are there four times. The campaign counts to two in its code. */
 #include "coop_heroes.h"
+#include "coop_store.h"
 
 #include <stdint.h>
 
@@ -55,10 +56,6 @@
 #define CHOSEN_CAMERA 0x001711D0u
 /* The most health of a hero, a short in the progress block. */
 #define MOST_HEALTH (PROGRESS + 0x10u)
-/* The weapon each hero starts with, a byte each: only two are his, the next are the list of what the
- * vendor has. */
-#define START_WEAPONS (PROGRESS + 0x27u)
-
 /* The game's names for his pose: where the skin's number stands, and the texture bits the second hero has. */
 #define MOBY_COLOR 0x74u
 #define MOBY_TEXTURE 0x36u
@@ -205,7 +202,6 @@ static void make_hero(int slot) {
     const gaddr hero = rac4_coop_hero(slot), second = rac4_coop_hero(1);
     const gaddr pad = rac4_coop_pad_record(slot);
     const gaddr place = hero + HERO_POSITION, angles = hero + HERO_ROTATION;
-    const uint16_t start = GREF(uint16_t, START_WEAPONS + 2u);
     float unused;
 
     func_L00_006EBB80(hero);
@@ -213,8 +209,6 @@ static void make_hero(int slot) {
     /* What the program's code names is the same for every hero, and the second has it. */
     GREF(gaddr, hero + HERO_METHODS) = GREF(gaddr, second + HERO_METHODS);
 
-    /* A new life (0x00511608) reads the weapon to start with, where past the second is something else. */
-    GREF(uint16_t, START_WEAPONS + 2u) = 0;
     openrac_guest_call_regs(
         GREF(gaddr, GREF(gaddr, hero + HERO_METHODS) + 0x2Cu),
         (const uint64_t[8]){hero, 0, place, angles, (uint64_t)slot},
@@ -222,7 +216,6 @@ static void make_hero(int slot) {
         &unused,
         0
     );
-    GREF(uint16_t, START_WEAPONS + 2u) = start;
 
     GREF(uint8_t, hero + HERO_INDEX) = (uint8_t)slot;
     GREF(int32_t, hero + HERO_PLAYER) = slot;
@@ -281,7 +274,8 @@ static void make_hero(int slot) {
     GREF(int32_t, hero + HERO_COLOR) = 0;
     GREF(uint16_t, moby + MOBY_TEXTURE) =
         (uint16_t)((GREF(uint16_t, moby + MOBY_TEXTURE) | SECOND_TEXTURE) & ~TEXTURE_BITS);
-    func_00522868(hero, WEAPON_FIRST);
+    const int weapon = GREF(int32_t, game_coop_weapon(OPENRAC_LDATA(0, 0x00220690u), slot));
+    func_00522868(hero, weapon ? weapon : WEAPON_FIRST);
     RAC4_HERE(gaddr, HERO_POINTERS + 4u * (gaddr)slot) = hero;
 }
 

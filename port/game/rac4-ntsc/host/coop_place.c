@@ -7,6 +7,7 @@
 #include <stdint.h>
 
 #include "coop_heroes.h"
+#include "coop_store.h"
 #include "rac4_game.h"
 
 /* A fallen hero's state, and the ticks until he comes back, a short. */
@@ -17,32 +18,17 @@
 
 /* The last eight places of each hero, with his angles, that a fallen one comes back to: 0x20 bytes a
  * place, then which was the last and how many. */
-#define HISTORY 0x00242080u
-#define HISTORY_BYTES 0x110u
 #define HISTORY_LAST 0x100u
 #define HISTORY_COUNT 0x104u
 
 gaddr func_0046B4E0__game(gaddr hero);
 void func_00534D70__game(gaddr hero);
 void func_L01_00492D40__game(gaddr moby);
-void func_L00_006EA978__game(int hero);
 
 /* 0x0046B5B8: a hero's last place that is free and not where he stands now. Returns 0 for none. */
 int func_0046B5B8(gaddr out, gaddr hero, gaddr history);
 /* 0x0053F550: whether he sits in a vehicle that breaks up. */
 int func_0053F550(gaddr hero);
-
-/* The third's and the fourth's places are not kept yet: the rewards stand behind the second's. */
-static gaddr history_of(int slot) {
-    return slot < 2 ? OPENRAC_DATA(HISTORY) + HISTORY_BYTES * (gaddr)slot : 0;
-}
-
-/* 0x006EA978 of level 0: keeps the place where a hero stands. */
-void func_L00_006EA978(int hero) {
-    if (history_of(GREF(int32_t, (gaddr)hero + HERO_PLAYER)) != 0) {
-        func_L00_006EA978__game(hero);
-    }
-}
 
 /* How far apart two heroes are on the ground, squared. */
 static float apart(gaddr a, gaddr b) {
@@ -69,7 +55,7 @@ gaddr func_0046B4E0(gaddr hero) {
         for (int slot = 0; slot < heroes; slot++) {
             const gaddr other = rac4_coop_hero(slot);
 
-            if (slot != own && !asked[slot] && rac4_coop_up(other) && history_of(slot) != 0
+            if (slot != own && !asked[slot] && rac4_coop_up(other)
                 && (nearest < 0 || apart(hero, other) < apart(hero, rac4_coop_hero(nearest)))) {
                 nearest = slot;
             }
@@ -81,18 +67,14 @@ gaddr func_0046B4E0(gaddr hero) {
 
         asked[nearest] = 1;
 
-        if (func_0046B5B8(out, rac4_coop_hero(nearest), history_of(nearest))) {
+        if (func_0046B5B8(out, rac4_coop_hero(nearest), rac4_coop_history(nearest))) {
             return GREF(gaddr, out);
         }
     }
 
-    const gaddr history = history_of(own);
+    const gaddr history = rac4_coop_history(own);
 
     /* His own places, and with none free the last one. */
-    if (history == 0) {
-        return 0;
-    }
-
     if (func_0046B5B8(out, 0, history)) {
         return GREF(gaddr, out);
     }
