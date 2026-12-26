@@ -70,6 +70,10 @@ public:
         return transport_.state(output, drops);
     }
 
+    bool send_input(Bytes body) { return transport_.send(Kind::Input, body); }
+
+    std::size_t receive_input(Buffer output) { return transport_.input(output); }
+
     void reserve() { lease_.emplace(); }
 
     void tick(Settings settings, bool enabled);

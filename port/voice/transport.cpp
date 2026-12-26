@@ -130,6 +130,7 @@ void Transport::close() {
     totals_ = {};
     voice_ = state_ = false;
     movement_.clear();
+    input_.clear();
     audio_.clear();
 }
 
@@ -179,6 +180,9 @@ bool Transport::send(Kind kind, Bytes body) {
         if (!state_ || !open || body.size() > 1200 - kOverhead) {
             return false;
         }
+    } else if (kind == Kind::Input) {
+        return state_ && path_.worked(now) && body.size() <= 1200 - kOverhead && write(kind, body)
+               && path_.healthy(now);
     } else if (kind != Kind::Voice || !listening_ || !path_.bound(now)) {
         return false;
     }
@@ -200,6 +204,13 @@ std::size_t Transport::state(Buffer output, unsigned& drops) {
     return size;
 }
 
+std::size_t Transport::input(Buffer output) {
+    std::lock_guard guard(lock_);
+    Kind kind{};
+    // One of these is of use for as long as its tick is not played, which may take a while.
+    return input_.pop(output, kind, milliseconds(), 2000);
+}
+
 void Transport::receive(const Message& message, std::int64_t now) {
     std::lock_guard guard(lock_);
     totals_.record(message);
@@ -215,8 +226,12 @@ void Transport::receive(const Message& message, std::int64_t now) {
         } else {
             movement_.reject();
         }
-    } else if (listening_ && path_.bound(now) && !body.empty()
-               && (message.kind == Kind::Voice || message.kind == Kind::Status)) {
+    } else if (state_ && message.kind == Kind::Input && body.size() > 4) {
+        input_.push(message, now);
+    } else if (
+        listening_ && path_.bound(now) && !body.empty()
+        && (message.kind == Kind::Voice || message.kind == Kind::Status)
+    ) {
         audio_.push(message, now);
     }
 }

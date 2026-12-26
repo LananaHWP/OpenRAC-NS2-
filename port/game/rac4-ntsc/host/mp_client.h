@@ -86,6 +86,10 @@ struct mp_datagrams {
     int (*send)(void* user, const uint8_t* body, size_t size);
     /* Returns the bytes of the next one, 0 for none. */
     size_t (*receive)(void* user, uint8_t* body, size_t capacity);
+    /* The same for the pads of a campaign (openrac_online's input_send, input_receive). Sending returns 0
+     * when TCP has to carry them, too or alone. May be NULL. */
+    int (*send_input)(void* user, const uint8_t* body, size_t size);
+    size_t (*receive_input)(void* user, uint8_t* body, size_t capacity);
 };
 
 /* Whether the game can take a message now. */
