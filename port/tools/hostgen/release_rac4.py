@@ -466,6 +466,15 @@ def host_names(files: list[Path], names: Names, report: dict) -> dict[str, str]:
     return dict(sorted(out.items()))
 
 
+# Both main programs form these two integers in the seed step (001633D0 / 001633D8),
+# and in the next function, taken from rac3. Neither points into the level program.
+SEED_CONSTANTS = {0x3343FD, 0x269EC3}
+
+
+def hand_address(names: Names, home: int, number: int) -> int | None:
+    return number if number in SEED_CONSTANTS else names.addresses.at(home, number)
+
+
 def hand_names(files: list[Path], names: Names, report: dict, by_hand: dict, levels: dict[str, int]) -> list[tuple[str, str, str]]:
     """hand/names.tsv. LEVELS: the file of a level's function -> that level, whose data its bare names are."""
     out = []
@@ -474,7 +483,7 @@ def hand_names(files: list[Path], names: Names, report: dict, by_hand: dict, lev
         for word in sorted(release_hand.words(path.read_text(encoding="utf-8"))):
             if word.startswith("0x"):
                 kept = by_hand.get(word)
-                at = int(kept["is"], 16) if kept else names.addresses.at(home, int(word, 16))
+                at = int(kept["is"], 16) if kept else hand_address(names, home, int(word, 16))
                 new = None if at is None else f"0x{at:08X}"
             else:
                 m = NAME.match(word)
@@ -524,7 +533,8 @@ def called(rest: str, name: str, calls: list[str] | None) -> str:
 
 def own_c_rows(table: str, names: Names, report: dict, file: str, parted: dict[str, str], own: list) -> list[str]:
     """The rows of a table of the port's own C (name<TAB>file, the function itself, or another file's with OLD=NEW
-    names) in PAL's names, and OWN, the rows only PAL has. OLD of Up Your Arsenal's C is that game's and stays."""
+    names) in PAL's names, and OWN, the rows only PAL has. A port/ include is read verbatim by one_of_the_ports,
+    even when it is Deadlocked's own hand C, so its OLD stays in the included file's names."""
     def word(m: re.Match, program: int = MAIN) -> str:
         return parted.get(m[0]) or names.word(m[0], program)
 
@@ -542,21 +552,29 @@ def own_c_rows(table: str, names: Names, report: dict, file: str, parted: dict[s
         if f"_{release.DEAD}_" in new:
             report["left_out"].setdefault(file, []).append(symbol)
             continue
+        program = int(symbol[6:8]) if symbol.startswith("func_L") else MAIN
+
+        def address(m: re.Match) -> str:
+            at = hand_address(names, program, int(m[1], 16))
+            if at is None:
+                report["hand_unresolved"].setdefault(file, []).append(f"{symbol}: {m[0]}")
+                return m[0]
+            return f"0x{at:08X}"
+
         m = re.match(r'(#include "([^"]+)")(.*)', rest)
         if m:
             pairs = [pair.partition("=") for pair in m[3].split()]
-            theirs = m[2].startswith("port/game/rac3")
+            theirs = m[2].startswith("port/")
             # (A level's file says one of its own functions by the address alone.)
             home = unit_program(m[2])
             pairs = [(old if theirs else release.SHORT_NAME.sub(short, NAME.sub(lambda n: names.word(n[0], home), old)),
-                      release.SHORT_NAME.sub(short, NAME.sub(word, to))) for old, _, to in pairs]
+                      ADDRESS.sub(address, release.SHORT_NAME.sub(short, NAME.sub(word, to)))) for old, _, to in pairs]
             if (new, new) in pairs:
                 continue  # the copy is the function itself on PAL, whose files the catalogue has as one
             rest = " ".join([m[1], *("=".join(pair) for pair in pairs)])
         elif not rest.endswith(".c"):
             # A bare datum is of the program of the function (D_004A1A2C in func_L00_00528568).
-            home = int(symbol[6:8]) if symbol.startswith("func_L") else MAIN
-            rest = NAME.sub(lambda n: word(n, home if n[1] == "D" else MAIN), rest)
+            rest = ADDRESS.sub(address, NAME.sub(lambda n: word(n, program if n[1] == "D" else MAIN), rest))
         rest = called(rest, new, calls.get(new))
         if f"_{release.DEAD}_" in rest:
             report["hand_unresolved"].setdefault(file, []).append(f"{symbol}: {rest}")

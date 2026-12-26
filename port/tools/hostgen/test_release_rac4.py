@@ -226,6 +226,20 @@ class Variants(unittest.TestCase):
 
     ROW = '#include "../game/a.c" func_00400010=func_L01_00500010 func_00400110=func_L00_00600000'
 
+    def test_a_port_include_keeps_its_keys_and_moves_values_in_the_callers_level(self):
+        names = rac4.Names(*discs(), addresses(), {})
+        body = '#include "port/game/rac4-ntsc/hand/a.c" func_00400000=func_L01_00400008 0x00400000=0x00400004u'
+        rows = rac4.own_c_rows("func_L01_00400008\t" + body, names, {}, "hand", {}, [])
+        self.assertEqual(rows, ['func_L01_00400028\t#include "port/game/rac4-ntsc/hand/a.c" '
+                                'func_00400000=func_L01_00400028 0x00400000=0x00400024u'])
+
+    def test_seed_arithmetic_does_not_move_with_the_data_around_it(self):
+        names = rac4.Names(*discs(), rac4.Addresses([["main", "00200000", "003FFFFF", "0x100"]], {}), {})
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "seed.c"
+            path.write_text("D_0021DC80 = D_0021DC80 * 0x3343FD + 0x269EC3;")
+            self.assertEqual(rac4.hand_names([path], names, {}, {}, {}), [("seed.c", "D_0021DC80", "D_0021DD80")])
+
     def test_the_callee_is_what_the_discs_code_calls(self):
         self.assertEqual(rac4.called(self.ROW, "func_L01_00500010", ["func_L00_00600000"]), self.ROW)
         self.assertEqual(rac4.called(self.ROW, "func_L01_00500010", ["func_L00_00600040"]), self.ROW.replace("600000", "600040"))

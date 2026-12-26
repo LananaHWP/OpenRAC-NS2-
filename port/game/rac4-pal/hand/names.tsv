@@ -1,7 +1,6 @@
 # rac4-ntsc's hand C in PAL's names. Written by port/tools/hostgen/release_rac4.py; do not edit.
 # file	NTSC-U's	PAL's
 core_13C5C0.c	D_00167C70	D_00167CF0
-core_1633D0.c	0x00269EC3	0x00269FC3
 core_1633D0.c	D_0021DC80	D_0021DD00
 core_1633D0.c	func_001633D0	func_001633D8
 game_441088.c	0x002213F4	0x002214F4
