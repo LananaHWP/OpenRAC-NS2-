@@ -73,3 +73,8 @@ func_L41_003DF978	value TINT	team << 11
 func_L41_003DCB50	value TINT	arg1 << 11
 func_L41_003DDB08	value TINT	arg1 << 11
 func_L41_00445A00	value TINT	arg1 << 11
+# The hero scan reuses j for inventory slots. The same weapon filters occur in all three passes.
+func_L01_00590358	not bound	j == 10
+func_L01_00590358	not bound	j > 10
+# Idle ticks of a hero request saturate at ten, even when there are more requests.
+func_L00_005F0F58	not bound	p->fC < 10
