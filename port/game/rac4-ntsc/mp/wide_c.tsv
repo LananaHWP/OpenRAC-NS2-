@@ -37,9 +37,14 @@ func_0054AFB8	value SEEN	buf[0] @ buf[0] & 15
 func_0054AFB8	value WHOLE	buf[0] & 15
 func_L00_00703588	value SEEN	t @ t & 15
 func_L00_00703588	value WHOLE	t & 15
-# A player's place in his team's list on the results screens, which holds twenty.
+# Match finish clears the previous results first, then fills the lists of twenty per team.
+func_00544548	value CLEAR_RESULTS	&D_001E0D78 #1
 func_00544548	ea MEMBERS	D_001E0D78.f28[D_003367B8[i]->f2F14].f0[D_001E0D78.f28[D_003367B8[i]->f2F14].f50]
 func_00544548	ea MEMBERS	results->f28[team].f0[results->f28[team].f50]
+func_L00_0073CD78	ea MEMBERS	D_001E0D78.slots[i].ids[j]
+func_L00_0073DA30	ea MEMBERS	D_001E0D78.teams[t].players[j]
+func_L00_007459C8	ea MEMBERS	D_001E0D78.slots[i].ids[j]
+func_L00_007463F8	ea MEMBERS	D_001E0D78.teams[t].players[j]
 # Two tables' addresses in one variable, each made a row's where it is formed.
 func_00544548	not ea	*cell
 # A team in the four bits of a model's flags.

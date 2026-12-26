@@ -174,7 +174,8 @@ enum mp_wide_table {
     WIDE_CREATOR,     /* the top of an id */
     WIDE_EVENT_SENDER, /* bits 10 to 14 of an event's head */
     WIDE_MEMBERS,      /* a player's place in a team's list, which holds twenty (RESULT_TEAMS) */
-    WIDE_TINT          /* a team in the four bits of a model's flags, from bit 11: only its colour */
+    WIDE_TINT,         /* a team in the four bits of a model's flags, from bit 11: only its colour */
+    WIDE_CLEAR_RESULTS /* match_finish clears the previous results */
 };
 
 /* What a match on the network has for rows: 10, or the room's size past that. It holds until the

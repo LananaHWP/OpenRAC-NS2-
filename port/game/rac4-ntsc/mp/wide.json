@@ -136,7 +136,8 @@
     "CREATOR",
     "EVENT_SENDER",
     "MEMBERS",
-    "TINT"
+    "TINT",
+    "CLEAR_RESULTS"
   ],
   "storage": {
     "GS_NAMES": "settings 00000000 16 10",

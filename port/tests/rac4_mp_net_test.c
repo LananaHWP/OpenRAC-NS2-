@@ -1372,6 +1372,27 @@ static void test_wide(void) {
         CHECK(GREF(uint8_t, address) == i + 1 && GREF(uint8_t, address + 23) == i + 1);
     }
 
+    /* A full team, then a second finish at the same width. The list's count and score
+     * start where the last four members would have been. */
+    const gaddr team = mp_wide_at(WIDE_RESULT_TEAMS, 0) + 23 * 100;
+    const gaddr count = mp_wide_at(WIDE_RESULT_TEAMS, 23) + 0x50;
+    GREF(int, count) = 24;
+    for (unsigned i = 0; i < 24; i++) {
+        GREF(unsigned, rac4_mp_wide_address(team + 4 * i, WIDE_MEMBERS)) = i;
+    }
+    for (unsigned i = 0; i < 24; i++) {
+        CHECK(GREF(unsigned, rac4_mp_wide_address(team + 4 * i, WIDE_MEMBERS)) == i);
+    }
+    CHECK(GREF(int, count) == 24);
+    GREF(int, mp_wide_at(WIDE_RESULT_LEFT, 16)) = 1;
+    GREF(int16_t, mp_wide_at(WIDE_RESULT_LAST_1, 23)) = 9;
+    mp_wide_open(24);
+    CHECK(GREF(int, count) == 24);
+    CHECK(rac4_mp_wide_address(MATCH_RESULTS, WIDE_CLEAR_RESULTS) == MATCH_RESULTS);
+    CHECK(!GREF(int, count) && !GREF(int, mp_wide_at(WIDE_RESULT_LEFT, 16)));
+    CHECK(!GREF(int16_t, mp_wide_at(WIDE_RESULT_LAST_1, 23)));
+    CHECK(GREF(uint8_t, mp_wide_at(WIDE_KILL_PAIRS, 23)) == 47);
+
     /* A colour for everybody without teams: eleven are the disc's, then the ten again. */
     for (int t = WIDE_COLOR_BEAM; t < WIDE_TABLES; t++) {
         const gaddr first = mp_wide_at(t, 0), size = mp_wide_at(t, 1) - first;
