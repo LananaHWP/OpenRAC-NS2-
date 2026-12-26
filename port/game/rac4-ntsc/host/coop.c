@@ -84,8 +84,9 @@
 void func_0045CA60(int level, int save, int mission); /* level_change_request */
 void func_004660F8(gaddr save);                       /* a whole save is unpacked */
 void func_004B7A68__game(int yes);
-int func_00505B20(void); /* the player whose menu is open */
-int func_00157F98(void); /* the sound library's answers (sound.c) */
+int func_00498950(int player); /* the colour of his HUD */
+int func_00505B20(void);       /* the player whose menu is open */
+int func_00157F98(void);       /* the sound library's answers (sound.c) */
 
 /* The messages of COOP_CONTROL, by their first byte. */
 enum {
@@ -674,7 +675,6 @@ static void show_others(unsigned waiting) {
 
         seat->here = (int)(s.seats >> i & 1u);
         seat->seconds = -1;
-        seat->team = i;
 
         /* Who left keeps his name for the line that tells it. */
         if (name[0] != 0) {
@@ -683,6 +683,7 @@ static void show_others(unsigned waiting) {
         if (hero != 0) {
             seat->health = GREF(float, hero + HERO_HEALTH);
             seat->health_most = GREF(float, hero + HERO_MAX_HEALTH);
+            seat->team = func_00498950(i);
         }
 
         seat->state = !(taken >> i & 1u)               ? RAC4_COOP_LEFT
