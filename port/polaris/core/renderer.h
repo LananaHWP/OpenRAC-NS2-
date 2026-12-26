@@ -548,7 +548,7 @@ public:
 // The frame's renderers, run in order over one target, and the texture pool they share.
 class Renderer {
 public:
-    Renderer() = default;
+    Renderer();
     ~Renderer();
     Renderer(const Renderer&) = delete;
     Renderer& operator=(const Renderer&) = delete;
