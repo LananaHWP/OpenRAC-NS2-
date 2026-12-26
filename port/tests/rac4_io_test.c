@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../game/rac4-ntsc/host/mp_probe.h"
 #include "openrac/game_host.h"
 #include "openrac/game_lib.h"
 #include "openrac/guest.h"
@@ -39,6 +40,7 @@ uint8_t* openrac_guest_base = memory;
 static uint16_t sample_buttons = 0xFFFF;
 static const uint8_t sample_sticks[4] = {17, 34, 51, 68};
 static int sample_connected = 1;
+static int press_cross;
 
 /* Deadlocked's own sound command numbers the host handles in place. */
 enum {
@@ -85,6 +87,15 @@ int openrac_game_pad(int port, uint16_t* buttons, uint8_t analog[4]) {
     *buttons = sample_buttons;
     memcpy(analog, sample_sticks, sizeof sample_sticks);
     return port == 0 && sample_connected;
+}
+
+/* The probe's Cross press: active low, with its pressure before the mode clears it. */
+void rac4_mp_probe_pad(uint8_t packet[32]) {
+    CHECK(packet[2] == (uint8_t)sample_buttons && packet[3] == (uint8_t)(sample_buttons >> 8));
+    if (press_cross) {
+        packet[3] &= 0xBF;
+        packet[14] = 0xFF;
+    }
 }
 
 /* Records the motor speeds the game set for `port`. */
@@ -239,6 +250,9 @@ int main(void) {
     CHECK(packet[0] == 0 && packet[1] == 0x41);
     CHECK(packet[2] == 0xFF && packet[3] == 0xFF);
     CHECK(memory[15] == 0xA5 && memory[48] == 0xA5);
+    press_cross = 1;
+    CHECK(func_0013BA20(0, 0, 16) == 32 && packet[3] == 0xBF && packet[14] == 0);
+    press_cross = 0;
     CHECK(func_0013BE88(0, 0, 1, 3) == 1);
     CHECK(func_0013BBD0(0, 0) == 0);
     CHECK(func_0013BA20(0, 0, 16) == 32 && packet[1] == 0x73);

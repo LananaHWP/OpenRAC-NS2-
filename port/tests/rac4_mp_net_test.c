@@ -137,13 +137,6 @@ openrac_transport* openrac_transport_connect(
     return (openrac_transport*)&statics;
 }
 
-/* mp_probe_script.c's, which asks for weapons and heroes: the online check runs it. */
-void rac4_mp_probe_script(void) {}
-
-void rac4_mp_probe_rules(uint8_t rules[0x58]) {
-    (void)rules;
-}
-
 /* mp_controls.c's, tested in rac4_mp_match_test.c */
 void rac4_mp_controls_start(int locals) {
     (void)locals;
