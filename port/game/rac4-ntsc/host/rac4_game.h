@@ -84,6 +84,8 @@ enum {
  * other word for the campaign with two players. */
 #define MULTIPLAYER 0x0021EDD4u
 #define COOPERATIVE 0x0021EDD8u
+/* The title's first page unpacks the disc's save of a new game when it opens next. */
+#define TITLE_RESETS 0x0021F660u
 
 /* The progress block: +0 the bolts, +0xC the score. */
 #define PROGRESS 0x00171B40u
