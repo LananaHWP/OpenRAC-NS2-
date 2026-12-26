@@ -290,8 +290,10 @@ static void menus(void) {
     CHECK(func_004983E8(7) == 5 && GREF(int32_t, 0x0021F598u) == 2);
     button[3] = 5;
     CHECK(func_004983E8(7) == 5 && GREF(int32_t, 0x0021F598u) == 2);
+    CHECK(game_coop_page_hero(1) == 0 && game_coop_page_hero(2) == 2);
     button[1] = 3;
     CHECK(func_004983E8(7) == 3 && GREF(int32_t, 0x0021F598u) == 1);
+    CHECK(game_coop_page_hero(1) == 0 && game_coop_page_hero(2) == 1);
 }
 
 static void colors(void) {

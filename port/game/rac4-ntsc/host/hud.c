@@ -68,8 +68,8 @@
 #define HEALTH_HALF 107.0f
 #define WEAPONS_RIGHT 58.0f
 #define CORNER_HEIGHT 50.0f
-/* In a quarter the weapon's name ends over the bar's left part: the bar stands clear of it. */
-#define QUARTER_LOWER 8.0f
+/* In a quarter the weapon's name ends over the bar's left part and he aims just below it: between them. */
+#define QUARTER_LOWER 3.0f
 
 /* The slots of the parts that leave the middle (func_00505B70's first argument at each part's
  * set-up). */
