@@ -502,3 +502,7 @@ data	-	0x00171B74	player_two_skin	the second player's equipped skin, func_004E70
 data	-	0x00171BA8	skill_point_flags	func_L01_0064FAF0 sets bit key minus 30 times the level index, one word per level
 data	-	0x001D3F90	campaign_inventory	chunk 7008 shared by both heroes in func_00527050, items at +0xA30 with stride 0x44
 data	-	0x001F87F0	campaign_missions	chunk 7009, 0x304 bytes per level, func_L01_00584568 updates wins and best difficulty at bytes 9 and 10 of each 12-byte entry
+code	func_L01_00517048	0x00517048	transporter_beam_draw	the green beam of DreadZone Station's transporter: two rings joined by L01_00555628, colour 208020, added
+code	func_L01_00555628	0x00555628	tube_draw	rings of points round a matrix's first axis joined into strips: texture, scroll, blend kind, sides
+data	-	0x0021DAE8	vendor_omega_unlocked	a byte for each omega mod: 1 puts it in the vendor (func_004E73D8)
+data	-	0x0020FF20	bot_vendor_unlocked	a byte for each bot weapon and upgrade, 1 to 16 (func_004E7428)
