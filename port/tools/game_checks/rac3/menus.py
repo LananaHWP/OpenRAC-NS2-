@@ -737,11 +737,14 @@ class LocalServer:
             self.proc = subprocess.Popen(
                 [self.java, "-jar", str(self.jar.resolve()), "--mode", "all", "--port", str(self.port),
                  "--hub-port", str(self.port + 7), "--http-port", str(self.port + 1),
-                 "--ui-directory", str(self.ui), "--debugging", "true"],
+                 "--ui-directory", str(self.ui), "--debugging", "true",
+                 # Its own hub: the defaults name the public one.
+                 "--hub-address", f"127.0.0.1:{self.port + 7}", "--lan-announce", "false"],
                 cwd=self.where, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                 # Its website takes any free ports, so that several servers can run at once. It listens on
                 # one address, so that badlink.py can have its port on another.
-                env={**os.environ, "HOST": "127.0.0.1", "API_PORT": "0", "ADMIN_WEB_PORT": "0", **settings})
+                env={**os.environ, "HOST": "127.0.0.1", "API_PORT": "0", "ADMIN_WEB_PORT": "0",
+                     "HUB_ADDRESS": f"127.0.0.1:{self.port + 7}", "LAN_ANNOUNCE": "false", **settings})
         deadline = time.monotonic() + 90
         while time.monotonic() < deadline:
             text = (self.where / "server.log").read_text(errors="replace")

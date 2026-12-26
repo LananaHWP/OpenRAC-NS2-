@@ -229,6 +229,10 @@ constexpr Entry kEntries[] = {
      "Player 1's controller and keyboard. Players are the same in every game."},
     {Id::PlayerTwo, Tab::Controls, "Player 2", kPanel, kA, "Player 2",
      "Player 2's controller and keyboard. Players are the same in every game."},
+    {Id::PlayerThree, Tab::Controls, "Player 3", kPanel, kD, "Player 3",
+     "Player 3's controller and keyboard. Players are the same in every game."},
+    {Id::PlayerFour, Tab::Controls, "Player 4", kPanel, kD, "Player 4",
+     "Player 4's controller and keyboard. Players are the same in every game."},
     {Id::MenuOpen, Tab::Controls, "Menu", kPanel, kD, "Open the menu",
      "The key and the controller button that open and close this menu. Any controller's Select "
      "and Start pressed together do too. The key is kept by its place on the keyboard; Alt "
@@ -432,6 +436,8 @@ constexpr std::array<const char*, kIds> kOptionNames = {
     "players_reset",
     "player_one",
     "player_two",
+    "player_three",
+    "player_four",
     "menu_open",
     "keyboard_mouse",
     "shortcuts",

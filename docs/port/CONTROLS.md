@@ -179,6 +179,11 @@ player1 = auto, keyboard-fallback
 player2 = auto
 ```
 
+Deadlocked's local game is for up to four on one screen: there `player3` and
+`player4` are read too (`auto`), and the menu has a page for each. Player 2 is
+the game's second controller port; players 3 and 4 are the next two places of a
+multitap on it.
+
 Each player names what it reads from: `auto` (the first controller no one
 else has), a controller's id, `keyboard` (the keyboard, always),
 `keyboard-fallback` (the keyboard while the player has no controller), or
@@ -202,7 +207,7 @@ new each time, are never kept.
 While one person plays, another controller pressed after player 1's has been
 left alone for two seconds becomes player 1's.
 
-### Two players on one screen
+### Two players or more on one screen
 
 A game with split screen says when a second player is in play
 (`openrac_game_local_players`). From then until they leave, each player keeps

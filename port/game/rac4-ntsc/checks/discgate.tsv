@@ -31,7 +31,6 @@ func_00454350	*	wrong	an index or a length out of range, which reads or writes p
 func_004697C0	*	wrong	its code asks the console's DMA for the transfer; the port copies at once
 func_00469840	*	wrong	its code asks the console's DMA for the transfer; the port copies at once
 func_0046E8A0	*	wrong	a trap the linker left, one word: no function
-func_0046FD40	*	wrong	a constant of the decompilation, 0 for 10000.0f (DECOMP-FIXES.md)
 func_004700F0	*	wrong	the callee is a header's inline C in the port, so the disc's call has no partner
 func_00470338	*	wrong	a bit already clear: the disc's code stops there in an endless loop, by design
 func_00470410	*	wrong	the callee is a header's inline C in the port, so the disc's call has no partner
@@ -129,7 +128,6 @@ func_L00_005A5730	*	wrong	its code starts a program of the vector unit; the port
 func_L00_005A7230	*	wrong	its code starts a program of the vector unit; the port's is C and leaves that unit's memory alone
 func_L00_005B4DD8	*	wrong	its code keeps the tube in the vector unit's registers, the port in a record of its own
 func_L00_005B4E08	*	wrong	its code keeps the tube in the vector unit's registers, the port in a record of its own
-func_L00_005C98F0	*	wrong	a return the decompilation has not (DECOMP-FIXES.md)
 func_L00_005E85D0	*	wrong	an argument the caller has not given, or the upper half of one its callee does not read
 func_L00_0060BAE0	*	wrong	the index of a kind of particle past its four gravities: random data reads what lies behind
 func_L00_006147E0	*	wrong	the last place of a sum

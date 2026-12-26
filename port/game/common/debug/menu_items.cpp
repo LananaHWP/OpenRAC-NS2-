@@ -664,6 +664,8 @@ std::optional<Item> controls_item(Id id, std::uint8_t /*where*/) {
         case Id::PlayersReset:
         case Id::PlayerOne:
         case Id::PlayerTwo:
+        case Id::PlayerThree:
+        case Id::PlayerFour:
         case Id::MenuOpen:
         case Id::ControlsReset: {
             // debug/menu_controls.cpp's.
@@ -943,6 +945,8 @@ ItemPart item_part(Id id) {
         case Id::PlayersReset:
         case Id::PlayerOne:
         case Id::PlayerTwo:
+        case Id::PlayerThree:
+        case Id::PlayerFour:
         case Id::MenuOpen:
         case Id::ControlsReset:
             return &controls_item;
@@ -1455,6 +1459,8 @@ std::optional<bool> controls_entry_act(Id id, int by) {
         case Id::PlayersReset:
         case Id::PlayerOne:
         case Id::PlayerTwo:
+        case Id::PlayerThree:
+        case Id::PlayerFour:
         case Id::MenuOpen:
         case Id::ControlsReset:
             controls_act(id, by);
@@ -1682,6 +1688,8 @@ ActPart act_part(Id id) {
         case Id::PlayersReset:
         case Id::PlayerOne:
         case Id::PlayerTwo:
+        case Id::PlayerThree:
+        case Id::PlayerFour:
         case Id::MenuOpen:
         case Id::ControlsReset:
         case Id::KeyboardMouse:

@@ -13,3 +13,7 @@
  * 512 at most), 32-bit RGBA at `rgba`, kept as port picture `id` until the pixels change. Does nothing
  * in a 4:3 window or for a picture of another size. */
 void openrac_picture_sides(uint32_t id, const uint8_t* rgba, int width, int height);
+
+/* The same, but the sides go on from the picture with no line between them: it is mirrored at its
+ * edges, and grows softer and darker outwards. */
+void openrac_picture_sides_joined(uint32_t id, const uint8_t* rgba, int width, int height);

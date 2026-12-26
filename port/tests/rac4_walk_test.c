@@ -13,6 +13,9 @@
 
 void rac4_walk_install(void);
 void rac4_menu_log_text(float x, float y, gaddr text, int length);
+void rac4_menu_log_glyph(void);
+void rac4_menu_log_text_end(void);
+void rac4_menu_log_left_out(uint64_t texture, float x, float y);
 void func_0045CA60(int level, int save, int mission);
 void func_0046A290(int mission);
 
@@ -98,7 +101,12 @@ int main(void) {
     /* A string of the font, with a button icon and the line's own separator in it. */
     memcpy(G(0x00500000u), "PRESS \x10 A|B", 12);
     rac4_menu_log_text(12.5f, 40.0f, 0x00500000u, -1);
+    rac4_menu_log_glyph();
+    rac4_menu_log_glyph();
+    rac4_menu_log_text_end();
     rac4_menu_log_text(1.0f, 2.0f, 0x00500000u, 5);
+    rac4_menu_log_text_end();
+    rac4_menu_log_left_out(0x1234u, 3.0f, 4.0f);
     rac4_menu_log_text(1.0f, 2.0f, 0x00500000u, 0);
     GREF(int32_t, GAME_MODE) = 3;
     GREF(int32_t, CURRENT_LEVEL) = 1;
@@ -129,8 +137,8 @@ int main(void) {
     CHECK(
         strstr(
             text,
-            "59\tmode=3\tlevel=1\tprogram=99\tloads=3\tpage=0\theld=0000"
-            "\t12,40|PRESS \\x10 A\\x7CB\t1,2|PRESS\n60\t"
+            "59\tmode=3\tlevel=1\tprogram=99\tloads=3\tpage=0\theld=0000\tout=1"
+            "\t12,40|PRESS \\x10 A\\x7CB\tglyphs=2\t1,2|PRESS\tglyphs=0\n60\t"
         )
         == text
     );

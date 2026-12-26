@@ -195,6 +195,8 @@ class FnReport:
     passthrough: int = 0         # arguments passed through from the caller's registers
     # The same by call: "CALLEE i1", the callee's second integer register (f0: its first float one).
     handed_on: list = field(default_factory=list)
+    # The callees misnamed_calls.tsv corrected in it (hostgen.json "misnamed_guard").
+    misnamed: set = field(default_factory=set)
     zero_args: list = field(default_factory=list)  # calls short of arguments the caller had none for
     # Computed gotos through a table hostgen.json "jump_tables" does not name yet (jumptables.py reads them):
     # {"table", "labels": [[label, what follows it first], ...]} in the function's source order.
@@ -971,6 +973,7 @@ class Unit:
             # function (shared: the copy's calls are the caller's next ones, as the jals in its code are).
             caller = inline[1]
             self.fn.home = caller.code
+            report.misnamed = caller.report.misnamed
             for counts in ("folded_calls", "family_calls", "hook_calls", "folded_addresses"):
                 if getattr(caller, counts, None) is None:
                     setattr(caller, counts, {})
@@ -2505,7 +2508,10 @@ class Unit:
             # One C for copies at several places: the address this copy forms (guest.h).
             home, canon, size = copy
             own = next((a for o, a in places if o == home), places[0][1])
-            own = getattr(self.program, "misnamed_calls", {}).get((self.fn.code, sym), own)
+            corrected = getattr(self.program, "misnamed_calls", {}).get((self.fn.code, sym))
+            if corrected is not None:
+                own = corrected
+                self.fn.report.misnamed.add(sym)
             self.fn.uses_self = True
             return f"openrac_code_in_copy({home}, {hexaddr(canon)}, {size}u, openrac_self_, {hexaddr(own)})"
         if level is not None and (places[0][0] >= 0 or sum(o == level for o, _ in places) == 1):
@@ -3803,6 +3809,8 @@ class Unit:
                     # A jal that differs between this function's places (call_copies.tsv): the one
                     # in the copy that runs.
                     self.fn.report.calls.add(sym)
+                    if (self.fn.code, sym) in getattr(self.program, "misnamed_calls", {}):
+                        self.fn.report.misnamed.add(sym)
                     self.fn.uses_self = True
                     fp = call_copy_expr(call_copy)
                     if call_copy_by_registers(self.program, self.fn.code, sym):

@@ -42,7 +42,12 @@ std::optional<FrameRange> env_frames(env::Var var) {
     FrameRange range;
 
     range.first = std::strtoull(text->c_str(), &end, 10);
-    range.last = *end == '-' ? std::strtoull(end + 1, nullptr, 10) : range.first;
+    range.last = *end == '-' ? std::strtoull(end + 1, &end, 10) : range.first;
+
+    // N-M/STEP: every STEP-th frame, counted from frame 0.
+    if (*end == '/') {
+        range.step = std::max<std::uint64_t>(1, std::strtoull(end + 1, nullptr, 10));
+    }
 
     return range;
 }

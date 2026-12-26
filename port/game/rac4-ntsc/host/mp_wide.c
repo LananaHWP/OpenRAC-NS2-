@@ -24,6 +24,8 @@ enum place {
 #define CAMERA_MODES 3
 #define MAP_DATA 0x0021E180u /* below it, and from the libraries on, nothing moves */
 #define MAP_DATA_END 0x00780000u
+#define MAPS_LEVEL 41 /* the program of all the maps */
+#define NO_TEAM 10    /* its colour is the last of a table */
 
 static const struct {
     uint32_t at;
@@ -32,6 +34,7 @@ static const struct {
 
 #define X(name, at, bytes) {at, bytes},
     MP_WIDE_SETTINGS(X) MP_WIDE_NET(X) MP_WIDE_MATCH(X) MP_WIDE_MATCH_MORE(X) MP_WIDE_RESULTS(X)
+        MP_WIDE_HERO(X) MP_WIDE_COLORS(X)
 #undef X
 };
 
@@ -85,7 +88,9 @@ static gaddr game_rows(int table) {
 
     if (wide.loads != rac4_program_loads() + 1) {
         for (int i = WIDE_NET_KEPT_PLACES; i < WIDE_TABLES; i++) {
-            wide.at[i] = place_of(i) == IN_MAP ? OPENRAC_DATA(tables[i].at) : tables[i].at;
+            wide.at[i] = place_of(i) != IN_MAP    ? tables[i].at
+                         : i < WIDE_HERO_POOL ? OPENRAC_DATA(tables[i].at)
+                                              : OPENRAC_LDATA(MAPS_LEVEL, tables[i].at);
         }
 
         wide.loads = rac4_program_loads() + 1;
@@ -106,8 +111,10 @@ void mp_wide_open(int capacity) {
     }
 
     /* The rows of the last match are nobody's, but for its results. */
-    for (int i = 0; i < WIDE_RESULT_TEAMS; i++) {
-        memset(G(port_rows(i)), 0, (size_t)tables[i].bytes * MP_WIDE_ROWS);
+    for (int i = 0; i < WIDE_TABLES; i++) {
+        if (i < WIDE_RESULT_TEAMS || i >= WIDE_HERO_POOL) {
+            memset(G(port_rows(i)), 0, (size_t)tables[i].bytes * MP_WIDE_ROWS);
+        }
     }
 
     mp_wide_settings_clear(mp_wide_settings());
@@ -142,6 +149,11 @@ static uint32_t whole(uint32_t cut, int what) {
                                   : (seen >> 10 & 15) | (seen >> 14 & 1) << 4;
 }
 
+/* A team's number past the disc's colours: one of the ten again. */
+static uint32_t color_of(uint32_t team) {
+    return team > NO_TEAM ? (team - 1) % NO_TEAM : team;
+}
+
 /* Where a team's list has a player: past its twenty is its count, and the write goes nowhere. */
 static uint32_t member(uint32_t address) {
     static gaddr nowhere;
@@ -165,6 +177,10 @@ uint32_t rac4_mp_wide_address(uint32_t address, int table) {
         return member(address);
     }
 
+    if (table == WIDE_TINT) {
+        return color_of(address >> 11) << 11;
+    }
+
     if (table >= WIDE_TABLES) {
         return wide.slots > MP_NARROW ? whole(address, table) : address;
     }
@@ -173,7 +189,17 @@ uint32_t rac4_mp_wide_address(uint32_t address, int table) {
     const gaddr first = game_rows(table) + MP_DISC_SLOTS * (gaddr)tables[table].bytes;
     const gaddr past = address - first;
 
-    return past < MP_WIDE_ROWS * (gaddr)tables[table].bytes ? port_rows(table) + past : address;
+    if (past >= MP_WIDE_ROWS * (gaddr)tables[table].bytes) {
+        return address;
+    }
+
+    if (table >= WIDE_COLOR_BEAM) {
+        const gaddr row = past / tables[table].bytes;
+
+        return address + (color_of(MP_DISC_SLOTS + row) - MP_DISC_SLOTS - row) * tables[table].bytes;
+    }
+
+    return port_rows(table) + past;
 }
 
 /* Three tables of [camera mode][slot], 120 bytes apart, and the game adds its table's address to what
