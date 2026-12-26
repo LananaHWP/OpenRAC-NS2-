@@ -682,6 +682,18 @@ public:
 
     [[nodiscard]] std::optional<std::uint32_t> pause_mode() const override { return 3; }
 
+    // Levels where many of the mobys' places see no sun (rays against the level's collision towards
+    // light set 0: 0.38 to 0.68 of them, and 0.26 in level 11, whose start is indoors; the others
+    // have 0.06 to 0.33), by the story's numbers. The sun's shadow maps took a quarter of their light.
+    [[nodiscard]] bool keeps_unbaked_shadows(int level) const override {
+        constexpr std::array kInShade{1, 2, 10, 11, 14, 15, 42, 46, 50, 51, 62, 66, 70};
+        const int story = level > 20 && level <= 35 ? level - 20 : level;
+
+        return std::ranges::find(kInShade, story) != kInShade.end();
+    }
+
+    [[nodiscard]] bool keeps_unbaked_colours() const override { return true; }
+
     // Frontbin, the front end's own program, is level 99 here: 2D alone.
     [[nodiscard]] bool level_is_menus(int number) const override { return number == 99; }
 
