@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (c) 2026 the OpenRAC contributors */
 /* Unpacks each skin the players of the next match wear, once, behind the menu's memory. The console has room there for
- * ten of them: those of the players behind the tenth go into the port's own memory (GUEST_PORT_LOW), 8 MB. */
+ * ten of them: those of the players behind the tenth go into the port's own memory (the first 7 MiB of GUEST_PORT_LOW). */
 void func_L00_00707A98(void) {
     s32 next = D_0023FFAC.next;
     s32 i;

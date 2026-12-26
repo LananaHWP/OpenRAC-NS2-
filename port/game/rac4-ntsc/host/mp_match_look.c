@@ -13,6 +13,7 @@
 #include "../../common/lib/mp_card.h"
 #include "../../common/lib/mp_match_draw.h"
 #include "../../common/lib/mp_text.h"
+#include "coop_look.h"
 #include "mp_chat.h"
 #include "mp_front.h"
 #include "mp_front_parts.h"
@@ -651,9 +652,18 @@ static void bracket(const Page* p, float l, float r, float y, float toward) {
     );
 }
 
+void rac4_match_bracket(const MpView* v, float left, float right, float y, float toward) {
+    Page p;
+
+    open_page(&p, v);
+    bracket(&p, left, right, y, toward);
+}
+
 static void voices(const MpView* v, const MpVoice* rows, int count) {
     const float s = v->scale, pitch = 17 * s, wide = 118 * s;
-    const float r = v->w - 14 * s + v->at.beside_match, l = r - wide, top = v->h * 0.26f;
+    const float r = v->w - 14 * s + v->at.beside_match, l = r - wide;
+    /* Under the partners of a co-op campaign. */
+    const float top = fmaxf(v->h * 0.26f, rac4_coop_panel_foot() + 6 * s);
     const float most = floorf((v->h * 0.66f - top - 14 * s) / pitch);
     Page p;
     char said[129];

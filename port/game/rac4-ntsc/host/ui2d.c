@@ -159,6 +159,26 @@ static void draw_frame(const openrac_ui_quad* quad, float width, float height) {
     rac4_cut_to(NULL);
 }
 
+/* What passes the game's own screen at a side, the line of the score bar over a split screen's views,
+ * goes on to that side of a wider picture. */
+static void on_to_edges(openrac_ui_quad* quad) {
+    int width, height;
+
+    rac4_screen_size(&width, &height);
+
+    const float right = (float)width;
+    const float past = 0.5f * right * (openrac_game_picture_wider() - 1.0f);
+
+    /* A pixel or two past it is the console's half pixel. */
+    for (int i = 0; past > 2.0f && i < 4; ++i) {
+        if (quad->x[i] < -2.0f) {
+            quad->x[i] = fminf(quad->x[i], -past);
+        } else if (quad->x[i] > right + 2.0f) {
+            quad->x[i] = fmaxf(quad->x[i], right + past);
+        }
+    }
+}
+
 /* The element drawn out over a wider picture now, if `s_spreads` (draw_state.h). */
 static rac4_spread s_spread;
 static int s_spreads;
@@ -208,6 +228,10 @@ static void draw(openrac_ui_quad* quad, uint64_t texture) {
 
     for (int i = 0; s_spreads && i < 4; ++i) {
         quad->x[i] += quad->x[i] < s_spread.split ? s_spread.left : s_spread.right;
+    }
+
+    if (rac4_hud_over_views()) {
+        on_to_edges(quad);
     }
 
     if (texture == 0) {

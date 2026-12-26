@@ -376,7 +376,7 @@ func_0054C250	mission	Mission_IsAvailable	hook	challenge_is_available: whether a
 func_0046BC78	mission	Mission_BoltReward	hook	challenge_bolt_reward: the bolts a mission pays. A hook point for mods; the game's C with none.
 func_0046BBF0	mission	Mission_PointsReward	hook	challenge_experience_reward: the Dread Points a mission pays, half as much each time it was done before. A hook point for mods; the game's C with none.
 func_L01_00654C20	skill_point	SkillPoint_Complete	hook	challenge_complete: earns a skill point of level, once. A hook point for mods; the game's C with none.
-func_L01_00588568	mission	Mission_Complete	hook	mission_complete: the current mission won. A hook point for mods; the game's C with none.
+func_L01_00588828	mission	Mission_Complete	hook	mission_complete: the current mission won. A hook point for mods; the game's C with none.
 func_004F4E10	level	Level_Load	hook	level_change_begin: the way to the next level. A hook point for mods; the game's C with none.
 func_0045D258	level	Level_Request	hook	level_change_request: asks for a level. A hook point for mods; the game's C with none.
 func_L00_00668120	level	Level_RestoreCheckpoint	hook	checkpoint_restore_level: puts the players, the fog and the level's part back as the last checkpoint kept them, or clears it when there is none. A hook point for mods; the game's C with none.

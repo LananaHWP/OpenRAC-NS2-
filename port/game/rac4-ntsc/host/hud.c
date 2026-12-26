@@ -337,6 +337,13 @@ static int covered(int slot) {
     }
 }
 
+/* The score bar over a split screen's views is being drawn. */
+static int s_over_views;
+
+int rac4_hud_over_views(void) {
+    return s_over_views;
+}
+
 /* The two groups of a mission's title (layout 0x1A), in the order they are drawn: the text with its
  * bars, which slides in from the left (0x004B55B0), and the bar with the emblem, from the right. */
 static int s_title_group;
@@ -431,7 +438,11 @@ void func_0050C2B0(gaddr element, float opacity, int rect, int arg) {
         openrac_ui_view(&moved);
     }
 
+    const int over_views = s_over_views;
+
+    s_over_views = over_views || (s_frame && slot == SLOT_COUNTERS);
     func_0050C2B0__game(element, opacity, rect, arg);
+    s_over_views = over_views;
 
     if (moves) {
         openrac_ui_view(moves == OF_A_VIEW ? &view : NULL);

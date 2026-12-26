@@ -742,22 +742,54 @@ void scissor(const float* rect) {
 }
 
 // Records supported effects with bounded parameters before the renderer consumes the recording.
-void screen_effect(const openrac_screen_effect& effect) {
-    // Unknown kinds have no native pass and must not consume a payload slot.
-    if (!g || (effect.kind != OPENRAC_SCREEN_GLOW && effect.kind != OPENRAC_SCREEN_SOFTEN)) {
+void screen_effect(std::span<const std::uint8_t> ram, const openrac_screen_effect& effect) {
+    if (!g) {
         return;
     }
 
     renderer::ScreenEffect e;
 
-    // The guard above leaves only the two kinds.
-    e.kind = effect.kind == OPENRAC_SCREEN_GLOW ? renderer::ScreenEffectKind::Glow
-                                                : renderer::ScreenEffectKind::Soften;
+    if (effect.kind == OPENRAC_SCREEN_GLOW) {
+        e.kind = renderer::ScreenEffectKind::Glow;
+    } else if (effect.kind == OPENRAC_SCREEN_SOFTEN) {
+        e.kind = renderer::ScreenEffectKind::Soften;
+    } else if (effect.kind == OPENRAC_SCREEN_ATMOSPHERE && effect.atmosphere) {
+        const auto& a = *effect.atmosphere;
+        auto layer = std::make_shared<renderer::Atmosphere>();
+
+        layer->distance_tint = a.distance_tint;
+        layer->distance_add = a.distance_add != 0;
+        layer->fixed_tint = a.fixed_tint;
+        layer->fixed_add = a.fixed_add != 0;
+        if (a.view_height > 0.0f && a.view_height <= 1.0f) {
+            layer->view_height = a.view_height;
+        }
+        layer->monochrome = a.monochrome;
+        if (a.veil.pixels) {
+            layer->veil = effect_image(ram, a.veil).image;
+            layer->veil_add = a.veil_add != 0;
+            layer->veil_uses_alpha = a.veil_uses_alpha != 0;
+            for (std::size_t i = 0; i < layer->uv.size(); ++i) {
+                std::copy_n(a.uv[i], layer->uv[i].size(), layer->uv[i].begin());
+                layer->colour[i] = a.colour[i];
+            }
+        }
+        if (!layer->veil && !layer->monochrome && !layer->distance_tint && !layer->fixed_tint) {
+            return;
+        }
+
+        e.kind = renderer::ScreenEffectKind::Atmosphere;
+        e.atmosphere = std::move(layer);
+    } else {
+        return;
+    }
+
     e.tint = effect.tint;
-    // Bounded: a threshold of a byte, a strength up to 0x100 (one), a blur of up to 2 steps.
+    // Bounded: a threshold of a byte, a strength up to 0x100 (one), up to 2 extra glow steps.
     e.threshold = std::min(effect.threshold, 0xFFu);
     e.strength = std::min(effect.strength, 0x100u);
-    e.blur = static_cast<std::uint8_t>(std::min(effect.blur, 2u));
+    const unsigned max_blur = effect.kind == OPENRAC_SCREEN_ATMOSPHERE ? 3u : 2u;
+    e.blur = static_cast<std::uint8_t>(std::min(effect.blur, max_blur));
 
     // Without two usable planes the game's depth says nothing: the whole frame is blurred alike.
     if (effect.near_plane > 0.0f && std::isfinite(effect.far_plane)

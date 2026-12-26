@@ -1131,6 +1131,30 @@ class Unit:
             stack.extend(reversed(_inner(n)))
         return out
 
+    def _returns_own_local(self, body: dict) -> bool:
+        """Whether a return gives the address of one of the function's own locals in its frame. The
+        console's compiler inlined such a helper, so the local lay in its caller's frame, untouched when
+        the caller read it (Deadlocked's target_of, which gives a thrown turret or bomb its aim)."""
+        stack = [body]
+        while stack:
+            n = stack.pop()
+            stack.extend(_inner(n))
+            if n.get("kind") != "ReturnStmt" or not _inner(n):
+                continue
+            e, address = _inner(n)[0], False
+            # Down through the casts, one &, and the members and elements of the object itself.
+            while e.get("kind") != "DeclRefExpr" and _inner(e):
+                kind = e.get("kind")
+                if (kind == "UnaryOperator" and e.get("opcode") == "&") or e.get("castKind") == "ArrayToPointerDecay":
+                    address = True
+                elif e.get("castKind") == "LValueToRValue" or kind not in (
+                        "ImplicitCastExpr", "CStyleCastExpr", "ParenExpr", "MemberExpr", "ArraySubscriptExpr") or e.get("isArrow"):
+                    break
+                e = _inner(e)[0]
+            if address and e.get("kind") == "DeclRefExpr" and self.fn.memory.get(e.get("referencedDecl", {}).get("id")):
+                return True
+        return False
+
     def _function_body(self, decl: dict, body: dict, params: list, names: list[str]) -> str:
         fn = self.fn
         memory_ids = self._memory_resident(body, params)
@@ -1195,7 +1219,12 @@ class Unit:
         if fn.frame:
             fields = "\n".join(self._frame_slot(t, f) for f, t in fn.frame)
             frame_decl = [f"struct openrac_frame_{fn.name} {{\n{fields}\n}};"]
-            prologue.append(f"    GFRAME(frame_, sizeof(struct openrac_frame_{fn.name}));")
+            size = f"sizeof(struct openrac_frame_{fn.name})"
+            if self._returns_own_local(body):
+                # The caller reads the local after the return: the frame stays until the caller's own ends.
+                prologue.append(f"    const gaddr frame_ = openrac_guest_frame({size});")
+            else:
+                prologue.append(f"    GFRAME(frame_, {size});")
             for p, n in zip(params, names):
                 if p["id"] in fn.memory and n in getattr(fn, "by_address", ()):
                     prologue.append(f"    memcpy(G({self._mem_addr(p['id'])}), G({n}), sizeof({self.host(self.ty(p))}));")

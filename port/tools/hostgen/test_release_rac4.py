@@ -85,6 +85,22 @@ def addresses(by_hand=None):
 
 
 class Generator(unittest.TestCase):
+    def test_multiplayer_storage_and_hand_edits_move_in_their_own_programs(self):
+        names = rac4.Names(*discs(), addresses(), {})
+        wide = {"settings": "00400010", "rows": "00400040 120 3", "functions": {"func_00400000": "bound"},
+                "storage": {"items": "at 00400000 4 10:1=00400000", "skins": "settings 00000040 1 10"}}
+        hand = [["func_00400000", "not bound", "D_00400040 >= 10"]]
+        moved, edits = rac4.wide_tables(wide, hand, names, {})
+        self.assertEqual(moved["settings"], "00400020")
+        self.assertEqual(moved["rows"], "00400050 120 3")
+        self.assertEqual(moved["storage"]["skins"], wide["storage"]["skins"])
+        self.assertEqual(moved["storage"]["items"], "at 00400010 4 10:1=00400020")
+        self.assertEqual(moved["functions"], {"func_00400010": "bound"})
+        self.assertEqual(edits, ["func_00400010\tnot bound\tD_00400050 >= 10"])
+        wide["storage"]["items"] = "at 00400000 4 10:2=00400000"
+        with self.assertRaisesRegex(ValueError, "2:00400000"):
+            rac4.wide_tables(wide, hand, names, {})
+
     def test_overlay_entry_and_text_length_take_precedence_over_boot_addresses(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -166,6 +182,8 @@ class Generator(unittest.TestCase):
         pals = json.loads((rac4.RELEASE / "hostgen.json").read_text(encoding="utf-8"))
         own = json.loads((rac4.RELEASE / "release/release.json").read_text(encoding="utf-8"))["hostgen"]
         names = json.loads((rac4.RELEASE / "release/release_names.json").read_text(encoding="utf-8"))["names"]
+        for key in ("wide", "wide_c"):
+            self.assertTrue((rac4.RELEASE / pals["asm"][key]).is_file(), key)
         self.assertEqual([k for k in ours if k not in pals and k not in own], [])
         for key, value in ours.items():
             if key in own or key == "about":

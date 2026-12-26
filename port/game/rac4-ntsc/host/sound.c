@@ -22,6 +22,7 @@
 #define RAC4_SND_CUSTOM_USER_CMD 0x4Cu
 #define RAC4_SND_SET_GROUP_VOICE_RANGE 0x4Eu
 #define RAC4_SND_EFFECT_SETTINGS 0x60u
+#define RAC4_SND_MISSION_WON 0x61u /* one word, 9: sent once by a won mission (0x003CB160) */
 #define RAC4_SND_VOICE_MODE 0x64u
 /* Sent with no data around a level's sound bank, after the old one is unloaded and once the new one is loaded
  * (0x001596D8, from 0x00163A28 and 0x00163AE0), its reply not read: assumed to be for the sound chip's
@@ -282,6 +283,7 @@ static int rac4_dispatch_command(
             return 1;
         case RAC4_SND_SET_PLAYBACK_MODE:
         case RAC4_SND_EFFECT_SETTINGS:
+        case RAC4_SND_MISSION_WON:
         case RAC4_SND_VOICE_MODE:
             /* These take one word at least; the port has nothing to set for them. */
             if (bytes < 4) {

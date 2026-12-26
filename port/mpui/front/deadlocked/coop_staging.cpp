@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the OpenRAC contributors
 //
-// The room of a campaign for two: the planet along the top, the two heroes side by side as the
-// disc's staging for one console has them, the talk under them, and at the right the planet's
-// missions, how hard they are and the room's buttons. The second place says how a partner comes in
-// while nobody sits there.
+// The room of a campaign with others: the planet along the top, a card for each seat as the disc's
+// staging for one console has them, P1 to P4, and under them the planet's missions, the talk, how
+// hard it is and the room's buttons. A free seat invites a friend.
 
 #include <algorithm>
 #include <array>
@@ -21,12 +20,12 @@ namespace {
 constexpr float kStripBottom = 67.5f;
 constexpr float kBodyTop = 98.0f;
 constexpr float kLabelHigh = 18.0f;
-constexpr float kMissionsWide = 176.0f;
-constexpr float kMissionsWider = 236.0f;
-constexpr float kButton = 20.0f;
-constexpr float kTalkHigh = 56.0f;
-constexpr float kReadyHigh = 18.0f;
+constexpr float kCardsBottom = 236.0f;
+constexpr float kReadyBottom = 257.0f;
+constexpr float kButton = 23.0f;
+constexpr int kSeats = 4;  // The most cards that stand side by side.
 constexpr float kStar = 11.0f;
+constexpr float kMissionRows = 5.0f;
 constexpr float kPi2 = 6.2832f;
 
 // The planet along the top, who hosts and who may come in.
@@ -58,22 +57,39 @@ void draw_room_strip(Front& front, const Area& area) {
         paint.icon(Icon::MICROPHONE_OFF, line.cut_left(16.0f), 12.0f, theme::kWarning);
         draw_sliding(front, line, state.voice_trouble, kSmallText, theme::kWarning);
     } else {
-        paint.text(line, coop.access, kSmallText, theme::kGold);
+        line.cut_left(paint.text(line, coop.access, kSmallText, theme::kGold) + 14.0f);
+
+        if (coop.code[0] != 0) {
+            paint.text(line, say("Code: {0}", coop.code), kSmallText, theme::kWarning);
+        }
     }
 }
 
-// The number of the place in the corner of its panel, in the player's colour on the disc's HUD.
-void draw_number(Painter& paint, const Area& panel, int place) {
-    const Colour tone = place == 0 ? theme::kFriend : theme::kWarning;
-    const Area plate{panel.x + 6.0f, panel.y + 26.0f, 30.0f, 20.0f};
-    paint.fill(plate, {0, 0, 0, 0.55f});
-    paint.fill({plate.x, plate.bottom() - 2.0f, plate.w, 2.0f}, tone);
-    paint
-        .text(plate, place == 0 ? say("P1") : say("P2"), {Font::PLAIN, 15.0f}, tone, Align::CENTRE);
+// The colour of a player's place: their team's, which the suit has too.
+Colour place_colour(const openrac_front_person& person, int place) {
+    const int team = person.team >= 0 ? person.team : place;
+
+    return theme::kTeams[static_cast<std::size_t>(std::clamp(team, 0, 9))];
 }
 
-// A player's place: the hero, the name over it, the suit and whether they are ready under it.
-// Returns whether it is chosen.
+// The foot of a card, as the disc's staging prints it: "P1", large, and beside it what the player
+// does.
+void draw_card_foot(
+    Painter& paint, const Area& bar, int place, Colour tone, std::string_view state, Colour ink
+) {
+    Area line = bar.inset(7.0f, 0.0f);
+    constexpr TextStyle kLarge{Font::PLAIN, 16.0f};
+    const std::string number = say("P{0}", std::to_string(place + 1));
+    paint.fill(bar, {0, 0, 0, 0.55f});
+    paint.fill({bar.x, bar.bottom() - 2.0f, bar.w, 2.0f}, tone);
+    line.cut_left(paint.text(line, number, kLarge, tone) + 7.0f);
+    // Long words print small before they are cut.
+    const bool fits = paint.width(state, kBodyText) * 0.8f <= line.w;
+    paint.text(line, state, fits ? kBodyText : kSmallText, ink, Align::RIGHT);
+}
+
+// A player's card: the name, the hero in their suit and colour, the suit's name with the round trip,
+// and whether they are ready.
 Item draw_player(Front& front, const Area& panel, const openrac_front_person& person, int place) {
     Ui& ui = front.ui();
     Painter& paint = front.paint();
@@ -81,18 +97,25 @@ Item draw_player(Front& front, const Area& panel, const openrac_front_person& pe
     const bool lit = item.focused;
     const bool away = has(person, OPENRAC_FRONT_AWAY);
     const bool ready = has(person, OPENRAC_FRONT_READY);
+    const Colour tone = place_colour(person, place);
     draw_art(paint, ART_HERO, panel);
-    paint.hero(place, person.skin, std::max(person.team, 0), panel.inset(6.0f, 22.0f));
+    paint.fill_down(
+        {panel.x, panel.y + panel.h * 0.4f, panel.w, panel.h * 0.6f},
+        tone.faded(0.0f),
+        tone.faded(0.32f)
+    );
+    Area rest = panel;
+    const Area head = rest.cut_top(21.0f);
+    const Area bar = rest.cut_bottom(23.0f);
+    Area suit = rest.cut_bottom(17.0f);
+    paint.hero(place, person.skin, std::max(person.team, 0), rest.inset(4.0f, 0.0f));
 
     if (away) {
         paint.fill(panel, {0, 0, 0, 0.5f});
     }
 
-    const Area head{panel.x, panel.y, panel.w, 22.0f};
-    paint.fill_down(head, {0, 0, 0, 0.7f}, {0, 0, 0, 0.35f});
-    Area name = head.inset(8.0f, 0.0f);
-    ui.ping(name.cut_right(44.0f), person.ping);
-    name.cut_right(4.0f);
+    paint.fill(head, {0, 0, 0, 0.55f});
+    Area name = head.inset(7.0f, 0.0f);
     Colour colour;
 
     if (const Icon mark = person_mark(person, colour); mark != Icon::NONE) {
@@ -100,27 +123,31 @@ Item draw_player(Front& front, const Area& panel, const openrac_front_person& pe
     }
 
     paint.text(name, person.name, kBodyText, name_colour(person.flags, lit));
-    draw_number(paint, panel, place);
-
-    Area foot{panel.x, panel.bottom() - 42.0f, panel.w, 42.0f};
-    paint.fill_down(foot, {0, 0, 0, 0.25f}, {0, 0, 0, 0.8f});
-    const Area bar = foot.cut_bottom(21.0f);
-    Area suit = foot.inset(8.0f, 0.0f);
-    draw_card_icons(front, suit.cut_right(36.0f), person, lit);
+    suit = suit.inset(7.0f, 0.0f);
+    ui.ping(suit.cut_right(44.0f), person.ping);
     suit.cut_right(4.0f);
-    paint.text(suit, person.skin_name, kSmallText, theme::kGold);
-    const std::string state = has(person, OPENRAC_FRONT_LOADING) && person.download >= 0
-                                  ? say("Loading {0}%", std::to_string(person.download))
-                              : away  ? std::string(say("Connection lost"))
-                              : ready ? std::string(say("READY"))
-                                      : std::string(say("NOT READY"));
-    const Colour tone = away ? theme::kWarning : ready ? theme::kFriend : theme::kMuted;
 
-    if (ready && !away) {
-        paint.fill(bar, theme::kFriend.faded(0.16f));
+    if (panel.w > 180.0f) {
+        draw_card_icons(front, suit.cut_right(36.0f), person, lit);
+        suit.cut_right(4.0f);
     }
 
-    paint.text(bar, state, kHeadingText, tone, Align::CENTRE);
+    paint.text(suit, person.skin_name, kSmallText, theme::kGold);
+    const bool loads = has(person, OPENRAC_FRONT_LOADING) && person.download >= 0;
+    const std::string state = away    ? std::string(say("Connection lost"))
+                              : loads ? say("Loading {0}%", std::to_string(person.download))
+                              : ready ? std::string(say("READY"))
+                                      : std::string(say("NOT READY"));
+    draw_card_foot(
+        paint,
+        bar,
+        place,
+        tone,
+        state,
+        away || loads ? theme::kWarning
+        : ready       ? theme::kFriend
+                      : theme::kMuted
+    );
 
     if (lit) {
         selected(paint, panel.inset(-2.6f * kAcross, -1.2f * kDown), 0.25f);
@@ -129,40 +156,35 @@ Item draw_player(Front& front, const Area& panel, const openrac_front_person& pe
     return item;
 }
 
-// The second place while it is free: how a partner comes in.
-void draw_free_place(Front& front, const Area& panel) {
-    const openrac_front_state& state = front.state();
-    const openrac_front_coop& coop = state.coop;
+// A seat nobody has yet: choosing it invites a friend.
+void draw_free_seat(Front& front, const Area& panel, int place) {
+    const bool social = front.state().social != 0;
     Ui& ui = front.ui();
     Painter& paint = front.paint();
-    const Item item = ui.item(make_id("co-op free seat"), panel, state.social != 0, false);
-    recess(paint, panel);
-    const float pulse =
-        0.55f + 0.2f * static_cast<float>(std::sin(std::fmod(ui.time(), 2.0) * 0.5 * kPi2));
-    paint.fill({panel.x, panel.y, panel.w, 22.0f}, {0, 0, 0, 0.3f});
-    paint.text(
-        {panel.x + 8.0f, panel.y, panel.w - 16.0f, 22.0f},
-        say("Open slot"),
-        kBodyText,
-        item.focused ? theme::kBright : theme::kMuted
+    const Item item = ui.item(
+        make_id("co-op free seat", static_cast<std::uint64_t>(place)), panel, social, false
     );
-    draw_number(paint, panel, 1);
-    Area words = panel.inset(10.0f, 0.0f);
-    words.cut_top(panel.h * 0.24f);
-    paint.icon(Icon::FRIEND_ADD, words.cut_top(38.0f), 34.0f, theme::kWarning.faded(pulse));
-    words.cut_top(6.0f);
-    words.cut_top(
-        paint.wrapped(
-            words, say("Waiting for a partner"), kBodyText, theme::kGold, 18.0f, Align::CENTRE
-        )
-        + 8.0f
+    const Colour ink = item.focused ? theme::kBright : theme::kMuted;
+    recess(paint, panel);
+    Area rest = panel;
+    const Area head = rest.cut_top(21.0f);
+    paint.fill(head, {0, 0, 0, 0.25f});
+    paint.text(head.inset(7.0f, 0.0f), say("Open slot"), kBodyText, ink);
+    draw_card_foot(paint, rest.cut_bottom(23.0f), place, theme::kDisabled, {}, theme::kMuted);
+    const float pulse =
+        0.7f + 0.2f * static_cast<float>(std::sin(std::fmod(ui.time(), 2.0) * 0.5 * kPi2));
+    rest = rest.inset(8.0f, 0.0f);
+    rest.cut_top(rest.h * 0.2f);
+    paint.icon(
+        Icon::FRIEND_ADD,
+        rest.cut_top(32.0f),
+        28.0f,
+        (item.focused ? theme::kBright : theme::kWarning).faded(social ? pulse : 0.3f)
     );
 
-    if (coop.code[0] != 0) {
-        paint.text(words.cut_top(16.0f), say("Code"), kSmallText, theme::kMuted, Align::CENTRE);
-        paint.text(
-            words.cut_top(26.0f), coop.code, {Font::PLAIN, 22.0f}, theme::kWarning, Align::CENTRE
-        );
+    if (social) {
+        rest.cut_top(4.0f);
+        paint.wrapped(rest, say("Invite a friend"), kSmallText, ink, 16.0f, Align::CENTRE);
     }
     if (item.focused) {
         selected(paint, panel.inset(-2.6f * kAcross, -1.2f * kDown), 0.25f);
@@ -194,16 +216,16 @@ void draw_missions(Front& front, const Area& area) {
     ListSpec spec;
     spec.name = "co-op missions";
     spec.count = coop.mission_count;
-    spec.pitch = std::max(
-        std::min(panel.h / static_cast<float>(std::max(spec.count, 1)), kRowHigh * kDown),
-        ui.touch() ? 25.0f : 17.0f
-    );
+    // Rows of a size to read: a planet with more missions scrolls, and opens on the chosen one.
+    spec.pitch = ui.touch() ? 25.0f : panel.h / kMissionRows;
+    spec.shown = coop.mission;
     spec.key = [&coop](int n) {
         return static_cast<std::uint64_t>(coop.missions[n].id);
     };
     // One size for all the names. One too long even so slides while it is selected.
     TextStyle print = kSmallText;
-    const float room = panel.w - 12.0f - 14.0f - 29.0f;
+    const float bar = ui.bar_width(panel, spec.count, spec.pitch);
+    const float room = panel.w - bar - 12.0f - 14.0f - 29.0f;
     float longest = 1.0f;
 
     for (int n = 0; n < coop.mission_count; ++n) {
@@ -224,7 +246,7 @@ void draw_missions(Front& front, const Area& area) {
         paint.icon(on ? Icon::PLAY : Icon::NONE, line.cut_left(14.0f), 10.0f, theme::kGold);
 
         // One star and its number: five would leave a name no room.
-        Area stars = line.cut_right(29.0f);
+        Area stars = line.cut_right(mission.open == 0 ? 14.0f : mission.stars > 0 ? 29.0f : 0.0f);
 
         if (mission.open == 0) {
             paint.icon(Icon::LOCK, stars.cut_right(14.0f), 11.0f, theme::kDisabled);
@@ -297,8 +319,11 @@ Frame draw_coop_staging_page(Front& front, std::string_view title) {
     Ui& ui = front.ui();
     Painter& paint = front.paint();
     const float right = inner_right(paint);
-    const float side = right - (front.wide() ? kMissionsWider : kMissionsWide);
-    const float left_end = side - 3.0f;
+    const bool wide = front.wide();
+    // The three columns at the foot: the missions, the talk, the room's buttons.
+    const float missions_right = kLeft + (wide ? 226.0f : 192.0f);
+    const float buttons_left = right - (wide ? 170.0f : 130.0f);
+    const float foot_top = kReadyBottom + 2.0f;
     const Frame frame = draw_page(ui, title);
     draw_room_strip(front, px(kLeft, kTop, right, kStripBottom));
 
@@ -323,28 +348,29 @@ Frame draw_coop_staging_page(Front& front, std::string_view title) {
     // ---- The room's buttons, first: the selection starts on them ----
 
     constexpr std::array kCommands{RoomCommand::GO, RoomCommand::SKIN, RoomCommand::INVITE};
-    const float buttons = kBottom - static_cast<float>(kCommands.size()) * (kButton + 2.0f);
+    constexpr float kPitch = kButton + 2.0f;
+    const float buttons = kBottom - static_cast<float>(kCommands.size()) * kPitch + 2.0f;
 
     for (std::size_t n = 0; n < kCommands.size(); ++n) {
-        const float top = buttons + 2.0f + static_cast<float>(n) * (kButton + 2.0f);
-        const Area place = px(side, top, right, top + kButton);
+        const float top = buttons + static_cast<float>(n) * kPitch;
+        const Area place = px(buttons_left, top, right, top + kButton);
         recess(paint, place);
         draw_room_command(front, kCommands[n], rows_of(place).inset(0.0f, -1.0f));
     }
 
-    // ---- The two ----
+    // ---- The seats ----
 
-    const float talk_top = kBottom - kTalkHigh;
-    const float ready_top = talk_top - kReadyHigh - 2.0f;
-    const float half = (left_end - kLeft - 3.0f) * 0.5f;
+    const int seats = std::clamp(std::max(state.match.most, state.people_count), 2, kSeats);
+    const float card =
+        (right - kLeft - 3.0f * static_cast<float>(seats - 1)) / static_cast<float>(seats);
     const openrac_front_person* chosen = nullptr;
 
-    for (int place = 0; place < 2; ++place) {
-        const float from = kLeft + static_cast<float>(place) * (half + 3.0f);
-        const Area panel = px(from, kBodyTop, from + half, ready_top - 3.0f);
+    for (int place = 0; place < seats; ++place) {
+        const float from = kLeft + static_cast<float>(place) * (card + 3.0f);
+        const Area panel = px(from, kBodyTop, from + card, kCardsBottom);
 
         if (place >= state.people_count) {
-            draw_free_place(front, panel);
+            draw_free_seat(front, panel, place);
             continue;
         }
 
@@ -358,18 +384,17 @@ Frame draw_coop_staging_page(Front& front, std::string_view title) {
         }
     }
 
-    draw_ready(front, px(kLeft, ready_top, left_end, ready_top + kReadyHigh));
-    Area talk = px(kLeft, talk_top, left_end, kBottom);
+    draw_ready(front, px(kLeft, kCardsBottom + 3.0f, right, kReadyBottom));
+
+    // ---- The missions, the talk, and how hard it is ----
+
+    draw_missions(front, px(kLeft, foot_top, missions_right, kBottom));
+    Area talk = px(missions_right + 3.0f, foot_top, buttons_left - 3.0f, kBottom);
     recess(paint, talk);
     const Area entry = talk.cut_bottom(20.0f * kDown).inset(3.0f, 1.0f);
     draw_chat_lines(front, talk, "room talk");
     draw_chat_entry(front, entry, "room entry");
-
-    // ---- The missions, and how hard they are ----
-
-    const float hard_top = buttons - 23.0f;
-    draw_missions(front, px(side, kBodyTop, right, hard_top - 3.0f));
-    const Area hard = px(side, hard_top, right, hard_top + 21.0f);
+    const Area hard = px(buttons_left, foot_top, right, buttons - 2.0f);
     recess(paint, hard);
     const Item step = ui.item(make_id("co-op difficulty"), rows_of(hard), coop.option_count > 0);
     Area words = hard.inset(8.0f, 0.0f);

@@ -203,6 +203,11 @@ func_L00_005940A0	draw	DrawSplitFrame	wrap	the lines between a split screen's vi
 func_L00_005B0A10	draw	DrawLetterbox	wrap	the cutscenes' bars, drawn by the window (host/letterbox.c); rac3 func_L01_004054F0	void (void)
 func_004FA8D0	draw	StartScreenGlow	host	the frame's glowing pixels copied and blurred: the window's own passes (host/screen.c); rac3 func_L01_004DE670	void (void)
 func_004FAAA8	draw	DrawScreenGlow	host	the glow added over the frame (host/screen.c); rac3 func_L01_004DE6F0	void (void)
+func_L00_0068C370	draw	WeatherCopy	host	the current view as the source for both weather tints (host/screen.c)	void (void)
+func_L00_0068BEE0	draw	WeatherLayer	host	a scrolling weather texture, its two mappings and their weights (host/screen.c)	void (unsigned int, int)
+func_004F8778	draw	WeatherComposite	wrap	the depth and fixed colour layers of the weather (host/screen.c)	void (int, int, int, int, int, int, unsigned int, unsigned int)
+func_L00_0068AC58	draw	Monochrome	host	Colorblind and Sepia Tone, from the green channel of the world (host/screen.c)	void (int, int, int)
+func_004FB940	draw	FinishScreenEffects	wrap	weather and colour filter together before the HUD (host/screen.c)	void (void)
 func_0011D920	libc	sprintf	host	newlib's, which walks the saved argument registers: formatted by the port (host/print.c); rac3 func_0011B2E8	int (unsigned int, unsigned int, ...)
 func_0011D878	libc	snprintf	host	newlib's: formatted by the port (host/print.c)	int (unsigned int, unsigned int, unsigned int, ...)
 func_0011D5D8	libc	printf	host	newlib's, to the console's TTY: formatted by the port, to the log (host/print.c); rac3 func_0011AF48	int (unsigned int, ...)
@@ -375,7 +380,7 @@ func_0054ACE8	mission	Mission_IsAvailable	hook	challenge_is_available: whether a
 func_0046B3B8	mission	Mission_BoltReward	hook	challenge_bolt_reward: the bolts a mission pays. A hook point for mods; the game's C with none.
 func_0046B330	mission	Mission_PointsReward	hook	challenge_experience_reward: the Dread Points a mission pays, half as much each time it was done before. A hook point for mods; the game's C with none.
 func_L01_0064FAF0	skill_point	SkillPoint_Complete	hook	challenge_complete: earns a skill point of level, once. A hook point for mods; the game's C with none.
-func_L01_005842A8	mission	Mission_Complete	hook	mission_complete: the current mission won. A hook point for mods; the game's C with none.
+func_L01_00584568	mission	Mission_Complete	hook	mission_complete: the current mission won. A hook point for mods; the game's C with none.
 func_004F3DA8	level	Level_Load	hook	level_change_begin: the way to the next level. A hook point for mods; the game's C with none.
 func_0045CA60	level	Level_Request	hook	level_change_request: asks for a level. A hook point for mods; the game's C with none.
 func_L00_00664CF8	level	Level_RestoreCheckpoint	hook	checkpoint_restore_level: puts the players, the fog and the level's part back as the last checkpoint kept them, or clears it when there is none. A hook point for mods; the game's C with none.

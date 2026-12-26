@@ -24,8 +24,8 @@ void func_L41_003DF608(void *arg0, s32 *arg1) {
         if ((u32)index < 24 && (u32)slot < 4096 && D_00344C38[index] != 0) {
             func_L41_005F2EE0(D_00344C38[index], &data, D_00222794 + (slot << 8), 0x3E, value);
             D_00344C38[index][0x266E] = flag;
-            (index / 10 == 0 ? state : (Type1 *)(0x50780000 + (((((u32)arg0 >> 8) % 640) * 2 + index / 10 - 1) << 9)))->f70[index % 10] = 0x3C;
-            (index / 10 == 0 ? state : (Type1 *)(0x50780000 + (((((u32)arg0 >> 8) % 640) * 2 + index / 10 - 1) << 9)))->f98[index % 10] = slot;
+            (index / 10 == 0 ? state : (Type1 *)(0x50760000 + (((((u32)arg0 >> 8) % 640) * 2 + index / 10 - 1) << 9)))->f70[index % 10] = 0x3C;
+            (index / 10 == 0 ? state : (Type1 *)(0x50760000 + (((((u32)arg0 >> 8) % 640) * 2 + index / 10 - 1) << 9)))->f98[index % 10] = slot;
             func_L41_003E00A0(arg0, D_00344C38[index]);
         }
     } else if (kind == 10) {
@@ -33,6 +33,6 @@ void func_L41_003DF608(void *arg0, s32 *arg1) {
         if ((u32)other >= 24) {
             return;
         }
-        (other / 10 == 0 ? state : (Type1 *)(0x50780000 + (((((u32)arg0 >> 8) % 640) * 2 + other / 10 - 1) << 9)))->f70[other % 10] = -0x3C;
+        (other / 10 == 0 ? state : (Type1 *)(0x50760000 + (((((u32)arg0 >> 8) % 640) * 2 + other / 10 - 1) << 9)))->f70[other % 10] = -0x3C;
     }
 }
