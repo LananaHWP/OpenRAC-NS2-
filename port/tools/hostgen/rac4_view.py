@@ -215,6 +215,21 @@ def _with_lf(source: Path, out: Path) -> Path:
     return out
 
 
+def _link(link: Path, target: Path) -> None:
+    """LINK pointing at TARGET: a symbolic link, or on Windows without the privilege for one (no Developer Mode, not
+    an administrator) a directory junction for a folder, which needs none, and a copy for a file."""
+    try:
+        link.symlink_to(target, target_is_directory=target.is_dir())
+    except OSError:
+        if os.name != "nt":
+            raise
+        if target.is_dir():
+            import _winapi
+            _winapi.CreateJunction(str(target), str(link))
+        else:
+            shutil.copy2(target, link)
+
+
 def _write_by_address(source: Path, out: Path) -> None:
     """Write the checkout SOURCE under OUT, a new folder, without its names and their tables. What the C is, the types'
     and fields' names in it included, stays."""
@@ -231,7 +246,7 @@ def _write_by_address(source: Path, out: Path) -> None:
             if top.name.startswith("."):
                 continue
             if top.is_symlink() or top.is_dir() and top.name not in COPIED:
-                (out / top.name).symlink_to(top.resolve(), target_is_directory=top.is_dir())
+                _link(out / top.name, top.resolve())
                 continue
             base = read if top.is_dir() else source
             for path in sorted((base / top.name).rglob("*")) if top.is_dir() else [top]:
