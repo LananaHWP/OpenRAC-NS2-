@@ -439,6 +439,11 @@ EDITS = {
     "004AEBF8": [
         ("D_003092A0 + func_00505B20() * 0x64", "(u8 *)coop_pad_row(D_003092A0, func_00505B20())"),
     ],
+    # Of two the one sees the tool that the other holds as taken. More than two may hold the same (coop_menu.c).
+    "004AED30": [
+        ("if (func_00498120(player == 0) == D_0021F728[direction])",
+         "if (coop_limit(2) == 2 && func_00498120(player == 0) == D_0021F728[direction])"),
+    ],
     "004AEE80": [
         ("&D_003092A0[player]", "(DpadHud *)coop_pad_row(D_003092A0, player)"),
     ],
