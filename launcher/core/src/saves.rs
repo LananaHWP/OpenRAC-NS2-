@@ -394,7 +394,7 @@ fn decode_bcd(byte: u8) -> Option<u32> {
 
 /// The save's clock (record 4): the console clock as sceCdReadClock gives it, BCD
 /// `stat, second, minute, hour, pad, day, month, year`. None when unset or invalid.
-fn parse_save_clock(clock: &[u8]) -> Option<String> {
+pub(crate) fn parse_save_clock(clock: &[u8]) -> Option<String> {
     if clock.len() < 8 || clock.iter().all(|&b| b == 0) {
         return None;
     }
@@ -808,7 +808,7 @@ fn inspect_card(card_dir: &Path, serial: &str) -> GameSaveStatus {
 }
 
 /// What ends the name of a card's co-op folder.
-const COOP_FOLDER_SUFFIX: &str = "-coop";
+pub(crate) const COOP_FOLDER_SUFFIX: &str = "-coop";
 
 /// The host named in the note beside a co-op save: a `host=` line.
 fn coop_host(save_path: &Path) -> Option<String> {
@@ -893,7 +893,7 @@ pub fn find_game_folder(card_dir: &Path) -> Option<PathBuf> {
 /// Whether `name` is the name of a backup on a card: one folder of its own, named
 /// `.backup_...`. A name with a path in it (an absolute path, `..`, a separator) is not:
 /// it would name something outside the card.
-fn is_backup_name(name: &str) -> bool {
+pub(crate) fn is_backup_name(name: &str) -> bool {
     let mut parts = Path::new(name).components();
     let one_folder = matches!(parts.next(), Some(std::path::Component::Normal(_))) && parts.next().is_none();
     one_folder && name.starts_with(".backup_")
