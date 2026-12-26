@@ -105,6 +105,10 @@ class Faults(unittest.TestCase):
         self.assertEqual(sweep.outcome("stopped", -15, False, False), "slow")
         self.assertEqual(sweep.outcome("ended", 0, False, False), "ended")
         self.assertEqual(sweep.outcome("ended", 0, False, True), "ok")
+        self.assertEqual(sweep.outcome("crash", -9, False, False), "killed")
+        self.assertEqual(sweep.outcome("stopped", -9, False, False), "slow")
+        self.assertEqual(sweep.outcome("ended", 0, False, False, starved=True), "killed")
+        self.assertEqual(sweep.outcome("crash", 3, True, False, starved=True), "crash")
         self.assertEqual(sweep.ran("[info] 4800 frames, 187 a second\n"), 4800)
 
     def test_lines_that_differ_in_numbers_count_together(self):
@@ -157,6 +161,17 @@ class Reports(unittest.TestCase):
         self.assertIn("    4 safe    . C         C\n", (self.root / "table.txt").read_text())
         row = (self.root / "faults.tsv").read_text().splitlines()[1].split("\t")
         self.assertEqual((row[0], row[1], row[3], row[5]), ("2", "crash: leaf < middle", "4:11:safe:1", "4:11 4:2"))
+
+    def test_a_run_ended_for_want_of_memory_is_counted_and_played_again(self):
+        events, kept = self.root / "memory.events", self.root / "result.json"
+        events.write_text("low 0\noom 3\noom_kill 2\noom_group_kill 0\n")
+        self.assertEqual(sweep.out_of_memory(events), 2)
+        self.assertEqual(sweep.out_of_memory(self.root / "none"), 0)
+        self.assertFalse(sweep.finished(kept))
+        kept.write_text(json.dumps(result(outcome="killed")))
+        self.assertFalse(sweep.finished(kept))
+        kept.write_text(json.dumps(result()))
+        self.assertTrue(sweep.finished(kept))
 
     def test_a_process_s_memory_is_read_where_there_is_one(self):
         self.assertGreaterEqual(sweep.resident(os.getpid()), 0)
