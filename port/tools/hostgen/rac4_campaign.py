@@ -125,9 +125,10 @@ EDITS = {
          "v->unk1C = func_006658C0(1)->unk2E20; coop_sample(&v->unk18);"),
     ],
     "L01_0049A9C0": [
-        ("player != NULL &&\n                    state->f18[j] - player->f2E20",
-         "player != NULL && j < coop_limit(10) &&\n"
-         "                    *(f32 *)coop_vital(state->f18, j) - player->f2E20"),
+        ("for (j = 0, player = D_003660F8[0]; j < 10; player = D_003660F8[++j]) {\n"
+         "                if (player != NULL &&\n                    state->f18[j]",
+         "for (j = 0; j < coop_limit(10); ++j) { player = D_003660F8[j];\n"
+         "                if (player != NULL &&\n                    *(f32 *)coop_vital(state->f18, j)"),
     ],
     "004FC6F0": [
         ("func_00472560(2) : 0", "func_00472560(coop_limit(2)) : 0"),

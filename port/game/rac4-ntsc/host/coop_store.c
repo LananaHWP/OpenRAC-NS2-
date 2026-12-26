@@ -237,14 +237,16 @@ gaddr game_coop_vital(gaddr base, int slot) {
 }
 
 static gaddr hero_at(int slot) {
-    return RAC4_HERE(gaddr, HERO_POINTERS + 4u * (unsigned)slot);
+    /* 00510BE8 (006658C0 in Station) indexes the records even when the current
+     * view of the ten pointers is restricted to a pair. */
+    return OPENRAC_DATA(0x00339500u) + 0x31F0u * (unsigned)slot;
 }
 
 void game_coop_sample(gaddr base) {
     const int n = seats();
     for (int i = 2; i < n; ++i) {
         const gaddr hero = hero_at(i);
-        GREF(float, game_coop_vital(base, i)) = hero ? GREF(float, hero + HERO_HEALTH) : 0;
+        GREF(float, game_coop_vital(base, i)) = GREF(float, hero + HERO_HEALTH);
     }
 }
 
@@ -252,7 +254,7 @@ int game_coop_damaged(gaddr base) {
     const int n = seats();
     for (int i = 2; i < n; ++i) {
         const gaddr hero = hero_at(i);
-        if (hero && GREF(float, hero + HERO_HEALTH) < GREF(float, game_coop_vital(base, i))) {
+        if (GREF(float, hero + HERO_HEALTH) < GREF(float, game_coop_vital(base, i))) {
             return 1;
         }
     }
@@ -316,7 +318,7 @@ int game_coop_bag(gaddr vars, int slot, gaddr hero, int restore) {
     const gaddr inventory = GREF(gaddr, hero + HERO_INVENTORY);
     for (int i = 0; i < slot; ++i) {
         const gaddr other = hero_at(i);
-        if (other && GREF(gaddr, other + HERO_INVENTORY) == inventory) return 1;
+        if (GREF(gaddr, other + HERO_INVENTORY) == inventory) return 1;
     }
     const gaddr saved = owned(vars, slot, 0x40, BAG, vars);
     for (unsigned j = 0; j < 32; ++j) {

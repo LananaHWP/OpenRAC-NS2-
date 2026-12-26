@@ -221,7 +221,7 @@ static void kills(int n) {
 }
 
 static gaddr hero(int i) {
-    return 0x400000 + (unsigned)i * 0x3200;
+    return OPENRAC_DATA(0x339500) + (unsigned)i * 0x31F0;
 }
 
 static void health(int n) {
@@ -229,7 +229,7 @@ static void health(int n) {
     rows(n, game_coop_vital, a, 4);
     rows(n, game_coop_vital, b, 4);
     for (int i = 0; i < 4; ++i) {
-        RAC4_HERE(gaddr, HERO_POINTERS + 4 * i) = i < n ? hero(i) : 0;
+        RAC4_HERE(gaddr, HERO_POINTERS + 4 * i) = i < 2 && i < n ? hero(i) : 0;
         GREF(float, hero(i) + HERO_HEALTH) = 3.0f;
     }
     game_coop_sample(a);
