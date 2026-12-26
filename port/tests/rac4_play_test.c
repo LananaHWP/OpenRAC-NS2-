@@ -9,6 +9,7 @@
 
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
+#include "../game/rac4-ntsc/host/mp_wide.h"
 #include "../game/rac4-ntsc/host/rac4_game.h"
 #include "../game/rac4-ntsc/host/save_format.h"
 
@@ -61,6 +62,12 @@ gaddr openrac_guest_static(uint32_t size) {
 }
 int openrac_game_loaded_overlay(void) {
     return overlay;
+}
+int mp_wide_slots(void) {
+    return 10;
+}
+gaddr mp_wide_at(enum mp_wide_table table, int row) {
+    return table == WIDE_HERO_LIST ? HERO_POINTERS + 4u * (gaddr)row : 0;
 }
 int rac4_touch(const char** context, const char* hints[OPENRAC_TOUCH_HINTS_MAX]);
 int rac4_touch(const char** context, const char* hints[OPENRAC_TOUCH_HINTS_MAX]) {
@@ -253,6 +260,14 @@ static void test_mod_calls(void) {
 
     CHECK(p->hero_hurt(0) == 12 && told.hurt == 0.0f && p->hero_hurt(5) == 7);
     CHECK(told.hurt == 5.0f);
+
+    /* Online, the first row can be another console's player: this console's own is taken. */
+    GREF(gaddr, HERO_POINTERS) = other;
+    GREF(gaddr, HERO_POINTERS + 8u) = HERO;
+    CHECK(rac4_hero() == other);
+    GREF(uint8_t, HERO + HERO_LOCAL) = 1;
+    CHECK(rac4_hero() == HERO);
+    GREF(gaddr, HERO_POINTERS) = HERO;
 
     /* The weapon in his hand. */
     GREF(gaddr, HERO + HERO_SLOTS) = other;
