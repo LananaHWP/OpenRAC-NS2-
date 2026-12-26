@@ -3278,9 +3278,10 @@ def idle_rows(summary: dict, cfg: dict) -> list[str]:
 
 
 def findings_only(cfg: dict) -> bool:
-    """hostgen.json "findings": "ci": the guard of results says what it finds, but fails only a run with CI set. The
-    output is whole by then; without its stamp, a build of 20 minutes ended without its program. The guard of stubs fails
-    every run: a function that had C and is now a stub does nothing in the game, and says so only when it is reached."""
+    """hostgen.json "findings": "ci": a row that nothing needs any more is said, but fails only a run with CI set. The
+    output is whole by then; without its stamp, a build of 20 minutes ended without its program. What a table does not
+    excuse fails every run: a function that had C and is now a stub does nothing in the game, and a result taken as 0
+    (a callee that a new pin of the decompilation names, and declares void) is wrong without a word."""
     return cfg.get("findings") == "ci" and not os.environ.get("CI")
 
 
@@ -3892,7 +3893,7 @@ def translate(args: argparse.Namespace, cfg: dict, source: Path, address_view: b
                   f"\"signatures\" entry) or a row with the reason in hostgen.json \"result_allow\"",
                   file=sys.stderr)
         found_only = findings_only(cfg)
-        if not found_only:
+        if summary["results_zeroed_unallowed"] or not found_only:
             return 1
     if found_only:
         print("hostgen: the output is complete; CI fails on the findings above", file=sys.stderr)
