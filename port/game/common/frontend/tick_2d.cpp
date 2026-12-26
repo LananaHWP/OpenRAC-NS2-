@@ -118,7 +118,16 @@ DecodedDisplayList decode_display_list(
         // in call order, at the 2D path's start.
         decoded.recording = *captured.latest;
         decoded.recording.serial = captured.serial;
-        read_standalone_recording(decoded.recording, decoded);
+
+        // Only a command-only frame supplies the world here. Other games already read its list.
+        if (g->render.profile->world_without_list_is_whole()) {
+            read_standalone_recording(decoded.recording, decoded);
+        } else {
+            // Each command splices in at offset 0, in call order.
+            for (std::size_t i = 0; i < decoded.recording.commands.size(); ++i) {
+                decoded.splices.push_back({0, static_cast<std::uint32_t>(i)});
+            }
+        }
     }
 
     take_views(decoded, captured.latest);
