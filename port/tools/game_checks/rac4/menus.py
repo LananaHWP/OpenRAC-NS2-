@@ -109,7 +109,11 @@ def routes() -> list[Route]:
 
     def online(screen: str) -> Route:
         """A screen of the port's online front end, over a made-up server; its strings are not in the log."""
-        return Route(f"online-{screen}", [*menus, Step("open ONLINE PLAY", "cross", 300, empty=True)],
+        steps = [*menus, Step("open ONLINE PLAY", "cross", 300, empty=True)]
+        # The list of servers comes first; the page itself follows the choice of one.
+        if screen == "online":
+            steps.append(Step("choose the server", "cross", 200, empty=True))
+        return Route(f"online-{screen}", steps,
                      env={"OPENRAC_RAC4_FRONT_DEMO": screen})
 
     return [
