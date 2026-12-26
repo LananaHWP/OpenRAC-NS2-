@@ -1,0 +1,121 @@
+# rac4-ntsc's rows in PAL's names, and release/release.json's. Written by port/tools/hostgen/release_rac4.py; do not edit.
+# caller	callee	reason
+func_00146638	func_001464C0	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_003FE6C0	func_00403308	hands up what the call leaves in $v0; no caller on the disc reads it
+func_003FE7D0	func_00403308	hands up what the call leaves in $v0; no caller on the disc reads it
+func_003FE7F0	func_00403440	hands up what the call leaves in $v0; no caller on the disc reads it
+func_00407198	func_00403230	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_004073F0	func_00403230	hands up what the call leaves in $v0; no caller on the disc reads it
+func_01EA1730	func_01EA0828	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_01EA4750	func_01EA06A8	hands up what the call leaves in $v0; no caller on the disc reads it
+func_01EA9C80	func_01EA9D28	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_01EC90C0	func_01EA06A8	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_01ED94A8	func_01ED9358	hands up what the call leaves in $v0; no caller on the disc reads it
+func_01EEBC54	func_01EEBEA4	hands up what the call leaves in $v0; no caller on the disc reads it
+func_01EEBD30	func_01EEBEA4	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_01EEF3F8	func_01EE7B9C	hands up what the call leaves in $v0; no caller on the disc reads it
+func_01EF0430	func_01EF05A4	hands up what the call leaves in $v0; no caller on the disc reads it
+func_01EF0734	func_01EF0764	hands up what the call leaves in $v0; no caller on the disc reads it
+func_01EF3EC4	func_01EF3ED8	hands up what the call leaves in $v0; no caller on the disc reads it
+func_01EFBDB0	func_01EFBDCC	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_01EFC2CC	func_01EFC2F0	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_01F070D0	func_01F072C8	hands up what the call leaves in $v0; no caller on the disc reads it
+func_01F07E40	func_01EE7A88	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_01F07F04	func_01EE8B88	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_01F07FC8	func_01EE8B88	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_003FE6C0	func_00403308	hands up what the call leaves in $v0; no direct call on the disc reads it
+func_003FE7D0	func_00403308	hands up what the call leaves in $v0; no direct call on the disc reads it
+func_003FE7F0	func_00403440	hands up what the call leaves in $v0; no direct call on the disc reads it
+func_L00_005434C0	func_00403230	passes a method on to a part of its object, and the method has no result; no direct call on the disc reads it
+func_L00_00543718	func_00403230	passes a method on to a part of its object, and the method has no result; no direct call on the disc reads it
+func_0040A0D0	func_00403230	passes a method on to a part of its object, and the method has no result; no direct call on the disc reads it
+func_L00_00596148	func_0045CD90	hands up what the call leaves in $v0; no caller on the disc reads it
+func_L00_0061A6C0	func_004915B0	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L00_0069C908	func_00502518	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L00_00705F70	func_00420FC0	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L00_0070B818	func_L00_00620F38	hands up what the call leaves in $v0; no caller on the disc reads it
+func_L00_00714B28	func_L00_007145E0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_00714F18	func_L00_007145E0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_00715488	func_L00_007145E0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_00715D98	func_L00_007145E0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_00715F28	func_L00_007145E0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_00716428	func_L00_007145E0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_00717110	func_L00_007145E0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_007172B0	func_L00_007145E0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_00718220	func_L00_007145E0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_007188A0	func_L00_007145E0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_00718C98	func_L00_007145E0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_007195A8	func_L00_007145E0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_0071A6D0	func_L00_007145E0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_0071C0F0	func_L00_007145E0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_0071E420	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_00720350	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_00720B20	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_00721C28	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_007233F0	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_00724EA0	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_00725FD0	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_00726B48	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_00727E90	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_0072A370	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_0072BF40	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_0072DDE8	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_0072FFF8	func_L00_0071EDF0	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L00_00734368	func_L00_0071EDF0	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L00_007355F0	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_00736E28	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_00738EE8	func_L00_0071EDF0	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L00_0073B8C0	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_0073DCC0	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_0073F980	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_00743070	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_00744FE0	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_00747758	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_00749E20	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_0074BC00	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_0074D498	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_0074DD50	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_0074EEB0	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_0074F8C8	func_L00_0071EDF0	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L00_00751D70	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_00754C68	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_00757278	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_00758E90	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_0075B8C0	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_0075DB08	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_00762BB0	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_00764E80	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_00767580	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_00767FB0	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_00768770	func_L00_0071EDF0	a C++ destructor (it sets its class's table and calls the base class's), which has no result
+func_L00_004FF988	func_L01_0045AB50	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L00_00566770	func_L01_0046A0A8	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L00_0069C908	func_L01_004966F0	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L00_0076AA50	func_L01_004AF568	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L01_004B5B68	func_L01_004B47F0	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L01_004BAB30	func_L01_004B8618	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L01_004C9BC8	func_L01_004C9A80	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L01_0065B238	func_00502518	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L00_00566770	func_00502518	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L00_004FF988	func_L01_004B8618	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L00_00566770	func_L01_0045AB50	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L00_004FF988	func_L01_004B47F0	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L05_0046B9C8	func_L05_00468570	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L00_00566770	func_L01_004B8618	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L00_0069C908	func_L01_0045AB50	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L00_0051AE70	func_L05_00492668	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L01_004B5B68	func_L01_0046A0A8	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L05_004E1C30	func_L05_004E06A8	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L01_004BAB30	func_00502518	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L00_0069C908	func_L01_004C9A80	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L00_0076AA50	func_00502518	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L00_0069C908	func_L01_004AF568	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L00_0069C908	func_L01_004B8618	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L08_004B9C08	func_00474368	hands up what the call leaves in $v0; no caller on the disc reads it
+func_L08_004B9CC0	func_00474368	hands up what the call leaves in $v0; no caller on the disc reads it
+func_L00_0076AA50	func_L01_004C9A80	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L01_004B5B68	func_00502518	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L00_00566770	func_L01_004AF568	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L00_0076AA50	func_L01_0046A0A8	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+func_L00_004FF988	func_00502518	hands up what the call leaves in $v0; no direct call on the disc reads it (it is reached by its address too, and those callers were not traced)
+set_state	func_01EEBEA4	an inline of three functions that hand up what the call leaves in $v0; no direct call on the disc reads it

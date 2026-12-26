@@ -96,6 +96,12 @@ class Generator(unittest.TestCase):
         self.assertEqual(rac4.carried(value, Names(), {}, "x"),
                          {"names": ["func_00403230"], "types": {"func_00403230": ["int", "int"]}})
 
+    def test_a_guards_rows_are_in_pals_names(self):
+        table = "# about\n# name\treason\nD_00100000\tcode at 0x00100000, func_00200000's\nfunc_00300000\tgone\n"
+        said = {"D_00100000": "D_00100010", "func_00200000": "func_00200020", "func_00300000": f"func_{release.DEAD}_00300000"}.get
+        self.assertEqual(rac4.guard_rows(table, said),
+                         ["# name\treason", "D_00100010\tcode at 0x00100010, func_00200020's"])
+
     def test_every_key_of_the_primary_is_pals_too(self):
         """A new hostgen.json key, or a new table, of NTSC-U's that PAL was not written again for."""
         ours = json.loads((rac4.PRIMARY / "hostgen.json").read_text(encoding="utf-8"))
@@ -107,7 +113,7 @@ class Generator(unittest.TestCase):
             if key in own or key == "about":
                 continue
             with self.subTest(key):
-                if isinstance(value, str) and value.startswith("tables/"):
+                if isinstance(value, str) and value.startswith(("tables/", "checks/")):
                     self.assertEqual(pals[key], value)
                     self.assertTrue((rac4.RELEASE / value).is_file(), value)
                 elif isinstance(value, dict):
