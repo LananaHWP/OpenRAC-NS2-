@@ -299,7 +299,8 @@ void DirectRenderer::render_background(const FrameInput& input, RenderState& sta
     set_frame(input, false);
     m_painter->set_picture(state.target.picture_scale_x, state.target.wide_2d);
     m_painter->begin_frame();
-    m_painter->run(*input.recording, input.splices.first(input.splices_before_world));
+    m_painter
+        ->run(*input.recording, input.splices.first(input.splices_before_world), input.hud_items);
     flush(state, true);
     m_world_split = true;
 }
@@ -331,7 +332,7 @@ void DirectRenderer::prepare(const FrameInput& input, RenderState& state) {
     const stats::Scope decode("2d decode");
 
     m_painter->set_view_pictures(input.view_pictures);
-    m_painter->run(*input.recording, after_world);
+    m_painter->run(*input.recording, after_world, input.hud_items);
 }
 
 bool DirectRenderer::draws_nothing() const {

@@ -124,6 +124,9 @@ public:
         std::string_view pass_name = {},
         bool world_view = true
     );
+    // Draws again, into the bound target's alpha alone, what of `layer` glows: how far its alpha is
+    // above 0x80 (BucketRenderer::mark_glow).
+    void mark_glow(Layer layer, const renderer::FrameInput& input, renderer::RenderState& state);
     // Draws the sky's `shells` of the frame into the bound target, as draw_layer draws all of
     // them for the sky layer.
     void draw_sky(
@@ -770,6 +773,7 @@ private:
     );
     // build_groups' parts, also for set_instances' in-place path.
     static std::uint32_t group_key(const Instance& instance);
+    static bool mirrors(const Mat4& m);
     InstanceData instance_data(const Instance& instance) const;
     bool single_joint_candidate(const Instance& instance) const;
     static void pad_bounds(CasterBounds& bounds);
@@ -913,6 +917,10 @@ private:
     );
     std::array<MovedScenery, kSceneryLayers.size()> m_moved;  // One per scenery layer.
     std::vector<int> m_mod_hidden_ties;  // GameScenery::mod_hidden_ties, sorted
+    std::vector<std::uint8_t> m_tie_near_faces;         // GameScenery::tie_near_faces
+    std::vector<std::array<float, 4>> m_tie_spheres;    // GameScenery::tie_spheres
+    // Per tie, nonzero where the last chosen view leaves out its back faces; empty: none.
+    std::vector<std::uint8_t> m_tie_front_only;
     std::size_t m_moved_count = 0;       // instances moved now, over both layers
     // GameScenery::sway as move_scenery last took it, and how many instances sway now.
     std::array<std::vector<std::array<float, 2>>, kSceneryLayers.size()> m_sway;
@@ -931,6 +939,13 @@ private:
     // Gives the drawn terrain chunk's primitives the game's occlusion words, and makes the cached
     // visible lists stale when they or the far cull changed.
     void apply_terrain_occlusion(const GameScenery& game);
+
+    // Gives the ties their records' occlusion words (GameScenery::tie_occlusion) when they differ.
+    void apply_tie_occlusion(const std::vector<std::uint16_t>& words);
+
+    // Finds the ties whose back faces the game leaves out for a camera at `eye` with matrix `view`
+    // (m_tie_front_only); returns whether they changed.
+    bool choose_near_ties(const renderer::Vec3& eye, const renderer::Mat4& view);
     // The first time scenery layer `k` is moved: checks the game's matrices `now` are its loaded
     // instances' (nine in ten), and sizes its moved state.
     void check_scenery_order(std::size_t k, const std::vector<std::array<float, 12>>& now);
@@ -1025,8 +1040,9 @@ private:
     // Retained between the opaque rounds and the original blended passes.
     std::array<std::vector<bool>, kLayerCount> m_colour_visible;
     std::vector<Material> m_materials;  // The level's materials, then those added after.
-    std::vector<renderer::TextureHandle> m_textures;  // by image
-    std::vector<bool> m_motion_opaque_images;         // All texels guaranteed to have full alpha.
+    std::vector<renderer::TextureHandle> m_textures;       // by image
+    std::vector<renderer::TextureHandle> m_glow_textures;  // by image: LevelData::image_glow, or 0
+    std::vector<bool> m_motion_opaque_images;  // All texels guaranteed to have full alpha.
 
     // A texture the game swaps: its image (-1 none), that image's own texture, and the texture of
     // each picture it can be, by the game's number.
@@ -1199,6 +1215,8 @@ private:
     renderer::Shader m_surface_depth;        // Smooth-normal prepass with alpha testing.
     renderer::Shader m_surface_depth_solid;  // Smooth-normal prepass for opaque static geometry.
     renderer::Shader m_sky;                  // The sky shells' shader.
+    renderer::Shader m_glow_marks;           // mark_glow's; built by the first frame that glows.
+    bool m_glow_tried = false;               // m_glow_marks was built, or failed to.
     // The hero's own shadow map, used when there is no atlas.
     std::unique_ptr<renderer::FrameBuffer> m_hero_map;
     // The shadow depth shaders (alpha, solid): for separate maps, for the atlas, and their dry
@@ -1603,6 +1621,15 @@ private:
     static const renderer::RasterInputs& step_colour_inputs(
         const PreparedLayerColour& prepared, const VisibleStep& step
     );
+    // Builds mark_glow's shader; false, logged once, when it cannot be.
+    bool build_glow_shader();
+    // The texture of what glows in `material`'s image; 0 for none.
+    renderer::TextureHandle glow_texture(const Material& material) const;
+    // Whether `primitive` of `group` has anything above alpha 0x80.
+    bool glows(const DrawGroup& group, const Primitive& primitive) const;
+    // The marks of one culled layer, in a pass of their own, and of one group.
+    void draw_glow_marks(const LayerColourDraw& draw);
+    void draw_glow_group(VisibleLayer& drawn, std::size_t index);
     // Draws each group `step` takes.
     void draw_step_groups(VisibleLayer& drawn, VisibleStep& step);
     // Draws group `gi` when `step` takes it.

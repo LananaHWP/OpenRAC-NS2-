@@ -77,7 +77,7 @@ pub struct SaveSlotInfo {
 
 /// A save of a party's, in the co-op folder beside the game's (`<game's folder>-coop`). The game
 /// writes these while a party plays, never the player's own slots (port/game/common/lib/mc.c); they
-/// are started from the game's Multiplayer pages, so this list only shows them.
+/// are started from the game's Multiplayer pages, and Deadlocked can edit one in place.
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct CoopSaveInfo {
@@ -394,7 +394,7 @@ fn decode_bcd(byte: u8) -> Option<u32> {
 
 /// The save's clock (record 4): the console clock as sceCdReadClock gives it, BCD
 /// `stat, second, minute, hour, pad, day, month, year`. None when unset or invalid.
-fn parse_save_clock(clock: &[u8]) -> Option<String> {
+pub(crate) fn parse_save_clock(clock: &[u8]) -> Option<String> {
     if clock.len() < 8 || clock.iter().all(|&b| b == 0) {
         return None;
     }
@@ -682,6 +682,14 @@ pub fn inspect_saves(serial: &str) -> GameSaveStatus {
     inspect_card(&get_memcard_dir(serial), serial)
 }
 
+/// Match the editor even on a card with a second game's folder or only a party folder.
+fn slot_folder(card: &Path, serial: &str) -> Option<PathBuf> {
+    if crate::save_edit_rac4::edits_serial(serial) {
+        return crate::save_transfer::card_folder_name(serial).map(|name| card.join(name));
+    }
+    find_game_folder(card)
+}
+
 /// The card at `card_dir`: its slots, its title and its backups.
 fn inspect_card(card_dir: &Path, serial: &str) -> GameSaveStatus {
     let exists = card_dir.is_dir();
@@ -695,8 +703,9 @@ fn inspect_card(card_dir: &Path, serial: &str) -> GameSaveStatus {
         // The game's own folder inside the serial directory (e.g. BESCES-50916RATCHET): the
         // one the save editor opens, so the list of slots and the editor never show
         // different saves of the same card.
-        game_folder_name =
-            find_game_folder(card_dir).and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string()));
+        game_folder_name = slot_folder(card_dir, serial)
+            .filter(|p| p.is_dir())
+            .and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string()));
 
         // The backups on the card.
         if let Ok(entries) = fs::read_dir(card_dir) {
@@ -785,7 +794,8 @@ fn inspect_card(card_dir: &Path, serial: &str) -> GameSaveStatus {
                         && !is_empty
                         && (crate::save_edit::edits_serial(serial)
                             || crate::save_edit_rac2::edits_serial(serial)
-                            || crate::save_edit_rac3::edits_serial(serial)),
+                            || crate::save_edit_rac3::edits_serial(serial)
+                            || crate::save_edit_rac4::edits_serial(serial)),
                     mods: if exists && !is_empty { save_mods(&save_path) } else { None },
                 });
             }
@@ -808,7 +818,7 @@ fn inspect_card(card_dir: &Path, serial: &str) -> GameSaveStatus {
 }
 
 /// What ends the name of a card's co-op folder.
-const COOP_FOLDER_SUFFIX: &str = "-coop";
+pub(crate) const COOP_FOLDER_SUFFIX: &str = "-coop";
 
 /// The host named in the note beside a co-op save: a `host=` line.
 fn coop_host(save_path: &Path) -> Option<String> {
@@ -822,7 +832,7 @@ fn coop_host(save_path: &Path) -> Option<String> {
 fn coop_saves(card_dir: &Path, serial: &str) -> Vec<CoopSaveInfo> {
     // The game's own folder's: <game>-coop beside it, as mc.c names it, not any folder ending so.
     // A card with a party's saves and none of the player's has only that folder.
-    let folder = match find_game_folder(card_dir) {
+    let folder = match slot_folder(card_dir, serial) {
         Some(game) => {
             let mut name = game.file_name().unwrap_or_default().to_os_string();
             name.push(COOP_FOLDER_SUFFIX);
@@ -893,7 +903,7 @@ pub fn find_game_folder(card_dir: &Path) -> Option<PathBuf> {
 /// Whether `name` is the name of a backup on a card: one folder of its own, named
 /// `.backup_...`. A name with a path in it (an absolute path, `..`, a separator) is not:
 /// it would name something outside the card.
-fn is_backup_name(name: &str) -> bool {
+pub(crate) fn is_backup_name(name: &str) -> bool {
     let mut parts = Path::new(name).components();
     let one_folder = matches!(parts.next(), Some(std::path::Component::Normal(_))) && parts.next().is_none();
     one_folder && name.starts_with(".backup_")
@@ -1315,6 +1325,29 @@ mod tests {
         assert_eq!(windows_data_home(None, Some(profile.clone())), expected);
         assert_eq!(windows_data_home(Some(OsString::new()), Some(profile)), expected);
         assert_eq!(windows_data_home(None, None), None);
+    }
+
+    #[test]
+    fn deadlocked_lists_the_same_personal_and_party_slots_it_edits() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let serial = "SCUS_974.65";
+        let clock = [0, 0x30, 0x15, 0x14, 0, 0x25, 0x12, 0x26];
+        let data = save(&[(0, &1u32.to_le_bytes()), (39, &[0; 60]), (4, &clock)]);
+        fs::create_dir(root.join("Another game")).unwrap();
+        let party = root.join("BASCUS-97465RATCHET-coop");
+        fs::create_dir(&party).unwrap();
+        fs::write(party.join("save2.bin"), &data).unwrap();
+        let status = inspect_card(root, serial);
+        assert!(status.slots.is_empty());
+        assert_eq!(status.coop_saves[0].slot_index, 2);
+        let personal = root.join("BASCUS-97465RATCHET");
+        fs::create_dir(&personal).unwrap();
+        fs::write(personal.join("save0.bin"), &data).unwrap();
+        let status = inspect_card(root, serial);
+        assert!(status.slots[0].editable);
+        assert!(!status.slots[1].editable);
+        assert_eq!(status.coop_saves[0].slot_index, 2);
     }
 
     #[test]

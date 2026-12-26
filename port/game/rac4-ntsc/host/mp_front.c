@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "../../common/lib/mp_known.h"
+#include "coop_online.h"
 #include "menu_backdrop.h"
 #include "mp_front_live.h"
 #include "mp_front_parts.h"
@@ -192,7 +193,7 @@ static int front_page(int font, int page, openrac_game_ui_image* out) {
     out->width = (uint16_t)(1u << wide);
     out->height = (uint16_t)(1u << high);
     out->bits = small ? 4 : 8;
-    out->swizzled = OPENRAC_UI_IMAGE_TILED | (small ? 0u : OPENRAC_UI_IMAGE_PALETTE_ORDER);
+    out->swizzled = (OPENRAC_UI_SWIZZLED_PIXELS | OPENRAC_UI_SWIZZLED_UPRIGHT) | (small ? 0u : OPENRAC_UI_SWIZZLED_PALETTE);
 
     return out->pixels < GUEST_RAM_SIZE && out->palette < GUEST_RAM_SIZE;
 }
@@ -355,6 +356,16 @@ void func_L00_00719430(gaddr manager) {
 void func_L00_00718910(gaddr manager) {
     if (g_open) {
         rac4_front_tick();
+    }
+
+    rac4_coop_online_tick();
+
+    /* After a campaign its room is on show again. */
+    if (rac4_coop_take_return() && !g_open) {
+        rac4_front_want_coop();
+        open_front();
+    }
+    if (g_open) {
         return;
     }
 

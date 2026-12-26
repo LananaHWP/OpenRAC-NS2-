@@ -174,6 +174,8 @@
   ],
   "asm": {
     "enabled": true,
+    "wide": "mp/wide.json",
+    "wide_c": "mp/wide_c.tsv",
     "forward_unprototyped": true,
     "dirs": [],
     "gp": "0x002259FF",
@@ -249,7 +251,8 @@
   "returns_64": [
     "func_004495D8",
     "func_004FC560",
-    "func_00449990"
+    "func_00449990",
+    "func_0045F440"
   ],
   "vu0_assembly_from_retail": true,
   "variadic_thunks": true,
@@ -544,7 +547,7 @@
     ]
   },
   "records_by_address": true,
-  "records_in_registers": true,
+  "records_by_value": true,
   "unit_data": "tables/unit_data.tsv",
   "ps2_float": "tables/ps2_float.tsv",
   "ps2_float_helpers": true,

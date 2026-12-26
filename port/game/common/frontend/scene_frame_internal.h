@@ -29,6 +29,7 @@ struct SceneFrame {
     std::vector<renderer::EffectQuad> effects{};  // Effect quads moved between ticks, for input.
     // Attached strip vertices moved from the display list's tick to the displayed parent.
     std::vector<renderer::EffectVertex> strip_vertices{};
+    std::vector<renderer::UiItem> hud_items{};  // Moved split HUD, leaving the recording intact.
     // The moby layer as uploaded when split-screen views draw mobys of their own (Kept::live_views):
     // each view's world takes its own, then this one goes back (split_views.cpp).
     std::optional<std::vector<scene::Instance>> mobys{};

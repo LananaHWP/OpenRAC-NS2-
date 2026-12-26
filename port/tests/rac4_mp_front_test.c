@@ -7,12 +7,26 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
+#if defined(_WIN32)
+#include <direct.h>
+#define make_dir(p) _mkdir(p)
+#define drop_dir(p) _rmdir(p)
+#else
+#include <unistd.h>
+#define make_dir(p) mkdir((p), 0755)
+#define drop_dir(p) rmdir(p)
+#endif
+
+#include "../game/common/lib/mp_talk.h"
+#include "../game/rac4-ntsc/host/coop_online.h"
 #include "../game/rac4-ntsc/host/mp_front_live.h"
 #include "../game/rac4-ntsc/host/mp_match.h"
 #include "../game/rac4-ntsc/host/mp_net.h"
 #include "../game/rac4-ntsc/host/mp_results.h"
 #include "../game/rac4-ntsc/host/mp_wide.h"
+#include "../game/rac4-ntsc/host/save_format.h"
 #include "mpui/words.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
@@ -21,7 +35,6 @@
 #include "openrac/mp_ui.h"
 #include "openrac/net_wire.h"
 #include "openrac/player_login.h"
-#include "../game/common/lib/mp_talk.h"
 #include "openrac/social.h"
 
 static void check(int ok, int line) {
@@ -468,8 +481,10 @@ int openrac_data_file_write(const char* name, const char* text) {
     return 1;
 }
 
+static int on_screen = OPENRAC_FRONT_FIND;
+
 int openrac_front_screen(void) {
-    return OPENRAC_FRONT_FIND;
+    return on_screen;
 }
 
 void openrac_front_open(int screen) {
@@ -924,6 +939,342 @@ static void test_people(void) {
     CHECK(strcmp(social_said, "invite bbbb play.example.org:7770 QWERTY") == 0);
 }
 
+/* ---- The campaign with others ---- */
+
+static const struct rac4_mp_campaign* campaign;
+static struct mp_coop_advert asked_campaign;
+static uint8_t coop_said[16];
+static struct rac4_coop_plan begun;
+static int begins, begin_works = 1, campaign_end, coop_loading, host_started = -1;
+
+void rac4_mp_campaign(const struct rac4_mp_campaign* c) {
+    campaign = c;
+}
+
+void rac4_skin_close(void) {}
+
+void rac4_front_want_coop(void) {}
+
+void mp_client_pump(struct mp_client* c) {
+    (void)c;
+}
+
+int mp_client_leave(struct mp_client* c) {
+    c->room.in = c->room.campaign = 0;
+    return 1;
+}
+
+int mp_client_started(struct mp_client* c, int started) {
+    (void)c;
+    host_started = started;
+    return 1;
+}
+
+void mp_client_loading(struct mp_client* c, int seconds) {
+    (void)c;
+    coop_loading = seconds;
+}
+
+int mp_client_coop_advert(struct mp_client* c, const struct mp_coop_advert* advert) {
+    (void)c;
+    asked_campaign = *advert;
+    return 1;
+}
+
+int mp_client_coop_send(
+    struct mp_client* c, int to, int channel, const uint8_t* body, size_t size
+) {
+    (void)c, (void)to, (void)channel;
+    memcpy(coop_said, body, size < sizeof coop_said ? size : sizeof coop_said);
+    return 1;
+}
+
+int mp_client_create_coop(
+    struct mp_client* c, const struct mp_coop_advert* advert, const uint8_t* rest, size_t size
+) {
+    (void)c;
+    asked_campaign = *advert;
+    memcpy(asked_words, rest, size);
+    asked_size = size;
+    return 1;
+}
+
+int mp_client_join2(struct mp_client* c, const uint8_t* rest, size_t size) {
+    (void)c;
+    memcpy(asked_words, rest, size);
+    asked_size = size;
+    return 1;
+}
+
+int mp_coop_advert_read(struct mp_coop_advert* a, const uint8_t* bytes, size_t size) {
+    if (size != 3) {
+        return 0;
+    }
+
+    *a = (struct mp_coop_advert){.level = bytes[0], .difficulty = bytes[1], .mission = bytes[2]};
+    return 1;
+}
+
+int rac4_coop_start(const struct rac4_coop_plan* plan) {
+    begun = *plan;
+    begins++;
+    return begin_works;
+}
+
+int rac4_coop_take_end(void) {
+    const int end = campaign_end;
+
+    campaign_end = 0;
+    return end;
+}
+
+/* What every request about a campaign begins with, then `rest`. */
+static int asked_for(const char* rest, size_t size) {
+    const size_t head = 1 + 2 + sizeof MP_COOP_FAMILY - 1 + 1;
+
+    return asked_size >= head + size && asked_words[0] == RAC4_FRONT_POLICY
+           && memcmp(asked_words + 3, MP_COOP_FAMILY, sizeof MP_COOP_FAMILY - 1) == 0
+           && asked_words[head - 1] == 1 && memcmp(asked_words + head, rest, size) == 0;
+}
+
+static void coop_game(const char* code, int players, int level, int denial, int started) {
+    p_text(code), p_text("Skrunch"), p_u8(players), p_u8(4), p_text("");
+    p_u8(0), p_u8(3), p_u8(level), p_u8(2), p_u8(1);
+    p_i32(77), p_u8(0), p_u8(started), p_u8(0);
+    p_u8(31), p_u8(63), p_u8(0), p_u8(40), p_u8(0), p_u8(65), p_text("");
+    p_u8(1), p_u8(4), p_u8(0), p_u8(0), p_u8(0), p_u8(0), p_u8(denial);
+}
+
+/* The open campaigns with their reasons, then a room of one's own from its making to its end. */
+/* ---- The saved campaigns ---- */
+
+#define CARD "rac4_mp_front_card"
+
+const char* openrac_game_card_dir;
+
+static uint8_t saved[RAC4_SAVE_SIZE];
+
+static uint8_t* chunk(uint8_t* at, int32_t id, uint32_t size) {
+    memcpy(at, &id, 4);
+    memcpy(at + 4, &size, 4);
+
+    return at + 8;
+}
+
+static void seal(uint8_t* section, uint32_t size) {
+    const uint32_t data = size - 8;
+    const uint32_t sum = openrac_save_crc16(section + 8, data, RAC4_SAVE_GLOBAL_SIZE);
+
+    memcpy(section, &data, 4);
+    memcpy(section + 4, &sum, 4);
+}
+
+/* A campaign on `level` with `bolts`; on that planet two missions are open and the first is won. */
+static void save_campaign(const char* path, int32_t level, int32_t bolts) {
+    const uint32_t sizes[2] = {RAC4_SAVE_GLOBAL_SIZE, RAC4_SAVE_LEVEL_SIZE};
+    const int32_t ticks = 60;
+    uint8_t* at = saved + 16;
+
+    memset(saved, 0, sizeof saved);
+    memcpy(saved, sizes, sizeof sizes);
+    memcpy(chunk(at, RAC4_SAVE_CHUNK_LEVEL, 4), &level, 4);
+    memcpy(chunk(at + 12, RAC4_SAVE_CHUNK_PROGRESS, 4), &bolts, 4);
+    memcpy(chunk(at + 24, RAC4_SAVE_CHUNK_TIME, 4), &ticks, 4);
+    at += 36;
+    chunk(at, 7008, RAC4_SAVE_GLOBAL_SIZE - 8 - 36 - 8 - 8);
+    chunk(saved + 8 + RAC4_SAVE_GLOBAL_SIZE - 8, -1, 0);
+    seal(saved + 8, RAC4_SAVE_GLOBAL_SIZE);
+
+    for (unsigned n = 0; n < RAC4_SAVE_LEVELS; n++) {
+        uint8_t* const section = saved + 8 + RAC4_SAVE_GLOBAL_SIZE + n * RAC4_SAVE_LEVEL_SIZE;
+        uint8_t* const missions = chunk(section + 8, 7009, RAC4_SAVE_LEVEL_SIZE - 24);
+
+        chunk(section + RAC4_SAVE_LEVEL_SIZE - 8, -1, 0);
+
+        if ((int32_t)n == (level - 1) % 20) {
+            missions[8] = 6; /* open and won */
+            missions[9] = 1;
+            missions[10] = 3;
+            missions[12 + 8] = 2; /* open */
+        }
+
+        seal(section, RAC4_SAVE_LEVEL_SIZE);
+    }
+
+    FILE* const file = fopen(path, "wb");
+
+    CHECK(file != NULL && fwrite(saved, 1, sizeof saved, file) == sizeof saved);
+    fclose(file);
+}
+
+static void test_saves(void) {
+    openrac_game_card_dir = CARD;
+    make_dir(CARD);
+    make_dir(CARD "/" RAC4_SAVE_FOLDER);
+    save_campaign(CARD "/" RAC4_SAVE_FOLDER "/save1.bin", 26, 1204900);
+    save_campaign(CARD "/" RAC4_SAVE_FOLDER "/save2.bin", 3, 7);
+
+    /* One that was cut short is an empty place. */
+    FILE* const file = fopen(CARD "/" RAC4_SAVE_FOLDER "/save2.bin", "wb");
+
+    CHECK(file != NULL && fwrite(saved, 1, 100, file) == 100);
+    fclose(file);
+    rac4_front_live(&state);
+
+    const openrac_front_save* const saves = state.coop.saves;
+
+    CHECK(state.coop.save_count == 4 && state.coop.save == -1);
+    CHECK(!saves[0].used && saves[1].used && !saves[2].used && !saves[3].used);
+    CHECK(saves[1].planet.level == 6 && saves[1].difficulty == -1);
+    CHECK(strcmp(saves[1].bolts, "1,204,900") == 0 && saves[1].saved[0] != 0);
+    give(OPENRAC_FRONT_DO_COOP_SAVE, 0, 2, 0, "");
+    rac4_front_live(&state);
+    CHECK(state.coop.save == -1 && state.coop.planet.level == 1);
+    give(OPENRAC_FRONT_DO_COOP_SAVE, 0, 1, 0, "");
+    rac4_front_live(&state);
+    CHECK(state.coop.save == 1 && state.coop.planet.level == 6 && state.coop.mission_count > 2);
+    CHECK(state.coop.missions[0].stars == 3 && state.coop.missions[1].open);
+    CHECK(state.coop.missions[1].stars == 0 && !state.coop.missions[2].open);
+    give(OPENRAC_FRONT_DO_COOP_HOST, 0, 0, 0, "");
+    CHECK(asked_campaign.level == 26 && asked_campaign.mission == 1);
+    CHECK(rac4_coop_room()->plan.slot == 1);
+    give(OPENRAC_FRONT_DO_COOP_SAVE, 0, -1, 0, "");
+    rac4_front_live(&state);
+    CHECK(state.coop.save == -1 && state.coop.planet.level == 1);
+
+    remove(CARD "/" RAC4_SAVE_FOLDER "/save1.bin");
+    remove(CARD "/" RAC4_SAVE_FOLDER "/save2.bin");
+    drop_dir(CARD "/" RAC4_SAVE_FOLDER);
+    drop_dir(CARD);
+    openrac_game_card_dir = NULL;
+}
+
+static void test_coop(void) {
+    memset(&client, 0, sizeof client);
+    client.phase = MP_READY;
+    client.session = 5;
+    client.offer = OFFER_FILTERS;
+    client.admin = 1;
+    rac4_front_link_opening();
+    rac4_front_live(&state);
+    CHECK(!state.coop.offered && !state.coop.room);
+    give(OPENRAC_FRONT_DO_COOP_HOST, 0, 0, 0, "");
+    CHECK(!asked_for("", 0));
+    client.campaigns = 1;
+    on_screen = OPENRAC_FRONT_COOP;
+    rac4_front_ask_games();
+    CHECK(asked_for("", 0));
+    rac4_front_live(&state);
+    CHECK(state.coop.offered && state.coop.searching && state.coop.game_count == 0);
+    CHECK(state.coop.option_count == 3 && state.coop.planet.level == 1);
+
+    p_u8(PARTY_LIST2), p_u8(1), p_u8(5);
+    coop_game("ROOM01", 2, 26, 0, 0), coop_game("ROOM02", 1, 27, 8, 0);
+    coop_game("ROOM03", 1, 28, 9, 0), coop_game("ROOM04", 4, 29, 0, 0);
+    coop_game("ROOM05", 3, 30, 0, 1);
+    arrive(PACKET_PARTY);
+    rac4_front_live(&state);
+
+    const openrac_front_coop_game* const games = state.coop.games;
+
+    CHECK(state.coop.game_count == 5 && state.game_count == 0 && !state.coop.searching);
+    CHECK(games[0].planet.level == 6 && games[0].difficulty == 2 && games[0].ping == 65);
+    CHECK(games[0].flags == 0 && games[0].reason[0] == 0);
+    CHECK(strcmp(games[1].reason, "Needs the European game") == 0);
+    CHECK(strcmp(games[2].reason, "Other version of OpenRAC") == 0);
+    CHECK(strcmp(games[3].reason, "Game full.") == 0);
+    CHECK(games[3].flags == OPENRAC_FRONT_GAME_REFUSED);
+    CHECK(games[4].flags == OPENRAC_FRONT_GAME_STARTED && games[4].reason[0] == 0);
+    give(OPENRAC_FRONT_DO_COOP_JOIN, 0, 0, games[0].key, "");
+    CHECK(asked_for("\0\0\6ROOM01\0\0\0\0\377\377", 15));
+    give(OPENRAC_FRONT_DO_COOP_JOIN, 0, 0, 0, "K7RQ2M");
+    CHECK(asked_for("\0\0\6K7RQ2M\0\0\0\0\377\377", 15));
+    client.room.in = 0;
+    campaign->refused(ERROR_PARTY_FULL);
+    rac4_front_tick();
+    rac4_front_live(&state);
+
+    memset(&profile, 0, sizeof profile);
+    snprintf(client.name, sizeof client.name, "Ann");
+    test_saves();
+
+    /* Friends only without a friend: nobody gets in without the code. */
+    give(OPENRAC_FRONT_DO_COOP_STEP, 0, 1, 0, "");
+    give(OPENRAC_FRONT_DO_COOP_STEP, 1, 1, 0, "");
+    give(OPENRAC_FRONT_DO_COOP_HOST, 0, 0, 0, "");
+    CHECK(asked_for("\2\0\3Ann\14\37\77\0\0\0\0\1\0\377\377", 17));
+    CHECK(asked_campaign.level == 21 && asked_campaign.difficulty == 2);
+
+    /* With one he alone is named. */
+    fill_key(profile.friends[0].player.key, 'b');
+    profile.friend_count = 1;
+    give(OPENRAC_FRONT_DO_COOP_HOST, 0, 0, 0, "");
+    CHECK(asked_for("\2\0\3Ann\4\37\77\0\1\0\100bbb", 15));
+
+    /* The room: its code, its players, and only the difficulty to choose. */
+    client.room = (struct mp_room){.in = 1, .count = 2, .capacity = 2, .campaign = 1, .host = 5};
+    memcpy(client.room.code, "ROOM09", 7);
+    client.room.member[0] = (struct mp_member){.session = 5, .name = "Ann", .client = 0};
+    client.room.member[1] = (struct mp_member){.session = 6, .name = "Bob", .client = 1};
+    rac4_coop_online_tick();
+    rac4_front_live(&state);
+    CHECK(state.stage == OPENRAC_FRONT_STAGE_ROOM && state.coop.room);
+    CHECK(strcmp(state.coop.code, "ROOM09") == 0 && state.coop.option_count == 1);
+    CHECK(state.people_count == 2 && state.match.most == 2 && state.match.host);
+    CHECK(state.people[0].flags & OPENRAC_FRONT_HOST && state.people[1].team == 1);
+    CHECK(!state.match.can_start && state.match.countdown == -1);
+    CHECK(state.match.ready == 1 && !state.match.can_ready); /* the host starts instead */
+    give(OPENRAC_FRONT_DO_COOP_STEP, 0, 1, 0, "");
+    CHECK(asked_campaign.difficulty == 3 && coop_said[0] == 0x41);
+
+    /* Bob is ready for this plan; the game starts for both. */
+    const uint8_t ready[8] = {0x40, 1, coop_said[2], coop_said[3], 4};
+
+    campaign->message(1, 41, ready, sizeof ready);
+    rac4_front_live(&state);
+    CHECK(state.match.can_start && state.people[1].flags & OPENRAC_FRONT_READY);
+    CHECK(state.people[1].skin == 4);
+    give(OPENRAC_FRONT_DO_START, 0, 0, 0, "");
+    rac4_front_live(&state);
+    CHECK(state.match.countdown == COOP_ROOM_SECONDS && begins == 0);
+    rac4_coop_room()->starts = 1; /* the count is over */
+    rac4_coop_online_tick();
+    CHECK(begins == 1 && begun.seats == 3 && begun.level == 21 && begun.difficulty == 3);
+    CHECK(strcmp(rac4_coop_name(1), "Bob") == 0 && rac4_coop_name(3)[0] == 0);
+    CHECK(host_started == 1);
+
+    /* The game's link: its messages alone, and the end of the load. */
+    const struct coop_link* const link = coop_link_room();
+    uint8_t bytes[COOP_STATE_MOST];
+    int from = -1, channel = -1;
+
+    CHECK(link != NULL && link->here() == 3);
+    campaign->message(1, 40, (const uint8_t*)"0123456789abcdef", 16);
+    CHECK(link->receive(&from, &channel, bytes) == 16 && from == 1 && channel == 40);
+    link->loads(1);
+    CHECK(coop_loading > 0 && link->seated() == 3);
+    link->loads(0);
+    CHECK(coop_loading == 0 && link->receive(&from, &channel, bytes) == 0);
+
+    /* Its end: the room again, with nobody ready. */
+    campaign_end = RAC4_COOP_NOT_ALIKE;
+    rac4_coop_online_tick();
+    CHECK(rac4_coop_take_return() && !rac4_coop_take_return() && host_started == 0);
+    rac4_front_live(&state);
+    CHECK(state.stage == OPENRAC_FRONT_STAGE_ROOM && !state.match.can_start);
+
+    /* A start that fails, and leaving. */
+    begin_works = 0;
+    campaign->message(1, 41, ready, sizeof ready);
+    give(OPENRAC_FRONT_DO_START, 0, 0, 0, "");
+    rac4_coop_room()->starts = 1;
+    rac4_coop_online_tick();
+    CHECK(begins == 2 && rac4_coop_room()->in && !rac4_coop_room()->playing);
+    give(OPENRAC_FRONT_DO_LEAVE_GAME, 0, 0, 0, "");
+    CHECK(!client.room.in && coop_link_room() == NULL);
+    on_screen = OPENRAC_FRONT_FIND;
+}
+
 int main(void) {
     openrac_guest_base = calloc(1, GUEST_RAM_SIZE + 0x1000);
     openrac_say_in(1);
@@ -936,6 +1287,7 @@ int main(void) {
     test_results();
     test_servers();
     test_people();
+    test_coop();
     puts("rac4 online screens passed");
 
     return 0;

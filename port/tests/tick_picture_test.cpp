@@ -62,16 +62,6 @@ void test_vendor_opening_keeps_the_picture() {
     );
 }
 
-// A game that records all its 2D sends no list: a world with no 2D is a whole frame.
-void test_world_without_list() {
-    TickPictures pictures;
-    TickFacts tick = level_tick(kAllLayers, 0, 0);
-
-    tick.whole_without_list = true;
-    CHECK(pictures.choose(tick) == TickPicture::Draw);
-    CHECK(pictures.choose(tick) == TickPicture::Draw);
-}
-
 // The take-off: the fade's black ticks without a world, then a world whose only 2D is the fade's
 // clears before it. That tick stands for the last; the next, with its list, is drawn.
 void test_take_off_world_without_its_list_stands() {
@@ -85,6 +75,23 @@ void test_take_off_world_without_its_list_stands() {
     // In play, a world tick with its whole list before the world (the flight's) is drawn.
     CHECK(pictures.choose(level_tick(0x11u, 9856, 9856)) == TickPicture::Draw);
     CHECK(pictures.choose(level_tick(kMobysOnly, 44176, kPlayBeforeWorld)) == TickPicture::Draw);
+}
+
+// A game that hands its world over in commands has no 2D list: each of its worlds is a finished
+// picture (Size Matters).
+void test_a_world_in_commands_waits_for_no_list() {
+    TickPictures pictures;
+    TickFacts tick = level_tick(kAllLayers, 0, 0);
+
+    tick.sends_lists = false;
+
+    // The first world after ticks without one, and those that follow.
+    CHECK(pictures.choose(tick) == TickPicture::Draw);
+    tick.draws = 0;
+    (void)pictures.choose(tick);
+    tick.draws = kAllLayers;
+    CHECK(pictures.choose(tick) == TickPicture::Draw);
+    CHECK(pictures.choose(tick) == TickPicture::Draw);
 }
 
 // After the pause menu closes: no world under the page menu's list stands for at most
@@ -196,9 +203,9 @@ int main() {
     test_vendor_opening_keeps_the_picture();
     test_take_off_world_without_its_list_stands();
     test_menu_gap_stands_a_few_ticks();
+    test_a_world_in_commands_waits_for_no_list();
     test_outside_a_level_ticks_are_drawn();
     test_another_level_forgets_the_picture();
-    test_world_without_list();
     test_story_card_after_a_page_menu_is_drawn();
 
     return openrac::test::result();

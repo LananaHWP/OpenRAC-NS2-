@@ -20,9 +20,17 @@ void draw_without(Front& front, Area body) {
     Ui& ui = front.ui();
     Painter& paint = front.paint();
     Area box = draw_box(ui, body);
-    box = Area{box.middle_x() - 190.0f, box.y + 46.0f, 380.0f, box.h - 46.0f};
-    paint.icon(Icon::PEOPLE, box.cut_top(46.0f), 44.0f, theme::kGold.faded(0.85f));
-    box.cut_top(8.0f);
+    const float above = look().side_art != nullptr ? 6.0f : 46.0f;
+    box = Area{box.middle_x() - 190.0f, box.y + above, 380.0f, box.h - above};
+
+    if (look().side_art != nullptr) {
+        Area art = box.cut_top(104.0f).inset(90.0f, 0.0f);
+        look().side_art(front, art, OPENRAC_FRONT_CLAN, 0.0f);
+    } else {
+        paint.icon(Icon::PEOPLE, box.cut_top(46.0f), 44.0f, theme::kGold.faded(0.85f));
+        box.cut_top(8.0f);
+    }
+
     paint.text(
         box.cut_top(theme::kTitle),
         invited ? say("CLAN INVITATION") : say("NO CLAN YET"),
@@ -82,7 +90,9 @@ void draw_clan(Front& front, Area body) {
         return;
     }
 
-    Area side = body.cut_right(front.wide() ? 270.0f : 200.0f);
+    // Beside a picture the narrow page gives the names less, so that the places fit.
+    const bool tight = !front.wide() && look().side_art != nullptr;
+    Area side = body.cut_right(front.wide() ? 270.0f : tight ? 190.0f : 200.0f);
     body.cut_right(theme::kGap);
     // Those who were asked and have not answered stand in the list too, and are not counted.
     const auto members =
@@ -111,7 +121,7 @@ void draw_clan(Front& front, Area body) {
         draw_card_icons(front, line.cut_right(36.0f), person, row.item.focused);
         line.cut_right(6.0f);
         paint.text(
-            line.cut_left(line.w * 0.5f),
+            line.cut_left(line.w * (tight ? 0.42f : 0.5f)),
             person.name,
             kBodyText,
             online ? name_colour(person.flags, row.item.focused) : theme::kMuted
@@ -135,6 +145,15 @@ void draw_clan(Front& front, Area body) {
     const int count = state.clan_leader != 0 ? 3 : 1;
     CommandBox commands(ui, side.cut_bottom(CommandBox::height(count)), count);
     side.cut_bottom(theme::kGap);
+
+    if (look().side_art != nullptr) {
+        // A long message is worth more than the picture.
+        const auto lines =
+            paint.wrap(state.clan_message, kBodyText, side.w - 2.0f * theme::kPad).size();
+        const float message = 18.0f * static_cast<float>(std::max<std::size_t>(lines, 3)) + 42.0f;
+        look().side_art(front, side, OPENRAC_FRONT_CLAN, message);
+    }
+
     Area box = draw_text_box(ui, side);
     Area title = box.cut_top(theme::kRow + 2.0f);
 

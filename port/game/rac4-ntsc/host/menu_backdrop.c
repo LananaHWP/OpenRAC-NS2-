@@ -4,17 +4,20 @@
  * What stands behind the multiplayer menus, over the whole window, however wide. The disc has nothing
  * there: 0x00707C28 sets the clear colour to black, and 0x00707F28 clears the frame and draws the
  * page's panel alone. So this is the port's addition, one for the disc's own pages and for the online
- * screens. s_look is the one place that says which; OPENRAC_RAC4_BACKDROP tries another. */
+ * screens, and behind a match that waits for its players. s_look is the one place that says which;
+ * OPENRAC_RAC4_BACKDROP tries another. */
 #include "menu_backdrop.h"
 
 #include <stdlib.h>
 #include <string.h>
 
+#include "draw_state.h"
 #include "mp_front_live.h"
 #include "openrac/frame.h"
 #include "openrac/guest.h"
 #include "openrac/host_env.h"
 #include "rac4_game.h"
+#include "views.h"
 
 enum look {
     LOOK_BLACK, /* as the disc */
@@ -28,7 +31,11 @@ static int s_score_on_match = 1;
 
 #define BACKDROP 0x52340013u
 #define LAST_VIEW 0x52340014u
-#define PLAIN 0x80808080u
+#define PLAIN 0x80u
+/* A match that waits for its players (MODE_ASSEMBLE) is black for some seconds, then says so on black.
+ * The menus' picture comes up behind that; not in the moment it takes when all are there. */
+#define WAIT_BLACK 60 /* frames */
+#define WAIT_RISE 60
 #define DARKENED 0x80383838u
 
 #define ARENA_MAP 0
@@ -44,12 +51,51 @@ static int s_score_on_match = 1;
 #define MENU_RED (CONTENTS + 0xBAF8u)
 #define RED_SIDE 256
 #define RED_HEADER 0x20u
-#define RED_COLOURS 0x400u
+#define PALETTE_BYTES 0x400u
 #define RED_FORMAT 0x13u /* 256 colours */
 
 static int s_due, s_score; /* the next clear is a menu's, of GAME SCORE */
 static int s_ready, s_kept;
 static unsigned s_program;
+
+/* The map's program and panel, kept on the game thread until level zero draws its scores. */
+static unsigned s_panel_program;
+static openrac_ui_quad s_panel;
+
+void rac4_menu_keep_panel(const openrac_ui_quad* panel) {
+    const unsigned program = rac4_program_loads();
+
+    /* The picture and its rectangle stay fixed throughout the match. */
+    if (program == s_panel_program) {
+        return;
+    }
+
+    const openrac_game_ui_image* image = &panel->image;
+    const uint32_t pixels = (uint32_t)image->width * image->height;
+    uint32_t bytes;
+    const gaddr room = openrac_front_image_room(&bytes);
+
+    /* Only a complete eight-bit panel fits in the reserved part of the picture room. */
+    if (image->bits != 8 || pixels > RAC4_PANEL_BYTES - PALETTE_BYTES || bytes < RAC4_PANEL_BYTES
+        || image->pixels > openrac_guest_ram_size - pixels
+        || image->palette > openrac_guest_ram_size - PALETTE_BYTES) {
+        return;
+    }
+
+    /* Level zero replaces the map's memory before the score page opens. */
+    s_panel_program = program;
+    s_panel = *panel;
+    s_panel.image.palette = room + bytes - RAC4_PANEL_BYTES;
+    s_panel.image.pixels = s_panel.image.palette + PALETTE_BYTES;
+    openrac_front_hand_over(s_panel.image.palette, G(image->palette), PALETTE_BYTES);
+    openrac_front_hand_over(s_panel.image.pixels, G(image->pixels), pixels);
+    s_panel.flags = OPENRAC_UI_SHADED;
+
+    /* The score darkens all four corners by the same amount as the views. */
+    for (unsigned n = 0; n < 4; ++n) {
+        s_panel.rgba[n] = DARKENED;
+    }
+}
 
 /* One pass of the blur along `count` lines of `length` pixels, `step` bytes from one to the next, the
  * ends repeated. */
@@ -115,8 +161,9 @@ static int make_arena(void) {
 static int make_red(void) {
     static uint8_t rgba[4 * RED_SIDE * RED_SIDE];
 
-    uint8_t* const file =
-        rac4_front_read_file(MENU_START, MENU_RED, RED_HEADER + RED_COLOURS + RED_SIDE * RED_SIDE);
+    uint8_t* const file = rac4_front_read_file(
+        MENU_START, MENU_RED, RED_HEADER + PALETTE_BYTES + RED_SIDE * RED_SIDE
+    );
     uint32_t head[3] = {0, 0, 0};
 
     if (file == NULL) {
@@ -129,7 +176,7 @@ static int make_red(void) {
                       && head[2] == RED_FORMAT;
 
     for (int n = 0; known && n < RED_SIDE * RED_SIDE; n++) {
-        const unsigned index = file[RED_HEADER + RED_COLOURS + n];
+        const unsigned index = file[RED_HEADER + PALETTE_BYTES + n];
         /* The console's order of a palette: the middle two rows of eight of each 32 change places. */
         const unsigned at = (index & ~0x18u) | (index & 0x08u) << 1 | (index & 0x10u) >> 1;
 
@@ -164,7 +211,8 @@ static void read_look(void) {
     s_score_on_match = strstr(v, "match") != NULL;
 }
 
-static void draw_backdrop(int score) {
+/* Draws the menus' picture at brightness `level` (0x80 for as it is). */
+static void draw_backdrop(int score, uint32_t level) {
     static int asked;
 
     if (!asked) {
@@ -184,7 +232,12 @@ static void draw_backdrop(int score) {
     }
 
     if (s_ready == 2) {
-        openrac_frame_picture(BACKDROP, NULL, PLAIN, OPENRAC_BLEND_OPAQUE | OPENRAC_PICTURE_WHOLE);
+        openrac_frame_picture(
+            BACKDROP,
+            NULL,
+            0x80000000u | level * 0x010101u,
+            OPENRAC_BLEND_OPAQUE | OPENRAC_PICTURE_WHOLE
+        );
     }
 
     /* Before the first level there is no match to look back at. */
@@ -198,10 +251,17 @@ static void draw_backdrop(int score) {
     }
 
     openrac_frame_picture(LAST_VIEW, NULL, DARKENED, OPENRAC_BLEND_OPAQUE | OPENRAC_PICTURE_WHOLE);
+
+    /* The retained world has the players' views alone. The panel followed them in the HUD pass. */
+    if (s_panel_program + 1 == s_program) {
+        rac4_wide(1);
+        rac4_draw_panel(&s_panel);
+        rac4_wide(0);
+    }
 }
 
 void rac4_menu_backdrop_draw(void) {
-    draw_backdrop(0);
+    draw_backdrop(0, PLAIN);
 }
 
 void rac4_menu_backdrop_next(int score) {
@@ -209,9 +269,23 @@ void rac4_menu_backdrop_next(int score) {
     s_score = score;
 }
 
+static int s_waited; /* frames the match has waited for its players, black */
+
 void rac4_menu_cleared(void) {
+    if (GREF(int32_t, GAME_MODE) != MODE_ASSEMBLE) {
+        s_waited = 0;
+    }
+
     if (s_due) {
         s_due = 0;
-        draw_backdrop(s_score);
+        draw_backdrop(s_score, PLAIN);
+    }
+}
+
+void rac4_menu_covered(void) {
+    if (GREF(int32_t, GAME_MODE) == MODE_ASSEMBLE && ++s_waited > WAIT_BLACK) {
+        const int up = s_waited - WAIT_BLACK;
+
+        draw_backdrop(0, up < WAIT_RISE ? PLAIN * (uint32_t)up / WAIT_RISE : PLAIN);
     }
 }

@@ -87,6 +87,9 @@ void openrac_guest_add_level_program(int level, gaddr base, const uint8_t* bytes
     note('k');
 }
 
+/* No skin model is shown here (host/skin_model.c). */
+void rac4_skin_leave(void) {}
+
 /* The game's copy: the entry of the buffer's program, the buffer used for something else after. */
 int func_001579A0__game(void) {
     const int entry = GREF(int32_t, RECORDS + 12u);
@@ -96,8 +99,9 @@ int func_001579A0__game(void) {
     return entry;
 }
 
-void func_0045CA60(int level, int save, int mission) {
-    CHECK(save == 0 && mission == -1);
+/* The developer start leaves the mission choice to the level switch. */
+void rac4_request_level(int level, int mission) {
+    CHECK(mission == -1);
     asked = level;
 }
 

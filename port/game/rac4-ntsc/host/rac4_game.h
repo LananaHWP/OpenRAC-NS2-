@@ -15,6 +15,9 @@
 /* The front end's own program, as an overlay (tools/hostgen/rac4_view.py). */
 #define FRONTBIN_OVERLAY 99
 
+/* The maps share the first map's program (seen in game code: func_001579A0). */
+#define MATCH_OVERLAY 41
+
 /* The mode the program's loop runs (func_0047EFA8 enters the one asked for; the levels' loop is
  * func_L00_00594458): the values the port tells apart. */
 #define GAME_MODE 0x0021DDB4u
@@ -54,12 +57,16 @@ enum {
 #define HERO_INVENTORY 0x26E4u
 #define HERO_HEALTH 0x2E20u     /* a float */
 #define HERO_MAX_HEALTH 0x2F24u /* a float */
-#define HERO_CARRIED 0x2EE8u /* a flag he carries, a moby (0x00417BB8 in the maps) */
+#define HERO_CARRIED 0x2EE8u    /* a flag he carries, a moby (0x00417BB8 in the maps) */
 #define HERO_MOBY 0x2EF0u
 #define HERO_VEHICLE 0x2EF4u
 #define HERO_SEAT 0x2EFCu
 #define HERO_PAD 0x2F00u
 #define HERO_PLAYER 0x2F10u
+/* The switch a pick makes (func_00516C30): the item asked back into the first hand, and the word
+ * that asks. */
+#define HERO_ASKED_ITEM 0x26A4u
+#define HERO_ASKED 0x26BCu
 
 /* His states: Up Your Arsenal's numbers (func_005274A0's switch). */
 #define STATE_VEHICLE 0x31
@@ -89,11 +96,16 @@ enum {
 
 /* play.c */
 int rac4_level_known(int level);
+/* Returns whether the campaign has a co-op program for this room or test destination. */
+int rac4_coop_level_known(int level);
 int rac4_in_level(void);
 gaddr rac4_hero(void);
 /* program.c */
 uint32_t rac4_program_loads(void);
 int rac4_start_level(int level);
+
+/* Requests a developer or scripted start, via the multiplayer menu between maps (walk.c). */
+void rac4_request_level(int level, int mission);
 
 /* sound.c */
 /* No answer of the sound library is owed any more: another program starts (exec.c). */

@@ -1,6 +1,12 @@
 # Written by port/tools/hostgen/release_rac4.py from port/game/rac4-ntsc/mp/wide_c.tsv, which has the reasons; do not edit.
 func_0015E728	bound	i = 9
 func_005430B0	bound	func_00472E40(10)
+func_0015E7B8	bound	p + 10
+func_0015F2A8	bound	p + 10
+func_00511E28	bound	remaining = 9
+func_L01_003D8C08	bound	remaining = 9
+func_L00_0059A318	bound	9
+func_L41_0062A0F0	bound	9
 func_0015A1A0	not bound	D_001721E0.f0 >= 10
 func_0015A8E0	not bound	*D_001721E0 >= 10
 func_00415F40	not bound	level < 10
@@ -34,10 +40,13 @@ func_L00_00707320	value WHOLE	t & 15
 func_00499A50	value HUD_RESET	0xC4
 func_00499B20	ea HUD_ORDER	D_002F3508.f84[k - 1]
 func_00499D28	ea HUD_ORDER	D_002F3508.f84[i - 1]
+func_L99_004381F0	ea HERO_LIST	D_00336538[n]
 func_005436B0	value TEAM_COUNTS	counts
 func_005436B0	value TEAM_BYTES	sizeof(counts)
 func_L41_00419890	value TEAM_SEEN	seen
 func_L41_00419890	bound	func_00453E20(seen, 0, 10)
+func_L00_0075C4D0	value TEAM_SEEN	seen
+func_L00_0075C4D0	bound	func_0011A518(seen, 0, 10)
 func_00545A90	value CLEAR_RESULTS	&D_001E0DF8 #1
 func_00545A90	ea MEMBERS	D_001E0DF8.f28[D_003367B8[i]->f2F14].f0[D_001E0DF8.f28[D_003367B8[i]->f2F14].f50]
 func_00545A90	ea MEMBERS	results->f28[team].f0[results->f28[team].f50]
@@ -56,3 +65,6 @@ func_L41_003E0110	value TINT	team << 11
 func_L41_003DD2E8	value TINT	arg1 << 11
 func_L41_003DE2A0	value TINT	arg1 << 11
 func_L41_00446B00	value TINT	arg1 << 11
+func_L01_00594638	not bound	j == 10
+func_L01_00594638	not bound	j > 10
+func_L00_005F3970	not bound	p->fC < 10

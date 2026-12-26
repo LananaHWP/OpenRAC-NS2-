@@ -106,7 +106,8 @@ void keep_tick(
     std::span<const std::uint8_t> ram,
     const host::GameState& state,
     std::uint32_t draws,
-    TickMobys&& mobys
+    TickMobys&& mobys,
+    bool adjacent
 );
 
 // How many of `splices` (in order) go before the world, the 2D path split at `before_world`: those

@@ -21,16 +21,19 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
+#include "frame_seek.hpp"
+#include "game/common/key_labels.h"
 #include "game/common/keyboard_mouse/core.hpp"
 #include "game/common/keyboard_mouse/direct.hpp"
 #include "game/common/keyboard_mouse/free_look.hpp"
 #include "game/common/keyboard_mouse/menu_mouse.hpp"
-#include "game/common/key_labels.h"
+#include "game/rac4-ntsc/host/coop.h"
+#include "game/rac4-ntsc/host/coop_mouse.h"
 #include "game/rac4-ntsc/host/menu_font.h"
 #include "game/rac4-ntsc/host/mouse_cameras.h"
-#include "frame_seek.hpp"
 #include "openrac/game_host.h"
 #include "openrac/mod.hpp"
 #include "places.hpp"
@@ -105,6 +108,25 @@ void cameras(const Tick& t, bool ring, bool pad_look, std::uint16_t pad_buttons,
     }
 
     g_cams.stick_speed = vehicle;
+
+    // A campaign online: every computer turns this player's camera, by what goes out with his pad.
+    if (rac4_coop_on() != 0) {
+        const bool turns = rac4_coop_mouse_turns() != 0;
+
+        // A camera or a gun takes the motion itself; the stick rests.
+        if (turns && m.looks) {
+            rac4_coop_mouse_look(
+                kbm::DirectLook::yaw(m.dx, m.dy, g_set.look),
+                kbm::DirectLook::pitch(m.dx, m.dy, g_set.look),
+                g_set.look.pitch_holds ? 0 : 1
+            );
+        }
+
+        g_gun_left = g_gun_down = 0.0f;
+        g_cams.aims = g_cams.follows = false;
+        g_cams.route(t, m.looks && !turns, m.dx, m.dy, g_play.look, g_set, v);
+        return;
+    }
 
     // A gun that the mouse turns takes the motion at its own update; the stick stays at rest.
     if (vehicle && openrac_rac4_gun_turned() != 0) {
@@ -272,8 +294,10 @@ void menus_mouse(const Tick& t, bool play, kbm::ActionSet& held, kbm::Virtual& v
         g_list.slide(row, px, v);
     } else if (!row.hit && frame != nullptr && item_mouse(*frame, click, moved, px, py)) {
         g_click_held = true;
-    } else if (g_list.point(row, click, moved, px, py, g_play.pulses)
-               || (click && !kbm::lists::click_is_cross(g_list.frame(), row.list, dialog))) {
+    } else if (
+        g_list.point(row, click, moved, px, py, g_play.pulses)
+        || (click && !kbm::lists::click_is_cross(g_list.frame(), row.list, dialog))
+    ) {
         g_click_held = true;
     }
 
@@ -309,18 +333,17 @@ void keys_end_seek(kbm::ActionSet held) {
 void show_keys(const Tick& t) {
     namespace kp = openrac::key_prompts;
     // The icons' cells by glyph code, from 0x10: the four shapes, L1, R1, L2, R2 and the sticks.
-    constexpr std::array<kp::Cell, RAC4_ICONS> kCodes = {
-        kp::kCross,
-        kp::kCircle,
-        kp::kTriangle,
-        kp::kSquare,
-        kp::L1,
-        kp::R1,
-        kp::L2,
-        kp::R2,
-        kp::kLeftStick,
-        kp::kRightStick
-    };
+    constexpr std::array<kp::Cell, RAC4_ICONS> kCodes =
+        {kp::kCross,
+         kp::kCircle,
+         kp::kTriangle,
+         kp::kSquare,
+         kp::L1,
+         kp::R1,
+         kp::L2,
+         kp::R2,
+         kp::kLeftStick,
+         kp::kRightStick};
     std::array<Action, 8> actions = kbm::prompt_actions(t.where, -1);
 
     // Lock-strafe and first person: the shoulder buttons do other jobs (strafe_buttons.hpp).
@@ -350,6 +373,56 @@ void show_keys(const Tick& t) {
     openrac_rac4_key_icons(shown.data());
 }
 
+// Whether `key` moves the player, presses a button or takes a gun in play.
+bool has_play_job(int key) {
+    // The actions of play alone: a menu's may share their keys.
+    for (int i = 0; i < kbm::kActionCount; ++i) {
+        const Action a = static_cast<Action>(i);
+
+        if (kbm::kActions[static_cast<std::size_t>(i)].group != kbm::Group::Play) {
+            continue;
+        }
+
+        const kbm::Binds& binds = g_set.binds.of(a);
+
+        // One of the action's binds is enough.
+        if (std::find(binds.begin(), binds.end(), key) != binds.end()) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+// The d-pad in play, which gives the combat bots their orders: the keys of the menus' directions,
+// but for those that do something else in play (the arrows, moving by the Arrow keys preset).
+std::uint16_t bot_orders(const Tick& t) {
+    constexpr std::array<std::pair<Action, std::uint16_t>, 4> kOrders = {{
+        {Action::MenuUp, kbm::kUp},
+        {Action::MenuDown, kbm::kDown},
+        {Action::MenuLeft, kbm::kLeft},
+        {Action::MenuRight, kbm::kRight},
+    }};
+    unsigned buttons = 0;
+
+    // The port's menu over the game and a text entry have the keys to themselves.
+    if (t.where != Context::Play || t.in->overlay != 0 || t.typing) {
+        return 0;
+    }
+
+    for (const auto& [action, button] : kOrders) {
+        for (const int key : g_set.binds.of(action)) {
+            // Keys alone: the wheel and the mouse have their own jobs in play.
+            if (key != OPENRAC_BIND_NONE && !kbm::is_mouse(key) && !has_play_job(key)
+                && (openrac_bind_held(t.in, key) || openrac_bind_pressed(t.in, key))) {
+                buttons |= button;
+            }
+        }
+    }
+
+    return static_cast<std::uint16_t>(buttons);
+}
+
 // The tick's pad from the keyboard and mouse, over the gamepad's `pad`.
 void step(const openrac_input* in, kbm::PadState pad) {
     const Tick t = kbm::touch_tick<Tick>(in, kbm4::context_of);
@@ -367,9 +440,10 @@ void step(const openrac_input* in, kbm::PadState pad) {
     keys_end_seek(held);
     menus_mouse(t, play, held, v);
 
-    v.held |= kbm::strafes(t.touch)     ? kbm::foot_strafe_buttons(held)
+    v.held |= kbm::strafes(t.touch)       ? kbm::foot_strafe_buttons(held)
               : kbm4::in_vehicle(t.touch) ? kbm4::vehicle_buttons(held)
                                           : kbm::buttons_with_dialog(t.where, held);
+    v.held = static_cast<std::uint16_t>(v.held | bot_orders(t));
     g_play.menu_steps(g_set.binds, t, held, true, play, v);
     const bool ring = g_play.quick_select(t, held, g_set, v);
 

@@ -15,6 +15,12 @@
  * own shape, so the row's scale is the one at which what the game places by a point of the world meets
  * the drawn point. With the option game_split_screen they stand side by side instead, a layout the
  * game does not have: the row is the whole screen's, about the middle of the half.
+ *
+ * The campaign with three and four heroes (coop_heroes.h) has the views of a match of as many. The game
+ * has no HUD of its own for them, so co-op's is laid out as in a view as wide as the screen and then
+ * drawn in the quarter, as in one of two views side by side.
+ * In a campaign online each player's view is the whole screen's, with one player's HUD. The game draws them
+ * all, in the same order on every computer, and the recorder drops those of the others (openrac_frame_mute).
  */
 #include "views.h"
 
@@ -22,10 +28,12 @@
 #include <stddef.h>
 #include <string.h>
 
+#include "coop.h"
 #include "draw_state.h"
 #include "openrac/frame.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
+#include "openrac/picture.h"
 #include "openrac/ui.h"
 
 /* A row of the view layouts' table (0x003D74B0). */
@@ -65,12 +73,15 @@ enum {
  * angle is a third wider and three fifths as high, in a half as high. */
 #define LOW_WIDTH (5.0f / 6.0f)
 #define LOW_ANGLE 1.33333f
-/* The HUD's layouts: co-op's two, and a match's two and up to four players on one screen; and the number
+/* The HUD's layouts: one player's, co-op's two, and a match's two and up to four players on one screen; and the number
  * the game gives with the last (0x004970F8; what it is for in 0x00501730 is not known). */
+#define HUD_WHOLE 0
 #define HUD_COOP_TWO 1
 #define HUD_TWO 3
 #define HUD_QUARTER 4
 #define HUD_QUARTER_WITH 0x78
+/* The most players on one screen. */
+#define LOCAL_MOST 4
 /* How wide co-op's two corners are together in the game's pixels, the weapon's and the bolts'; and with the
  * health between them. */
 #define COOP_CORNERS 290.0f
@@ -78,8 +89,14 @@ enum {
 /* A tall view shows the world less wide, so it opens more, as Up Your Arsenal's. */
 #define TALL_ANGLE 1.2f
 
+/* A campaign online: the widest picture (32:9) to the game's 4:3, and the widest Field of View (120%). */
+#define ONLINE_WIDER (8.0f / 3.0f)
+#define ONLINE_OPENED 1.3f
+
 /* 0x00448A20: a layout's row. */
 gaddr func_00448A20(int layout);
+/* 0x00448A68: the layout of a player's view. */
+int func_00448A68(int player);
 /* 0x00447988: the 2D's half size and pixel size, from its size. */
 void func_00447988(void);
 void func_L00_005AEA40__game(int layout);
@@ -114,7 +131,15 @@ int rac4_views_drawing(void) {
     return s.drawing;
 }
 
+float rac4_view_opened(void) {
+    return rac4_coop_on() ? ONLINE_OPENED : openrac_game_view_opened();
+}
+
 float rac4_view_wider(void) {
+    if (rac4_coop_on()) {
+        return ONLINE_WIDER;
+    }
+
     const gaddr context = OPENRAC_DATA(VIEW_CONTEXT);
     const float x = GREF(float, context + VIEW_TAN_X), y = GREF(float, context + VIEW_TAN_Y);
 
@@ -128,6 +153,10 @@ float rac4_view_wider(void) {
 }
 
 float rac4_views_wider(void) {
+    if (rac4_coop_on()) {
+        return ONLINE_WIDER;
+    }
+
     const float x = GREF(float, OPENRAC_DATA(VIEW_CONTEXT) + VIEW_TAN_X);
 
     if (RAC4_WORD(int32_t, SPLIT_SCREEN) == 0 || !(x > 0.01f)) {
@@ -139,7 +168,7 @@ float rac4_views_wider(void) {
 
 /* 0x004970F8: a level's HUD set up, its layout by the players on the screen. */
 void func_004970F8(int again) {
-    s.beside_wanted = openrac_game_option("game_split_screen", 0) != 0;
+    s.beside_wanted = !rac4_coop_on() && openrac_game_option("game_split_screen", 0) != 0;
     func_004970F8__game(again);
 }
 
@@ -155,8 +184,18 @@ static int coop_beside(unsigned player) {
     return s.beside_wanted && player < 2 && func_00497810__game(player) == HUD_COOP_TWO;
 }
 
+/* The same for a hero of three or four in the campaign. */
+static int coop_quarter(unsigned player) {
+    return RAC4_WORD(int32_t, SPLIT_SCREEN) >= 2 && player < 4
+           && func_00497810__game(player) == HUD_COOP_TWO;
+}
+
 /* 0x00497810: the HUD layout of `player`. */
 int func_00497810(unsigned player) {
+    if (rac4_coop_on()) {
+        return player < LOCAL_MOST ? HUD_WHOLE : func_00497810__game(player);
+    }
+
     return hud_beside(player) ? HUD_QUARTER : func_00497810__game(player);
 }
 
@@ -167,9 +206,22 @@ int func_00497848(unsigned player) {
 
 /* 0x00497880: where his view starts, in parts of the screen. */
 void func_00497880(int player, gaddr x, gaddr y) {
+    if (rac4_coop_on()) {
+        GREF(float, x) = GREF(float, y) = 0.0f;
+        return;
+    }
+
     if (hud_beside((unsigned)player) || coop_beside((unsigned)player)) {
         GREF(float, x) = player == 1 ? 0.5f : 0.0f;
         GREF(float, y) = 0.0f;
+        return;
+    }
+
+    if (coop_quarter((unsigned)player)) {
+        const gaddr row = func_00448A20(func_00448A68(player));
+
+        GREF(float, x) = GREF(float, row + offsetof(view_layout, left));
+        GREF(float, y) = GREF(float, row + offsetof(view_layout, top));
         return;
     }
 
@@ -245,24 +297,27 @@ int rac4_views_beside(void) {
 }
 
 int rac4_beside_hud(rac4_hud_beside* hud) {
-    if (s.view < 0 || !s.beside) {
+    const int quarter = s.view >= 0 && !s.beside && coop_quarter((unsigned)s.view);
+
+    if (s.view < 0 || !(s.beside || quarter)) {
         return 0;
     }
 
     const float across = s.rect[2] - s.rect[0];
-    const int coop = coop_beside((unsigned)s.view);
+    const int coop = quarter || coop_beside((unsigned)s.view);
     /* Co-op's is as wide as the screen: it keeps its size while its two corners fit. */
     const float scale = coop ? fminf(1.0f, across / COOP_CORNERS) : 1.0f;
     const float left = coop ? 0.0f : s.part[0], right = coop ? s.w : s.part[2];
 
     *hud = (rac4_hud_beside){
         .view =
-            {.rect = {s.rect[0], 0.0f, s.rect[2], 0.5f * s.h},
+            {.rect = {s.rect[0], s.rect[1], s.rect[2], s.rect[1] + 0.5f * s.h},
              .canvas = {left, 0.0f, right, 0.5f * s.h},
              .scale = scale,
              .side = 0.5f * (across - (right - left) * scale)},
         .narrow = coop && across < COOP_WHOLE * scale,
         .coop = coop,
+        .quarter = quarter,
     };
 
     return 1;
@@ -282,19 +337,32 @@ void rac4_view_interface(int on) {
     }
 
     /* The page takes its place and its scale from the view's row (0x005002A8). */
-    const gaddr row = func_00448A20(TWO + s.view);
+    const gaddr row = func_00448A20(hud.quarter ? func_00448A68(s.view) : TWO + s.view);
+    const float whole = hud.quarter ? 0.5f : 1.0f;
 
     GREF(float, row + offsetof(view_layout, left)) = (on ? hud.view.canvas[0] : s.part[0]) / s.w;
-    GREF(float, row + offsetof(view_layout, width)) = on && !hud.coop ? 0.5f : 1.0f;
-    GREF(float, row + offsetof(view_layout, height)) = on ? 0.5f : 1.0f;
+    GREF(float, row + offsetof(view_layout, top)) = (on ? hud.view.canvas[1] : s.part[1]) / s.h;
+    GREF(float, row + offsetof(view_layout, width)) = on ? (hud.coop ? 1.0f : 0.5f) : whole;
+    GREF(float, row + offsetof(view_layout, height)) = on ? 0.5f : whole;
     place_2d(on ? hud.view.canvas : s.over.canvas);
     openrac_ui_view(&s.over);
 }
 
-void rac4_view_line(int* y0, int* y1, int* x0, int* x1) {
+/* The split screen's lines are being drawn. */
+static int s_lines;
+
+void rac4_view_lines(int on) {
+    s_lines = on;
+}
+
+int rac4_view_line(int* y0, int* y1, int* x0, int* x1) {
+    if (s_lines && rac4_coop_on()) {
+        return 0;
+    }
+
     /* Only the line itself: from side to side, from the middle line to the next. */
     if (!s.line || *y0 != (int)s.h >> 1 || *y1 != *y0 + 1 || *x0 != 0 || *x1 != (int)s.w) {
-        return;
+        return 1;
     }
 
     s.line = 0;
@@ -302,6 +370,7 @@ void rac4_view_line(int* y0, int* y1, int* x0, int* x1) {
     *x1 = ((int)s.w >> 1) + 1;
     *y0 = 0;
     *y1 = (int)s.h;
+    return 1;
 }
 
 /* How many players share the screen in `layout`, and the first of their layouts. */
@@ -372,6 +441,24 @@ static void start(int layout) {
     rac4_view_interface(0);
 }
 
+/* The view of `layout` in a campaign online: the whole screen's, kept when it is this player's. For the
+ * helpers above there is no view then: all is drawn as with one player. */
+static void start_online(int layout) {
+    const openrac_frame_viewport whole = {0.0f, 0.0f, s.w, s.h};
+
+    memcpy(G(func_00448A20(layout)), G(func_00448A20(WHOLE)), sizeof(view_layout));
+    func_L00_005AEA40__game(layout);
+
+    const int own = layout - first_of(layout) == rac4_coop_own();
+
+    openrac_frame_mute(!own);
+
+    if (own) {
+        openrac_frame_screen(s.w, s.h);
+        openrac_frame_view_begin(0, &whole);
+    }
+}
+
 /* 0x005AEA40 of level 0, view_layout_apply: `layout` 0 is the whole screen, any other a view of it. */
 void func_L00_005AEA40(int layout) {
     /* The view before it ends while the camera is still its own. */
@@ -381,6 +468,11 @@ void func_L00_005AEA40(int layout) {
     }
 
     s.view = -1;
+
+    if (rac4_coop_on() && s.drawing) {
+        openrac_frame_view_end();
+        openrac_frame_mute(0);
+    }
 
     if (layout == WHOLE) {
         s.line = s.drawing && s.beside;
@@ -398,6 +490,14 @@ void func_L00_005AEA40(int layout) {
         s.beside = layout < THREE && s.beside_wanted;
         s.drawing = 1;
         s.line = 0;
+        /* The loop sends a list after its last blank, and the next picture's with no blank between: a
+         * blank at that send held split screen at two thirds of the game's speed. */
+        openrac_game_picture_spans_sends();
+    }
+
+    if (rac4_coop_on()) {
+        start_online(layout);
+        return;
     }
 
     if (layout < THREE) {

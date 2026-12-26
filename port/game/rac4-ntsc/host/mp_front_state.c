@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "../../common/lib/mp_talk.h"
+#include "coop_online.h"
 #include "mp_front_live.h"
 #include "mp_match.h"
 #include "mp_net.h"
@@ -77,8 +78,7 @@ int rac4_front_own_slot(const struct mp_client* c, int seat) {
 
 /* ---- The game list ---- */
 
-/* How many of this player's friends are in the game `code`. */
-static int friends_in(const char* code) {
+int rac4_front_friends_in(const char* code) {
     const openrac_social_profile* profile = openrac_social_read();
     int count, friends = 0;
     const openrac_server_peer* peers = openrac_server_peers(&count);
@@ -92,7 +92,7 @@ static int friends_in(const char* code) {
     return friends;
 }
 
-static int is_invited(const char* code) {
+int rac4_front_is_invited(const char* code) {
     int count;
     const openrac_server_invitation* list = openrac_server_invitations(&count);
 
@@ -132,11 +132,11 @@ static void fill_games(openrac_front_state* state) {
         const int most = from->capacity > 0 ? from->capacity : ad->capacity;
 
         /* A game of a map or a mode this build does not know cannot be shown or joined. */
-        if (map < 0 || ad->mode < 0 || ad->mode >= MP_MODES) {
+        if (listed[n].campaign || map < 0 || ad->mode < 0 || ad->mode >= MP_MODES) {
             continue;
         }
 
-        const int friends = friends_in(from->code);
+        const int friends = rac4_front_friends_in(from->code);
 
         if (openrac_listing_hidden(rules)
             || rac4_front_hides(
@@ -154,17 +154,20 @@ static void fill_games(openrac_front_state* state) {
 
         openrac_front_game* out = &g_games[shown++];
 
-        *out = (openrac_front_game){.key = rac4_front_game_key(from->code),
-                                    .map = map,
-                                    .mode = ad->mode,
-                                    .players = from->players,
-                                    .most = most,
-                                    .ping = rules->ping >= 0 ? rules->ping : rules->host_ms,
-                                    .minutes = ad->rules[RULE_MINUTES]};
+        *out = (openrac_front_game){
+            .key = rac4_front_game_key(from->code),
+            .map = map,
+            .mode = ad->mode,
+            .players = from->players,
+            .most = most,
+            .ping = rules->ping >= 0 ? rules->ping : rules->host_ms,
+            .minutes = ad->rules[RULE_MINUTES],
+            .plan = rac4_front_plan(RAC4_FRONT_MAP_PHOTO + map)
+        };
         out->ping = rules->revision != 0 ? out->ping : -1;
         out->flags |= rule_flags(rules);
         out->flags |= friends > 0 ? OPENRAC_FRONT_GAME_FRIENDS : 0;
-        out->flags |= is_invited(from->code) ? OPENRAC_FRONT_GAME_INVITED : 0;
+        out->flags |= rac4_front_is_invited(from->code) ? OPENRAC_FRONT_GAME_INVITED : 0;
         out->flags |= from->players >= most ? OPENRAC_FRONT_GAME_FULL : 0;
         out->flags |= denial[0] != 0 ? OPENRAC_FRONT_GAME_REFUSED : 0;
         out->flags |= ad->started ? OPENRAC_FRONT_GAME_STARTED | OPENRAC_FRONT_GAME_REFUSED : 0;
@@ -511,6 +514,8 @@ static void fill_invitation(openrac_front_state* state) {
             last->players,
             last->capacity
         );
+    } else {
+        rac4_front_say_coop(out->text, sizeof out->text, last->advert, last->advert_size);
     }
 }
 
@@ -545,6 +550,10 @@ static int stage_of(const struct mp_client* c) {
     }
     if (rac4_mp_match_played(0)) {
         return OPENRAC_FRONT_STAGE_RESULTS;
+    }
+
+    if (rac4_coop_room()->in) {
+        return OPENRAC_FRONT_STAGE_ROOM;
     }
 
     switch (rac4_mp_match_phase()) {
@@ -619,7 +628,14 @@ void rac4_front_live(openrac_front_state* state) {
         fill_invitation(state);
         rac4_front_fill_staff(state);
     }
-    if (state->stage == OPENRAC_FRONT_STAGE_ROOM || state->stage == OPENRAC_FRONT_STAGE_LOADING) {
+    if (c != NULL && c->phase == MP_READY) {
+        rac4_front_fill_coop(state);
+    }
+    if (rac4_coop_room()->in) {
+        state->match.map_wait = OPENRAC_FRONT_MAP_HERE;
+    } else if (
+        state->stage == OPENRAC_FRONT_STAGE_ROOM || state->stage == OPENRAC_FRONT_STAGE_LOADING
+    ) {
         fill_room(state, c);
     }
     if (c != NULL && c->phase == MP_READY && state->people_count == 0) {

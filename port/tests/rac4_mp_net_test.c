@@ -9,6 +9,7 @@
 
 #include "../game/rac4-ntsc/host/mp_client.c"
 #include "../game/rac4-ntsc/host/mp_ids.h"
+#include "../game/rac4-ntsc/host/mp_log.h"
 #include "../game/rac4-ntsc/host/mp_match.h"
 #include "../game/rac4-ntsc/host/mp_net.h"
 #include "../game/rac4-ntsc/host/mp_probe.h"
@@ -79,8 +80,23 @@ gaddr openrac_relocate_level_data(int from, gaddr address) {
     return address;
 }
 
+/* The port's log: the lines so far, and the last. */
+static int notes;
+static char note[256];
+
+void openrac_game_note(const char* text) {
+    notes++;
+    snprintf(note, sizeof note, "%s", text);
+}
+
 /* No script plays here (host/mp_probe_script.c). */
 void rac4_mp_probe_script(void) {}
+
+int rac4_mp_probe_first_slot(int slots) {
+    (void)slots;
+    return 0;
+}
+
 void rac4_mp_probe_rules(uint8_t rules[PROBE_RULES]) {
     (void)rules;
 }
@@ -135,6 +151,13 @@ openrac_transport* openrac_transport_connect(
 ) {
     (void)host, (void)port, (void)wait, (void)plain, (void)ticket;
     return (openrac_transport*)&statics;
+}
+
+/* skin_model.c's */
+static int skins_closed;
+
+void rac4_skin_leave(void) {
+    skins_closed++;
 }
 
 /* mp_controls.c's, tested in rac4_mp_match_test.c */
@@ -845,6 +868,14 @@ static void test_match(void) {
     change(s, 1, 0, SLOT_JOINED);
     rac4_mp_match_update();
     CHECK(rac4_mp_match_phase() == MATCH_STAGING && !rac4_mp_match_can_start());
+    rac4_mp_log_changes();
+    CHECK(strcmp(note, "rac4: online: match: staging") == 0);
+
+    /* A line for a change, none for a frame. */
+    const int told = notes;
+
+    rac4_mp_log_changes();
+    CHECK(notes == told);
     CHECK(rac4_mp_match_change(0, 1, 5, 1) && s[SETTINGS_SKINS] == 5);
     CHECK(!rac4_mp_match_change(1, 1, 5, 1) && !rac4_mp_match_change(0, 1, MP_SKINS, 1));
     s[SETTINGS_STATES + 1] = SLOT_READY;
@@ -860,6 +891,7 @@ static void test_match(void) {
     GREF(int32_t, NET_STATE + 0x218) = 5000;
     rac4_mp_match_update();
     CHECK(rac4_mp_match_phase() == MATCH_PLAYING && session.level == 44);
+    CHECK(skins_closed == 1); /* or the loading picture hangs */
     CHECK(GREF(int32_t, 0x00500800u) == 1);
     rac4_mp_match_update(); /* the menu runs a few frames more */
     CHECK(rac4_mp_match_phase() == MATCH_PLAYING);
@@ -1105,7 +1137,13 @@ void func_L00_006BD738(gaddr hero, gaddr shove) {
     narrow.pushed++;
 }
 
+int func_00512748(gaddr hero, int more);
 gaddr func_0053CA80(void);
+
+int func_00512748__game(gaddr hero, int more) {
+    (void)hero, (void)more;
+    return 7; /* a colour */
+}
 
 gaddr func_0053CA80__game(void) {
     const gaddr event = GREF(gaddr, 0x00220D88u);
@@ -1120,12 +1158,14 @@ gaddr func_0053CA80__game(void) {
 typedef int32_t s32;
 typedef uint32_t u32;
 typedef uint8_t u8;
+
 typedef struct Type1 {
     u32 f0;
     s32 f4, f8;
     u8 padC[0x49], f55, pad56[2];
     struct Type1* f58;
 } Type1;
+
 static Type1* D_00220D8C;
 #include "../game/rac4-ntsc/hand/game_53C9F0.c"
 
@@ -1394,6 +1434,23 @@ static void test_team_of_slot(void) {
     CHECK(func_0015F2F8(MODE_DEATHMATCH, 0, -1, 17) == 17);
 }
 
+static void test_points(void) {
+    enum {
+        HERO = 0x00350000
+    };
+
+    GREF(gaddr, 0x0021DFF0u) = RULES;
+    GREF(int32_t, 0x0021EDD4u) = 1;
+    GREF(int32_t, HERO + 0x2F10) = 17;
+    mp_wide_open(10);
+    GREF(uint8_t, RULES + 0x32) = 1;
+    CHECK(func_00512748(HERO, 0) == 7);
+    mp_wide_open(24);
+    CHECK(func_00512748(HERO, 0) == 17);
+    GREF(uint8_t, RULES + 0x32) = 0;
+    CHECK(func_00512748(HERO, 0) == 7);
+}
+
 static void test_room(void) {
     GREF(gaddr, NET_SETTINGS) = SETUP;
     settings_fill(G(SETUP));
@@ -1533,8 +1590,10 @@ static void test_wide(void) {
     CHECK(WIDE_SCORE_TEAM_FLAGS - WIDE_SCORE_TEAM_POINTS == 9);
     for (int i = 10; i < 24; i++) {
         const gaddr address = MATCH_STATE + 0x624u + (gaddr)i * 4;
-        CHECK(GREF(uint32_t, rac4_mp_wide_address(address, WIDE_SCORE_TEAM_TIME))
-              == 0x01010101u * (uint32_t)i);
+        CHECK(
+            GREF(uint32_t, rac4_mp_wide_address(address, WIDE_SCORE_TEAM_TIME))
+            == 0x01010101u * (uint32_t)i
+        );
         CHECK(GREF(uint32_t, address) == 0);
     }
 
@@ -1590,8 +1649,10 @@ static void test_wide(void) {
         const unsigned color = team > 10 ? (team - 1) % 10 : team;
         CHECK(rac4_mp_wide_address(team, WIDE_COLOR_INDEX) == color);
         for (unsigned channel = 0; channel < 3; channel++) {
-            CHECK(rac4_mp_wide_address(0x00398070u + 3 * team + channel, WIDE_COLOR_HERO)
-                  == 0x00398070u + 3 * color + channel);
+            CHECK(
+                rac4_mp_wide_address(0x00398070u + 3 * team + channel, WIDE_COLOR_HERO)
+                == 0x00398070u + 3 * color + channel
+            );
         }
     }
 
@@ -1683,6 +1744,7 @@ int main(void) {
     test_team_of_slot();
     test_teams_of_24(1);
     test_teams_of_24(0);
+    test_points();
     test_room();
     free(openrac_guest_base);
     printf("rac4_mp_net: ok\n");

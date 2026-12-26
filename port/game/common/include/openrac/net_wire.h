@@ -149,6 +149,7 @@ enum {
 #define EXT_STATE_REPEAT 0x8000 /* Movement datagrams repeat what is not confirmed. */
 #define EXT_MAPS 0x10000 /* Custom maps, game link only. Constant, as a resume compares it. */
 #define EXT_STATE_COMPACT 0x20000 /* The short form of those datagrams (openrac/net_state.h). */
+#define EXT_CAMPAIGN 0x40000      /* Rooms that play Deadlocked's campaign together. */
 #define OFFER_ROOMS 16
 #define OFFER_INVITES 32
 #define OFFER_RECONNECT 64

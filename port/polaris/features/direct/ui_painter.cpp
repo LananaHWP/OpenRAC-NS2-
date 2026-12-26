@@ -186,7 +186,7 @@ void UiPainter::clear() {
     m_flat_rects.clear();
     m_hud_side = {};
     m_place = 0;
-    m_place_first.clear();
+    m_place_items.clear();
     m_whole = false;
     m_picture = false;
     m_unclipped = false;
@@ -263,12 +263,20 @@ void log_dumped(const std::vector<DirectVertex>& vertices, float width, float he
 
 // ---- The recorder's commands ----
 
-void UiPainter::run(const FrameRecording& recording, std::span<const FrameSplice> splices) {
+void UiPainter::run(
+    const FrameRecording& recording,
+    std::span<const FrameSplice> splices,
+    std::span<const UiItem> items
+) {
+    if (items.empty()) {
+        items = recording.ui_items;
+    }
+
     // Each command in its place; an index past the recording is skipped.
     for (const FrameSplice& splice : splices) {
         // A recording cut short has fewer commands than its list named.
         if (splice.command < recording.commands.size()) {
-            run_command(recording, recording.commands[splice.command]);
+            run_command(recording, recording.commands[splice.command], items);
         }
     }
 
@@ -300,7 +308,9 @@ void UiPainter::keep_images(const FrameRecording& recording, std::span<const Fra
 }
 
 // NOLINTNEXTLINE(readability-function-size): a dispatch over FrameOp, one call a case.
-void UiPainter::run_command(const FrameRecording& r, const FrameCommand& c) {
+void UiPainter::run_command(
+    const FrameRecording& r, const FrameCommand& c, std::span<const UiItem> items
+) {
     // Each recorded command acts its own way.
     switch (c.op) {
         case FrameOp::World:
@@ -360,8 +370,8 @@ void UiPainter::run_command(const FrameRecording& r, const FrameCommand& c) {
             break;
         case FrameOp::UiItem:
             // An item index past the recording is skipped.
-            if (c.index < r.ui_items.size()) {
-                paint_item(r.ui_items[c.index], r.images);
+            if (c.index < items.size()) {
+                paint_item(items[c.index], r.images);
             }
 
             break;
@@ -694,10 +704,10 @@ void UiPainter::hud_side(const HudMove& side) {
 void UiPainter::place_items() {
     // No placement, or one that moves nothing, leaves the items where they are.
     if (m_place != 0 && (m_place_move.across != 0.0f || m_place_move.down != 0.0f)) {
-        move_hud_items(m_place_first, m_vertices, m_place_move);
+        move_hud_items(m_place_items, m_vertices, m_place_move);
     }
 
-    m_place_first.clear();
+    m_place_items.clear();
     m_place = 0;
 }
 
@@ -1483,7 +1493,7 @@ DirectState UiPainter::item_state(const UiItem& item, const UiImage* image) {
     s.whole = m_whole;
     s.picture = m_picture;
     s.unclipped = m_unclipped;
-    s.blend = Blend::of(BlendMode::Mix);
+    s.blend = Blend::of((item.flags & kUiItemAdd) != 0 ? BlendMode::Add : BlendMode::Mix);
     s.depth_write = false;
     s.textured = !flat;
 
@@ -1491,11 +1501,6 @@ DirectState UiPainter::item_state(const UiItem& item, const UiImage* image) {
     if ((item.flags & kUiItemMask) != 0) {
         s.blend = {};
         s.colour_writes = kWriteAlpha;
-    }
-
-    // Added to the target, not mixed with it.
-    if ((item.flags & kUiItemAdd) != 0) {
-        s.blend = Blend::of(BlendMode::Add);
     }
 
     // A shape goes into the depth alone, where the image has any alpha, at the 2D layer's own
@@ -1625,7 +1630,7 @@ void UiPainter::append_item(const UiItem& item, const DirectVertex (&corners)[4]
 
     // On screen, each item of a place is noted for place_items().
     if (m_place != 0 && m_panel == 0) {
-        m_place_first.push_back(static_cast<std::uint32_t>(m_vertices.size()));
+        m_place_items.push_back({static_cast<std::uint32_t>(m_vertices.size()), item.line});
     }
 
     // An unshaded item is two triangles each of one colour; a shaded one blends its corners.

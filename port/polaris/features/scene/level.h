@@ -275,6 +275,7 @@ struct Instance {
     bool floats_on_water = false;     // Visual rigid attachment to the local water height.
     bool lighting_only = false;       // An offscreen emitter captured for lighting, never geometry.
     bool gameplay_essential = false;  // Eligible for enhanced lighting's subtle GI-coloured rim.
+    bool front_only = false;  // Its faces turned away are left out (GameScenery::tie_near_faces).
     // A mod's render-only material on a live moby (OPENRAC_MOBY_MATERIAL_*: 0 none, 2 platinum),
     // which mesh.frag draws; LevelScene::instance_data packs it beside the shine distance.
     std::uint16_t mod_material = 0;
@@ -450,6 +451,10 @@ struct LevelData {
     std::shared_ptr<LevelReadAhead> read_ahead;
     // Parallel to images: the file each was read from.
     std::vector<std::string> image_paths;
+    // Parallel to images (or shorter): the alpha of one that goes above 0x80 as the game stores it,
+    // in red; else empty. Read with LevelLoadOptions::glow_marks.
+    std::vector<renderer::Rgba8Image> image_glow;
+    bool glow_marks = false;  // The load's option.
     // Parallel to images: whether some texel is below full alpha (under the chip's 0x80), which
     // the GS blends however the export's alpha mode reads (material_index).
     std::vector<bool> translucent_images;
@@ -548,6 +553,9 @@ struct LevelLoadOptions {
     bool render_lods = false;
     // Optional baker-produced cache for the original textures on ASTC-capable devices.
     std::filesystem::path original_texture_cache{};
+    // Keep what a texture's alpha has above 0x80, for a game that adds a glow by it
+    // (docs/port/SCREEN_EFFECTS.md, The marked glow).
+    bool glow_marks = false;
 };
 
 void load_moby_lods(LevelData& level);

@@ -9,8 +9,15 @@
 #include <vector>
 
 #include "game/common/profile.h"
+#include "game/rac4-ntsc/host/loading_scene.h"
 #include "openrac/guest.h"
+#include "polaris/features/scene/level.h"
 #include "tests/check.h"
+
+namespace {
+// The loading pack returned to the profile by the test thread.
+int g_loading_scene = 1;
+}  // namespace
 
 // The main program is loaded, whose addresses are its own.
 extern "C" {
@@ -26,11 +33,8 @@ gaddr openrac_relocate_level_data(int /*from*/, gaddr address) {
     return address + 0x100;
 }
 
-// The loading screen a test plays (host/tools.c).
-static int loading_scene = 1;
-
 int rac4_loading_scene(void) {
-    return loading_scene;
+    return g_loading_scene;
 }
 }
 
@@ -177,8 +181,8 @@ void names_the_models_drawn() {
     profile().add_moby(ram, kTable, parts);
     CHECK(parts.size() == 3);
     CHECK(parts[0].model_class == 77 && !parts[0].model_only);
-    CHECK(parts[1].model_class == 100000 + 77 * 16 && parts[1].model_only);
-    CHECK(parts[2].model_class == 100000 + 77 * 16 + 2 && parts[2].fallback_class == -1);
+    CHECK(parts[1].model_class == 100'000 + 77 * 16 && parts[1].model_only);
+    CHECK(parts[2].model_class == 100'000 + 77 * 16 + 2 && parts[2].fallback_class == -1);
 
     // Mission 8, and its bangles alone.
     parts.clear();
@@ -186,20 +190,20 @@ void names_the_models_drawn() {
     put(ram, 0x00243470 + 2 * 9, std::int16_t{42});
     put(ram, kTable + 0x74, std::int16_t(-0x8000));
     profile().add_moby(ram, kTable, parts);
-    CHECK(parts.size() == 1 && parts[0].model_class == 9000000 + 100000 + 42 * 16);
-    CHECK(parts.size() == 1 && parts[0].fallback_class == 100000 + 42 * 16);
+    CHECK(parts.size() == 1 && parts[0].model_class == 9'000'000 + 100'000 + 42 * 16);
+    CHECK(parts.size() == 1 && parts[0].fallback_class == 100'000 + 42 * 16);
     parts.clear();
     put(ram, kTable + 0x74, std::int16_t{0});
     profile().add_moby(ram, kTable, parts);
-    CHECK(parts.size() == 1 && parts[0].model_class == 9000042 && parts[0].fallback_class == 42);
+    CHECK(parts.size() == 1 && parts[0].model_class == 9'000'042 && parts[0].fallback_class == 42);
 }
 
 // The three packs a trip shows are the exported levels 95 to 97; any other number stays in them.
 void shows_the_loading_screens_world() {
     CHECK(profile().loading_world() == 95);
-    loading_scene = 3;
+    g_loading_scene = 3;
     CHECK(profile().loading_world() == 97);
-    loading_scene = -1;
+    g_loading_scene = -1;
     CHECK(profile().loading_world() == 95);
 }
 
@@ -239,10 +243,46 @@ void places_a_menus_model() {
     put(ram, 0x001D3F40, 0);
     CHECK(!profile().model_window(ram, kTable + 0x100));
 }
+
+// The weapon upgrade's frame: its corner pieces get joints of their own and go to a wider picture's
+// sides; a model of another shape stays as it is.
+void widens_the_upgrades_frame() {
+    CHECK(profile().prepares_every_renderer());
+    scene::LevelData level;
+
+    for (const float x : {-24.0f, 0.0f, 15.6f}) {
+        scene::Vertex vertex{};
+
+        vertex.position[0] = x;
+        level.vertices.push_back(vertex);
+    }
+
+    scene::Primitive part;
+
+    level.indices = {0, 1, 2};
+    part.index_count = 3;
+    level.models.emplace_back().primitives.push_back(part);
+    level.moby_classes[0x2715] = {0u, false};
+    profile().level_geometry_preparer()(level);
+    CHECK(level.vertices[0].joints[0] == 1 && level.vertices[0].weights[0] == 1.0f);
+    CHECK(level.vertices[1].joints[0] == 0 && level.vertices[2].joints[0] == 2);
+    CHECK(profile().parts_in_wide_picture(0x2715, 1.0f).empty());
+    CHECK(profile().parts_in_wide_picture(1, 2.0f).empty());
+    const auto parts = profile().parts_in_wide_picture(0x2715, 2.0f);
+
+    CHECK(parts.size() == 3 && parts[0][12] == 0.0f && parts[1][12] == -parts[2][12]);
+    CHECK(parts.size() == 3 && parts[2][12] > 21.0f && parts[2][0] == 1.0f);
+
+    level.vertices[0] = level.vertices[1] = level.vertices[2] = {};
+    level.vertices[2].position[0] = 5.0f;
+    profile().level_geometry_preparer()(level);
+    CHECK(level.vertices[1].weights[0] == 0.0f);
+}
 }  // namespace
 
 // Runs the checks; the exit status is how many failed.
 int main() {
+    CHECK(profile().interpolates_split_screen());
     reads_the_camera_and_view();
     reads_the_mobys();
     draws_each_player_in_his_skin();
@@ -251,6 +291,7 @@ int main() {
     knows_the_mode_of_the_holograms();
     binds_the_paint_job();
     places_a_menus_model();
+    widens_the_upgrades_frame();
 
     return openrac::test::result();
 }

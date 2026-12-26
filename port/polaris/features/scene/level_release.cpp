@@ -24,7 +24,16 @@ void LevelScene::release_textures(renderer::TexturePool& textures) {
         textures.remove(texture);
     }
 
+    // Most have no glow.
+    for (const renderer::TextureHandle glow : m_glow_textures) {
+        // 0 is none.
+        if (glow != 0) {
+            textures.remove(glow);
+        }
+    }
+
     textures.remove(m_white);
+    m_glow_textures.clear();
     m_textures.clear();
     m_motion_opaque_images.clear();
     m_swaps = {};
@@ -269,6 +278,8 @@ void LevelScene::release_culling() {
     m_animated_base.clear();
     m_spins.clear();
     m_sky.release();
+    m_glow_marks.release();
+    m_glow_tried = false;
 }
 
 }  // namespace openrac::scene

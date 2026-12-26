@@ -213,6 +213,7 @@ typedef struct openrac_front_game {
     char rules[160];  /* "All weapons, vehicles on" */
     char reason[128]; /* why this player cannot join it, "" when they can */
     char people[8][33];
+    int plan; /* the map's own, as openrac_front_state::map_plan; 0: none */
 } openrac_front_game;
 
 /* A chat room of the server's lobby. */
@@ -410,8 +411,8 @@ typedef struct openrac_front_coop_game {
 
 /* A saved campaign of this player's. */
 typedef struct openrac_front_save {
-    int used; /* 0: an empty place, which cannot be chosen */
-    int difficulty;
+    int used;       /* 0: an empty place, which cannot be chosen */
+    int difficulty; /* -1: not known */
     openrac_front_planet planet;
     char bolts[16];  /* "148,250" */
     char saved[32];  /* "12/24/2026 21:40" */

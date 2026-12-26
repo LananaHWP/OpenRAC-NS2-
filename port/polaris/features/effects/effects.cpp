@@ -377,7 +377,8 @@ bool tests_pixels(const AlphaTest& test) {
     return test.compare != Compare::Always && test.compare != Compare::Never;
 }
 
-// The minifying filter of a texture with mipmaps (`chain`) or without, `linear` or nearest.
+}  // namespace
+
 gpu::Filter minify_filter(bool chain, bool linear) {
     // With mipmaps: two levels blended, or the nearest level's nearest texel.
     if (chain) {
@@ -386,8 +387,6 @@ gpu::Filter minify_filter(bool chain, bool linear) {
 
     return linear ? gpu::Filter::Linear : gpu::Filter::Nearest;
 }
-
-}  // namespace
 
 bool opaque_effect_quad(const EffectQuad& quad) {
     const EffectState& state = quad.state;
@@ -684,8 +683,8 @@ void EffectRenderer::build_untextured_shader(std::string& error) {
 }
 
 void EffectRenderer::make_inputs(
-    gpu::VertexInputs& inputs, std::size_t first, unsigned indices
-) const {
+    gpu::VertexInputs& inputs, const gpu::Buffer& stream, std::size_t first, unsigned indices
+) {
     // A material's vertex stage may take location 3 (the water's), so the pair byte, for the
     // shaders that read it, has the next one.
     static constexpr std::array kFields{
@@ -694,13 +693,13 @@ void EffectRenderer::make_inputs(
         gpu::VertexField{2, gpu::VertexFormat::UnitByte4, offsetof(Vertex, r)},
         gpu::VertexField{kPairLocation, gpu::VertexFormat::UnitByte1, offsetof(Vertex, pair)},
     };
-    const gpu::VertexStream stream{
-        .buffer = m_stream.id(),
+    const gpu::VertexStream vertices{
+        .buffer = stream.id(),
         .layout = {kFields, sizeof(Vertex)},
         .start = first * sizeof(Vertex),
     };
 
-    inputs.make({&stream, 1}, indices);
+    inputs.make({&vertices, 1}, indices);
 }
 
 void EffectRenderer::make_layer_inputs(std::size_t mask, std::size_t light) {
@@ -1635,6 +1634,11 @@ void EffectRenderer::release() {
     m_layer_shader.release();
     m_layer_tried = false;
     m_layer_inputs.release();
+    m_glow_shader.release();
+    m_glow_tried = false;
+    m_glow_inputs.release();
+    m_glow_stream.release();
+    m_glow_marks.clear();
     m_active_shader = nullptr;
 
     m_quad_inputs.release();

@@ -27,6 +27,14 @@ class Rooms(unittest.TestCase):
         self.assertIn(["func_00541B68", "bound", "func_00472560(10)"], EDITS)
         self.assertIn(["func_00544548", "not bound", "j < 9"], EDITS)
 
+    def test_who_owns_a_weapon(self):
+        # Without these the weapons of players past the tenth have no owner: their shots hit nobody.
+        for name in ("func_00510E28", "func_00510D50", "func_L01_003D8760", "func_L00_00599710"):
+            self.assertIn("bound", WIDE["functions"].get(name, "").split("; "))
+        # The records' ends, which a second match in the same room starts from.
+        for name in ("func_0015E7A8", "func_0015F298"):
+            self.assertIn([name, "bound", "p + 10"], EDITS)
+
     def test_weapon_picks(self):
         # j first scans heroes and then enumerates weapon IDs in three different loops.
         name = "func_L01_00590358"
@@ -70,8 +78,8 @@ class Rooms(unittest.TestCase):
             self.assertIn([name, "ea HUD_ORDER", f"D_002F3408.f84[{index} - 1]"], EDITS)
 
     def test_front_end(self):
-        self.assertEqual(WIDE["functions"]["func_FB_00544408"], "bound")
-        self.assertIn(["func_FB_00437C30", "ea HERO_LIST", "D_003365B8[n]"], EDITS)
+        self.assertEqual(WIDE["functions"]["func_L99_00544408"], "bound")
+        self.assertIn(["func_L99_00437C30", "ea HERO_LIST", "D_003365B8[n]"], EDITS)
         for name, clear in (("func_L00_007575D8", "func_0011A518"),
                             ("func_L41_00418CE8", "func_00453608")):
             self.assertIn("bound", WIDE["functions"][name].split("; "))

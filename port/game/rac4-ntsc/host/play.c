@@ -15,7 +15,9 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "coop.h"
 #include "mod_calls.h"
+#include "mp_protocol.h"
 #include "mp_wide.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
@@ -25,6 +27,9 @@
 #include "save_format.h"
 
 void func_0046BDD0(gaddr moby); /* moby_delete */
+
+/* Publishes the card state to the save and load menus. */
+void func_00464AF8__game(int state);
 
 #define LEVELS 75
 
@@ -85,6 +90,10 @@ int rac4_level_known(int level) {
     return level >= 0 && level < LEVELS && rac4_level_names[level] != NULL;
 }
 
+int rac4_coop_level_known(int level) {
+    return level >= MP_COOP_LEVEL_FIRST && level <= MP_COOP_LEVEL_LAST && rac4_level_known(level);
+}
+
 /* Returns nonzero while a level's program runs: not the boot program, frontbin or the multiplayer
  * menu (level 0's). */
 int rac4_in_level(void) {
@@ -108,6 +117,11 @@ gaddr rac4_hero(void) {
     /* The heroes' table is only filled in a level. */
     if (!rac4_in_level()) {
         return 0;
+    }
+
+    /* In a campaign online every hero counts as this console's. */
+    if (rac4_coop_on()) {
+        return hero_of(rac4_coop_own());
     }
 
     for (int slot = 0; slot < mp_wide_slots(); slot++) {
@@ -432,6 +446,24 @@ static int32_t bolts(int32_t add) {
 /* Returns nonzero for a story level, alone or for two players, the disc has a program for. */
 static int story_level(int level) {
     return level > 0 && level < FIRST_MATCH && rac4_level_known(level);
+}
+
+/* Reports a bad load before the menu starts a level without a program. */
+void func_00464AF8(int state) {
+    /* The load callback skips the level change on a read error and the menu restores the
+     * previous game (seen in game code: func_00465788, func_004CB378, func_004CA1D0). */
+    enum {
+        LOADED = 2,
+        READ_ERROR = 0x16
+    };
+
+    /* The checksum covers the level number but says nothing about its entry in the disc
+     * table. A missing entry would read sector zero (seen in game code: func_00159AB0). */
+    if (state == LOADED && !story_level(GREF(int32_t, CURRENT_LEVEL))) {
+        state = READ_ERROR;
+    }
+
+    func_00464AF8__game(state);
 }
 
 /* From the front end: a new game in `level` (0 or less: the station), as its menus leave for a

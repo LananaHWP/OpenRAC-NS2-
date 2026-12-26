@@ -356,6 +356,11 @@ Frame draw_coop_staging_page(Front& front, std::string_view title) {
         const Area place = px(buttons_left, top, right, top + kButton);
         recess(paint, place);
         draw_room_command(front, kCommands[n], rows_of(place).inset(0.0f, -1.0f));
+
+        // START waits for the others; whoever stands on it stays there.
+        if (kCommands[n] == RoomCommand::GO) {
+            ui.keep_reachable();
+        }
     }
 
     // ---- The seats ----

@@ -68,6 +68,8 @@
 #define HEALTH_HALF 107.0f
 #define WEAPONS_RIGHT 58.0f
 #define CORNER_HEIGHT 50.0f
+/* In a quarter the weapon's name ends over the bar's left part and he aims just below it: between them. */
+#define QUARTER_LOWER 3.0f
 
 /* The slots of the parts that leave the middle (func_00505B70's first argument at each part's
  * set-up). */
@@ -238,12 +240,12 @@ static int beside_place(int slot, openrac_ui_split_view* view, openrac_ui_split_
         float right = 0.0f, down = 0.0f;
 
         if (slot == SLOT_RADAR) {
-            down = below - 2.0f * SCORE_BAR_HALF;
+            down = beside.quarter ? 0.0f : below - 2.0f * SCORE_BAR_HALF;
         } else if (slot == SLOT_HEALTH && beside.narrow) {
             /* Under the corners, in the view's middle as in co-op's own, or as near to it as the weapons on
              * the left let it. */
             right = fmaxf(0.0f, (WEAPONS_RIGHT + HEALTH_HALF) * beside.view.scale - 0.5f * across);
-            down = CORNER_HEIGHT * beside.view.scale;
+            down = (CORNER_HEIGHT + (beside.quarter ? QUARTER_LOWER : 0.0f)) * beside.view.scale;
         } else {
             return 0;
         }
@@ -313,9 +315,11 @@ void func_005002A8(gaddr page) {
  * the panels beside them, over the whole of a wider window as the views are. */
 void func_L00_005940A0(void) {
     s_frame = 1;
+    rac4_view_lines(1);
     rac4_wide_holds(1);
     func_L00_005940A0__game();
     rac4_wide_holds(0);
+    rac4_view_lines(0);
     s_frame = 0;
 }
 

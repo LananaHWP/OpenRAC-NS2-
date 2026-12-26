@@ -72,8 +72,9 @@ void rac4_mp_report_start(openrac_net_reader r) {
 
 /* This console hosts the match the server asked about. */
 static int is_asked(const struct mp_client* c) {
-    return c != NULL && c->phase == MP_READY && c->room.in && c->room.host == c->session
-           && report.host == c->session && report.epoch == c->room.epoch;
+    return c != NULL && c->phase == MP_READY && c->room.in && !c->room.campaign
+           && c->room.host == c->session && report.host == c->session
+           && report.epoch == c->room.epoch;
 }
 
 static int half(const uint8_t* p) {

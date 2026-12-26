@@ -18,6 +18,7 @@
 #include "mp_steel.h"
 #include "mpui/badges.h"
 #include "mpui/words.h"
+#include "openrac/frame.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
 #include "openrac/host_env.h"
@@ -27,6 +28,13 @@
 #define HELP_GLASS 0x50000000u
 #define DIM 0x40D6CBBEu
 #define ALERT 0x8040DCF0u
+
+/* The port's picture under the line of a game that stands. */
+#define STANDING_PICTURE 0x52340016u
+
+/* How far a boss's health bar has come in at the right, 0 to 1 (0x004B4F40), and the room it takes. */
+#define BOSS_BAR_SHOWN 0x00309860u
+#define BOSS_BAR_ROOM 54
 
 /* A line about somebody stands this long, in seconds. */
 #define NEWS_SECONDS 4.0
@@ -159,6 +167,92 @@ static float name_size(const MpView* v, const char* name, float room, float size
     return wide > room ? fmaxf(least, size * room / wide) : size;
 }
 
+/* ---- Traces in the game's memory ---- */
+
+/* The game's own text routine writes the console's drawing list beside what it draws, and keeps what it
+ * set last. Every computer of a campaign has the same memory, but not the same panel: what this drawing
+ * leaves there is taken back. */
+
+/* The display list's write pointer. */
+#define LIST_CURSOR 0x00221E20u
+/* The most of the list one panel may write; one with everything in it writes 5 kB. */
+#define LIST_KEPT 0x4000u
+/* What the game knows to be set (draw_settings_known): in use, then the words. */
+#define KNOWN_SETTINGS 0x00239540u
+#define KNOWN_BYTES 0x50u
+
+static const struct {
+    gaddr at;
+    uint32_t size;
+    int moves; /* with the level's program */
+} kTraces[] = {
+    {0x0021DA30u, 4, 0},    /* the next free video memory, which the font's pages take */
+    {0x0021DE88u, 12, 0},   /* the font printed with */
+    {0x0021DEC4u, 4, 0},    /* its number */
+    {0x0021ECD8u, 0x18, 1}, /* the frame its pages were asked for in, and where they are */
+    {LIST_CURSOR, 4, 1},
+    {KNOWN_SETTINGS, KNOWN_BYTES, 1},
+    {0x003D7BC0u, 0x184, 1}, /* the pages' names, and the colours a print starts with */
+};
+
+#define TRACES (sizeof kTraces / sizeof kTraces[0])
+
+static struct {
+    uint8_t words[TRACES][0x184];
+    gaddr cursor;
+    uint8_t list[LIST_KEPT];
+} kept;
+
+static gaddr trace_at(size_t n) {
+    return kTraces[n].moves ? OPENRAC_DATA(kTraces[n].at) : kTraces[n].at;
+}
+
+static void keep_traces(void) {
+    for (size_t n = 0; n < TRACES; n++) {
+        memcpy(kept.words[n], G(trace_at(n)), kTraces[n].size);
+    }
+
+    kept.cursor = GREF(gaddr, OPENRAC_DATA(LIST_CURSOR));
+
+    if (kept.cursor != 0) {
+        memcpy(kept.list, G(kept.cursor), LIST_KEPT);
+    }
+}
+
+/* The settings the game takes for set are set again: what was drawn since had its own. */
+static void set_known(void) {
+    static const struct {
+        uint32_t at, name;
+    } kWords[] =
+        {{0x18, 0x42}, {0x20, 0x08}, {0x30, 0x47}, {0x38, 0x14}, {0x40, 0x06}, {0x48, 0x4E}};
+
+    const gaddr known = OPENRAC_DATA(KNOWN_SETTINGS);
+
+    for (size_t n = 0; GREF(uint8_t, known) != 0 && n < sizeof kWords / sizeof kWords[0]; n++) {
+        openrac_ui_state_set(kWords[n].name, GREF(uint64_t, known + kWords[n].at));
+    }
+}
+
+static void clear_traces(void) {
+    const gaddr cursor = GREF(gaddr, OPENRAC_DATA(LIST_CURSOR));
+
+    if (kept.cursor != 0) {
+        if (cursor - kept.cursor > LIST_KEPT) {
+            fprintf(
+                stderr, "[error] rac4: co-op: the panel wrote %u bytes\n", cursor - kept.cursor
+            );
+        }
+
+        memcpy(G(kept.cursor), kept.list, LIST_KEPT);
+    }
+
+    for (size_t n = 0; n < TRACES; n++) {
+        memcpy(G(trace_at(n)), kept.words[n], kTraces[n].size);
+    }
+
+    set_known();
+}
+
 /* ---- Who is new, who is gone ---- */
 
 static void tell(const char* text, const char* name) {
@@ -225,7 +319,9 @@ static const char* state_text(const struct rac4_coop_seat* seat, char out[64]) {
 static void draw_others(const Page* p) {
     const MpView* const v = p->v;
     const float s = v->scale, wide = 132 * s, pitch = 26 * s;
-    const float r = v->w - 14 * s + v->at.side, l = r - wide;
+    const float boss = fminf(1, fmaxf(0, GREF(float, OPENRAC_DATA(BOSS_BAR_SHOWN))));
+    /* The others make way for a boss's bar as it slides in. */
+    const float r = v->w - 14 * s + v->at.side - BOSS_BAR_ROOM * s * boss, l = r - wide;
     /* Under the bolts' panel. */
     const float top = 66 * s;
     int count = 0;
@@ -445,6 +541,8 @@ static void draw_question(const Page* p) {
         g.answer = g.row == 0 ? RAC4_COOP_GO_ON : RAC4_COOP_LEAVE;
     }
 
+    rac4_coop.presses = 0;
+
     /* The steel shows what is behind it: the game goes dark first. */
     fill(p, -p->origin[0] - v->at.side, 0, v->w + v->at.side, v->h, 0x40000000u);
     fill(p, box.left, box.top, box.right, box.bottom, 0x60000000u);
@@ -497,6 +595,20 @@ static void draw_question(const Page* p) {
 
 /* ---- All of it ---- */
 
+/* The page of the player's view. `v` stays with the caller, as the page names it. */
+static int open_page(Page* p, MpView* v) {
+    if (!rac4_hud_page(v)) {
+        return 0;
+    }
+
+    p->v = v;
+    p->origin[0] = v->at.corner_x;
+    p->origin[1] = v->at.corner_y;
+    p->pen = rac4_steel_pen_at(p->origin, 1.0f);
+
+    return 1;
+}
+
 void rac4_coop_draw(int view) {
     MpView v;
     Page p;
@@ -507,15 +619,16 @@ void rac4_coop_draw(int view) {
         memset(&g, 0, sizeof g);
         return;
     }
-    /* Each player has the whole picture: the partners' views are not drawn. */
-    if (view != 0 || !rac4_hud_page(&v)) {
+    /* Each player has the whole picture: the partners' views are drawn for nobody. */
+    if (view != rac4_coop.own) {
         return;
     }
 
-    p.v = &v;
-    p.origin[0] = v.at.corner_x;
-    p.origin[1] = v.at.corner_y;
-    p.pen = rac4_steel_pen_at(p.origin, 1.0f);
+    if (!open_page(&p, &v)) {
+        return;
+    }
+
+    keep_traces();
     follow();
 
     const int font = v.game->font_now();
@@ -532,6 +645,40 @@ void rac4_coop_draw(int view) {
 
     v.game->font(font);
     openrac_ui_room(0);
+    clear_traces();
+}
+
+void rac4_coop_draw_standing(int first) {
+    MpView v;
+    Page p;
+
+    /* The last picture is kept: what is drawn over it would pile up. */
+    openrac_frame_begin();
+
+    if (first) {
+        openrac_frame_snapshot(STANDING_PICTURE);
+    } else {
+        openrac_frame_picture(
+            STANDING_PICTURE, NULL, 0x80808080u, OPENRAC_BLEND_OPAQUE | OPENRAC_PICTURE_WHOLE
+        );
+    }
+
+    if (rac4_coop.active) {
+        keep_traces();
+
+        if (open_page(&p, &v)) {
+            const int font = v.game->font_now();
+
+            v.game->font(1);
+            draw_line(&p);
+            v.game->font(font);
+            openrac_ui_room(0);
+        }
+
+        clear_traces();
+    }
+
+    openrac_frame_end();
 }
 
 int rac4_coop_take_answer(void) {
@@ -569,7 +716,10 @@ void rac4_coop_demo(void) {
     rac4_coop.active = 1;
     memcpy(rac4_coop.seats, SEATS, sizeof SEATS);
 
-    if (strcmp(wanted, "wait") == 0) {
+    if (strcmp(wanted, "one") == 0 || strcmp(wanted, "two") == 0) {
+        rac4_coop.seats[3].here = 0;
+        rac4_coop.seats[2].here = strcmp(wanted, "two") == 0;
+    } else if (strcmp(wanted, "wait") == 0) {
         rac4_coop.waiting = 0xC;
         rac4_coop.seats[2].state = RAC4_COOP_HELD;
         rac4_coop.seats[3].state = RAC4_COOP_LOADING;

@@ -128,6 +128,22 @@ void openrac_game_set_option(const char* key, int value) {
     saved.count++;
 }
 
+/* The picture of a co-op game that stands, which no match draws. */
+void openrac_frame_begin(void) {}
+
+void openrac_frame_end(void) {}
+
+void openrac_frame_snapshot(uint32_t id) {
+    (void)id;
+}
+
+void openrac_frame_picture(uint32_t id, const float* rect, uint32_t rgba, int blend) {
+    (void)id;
+    (void)rect;
+    (void)rgba;
+    (void)blend;
+}
+
 int openrac_frame_strip(const openrac_frame_strip_desc* strip) {
     (void)strip;
     return 0;
@@ -704,6 +720,10 @@ uint32_t func_00498918(int team, int shade) {
     CHECK(team >= 0 && team < 11 && shade == 0);
 
     return INKS[team];
+}
+
+void rac4_mp_status(char* out, size_t size) {
+    snprintf(out, size, "In lobby");
 }
 
 const char* rac4_front_map_name(int map) {

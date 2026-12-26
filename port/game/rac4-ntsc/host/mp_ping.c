@@ -73,8 +73,8 @@ static int locals(void) {
 static int ready(int32_t host) {
     const struct mp_client* c = rac4_mp_client();
 
-    if (c == NULL || c->phase != MP_READY || !c->room.in || !rac4_match_started()
-        || host != c->room.host) {
+    if (c == NULL || c->phase != MP_READY || !c->room.in || c->room.campaign
+        || !rac4_match_started() || host != c->room.host) {
         return 0;
     }
 

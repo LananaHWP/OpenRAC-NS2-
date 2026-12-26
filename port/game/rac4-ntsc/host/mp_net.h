@@ -53,6 +53,18 @@ struct rac4_mp_part {
 
 #define RAC4_MP_PARTS 8
 
+/* The rooms that play the campaign (coop_room.c). */
+struct rac4_mp_campaign {
+    void (*message)(int client, int channel, const uint8_t* body, size_t size);
+    /* A request was refused: a reason of enum openrac_net_error. */
+    void (*refused)(int reason);
+    /* The room is gone; `kicked` by the host or the server. */
+    void (*left)(int kicked);
+};
+
+/* `campaign` is not copied. */
+void rac4_mp_campaign(const struct rac4_mp_campaign* campaign);
+
 /* Adds a part, for every link opened from then on. Returns 0 when there is no place left. */
 int rac4_mp_part(const struct rac4_mp_part* part);
 /* Who is asked about a server's rules (struct mp_events). NULL: no server with rules is entered. */
@@ -91,6 +103,8 @@ void rac4_mp_fairplay_shot(int slot, int kind, int item, int32_t stamp);
 
 /* openrac_game_presence while online play is open (mp_presence.c). */
 int rac4_mp_presence(char* out, int size);
+/* What friends read beside the player's name: "In match: Conquest, Sarathos". */
+void rac4_mp_status(char* out, size_t size);
 
 /* ---- Between the four files ---- */
 

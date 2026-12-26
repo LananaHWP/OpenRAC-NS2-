@@ -417,8 +417,16 @@ void set_packets(SceneFrame& frame) {
     input.sky_shells_under_sprites = scene.sky_shells_under_sprites;
 
     blend_sky_shells(frame);
+    // A shadow puts the alpha of what was drawn before it back (WorldGlow::background).
+    input.world_glow =
+        {.strength = scene.recording.world_glow, .background = scene.shadow_sets.empty()};
     input.effect_images = scene.effect_images;
     input.recording = scene.recording.empty() ? nullptr : &scene.recording;
+    if (frame.output.alpha < 1.0f && !scene.split_motion.hud.empty()) {
+        frame.hud_items = scene.recording.ui_items;
+        scene.split_motion.move_hud(frame.hud_items, frame.output.alpha);
+        input.hud_items = frame.hud_items;
+    }
     input.splices = scene.splices;
     // A frame without a world has nothing to come before: all its 2D goes in the later part, which
     // alone knows how much wider than the picture the window is.

@@ -16,6 +16,7 @@
 #include "openrac/frame.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
+#include "openrac/picture.h"
 #include "openrac/ui.h"
 
 void func_L00_005AEA40(int layout);
@@ -73,7 +74,7 @@ void rac4_screen_size(int* width, int* height) {
 }
 
 /* What the recorder and the shared 2D were told. */
-static int begun, ended, view;
+static int begun, ended, view, pictures;
 static int frame_wide;
 static openrac_frame_viewport share;
 static openrac_ui_split_view over;
@@ -107,6 +108,15 @@ void openrac_ui_view(const openrac_ui_split_view* v) {
 
 void func_00447988(void) {}
 
+/* Every local view reaches the recorder. */
+void openrac_frame_mute(int on) {
+    CHECK(!on);
+}
+
+float openrac_game_view_opened(void) {
+    return 1.0f;
+}
+
 /* The HUD records 0x004970F8 sets up for a match or a pair playing co-op. */
 static int coop, players_in_hud;
 
@@ -138,6 +148,11 @@ void func_00497880__game(int player, gaddr x, gaddr y) {
 
 gaddr func_00448A20(int layout) {
     return ROWS + 0x28u * (gaddr)layout;
+}
+
+/* A player's layout: the quarters of three, then of four. */
+int func_00448A68(int player) {
+    return (GREF(int32_t, SPLIT) == 2 ? 3 : 6) + player;
 }
 
 static float row(int layout, int field) {
@@ -230,9 +245,14 @@ static int turned(int y0, int y1, int x0, int x1) {
     return 1;
 }
 
+void openrac_game_picture_spans_sends(void) {
+    CHECK(begun == 0);
+    ++pictures;
+}
+
 /* A picture of `players` views from layout `first`, on a picture `w` times the game's width. */
 static void picture(int players, int first, float w, int side) {
-    begun = ended = 0;
+    begun = ended = pictures = 0;
     wider = w;
     beside = side;
     GREF(int32_t, SPLIT) = players - 1;
@@ -259,12 +279,26 @@ static void picture(int players, int first, float w, int side) {
             CHECK(share.y0 == 0 && share.y1 == 416);
             CHECK(rect_is(coop ? 512 : 256, 208, coop ? 0 : 256 * i, 0));
             CHECK(row(first + i, 4) == (coop ? 1.0f : 0.5f) && row(first + i, 5) == 0.5f);
+        } else if (players > 2 && coop) {
+            /* A hero of three or four: the HUD of two, as wide as the screen, drawn into his quarter. */
+            CHECK(func_00497810((unsigned)i) == 1);
+            CHECK(rect_is(512, 208, 0, 0));
+            CHECK(row(first + i, 4) == 1.0f && row(first + i, 5) == 0.5f);
         } else {
             CHECK(rect_is(
                 (int)(share.x1 - share.x0), (int)(share.y1 - share.y0), (int)share.x0, (int)share.y0
             ));
         }
         rac4_view_interface(0);
+        if (players > 2 && coop) {
+            const float left = row(first + i, 6) < 0.0f ? 0.0f : 0.5f,
+                        top = row(first + i, 7) < 0.0f ? 0.0f : 0.5f;
+
+            CHECK(row(first + i, 0) == left && row(first + i, 2) == top);
+            CHECK(row(first + i, 4) == 0.5f && row(first + i, 5) == 0.5f);
+            func_00497880(i, 0x100, 0x104);
+            CHECK(GREF(float, 0x100) == left && GREF(float, 0x104) == top);
+        }
         if (players == 2 && side) {
             CHECK(row(first + i, 4) == 1.0f && row(first + i, 5) == 1.0f);
             CHECK(rect_is((int)roundf(256 * w), 416, (int)roundf(over.canvas[0]), 0));
@@ -277,6 +311,7 @@ static void picture(int players, int first, float w, int side) {
     beside = side;
     func_L00_005AEA40(0);
     CHECK(!rac4_views_drawing() && ended == players && !over_set);
+    CHECK(pictures == 1);
     CHECK(rac4_view_wider() == w);
 }
 
@@ -294,6 +329,7 @@ int main(void) {
     /* One player: no view, the game's row as it was. */
     func_L00_005AEA40(0);
     CHECK(begun == 0 && ended == 0 && !rac4_views_drawing() && row(0, 4) == 1.0f);
+    CHECK(pictures == 0);
 
     /* Two, one above the other, at 4:3 and at 16:9: each half of the whole picture. */
     for (int wide = 0; wide < 2; ++wide) {
@@ -321,6 +357,10 @@ int main(void) {
         CHECK(share.x0 == 256.0f && share.y0 == 208.0f && row(5, 9) == 1.0f && row(5, 4) == 0.5f);
         picture(4, 6, w, 1);
         CHECK(share.x0 == 256.0f && share.y0 == 208.0f && !turned(208, 209, 0, 512));
+        coop = 1;
+        picture(3, 3, w, 0);
+        picture(4, 6, w, 0);
+        coop = 0;
     }
 
     /* One player again. */

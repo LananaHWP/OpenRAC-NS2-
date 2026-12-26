@@ -1758,11 +1758,16 @@ static int listing_count, listing_next;
 /* Writes `t` as local time in the card's 8-byte date form. */
 static void stamp(uint8_t out[8], time_t t) {
     struct tm local;
+
+    /* Computers that play one game in step read one date, of a file too. */
+    if (openrac_lib_clock == NULL || !openrac_lib_clock(&local)) {
 #if defined(_WIN32)
-    localtime_s(&local, &t);
+        localtime_s(&local, &t);
 #else
-    localtime_r(&t, &local);
+        localtime_r(&t, &local);
 #endif
+    }
+
     out[0] = 0;
     out[1] = (uint8_t)local.tm_sec;
     out[2] = (uint8_t)local.tm_min;

@@ -31,8 +31,10 @@
 #include "game/common/frontend/backdrop.h"
 #include "game/common/frontend/effect_attachment.h"
 #include "game/common/frontend/geometry.h"
+#include "game/common/frontend/pacing.h"
 #include "game/common/frontend/render_worker.h"
 #include "game/common/frontend/sleeping_mobys.h"
+#include "game/common/frontend/split_motion.h"
 #include "game/common/frontend/tick_picture.h"
 #include "game/common/profile.h"
 #include "openrac/guest.h"
@@ -154,9 +156,9 @@ struct Kept {
     QuadPlaces prev_shaped_places;
     // The last tick's corners of each effect quad with an id (EffectQuad::id), when that tick was
     // the one before (GameProfile::interpolates_effect_quads): a frame between ticks moves the
-    // quad from them (scene_hud.cpp). The tick the effects were kept on (Kept::frame).
+    // quad from them (scene_effects.cpp).
     std::unordered_map<std::uint64_t, std::array<std::array<float, 4>, 4>> prev_effect_corners;
-    std::uint64_t effects_frame = ~0ull;
+    bool adjacent = false;  // The previous capture is a source for this picture's motion.
     // The sky shells drawn this tick, eight slots with a bit each in sky_shell_mask.
     std::array<renderer::Mat4, 8> sky_shells{};
     unsigned sky_shell_mask = 0;
@@ -171,6 +173,7 @@ struct Kept {
     renderer::FrameRecording recording;
     std::vector<renderer::FrameSplice> splices;
     std::size_t splices_before_world = 0;
+    SplitMotion split_motion;  // Per-view sources in the last complete split picture.
     // The split-screen views the game drew last (FrameRecorder::latest's), drawn by
     // frontend/split_views.cpp: not `recording`'s, which is the one the 2D path's list was built
     // with and can be older.
@@ -658,6 +661,7 @@ struct Pacing {
     // When the kept tick came, and the game's tick length (50 ticks a second at start).
     std::chrono::steady_clock::time_point tick{};
     std::chrono::duration<double> period{0.02};
+    SplitClock split;       // A split picture's motion can outlast the tick that captured it.
     double interval = 0.0;  // seconds; 0 when the display does not say
     // The display's refresh rate is to be read again: at start, and whenever the window says its
     // display or that display's mode changed (window_event), not by asking every so many frames.

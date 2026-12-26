@@ -8,6 +8,8 @@
 #include <cstdint>
 #include <cstring>
 
+#include "polaris/features/world/fog.h"
+
 namespace openrac::frontend {
 namespace {
 
@@ -168,6 +170,14 @@ void capture_quad(
     out.untextured = (quad.material.flags & OPENRAC_MATERIAL_UNTEXTURED) != 0;
     out.frame_copy = (quad.flags & OPENRAC_QUAD_FRAME_COPY) != 0;
     out.texture = quad.texture;
+
+    // The fog as a strip's (display_list.cpp).
+    if ((quad.flags & OPENRAC_QUAD_FOG) != 0) {
+        out.fogged = true;
+        out.fog =
+            {(1.0f / renderer::world::kNear) * quad.fog[0], quad.fog[1], quad.fog[2], quad.fog[3]};
+        out.fog_colour = quad.fog_colour & 0xFFFFFFu;
+    }
 
     // Its image is read now, while game memory holds what the call names.
     if (!out.untextured && (quad.flags & OPENRAC_QUAD_IMAGE) != 0 && lookup) {

@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "coop.h"
 #include "openrac/game_host.h"
 #include "openrac/game_lib.h"
 #include "openrac/guest.h"
@@ -21,9 +22,13 @@
 #define RAC4_SND_STOP_ALL_SOUNDS 0x18u
 #define RAC4_SND_CUSTOM_USER_CMD 0x4Cu
 #define RAC4_SND_SET_GROUP_VOICE_RANGE 0x4Eu
-#define RAC4_SND_EFFECT_SETTINGS 0x60u
-#define RAC4_SND_MISSION_WON 0x61u /* one word, 9: sent once by a won mission (0x003CB160) */
-#define RAC4_SND_VOICE_MODE 0x64u
+/* A ducker's number, then its source group (-1: none), the mask of the groups it turns down, the level,
+ * the time down and the time back; the last word is not read (0x00158630). Read from the disc's own
+ * library module, as the meaning of 0x61 and 0x64. */
+#define RAC4_SND_SET_DUCKER 0x60u
+#define RAC4_SND_STOP_GROUPS                                                                       \
+    0x61u /* a mask of groups; a won mission sends 9, its effects (0x003CB160) */
+#define RAC4_SND_DIGITAL_OUT 0x64u /* the console's digital output, which the port has not */
 /* Sent with no data around a level's sound bank, after the old one is unloaded and once the new one is loaded
  * (0x001596D8, from 0x00163A28 and 0x00163AE0), its reply not read: assumed to be for the sound chip's
  * memory, which the port has not. */
@@ -42,9 +47,10 @@
 #define RAC4_SND_CLOSE_STREAMS 0x35u
 #define RAC4_SND_CUSTOM_USER_DATA 0x68u
 
-/* The bank file (0x00439810): 48 rows of a bank's place in it, its size and its number, then two
- * words; the banks follow. */
+/* The bank file (0x00439810): two words, the table's size first, then 48 rows of a weapon's class, its
+ * bank's place in the file and the bank's size; the banks follow. */
 #define RAC4_BANK_ROWS 48u
+#define RAC4_BANK_TABLE_HEAD 8u
 #define RAC4_BANK_TABLE_BYTES 0x248u
 #define RAC4_SECTOR_BYTES 2048u
 
@@ -131,9 +137,9 @@ static void rac4_queue_callback(gaddr callback, int reply, long long userdata) {
 
 /* One row of the bank file's table. */
 typedef struct Rac4BankRow {
-    uint32_t offset; /* From the file's start, in bytes. */
-    uint32_t bytes;  /* 0 where the next row has the same bank. */
     int32_t number;  /* The class its sounds are for; -1 for no bank. */
+    uint32_t offset; /* From the file's start, in bytes. */
+    uint32_t bytes;  /* The bank's own header has it too. */
 } Rac4BankRow;
 
 /* The bank file the game opened: its first sector (0: none) and its table. */
@@ -154,9 +160,10 @@ static int rac4_open_banks(gaddr request) {
         return 0;
     }
 
-    memcpy(rac4_bank_rows, table, sizeof rac4_bank_rows);
+    memcpy(rac4_bank_rows, table + RAC4_BANK_TABLE_HEAD, sizeof rac4_bank_rows);
     memcpy(G(copy), table, sizeof table);
     rac4_bank_sector = sector;
+
     return 1;
 }
 
@@ -165,8 +172,7 @@ static uint32_t rac4_load_streamed_bank(int32_t number) {
     for (unsigned int i = 0; rac4_bank_sector != 0 && number != -1 && i < RAC4_BANK_ROWS; ++i) {
         const Rac4BankRow* row = &rac4_bank_rows[i];
 
-        /* The Dual Vipers' row gives no size, but the place of the next row's bank, and that bank holds
-         * their six sounds: the two share it. The bank's own header has its size. */
+        /* The class the slot waits for. */
         if (row->number == number) {
             return openrac_sound_load_bank_from_disc(
                 rac4_bank_sector + row->offset / RAC4_SECTOR_BYTES, row->offset % RAC4_SECTOR_BYTES
@@ -253,6 +259,7 @@ static int rac4_dispatch_command(
 
     /* Command 0 sent synchronously starts the sound system. */
     if (is_sync && command == 0u) { /* sound-system startup; host audio owns the device */
+        openrac_sound_use_2005_volumes();
         *reply_out = (uint32_t)openrac_lib_snd_StartSoundSystem();
         return 1;
     }
@@ -281,11 +288,35 @@ static int rac4_dispatch_command(
         case OPENRAC_SND_SET_REVERB_EX:
             *reply_out = openrac_sound_command(command, host_data, (uint32_t)bytes);
             return 1;
+        case RAC4_SND_SET_DUCKER: {
+            int32_t ducker[6];
+
+            /* A shorter payload is answered and changes nothing. */
+            if (bytes >= (int)sizeof ducker) {
+                memcpy(ducker, host_data, sizeof ducker);
+                openrac_sound_set_ducker(
+                    (uint32_t)ducker[0],
+                    ducker[1],
+                    (uint32_t)ducker[2],
+                    ducker[3],
+                    ducker[4],
+                    ducker[5]
+                );
+            }
+
+            *reply_out = 0;
+            return 1;
+        }
+        case RAC4_SND_STOP_GROUPS:
+            openrac_sound_stop_groups(rac4_first_word(bytes, host_data));
+            *reply_out = 0;
+            return 1;
         case RAC4_SND_SET_PLAYBACK_MODE:
-        case RAC4_SND_EFFECT_SETTINGS:
-        case RAC4_SND_MISSION_WON:
-        case RAC4_SND_VOICE_MODE:
-            /* These take one word at least; the port has nothing to set for them. */
+            openrac_sound_set_playback_mode((int32_t)rac4_first_word(bytes, host_data));
+            *reply_out = 0;
+            return 1;
+        case RAC4_SND_DIGITAL_OUT:
+            /* One word at least; the port has nothing to set for it. */
             if (bytes < 4) {
                 return 0;
             }
@@ -399,6 +430,49 @@ int func_00158A30(int command_arg, int bytes, int data_arg) {
     return 0;
 }
 
+/* --- What each player of a co-op game online hears --- */
+
+/* The game's table of sounds (0x001D2200): 52 of 0x80 bytes. Each: +0x4 what it is (there +0x19 the
+ * flag for the sounds a dim level leaves alone), +0xC its volume, +0x20 its place, +0x54 flags. */
+#define SOUND_SLOTS (0x001D2200u + 0x2C0u)
+#define SOUND_SLOT_BYTES 0x80u
+#define SOUND_COUNT 52u
+/* A sound heard the same everywhere. */
+#define SOUND_EVERYWHERE 0x10u
+/* Each view's camera, its place first. */
+#define VIEW_CAMERAS 0x0022CA80u
+#define VIEW_CAMERA_BYTES 0x470u
+/* A level that dims the sounds above the ground, to half. */
+#define SOUNDS_DIM 0x0022CEE0u
+
+int func_004E0248(gaddr slot, gaddr place, gaddr listener, int a3);
+
+/* The game adds up what all its views hear. Each computer plays that sum's part of its own view; the
+ * sum itself stays the game's, as it is the same everywhere. */
+static void rac4_hear_own(uint32_t sound, gaddr slot) {
+    if (!rac4_coop_on() || sound == 0 || slot < SOUND_SLOTS
+        || slot >= SOUND_SLOTS + SOUND_COUNT * SOUND_SLOT_BYTES
+        || (slot - SOUND_SLOTS) % SOUND_SLOT_BYTES != 0 || GREF(gaddr, slot + 4u) == 0) {
+        return;
+    }
+
+    int volume = GREF(int16_t, slot + 0xCu);
+
+    if ((GREF(uint32_t, slot + 0x54u) & SOUND_EVERYWHERE) == 0) {
+        const gaddr camera =
+            OPENRAC_LDATA(0, VIEW_CAMERAS) + (gaddr)rac4_coop_own() * VIEW_CAMERA_BYTES;
+
+        volume = volume * func_004E0248(slot, slot + 0x20u, camera, 1) / 1024;
+    }
+    if (GREF(int32_t, OPENRAC_LDATA(0, SOUNDS_DIM)) != 0
+        && (GREF(uint8_t, GREF(gaddr, slot + 4u) + 0x19u) & 4u) == 0
+        && GREF(float, slot + 0x28u) > 0) {
+        volume /= 2;
+    }
+
+    openrac_sound_heard(sound, volume);
+}
+
 /* Submit a sound command and queue its callback with the original userdata. */
 int func_00158C60(
     int command_arg, int bytes, int data_arg, int callback_arg, long long callback_userdata
@@ -411,6 +485,10 @@ int func_00158C60(
     /* An answered command queues its callback and returns 1; a refused one warns once and returns
      * 0. */
     if (rac4_dispatch_command(command, bytes, data, 0, &reply)) {
+        if (command == OPENRAC_SND_PLAY_VOL_PAN_PMPB || command == OPENRAC_SND_SET_SOUND_PARAMS) {
+            rac4_hear_own(reply, (gaddr)callback_userdata);
+        }
+
         rac4_queue_callback(callback, (int)reply, callback_userdata);
         return 1;
     }

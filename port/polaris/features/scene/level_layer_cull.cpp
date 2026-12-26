@@ -427,6 +427,13 @@ void LevelScene::draw_culled_layer(const LayerDrawPass& pass, const LayerCulling
         cull.pvs_rejected,
         pass.world_view
     };
+
+    // The marks have a pass and a shader of their own.
+    if (state.glow_marks) {
+        draw_glow_marks(colour);
+        return;
+    }
+
     const auto layer_colour =
         prepared_colour ? prepare_colour_timed(colour) : PreparedLayerColour{};
     const auto draw = [&] {

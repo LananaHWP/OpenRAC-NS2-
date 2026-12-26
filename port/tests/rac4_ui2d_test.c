@@ -13,7 +13,9 @@
 
 #include "../game/common/lib/strip_state.h"
 #include "../game/common/lib/ui_state.h"
+#include "../game/rac4-ntsc/host/menu_backdrop.h"
 #include "../game/rac4-ntsc/host/menu_font.h"
+#include "../game/rac4-ntsc/host/mp_front_live.h"
 #include "../game/rac4-ntsc/host/render.h"
 #include "../game/rac4-ntsc/host/textures.h"
 #include "../game/rac4-ntsc/host/views.h"
@@ -231,7 +233,23 @@ void openrac_frame_snapshot(uint32_t id) {
     ++snapshots;
 }
 
+/* The last world must be drawn before its missing quarter. */
+static unsigned programs;
+static int world_kept, world_at;
+
+void openrac_frame_snapshot_world(uint32_t id) {
+    CHECK(id == 0x52340014u);
+    ++world_kept;
+}
+
 void openrac_frame_picture(uint32_t id, const float* rect, uint32_t rgba, int blend) {
+    /* GAME SCORE darkens the match over the whole window. */
+    if (id == 0x52340014u) {
+        CHECK(rect == NULL && rgba == 0x80383838u);
+        world_at = quads;
+        return;
+    }
+
     /* The sides beside a full-screen picture. */
     if (id == 0x52340011u) {
         CHECK(rect == NULL && blend == (OPENRAC_BLEND_OPAQUE | OPENRAC_PICTURE_WHOLE));
@@ -311,10 +329,17 @@ void openrac_frame_end(void) {
 }
 
 static uint64_t depth_at_fill;
+/* The area of the last fill that was not the whole window's. */
+static float fill_rect[4];
 
 void openrac_frame_fill(const float* rect, uint32_t rgba, int blend) {
     depth_at_fill = openrac_strip_state_now().depth;
-    CHECK(rect == NULL);
+    CHECK((rect == NULL) == ((blend & OPENRAC_PICTURE_WHOLE) != 0));
+
+    if (rect != NULL) {
+        memcpy(fill_rect, rect, sizeof fill_rect);
+    }
+
     fill_colour = rgba;
     fill_blend = blend;
     ++fills;
@@ -541,8 +566,14 @@ void rac4_view_interface(int on) {
     (void)on;
 }
 
-void rac4_view_line(int* y0, int* y1, int* x0, int* x1) {
+int rac4_view_line(int* y0, int* y1, int* x0, int* x1) {
     (void)y0, (void)y1, (void)x0, (void)x1;
+
+    return 1;
+}
+
+void rac4_view_lines(int on) {
+    (void)on;
 }
 
 void func_004E7830(int mask) {
@@ -640,7 +671,7 @@ static void test_textures(void) {
     CHECK(openrac_strip_state_now().texture == func_00448F98(2));
     CHECK(quads == 1 && quad.image.pixels == 0x004000C0u && quad.image.palette == 0x00400040u);
     CHECK(quad.image.width == 64 && quad.image.height == 32 && quad.image.bits == 8);
-    CHECK(quad.image.swizzled == (OPENRAC_UI_IMAGE_PALETTE_ORDER | OPENRAC_UI_IMAGE_TILED));
+    CHECK(quad.image.swizzled == (OPENRAC_UI_SWIZZLED_PALETTE | OPENRAC_UI_SWIZZLED_PIXELS | OPENRAC_UI_SWIZZLED_UPRIGHT));
     CHECK(NEAR(quad.x[0], 9.5f) && NEAR(quad.y[0], 19.5f));
     CHECK(NEAR(quad.x[3], 39.5f) && NEAR(quad.y[3], 59.5f));
     CHECK(quad.u[1] == 64.0f && quad.v[2] == 32.0f && quad.rgba[3] == 0x80402010u);
@@ -656,7 +687,7 @@ static void test_textures(void) {
     GREF(gaddr, 0x00502000u + 8u) = 0x00610000u;
     func_0044A080(0, 0, 8, 8, 0, 0, 8, 8, 0x80808080u, func_0045EC28(1));
     CHECK(quads == 2 && quad.image.pixels == 0x00600000u && quad.image.palette == 0x00610000u);
-    CHECK(quad.image.swizzled == OPENRAC_UI_IMAGE_PALETTE_ORDER);
+    CHECK(quad.image.swizzled == OPENRAC_UI_SWIZZLED_PALETTE);
 
     /* A buffer of the frame's is no image. */
     func_0044A080(0, 0, 8, 8, 0, 0, 8, 8, 0x80808080u, func_00448F98(-5));
@@ -762,15 +793,13 @@ static void test_sliders(void) {
     CHECK(NEAR(sliders[0].y0, 0.4f * 416.0f));
 }
 
-/* The button icons of a text are kept for the mouse, and are the player's keys while they are asked
- * for; the row a menu has selected is the frame the game draws round it. */
-static void test_keys(void) {
-    const gaddr font = 0x00730000u, cells = 0x00731000u, places = 0x00732000u, text = 0x00733000u;
-    openrac_menu_text texts[OPENRAC_MENU_TEXTS_MAX];
-    openrac_menu_icon icons[OPENRAC_MENU_ICONS_MAX];
-    const char* labels[RAC4_ICONS] = {"NUM\n4"};
-    int boxes, before = glyphs;
+/* Sets up a font with one button cell and the letters for its key. */
+static void set_button_font(unsigned code) {
+    const gaddr font = 0x00730000u;
+    const gaddr cells = 0x00731000u;
+    const gaddr places = 0x00732000u;
 
+    /* The current font and its page tables (seen in game code: func_00454350). */
     GREF(gaddr, 0x0021DE88u) = font;
     GREF(gaddr, 0x0021DE8Cu) = cells;
     GREF(gaddr, 0x0021ECE4u) = places;
@@ -783,14 +812,90 @@ static void test_keys(void) {
     GREF(int32_t, places + 4u) = 7;
     GREF(int32_t, places + 0x108u) = 9;
 
-    /* Cross is the cell the prints here draw; every letter is 8 by 10 on page 1. */
-    GREF(uint32_t, cells + 8u * 0x10u) = 8u << 16 | 1u;
-    GREF(uint32_t, cells + 8u * 0x10u + 4u) = 10u << 23 | 12u << 17 | 4u;
+    /* The print draws a 10 by 12 cell at (8, 4) on page 1 (seen in game code: func_00454A70). */
+    memset(G(cells), 0, 8u * ('Z' + 1));
+    GREF(uint32_t, cells + 8u * code) = 8u << 16 | 1u;
+    GREF(uint32_t, cells + 8u * code + 4u) = 10u << 23 | 12u << 17 | 4u;
 
+    /* Every letter is 8 by 10 on page 1. */
     for (gaddr c = '0'; c <= 'Z'; ++c) {
         GREF(uint32_t, cells + 8u * c) = 40u << 16 | 1u;
         GREF(uint32_t, cells + 8u * c + 4u) = 8u << 23 | 10u << 17 | 20u;
     }
+}
+
+/* Checks that a masked quick select prompt keeps the mask on the key and its letter. */
+static void test_masked_page_key(void) {
+    /* Square is quick select's page button (seen in game code: func_004A9568). */
+    const uint8_t square = 0x13;
+    const char* labels[RAC4_ICONS] = {0};
+    const gaddr text = 0x00733000u;
+    const int before = quads;
+    const int boxes = rects;
+    const int letters = glyphs;
+
+    set_button_font(square);
+    labels[square - RAC4_FIRST_ICON] = "F";
+    openrac_rac4_key_icons(labels);
+    GREF(uint8_t, text) = square;
+    GREF(uint8_t, text + 1) = 0;
+    cached_texture = 0;
+    GREF(uint8_t, 0x00239540u) = 1;
+
+    /* Shape and outside passes of a masked group (seen in game code: func_0050CE70). */
+    func_004E7990(0x4C, 0xFFFFFFFF00080000ull, 0);
+    func_00454A70(5.0f, 6.0f, 1.0f, 1.0f, 0x40112233u, text, -1, 0, 0, 0, 0.0f, 0.0f);
+    CHECK(quads == before && rects == boxes + 3 && glyphs == letters);
+    CHECK(quad.flags == OPENRAC_UI_SHAPE && cached_texture == PAGE);
+    func_004E7990(0x4C, 0x80000ull, 0);
+    func_004E7990(0x47, 0x7000Dull, 0);
+    func_00454A70(5.0f, 6.0f, 1.0f, 1.0f, 0x40112233u, text, -1, 0, 0, 0, 0.0f, 0.0f);
+    CHECK(quads == before && rects == boxes + 6 && glyphs == letters);
+    CHECK(quad.flags == OPENRAC_UI_OUTSIDE);
+    GREF(uint8_t, 0x00239540u) = 0;
+    usual();
+    openrac_rac4_key_icons(NULL);
+}
+
+/* Checks that only the font's complete button cell turns into a key outside a print. */
+static void test_sprite_key(void) {
+    const char* labels[RAC4_ICONS] = {"F"};
+    const int before = quads;
+    const int boxes = rects;
+    const int letters = glyphs;
+
+    set_button_font(RAC4_FIRST_ICON);
+    openrac_rac4_key_icons(labels);
+
+    /* Draw the test button once as a clamped glyph and once as a whole-pixel sprite. */
+    CHECK(func_0044A410(8, 4, 10, 12, 0x40808080u, PAGE, 0, 5, 6, 10, 12) == 1);
+    func_0044A080(5, 6, 10, 12, 8, 4, 10, 12, 0x40808080u, PAGE);
+    CHECK(quads == before && rects == boxes + 4 && glyphs == letters + 2);
+    CHECK(glyph.cell[0] == 40.0f && glyph.rgba[0] == 0x40808080u);
+
+    /* A different picture, a different palette and a crop of the button all stay sprites. */
+    rac4_texture_place(0x101, 0x00620000u);
+    func_0044A080(5, 6, 10, 12, 8, 4, 10, 12, 0x40808080u, PAGE + 1);
+    CHECK(quads == before + 1 && quad.image.pixels == 0x00620000u);
+    rac4_texture_place(0x201, 0x00630000u);
+    func_0044A080(5, 6, 10, 12, 8, 4, 10, 12, 0x40808080u, PAGE + (1ull << 37));
+    CHECK(quads == before + 2 && quad.image.palette == 0x00630000u);
+    func_0044A080(5, 6, 10, 12, 8, 4, 9, 12, 0x40808080u, PAGE);
+    CHECK(quads == before + 3);
+    openrac_rac4_key_icons(NULL);
+    func_0044A080(5, 6, 10, 12, 8, 4, 10, 12, 0x40808080u, PAGE);
+    CHECK(quads == before + 4);
+}
+
+/* Checks the mouse's button boxes, key labels and selected menu row. */
+static void test_keys(void) {
+    const gaddr text = 0x00733000u;
+    openrac_menu_text texts[OPENRAC_MENU_TEXTS_MAX];
+    openrac_menu_icon icons[OPENRAC_MENU_ICONS_MAX];
+    const char* labels[RAC4_ICONS] = {"NUM\n4"};
+    int boxes, before = glyphs;
+
+    set_button_font(RAC4_FIRST_ICON);
 
     /* A letter of two bytes whose second is Cross's code, then Cross. */
     memcpy(G(text), "\x80\x10\x10 Back", 9);
@@ -843,6 +948,14 @@ static void test_boxes(void) {
     func_004E7990(0x42, 0x8000000048ull, 0);
     func_00449E98(0, 416, 0, 512, 0x80202020u);
     CHECK(fills == 2 && fill_blend == (OPENRAC_BLEND_ADD | OPENRAC_PICTURE_WHOLE));
+    /* In a split screen it covers the view being drawn, not the other player's. */
+    static const float lower[4] = {-90.0f, 208.0f, 602.0f, 416.0f};
+
+    view_area = lower;
+    func_00449E98(0, 416, 0, 512, 0x80FFFFFFu);
+    view_area = NULL;
+    CHECK(fills == 3 && fill_blend == OPENRAC_BLEND_ADD);
+    CHECK(memcmp(fill_rect, lower, sizeof lower) == 0);
     func_00449E98(10, 20, 30, 50, 0x80202020u);
     CHECK(quads == before + 1 && quad.flags == (OPENRAC_UI_FLAT | OPENRAC_UI_ADD));
     CHECK(NEAR(quad.x[1], 49.5f) && NEAR(quad.y[2], 19.5f));
@@ -1134,6 +1247,27 @@ static void test_world_quads(void) {
         CHECK(rac4_corner_quad(at, at + 0x100u, at + 0x200u) == 1 && world_quads == before + 4);
         CHECK(world_quad.flags == OPENRAC_QUAD_IMAGE && world_quad.image.pixels == 0x004000C0u);
         CHECK(world_quad.material.source_k == 1 && world_quad.material.dest_k == -1);
+
+        /* The weapon upgrade's colour field, square to the view: to the sides of a wide picture. */
+        for (int i = 0; i < 4; ++i) {
+            GREF(float, at + (gaddr)i * 16u) = 10.0f;
+            GREF(float, at + (gaddr)i * 16u + 4u) = i & 1 ? -7.0f : 7.0f;
+            GREF(float, at + (gaddr)i * 16u + 8u) = i & 2 ? -7.0f : 7.0f;
+        }
+        for (int i = 0; i < 3; ++i) {
+            GREF(float, 0x00229BC0u + (gaddr)i * 4u) = 0.0f;
+            GREF(float, 0x00229BE0u + (gaddr)i * 4u) = i == 0 ? 1.0f : 0.0f;
+            GREF(float, 0x00229BF0u + (gaddr)i * 4u) = i == 1 ? 1.0f : 0.0f;
+        }
+        wider_now = 4.0f / 3.0f;
+        CHECK(rac4_corner_quad(at, at + 0x100u, at + 0x200u) == 1);
+        CHECK(NEAR(world_quad.corner[0][1], 7.0f));
+        rac4_quads_wide = 1;
+        CHECK(rac4_corner_quad(at, at + 0x100u, at + 0x200u) == 1);
+        CHECK(NEAR(world_quad.corner[0][1], 28.0f / 3.0f));
+        CHECK(NEAR(world_quad.corner[3][1], -28.0f / 3.0f) && NEAR(world_quad.corner[3][2], -7.0f));
+        rac4_quads_wide = 0;
+        wider_now = 1.0f;
         usual();
     }
 
@@ -1283,7 +1417,16 @@ int openrac_ui_draw_rect(
     const uint32_t rgba[4],
     uint32_t flags
 ) {
-    CHECK(image == NULL && cell == NULL && flags == OPENRAC_UI_FLAT);
+    /* A masked label uses textured rectangles so the letters obey the same cut as the key. */
+    if (image != NULL) {
+        CHECK(cell != NULL && cell[0] == 40.0f && rgba[0] == 0x40808080u);
+        CHECK(quad.flags == (OPENRAC_UI_FLAT | flags));
+    } else {
+        const uint32_t mask = OPENRAC_UI_SHAPE | OPENRAC_UI_OUTSIDE;
+
+        CHECK(cell == NULL && (flags & ~mask) == OPENRAC_UI_FLAT);
+    }
+    quad.flags = flags;
     ++rects;
 
     /* A key's boxes; the letterbox's are black. */
@@ -1305,8 +1448,17 @@ void func_L00_005B0A10__game(void) {}
 static openrac_atmosphere air;
 static int effects, finished;
 
+/* The dedicated recorder call identifies the effect by its entry point and passes only strength. */
+void openrac_frame_world_glow(uint32_t strength) {
+    effect_drawn = (openrac_screen_effect){.kind = OPENRAC_SCREEN_GLOW, .strength = strength};
+}
+
+/* Records post effects. A glow sent here would cover the HUD instead of the world alone. */
 void openrac_frame_screen_effect(const openrac_screen_effect* effect) {
+    CHECK(effect->kind != OPENRAC_SCREEN_GLOW);
     effect_drawn = *effect;
+
+    /* The atmosphere's layers belong to the caller and expire on return. */
     if (effect->kind == OPENRAC_SCREEN_ATMOSPHERE) {
         CHECK(effect->atmosphere != NULL);
         air = *effect->atmosphere;
@@ -1438,14 +1590,33 @@ static void test_letterbox(void) {
     framed_now = 0;
 }
 
-/* A weapon's upgrade: the black that clears its frame left out, its fade kept, the sides covered. */
+/* A weapon's upgrade: the black that clears its frame left out, its fade kept, its backdrop wide. */
 void func_L00_0067FAE0(void);
 void func_L00_005AF6F8(void);
-static int upgrade_layers = 0x70, upgrade_fade;
+static int upgrade_fade;
+static float upgrade_away = 10.0f, upgrade_half = 7.0f;
+
+/* A quad square before the camera, which looks along x with its left along y. */
+static void upgrade_quad(void) {
+    const gaddr record = 0x00722000u;
+
+    memset(G(record), 0, 0x90);
+    memset(G(0x00229BC0u), 0, 0x50);
+    GREF(float, 0x00229BC0u) = 100.0f;
+    GREF(float, 0x00229BE0u) = GREF(float, 0x00229BF4u) = GREF(float, 0x00229C08u) = 1.0f;
+
+    for (gaddr i = 0; i < 4; ++i) {
+        GREF(float, record + 16u * i) = 100.0f + upgrade_away;
+        GREF(float, record + 16u * i + 4u) = i < 2 ? upgrade_half : -upgrade_half;
+        GREF(float, record + 16u * i + 8u) = (i & 1) != 0 ? upgrade_half : -upgrade_half;
+    }
+
+    func_0044DB58(0, record, 0, 0);
+}
 
 void func_L00_0067FAE0__game(void) {
     func_00449BF8(0, 0, 0, 0x80);
-    GREF(int32_t, 0x00222188u) = upgrade_layers;
+    upgrade_quad();
 
     if (upgrade_fade != 0) {
         func_00449BF8(0, 0, 0, upgrade_fade);
@@ -1471,14 +1642,22 @@ static void test_upgrade(void) {
     func_00449BF8(0, 0, 0, 0x80);
     CHECK(fills == fills_before + 2);
 
-    /* At 16:9 an eighth of the window is covered on each side, not while the level is drawn. */
+    /* At 16:9 the backdrop reaches a third further to each side, its height the same. */
+    CHECK(NEAR(world_quad.corner[0][1], 7.0f));
     wider_now = 4.0f / 3.0f;
     func_L00_0067FAE0();
-    CHECK(bar_count == bars_before + 2 && !wide_now);
-    CHECK(NEAR(bars[bars_before & 1][2], 64.0f) && NEAR(bars[(bars_before + 1) & 1][0], 448.0f));
-    upgrade_layers = 0x100FF;
+    CHECK(NEAR(world_quad.corner[0][1], 28.0f / 3.0f) && NEAR(world_quad.corner[3][1], -28.0f / 3.0f));
+    CHECK(NEAR(world_quad.corner[1][2], 7.0f) && NEAR(world_quad.corner[1][0], 110.0f));
+    /* The noise is large enough; outside the upgrade nothing is widened. */
+    upgrade_away = 0.5f;
+    upgrade_half = 1.0f;
     func_L00_0067FAE0();
-    CHECK(bar_count == bars_before + 2);
+    CHECK(NEAR(world_quad.corner[0][1], 1.0f));
+    upgrade_away = 10.0f;
+    upgrade_half = 7.0f;
+    upgrade_quad();
+    CHECK(NEAR(world_quad.corner[0][1], 7.0f));
+    CHECK(bar_count == bars_before);
     wider_now = 1.0f;
 }
 
@@ -1490,6 +1669,19 @@ static void test_glow(void) {
     func_004FAAA8();
     CHECK(effect_drawn.kind == OPENRAC_SCREEN_GLOW && effect_drawn.strength == 0x60u);
     CHECK(GREF(int32_t, 0x002209BCu) == 0);
+}
+
+/* Checks that a split view sends its own glow instead of keeping the whole frame's strength. */
+static void test_split_glow(void) {
+    /* Full strength in the next view (frame.h, seen in game code: func_004FAAA8). */
+    const uint32_t strength = 0x80u;
+    views_drawing = 1;
+    GREF(uint32_t, 0x002209D0u) = strength;
+    func_004FA8D0();
+    func_004FAAA8();
+    views_drawing = 0;
+
+    CHECK(effect_drawn.kind == OPENRAC_SCREEN_GLOW && effect_drawn.strength == strength);
 }
 
 /* A loading picture over the whole screen: at 4:3 alone, in a wider window over its own sides. */
@@ -1532,9 +1724,90 @@ void rac4_menu_log_glyph(void);
 
 void rac4_menu_log_glyph(void) {}
 
-void rac4_menu_cleared(void);
+/* No menu art on the fake disc. */
+const char* openrac_env_string(const char* name) {
+    (void)name;
+    return "black,match";
+}
 
-void rac4_menu_cleared(void) {}
+uint32_t rac4_program_loads(void) {
+    return programs;
+}
+
+int rac4_front_photo_pixels(int map, int side, uint8_t* rgba) {
+    (void)map, (void)side, (void)rgba;
+    return 0;
+}
+
+uint8_t* rac4_front_read_file(uint32_t start, uint32_t entry, uint32_t least) {
+    (void)start, (void)entry, (void)least;
+    return NULL;
+}
+
+/* A separate place for the copied pixels, as in the front end's image cache. */
+uint32_t openrac_front_image_room(uint32_t* bytes) {
+    *bytes = 0xE0000u;
+    return 0x10000u;
+}
+
+void openrac_front_hand_over(uint32_t at, const void* data, uint32_t bytes) {
+    CHECK(at >= 0x10000u && at + bytes <= 0xF0000u);
+    memcpy(G(at), data, bytes);
+}
+
+/* GAME SCORE inherits the three players' emblem even after the menus replace the map's memory. */
+static void test_score_panel(float wider, int parts) {
+    /* The top right quarter above the dividing line (seen in game code: func_L00_005940A0). */
+    const float points[] = {256, 0, 512, 0, 256, 207, 512, 207};
+    const gaddr corners = 0x400000u;
+    const gaddr pixels = 0x500000u;
+    const gaddr palette = 0x600000u;
+    /* The panel is a 256 by 128 indexed image (measured from the split frame image header). */
+    const uint64_t panel = (PAGE & ~(0xFFull << 26)) | (8ull << 26) | (7ull << 30);
+
+    ++programs;
+    wider_now = wider;
+    memcpy(G(corners), points, sizeof points);
+    memset(G(corners + sizeof points), 0x80, sizeof quad.rgba);
+    GREF(int32_t, 0x0021EDC8u) = 2;
+    rac4_texture_place(0x100, pixels);
+    rac4_texture_place(0x200, palette);
+    GREF(uint8_t, pixels) = 7;
+    GREF(uint8_t, palette) = 9;
+    rac4_wide_holds(1);
+    func_0044B278(corners, corners + sizeof points, panel);
+    rac4_wide_holds(0);
+
+    const openrac_ui_quad live = quad;
+
+    /* The emblem covers half a console screen, with the extra width going to its sides. */
+    CHECK(live.image.width == 256 && live.image.height == 128);
+    CHECK(NEAR(live.x[3] - live.x[0], 256.0f / wider));
+
+    ++programs;
+    GREF(int32_t, 0x0021EDC8u) = 0;
+    GREF(uint8_t, pixels) = 0;
+    GREF(uint8_t, palette) = 0;
+    world_kept = 0;
+
+    /* Both the first frame and the next get the emblem, with one snapshot between them. */
+    for (int n = 0; n < 2; ++n) {
+        const int before = quads;
+
+        rac4_menu_backdrop_next(1);
+        rac4_menu_cleared();
+        CHECK(world_kept == 1 && world_at == before && quads == before + parts);
+        CHECK(!wide_now && quad.rgba[0] == 0x80383838u);
+        CHECK(NEAR(quad.x[0], live.x[0]) && NEAR(quad.x[3], live.x[3]));
+        CHECK(GREF(uint8_t, quad.image.pixels) == 7 && GREF(uint8_t, quad.image.palette) == 9);
+    }
+
+    /* The next match had no emblem. */
+    programs += 2;
+    rac4_menu_backdrop_next(1);
+    rac4_menu_cleared();
+    CHECK(world_kept == 2 && quads == world_at);
+}
 
 void rac4_menu_log_left_out(uint64_t texture, float x, float y);
 
@@ -1550,6 +1823,8 @@ int main(void) {
     set_screen();
     test_textures();
     test_glyphs();
+    test_masked_page_key();
+    test_sprite_key();
     test_keys();
     test_sliders();
     test_boxes();
@@ -1565,8 +1840,14 @@ int main(void) {
     test_letterbox();
     test_upgrade();
     test_glow();
+    test_split_glow();
     test_atmosphere();
     test_sides();
+    /* Widths relative to 4:3, with two extra edge strips on each wider display. */
+    test_score_panel(1.0f, 1);
+    test_score_panel(16.0f / 12.0f, 3);
+    test_score_panel(21.0f / 12.0f, 3);
+    test_score_panel(32.0f / 12.0f, 3);
     free(memory);
     return 0;
 }

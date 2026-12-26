@@ -362,6 +362,10 @@ struct openrac_online_session {
     /* Secure UDP setup, bind, state echo, state support and running bits, in that order. */
     unsigned (*network)(uint64_t* received, uint64_t* expected);
     size_t (*state_receive)(uint8_t* body, size_t capacity, unsigned* dropped);
+    /* The pads of a campaign online. Returns 0 while UDP may not work: the message then has to go over
+     * TCP, though it may have gone out. A received one has its sender's session in front. */
+    int (*input_send)(const uint8_t* body, size_t size);
+    size_t (*input_receive)(uint8_t* body, size_t capacity);
 
     /* A negotiated game server supplies the available actions for each current session.
      * `trusted`: host for trusted players only (the server checks scores; none go on the wire). */
@@ -1397,6 +1401,8 @@ int openrac_game_mobys_drawn(gaddr first, int count);
  * coordinates a place in it. */
 #define OPENRAC_QUAD_IMAGE 1u
 #define OPENRAC_QUAD_FRAME_COPY 2u
+/* `fog` and `fog_colour` are filled in, as an openrac_frame_strip's with OPENRAC_STRIP_FOG. */
+#define OPENRAC_QUAD_FOG 4u
 
 /* A quad the game draws in the world (lib/world_quad.h): its corners in world space (x, y, z, w),
  * the strip 0 1 2, 1 2 3; RGBA bytes and texture coordinates (parts of the image across and down)
@@ -1426,6 +1432,8 @@ typedef struct openrac_game_quad {
     /* The moby whose draw callback drew the quad, for hiding the quad with it (photo mode); 0:
      * parent says it, or nothing does. Unlike parent it never moves the quad. */
     uint32_t owner;
+    float fog[4];
+    uint32_t fog_colour;
 } openrac_game_quad;
 
 /* Draws `quad` with the frame's other world quads, in call order. Its image is read now and kept

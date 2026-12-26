@@ -21,6 +21,7 @@
 #include <unistd.h>
 
 #include "../game/common/lib/mp_talk.h"
+#include "../game/rac4-ntsc/host/coop_online.h"
 #include "../game/rac4-ntsc/host/mp_front_live.h"
 #include "../game/rac4-ntsc/host/mp_match.h"
 #include "../game/rac4-ntsc/host/mp_net.h"
@@ -45,10 +46,13 @@ void live_udp_open(openrac_transport* link, int32_t session, const uint8_t* offe
 void live_udp_close(void);
 int live_udp_send(void* user, const uint8_t* body, size_t size);
 size_t live_udp_receive(void* user, uint8_t* body, size_t capacity);
+int live_input_send(void* user, const uint8_t* body, size_t size);
+size_t live_input_receive(void* user, uint8_t* body, size_t capacity);
 
 gaddr openrac_relocate_low, openrac_relocate_high;
 struct openrac_online_session openrac_online;
 int openrac_game_language = 1;
+const char* openrac_game_card_dir; /* no card */
 
 gaddr openrac_relocate_data(gaddr address) {
     return address;
@@ -83,6 +87,7 @@ static struct {
     int parts;
     int (*rules)(void* user, const char* key, const char* policy);
     void* rules_user;
+    const struct rac4_mp_campaign* campaign;
 } net;
 
 struct mp_client* rac4_mp_client(void) {
@@ -103,6 +108,15 @@ void rac4_mp_rules(int (*rules)(void* user, const char* key, const char* policy)
     net.rules_user = user;
 }
 
+void rac4_mp_campaign(const struct rac4_mp_campaign* campaign) {
+    net.campaign = campaign;
+}
+
+static void on_coop(void* u, int client, int channel, const uint8_t* body, size_t size) {
+    (void)u;
+    net.campaign->message(client, channel, body, size);
+}
+
 static void on_closed(void* u, int reason) {
     (void)u;
     net.ended = reason ? reason : -1;
@@ -110,6 +124,13 @@ static void on_closed(void* u, int reason) {
 
 static void on_refused(void* u, int reason) {
     (void)u;
+    net.campaign->refused(reason);
+
+    /* What asked for a campaign's room is no match's trouble (mp_match.c). */
+    if (!net.asking) {
+        return;
+    }
+
     net.trouble = TROUBLE_REQUEST;
     net.reason = reason;
     net.asking = 0;
@@ -117,6 +138,7 @@ static void on_refused(void* u, int reason) {
 
 static void on_left(void* u, int kicked) {
     (void)u;
+    net.campaign->left(kicked);
     net.trouble = kicked ? TROUBLE_KICKED : net.trouble;
 }
 
@@ -143,7 +165,8 @@ static void on_object(void* u, int32_t session, int kind, openrac_net_reader bod
 }
 
 static int has_started(void) {
-    return net.open && net.client.room.in && (net.client.room.started || net.started);
+    return net.open && net.client.room.in && !net.client.room.campaign
+           && (net.client.room.started || net.started);
 }
 
 static int on_rules(void* u, const char* key, const char* policy) {
@@ -161,9 +184,11 @@ static const struct mp_events EVENTS =
      .refused = on_refused,
      .left = on_left,
      .object = on_object,
+     .coop = on_coop,
      .packet = on_packet,
      .rules = on_rules,
-     .datagrams = {on_datagrams, live_udp_send, live_udp_receive}};
+     .datagrams =
+         {on_datagrams, live_udp_send, live_udp_receive, live_input_send, live_input_receive}};
 
 void rac4_mp_close(void) {
     if (net.open) {
@@ -324,7 +349,9 @@ void rac4_mp_pump(void) {
         mp_client_pump(&net.client);
         mp_client_deliver(&net.client);
 
-        if (net.client.room.in) {
+        if (net.client.room.in && net.client.room.campaign) {
+            net.asking = 0;
+        } else if (net.client.room.in) {
             net.asking = 0;
             fill_settings();
         }
@@ -332,11 +359,11 @@ void rac4_mp_pump(void) {
 }
 
 enum mp_match_phase rac4_mp_match_phase(void) {
-    return !net.open                  ? MATCH_NONE
-           : has_started()            ? MATCH_PLAYING
-           : net.client.room.in       ? MATCH_STAGING
-           : net.asking               ? MATCH_ENTERING
-                                      : MATCH_NONE;
+    return !net.open || net.client.room.campaign ? MATCH_NONE
+           : has_started()                       ? MATCH_PLAYING
+           : net.client.room.in                  ? MATCH_STAGING
+           : net.asking                          ? MATCH_ENTERING
+                                                 : MATCH_NONE;
 }
 
 int rac4_mp_match_trouble(void) {
@@ -426,6 +453,83 @@ int rac4_mp_results(struct mp_results* out) {
     return 0;
 }
 
+/* ---- A campaign, in the place of coop.c ---- */
+
+/* Each frame of the game says how many there were, and hears the others over the same link. */
+static struct {
+    int playing, end, begins;
+    struct rac4_coop_plan plan;
+    uint32_t tick, heard[COOP_ROOM_SEATS];
+    unsigned states; /* a bit for each seat whose piece of 4,096 bytes came whole */
+} play;
+
+int rac4_coop_start(const struct rac4_coop_plan* plan) {
+    const struct coop_link* link = coop_link_room();
+
+    if (link == NULL) {
+        return 0;
+    }
+
+    play.plan = *plan;
+    play.playing = 1;
+    play.begins++;
+    play.tick = play.states = 0;
+    memset(play.heard, 0, sizeof play.heard);
+    link->loads(1);
+    link->loads(0);
+
+    return 1;
+}
+
+int rac4_coop_take_end(void) {
+    const int end = play.end;
+
+    play.end = 0;
+    return end;
+}
+
+void rac4_front_want_coop(void) {}
+
+void rac4_skin_close(void) {}
+
+static void play_frame(void) {
+    const struct coop_link* link = coop_link_room();
+    static uint8_t bytes[COOP_STATE_MOST], piece[COOP_STATE_MOST];
+    int from, channel;
+    size_t size;
+
+    if (!play.playing) {
+        return;
+    }
+    if (link == NULL) {
+        play.playing = 0;
+        play.end = RAC4_COOP_LINK_LOST;
+        return;
+    }
+
+    memset(bytes, 7, 32);
+    play.tick++;
+    memcpy(bytes, &play.tick, 4);
+    link->send(COOP_ALL, COOP_INPUT, bytes, 32);
+
+    for (int n = 0; play.tick == 30 && n < COOP_ROOM_SEATS; n++) {
+        if (n != play.plan.own && (link->here() >> n & 1u) != 0) {
+            memset(piece, 0x50 + play.plan.own, sizeof piece);
+            link->send(n, COOP_STATE, piece, sizeof piece);
+        }
+    }
+
+    while ((size = link->receive(&from, &channel, bytes)) != 0) {
+        if (channel == COOP_INPUT && size == 32) {
+            memcpy(&play.heard[from], bytes, 4);
+        } else if (
+            channel == COOP_STATE && size == sizeof bytes && bytes[size - 1] == 0x50 + from
+        ) {
+            play.states |= 1u << from;
+        }
+    }
+}
+
 /* ---- The chat, as mp_chat.c binds it ---- */
 
 static void talk_state(mp_talk_state* at) {
@@ -450,8 +554,13 @@ static void talk_out(int packet, const uint8_t* body, size_t size) {
     mp_client_packet(&net.client, packet, body, size);
 }
 
-static int no_log(void) {
-    return 0;
+/* OPENRAC_LIVE_LOG=1 writes what the chat does to the program's error log. */
+static int logs(void) {
+    return openrac_env_string("OPENRAC_LIVE_LOG") != NULL;
+}
+
+static void write_log(const char* event, int32_t session, int value) {
+    fprintf(stderr, "chat %s session=%d value=%d\n", event, (int)session, value);
 }
 
 static const mp_talk_game TALK =
@@ -460,7 +569,8 @@ static const mp_talk_game TALK =
      .state = talk_state,
      .now = openrac_net_ms,
      .send = talk_out,
-     .logging = no_log,
+     .logging = logs,
+     .log = write_log,
      .silenced = openrac_staff_blocked,
      .delivered = openrac_staff_delivered,
      .replayed = openrac_staff_replayed};
@@ -660,6 +770,62 @@ static void print_person(const openrac_front_person* p) {
         printf("],");                                                                              \
     } while (0)
 
+static void show_coop(const openrac_front_coop* coop, const openrac_front_match* match) {
+    const struct coop_link* link = coop_link_room();
+
+    printf(
+        "\"coop\":{\"offered\":%d,\"room\":%d,\"difficulty\":%d,\"options\":%d,\"mission\":%d,"
+        "\"planet\":%d,\"host\":%d,\"can_start\":%d,\"ready\":%d,\"most\":%d,\"countdown\":%d,"
+        "\"playing\":%d,\"begins\":%d,\"seats\":%u,\"own\":%d,\"hosts\":%d,\"here\":%u,\"seated\":%"
+        "u,"
+        "\"states\":%u,\"heard\":[%u,%u,%u,%u],",
+        coop->offered,
+        coop->room,
+        coop->difficulty,
+        coop->option_count,
+        coop->mission,
+        coop->planet.level,
+        match->host,
+        match->can_start,
+        match->ready,
+        match->most,
+        match->countdown,
+        play.playing,
+        play.begins,
+        play.plan.seats,
+        play.plan.own,
+        play.plan.host,
+        link != NULL ? link->here() : 0,
+        link != NULL ? link->seated() : 0,
+        play.states,
+        play.heard[0],
+        play.heard[1],
+        play.heard[2],
+        play.heard[3]
+    );
+    print_text("access", coop->access);
+    printf("\"games\":[");
+
+    for (int n = 0; n < coop->game_count; n++) {
+        const openrac_front_coop_game* g = &coop->games[n];
+
+        printf(
+            "%s{\"key\":\"%llu\",\"flags\":%u,\"players\":%d,\"most\":%d,\"difficulty\":%d,",
+            n != 0 ? "," : "",
+            (unsigned long long)g->key,
+            g->flags,
+            g->players,
+            g->most,
+            g->difficulty
+        );
+        print_text("host", g->host);
+        print_text("reason", g->reason);
+        printf("\"planet\":%d}", g->planet.level);
+    }
+
+    printf("]},");
+}
+
 static void show(void) {
     static openrac_front_state s;
     const char* words = "";
@@ -711,6 +877,7 @@ static void show(void) {
     printf("\"me\":");
     print_person(&s.me);
     printf(",");
+    show_coop(&s.coop, &s.match);
     EACH("servers", s.server_count, {
         const openrac_front_server* v = &s.servers[n];
         printf(
@@ -834,6 +1001,21 @@ static void carry_out(char* line) {
         end_match(team, slot, rest);
     } else if (strncmp(line, "invite ", 7) == 0) {
         openrac_server_invite(atoi(line + 7));
+    } else if (strncmp(line, "screen ", 7) == 0) {
+        screen = atoi(line + 7);
+    } else if (strncmp(line, "friend ", 7) == 0) {
+        snprintf(
+            profile.friends[profile.friend_count].player.key,
+            sizeof profile.friends[0].player.key,
+            "%s",
+            line + 7
+        );
+        profile.friend_count++;
+    } else if (strncmp(line, "campaign ", 9) == 0) {
+        play.playing = 0;
+        play.end = atoi(line + 9);
+    } else if (strcmp(line, "break") == 0) {
+        net.client.heard -= 60000; /* nothing came for a minute */
     } else if (strcmp(line, "stage") == 0) {
         mp_client_started(&net.client, 0);
     } else if (strncmp(line, "staff ", 6) == 0) {
@@ -848,8 +1030,19 @@ static void carry_out(char* line) {
         mp_talk_send(0, -1, line + 4);
     } else if (strcmp(line, "seats") == 0) {
         rac4_front_seats_step();
-    } else if (sscanf(line, "do %d %d %d %llu %31s%n", &command.kind, &command.id, &command.value,
-                      &key, command.name, &at) == 5) {
+    } else if (
+        sscanf(
+            line,
+            "do %d %d %d %llu %31s%n",
+            &command.kind,
+            &command.id,
+            &command.value,
+            &key,
+            command.name,
+            &at
+        )
+        == 5
+    ) {
         command.key = key;
         snprintf(command.text, sizeof command.text, "%s", line[at] == ' ' ? line + at + 1 : "");
 
@@ -886,6 +1079,8 @@ int main(int argc, char** argv) {
         struct pollfd in = {.fd = 0, .events = POLLIN};
 
         rac4_front_tick();
+        rac4_coop_online_tick();
+        play_frame();
         rac4_mp_report_tick();
         follow_match();
         GREF(int32_t, CURRENT_LEVEL) =

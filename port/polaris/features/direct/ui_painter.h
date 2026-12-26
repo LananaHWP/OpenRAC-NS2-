@@ -41,7 +41,11 @@ public:
     explicit UiPainter(TexturePool& textures, DirectConfig config = {});
 
     // Runs the commands `splices` names, in order. A panel left open goes on in the next call.
-    void run(const FrameRecording& recording, std::span<const FrameSplice> splices);
+    void run(
+        const FrameRecording& recording,
+        std::span<const FrameSplice> splices,
+        std::span<const UiItem> items = {}
+    );
 
     // Puts the images the commands name in the texture pool and draws nothing: a frame that is not
     // shown still keeps what later frames draw with.
@@ -130,7 +134,9 @@ private:
     using FrameBox = std::array<std::int64_t, 4>;
 
     // Draws one recorded command, after what is drawn so far.
-    void run_command(const FrameRecording& recording, const FrameCommand& command);
+    void run_command(
+        const FrameRecording& recording, const FrameCommand& command, std::span<const UiItem> items
+    );
     // Puts an image in the texture pool, where the quads after it name it by its place.
     void run_upload(const ImageUpload& image);
     // Fills a rectangle, or clears a target.
@@ -258,11 +264,11 @@ private:
     bool m_picture = false;            // FrameOp::PictureBand is on
     bool m_unclipped = false;          // FrameOp::Unclipped is on
 
-    HudMove m_hud_side;                        // the HUD side open
-    std::uint32_t m_hud_side_first = 0;        // the first vertex since it opened
-    std::uint32_t m_place = 0;                 // the placement open, 0 for none
-    HudItemsMove m_place_move{};               // how far out it goes
-    std::vector<std::uint32_t> m_place_first;  // its items' first vertices
+    HudMove m_hud_side;                     // the HUD side open
+    std::uint32_t m_hud_side_first = 0;     // the first vertex since it opened
+    std::uint32_t m_place = 0;              // the placement open, 0 for none
+    HudItemsMove m_place_move{};            // how far out it goes
+    std::vector<PlacedItem> m_place_items;  // its items
 
     std::vector<FlatRect> m_flat_rects;  // the last seven at most
     // An interface texture run: the images already filed as the font (item_state).

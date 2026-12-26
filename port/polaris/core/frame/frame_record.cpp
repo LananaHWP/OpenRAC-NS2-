@@ -11,6 +11,7 @@
 #include <cmath>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace openrac::renderer {
 namespace {
@@ -410,6 +411,7 @@ void FrameRecording::clear() {
     water_motions.clear();
     screen_effects.clear();
     views.clear();
+    world_glow = 0;
     view_error.clear();
 }
 
@@ -561,6 +563,23 @@ void FrameRecorder::view_end() {
     push(c);
 }
 
+void FrameRecorder::mute(bool on) {
+    if (on == m_muted) {
+        return;
+    }
+
+    view_end();
+    m_muted = on;
+
+    if (on) {
+        m_heard = std::exchange(m_open, FrameRecording{});
+    } else {
+        m_open = std::exchange(m_heard, FrameRecording{});
+    }
+
+    ++m_capture_revision;
+}
+
 void FrameRecorder::push_screen_effect(const ScreenEffect& effect) {
     FrameCommand command;
 
@@ -572,7 +591,15 @@ void FrameRecorder::push_screen_effect(const ScreenEffect& effect) {
     m_open.screen_effects.push_back(effect);
 }
 
+void FrameRecorder::set_world_glow(std::uint32_t strength) {
+    ++m_capture_revision;
+    m_open_dirty = true;
+    (m_view_open && !m_open.views.empty() ? m_open.views.back().world_glow : m_open.world_glow) =
+        strength;
+}
+
 void FrameRecorder::close() {
+    mute(false);
     m_anchor = 0;
 
     // A view still open when the frame closes ends with it.

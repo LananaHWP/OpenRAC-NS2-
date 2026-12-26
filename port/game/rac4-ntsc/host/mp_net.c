@@ -9,6 +9,7 @@
 
 #include "mp_chat.h"
 #include "mp_layout.h"
+#include "mp_log.h"
 #include "mp_match.h"
 #include "mp_net.h"
 #include "mp_probe.h"
@@ -38,6 +39,7 @@ static struct {
     int parts;
     int (*rules)(void* user, const char* key, const char* policy);
     void* rules_user;
+    const struct rac4_mp_campaign* campaign;
 } net;
 
 struct mp_client* mp_net_client(void) {
@@ -245,6 +247,10 @@ static void left(void* user, int kicked) {
     (void)user;
     rac4_mp_match_out(kicked);
 
+    if (net.campaign) {
+        net.campaign->left(kicked);
+    }
+
     /* The game notices by itself in a map, and ends the match with its own message. Its room is
      * torn down when it leaves (mp_dme.c), as it still reads the settings until then. */
     if (mp_dme_joined()) {
@@ -260,6 +266,10 @@ static void closed(void* user, int reason) {
 static void refused(void* user, int reason) {
     (void)user;
     rac4_mp_match_refused(reason);
+
+    if (net.campaign) {
+        net.campaign->refused(reason);
+    }
 }
 
 static void departed(void* user, int32_t session, int client) {
@@ -307,6 +317,14 @@ static void message(void* user, int client, int channel, const uint8_t* body, si
     }
 }
 
+static void coop(void* user, int client, int channel, const uint8_t* body, size_t size) {
+    (void)user;
+
+    if (net.campaign) {
+        net.campaign->message(client, channel, body, size);
+    }
+}
+
 static void object(void* user, int32_t session, int kind, openrac_net_reader body) {
     (void)user;
 
@@ -345,6 +363,16 @@ static size_t udp_receive(void* user, uint8_t* body, size_t capacity) {
                                         : 0;
 }
 
+static int input_send(void* user, const uint8_t* body, size_t size) {
+    (void)user;
+    return openrac_online.input_send && openrac_online.input_send(body, size);
+}
+
+static size_t input_receive(void* user, uint8_t* body, size_t capacity) {
+    (void)user;
+    return openrac_online.input_receive ? openrac_online.input_receive(body, capacity) : 0;
+}
+
 static int packet(void* user, int kind, openrac_net_reader body) {
     (void)user;
 
@@ -377,6 +405,10 @@ int rac4_mp_part(const struct rac4_mp_part* part) {
     return 1;
 }
 
+void rac4_mp_campaign(const struct rac4_mp_campaign* campaign) {
+    net.campaign = campaign;
+}
+
 void rac4_mp_rules(int (*ask)(void* user, const char* key, const char* policy), void* user) {
     net.rules = ask;
     net.rules_user = user;
@@ -392,10 +424,11 @@ static const struct mp_events events = {
     .message = message,
     .takes = takes,
     .world = world_now,
+    .coop = coop,
     .object = object,
     .rules = rules,
     .packet = packet,
-    .datagrams = {udp_setup, udp_send, udp_receive},
+    .datagrams = {udp_setup, udp_send, udp_receive, input_send, input_receive},
 };
 
 /* ---- The players' movement ---- */
@@ -526,6 +559,7 @@ void rac4_mp_pump(void) {
 int func_0015ADA8(void) {
     rac4_mp_probe();
     rac4_mp_pump();
+    rac4_mp_log_changes();
 
     /* A match that goes on alone keeps its rows until its map is left. */
     if (in_match()) {

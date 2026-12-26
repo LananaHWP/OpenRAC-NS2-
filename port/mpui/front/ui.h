@@ -79,6 +79,7 @@ struct ListSpec {
     // The row the list opens on, and goes to when it becomes another while the selection is
     // elsewhere. Below 0: none.
     int shown = -1;
+    bool still = false;  // Its rows are only read: none is marked, and up and down scroll.
     // Keeps the scroll bar's place free without one, so the rows' right side never moves.
     bool steady = false;
 };
@@ -118,6 +119,9 @@ public:
 
     // Registers a control over `area` and draws the bar behind it when the selection is there.
     Item item(Id id, const Area& area, bool enabled = true, bool bar = true);
+    // The control just named keeps the selection while it is off: it comes back on by itself, and
+    // the player waits on it.
+    void keep_reachable();
 
     // Puts the selection on `id`, when it is registered this frame or the next.
     void focus(Id id);
@@ -334,6 +338,7 @@ private:
     void draw_scroll_bar(const ListState& state, const Area& area, float most);
     // Moves a list's selection by the pad and the keyboard.
     void move_list(ListState& state, const ListSpec& spec, int page);
+    void scroll_still(ListState& state, const ListSpec& spec, float most);
 
     Painter* m_painter = nullptr;
     std::vector<Painter> m_painters;  // One, made each frame.

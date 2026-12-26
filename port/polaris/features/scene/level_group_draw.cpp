@@ -53,26 +53,6 @@ int effect_reference(int blend) {
 
 }  // namespace
 
-// One group drawn in a step: its instances and the run of primitives being joined.
-struct LevelScene::VisibleGroup {
-    DrawGroup& g;                             // The group.
-    std::size_t gi = 0;                       // Its index in the layer.
-    bool culled = false;                      // It draws its camera-culled list.
-    int instances = 0;                        // The instances it draws.
-    bool group_rigid = false;                 // It draws with the rigid prepass program.
-    renderer::GpuInstanceBatch batch{};       // Its GPU-culled batch.
-    const RepairedWinding* repair = nullptr;  // Its model's repaired faces, if sorted.
-    bool filter_repaired_terrain = false;     // Repaired terrain filtered by the PVS here.
-    bool compact_indices = false;             // It draws from a compact stream.
-    std::uint32_t run_first = 0;              // The run's first draw index.
-    std::uint32_t run_source_first = 0;       // Original range for layer selection.
-    int run_short_base = -1;                  // Negative for the original 32-bit index stream.
-    std::uint32_t run_count = 0;              // The run's index count.
-    int run_material = -1;                    // The run's material.
-    int previous_bulk_material = -1;          // The last opaque run's material (Vulkan stats).
-    bool uv_scrolled = false;                 // It set a class texture scroll on the program.
-};
-
 // The bindings that pick one run's material.
 struct LevelScene::RunMaterial {
     const Material& original;              // The level's material.
@@ -620,6 +600,8 @@ void LevelScene::flush_run(VisibleLayer& drawn, VisibleStep& step, VisibleGroup&
 
     renderer::gpu::DrawState how = step.how;
 
+    how.cull = group.g.cull;
+
     // The run adds its colour to the picture.
     if (added) {
         how.blend = {Factor::ConstantColour, Factor::One, Factor::Zero, Factor::One};
@@ -846,6 +828,7 @@ void LevelScene::draw_run(
     // back faces before its front faces with the same blend state.
     const bool back_faces_first =
         drawn.draw.input.transparent_back_faces_first && !state.depth_prepass
+        && g.cull == renderer::gpu::Cull::None
         && ((step.translucent && !step.moby_step.depth_write) || glass
             || (step.effects && sorts_moby_effect_faces(step.moby_step, g.blend)));
     const bool repaired = back_faces_first && group.repair;
