@@ -13,6 +13,7 @@
 #include "skin_model.h"
 
 #include "openrac/guest.h"
+#include "mp_match.h"
 #include "rac4_game.h"
 
 /* The previews' slots: their skins (-1: empty), teams, how many are used, and their animations' times;
@@ -151,7 +152,8 @@ void rac4_skin_draw(int slot, int skin, int team, const float area[4]) {
     const float width = area[2] - area[0], height = area[3] - area[1];
 
     if (slot < 0 || slot >= RAC4_SKIN_MODELS || skin < 0 || skin > LAST_SKIN || team < 0
-        || team > LAST_TEAM || width < 1.0f || height < 1.0f) {
+        || team > LAST_TEAM || width < 1.0f || height < 1.0f
+        || rac4_mp_match_phase() == MATCH_PLAYING) { /* the menu is on its way out */
         return;
     }
 

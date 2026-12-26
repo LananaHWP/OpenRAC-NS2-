@@ -137,11 +137,11 @@ openrac_transport* openrac_transport_connect(
     return (openrac_transport*)&statics;
 }
 
-/* mp_probe_script.c's, which asks for weapons and heroes: the online check runs it. */
-void rac4_mp_probe_script(void) {}
+/* skin_model.c's */
+static int skins_closed;
 
-void rac4_mp_probe_rules(uint8_t rules[0x58]) {
-    (void)rules;
+void rac4_skin_close(void) {
+    skins_closed++;
 }
 
 /* mp_controls.c's, tested in rac4_mp_match_test.c */
@@ -867,6 +867,7 @@ static void test_match(void) {
     GREF(int32_t, NET_STATE + 0x218) = 5000;
     rac4_mp_match_update();
     CHECK(rac4_mp_match_phase() == MATCH_PLAYING && session.level == 44);
+    CHECK(skins_closed == 1); /* or the loading picture hangs */
     CHECK(GREF(int32_t, 0x00500800u) == 1);
     rac4_mp_match_update(); /* the menu runs a few frames more */
     CHECK(rac4_mp_match_phase() == MATCH_PLAYING);
