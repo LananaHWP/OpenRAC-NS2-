@@ -11,6 +11,7 @@
 #include "mp_front_live.h"
 #include "mp_match.h"
 #include "mp_net.h"
+#include "rac4_version.h"
 #include "openrac/host_env.h"
 #include "openrac/mp_hub.h"
 #include "openrac/mp_server.h"
@@ -18,7 +19,6 @@
 #include "openrac/player_login.h"
 
 #define HUB_ADDRESS "hub.openrac.dev:7177"
-#define NTSC_U 2
 /* A result as a server signs it: a name and a version, ids, a hash, then the signature. */
 #define RESULT_DOMAIN "OpenRAC/SIGNED_RESULT"
 #define RESULT_LAYOUT 2 /* a player has more counters than in Up Your Arsenal, and ten teams */
@@ -280,7 +280,7 @@ static const char* hub_address(void) {
 }
 
 void rac4_front_hub_open(const char* name) {
-    static const openrac_hub_game GAME = {MP_VERSION, MP_FAMILY, NTSC_U, MP_ROOM_LIMIT};
+    static const openrac_hub_game GAME = {MP_VERSION, MP_FAMILY, RAC4_DISC, MP_ROOM_LIMIT};
     const enum openrac_hub_state state = openrac_hub_state();
 
     if (state == OPENRAC_HUB_OFF || state == OPENRAC_HUB_REFUSED) {
