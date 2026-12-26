@@ -630,9 +630,9 @@ struct EffectRenderer::DrawPass {
         DrawState wanted{.material = q.state, .texture = prepared.quad_textures[index]};
 
         wanted.untextured = q.untextured;
-        wanted.fogged = q.fogged;
-        wanted.fog = q.fog;
-        wanted.fog_colour = q.fog_colour;
+        wanted.fog = {
+            q.fogged ? EffectFog::Line::OverDepth : EffectFog::Line::None, q.fog, q.fog_colour
+        };
 
         // The pass's snapshot of the frame.
         if (q.frame_copy) {
