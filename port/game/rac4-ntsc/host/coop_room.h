@@ -88,6 +88,9 @@ int coop_room_change(struct coop_room* r, const struct coop_room_plan* plan);
 /* In a room whose game runs, READY asks to come back into it. */
 void coop_room_ready(struct coop_room* r, int ready);
 void coop_room_skin(struct coop_room* r, int skin);
+/* The campaign's number of the look that a multiplayer skin's number stands for, 0 for Ratchet as the
+ * campaign dresses him, -1 for a skin that only matches have. */
+int coop_room_look(int skin);
 /* Whether the player of `seat` is ready for the plan as it is now. */
 int coop_room_is_ready(const struct coop_room* r, int seat);
 /* Whether the host may start: everybody else is ready. Alone he may too. */

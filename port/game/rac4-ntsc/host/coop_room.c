@@ -439,6 +439,18 @@ void coop_room_ready(struct coop_room* r, int ready) {
     say_me(r, EVERYBODY);
 }
 
+int coop_room_look(int skin) {
+    /* Both of the disc's lists name their skins by the same texts (matches 0x2CF4 on, SKIN_TEXTS; the
+     * campaign's D_003D2D70, which begins with Ratchet's five armours). The campaign refuses its
+     * thirteenth look with two players (0x004DAB90): text 0x30EB, the matches' skin 19. */
+    static const int LOOK[] = {
+        [5] = 10, [6] = 6, [8] = 15, [11] = 11, [12] = 14, [13] = 8, [15] = 5, [16] = 13, [17] = 9, [18] = 7
+    };
+    const int look = skin > 0 && skin < (int)(sizeof LOOK / sizeof *LOOK) ? LOOK[skin] : 0;
+
+    return skin == 0 || look != 0 ? look : -1;
+}
+
 void coop_room_skin(struct coop_room* r, int skin) {
     r->skin = skin & 0xFF;
 
@@ -503,7 +515,9 @@ int coop_room_take_start(struct coop_room* r, struct rac4_coop_plan* out) {
     };
 
     for (int n = 0; n < COOP_ROOM_SEATS; n++) {
-        out->skin[n] = r->seat[n].skin;
+        const int look = coop_room_look(r->seat[n].skin);
+
+        out->look[n] = look > 0 ? look : 0;
     }
 
     return 1;

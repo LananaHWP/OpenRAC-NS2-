@@ -64,6 +64,8 @@
 /* What the campaign's two heroes wear (player_one_skin, player_two_skin). */
 #define FIRST_SKIN 0x00171B52u
 #define SECOND_SKIN 0x00171B74u
+#define ARMOUR 0x00171B76u /* the newest that the campaign has given */
+#define ARMOURS 5          /* the looks below this are armours */
 /* 1 while the loop of several views does the second of its two ticks (0x005962F8 of level 0). */
 #define SECOND_TICK (0x00172160u + 0x1680u)
 /* The page level 0's menus begin with: 2 is the network's. */
@@ -138,7 +140,7 @@ static struct {
     int difficulty;
     int level, mission; /* to ask the game for, 0 for none */
     int dressed;        /* the skins the room had are to be put on */
-    int skin[COOP_SEATS];
+    int look[COOP_SEATS];
     int save;      /* the host's: the saved game it begins with, -1 for a new one */
     int went[2];   /* the level and mission asked for last */
     int64_t asked; /* a guest's: when he last asked for the progress */
@@ -1331,7 +1333,7 @@ int rac4_coop_motor(int pad) {
 }
 
 int rac4_coop_skin(int seat) {
-    return s.phase != OFF && seat >= 0 && seat < COOP_SEATS ? s.skin[seat] : -1;
+    return s.phase != OFF && seat >= 0 && seat < COOP_SEATS ? s.look[seat] : -1;
 }
 
 uint32_t rac4_coop_ms(void) {
@@ -1472,9 +1474,16 @@ static void go_to_level(void) {
     s.loads = rac4_program_loads();
     s.link->loads(1);
 
-    /* What the first two wear; the others wear the second's. */
+    /* What the first two wear; the others' is only drawn (rac4_coop_skin). Who chose nothing wears the
+     * campaign's newest armour, which it puts on by itself. */
     for (int i = 0; s.dressed && i < 2; i++) {
-        GREF(uint16_t, i == 0 ? FIRST_SKIN : SECOND_SKIN) = (uint16_t)s.skin[i];
+        const gaddr worn = i == 0 ? FIRST_SKIN : SECOND_SKIN;
+
+        if (s.look[i] > 0) {
+            GREF(int16_t, worn) = (int16_t)s.look[i];
+        } else if (GREF(int16_t, worn) >= ARMOURS) {
+            GREF(int16_t, worn) = GREF(int16_t, ARMOUR);
+        }
     }
 
     s.save = -1;
@@ -1506,7 +1515,7 @@ static void begin(const struct coop_link* link, const struct rac4_coop_plan* pla
     s.save = plan->slot;
     s.quitter = -1;
     s.dressed = 1;
-    memcpy(s.skin, plan->skin, sizeof s.skin);
+    memcpy(s.look, plan->look, sizeof s.look);
     s.difficulty = plan->difficulty;
     s.delay = FIRST_DELAY;
     s.meet = COOP_NO_END;
