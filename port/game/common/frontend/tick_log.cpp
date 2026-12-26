@@ -459,7 +459,7 @@ void log_tick_state(
 
     // The first sky sprite: its record's colour at +4, size at +0x1C and alpha at +3 (assumed).
     if (!g->sky_sprites.empty()) {
-        const auto& [r, tex0] = g->sky_sprites.front();
+        const auto& [r, tex0, view] = g->sky_sprites.front();
         float size = 0.0f;
 
         std::memcpy(&size, r.data() + 0x1C, 4);
