@@ -908,6 +908,8 @@ static void go_to_level(void) {
     s.loads = rac4_program_loads();
     s.link->loads(1);
     RAC4_HERE(int32_t, DIFFICULTY) = s.difficulty;
+    /* The multiplayer menus' program loads a map as online games do, and would wait for its players. */
+    RAC4_HERE(int32_t, MULTIPLAYER) = 0;
     func_0045CA60(s.level, 0, s.mission);
     s.level = 0;
 }
