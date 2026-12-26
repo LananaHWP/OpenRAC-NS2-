@@ -68,6 +68,8 @@
 #define HEALTH_HALF 107.0f
 #define WEAPONS_RIGHT 58.0f
 #define CORNER_HEIGHT 50.0f
+/* In a quarter the weapon's name ends over the bar's left part: the bar stands clear of it. */
+#define QUARTER_LOWER 8.0f
 
 /* The slots of the parts that leave the middle (func_00505B70's first argument at each part's
  * set-up). */
@@ -243,7 +245,7 @@ static int beside_place(int slot, openrac_ui_split_view* view, openrac_ui_split_
             /* Under the corners, in the view's middle as in co-op's own, or as near to it as the weapons on
              * the left let it. */
             right = fmaxf(0.0f, (WEAPONS_RIGHT + HEALTH_HALF) * beside.view.scale - 0.5f * across);
-            down = CORNER_HEIGHT * beside.view.scale;
+            down = (CORNER_HEIGHT + (beside.quarter ? QUARTER_LOWER : 0.0f)) * beside.view.scale;
         } else {
             return 0;
         }
