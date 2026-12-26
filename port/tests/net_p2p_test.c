@@ -1,0 +1,267 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (c) 2026 the OpenRAC contributors
+ *
+ * Direct links between players (openrac/net_p2p.h) on this computer's loopback: two find each other
+ * from their offers and talk both ways; a STUN server here (written in the test) tells one its outside
+ * address; a wrong key, room or seat gets nowhere; and a player who goes silent is let go. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+typedef SOCKET socket_t;
+#else
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <time.h>
+#include <unistd.h>
+typedef int socket_t;
+#endif
+
+#include "openrac/net_p2p.h"
+
+#define CHECK(x) ((x) ? (void)0 : (printf("%s:%d: %s\n", __FILE__, __LINE__, #x), exit(1)))
+
+static int64_t now_ms(void) {
+#ifdef _WIN32
+    return (int64_t)GetTickCount64();
+#else
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+#endif
+}
+
+static void nap(void) {
+#ifdef _WIN32
+    Sleep(1);
+#else
+    nanosleep(&(struct timespec){.tv_nsec = 1000000}, NULL);
+#endif
+}
+
+static void swap_offers(openrac_p2p* a, int seat_a, openrac_p2p* b, int seat_b) {
+    uint8_t offer[OPENRAC_P2P_OFFER_MOST];
+    size_t size;
+
+    size = openrac_p2p_offer(a, offer);
+    CHECK(openrac_p2p_take_offer(b, seat_a, offer, size, now_ms()));
+    size = openrac_p2p_offer(b, offer);
+    CHECK(openrac_p2p_take_offer(a, seat_b, offer, size, now_ms()));
+}
+
+/* Ticks both until `done` holds or `ms` went by; returns whether it held. */
+static int run(openrac_p2p* a, openrac_p2p* b, int ms, int (*done)(openrac_p2p*, openrac_p2p*)) {
+    const int64_t until = now_ms() + ms;
+
+    while (now_ms() < until) {
+        if (a != NULL) {
+            openrac_p2p_tick(a, now_ms());
+        }
+        if (b != NULL) {
+            openrac_p2p_tick(b, now_ms());
+        }
+        if (done != NULL && done(a, b)) {
+            return 1;
+        }
+
+        nap();
+    }
+
+    return done == NULL;
+}
+
+static int both_direct(openrac_p2p* a, openrac_p2p* b) {
+    return openrac_p2p_direct(a, 1, now_ms()) && openrac_p2p_direct(b, 0, now_ms());
+}
+
+static int a_lost_b(openrac_p2p* a, openrac_p2p* b) {
+    (void)b;
+    return !openrac_p2p_direct(a, 1, now_ms());
+}
+
+static void talk(void) {
+    openrac_p2p* a = openrac_p2p_open(77, 0, "off", 0);
+    openrac_p2p* b = openrac_p2p_open(77, 1, "off", 0);
+    uint8_t got[OPENRAC_P2P_BODY_MOST];
+    int seat = -1;
+
+    CHECK(a != NULL && b != NULL);
+    CHECK(openrac_p2p_port(a) != openrac_p2p_port(b));
+    CHECK(!openrac_p2p_direct(a, 1, now_ms()));
+    CHECK(!openrac_p2p_send(a, 1, (const uint8_t*)"x", 1, now_ms()));
+
+    swap_offers(a, 0, b, 1);
+    CHECK(run(a, b, 2000, both_direct));
+    CHECK(openrac_p2p_rtt(a, 1) >= 0 && openrac_p2p_rtt(a, 1) < 500);
+
+    /* Both ways, in order on loopback, and nothing else in between. */
+    for (int i = 0; i < 40; i++) {
+        uint8_t body[300];
+
+        memset(body, i, sizeof body);
+        CHECK(openrac_p2p_send(a, 1, body, 100 + (size_t)i, now_ms()));
+        CHECK(openrac_p2p_send(b, 0, body, 7, now_ms()));
+    }
+
+    run(a, b, 50, NULL);
+
+    for (int i = 0; i < 40; i++) {
+        CHECK(openrac_p2p_receive(b, &seat, got, sizeof got) == 100 + (size_t)i);
+        CHECK(seat == 0 && got[0] == i && got[99 + i] == i);
+        CHECK(openrac_p2p_receive(a, &seat, got, sizeof got) == 7);
+        CHECK(seat == 1 && got[6] == i);
+    }
+
+    CHECK(openrac_p2p_receive(b, &seat, got, sizeof got) == 0);
+
+    /* The same offer again changes nothing. */
+    swap_offers(a, 0, b, 1);
+    CHECK(both_direct(a, b));
+
+    /* B goes away: A lets him go, and has no way to him. */
+    openrac_p2p_close(b);
+    CHECK(run(a, NULL, 3500, a_lost_b));
+    CHECK(!openrac_p2p_send(a, 1, got, 4, now_ms()));
+
+    /* B comes back as a new program in the same seat: a new key, and they meet again. */
+    b = openrac_p2p_open(77, 1, "off", 0);
+    CHECK(b != NULL);
+    swap_offers(a, 0, b, 1);
+    CHECK(run(a, b, 2000, both_direct));
+
+    /* Forgotten, B's messages are not taken any more. */
+    openrac_p2p_forget(a, 1);
+    CHECK(!openrac_p2p_direct(a, 1, now_ms()));
+    openrac_p2p_send(b, 0, got, 4, now_ms());
+    run(a, b, 50, NULL);
+    CHECK(openrac_p2p_receive(a, &seat, got, sizeof got) == 0);
+
+    openrac_p2p_close(a);
+    openrac_p2p_close(b);
+}
+
+static void strangers(void) {
+    openrac_p2p* a = openrac_p2p_open(5, 0, "off", 0);
+    openrac_p2p* b = openrac_p2p_open(5, 1, "off", 0);
+    openrac_p2p* c = openrac_p2p_open(6, 1, "off", 0);
+    uint8_t offer[OPENRAC_P2P_OFFER_MOST];
+    size_t size;
+
+    CHECK(a != NULL && b != NULL && c != NULL);
+
+    /* An offer of another room, of another seat than the one it came from, or cut short. */
+    size = openrac_p2p_offer(c, offer);
+    CHECK(!openrac_p2p_take_offer(a, 1, offer, size, now_ms()));
+    size = openrac_p2p_offer(b, offer);
+    CHECK(!openrac_p2p_take_offer(a, 2, offer, size, now_ms()));
+    CHECK(!openrac_p2p_take_offer(a, 1, offer, size - 1, now_ms()));
+    CHECK(!openrac_p2p_take_offer(a, 0, offer, size, now_ms()));
+
+    /* B's key as A has it is wrong: neither hears the other. */
+    CHECK(openrac_p2p_take_offer(a, 1, offer, size, now_ms()));
+    size = openrac_p2p_offer(a, offer);
+    offer[20] ^= 0x40;
+    CHECK(openrac_p2p_take_offer(b, 0, offer, size, now_ms()));
+    run(a, b, 600, NULL);
+    CHECK(!openrac_p2p_direct(a, 1, now_ms()));
+    CHECK(!openrac_p2p_direct(b, 0, now_ms()));
+
+    openrac_p2p_close(a);
+    openrac_p2p_close(b);
+    openrac_p2p_close(c);
+}
+
+/* A STUN server of the test's, which says every asker is at 203.0.113.7:4242. */
+static void outside(void) {
+    const socket_t server = socket(AF_INET, SOCK_DGRAM, 0);
+    struct sockaddr_in at = {0};
+    socklen_t size = sizeof at;
+    char name[64], seen[24];
+    int answered = 0;
+
+    at.sin_family = AF_INET;
+    at.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    CHECK(bind(server, (struct sockaddr*)&at, sizeof at) == 0);
+    CHECK(getsockname(server, (struct sockaddr*)&at, &size) == 0);
+#ifdef _WIN32
+    u_long on = 1;
+    ioctlsocket(server, FIONBIO, &on);
+#else
+    fcntl(server, F_SETFL, O_NONBLOCK);
+#endif
+    snprintf(name, sizeof name, "127.0.0.1:%u", ntohs(at.sin_port));
+
+    openrac_p2p* p = openrac_p2p_open(9, 0, name, 0);
+    uint8_t before[OPENRAC_P2P_OFFER_MOST], after[OPENRAC_P2P_OFFER_MOST];
+
+    CHECK(p != NULL);
+
+    const uint32_t revision = openrac_p2p_revision(p);
+    const size_t before_size = openrac_p2p_offer(p, before);
+    const int64_t until = now_ms() + 3000;
+
+    openrac_p2p_outside(p, seen);
+    CHECK(seen[0] == '\0');
+
+    while (now_ms() < until && openrac_p2p_revision(p) == revision) {
+        uint8_t in[600];
+        struct sockaddr_in from;
+        socklen_t length = sizeof from;
+        const int n = (int)recvfrom(server, (char*)in, sizeof in, 0, (struct sockaddr*)&from, &length);
+
+        openrac_p2p_tick(p, now_ms());
+
+        if (n == 20 && in[0] == 0 && in[1] == 1) {
+            /* A binding success with XOR-MAPPED-ADDRESS, and an unknown attribute before it. */
+            uint8_t out[20 + 8 + 12] = {0x01, 0x01, 0x00, 20};
+            const uint32_t address = 0xCB007107u ^ 0x2112A442u;
+            const uint16_t port = (uint16_t)(4242 ^ 0x2112);
+
+            memcpy(out + 4, in + 4, 16);
+            memcpy(out + 20, (const uint8_t[]){0x80, 0x22, 0x00, 0x03, 'a', 'b', 'c', 0}, 8);
+            memcpy(
+                out + 28,
+                (const uint8_t[]){0x00, 0x20, 0x00, 0x08, 0x00, 0x01, (uint8_t)(port >> 8),
+                                  (uint8_t)port, (uint8_t)(address >> 24), (uint8_t)(address >> 16),
+                                  (uint8_t)(address >> 8), (uint8_t)address},
+                12
+            );
+            sendto(server, (const char*)out, sizeof out, 0, (struct sockaddr*)&from, length);
+            answered++;
+        }
+
+        nap();
+    }
+
+    CHECK(answered > 0);
+    CHECK(openrac_p2p_revision(p) != revision);
+    openrac_p2p_outside(p, seen);
+    CHECK(strcmp(seen, "203.0.113.7:4242") == 0);
+    CHECK(openrac_p2p_offer(p, after) == before_size + 6);
+
+    openrac_p2p_close(p);
+#ifdef _WIN32
+    closesocket(server);
+#else
+    close(server);
+#endif
+}
+
+int main(void) {
+#ifdef _WIN32
+    WSADATA wsa;
+    WSAStartup(MAKEWORD(2, 2), &wsa);
+#endif
+    talk();
+    strangers();
+    outside();
+    puts("net_p2p: ok");
+    return 0;
+}

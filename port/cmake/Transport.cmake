@@ -50,7 +50,7 @@ add_library(openrac_transport STATIC game/common/net/transport.c game/common/net
             game/common/net/frame.c game/common/net/pulse.c game/common/net/repeat.c
             game/common/net/compact.c game/common/net/wanted.c game/common/net/hits.c game/common/net/stream.c
             game/common/net/replay.c game/common/net/timeline.c
-            game/common/net/playback.c)
+            game/common/net/playback.c game/common/net/p2p.c)
 target_include_directories(openrac_transport PUBLIC game/common/include
                            PRIVATE runtime/include game/common "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(openrac_transport PRIVATE MbedTLS::mbedtls Threads::Threads)
@@ -66,6 +66,10 @@ add_test(NAME transport COMMAND "${Python3_EXECUTABLE}"
   "${PROJECT_SOURCE_DIR}/tests/transport_loopback.py" "$<TARGET_FILE:transport_test>"
   "${mbedtls_root}/framework/data_files")
 set_tests_properties(transport PROPERTIES TIMEOUT 30)
+
+# Direct links between players (openrac/net_p2p.h), on loopback with a STUN server of the test's.
+openrac_add_c_test(net_p2p LIBS openrac_transport MbedTLS::mbedtls)
+set_tests_properties(net_p2p PROPERTIES TIMEOUT 30)
 
 # Deadlocked's online client without the game, for tests/rac4_mp_live.py and a server's jar.
 openrac_add_c_test(rac4_mp_live NO_TEST

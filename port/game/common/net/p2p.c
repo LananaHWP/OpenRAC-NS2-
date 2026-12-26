@@ -1,0 +1,866 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (c) 2026 the OpenRAC contributors
+ *
+ * See openrac/net_p2p.h.
+ *
+ * A packet: "OP2P", u8 kind, u8 from, u8 to, u8 0, u32 room, u64 number (the head, 20 bytes), then the
+ * body sealed with the sender's key, the head as its associated data, and the 16 bytes of its tag. The
+ * nonce is the kind and the sender's seat, two zeros, and the number. Numbers count up per sender.
+ *
+ * An offer: u8 version, u8 seat, u32 room, u32 revision, the sender's key (32 bytes), u8 places, then
+ * each place as u32 address and u16 port. Numbers have their high byte first. */
+#include "openrac/net_p2p.h"
+
+#include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+typedef SOCKET socket_t;
+#define NO_SOCKET INVALID_SOCKET
+#define close_socket closesocket
+#else
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <pthread.h>
+#include <sys/socket.h>
+#include <unistd.h>
+typedef int socket_t;
+#define NO_SOCKET (-1)
+#define close_socket close
+#endif
+
+#include <mbedtls/chachapoly.h>
+#include <mbedtls/platform_util.h>
+#include <psa/crypto.h>
+
+#if defined(OPENRAC_SWITCH2)
+void openrac_switch2_net_init(void); /* platform_switch2/compat.c */
+#endif
+
+#define MAGIC 0x4F503250u /* "OP2P" */
+#define HEAD 20u
+#define TAG 16u
+#define KEY 32u
+#define VERSION 1u
+#define PLACES 8 /* of a peer: his offer's and the ones he was seen at */
+#define OFFER_PLACES 6
+#define PLACE_BYTES 6u
+#define OFFER_HEAD (1u + 1u + 4u + 4u + KEY + 1u)
+#define WIRE_MOST (HEAD + OPENRAC_P2P_BODY_MOST + TAG)
+#define INBOX 64
+#define STUN_SERVERS 4
+#define STUN_MAGIC 0x2112A442u
+
+/* Times, in milliseconds. */
+#define FRESH_MS 3000       /* after an offer: probes this often */
+#define FRESH_EVERY 50
+#define TRYING_MS 15000     /* then this often until then */
+#define TRYING_EVERY 250
+#define LATER_EVERY 2000    /* and slowly ever after */
+#define KEEP_EVERY 500      /* along a way that works */
+#define SILENT_MS 2000      /* a way that said nothing so long is gone */
+#define STUN_EVERY 200      /* until a server answers */
+#define STUN_AGAIN 20000    /* then, so that the router keeps the way open */
+#define STUN_GIVE_UP 10000
+
+enum kind {
+    PROBE = 1, /* u32 token, u32 time: answer me */
+    ANSWER,    /* u32 token, u32 time, u32 address, u16 port: where the probe came from */
+    DATA
+};
+
+struct place {
+    uint32_t address; /* network order */
+    uint16_t port;    /* host order */
+};
+
+struct peer {
+    int known; /* his offer came */
+    uint32_t revision;
+    uint8_t key[KEY];
+    mbedtls_chachapoly_context open;
+    struct place places[PLACES];
+    int count;
+    int has_way;
+    struct place way; /* where he answered from */
+    int64_t heard, offered, next_probe;
+    int rtt;
+    uint64_t high, seen; /* his numbers: the highest, and a bit for each of the 64 below it */
+};
+
+struct message {
+    int seat;
+    size_t size;
+    uint8_t bytes[OPENRAC_P2P_BODY_MOST];
+};
+
+struct lookup {
+    atomic_int refs, done;
+    char names[256];
+    struct place found[STUN_SERVERS];
+    int count;
+};
+
+struct openrac_p2p {
+    socket_t fd;
+    uint32_t room;
+    int own;
+    uint16_t port;
+    uint8_t key[KEY];
+    mbedtls_chachapoly_context seal;
+    uint64_t number;
+    uint32_t revision, token;
+
+    struct place locals[3];
+    int local_count;
+    struct place outside;
+    int has_outside;
+
+    struct lookup* lookup;
+    struct place stun[STUN_SERVERS];
+    int stun_count, stun_ready;
+    uint8_t stun_id[12];
+    int64_t stun_next, stun_since;
+
+    struct peer peers[OPENRAC_P2P_PEERS];
+    struct message* inbox;
+    unsigned first, count;
+};
+
+/* ---- Bytes ---- */
+
+static void put16(uint8_t* p, uint32_t v) {
+    p[0] = (uint8_t)(v >> 8);
+    p[1] = (uint8_t)v;
+}
+
+static void put32(uint8_t* p, uint32_t v) {
+    put16(p, v >> 16);
+    put16(p + 2, v);
+}
+
+static uint32_t get16(const uint8_t* p) {
+    return (uint32_t)p[0] << 8 | p[1];
+}
+
+static uint32_t get32(const uint8_t* p) {
+    return get16(p) << 16 | get16(p + 2);
+}
+
+static int same(struct place a, struct place b) {
+    return a.address == b.address && a.port == b.port;
+}
+
+/* ---- The socket ---- */
+
+static void to_sockaddr(struct place at, struct sockaddr_in* out) {
+    memset(out, 0, sizeof *out);
+    out->sin_family = AF_INET;
+    out->sin_addr.s_addr = at.address;
+    out->sin_port = htons(at.port);
+}
+
+static void send_to(openrac_p2p* p, struct place at, const uint8_t* bytes, size_t size) {
+    struct sockaddr_in to;
+
+    if (at.address == 0 || at.port == 0) {
+        return;
+    }
+
+    to_sockaddr(at, &to);
+    sendto(p->fd, (const char*)bytes, (int)size, 0, (const struct sockaddr*)&to, sizeof to);
+}
+
+static int nonblocking(socket_t fd) {
+#ifdef _WIN32
+    u_long on = 1;
+    return ioctlsocket(fd, FIONBIO, &on) == 0;
+#else
+    return fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK) == 0;
+#endif
+}
+
+/* The address this computer leaves by, found by the route to an address nobody has: nothing is sent. */
+static uint32_t own_address(void) {
+    const socket_t fd = socket(AF_INET, SOCK_DGRAM, 0);
+    struct sockaddr_in to, here;
+    socklen_t size = sizeof here;
+    uint32_t found = 0;
+
+    if (fd == NO_SOCKET) {
+        return 0;
+    }
+
+    to_sockaddr((struct place){htonl(0xC0000201u), 9}, &to); /* 192.0.2.1, kept for documentation */
+
+    if (connect(fd, (const struct sockaddr*)&to, sizeof to) == 0
+        && getsockname(fd, (struct sockaddr*)&here, &size) == 0) {
+        found = here.sin_addr.s_addr;
+    }
+
+    close_socket(fd);
+
+    return found;
+}
+
+/* ---- Looking up the STUN servers ---- */
+
+static void lookup_drop(struct lookup* l) {
+    if (atomic_fetch_sub(&l->refs, 1) == 1) {
+        free(l);
+    }
+}
+
+static void lookup_run(struct lookup* l) {
+    char* rest = l->names;
+
+    while (rest != NULL && *rest != '\0' && l->count < STUN_SERVERS) {
+        char* const next = strchr(rest, ',');
+        char* const colon = strrchr(rest, ':');
+        struct addrinfo hints = {0}, *found = NULL;
+
+        if (next != NULL) {
+            *next = '\0';
+        }
+
+        hints.ai_family = AF_INET;
+        hints.ai_socktype = SOCK_DGRAM;
+
+        if (colon != NULL && (next == NULL || colon < next)) {
+            *colon = '\0';
+
+            if (getaddrinfo(rest, colon + 1, &hints, &found) == 0 && found != NULL) {
+                const struct sockaddr_in* at = (const struct sockaddr_in*)found->ai_addr;
+
+                l->found[l->count++] = (struct place){at->sin_addr.s_addr, ntohs(at->sin_port)};
+            }
+            if (found != NULL) {
+                freeaddrinfo(found);
+            }
+        }
+
+        rest = next != NULL ? next + 1 : NULL;
+    }
+
+    atomic_store(&l->done, 1);
+    lookup_drop(l);
+}
+
+#ifdef _WIN32
+static DWORD WINAPI lookup_thread(LPVOID l) {
+    lookup_run(l);
+    return 0;
+}
+#else
+static void* lookup_thread(void* l) {
+    lookup_run(l);
+    return NULL;
+}
+#endif
+
+static void lookup_start(openrac_p2p* p, const char* names) {
+    struct lookup* l = calloc(1, sizeof *l);
+
+    if (l == NULL) {
+        return;
+    }
+
+    snprintf(l->names, sizeof l->names, "%s", names);
+    atomic_init(&l->refs, 2);
+    atomic_init(&l->done, 0);
+    p->lookup = l;
+
+#ifdef _WIN32
+    const HANDLE thread = CreateThread(NULL, 0, lookup_thread, l, 0, NULL);
+
+    if (thread != NULL) {
+        CloseHandle(thread);
+        return;
+    }
+#else
+    pthread_t thread;
+
+    if (pthread_create(&thread, NULL, lookup_thread, l) == 0) {
+        pthread_detach(thread);
+        return;
+    }
+#endif
+
+    lookup_drop(l);
+    lookup_drop(l);
+    p->lookup = NULL;
+}
+
+/* ---- STUN (RFC 8489): a binding request, and the address its answer saw ---- */
+
+static void stun_ask(openrac_p2p* p) {
+    uint8_t ask[20] = {0x00, 0x01, 0x00, 0x00};
+
+    put32(ask + 4, STUN_MAGIC);
+    memcpy(ask + 8, p->stun_id, sizeof p->stun_id);
+
+    for (int i = 0; i < p->stun_count; i++) {
+        send_to(p, p->stun[i], ask, sizeof ask);
+    }
+}
+
+/* Returns 1 for an answer to our request, with the address it saw. */
+static int stun_answer(const openrac_p2p* p, const uint8_t* in, size_t size, struct place* seen) {
+    if (size < 20 || get16(in) != 0x0101 || get32(in + 4) != STUN_MAGIC
+        || memcmp(in + 8, p->stun_id, sizeof p->stun_id) != 0 || 20u + get16(in + 2) > size) {
+        return 0;
+    }
+
+    const size_t end = 20u + get16(in + 2);
+    int found = 0;
+
+    for (size_t at = 20; at + 4 <= end;) {
+        const uint32_t type = get16(in + at), length = get16(in + at + 2);
+
+        if (at + 4 + length > end) {
+            break;
+        }
+        /* XOR-MAPPED-ADDRESS, or the old MAPPED-ADDRESS; IPv4 only. */
+        if ((type == 0x0020 || type == 0x0001) && length >= 8 && in[at + 5] == 0x01) {
+            const uint32_t mask = type == 0x0020 ? STUN_MAGIC : 0;
+
+            seen->port = (uint16_t)(get16(in + at + 6) ^ (mask >> 16));
+            seen->address = htonl(get32(in + at + 8) ^ mask);
+            found = 1;
+
+            if (type == 0x0020) {
+                break;
+            }
+        }
+
+        at += 4 + ((length + 3u) & ~3u);
+    }
+
+    return found;
+}
+
+/* ---- Sealing ---- */
+
+static void nonce_of(const uint8_t* head, uint8_t nonce[12]) {
+    nonce[0] = head[4];
+    nonce[1] = head[5];
+    nonce[2] = nonce[3] = 0;
+    memcpy(nonce + 4, head + 12, 8);
+}
+
+static void send_sealed(
+    openrac_p2p* p, int to, enum kind kind, struct place at, const uint8_t* body, size_t size
+) {
+    uint8_t wire[WIRE_MOST], nonce[12];
+    const uint64_t number = ++p->number;
+
+    if (size > OPENRAC_P2P_BODY_MOST) {
+        return;
+    }
+
+    put32(wire, MAGIC);
+    wire[4] = (uint8_t)kind;
+    wire[5] = (uint8_t)p->own;
+    wire[6] = (uint8_t)to;
+    wire[7] = 0;
+    put32(wire + 8, p->room);
+    put32(wire + 12, (uint32_t)(number >> 32));
+    put32(wire + 16, (uint32_t)number);
+    nonce_of(wire, nonce);
+
+    if (mbedtls_chachapoly_encrypt_and_tag(
+            &p->seal, size, nonce, wire, HEAD, body, wire + HEAD, wire + HEAD + size
+        )
+        == 0) {
+        send_to(p, at, wire, HEAD + size + TAG);
+    }
+}
+
+/* Whether a number of the peer's is new; it is marked as seen. */
+static int fresh(struct peer* peer, uint64_t number) {
+    if (number > peer->high) {
+        const uint64_t ahead = number - peer->high;
+
+        peer->seen = ahead >= 64 ? 0 : peer->seen << ahead;
+        peer->seen |= ahead <= 64 ? 1ull << (ahead - 1) : 0; /* the old highest */
+        peer->high = number;
+        return 1;
+    }
+
+    const uint64_t behind = peer->high - number;
+
+    if (behind == 0 || behind > 64 || (peer->seen & 1ull << (behind - 1))) {
+        return 0;
+    }
+
+    peer->seen |= 1ull << (behind - 1);
+
+    return 1;
+}
+
+/* ---- Peers ---- */
+
+static void add_place(struct peer* peer, struct place at) {
+    if (at.address == 0 || at.port == 0) {
+        return;
+    }
+
+    for (int i = 0; i < peer->count; i++) {
+        if (same(peer->places[i], at)) {
+            return;
+        }
+    }
+
+    /* The last place is the one he was last seen at, beside those he offered. */
+    peer->places[peer->count < PLACES ? peer->count++ : PLACES - 1] = at;
+}
+
+static void probe(openrac_p2p* p, int seat, struct peer* peer, int64_t now) {
+    uint8_t body[8];
+
+    put32(body, p->token);
+    put32(body + 4, (uint32_t)now);
+
+    if (peer->has_way) {
+        send_sealed(p, seat, PROBE, peer->way, body, sizeof body);
+        return;
+    }
+
+    for (int i = 0; i < peer->count; i++) {
+        send_sealed(p, seat, PROBE, peer->places[i], body, sizeof body);
+    }
+}
+
+static int64_t probe_every(const struct peer* peer, int64_t now) {
+    const int64_t since = now - peer->offered;
+
+    return peer->has_way          ? KEEP_EVERY
+           : since < FRESH_MS     ? FRESH_EVERY
+           : since < TRYING_MS    ? TRYING_EVERY
+                                  : LATER_EVERY;
+}
+
+static int way_works(const struct peer* peer, int64_t now) {
+    return peer->known && peer->has_way && now - peer->heard < SILENT_MS;
+}
+
+static void keep(openrac_p2p* p, int seat, const uint8_t* body, size_t size) {
+    struct message* m;
+
+    if (p->count == INBOX) {
+        p->first = (p->first + 1) % INBOX; /* the oldest goes: these are repeated anyway */
+        p->count--;
+    }
+
+    m = &p->inbox[(p->first + p->count++) % INBOX];
+    m->seat = seat;
+    m->size = size;
+    memcpy(m->bytes, body, size);
+}
+
+static void take_packet(openrac_p2p* p, const uint8_t* in, size_t size, struct place from, int64_t now) {
+    uint8_t body[OPENRAC_P2P_BODY_MOST], nonce[12];
+    struct place seen;
+
+    if (stun_answer(p, in, size, &seen)) {
+        if (!p->has_outside || !same(p->outside, seen)) {
+            p->outside = seen;
+            p->has_outside = 1;
+            p->revision++;
+        }
+
+        p->stun_next = now + STUN_AGAIN;
+        return;
+    }
+    if (size < HEAD + TAG || size > WIRE_MOST || get32(in) != MAGIC || get32(in + 8) != p->room
+        || in[6] != p->own || in[5] >= OPENRAC_P2P_PEERS || in[5] == p->own) {
+        return;
+    }
+
+    const int seat = in[5];
+    struct peer* const peer = &p->peers[seat];
+    const size_t length = size - HEAD - TAG;
+    const uint64_t number = (uint64_t)get32(in + 12) << 32 | get32(in + 16);
+
+    nonce_of(in, nonce);
+
+    if (!peer->known
+        || mbedtls_chachapoly_auth_decrypt(
+               &peer->open, length, nonce, in, HEAD, in + HEAD + length, in + HEAD, body
+           )
+               != 0
+        || !fresh(peer, number)) {
+        return;
+    }
+
+    peer->heard = now;
+
+    switch (in[4]) {
+    case PROBE:
+        if (length == 8) {
+            uint8_t answer[14];
+
+            memcpy(answer, body, 8);
+            put32(answer + 8, ntohl(from.address));
+            put16(answer + 12, from.port);
+            send_sealed(p, seat, ANSWER, from, answer, sizeof answer);
+            /* He may only be reachable where he came from (a router that gives each place its own port). */
+            add_place(peer, from);
+        }
+        break;
+    case ANSWER:
+        if (length == 14 && get32(body) == p->token) {
+            const int rtt = (int)((uint32_t)now - get32(body + 4));
+
+            if (!peer->has_way || !same(peer->way, from)) {
+                peer->has_way = 1;
+                peer->way = from;
+            }
+
+            peer->rtt = peer->rtt < 0 ? rtt : (peer->rtt * 7 + rtt) / 8;
+        }
+        break;
+    case DATA:
+        keep(p, seat, body, length);
+
+        /* A peer that moved (a router's new port) is followed. */
+        if (peer->has_way && !same(peer->way, from)) {
+            peer->way = from;
+        }
+        break;
+    default:
+        break;
+    }
+}
+
+/* ---- The public part ---- */
+
+openrac_p2p* openrac_p2p_open(uint32_t room, int own, const char* stun, int port) {
+    openrac_p2p* p;
+    struct sockaddr_in here;
+    socklen_t size = sizeof here;
+
+    if (own < 0 || own >= OPENRAC_P2P_PEERS || psa_crypto_init() != PSA_SUCCESS) {
+        return NULL;
+    }
+
+#if defined(OPENRAC_SWITCH2)
+    openrac_switch2_net_init();
+#elif defined(_WIN32)
+    WSADATA wsa;
+
+    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
+        return NULL;
+    }
+#endif
+
+    p = calloc(1, sizeof *p);
+
+    if (p != NULL) {
+        p->fd = NO_SOCKET;
+        p->inbox = calloc(INBOX, sizeof *p->inbox);
+    }
+    if (p == NULL || p->inbox == NULL) {
+        goto broken;
+    }
+
+    p->fd = socket(AF_INET, SOCK_DGRAM, 0);
+    p->room = room;
+    p->own = own;
+
+    if (p->fd == NO_SOCKET) {
+        goto broken;
+    }
+
+    to_sockaddr((struct place){htonl(INADDR_ANY), (uint16_t)port}, &here);
+
+    if (bind(p->fd, (const struct sockaddr*)&here, sizeof here) != 0 || !nonblocking(p->fd)
+        || getsockname(p->fd, (struct sockaddr*)&here, &size) != 0
+        || psa_generate_random(p->key, sizeof p->key) != PSA_SUCCESS
+        || psa_generate_random(p->stun_id, sizeof p->stun_id) != PSA_SUCCESS
+        || psa_generate_random((uint8_t*)&p->token, sizeof p->token) != PSA_SUCCESS) {
+        goto broken;
+    }
+
+    p->port = ntohs(here.sin_port);
+    mbedtls_chachapoly_init(&p->seal);
+    mbedtls_chachapoly_setkey(&p->seal, p->key);
+
+    for (int i = 0; i < OPENRAC_P2P_PEERS; i++) {
+        mbedtls_chachapoly_init(&p->peers[i].open);
+        p->peers[i].rtt = -1;
+    }
+
+    /* Where the others may find this socket: its LAN address, and this computer for a test. */
+    const uint32_t lan = own_address();
+
+    if (lan != 0 && lan != htonl(INADDR_LOOPBACK)) {
+        p->locals[p->local_count++] = (struct place){lan, p->port};
+    }
+
+    p->locals[p->local_count++] = (struct place){htonl(INADDR_LOOPBACK), p->port};
+
+    if (stun == NULL) {
+        stun = OPENRAC_P2P_STUN_DEFAULT;
+    }
+    if (stun[0] != '\0' && strcmp(stun, "off") != 0) {
+        lookup_start(p, stun);
+    }
+
+    p->revision = 1;
+
+    return p;
+
+broken:
+    if (p != NULL) {
+        if (p->fd != NO_SOCKET) {
+            close_socket(p->fd);
+        }
+
+        free(p->inbox);
+        free(p);
+    }
+#if defined(_WIN32) && !defined(OPENRAC_SWITCH2)
+    WSACleanup();
+#endif
+
+    return NULL;
+}
+
+void openrac_p2p_close(openrac_p2p* p) {
+    if (p == NULL) {
+        return;
+    }
+    if (p->lookup != NULL) {
+        lookup_drop(p->lookup);
+    }
+
+    close_socket(p->fd);
+    mbedtls_chachapoly_free(&p->seal);
+
+    for (int i = 0; i < OPENRAC_P2P_PEERS; i++) {
+        mbedtls_chachapoly_free(&p->peers[i].open);
+    }
+
+    mbedtls_platform_zeroize(p->key, sizeof p->key);
+    free(p->inbox);
+    free(p);
+#if defined(_WIN32) && !defined(OPENRAC_SWITCH2)
+    WSACleanup();
+#endif
+}
+
+void openrac_p2p_tick(openrac_p2p* p, int64_t now) {
+    uint8_t in[WIRE_MOST + 1];
+
+    for (int reads = 0; reads < 256; reads++) {
+        struct sockaddr_in from;
+        socklen_t size = sizeof from;
+        const int n = (int)recvfrom(p->fd, (char*)in, sizeof in, 0, (struct sockaddr*)&from, &size);
+
+        if (n <= 0) {
+            break;
+        }
+        if (from.sin_family == AF_INET && (size_t)n <= WIRE_MOST) {
+            take_packet(
+                p, in, (size_t)n, (struct place){from.sin_addr.s_addr, ntohs(from.sin_port)}, now
+            );
+        }
+    }
+
+    /* The STUN servers, once their names are known. */
+    if (p->lookup != NULL && atomic_load(&p->lookup->done)) {
+        p->stun_count = p->lookup->count;
+        memcpy(p->stun, p->lookup->found, sizeof p->stun);
+        lookup_drop(p->lookup);
+        p->lookup = NULL;
+        p->stun_ready = p->stun_count > 0;
+        p->stun_since = now;
+        p->stun_next = now;
+    }
+    if (p->stun_ready && now >= p->stun_next) {
+        stun_ask(p);
+        p->stun_next =
+            now + (p->has_outside || now - p->stun_since > STUN_GIVE_UP ? STUN_AGAIN : STUN_EVERY);
+    }
+
+    for (int seat = 0; seat < OPENRAC_P2P_PEERS; seat++) {
+        struct peer* const peer = &p->peers[seat];
+
+        if (!peer->known || seat == p->own) {
+            continue;
+        }
+        if (peer->has_way && now - peer->heard >= SILENT_MS) {
+            /* The way fell silent: every place is tried again, quickly. */
+            peer->has_way = 0;
+            peer->offered = now;
+            peer->next_probe = now;
+        }
+        if (now >= peer->next_probe) {
+            probe(p, seat, peer, now);
+            peer->next_probe = now + probe_every(peer, now);
+        }
+    }
+}
+
+void openrac_p2p_wait(openrac_p2p* p, int ms) {
+#ifdef _WIN32
+    WSAPOLLFD ready = {p->fd, POLLRDNORM, 0};
+    WSAPoll(&ready, 1, ms);
+#else
+    struct pollfd ready = {p->fd, POLLIN, 0};
+    poll(&ready, 1, ms);
+#endif
+}
+
+uint32_t openrac_p2p_revision(const openrac_p2p* p) {
+    return p->revision;
+}
+
+size_t openrac_p2p_offer(const openrac_p2p* p, uint8_t out[OPENRAC_P2P_OFFER_MOST]) {
+    struct place places[OFFER_PLACES];
+    int count = 0;
+
+    if (p->has_outside) {
+        places[count++] = p->outside;
+    }
+
+    for (int i = 0; i < p->local_count && count < OFFER_PLACES; i++) {
+        places[count++] = p->locals[i];
+    }
+
+    out[0] = VERSION;
+    out[1] = (uint8_t)p->own;
+    put32(out + 2, p->room);
+    put32(out + 6, p->revision);
+    memcpy(out + 10, p->key, KEY);
+    out[OFFER_HEAD - 1] = (uint8_t)count;
+
+    for (int i = 0; i < count; i++) {
+        uint8_t* const at = out + OFFER_HEAD + i * PLACE_BYTES;
+
+        put32(at, ntohl(places[i].address));
+        put16(at + 4, places[i].port);
+    }
+
+    return OFFER_HEAD + (size_t)count * PLACE_BYTES;
+}
+
+int openrac_p2p_take_offer(
+    openrac_p2p* p, int seat, const uint8_t* offer, size_t size, int64_t now
+) {
+    if (seat < 0 || seat >= OPENRAC_P2P_PEERS || seat == p->own || size < OFFER_HEAD
+        || offer[0] != VERSION || offer[1] != seat || get32(offer + 2) != p->room
+        || offer[OFFER_HEAD - 1] > OFFER_PLACES
+        || size != OFFER_HEAD + offer[OFFER_HEAD - 1] * PLACE_BYTES) {
+        return 0;
+    }
+
+    struct peer* const peer = &p->peers[seat];
+    const uint32_t revision = get32(offer + 6);
+    const int same_key = peer->known && memcmp(peer->key, offer + 10, KEY) == 0;
+
+    if (same_key && revision <= peer->revision) {
+        return 1; /* this offer, or an older one that came late */
+    }
+    /* A new key is a new player in the seat, or the same who started again: his numbers start over. */
+    if (!same_key) {
+        memcpy(peer->key, offer + 10, KEY);
+        mbedtls_chachapoly_setkey(&peer->open, peer->key);
+        peer->high = peer->seen = 0;
+        peer->has_way = 0;
+    }
+
+    peer->known = 1;
+    peer->revision = revision;
+    peer->count = 0;
+
+    for (int i = 0; i < offer[OFFER_HEAD - 1]; i++) {
+        const uint8_t* const at = offer + OFFER_HEAD + i * PLACE_BYTES;
+
+        add_place(peer, (struct place){htonl(get32(at)), (uint16_t)get16(at + 4)});
+    }
+
+    if (peer->has_way) {
+        add_place(peer, peer->way);
+    }
+
+    peer->offered = now;
+    peer->next_probe = now;
+
+    return 1;
+}
+
+void openrac_p2p_forget(openrac_p2p* p, int seat) {
+    if (seat >= 0 && seat < OPENRAC_P2P_PEERS && seat != p->own) {
+        struct peer* const peer = &p->peers[seat];
+
+        mbedtls_chachapoly_free(&peer->open);
+        mbedtls_platform_zeroize(peer, sizeof *peer);
+        mbedtls_chachapoly_init(&peer->open);
+        peer->rtt = -1;
+    }
+}
+
+int openrac_p2p_direct(const openrac_p2p* p, int seat, int64_t now) {
+    return p != NULL && seat >= 0 && seat < OPENRAC_P2P_PEERS && seat != p->own
+           && way_works(&p->peers[seat], now);
+}
+
+int openrac_p2p_rtt(const openrac_p2p* p, int seat) {
+    return seat >= 0 && seat < OPENRAC_P2P_PEERS ? p->peers[seat].rtt : -1;
+}
+
+int openrac_p2p_send(openrac_p2p* p, int seat, const uint8_t* body, size_t size, int64_t now) {
+    if (!openrac_p2p_direct(p, seat, now) || size > OPENRAC_P2P_BODY_MOST) {
+        return 0;
+    }
+
+    send_sealed(p, seat, DATA, p->peers[seat].way, body, size);
+
+    return 1;
+}
+
+size_t openrac_p2p_receive(openrac_p2p* p, int* seat, uint8_t* out, size_t room) {
+    while (p->count > 0) {
+        const struct message* const m = &p->inbox[p->first];
+
+        p->first = (p->first + 1) % INBOX;
+        p->count--;
+
+        if (m->size <= room && p->peers[m->seat].known) {
+            *seat = m->seat;
+            memcpy(out, m->bytes, m->size);
+            return m->size;
+        }
+    }
+
+    return 0;
+}
+
+void openrac_p2p_outside(const openrac_p2p* p, char out[24]) {
+    out[0] = '\0';
+
+    if (p->has_outside) {
+        const uint32_t a = ntohl(p->outside.address);
+
+        snprintf(
+            out, 24, "%u.%u.%u.%u:%u", a >> 24, (a >> 16) & 255, (a >> 8) & 255, a & 255,
+            p->outside.port
+        );
+    }
+}
+
+int openrac_p2p_port(const openrac_p2p* p) {
+    return p->port;
+}
