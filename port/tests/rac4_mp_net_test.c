@@ -440,7 +440,16 @@ void rac4_mp_fairplay_shot(int slot, int kind, int item, int32_t stamp) {
 
 void func_L00_006066F0(gaddr pad, int ticks);
 int func_00548620(
-    gaddr queue, int kind, gaddr pad, int local, int time, int source, int item, int slot, gaddr moby, gaddr data
+    gaddr queue,
+    int kind,
+    gaddr pad,
+    int local,
+    int time,
+    int source,
+    int item,
+    int slot,
+    gaddr moby,
+    gaddr data
 );
 
 static int g_shot_sent; /* the stamp in the last local shot's message */
@@ -450,7 +459,16 @@ void func_L00_006066F0__game(gaddr pad, int ticks) {
 }
 
 int func_00548620__game(
-    gaddr queue, int kind, gaddr pad, int local, int time, int source, int item, int slot, gaddr moby, gaddr data
+    gaddr queue,
+    int kind,
+    gaddr pad,
+    int local,
+    int time,
+    int source,
+    int item,
+    int slot,
+    gaddr moby,
+    gaddr data
 ) {
     (void)kind, (void)source, (void)item, (void)moby, (void)data;
 

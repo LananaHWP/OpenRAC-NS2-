@@ -275,7 +275,8 @@ static int has_slot(void) {
  * menu faster than the host is sent them once more: the match is on in them and he has his slot, so to
  * follow them would load its map again, for him alone. */
 static int last_match(void) {
-    return match.played && GREF(uint8_t, settings() + SETTINGS_STATES) >= SLOT_STARTED && has_slot();
+    return match.played && GREF(uint8_t, settings() + SETTINGS_STATES) >= SLOT_STARTED
+           && has_slot();
 }
 
 void rac4_mp_match_update(void) {
@@ -306,8 +307,8 @@ void rac4_mp_match_update(void) {
             /* Level 0 again. The change to the map takes some frames, so it is known by the match
              * having been played. Until the lobby's data is in, the next map would start without
              * models for its heroes. */
-            if (match.played && !GREF(int32_t, OPENRAC_DATA(CHANGE_PENDING)) &&
-                GREF(uint8_t, LOBBY_DATA)) {
+            if (match.played && !GREF(int32_t, OPENRAC_DATA(CHANGE_PENDING))
+                && GREF(uint8_t, LOBBY_DATA)) {
                 game_out();
                 match.hosting = c->room.host == c->session;
 
