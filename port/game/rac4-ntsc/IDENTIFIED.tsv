@@ -464,3 +464,5 @@ code	func_L01_00517048	0x00517048	transporter_beam_draw	the green beam of DreadZ
 code	func_L01_00555628	0x00555628	tube_draw	rings of points round a matrix's first axis joined into strips: texture, scroll, blend kind, sides
 data	-	0x0021DAE8	vendor_omega_unlocked	a byte for each omega mod: 1 puts it in the vendor (func_004E73D8)
 data	-	0x0020FF20	bot_vendor_unlocked	a byte for each bot weapon and upgrade, 1 to 16 (func_004E7428)
+code	func_L01_00522F20	0x00522F20	scene_camera_update	a level scene's fades, path and states 1 to 5; ends black unless its record has +0xB3 and +0xB4 set
+code	func_L01_00538260	0x00538260	view_fade_from_black	sets a player's black weight (0x00222A50 of level 1) to 1 and lets it fall over a number of ticks
