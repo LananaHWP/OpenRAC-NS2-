@@ -80,6 +80,10 @@ _SCRIPT_DIVISION = (("*result = x / y;", "*result = y == -1 ? (long)(-(unsigned 
                     ("*result = x % y;", "*result = y == -1 ? 0 : x % y;"))
 # Faults of single files the match cannot show: what the file has and what the disc does.
 CORRECTED = {
+    # A carrier sends what it lets go a speed, a climb and a size, and the disc's code never writes the size (sp+0x18):
+    # it was what the stack held, -2754 once, bounds past the objects' grid, and its trap. 1.0 is the class's own size.
+    "src/overlays/shared/L01_0048EEF8.c": (("    s32 pad8;", "    f32 size;"),
+                                           ("    extra.scale = 1.0f;", "    extra.scale = 1.0f;\n    extra.size = 1.0f;")),
     # The unused result cast turns word 11 into an indirect call. The executable
     # and front end share the name, but level 0 calls its own clear at 005332F8.
     "src/game/0040C7D8.c": (("((s32 (*)(void *, s32, s32))func_00403308)", "func_00403308"),),
