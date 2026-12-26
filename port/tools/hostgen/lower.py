@@ -2944,7 +2944,12 @@ class Unit:
         if helper:
             return f"{helper}({self.rv(a)}, {self.rv(b)})"
         if op in ("<<", ">>"):
-            return f"({self.rv(a)} {op} {self._shift_count(b, self.ty(n))})"
+            left = self.rv(a)
+            t = self.ty(n)
+            count = self._shift_count(b, t)
+            if op == "<<" and self._signed_shift(t):
+                return self._shift_left(left, count, t)
+            return f"({left} {op} {count})"
         return f"({self.rv(a)} {op} {self.rv(b)})"
 
     def _shift_count(self, count: dict, t: ctype.Type) -> str:
@@ -2952,9 +2957,27 @@ class Unit:
         like six). C leaves a count of the width or more open, and Clang makes use of it: it dropped the masks of
         RC6's data-dependent turns, and the cipher of the online library came out wrong ("mask_shifts")."""
         text = self.rv(count)
-        if not getattr(self.program, "mask_shifts", False) or _constant(_strip_casts(count)) is not None:
+        if not getattr(self.program, "mask_shifts", False):
             return text
-        return f"({text} & {63 if self._wide(t) else 31})"
+        mask = 63 if self._wide(t) else 31
+        if self.canon(t) in ("__int128", "unsigned __int128"):
+            mask = 127  # whole quadword packing, including shifts by 64
+        literal = _constant(_strip_casts(count))
+        if literal is not None and 0 <= literal <= mask:
+            return text
+        return f"({text} & {mask})"
+
+    def _signed_shift(self, t: ctype.Type) -> bool:
+        """A signed word or doubleword in a game that asks for the EE's shifts."""
+        return (getattr(self.program, "mask_shifts", False)
+                and self.canon(t) in ("int", "signed", "signed int", "long long", "long long int",
+                                      "signed long long", "signed long long int"))
+
+    def _shift_left(self, left: str, count: str, t: ctype.Type) -> str:
+        """Shift the bits, then recover the signed result for a following comparison or right shift.
+        Even -1 << 63 (004F2728's texture word) is undefined in signed C despite -fwrapv."""
+        word = "long long" if self._wide(t) else "int"
+        return f"(({word})((unsigned {word})({left}) << {count}))"
 
     def _int_divide(self, op: str, t: ctype.Type, divisor: dict) -> str | None:
         """The EE's divide for a 32-bit int's / or % by a divisor that is not a constant (guest.h, openrac_sdiv):
@@ -3016,7 +3039,13 @@ class Unit:
         if helper and lv.addr is None:
             return f"({lv.text} = {helper}({lv.text}, {self.rv(b)}))"
         if op in ("<<=", ">>="):
-            return f"({lv.text} {op} {self._shift_count(b, ta)})"
+            count = self._shift_count(b, ta)
+            if op == "<<=" and self._signed_shift(ta):
+                if lv.addr is None:
+                    return f"({lv.text} = {self._shift_left(lv.text, count, ta)})"
+                ref = self.gref(ta, "pa_")
+                return f"({{ gaddr pa_ = (gaddr)({lv.addr}); {ref} = {self._shift_left(ref, count, ta)}; }})"
+            return f"({lv.text} {op} {count})"
         return f"({lv.text} {op} {self.rv(b)})"
 
     def rv_ConditionalOperator(self, n: dict) -> str:
