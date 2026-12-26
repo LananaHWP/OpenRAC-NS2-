@@ -28,6 +28,13 @@ def log(me: int, late: dict[int, int], members: int = 2, phase: int = 6, stuck: 
     return "\n".join(lines)
 
 
+def clock(rate: int) -> str:
+    """A match of 20 seconds at RATE ticks a second, after a level that ran twice as fast."""
+    look = "mp-probe traffic t=1 stream 0 0 datagrams 0 0 packets 0 0 wanted 00000000 ticks {} at {} ms"
+    return "\n".join([look.format(900 + i * 120, i * 1000) for i in range(5)] +
+                     [look.format(i * rate, 9000 + i * 1000) for i in range(20)])
+
+
 class Numbers(unittest.TestCase):
     def test_finds_the_delay(self):
         views = [online.View(log(0, {0: 0, 1: 120})), online.View(log(1, {0: 200, 1: 0}))]
@@ -50,10 +57,10 @@ class Numbers(unittest.TestCase):
     def test_a_crowd(self):
         dying = "".join(f"mp-probe see t={t} slot=1 client=1 state=0 1 2 3 hp={hp}\n" for t, hp in ((1, 50), (2, 0)))
         views = [online.View(log(0, {0: 0, 1: 120})), online.View(log(1, {0: 200, 1: 0}) + "\n" + dying)]
-        said = online.crowd(views, online.judge(views, False)[0], ["100 frames, 59 a second", "9 frames, 48 a second"])
+        said = online.crowd(views, online.judge(views, False)[0], [clock(60), clock(48)])
         self.assertIn("2 views: late 160 ms, at most 200;", said)
         self.assertIn("1 deaths; 1 of them not seen on another console", said)
-        self.assertIn("pictures a second: 54, at least 48", said)
+        self.assertIn("ticks a second: 54.0, from 48.0 to 60.0", said)
 
     def test_traffic(self):
         text = ("mp-probe traffic t=1000 stream 100 200 datagrams 1000 3000 packets 10 30 wanted 00000000\n"

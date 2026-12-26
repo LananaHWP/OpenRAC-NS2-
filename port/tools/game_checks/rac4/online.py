@@ -70,6 +70,7 @@ SEE = re.compile(r"mp-probe see t=(-?\d+) slot=(\d+) client=(\d+) state=(-?\d+) 
 RESULT = re.compile(r"mp-probe result slot=(\d+) .* kills=(-?\d+) deaths=(-?\d+) .*?suicides=(-?\d+)")
 STATE = re.compile(r"mp-probe link=(-?\d+) ended=\d+ match=(-?\d+) .*members=(\d+) me=(-?\d+)")
 TRAFFIC = re.compile(r"mp-probe traffic t=(-?\d+) stream (\d+) (\d+) datagrams (\d+) (\d+) packets (\d+) (\d+)")
+TICKS = re.compile(r"mp-probe traffic .* ticks (-?\d+) at (\d+) ms")
 MOST = 1200.0    # seconds a run may last, for a match of fifteen minutes; --seconds is what it does last
 PLAYING = 6      # enum mp_match_phase's MATCH_PLAYING
 LATEST = 1000    # ms: the longest delay looked for
@@ -174,20 +175,35 @@ def compare(own: list, seen: list) -> dict | None:
     return best | {"ran": ran, "still": still / ran if ran else 0.0}
 
 
+def ticks(text: str) -> float | None:
+    """The game's ticks a second over the middle of the longest stretch of a match, by the computer's clock."""
+    looks, best = [(int(m[1]), int(m[2])) for m in TICKS.finditer(text)], []
+    run: list = []
+    for look in looks:
+        run = [*run, look] if run and look[0] > run[-1][0] else [look]  # the count begins again with a level
+        best = max(best, run, key=len)
+    best = best[len(best) // 10:-max(1, len(best) // 10)]
+    if len(best) < 2 or best[-1][1] - best[0][1] < 5000:
+        return None
+    return (best[-1][0] - best[0][0]) * 1000 / (best[-1][1] - best[0][1])
+
+
 def crowd(views: list[View], pairs: list[dict], texts: list[str]) -> str:
     """A full room in three lines: how late and how far off its players see each other, whether every console saw
-    everybody's deaths, and how many pictures (a tick each) a second the consoles came to."""
+    everybody's deaths, and how many ticks a second the game made, measured in the match by each computer's own clock."""
     lines = []
     if pairs:
         late, off = sorted(x["late"] for x in pairs), sorted(x["off"] for x in pairs)
         lines.append(f"{len(pairs)} views: late {statistics.median(late):.0f} ms, at most {late[-1]}; "
                      f"off {statistics.median(off):.2f}, at most {off[-1]:.2f}")
-    own = {v.me: v.deaths.get(v.me, 0) for v in views}
-    missed = sum(max(0, n - v.deaths.get(who, 0)) for v in views for who, n in own.items())
+    # Up to the match's end where it has one: whoever dies in that moment falls on his own console alone.
+    seen = [v.ended if v.matches else v.deaths for v in views]
+    own = {v.me: d.get(v.me, 0) for v, d in zip(views, seen)}
+    missed = sum(max(0, n - d.get(who, 0)) for d in seen for who, n in own.items())
     lines.append(f"{sum(own.values())} deaths; {missed} of them not seen on another console")
-    rate = sorted(int(m[1]) for t in texts if (m := re.search(r"\d+ frames, (\d+) a second", t)))
+    rate = sorted(r for t in texts if (r := ticks(t)))
     if rate:
-        lines.append(f"pictures a second: {statistics.median(rate):.0f}, at least {rate[0]}")
+        lines.append(f"ticks a second: {statistics.median(rate):.1f}, from {rate[0]:.1f} to {rate[-1]:.1f}")
     return "\n".join(lines)
 
 
@@ -343,7 +359,7 @@ def main() -> int:
     views = [View(t) for t in texts]
     pairs, wrong = judge(views, a.room_only or bool(ends), a.room, a.first)
     if ends and not wrong:
-        wrong = judge_duel(views, ends)
+        wrong = judge_duel(views, 0 if a.fight and "18=" in a.rules else ends)  # the time may end it first
         print(f"{views[0].matches} matches, deaths by client {views[0].ended}, "
               f"results (slot, kills, deaths, suicides) {views[0].results}")
     wrong += [f"console {i + 1} crashed (exit {r.exit_code})" if r else f"console {i + 1} did not start"
