@@ -143,10 +143,6 @@
    "is": "0x01000000",
    "why": "A bit, no address."
   },
-  "0x01000193": {
-   "is": "0x01000193",
-   "why": "The factor of a hash (FNV-1a), no address."
-  },
   "0x01FFFFFF": {
    "is": "0x01FFFFFF",
    "why": "A mask of the machine's memory, no address."
@@ -459,8 +455,8 @@
    "why": "An address written as a number.",
    "edits": [
     [
-     "0x16E4C8",
-     "0x16E548",
+     "(0x16E4C8)",
+     "(0x16E548)",
      1
     ]
    ]

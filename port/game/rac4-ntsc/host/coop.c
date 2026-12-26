@@ -29,6 +29,7 @@
 #include "coop_pipe.h"
 #include "coop_state.h"
 #include "coop_step.h"
+#include "mp_net.h"
 #include "openrac/game_host.h"
 #include "openrac/game_lib.h"
 #include "openrac/guest.h"
@@ -483,7 +484,8 @@ static int still_in(void) {
 static void show_others(unsigned waiting) {
     const unsigned here = s.link->here(), seated = s.link->seated();
 
-    rac4_coop.active = s.phase == RUNNING;
+    /* Over the game itself: the pages and scenes are the same for all. */
+    rac4_coop.active = s.phase == RUNNING && GREF(int32_t, GAME_MODE) == MODE_PLAY;
     rac4_coop.own = s.own;
     rac4_coop.waiting = waiting;
     rac4_coop.lost = !(here >> s.own & 1u);
@@ -491,7 +493,7 @@ static void show_others(unsigned waiting) {
 
     for (int i = 0; i < COOP_SEATS; i++) {
         struct rac4_coop_seat* seat = &rac4_coop.seats[i];
-        const gaddr hero = s.phase == RUNNING ? GREF(gaddr, HERO_POINTERS + 4u * (gaddr)i) : 0;
+        const gaddr hero = s.phase == RUNNING ? mp_hero(i) : 0;
         const char* name = rac4_coop_name(i);
 
         seat->here = (int)(s.seats >> i & 1u);

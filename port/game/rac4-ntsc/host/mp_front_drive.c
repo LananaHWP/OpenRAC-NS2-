@@ -481,6 +481,9 @@ static const char* why_not_in(int trouble) {
             return why_filtered();
         case ERROR_MATCH_STARTED:
             return "Match already started.";
+        case ERROR_TRY_LATER:
+            /* This player's seat waits for him, as after a crash. */
+            return "You may still have a place in your last game. Try again in two minutes.";
         default:
             return "This game is no longer open.";
     }
@@ -548,6 +551,9 @@ static const char* why_no_coop(int trouble, int reason) {
             return c != NULL && strstr(c->refusal, "disc") != NULL
                        ? (RAC4_DISC == 1 ? "Needs the American game" : "Needs the European game")
                        : "Other version of OpenRAC";
+        case ERROR_TRY_LATER:
+            /* This player's seat waits for him, as after a crash. */
+            return "You may still have a place in your last game. Try again in two minutes.";
         default:
             return "This game is no longer open.";
     }

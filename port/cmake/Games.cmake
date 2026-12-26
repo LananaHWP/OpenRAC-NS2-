@@ -252,7 +252,8 @@ function(openrac_add_game config)
   endif()
   # What the view of rac4-decomp is written from (rac4_view.py).
   if(id MATCHES "^rac4-")
-    file(GLOB address_inputs CONFIGURE_DEPENDS "${game_source}/config/us/*.tsv" "${game_source}/config/pal/*.tsv")
+    file(GLOB address_inputs CONFIGURE_DEPENDS "${game_source}/config/us/*.tsv" "${game_source}/config/pal/*.tsv"
+      "${game_source}/config/names.tsv" "${game_source}/config/file_names.tsv" "${game_source}/tools/names.py")
     list(APPEND inputs ${address_inputs})
   endif()
   # The decompilation's own tables that hostgen.json names.

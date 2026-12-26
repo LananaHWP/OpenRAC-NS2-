@@ -524,6 +524,12 @@ def variant_calls(programs: Programs, split: list) -> list[tuple[str, list[str]]
 
 def generate(source: Path, game: Path) -> dict[Path, str]:
     """Read the programs once and return each destination and its table for writing or checking."""
+    with rac4_view.by_address(source.resolve()) as plain:
+        return _generate(plain, game)
+
+
+def _generate(source: Path, game: Path) -> dict[Path, str]:
+    """generate's work on the decompilation by address (rac4_view.by_address)."""
     config = json.loads(game.read_text())
     programs = Programs(source, config.get("release", {}).get("version", "us"))
     folder = game.parent / "tables"

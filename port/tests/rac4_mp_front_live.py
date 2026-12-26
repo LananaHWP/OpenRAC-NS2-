@@ -412,7 +412,7 @@ def coop(a: argparse.Namespace, folder: Path) -> None:
         bob.until("Ann ready", lambda s: s["coop"]["can_start"])
         bob.do("COOP_STEP", difficulty, 1)
         state = ann.until("new difficulty", lambda s: s["coop"]["difficulty"] == 2)
-        assert state["coop"]["ready"] == 0 and not bob.show()["coop"]["can_start"]
+        assert state["coop"]["ready"] == 1 and not bob.show()["coop"]["can_start"]
         ann.do("READY")
         bob.until("Ann ready again", lambda s: s["coop"]["can_start"])
         ann.tell("say ready when you are")

@@ -118,6 +118,9 @@ public:
 
     // Registers a control over `area` and draws the bar behind it when the selection is there.
     Item item(Id id, const Area& area, bool enabled = true, bool bar = true);
+    // The control just named keeps the selection while it is off: it comes back on by itself, and
+    // the player waits on it.
+    void keep_reachable();
 
     // Puts the selection on `id`, when it is registered this frame or the next.
     void focus(Id id);

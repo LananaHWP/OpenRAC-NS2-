@@ -517,12 +517,12 @@ def maps_tables() -> dict[int, int]:
             for at in re.findall(rf"\b{MAPS_LEVEL}=([0-9A-F]{{8}})", place)}
 
 
-LEVEL_MACRO = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(\w+)\((\w+)\)[^\n]*\bOPENRAC_LDATA\((\d+),", re.M)
+LEVEL_MACRO = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(\w+)\((\w+)\)[^\n]*\bOPENRAC_L(?:DATA|CODE)\((\d+),", re.M)
 
 
 def host_addresses(files: list[Path], names: Names, facts: dict, report: dict, operands: list | None = None) -> dict[str, str]:
     """PAL's value of every address the shared host C and profile write, "0xXXXXXXXX" -> the same. An address of a
-    level's program is one inside OPENRAC_LDATA(level, ...) or a macro of it, or release.json "host_levels"
+    level's program is one inside OPENRAC_LDATA or OPENRAC_LCODE(level, ...) or a macro of it, or release.json "host_levels"
     (file -> level). A number that is none, and one no field pairs, is release.json's ("host_addresses")."""
     out: dict[str, str] = {}
     by_hand = {k: v for k, v in facts.get("host_addresses", {}).items() if isinstance(v, dict)}
@@ -533,7 +533,7 @@ def host_addresses(files: list[Path], names: Names, facts: dict, report: dict, o
         # (mp_wide.h: the heroes' and the colours' tables are the maps', as mp/wide.json says.)
         constants = maps_tables() if path.name == "mp_wide.h" else {}
         for name, at in re.findall(r"^#define[ \t]+(\w+)[ \t]+\(?(0x[0-9A-Fa-f]+)u?\b", text, re.M):
-            uses = re.search(rf"\bOPENRAC_LDATA\((\d+), *{name}\b", text)
+            uses = re.search(rf"\bOPENRAC_L(?:DATA|CODE)\((\d+), *{name}\b", text)
             if uses:
                 constants[int(at, 16)] = int(uses[1])
         for m in ADDRESS.finditer(text):
@@ -551,12 +551,15 @@ def host_addresses(files: list[Path], names: Names, facts: dict, report: dict, o
             else:
                 before = text[max(0, m.start() - 60):m.start()]
                 inside = re.search(r"\b(\w+)\((?:\(gaddr\)\()?$", before)
-                direct = re.search(r"\bOPENRAC_LDATA\((\d+), *$", before)
-                level = (int(direct[1]) if direct else macros.get(inside[1]) if inside else None)
+                direct = re.search(r"\bOPENRAC_L(DATA|CODE)\((\d+), *$", before)
+                level = (int(direct[2]) if direct else macros.get(inside[1]) if inside else None)
                 level = constants.get(address) if level is None else level
                 level = facts.get("host_levels", {}).get(f"{path.name}:{key}") if level is None else level
                 program = MAIN if level is None else level
                 found = names.addresses.at(program, address)
+                if direct and direct[1] == "CODE":  # a function: by its name, when PAL's is of the same program
+                    named = re.fullmatch(rf"func_L{level:02d}_([0-9A-F]{{8}})", names.function(f"func_L{level:02d}_{address:08X}") or "")
+                    found = int(named[1], 16) if named else found
                 if found is None:
                     report["host_unresolved"].setdefault(key, []).append(path.name)
                     continue

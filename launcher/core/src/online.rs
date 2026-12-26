@@ -105,6 +105,7 @@ impl OnlineGame {
             (Self::Rac4, "conquest") => Some("Conquest"),
             (Self::Rac4, "king-of-the-hill") => Some("King of the Hill"),
             (Self::Rac4, "juggernaut") => Some("Juggernaut"),
+            (Self::Rac4, "campaign") => Some("Campaign co-op"),
             _ => None,
         }
     }
@@ -143,5 +144,6 @@ mod tests {
         assert_eq!(OnlineGame::Rac4.mode("siege"), None);
         assert_eq!(OnlineGame::Rac4.mode("king-of-the-hill"), Some("King of the Hill"));
         assert_eq!(OnlineGame::Rac3.mode("juggernaut"), None);
+        assert_eq!(OnlineGame::Rac4.mode("campaign"), Some("Campaign co-op"));
     }
 }

@@ -61,6 +61,7 @@ import ctype  # noqa: E402
 import patched_c  # noqa: E402
 import wide_c  # noqa: E402
 import prep  # noqa: E402
+import rac4_view  # noqa: E402
 from release_hand import Shared  # noqa: E402
 from lower import FnReport, LEVEL_SHORT_MISS, OTHER_LEVEL, STALE_JUMP_TABLE, Unit, UnitReport  # noqa: E402
 from program import Function, Program, Signature, callers_of_unprototyped, foreign_level, is_varying, keep_place_levels, named_level, shared_without_c, users_of_unresolved_derived, users_of_vu0_assembly, vu0_moves, _vu0_op, canon, cname, index_unit, prototype, inherit_results, uninherit_void_results, unbacked_results, merge, read_call_copies, read_level_twins, read_places, read_split_places, read_symbols, read_catalogue, params_from_declarations, widen_forwarded, widen_returns  # noqa: E402
@@ -3562,6 +3563,9 @@ def main(argv: list[str] | None = None, vu0_refused: frozenset[str] | None = Non
     if first is not None and prep_state(root) != first["prep"]:
         first = None
     with decomp_view.address_view(source, cfg.get("game", "")) as view:
+        if RELEASE is not None and RELEASE.own_trees and rac4_view.has_names(source):
+            # Which headers another level reads otherwise is said in names by address, which only the view has.
+            RELEASE.read_headers(view / "include")
         refused = translate(args, cfg, view, view != source, out, digest, derived_table, started, vu0_refused, first)
     if isinstance(refused, int):
         return refused

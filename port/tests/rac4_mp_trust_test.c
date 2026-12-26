@@ -8,14 +8,17 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "coop_online.h"
 #include "mp_front.h"
 #include "mp_front_live.h"
 #include "mp_match.h"
 #include "mp_net.h"
 #include "mp_wide.h"
+#include "openrac/game_host.h"
 #include "openrac/net_blake2b.h"
 #include "openrac/net_wire.h"
 #include "openrac/ps2float.h"
+#include "openrac/social.h"
 #include "rac4_game.h"
 
 #define CHECK(x)                                                                                   \
@@ -110,6 +113,28 @@ int mp_client_packet(struct mp_client* c, int packet, const uint8_t* body, size_
 int rac4_front_teams(int mode, const uint8_t rules[RULE_BYTES]) {
     (void)mode, (void)rules;
     return teams;
+}
+
+static const char* map_name = "";
+static struct coop_room campaign;
+struct openrac_online_session openrac_online;
+
+struct coop_room* rac4_coop_room(void) {
+    return &campaign;
+}
+
+const char* rac4_front_map_name(int map) {
+    (void)map;
+
+    return map_name;
+}
+
+const char* rac4_front_mode_name(int mode, int team_play) {
+    return mode != MODE_DEATHMATCH ? "" : team_play ? "Team Deathmatch" : "Deathmatch";
+}
+
+void rac4_front_planet(openrac_front_planet* out, int level) {
+    snprintf(out->name, sizeof out->name, "Planet %d", level);
 }
 
 int rac4_front_map_of(int level) {
@@ -370,6 +395,46 @@ static void test_presence(void) {
     CHECK(!strcmp(line, "multiplayer stage=menus"));
 }
 
+static void test_status(void) {
+    char line[OPENRAC_FRIEND_STATUS + 1];
+
+    client.phase = MP_READY;
+    client.room.in = 1;
+    teams = 0;
+    openrac_online.match = 1;
+    map_name = "Sarathos Swamp";
+    rac4_mp_status(line, sizeof line);
+    CHECK(!strcmp(line, "In match: Deathmatch, Sarathos Swamp"));
+
+    /* What does not fit, or not in plain letters, stays away. */
+    openrac_online.match = 0;
+    map_name = "A place whose name is long";
+    rac4_mp_status(line, sizeof line);
+    CHECK(!strcmp(line, "In staging: Deathmatch"));
+    map_name = "Pr\351sidium";
+    rac4_mp_status(line, sizeof line);
+    CHECK(!strcmp(line, "In staging: Deathmatch"));
+
+    /* A campaign: the plan's planet, then the level that is played. */
+    client.room.campaign = 1;
+    campaign.in = campaign.known = 1;
+    campaign.plan.level = 21;
+    client.room.started = 0;
+    rac4_mp_status(line, sizeof line);
+    CHECK(!strcmp(line, "In staging: Campaign, Planet 1"));
+    client.room.started = campaign.playing = 1;
+    GREF(int32_t, CURRENT_LEVEL) = 25;
+    rac4_mp_status(line, sizeof line);
+    CHECK(!strcmp(line, "Playing: Campaign, Planet 5"));
+    GREF(int32_t, CURRENT_LEVEL) = 44;
+    client.room.campaign = client.room.started = 0;
+
+    client.room.in = 0;
+    rac4_mp_status(line, sizeof line);
+    CHECK(!strcmp(line, "In lobby"));
+    client.phase = MP_CLOSED;
+}
+
 static void nap(int ms) {
     const int64_t until = openrac_net_ms() + ms;
 
@@ -464,6 +529,7 @@ int main(void) {
     test_activity();
     test_report();
     test_presence();
+    test_status();
     test_fairplay();
     free(openrac_guest_base);
     printf("rac4_mp_trust: ok\n");

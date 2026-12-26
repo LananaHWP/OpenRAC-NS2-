@@ -116,6 +116,14 @@ class Generator(unittest.TestCase):
             self.assertEqual(rac4.host_addresses([path], names, facts, {}),
                              {"0x002209A4": "0x00220A54", "0x00220D14": "0x00220DD4"})
 
+    def test_a_levels_function_in_the_host_c_is_found_by_its_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "a.c"
+            path.write_text("gaddr at = OPENRAC_LCODE(0, 0x005AF608u);")
+            names = SimpleNamespace(programs={}, addresses=SimpleNamespace(at=lambda program, address: None),
+                                    function={"func_L00_005AF608": "func_L00_005B0608"}.get)
+            self.assertEqual(rac4.host_addresses([path], names, {}, {}), {"0x005AF608": "0x005B0608"})
+
     def test_overlay_entry_and_text_length_take_precedence_over_boot_addresses(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
