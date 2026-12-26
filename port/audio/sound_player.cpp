@@ -279,16 +279,20 @@ std::array<float, 2> SoundPlayer::gain_in_group(
     const bool known = group >= 0 && group < static_cast<int>(kVolumeGroups);
     const std::int32_t master = known ? m_master[static_cast<std::size_t>(group)] : kFullVolume;
 
+    // How far the group's duckers turn it down, squared by every build that has them.
+    const float duck = known ? m_duck[static_cast<std::size_t>(group)] : 1.0f;
+    const float down = duck * duck;
+
     // The older builds square the whole product here.
     if (m_law == VolumeLaw::Product) {
         return {
-            voice_gain(group_volume(base[0], master)), voice_gain(group_volume(base[1], master))
+            voice_gain(group_volume(base[0], master)) * down,
+            voice_gain(group_volume(base[1], master)) * down
         };
     }
 
     const float full = static_cast<float>(master) / kFullVolume;
-    const float duck = known ? m_duck[static_cast<std::size_t>(group)] : 1.0f;
-    const float scale = full * full * duck * duck;
+    const float scale = full * full * down;
 
     return {voice_gain(base[0]) * scale, voice_gain(base[1]) * scale};
 }

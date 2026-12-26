@@ -90,7 +90,8 @@ enum class VolumeLaw {
     // Deadlocked's library (built May 2005; read from the disc's own module): the sound's and the
     // tone's volumes and the group's master volume are squared each, the caller's volume and the pan
     // curve are not. A sound half as loud by its distance is half as loud, not a quarter, and one
-    // straight ahead is 3 dB under one at the side, not 6. Duckers are part of it (set_group_duck).
+    // straight ahead is 3 dB under one at the side, not 6. Up Your Arsenal's disc (built June 2004) has
+    // the same code.
     Parts,
 };
 

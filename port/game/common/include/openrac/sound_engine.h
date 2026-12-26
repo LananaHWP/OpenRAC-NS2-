@@ -49,20 +49,20 @@ void openrac_sound_auto_reverb(int32_t core, int32_t depth, int32_t delta);
 void openrac_sound_stop(uint32_t sound);
 void openrac_sound_stop_all(void);
 void openrac_sound_set_master_volume(int32_t group, int32_t volume);
-/* Deadlocked's build of the library (2005; audio/sound_player.h, VolumeLaw::Parts): its volumes, pan on
- * the streams, and the duckers. A game says so once, as it starts the sound system; the others' volumes
+/* Deadlocked's build of the library (2005; audio/sound_player.h, VolumeLaw::Parts): its volumes and the
+ * pan on the streams. A game says so once, as it starts the sound system; the others' volumes
  * are unchanged. */
 void openrac_sound_use_2005_volumes(void);
 /* That build's snd_SetPlaybackMode: 1 is mono (both sides whole, no pan), any other stereo.
  * Without openrac_sound_use_2005_volumes it changes nothing. */
 void openrac_sound_set_playback_mode(int32_t mode);
-/* That build's command 0x60: ducker `index` (0 to 3) turns the groups of `targets` down to `level` over
+/* The library's command 0x60, from Going Commando's build on: ducker `index` (0 to 3) turns the groups of `targets` down to `level` over
  * `down` while a sound or a stream of group `source` plays, and back over `up` (16.16 numbers, a time of
  * one is 30 steps of a 60th of a second); a source of -1 takes it away. */
 void openrac_sound_set_ducker(
     uint32_t index, int32_t source, uint32_t targets, int32_t level, int32_t down, int32_t up
 );
-/* Ends the sounds and streams of the groups in `mask` (that build's command 0x61). */
+/* Ends the sounds and streams of the groups in `mask` (command 0x61). */
 void openrac_sound_stop_groups(uint32_t mask);
 void openrac_sound_pause_groups(uint32_t mask);
 void openrac_sound_continue_groups(uint32_t mask);

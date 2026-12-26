@@ -330,6 +330,8 @@ bool g_mono = false;
 // The duckers, and the output frames since their last step; under g_lock.
 audio::Duckers g_duckers;
 std::size_t g_duck_frames = 0;
+// True once a game has set a ducker; under g_lock.
+bool g_ducks = false;
 
 // The streams playing or queued; under g_lock.
 std::vector<std::unique_ptr<Stream>> g_streams;
@@ -578,8 +580,8 @@ std::uint32_t stream_groups_sounding() {
 void step_duckers(std::size_t frames) {
     constexpr std::size_t kFramesPerStep = audio::kOutputRate / audio::Duckers::kStepsPerSecond;
 
-    // Only the build that has them.
-    if (!g_2005_volumes) {
+    // No game has set one: the first game's library has none.
+    if (!g_ducks) {
         return;
     }
 
@@ -1556,6 +1558,7 @@ void openrac_sound_set_ducker(
         static_cast<unsigned>(level),
         static_cast<unsigned>(down),
         static_cast<unsigned>(up));
+    g_ducks = true;
     g_duckers.set(index, source, targets, level, down, up);
 }
 
