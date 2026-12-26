@@ -143,7 +143,7 @@ constinit const Look kDeadlocked{
                     {186, 78, 104, 1.0f},
                 },
         },
-    .widest = kWideWidth,
+    .widest = kPictureHeight * 2.0f,  // A little past 16:9: the frame has no picture that ends.
     .places = places,
     .frame = frame,
     .popup = popup,
@@ -160,6 +160,9 @@ constinit const Look kDeadlocked{
     .online = draw_online_page,
     .create = draw_create_page,
     .staging = draw_staging_page,
+    .coop = draw_coop_page,
+    .coop_host = draw_coop_host_page,
+    .coop_staging = draw_coop_staging_page,
 };
 
 }  // namespace openrac::mpui::front

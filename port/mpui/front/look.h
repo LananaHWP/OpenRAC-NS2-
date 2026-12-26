@@ -70,6 +70,10 @@ struct Look {
     Frame (*online)(Front& front, std::string_view title) = nullptr;
     Frame (*create)(Front& front, std::string_view title) = nullptr;
     Frame (*staging)(Front& front, std::string_view title) = nullptr;
+    // The campaign for two; a game without it has none of these.
+    Frame (*coop)(Front& front, std::string_view title) = nullptr;
+    Frame (*coop_host)(Front& front, std::string_view title) = nullptr;
+    Frame (*coop_staging)(Front& front, std::string_view title) = nullptr;
 };
 
 extern const Look kUpYourArsenal;
