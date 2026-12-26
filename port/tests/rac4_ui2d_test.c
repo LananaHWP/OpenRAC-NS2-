@@ -334,9 +334,10 @@ void openrac_frame_screen(float width, float height) {
     CHECK(width == 512.0f && height == 416.0f);
 }
 
-/* No campaign online here. */
+static int campaign_online;
+
 int rac4_coop_on(void) {
-    return 0;
+    return campaign_online;
 }
 
 void openrac_frame_begin(void) {}
@@ -1797,6 +1798,15 @@ static void test_score_panel(float wider, int parts) {
     GREF(uint8_t, pixels) = 7;
     GREF(uint8_t, palette) = 9;
     rac4_wide_holds(1);
+
+    /* Online each player's view fills the screen: nothing lies in that quarter. */
+    const int none = quads;
+
+    campaign_online = 1;
+    func_0044B278(corners, corners + sizeof points, panel);
+    campaign_online = 0;
+    CHECK(quads == none);
+
     func_0044B278(corners, corners + sizeof points, panel);
     rac4_wide_holds(0);
 
