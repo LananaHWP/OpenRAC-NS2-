@@ -159,8 +159,16 @@ No server was changed or asked. Each point is what this client sends or expects.
 
 ## 9. Past ten players
 
-Rooms are for 24. The wire, the ids and the port's rows are; the game's own memory is not, so
-`MP_ROOM_LIMIT` is 10 until each row below is done as rac3's `mp_wide.c` does it.
+Rooms are for 24. Rows 0 to 9 of each table stay in the game's memory, 10 to 23 are the port's
+(`host/mp_wide.c`). hostgen writes the game's C through it (`mp/wide.json`, `tools/hostgen/wide_c.py`):
+
+- each access of a table goes through `rac4_mp_wide_address`, which changes an address past the tenth row
+  and gives every other one back as it came;
+- each count of ten players becomes `rac4_mp_wide_bound(10)`: the room's width, 10 without a wide room;
+- the rows of `mp/wide_c.tsv` say what the rule cannot tell, and `hand/` has the functions with lists of
+  ten on their stack.
+
+`MP_ROOM_LIMIT` stays 10 until matches of 12, 16 and 24 consoles have been played.
 
 Ids of 4 bits **C**:
 
@@ -174,7 +182,7 @@ Ids of 4 bits **C**:
 | 0x00703320, channel 14 | byte 2, `& 0xF` | bit 0x10 is free; the sender writes the whole number |
 | 0x006EA9C8, 0x005198B8, 0x007034B8, channel 15 | byte 13, the high half is the kick | byte 15 has the whole slot; the game leaves it unset |
 | 0x0054AFB8, 0x00703588, channels 16 and 17 | a byte cut to 4 bits | the whole byte |
-| 0x00512748 | a moby's team, bits 11 to 14 | **to study** |
+| 0x00512748 | a moby's team, bits 11 to 14 | its colour only: `WIDE_TINT` picks one of the ten |
 | settings +0x1AC | who talks, 16 bits | the port's own voice does not use it |
 
 An id made by nobody (-1) has 15 there, and 31 with the fifth bit, which no client of 24 has.
@@ -191,9 +199,19 @@ Tables of ten rows **C**:
 | `hero_list` and the heroes | ten of 0x31F0 bytes |
 | 0x002121A0, `match_results` | copies for going on alone, results |
 
-About 86 functions run to ten over them: 26 in the core and network files, 22 of level 0's screens
-(which the port replaces), 15 of the game, the rest in the maps. The ids inside channel 12's events
-are whole words, so bit 23 serves them.
+| 0x01F0C850, 0x001D3F90 | the other consoles' heroes (0x3AB8 each) and inventories |
+| `MP_WIDE_HERO`, `MP_WIDE_COLORS` in `host/mp_wide.h` | what each hero has beside them, and the colours by team |
+
+About 150 functions run to ten over them. The ids inside channel 12's events are whole words, so bit 23
+serves them. Two more places hold ten and are the port's now, in `GUEST_PORT_LOW`:
+
+- the menu unpacks the players' skins behind its data, where ten fit (0x00707A98): those of slots 10 to
+  23 go to 0x50000000 (`hand/overlay_707A98.c`);
+- a Conquest node keeps its players' votes in 3 x 10 bytes: 3 x 32 at 0x50700000, by the node
+  (`hand/overlay_40F880.c` and the three beside it).
+
+Left at ten: the electric hazard of 0x004B04F8 hurts the first ten, and the disc's own score list shows
+ten (the port draws its own).
 
 ## 10. For the port's screens
 
