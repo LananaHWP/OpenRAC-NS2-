@@ -2227,6 +2227,48 @@ void test_columns_keep_a_gap() {
     }
 }
 
+// A game's name ends before the number of its players, however long it is.
+void test_a_game_keeps_its_name_clear() {
+    for (const float width : {kNarrowWidth, kWideWidth, look().widest}) {
+        Session session(width);
+        put(session.world.games[0].name, "Tower free for all nights");
+        session.world.games[0].players = 23;
+        session.world.games[0].most = 24;
+        session.frame();
+        session.open(OPENRAC_FRONT_FIND);
+        settle(session);
+        const Recorder::Line* name = nullptr;
+        const Recorder::Line* players = nullptr;
+
+        for (const Recorder::Line& line : session.canvas.lines) {
+            name = name == nullptr && line.text.starts_with("Tower") ? &line : name;
+            players = players == nullptr && line.text == "23/24" ? &line : players;
+        }
+
+        CHECK(name != nullptr && players != nullptr);
+
+        if (name != nullptr && players != nullptr) {
+            const bool beside = std::abs(name->at.y - players->at.y) < 8.0f;
+            CHECK(!beside || name->at.x + name->wide + 5.0f <= players->at.x);
+        }
+    }
+}
+
+// The lobby's rooms and its players show which one is selected.
+void test_the_lobby_shows_its_selection() {
+    for (const std::uint32_t way : {PRESS_LEFT | 0u, PRESS_RIGHT | 0u}) {
+        Session session(kWideWidth);
+        session.frame();
+        session.open(OPENRAC_FRONT_LOBBY);
+        settle(session);
+        session.press(way);
+        settle(session);
+        const Area& box = session.canvas.marked;
+        CHECK(box.w > 60.0f && box.h > 12.0f);
+        CHECK(way == PRESS_LEFT ? box.x < kWideWidth * 0.2f : box.x > kWideWidth * 0.6f);
+    }
+}
+
 // Long names keep out of each other's way on every screen.
 void test_long_texts_stay_apart() {
     for (const float width : {kNarrowWidth, kWideWidth, look().widest}) {
@@ -2693,6 +2735,8 @@ void test_all() {
     test_the_selection_covers_nothing_in_popups();
     test_a_record_has_no_selection();
     test_columns_keep_a_gap();
+    test_a_game_keeps_its_name_clear();
+    test_the_lobby_shows_its_selection();
     test_scrolled_rows_are_whole();
     test_pointer_on_each_screen();
     test_any_order_of_presses();
