@@ -486,7 +486,8 @@ bool leave_late_frame() {
     }
 
     // A late tick is left out while the skip limit allows and its uploads can be kept.
-    if (pacing.late > pacing.period && g->skipped < kMostSkipped && g->kept->has_camera
+    // Not with OPENRAC_NO_RENDER's `shots`, whose few pictures are all wanted.
+    if (!pictures_at_shots() && pacing.late > pacing.period && g->skipped < kMostSkipped && g->kept->has_camera
         && g->index > 1 && keep_tick_images()) {
         ++g->skipped;
         ++left_out;

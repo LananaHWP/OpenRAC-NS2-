@@ -186,11 +186,12 @@ bool picture_wanted(std::uint64_t frame) {
     }
 
     // The frames ahead of a shot are drawn too: what builds up over a few (the HUD's kept images, a
-    // glow, a new texture) is in it, and the picture's own frame is written one after it is drawn.
+    // glow, a new texture) is in it. The number has gone on by one when the picture is made, and a
+    // split screen counts two a tick, so that the picture of a shot can come one number late.
     constexpr std::uint64_t kAhead = 6;
     const std::uint64_t past = frame % shots().every;
 
-    return past <= 1 || shots().every - past <= kAhead;
+    return past <= 2 || shots().every - past <= kAhead;
 }
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables): the frontend's free functions carry no state pointer (11.4)
