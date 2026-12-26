@@ -263,12 +263,17 @@ static void on_destroy(int creator, int id) {
     game.destroyed++;
 }
 
+void func_L00_006F7E18(gaddr message);
+
 static int on_message(int connection, int channel, int client, gaddr body) {
     CHECK(connection == MP_CONNECTION);
     game.got++;
     game.channel = channel;
     game.client = client;
     memcpy(game.body, G(body), sizeof game.body);
+    if (channel == CHANNEL_MATCH_STATE) {
+        func_L00_006F7E18(body);
+    }
 
     return 1;
 }
@@ -1211,6 +1216,9 @@ static int kills_counted, scores_taken;
 
 void func_00543338(void) {
     kills_counted++;
+    if (mp_wide_slots() == 24) {
+        GREF(int16_t, mp_wide_at(WIDE_SCORE_KILLS, 23))++;
+    }
 }
 
 void func_L00_006F7E18__game(gaddr message) {
@@ -1218,9 +1226,8 @@ void func_L00_006F7E18__game(gaddr message) {
     scores_taken++;
 }
 
-void func_L00_006F7E18(gaddr message);
-
 static void test_last_scores(void) {
+    kills_counted = scores_taken = 0;
     memset(G(REQUEST), 0, 0x10);
     GREF(uint8_t, REQUEST + 0xC) = 0x40;
     func_L00_006F7E18(REQUEST);
@@ -1428,6 +1435,10 @@ static void test_wide(void) {
     arrive(c, 100, RELAY_ROOM_PACKET, state, sizeof state);
     func_01E9E798();
     CHECK(game.got == 1 && GREF(int16_t, mp_wide_at(WIDE_SCORE_LAST_2, 23)) == 9);
+    CHECK(kills_counted == 1 && GREF(int16_t, mp_wide_at(WIDE_SCORE_KILLS, 23)) == 0);
+    arrive(c, 100, RELAY_ROOM_PACKET, state, sizeof state);
+    func_01E9E798();
+    CHECK(game.got == 1); /* a second result needs its own rows */
     memset(rows, 0, sizeof rows);
     CHECK(
         mp_wide_match_write(rows, sizeof rows, 24) == sizeof rows - 1 && rows[sizeof rows - 3] == 9
