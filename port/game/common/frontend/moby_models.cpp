@@ -179,10 +179,12 @@ bool MobyReader::choose_mod_model(DrawnMoby& d) const {
     if (const auto draw = m_model_overrides.find(d.moby.address);
         draw != m_model_overrides.end() && draw->second->oclass == d.moby.class_id) {
         wanted = draw->second;
-    } else if (const auto class_draw = m_class_overrides.find(
-                   {d.moby.class_id, d.own_camera ? OPENRAC_MODEL_MENU : OPENRAC_MODEL_WORLD}
-               );
-               class_draw != m_class_overrides.end()) {
+    } else if (
+        const auto class_draw = m_class_overrides.find(
+            {d.moby.class_id, d.own_camera ? OPENRAC_MODEL_MENU : OPENRAC_MODEL_WORLD}
+        );
+        class_draw != m_class_overrides.end()
+    ) {
         // Else its class's mesh in its scope.
         wanted = class_draw->second;
     }
@@ -733,7 +735,7 @@ void MobyReader::place_by_own_camera(DrawnMoby& d) const {
 
         // A moby drawn with its own camera at full light is one of the 2D layer's.
         if (address == d.moby.address && d.instance.moby_light[3] == 1.0f
-            && !camera.picture_window) {
+            && !camera.picture_shift) {
             // One of the 2D layer's: in a picture wider than the game's it is cut at the game's
             // picture's sides (mesh.vert), where those parked beside the screen stay unseen. A
             // model with a window of its own (GameProfile::model_window) may stand beside it.

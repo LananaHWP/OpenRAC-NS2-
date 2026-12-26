@@ -647,8 +647,9 @@ void size_window(platform::WindowConfig& config, const settings::Settings& chose
         // The window as the player left it.
         config.width = chosen.window_width;
         config.height = chosen.window_height;
-    } else if (chosen.aspect != settings::Aspect::Standard
-               && chosen.aspect != settings::Aspect::Window) {
+    } else if (
+        chosen.aspect != settings::Aspect::Standard && chosen.aspect != settings::Aspect::Window
+    ) {
         // A window of the picture's shape.
         config.width =
             static_cast<int>(std::lround(static_cast<float>(config.height) * picture_aspect(0, 0)));
@@ -915,7 +916,7 @@ void mobys_drawn(std::span<const std::uint8_t> ram, std::uint32_t first, int cou
     const int level = openrac_game_loaded_level();
     host::GameState camera = g->render.profile->read_state(ram, level);
 
-    camera.picture_window = g->render.profile->model_window(ram, first);
+    camera.picture_shift = g->render.profile->model_window(ram, first);
 
     // Moby records are 0x100 bytes apart, so the drawn ones follow `first` at that step (assumed).
     for (int i = 0; i < count; ++i) {

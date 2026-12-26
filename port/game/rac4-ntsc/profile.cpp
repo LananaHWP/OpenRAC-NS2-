@@ -89,13 +89,12 @@ constexpr std::uint32_t kHeroPackClass = 0x04;
 constexpr std::uint32_t kMission = 0x001711A8;
 
 // The models a menu draws over its 2D (0x0046D708 makes them, 0x0046D860 draws them): eight mobys, and
-// after them whether there are any, how far their window's centre is from the screen's, in the
-// chip's sixteenths of a pixel, and its left, right, top and bottom pixel. And the screen's size (0x001D3F40).
+// after them whether there are any and how far their window's centre is from the screen's, in the
+// chip's sixteenths of a pixel. And the screen's size (0x001D3F40).
 constexpr std::uint32_t kModels = 0x00266A88;
 constexpr std::uint32_t kModelCount = 8;
 constexpr std::uint32_t kModelsActive = 0x20;
 constexpr std::uint32_t kModelsShift = 0x24;
-constexpr std::uint32_t kModelsSides = 0x2C;
 constexpr float kChipPixel = 16.0f;
 constexpr std::uint32_t kScreen = 0x001D3F40;
 
@@ -472,7 +471,7 @@ public:
     [[nodiscard]] int pad_ports() const override { return 4; }
 
     // One of the models over a menu's 2D, by its place among the eight.
-    [[nodiscard]] std::optional<host::PictureWindow> model_window(
+    [[nodiscard]] std::optional<std::array<float, 2>> model_window(
         std::span<const std::uint8_t> ram, std::uint32_t moby
     ) const override {
         const std::uint32_t models = here(kModels);
@@ -491,20 +490,9 @@ public:
                 const int x = host::read_guest<std::int32_t>(ram, models + kModelsShift);
                 const int y = host::read_guest<std::int32_t>(ram, models + kModelsShift + 4);
 
-                const auto side = [&](std::uint32_t at) {
-                    return host::read_guest<std::int32_t>(ram, models + kModelsSides + 4 * at);
-                };
-                const auto across = static_cast<float>(width);
-                const auto down = static_cast<float>(height);
-
-                // The pixels of its right and bottom side are still inside it.
-                return host::PictureWindow{
-                    {static_cast<float>(x) / kChipPixel / (0.5f * across),
-                     static_cast<float>(y) / kChipPixel / (0.5f * down)},
-                    {static_cast<float>(side(0)) / across,
-                     static_cast<float>(side(2)) / down,
-                     static_cast<float>(side(1) + 1) / across,
-                     static_cast<float>(side(3) + 1) / down}
+                return std::array{
+                    static_cast<float>(x) / kChipPixel / (0.5f * static_cast<float>(width)),
+                    static_cast<float>(y) / kChipPixel / (0.5f * static_cast<float>(height))
                 };
             }
         }
