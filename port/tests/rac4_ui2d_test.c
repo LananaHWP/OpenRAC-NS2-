@@ -775,15 +775,13 @@ static void test_sliders(void) {
     CHECK(NEAR(sliders[0].y0, 0.4f * 416.0f));
 }
 
-/* The button icons of a text are kept for the mouse, and are the player's keys while they are asked
- * for; the row a menu has selected is the frame the game draws round it. */
-static void test_keys(void) {
-    const gaddr font = 0x00730000u, cells = 0x00731000u, places = 0x00732000u, text = 0x00733000u;
-    openrac_menu_text texts[OPENRAC_MENU_TEXTS_MAX];
-    openrac_menu_icon icons[OPENRAC_MENU_ICONS_MAX];
-    const char* labels[RAC4_ICONS] = {"NUM\n4"};
-    int boxes, before = glyphs;
+/* Sets up a font with one button cell and the letters for its key. */
+static void set_button_font(unsigned code) {
+    const gaddr font = 0x00730000u;
+    const gaddr cells = 0x00731000u;
+    const gaddr places = 0x00732000u;
 
+    /* The current font and its page tables (seen in game code: func_00454350). */
     GREF(gaddr, 0x0021DE88u) = font;
     GREF(gaddr, 0x0021DE8Cu) = cells;
     GREF(gaddr, 0x0021ECE4u) = places;
@@ -796,14 +794,90 @@ static void test_keys(void) {
     GREF(int32_t, places + 4u) = 7;
     GREF(int32_t, places + 0x108u) = 9;
 
-    /* Cross is the cell the prints here draw; every letter is 8 by 10 on page 1. */
-    GREF(uint32_t, cells + 8u * 0x10u) = 8u << 16 | 1u;
-    GREF(uint32_t, cells + 8u * 0x10u + 4u) = 10u << 23 | 12u << 17 | 4u;
+    /* The print draws a 10 by 12 cell at (8, 4) on page 1 (seen in game code: func_00454A70). */
+    memset(G(cells), 0, 8u * ('Z' + 1));
+    GREF(uint32_t, cells + 8u * code) = 8u << 16 | 1u;
+    GREF(uint32_t, cells + 8u * code + 4u) = 10u << 23 | 12u << 17 | 4u;
 
+    /* Every letter is 8 by 10 on page 1. */
     for (gaddr c = '0'; c <= 'Z'; ++c) {
         GREF(uint32_t, cells + 8u * c) = 40u << 16 | 1u;
         GREF(uint32_t, cells + 8u * c + 4u) = 8u << 23 | 10u << 17 | 20u;
     }
+}
+
+/* Checks that a masked quick select prompt keeps the mask on the key and its letter. */
+static void test_masked_page_key(void) {
+    /* Square is quick select's page button (seen in game code: func_004A9568). */
+    const uint8_t square = 0x13;
+    const char* labels[RAC4_ICONS] = {0};
+    const gaddr text = 0x00733000u;
+    const int before = quads;
+    const int boxes = rects;
+    const int letters = glyphs;
+
+    set_button_font(square);
+    labels[square - RAC4_FIRST_ICON] = "F";
+    openrac_rac4_key_icons(labels);
+    GREF(uint8_t, text) = square;
+    GREF(uint8_t, text + 1) = 0;
+    cached_texture = 0;
+    GREF(uint8_t, 0x00239540u) = 1;
+
+    /* Shape and outside passes of a masked group (seen in game code: func_0050CE70). */
+    func_004E7990(0x4C, 0xFFFFFFFF00080000ull, 0);
+    func_00454A70(5.0f, 6.0f, 1.0f, 1.0f, 0x40112233u, text, -1, 0, 0, 0, 0.0f, 0.0f);
+    CHECK(quads == before && rects == boxes + 3 && glyphs == letters);
+    CHECK(quad.flags == OPENRAC_UI_SHAPE && cached_texture == PAGE);
+    func_004E7990(0x4C, 0x80000ull, 0);
+    func_004E7990(0x47, 0x7000Dull, 0);
+    func_00454A70(5.0f, 6.0f, 1.0f, 1.0f, 0x40112233u, text, -1, 0, 0, 0, 0.0f, 0.0f);
+    CHECK(quads == before && rects == boxes + 6 && glyphs == letters);
+    CHECK(quad.flags == OPENRAC_UI_OUTSIDE);
+    GREF(uint8_t, 0x00239540u) = 0;
+    usual();
+    openrac_rac4_key_icons(NULL);
+}
+
+/* Checks that only the font's complete button cell turns into a key outside a print. */
+static void test_sprite_key(void) {
+    const char* labels[RAC4_ICONS] = {"F"};
+    const int before = quads;
+    const int boxes = rects;
+    const int letters = glyphs;
+
+    set_button_font(RAC4_FIRST_ICON);
+    openrac_rac4_key_icons(labels);
+
+    /* Draw the test button once as a clamped glyph and once as a whole-pixel sprite. */
+    CHECK(func_0044A410(8, 4, 10, 12, 0x40808080u, PAGE, 0, 5, 6, 10, 12) == 1);
+    func_0044A080(5, 6, 10, 12, 8, 4, 10, 12, 0x40808080u, PAGE);
+    CHECK(quads == before && rects == boxes + 4 && glyphs == letters + 2);
+    CHECK(glyph.cell[0] == 40.0f && glyph.rgba[0] == 0x40808080u);
+
+    /* A different picture, a different palette and a crop of the button all stay sprites. */
+    rac4_texture_place(0x101, 0x00620000u);
+    func_0044A080(5, 6, 10, 12, 8, 4, 10, 12, 0x40808080u, PAGE + 1);
+    CHECK(quads == before + 1 && quad.image.pixels == 0x00620000u);
+    rac4_texture_place(0x201, 0x00630000u);
+    func_0044A080(5, 6, 10, 12, 8, 4, 10, 12, 0x40808080u, PAGE + (1ull << 37));
+    CHECK(quads == before + 2 && quad.image.palette == 0x00630000u);
+    func_0044A080(5, 6, 10, 12, 8, 4, 9, 12, 0x40808080u, PAGE);
+    CHECK(quads == before + 3);
+    openrac_rac4_key_icons(NULL);
+    func_0044A080(5, 6, 10, 12, 8, 4, 10, 12, 0x40808080u, PAGE);
+    CHECK(quads == before + 4);
+}
+
+/* Checks the mouse's button boxes, key labels and selected menu row. */
+static void test_keys(void) {
+    const gaddr text = 0x00733000u;
+    openrac_menu_text texts[OPENRAC_MENU_TEXTS_MAX];
+    openrac_menu_icon icons[OPENRAC_MENU_ICONS_MAX];
+    const char* labels[RAC4_ICONS] = {"NUM\n4"};
+    int boxes, before = glyphs;
+
+    set_button_font(RAC4_FIRST_ICON);
 
     /* A letter of two bytes whose second is Cross's code, then Cross. */
     memcpy(G(text), "\x80\x10\x10 Back", 9);
@@ -1304,7 +1378,16 @@ int openrac_ui_draw_rect(
     const uint32_t rgba[4],
     uint32_t flags
 ) {
-    CHECK(image == NULL && cell == NULL && flags == OPENRAC_UI_FLAT);
+    /* A masked label uses textured rectangles so the letters obey the same cut as the key. */
+    if (image != NULL) {
+        CHECK(cell != NULL && cell[0] == 40.0f && rgba[0] == 0x40808080u);
+        CHECK(quad.flags == (OPENRAC_UI_FLAT | flags));
+    } else {
+        const uint32_t mask = OPENRAC_UI_SHAPE | OPENRAC_UI_OUTSIDE;
+
+        CHECK(cell == NULL && (flags & ~mask) == OPENRAC_UI_FLAT);
+    }
+    quad.flags = flags;
     ++rects;
 
     /* A key's boxes; the letterbox's are black. */
@@ -1624,6 +1707,8 @@ int main(void) {
     set_screen();
     test_textures();
     test_glyphs();
+    test_masked_page_key();
+    test_sprite_key();
     test_keys();
     test_sliders();
     test_boxes();

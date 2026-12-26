@@ -6,8 +6,8 @@
  * keyboard and mouse goes by the same contexts (game/rac4/keyboard_mouse).
  *
  * A level, alone, for two or in a match, by the mode its loop runs (rac4_game.h): play by the
- * hero's state and vehicle; the pause menu "menu"; an overlay, a weapon's upgrade or a moby's own
- * screen "dialog"; a movie, a scene, a load or a match waiting for its players "cutscene".
+ * hero's state and vehicle, including quick select. The pause menu uses "menu", other overlays,
+ * upgrades and moby screens use "dialog", and movies, scenes, loads and waiting use "cutscene".
  * Everything outside a level is "front_end".
  *
  * The buttons are Up Your Arsenal's: a camera setting other than third person moves R1's and L1's
@@ -82,6 +82,23 @@ static const char* play_context(void) {
     return player < 10 && GREF(uint8_t, CAMERA_SETTINGS + player) != 0 ? "foot_strafe" : "foot";
 }
 
+/* Checks whether the first player's ring froze play (seen in game code: func_004A6AD8). */
+static int quick_select_open(void) {
+    const gaddr panel = 0x00308108u;
+    const int freeze = 13;
+
+    /* The mission results also use this overlay (seen in game code: func_L01_003CB160). */
+    if (RAC4_HERE(int32_t, OVERLAY_KIND) != freeze) {
+        return 0;
+    }
+
+    const int state = RAC4_HERE(int32_t, panel);
+
+    /* State 4 opens, 5 waits, 6 and 7 turn the page, and 8 closes. */
+    return state >= 4 && state <= 8;
+}
+
+/* Returns the on-screen pad context and clears the hint list. */
 int rac4_touch(const char** context, const char* hints[OPENRAC_TOUCH_HINTS_MAX]) {
     hints[0] = NULL;
 
@@ -100,6 +117,9 @@ int rac4_touch(const char** context, const char* hints[OPENRAC_TOUCH_HINTS_MAX])
             *context = "menu";
             break;
         case MODE_OVERLAY:
+            /* Dialogs have no binding for the ring's page button, Square or R1. */
+            *context = quick_select_open() ? play_context() : "dialog";
+            break;
         case MODE_MOBY:
         case MODE_UPGRADE:
             *context = "dialog";
