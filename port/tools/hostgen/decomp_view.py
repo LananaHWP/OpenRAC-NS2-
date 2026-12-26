@@ -4,7 +4,8 @@
 
 rac2-decomp and rac3-decomp give their files readable names and keep where each one's code is as its
 key (config/file_names.tsv); rac3-decomp's functions and data have theirs in config/names.tsv (rac2's
-are C macros, include/names.h, which hostgen reads as "aliases"). hostgen and the port's tables go by
+are C macros, include/names.h, which hostgen reads as "aliases"). rac4-decomp has both tables, and
+macros (include/names/): rac4_view.by_address takes them out. hostgen and the port's tables go by
 the keys: a level file's says which level it is for, and they stay the same when a readable name
 changes. address_view makes a copy of the checkout with them put back.
 
@@ -42,7 +43,7 @@ def address_paths(source: Path) -> dict[str, str]:
     before the files had names has none."""
     table = source / "config/file_names.tsv"
     if rac4_view.is_rac4(source):
-        return rac4_view.paths(source)
+        return rac4_view.present_paths(source)
     if not table.is_file():
         return {}
     out = {}
@@ -113,6 +114,10 @@ def address_view(source: Path, game: str) -> Iterator[Path]:
              or rac4_view.is_rac4(source))
     if game not in GAMES or not named:
         yield source
+        return
+    if rac4_view.has_names(source):
+        with rac4_view.by_address(source) as plain, address_view(plain, game) as view:
+            yield view
         return
     with tempfile.TemporaryDirectory(prefix=f"{game}-addresses-") as directory:
         exported, view = Path(directory) / "exported", Path(directory) / "view"
