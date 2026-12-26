@@ -167,13 +167,13 @@ class DeadlockedView(unittest.TestCase):
         given = {
             "L00_005E85D0.c": ("extern void func_L00_005E8490(s32 a0, s32 a1, s32 a2, s32 a3, u128 v);\n"
                                "void func_L00_005E85D0(s32 a0, s32 a1, s32 a2, s32 a3)\n"
-                               "    func_L00_005E8490(a0, a1, a2, a3, v);\n",
+                               "    func_L00_005E8490(a0, a1, a2, a3, record);\n",
                                ("void func_L00_005E85D0(s32 a0, s32 a1, s32 a2, u128 a3, f32 amount)",
-                                "s32 a2, u128 a3, u128 v, f32 amount);", "(a0, a1, a2, a3, v, amount);")),
+                                "s32 a2, u128 a3, u128 v, f32 amount);", "(a0, a1, a2, a3, record, amount);")),
             "L01_00468F08.c": ('#include "common.h"\n\nextern void func_L00_0061E448(f32, f32);\n'
-                               "void func_L01_00468F08(f32 x) {\n    func_L00_0061E448(0.16666667f, x);\n}\n",
-                               ("void func_L01_00468F08(void *moby, u128 goal, f32 x)",
-                                "func_L01_005AB208(moby, goal, 0.16666667f, x);", "typedef int u128"))}
+                               "void func_L01_00468F08(f32 yaw) {\n    func_L00_0061E448(0.16666667f, yaw);\n}\n",
+                               ("void func_L01_00468F08(void *moby, u128 goal, f32 yaw)",
+                                "func_L01_005AB208(moby, goal, 0.16666667f, yaw);", "typedef int u128"))}
         for name, (text, parts) in given.items():
             changed = rac4_view.corrected("src/overlays/shared/" + name, text)
             for part in parts:
@@ -372,15 +372,15 @@ for path in (top / "src").rglob("*.c"):
         self.assertNotIn("return;", text)
         self.assertNotIn("extern void", text)
 
-    def test_a_listed_fault_is_corrected_and_a_mended_one_is_said(self):
+    def test_a_listed_fault_is_corrected_and_a_mended_one_stops_the_run(self):
         path, said = "src/game/0046FD40.c", io.StringIO()
         listed = {path: (("vu0_load_pair(set->fA0, 0)", "vu0_load_pair(set->fA0, 10000.0f)"),)}
         with contextlib.redirect_stderr(said), mock.patch.dict(rac4_view.CORRECTED, listed):
             self.assertEqual(rac4_view.corrected("src/a.c", "vu0_load_pair(set->fA0, 0)"), "vu0_load_pair(set->fA0, 0)")
             self.assertEqual(rac4_view.corrected(path, "a = vu0_load_pair(set->fA0, 0);"), "a = vu0_load_pair(set->fA0, 10000.0f);")
             self.assertEqual(said.getvalue(), "")
-            self.assertEqual(rac4_view.corrected(path, "mended"), "mended")
-        self.assertIn("can go", said.getvalue())
+            with self.assertRaisesRegex(SystemExit, "can go"):
+                rac4_view.corrected(path, "mended")
 
 
 class InterfaceNames(unittest.TestCase):

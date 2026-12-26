@@ -132,13 +132,13 @@ CORRECTED = {
     # Damage: its position in $a3, which func_L00_005E8490's code stores whole (sq), and its amount in $f12.
     "src/overlays/shared/L00_005E85D0.c": (("s32 a2, s32 a3, u128 v)", "s32 a2, u128 a3, u128 v, f32 amount)"),
                                            ("s32 a2, s32 a3)", "s32 a2, u128 a3, f32 amount)"),
-                                           ("a2, a3, v);", "a2, a3, v, amount);")),
+                                           ("a2, a3, record);", "a2, a3, record, amount);")),
     # An object and the point it turns to, still in $a0 and $a1: func_L01_004674E0 gives them, and the callee
     # (func_L01_005AB208's code, not level 0's func_L00_0061E448) reads the point's x and y from $a1.
     "src/overlays/shared/L01_00468F08.c": (
         ("#include \"common.h\"\n", "#include \"common.h\"\n\ntypedef int u128 __attribute__((mode(TI)));\n"),
         ("func_L00_0061E448(f32, f32)", "func_L01_005AB208(void *, u128, f32, f32)"),
-        ("func_L01_00468F08(f32 x)", "func_L01_00468F08(void *moby, u128 goal, f32 x)"),
+        ("func_L01_00468F08(f32 yaw)", "func_L01_00468F08(void *moby, u128 goal, f32 yaw)"),
         ("    func_L00_0061E448(", "    func_L01_005AB208(moby, goal, ")),
 }
 _PAL_DATA = re.compile(r"\b(D_[0-9A-F]{8})__pal\b")
@@ -458,11 +458,12 @@ def whole_ticks(text: str) -> str:
 
 
 def corrected(path: str, text: str) -> str:
-    """TEXT of the file at PATH without the faults CORRECTED lists. One the decompilation has mended is said, so that
-    its row can go."""
+    """TEXT of the file at PATH without the faults CORRECTED lists. One the file does not have any more
+    stops the run: left at a warning, a new pin that only renames a variable would bring the fault back."""
     for old, new in CORRECTED.get(path, ()):
         if old not in text:
-            print(f"rac4_view: {path} no longer has {old!r}: its row of CORRECTED can go", file=sys.stderr)
+            raise SystemExit(f"rac4_view: {path} no longer has {old!r}: the decompilation mended it, and its row of "
+                             "CORRECTED can go, or it spells it differently now, and the row has to follow")
         text = text.replace(old, new)
     return text
 
@@ -471,6 +472,9 @@ def export(source: Path, folder: Path) -> None:
     """Writes the files the view changes under FOLDER, by their paths in SOURCE."""
     functions = library_functions(source)
     code = starts(source)
+    gone = [path for path in CORRECTED if not (source / path).is_file()]
+    if 0 < len(gone) < len(CORRECTED):  # (none of them: a test's few files)
+        raise SystemExit(f"rac4_view: CORRECTED has rows for {', '.join(gone)}, which the decompilation does not have")
     for top in ("src", "include"):
         for path in (source / top).rglob("*.[ch]"):
             given = path.read_bytes().decode("utf-8", "surrogateescape")
