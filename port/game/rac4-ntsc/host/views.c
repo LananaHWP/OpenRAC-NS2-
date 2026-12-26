@@ -71,6 +71,10 @@ enum {
 #define HUD_TWO 3
 #define HUD_QUARTER 4
 #define HUD_QUARTER_WITH 0x78
+/* How wide co-op's two corners are together in the game's pixels, the weapon's and the bolts'; and with the
+ * health between them. */
+#define COOP_CORNERS 290.0f
+#define COOP_WHOLE 490.0f
 /* A tall view shows the world less wide, so it opens more, as Up Your Arsenal's. */
 #define TALL_ANGLE 1.2f
 
@@ -139,12 +143,16 @@ void func_004970F8(int again) {
     func_004970F8__game(again);
 }
 
-/* Whether `player`'s HUD is one of two side by side: the game has none for a tall view, so it is laid out
- * as in a quarter, whose shape the upper half of the view has. */
+/* Whether `player`'s HUD is that of an online match's two, side by side: the game has none for a tall view,
+ * so it is laid out as in a quarter, whose shape the upper half of the view has. Co-op keeps its own, with
+ * the bolts and the experience, which a quarter's has not. */
 static int hud_beside(unsigned player) {
-    const int layout = func_00497810__game(player);
+    return s.beside_wanted && player < 2 && func_00497810__game(player) == HUD_TWO;
+}
 
-    return s.beside_wanted && player < 2 && (layout == HUD_COOP_TWO || layout == HUD_TWO);
+/* The same for co-op's two. */
+static int coop_beside(unsigned player) {
+    return s.beside_wanted && player < 2 && func_00497810__game(player) == HUD_COOP_TWO;
 }
 
 /* 0x00497810: the HUD layout of `player`. */
@@ -159,7 +167,7 @@ int func_00497848(unsigned player) {
 
 /* 0x00497880: where his view starts, in parts of the screen. */
 void func_00497880(int player, gaddr x, gaddr y) {
-    if (hud_beside((unsigned)player)) {
+    if (hud_beside((unsigned)player) || coop_beside((unsigned)player)) {
         GREF(float, x) = player == 1 ? 0.5f : 0.0f;
         GREF(float, y) = 0.0f;
         return;
@@ -228,34 +236,54 @@ static void place_2d(const float r[4]) {
     func_00447988();
 }
 
-float rac4_view_below_hud(void) {
-    return s.view >= 0 && s.beside ? 0.5f * s.h : 0.0f;
-}
-
 int rac4_views_beside(void) {
     return RAC4_WORD(int32_t, SPLIT_SCREEN) == 1 && s.beside;
 }
 
+int rac4_beside_hud(rac4_hud_beside* hud) {
+    if (s.view < 0 || !s.beside) {
+        return 0;
+    }
+
+    const float across = s.rect[2] - s.rect[0];
+    const int coop = coop_beside((unsigned)s.view);
+    /* Co-op's is as wide as the screen: it keeps its size while its two corners fit. */
+    const float scale = coop ? fminf(1.0f, across / COOP_CORNERS) : 1.0f;
+    const float left = coop ? 0.0f : s.part[0], right = coop ? s.w : s.part[2];
+
+    *hud = (rac4_hud_beside){
+        .view =
+            {.rect = {s.rect[0], 0.0f, s.rect[2], 0.5f * s.h},
+             .canvas = {left, 0.0f, right, 0.5f * s.h},
+             .scale = scale,
+             .side = 0.5f * (across - (right - left) * scale)},
+        .narrow = coop && across < COOP_WHOLE * scale,
+        .coop = coop,
+    };
+
+    return 1;
+}
+
 void rac4_view_interface(int on) {
+    rac4_hud_beside hud;
+
     if (s.view < 0) {
         return;
     }
 
-    float part[4];
-
-    memcpy(part, s.part, sizeof part);
-
-    part[3] -= rac4_view_below_hud();
-    place_2d(on ? part : s.over.canvas);
-
-    /* And its scale, which the page takes from the view's row (0x005002A8). */
-    if (s.beside) {
-        const gaddr row = func_00448A20(TWO + s.view);
-
-        GREF(float, row + offsetof(view_layout, width)) = on ? 0.5f : 1.0f;
-        GREF(float, row + offsetof(view_layout, height)) = on ? 0.5f : 1.0f;
+    if (!rac4_beside_hud(&hud)) {
+        place_2d(on ? s.part : s.over.canvas);
+        openrac_ui_view(&s.over);
+        return;
     }
 
+    /* The page takes its place and its scale from the view's row (0x005002A8). */
+    const gaddr row = func_00448A20(TWO + s.view);
+
+    GREF(float, row + offsetof(view_layout, left)) = (on ? hud.view.canvas[0] : s.part[0]) / s.w;
+    GREF(float, row + offsetof(view_layout, width)) = on && !hud.coop ? 0.5f : 1.0f;
+    GREF(float, row + offsetof(view_layout, height)) = on ? 0.5f : 1.0f;
+    place_2d(on ? hud.view.canvas : s.over.canvas);
     openrac_ui_view(&s.over);
 }
 
