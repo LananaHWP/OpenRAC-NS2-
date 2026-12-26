@@ -1163,27 +1163,27 @@ typedef int32_t s32;
 typedef uint32_t u32;
 typedef uint8_t u8;
 
-typedef struct Type1 {
-    u32 f0;
-    s32 f4, f8;
+typedef struct GuberEvent {
+    u32 header;
+    s32 f4, owner_uid;
     u8 padC[0x49], f55, pad56[2];
-    struct Type1* f58;
-} Type1;
+    struct GuberEvent* next;
+} GuberEvent;
 
-static Type1* D_00220D8C;
+static GuberEvent* D_00220D8C;
 #include "../game/rac4-ntsc/hand/game_53C9F0.c"
 
 static void test_teleports(void) {
     s32 pad = 123, other = 456;
-    Type1 entries[24] = {0};
+    GuberEvent entries[24] = {0};
 
     for (s32 i = 0; i < 24; i++) {
         /* Even when a lower slot is waiting on this same pad and category. */
         CHECK(!func_0053C9F0(&pad, 0x100 + i, 0));
-        entries[i].f0 = (32u << 4) | (i % 10);
-        entries[i].f8 = pad;
+        entries[i].header = (32u << 4) | (i % 10);
+        entries[i].owner_uid = pad;
         memcpy(entries[i].padC, &i, sizeof i);
-        entries[i].f58 = D_00220D8C;
+        entries[i].next = D_00220D8C;
         D_00220D8C = &entries[i];
     }
     for (int i = 0; i < 24; i++) {
@@ -1193,7 +1193,7 @@ static void test_teleports(void) {
     entries[10].f55 = 1;
     CHECK(func_0053C9F0(&pad, 0, 0) == &entries[20]);
     CHECK(func_0053C9F0(&pad, 0, 1) == &entries[10]);
-    entries[20].f0 = 0;
+    entries[20].header = 0;
     CHECK(!func_0053C9F0(&pad, 0x100 + 20, 0));
     D_00220D8C = NULL;
 }

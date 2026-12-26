@@ -75,6 +75,12 @@ uint32_t rac4_program_loads(void) {
     return 1;
 }
 
+/* The player whose menu is open: the first one here. */
+int func_00505B20(void);
+int func_00505B20(void) {
+    return 0;
+}
+
 /* ---- The client and the room, as mp_net.c and mp_match.c keep them ---- */
 
 static struct {
