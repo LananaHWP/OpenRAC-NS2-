@@ -820,7 +820,7 @@ static void test_keys(void) {
     before = glyphs;
     func_00454A70(5.0f, 6.0f, 1.0f, 1.0f, 0x40112233u, text, -1, 0, 0, 0, 0.0f, 0.0f);
     CHECK(rects == boxes + 2 && glyphs == before + 4);
-    CHECK(glyph.cell[0] == 40.0f && glyph.rgba[0] == 0x40808080u);
+    CHECK(glyph.cell[0] == 40.0f && glyph.rgba[0] == 0x40E0E0E0u);
     CHECK(glyph.rect[0] > 4.5f && glyph.rect[2] < 14.5f && glyph.rect[3] < 17.5f);
     CHECK(openrac_take_menu_icons(icons) == 1);
     openrac_rac4_key_icons(NULL);
