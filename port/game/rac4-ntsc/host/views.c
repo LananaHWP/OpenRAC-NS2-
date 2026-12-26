@@ -26,6 +26,7 @@
 #include "openrac/frame.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
+#include "openrac/picture.h"
 #include "openrac/ui.h"
 
 /* A row of the view layouts' table (0x003D74B0). */
@@ -398,6 +399,9 @@ void func_L00_005AEA40(int layout) {
         s.beside = layout < THREE && s.beside_wanted;
         s.drawing = 1;
         s.line = 0;
+        /* The loop sends a list after its last blank, and the next picture's with no blank between: a
+         * blank at that send held split screen at two thirds of the game's speed. */
+        openrac_game_picture_spans_sends();
     }
 
     if (layout < THREE) {
