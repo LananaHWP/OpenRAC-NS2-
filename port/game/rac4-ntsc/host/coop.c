@@ -29,6 +29,7 @@
 #include "coop_pipe.h"
 #include "coop_state.h"
 #include "coop_step.h"
+#include "mp_net.h"
 #include "openrac/game_host.h"
 #include "openrac/game_lib.h"
 #include "openrac/guest.h"
@@ -492,7 +493,7 @@ static void show_others(unsigned waiting) {
 
     for (int i = 0; i < COOP_SEATS; i++) {
         struct rac4_coop_seat* seat = &rac4_coop.seats[i];
-        const gaddr hero = s.phase == RUNNING ? GREF(gaddr, HERO_POINTERS + 4u * (gaddr)i) : 0;
+        const gaddr hero = s.phase == RUNNING ? mp_hero(i) : 0;
         const char* name = rac4_coop_name(i);
 
         seat->here = (int)(s.seats >> i & 1u);

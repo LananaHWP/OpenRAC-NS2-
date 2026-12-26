@@ -18,14 +18,35 @@ relocation (guest.h) serves it as it stands. The view gives it a level's number,
 PAL's program (rac4-pal, release_rac4.py) is read through the same view: src/pal/overlays/ and src/pal/frontbin/
 move alike, and config/pal/ gets the same tables from its own; the library's names are NTSC-U's addresses there too,
 which the release's names replace as they do any other.
+
+rac4-decomp gives its functions, globals and files readable names, and keeps what they are: config/names.tsv has the
+addresses (its tools/names.py puts them back into the C) and config/file_names.tsv the path each file had when it was
+called after its function's address. The port's tables go by those addresses and paths, as rac3's do (decomp_view.py),
+so that no name the decompilation changes touches them: by_address is the checkout as it is without its names, and the
+view, and every tool that reads the decompilation itself, is made from that.
+
+    python3 port/tools/hostgen/rac4_view.py games/rac4/decomp OUT   # the checkout by address, in the new folder OUT
 """
 from __future__ import annotations
 
+import argparse
+import hashlib
+import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from functools import cache
 from pathlib import Path
 
-import rac4_campaign
+sys.path.insert(1, str(next(p for p in Path(__file__).resolve().parents if (p / "tools/openrac_common").is_dir()) / "tools"))
+from openrac_common import files  # noqa: E402
+
+import rac4_campaign  # noqa: E402
 
 FRONT_END = 99
 _OWN = re.compile(r"\b(func|D)_FB_(?=[0-9A-F]{8})")
@@ -121,6 +142,12 @@ VERSIONS = ("us", "pal")
 CATALOGUE = "config/{}/functions.tsv"
 PAIRS = "config/{}/frontend_pairs.tsv"
 INVENTORY = "config/{}/inventory.tsv"
+MAP = "config/{}/map.tsv"
+FILE_NAMES = "config/file_names.tsv"  # key, the path by address, the path now
+# The tables of the names, and a generated list of them that no C includes: not in the checkout by address.
+NAMES = ("config/names.tsv", "config/pal/names.tsv", "include/bytematch_names.h")
+NAMES_TOOL = "tools/names.py"
+COPIED = ("src", "include", "config")  # what has names in it; the rest is linked to
 # Tables of library functions: the path, and the columns of the name and the address. The C calls and defines these
 # functions by their names (`powf`, src/libm's `floorf`) and by their addresses (`func_001359A8`): ALIASES makes one
 # function of each.
@@ -140,9 +167,133 @@ def is_rac4(source: Path) -> bool:
     return (source / PAIRS.format("us")).is_file() and (source / "src/overlays").is_dir()
 
 
+def has_names(source: Path) -> bool:
+    """Whether SOURCE is a checkout of rac4-decomp with readable names."""
+    return is_rac4(source) and (source / FILE_NAMES).is_file() and (source / NAMES[0]).is_file()
+
+
+def first_paths(source: Path) -> dict[str, str]:
+    """Each file of a checkout with names -> its path by address, where that is another one."""
+    out = {}
+    for line in (source / FILE_NAMES).read_text(encoding="utf-8").splitlines()[1:]:
+        _key, first, now = line.split("\t")
+        if (source / now).is_file() and not (source / first).exists():
+            out[now] = first
+    return out
+
+
+def present_paths(source: Path) -> dict[str, str]:
+    """Each file of the checkout SOURCE -> its path in the view."""
+    first = first_paths(source) if has_names(source) else {}
+    if not first:
+        return paths(source)
+    out = {}
+    for top in ("src/overlays", "src/pal/overlays", "src/frontbin", "src/pal/frontbin"):
+        for path in (source / top).rglob("*"):
+            if path.is_file():
+                rel = path.relative_to(source).as_posix()
+                out[rel] = viewed(first.get(rel, rel))
+    return {**{now: viewed(old) for now, old in first.items()}, **out}
+
+
+def _write_by_address(source: Path, out: Path) -> None:
+    """Write the checkout SOURCE under OUT, a new folder, without its names and their tables. What the C is, the types'
+    and fields' names in it included, stays."""
+    with tempfile.TemporaryDirectory(prefix="rac4-plain-") as directory:
+        plain, moved = Path(directory) / "plain", first_paths(source)
+        # The decompilation's own tool: only it knows which header a name is of. (-B: the checkout is read-only.)
+        subprocess.run([sys.executable, "-B", str(source / NAMES_TOOL), "--address-view", str(plain)],
+                       check=True, stdout=subprocess.DEVNULL)
+        maps = {MAP.format(version) for version in VERSIONS}
+        out.mkdir()
+        for top in sorted(source.iterdir()):
+            if top.name.startswith("."):
+                continue
+            if top.is_symlink() or top.is_dir() and top.name not in COPIED:
+                (out / top.name).symlink_to(top.resolve(), target_is_directory=top.is_dir())
+                continue
+            for path in sorted(top.rglob("*")) if top.is_dir() else [top]:
+                rel = path.relative_to(source).as_posix()
+                if not path.is_file() or rel in (*NAMES, FILE_NAMES) or rel.startswith("include/names/"):
+                    continue
+                copy = out / moved.get(rel, rel)
+                copy.parent.mkdir(parents=True, exist_ok=True)
+                if rel in maps:
+                    rows = [line.split("\t") for line in path.read_text(encoding="utf-8").splitlines()]
+                    copy.write_text("".join("\t".join(moved.get(c, c) for c in row) + "\n" for row in rows),
+                                    encoding="utf-8", newline="\n")
+                else:
+                    files.link_or_copy(plain / rel if (plain / rel).is_file() else path, copy)
+        found = subprocess.run(["git", "rev-parse", "--absolute-git-dir"], cwd=source, capture_output=True, text=True)
+        if found.returncode == 0 and (source / ".git").exists():
+            (out / ".git").write_text(f"gitdir: {found.stdout.strip()}\n", encoding="utf-8")
+
+
+@contextmanager
+def by_address(source: Path) -> Iterator[Path]:
+    """The checkout SOURCE with every file at its path by address and every name spelled by its address, for as long as
+    the context lasts: SOURCE itself when it has no names."""
+    if not has_names(source):
+        yield source
+        return
+    yield _kept(source.resolve())
+
+
+KEPT = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "openrac/rac4-addresses"
+
+
+def _kept(source: Path) -> Path:
+    """The checkout SOURCE by address, written once for each state of its files (half a minute's work) and kept under
+    KEPT. One that no tool opened for a day goes when the next is written. Its files are not to be changed."""
+    state = hashlib.sha256(str(source).encode())
+    for path in (Path(__file__), source, *sorted(p for p in source.iterdir() if not p.name.startswith("."))):
+        inside = sorted(path.rglob("*")) if path.name in COPIED and path.is_dir() else []
+        for file in (path, *inside):
+            info = file.stat()
+            state.update(f"{file}\0{file.is_dir() or (info.st_size, info.st_mtime_ns)}\n".encode())
+    state.update(str((source / NAMES_TOOL).stat().st_mtime_ns).encode())
+    out = KEPT / state.hexdigest()[:24]
+    if not out.is_dir():
+        KEPT.mkdir(parents=True, exist_ok=True)
+        for old in KEPT.iterdir():
+            if old.stat().st_mtime < time.time() - 86400:
+                shutil.rmtree(old, ignore_errors=True)
+        with tempfile.TemporaryDirectory(prefix="new-", dir=KEPT) as directory:
+            _write_by_address(source, Path(directory) / "decomp")
+            try:
+                (Path(directory) / "decomp").rename(out)
+            except OSError:  # another tool wrote the same one meanwhile
+                if not out.is_dir():
+                    raise
+    os.utime(out)
+    return out
+
+
 def own_name(text: str) -> str:
     """TEXT with frontbin's own names spelled as level 99's."""
     return _OWN.sub(rf"\1_L{FRONT_END}_", text)
+
+
+def viewed(file: str) -> str:
+    """The path in the view of a file by its address path."""
+    file = re.sub(r"^(src/(?:pal/)?)overlays/(?:l(?=\d\d_))?", r"\1levels/", file)
+    return re.sub(r"^(src/(?:pal/)?)frontbin/FB_(\w+\.c)$", rf"\1levels/{FRONT_END}_front_end/L{FRONT_END}_\2", file)
+
+
+@cache
+def _present(source: Path, written: tuple[int, ...]) -> tuple[dict[str, str], dict[str, str]]:
+    """Each file of the view -> the checkout's, and each address's name -> its readable one. WRITTEN: when the tables
+    were, so that a checkout that changes is read again."""
+    names = _rows(source / NAMES[0]) if has_names(source) else []
+    return {there: now for now, there in present_paths(source).items()}, {row[0]: row[1] for row in names}
+
+
+def spelled_now(source: Path, file: str, name: str) -> tuple[Path, str]:
+    """Where the checkout SOURCE has FILE of the view, and how that C spells the function NAME of the view."""
+    tables = (source / table for table in (NAMES[0], FILE_NAMES))
+    files_, names = _present(source, tuple(t.stat().st_mtime_ns if t.is_file() else 0 for t in tables))
+    name = name.replace(f"func_L{FRONT_END}_", "func_FB_")
+    return source / files_.get(file, file), names.get(name, name)
 
 
 def paths(source: Path) -> dict[str, str]:
@@ -340,3 +491,19 @@ def export(source: Path, folder: Path) -> None:
             (folder / EXECUTABLE.format(version)).write_text(executable(source, version), encoding="utf-8", newline="\n")
     (folder / ALIASES).write_text("".join(f"#define {name} {function}\n" for name, function in functions.items()
                                          if name not in INSTRUCTIONS), encoding="utf-8", newline="\n")
+
+
+def main() -> int:
+    """Write a checkout by address."""
+    ap = argparse.ArgumentParser(description="rac4-decomp without its readable names.")
+    ap.add_argument("source", type=Path, help="the checkout")
+    ap.add_argument("out", type=Path, help="a folder that does not exist yet")
+    args = ap.parse_args()
+    if not has_names(args.source):
+        raise SystemExit(f"{args.source} is no checkout of rac4-decomp with names")
+    _write_by_address(args.source.resolve(), args.out)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -100,6 +100,11 @@ follow camera.
 | GC: Last weapon (on foot) | none (Modern preset: X) | none: takes the item held before the one in hand |
 | GC: Dodge (on foot) | none (Modern preset: Left Shift) | L2 with the stick and Cross: a flip the way you move, back when you stand still |
 
+In Deadlocked the menus' direction keys (the arrows) are also the d-pad in play,
+which gives the combat bots their orders. A key that does something else in play
+does not count: with the *Arrow keys* preset, bind Up, Down, Left and Right to
+other keys.
+
 In menus: arrows, WASD or the wheel move; Page Up and Page Down change the page
 (L2 and R2); Enter or left click confirm;
 Escape, Backspace or right click go back; E is Circle. Space, Enter or Escape

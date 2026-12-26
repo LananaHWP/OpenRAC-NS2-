@@ -384,6 +384,8 @@ constexpr int kControlLeft = 224;
 constexpr int kKeyW = 26;
 constexpr int kKeySpace = 44;
 constexpr int kKeyEnter = 40;
+constexpr int kKeyArrowRight = 79;
+constexpr int kKeyArrowUp = 82;
 constexpr int kDigit2 = 31;
 constexpr int kDigit3 = 32;
 
@@ -468,6 +470,25 @@ void keys() {
     g_input.keys[kKeyEnter] = OPENRAC_KEY_HELD | OPENRAC_KEY_PRESSED;
     r = read_pad();
     CHECK(r.held(kbm::kCross) && g_capture == 0);
+}
+
+// The arrows are the d-pad in play, the bots' orders, and move nobody; not while the port's menu is
+// up.
+void bot_orders() {
+    g_context = "foot_strafe";
+    CHECK(load() == 0);
+    tick();
+    g_input.keys[kKeyArrowUp] = g_input.keys[kKeyArrowRight] = OPENRAC_KEY_HELD;
+    Report r = read_pad();
+
+    CHECK(r.held(kbm::kUp) && r.held(kbm::kRight) && !r.held(kbm::kDown) && !r.held(kbm::kLeft));
+    CHECK(r.bytes[4] >= 0x7F && r.bytes[4] <= 0x80 && r.bytes[5] >= 0x7F && r.bytes[5] <= 0x80);
+    tick();
+    g_input.keys[kKeyArrowUp] = OPENRAC_KEY_HELD;
+    g_input.overlay = 1;
+    r = read_pad();
+    CHECK(!r.held(kbm::kUp));
+    g_input.overlay = 0;
 }
 
 // The number keys take their slot's gun, an empty slot nothing; none in a vehicle.
@@ -778,6 +799,7 @@ int main() {
     contexts();
     loading();
     keys();
+    bot_orders();
     weapons();
     follow_camera();
     free_look();

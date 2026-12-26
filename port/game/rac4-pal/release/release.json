@@ -139,10 +139,6 @@
    "is": "0x00780000",
    "why": "The end of the memory the levels' programs are in, on both discs."
   },
-  "0x005AF608": {
-   "is": "0x005B0608",
-   "why": "split_screen_fill_alpha_callback, the same bytes on both discs."
-  },
   "0x01000000": {
    "is": "0x01000000",
    "why": "A bit, no address."
@@ -459,8 +455,8 @@
    "why": "An address written as a number.",
    "edits": [
     [
-     "0x16E4C8",
-     "0x16E548",
+     "(0x16E4C8)",
+     "(0x16E548)",
      1
     ]
    ]

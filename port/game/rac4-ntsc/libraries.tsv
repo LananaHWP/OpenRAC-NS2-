@@ -543,6 +543,7 @@ func_004A7DD0	coop	WeaponTake	wrap	the same (host/coop_menu.c)	int (int, int, in
 # Campaign-only imports from rac4_campaign.py. No guest code addresses. host/coop_store.c.
 coop_history	campaign	coop_history	host	One hero's ring, after level relocation	void *(void *, int)
 coop_prepare	campaign	coop_prepare	host	Reserve campaign rows at roster initialization	void (void)
+coop_page_hero	campaign	coop_page_hero	host	Whose controls the page of the second hero shows (host/coop_menu.c)	int (int)
 coop_pad_row	campaign	coop_pad_row	host	One hero's row of the weapons beside the pad's cross	void *(void *, int)
 coop_bolt_row	campaign	coop_bolt_row	host	One hero's row of the bolts' panel	void *(void *, int)
 coop_level	campaign	coop_level	host	Discard the previous level's extra rows	void (void)

@@ -251,7 +251,8 @@
   "returns_64": [
     "func_004495D8",
     "func_004FC560",
-    "func_00449990"
+    "func_00449990",
+    "func_0045F440"
   ],
   "vu0_assembly_from_retail": true,
   "variadic_thunks": true,
