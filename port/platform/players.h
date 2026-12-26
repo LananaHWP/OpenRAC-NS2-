@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the OpenRAC contributors
 //
-// Which controller is which player: the game's two pad ports, and what reads into each.
+// Which controller is which player: the game's pad ports, two in most games, and what reads into
+// each.
 //
 // Each player names what it reads from, in the global controls file (docs/port/CONTROLS.md):
 //
 //   player1 = auto, keyboard-fallback
 //   player2 = auto
+//
+// (and player3 and player4 in a game that four can play on one screen, input.h's set_ports).
 //
 // "auto" is the first controller no other player has; a controller's id one controller, whichever
 // order it was connected in; "keyboard" the keyboard, always; "keyboard-fallback" the keyboard
@@ -34,7 +37,9 @@
 
 namespace openrac::platform {
 
-inline constexpr int kPlayers = 2;  // the game's pad ports, input.h's kPadPorts
+// The most players a game has pad ports for, input.h's kPadPorts; and those most games have.
+inline constexpr int kPlayers = 4;
+inline constexpr int kUsualPlayers = 2;
 
 // The keyboard, always; and the keyboard while the player has no controller.
 inline constexpr std::string_view kKeyboard = "keyboard";
@@ -50,11 +55,14 @@ struct Players {
     bool operator==(const Players&) const = default;
 };
 
-// The defaults: player 1 the first controller (the keyboard while there is none), player 2 the
-// next.
+// The defaults: player 1 the first controller (the keyboard while there is none), each other player
+// the next.
 Players default_players();
 
-// The settings key of a player, "player1" or "player2".
+// The players as a game with `ports` pad ports has them: those after read nothing.
+Players held_to(Players players, int ports);
+
+// The settings key of a player, "player1" to "player4".
 std::string player_key(int player);
 
 // One player's value as the file writes it ("keyboard, auto"), read into names; empty or "none"
@@ -67,8 +75,8 @@ std::string player_value(const std::vector<std::string>& names);
 // Which controller, by its place in `connected` (the controllers' ids, in the order they were
 // connected), each player reads, -1 for none; and which player has the keyboard, -1 none.
 struct Assignment {
-    std::array<int, kPlayers> pad{-1, -1};  // each player's controller, -1 for none
-    int keyboard = -1;                      // the player with the keyboard, -1 for none
+    std::array<int, kPlayers> pad{-1, -1, -1, -1};  // each player's controller, -1 for none
+    int keyboard = -1;                              // the player with the keyboard, -1 for none
 
     // The same controllers and keyboard for every player.
     bool operator==(const Assignment&) const = default;
@@ -85,7 +93,7 @@ struct Controllers {
     std::size_t pressed = 0;           // how many of them, from the first, have been pressed
 };
 
-// Who plays with what while two players share the screen.
+// Who plays with what while two players or more share the screen.
 //
 // assign() works out each player from the controllers there are, so one that leaves moves the next
 // player up. Seats remembers: "auto" is then the controller the player had, or a free one while
@@ -94,7 +102,8 @@ struct Controllers {
 //
 // With the default settings the keyboard is also player 2's, while they have no controller that
 // was pressed; and a new controller goes first to a player 2 who has none when player 1 plays on
-// the keyboard or the touch screen.
+// the keyboard or the touch screen. A third and a fourth player take the controllers left after
+// those two.
 class Seats {
 public:
     // Nobody has a place yet.
