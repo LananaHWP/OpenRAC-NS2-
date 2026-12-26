@@ -104,7 +104,7 @@ constexpr uint32_t kArena = 0x01800000u, kArenaBytes = 0x00100000u;  // fresh in
 #endif
 constexpr uint32_t kQuadResult =
     kArena + kArenaBytes - 0x100;  // where both sides put a vector they return
-constexpr uint32_t kFromSpr = 0x1000D000u, kToSpr = 0x1000D400u;     // the scratchpad's DMA
+constexpr uint32_t kFromSpr = 0x1000D000u, kToSpr = 0x1000D400u;  // the scratchpad's DMA
 
 /** A function outside the tested code: its address, its parameters' kinds and its result's. */
 struct Callee {
@@ -782,6 +782,10 @@ bool Disc::call(uint32_t at) {
 #endif
 #ifdef DISCDIFF_LINKED
             const auto narrowed = [&](uint32_t word) {
+                if (*k == 'p') {
+                    addresses.at(word);
+                }
+
                 discdiff_words(*k, word, &word);
                 return word;
             };
@@ -791,8 +795,9 @@ bool Disc::call(uint32_t at) {
             };
 #endif
             // Eight of each kind are in registers, the rest in the caller's frame, 8 bytes each.
-            if (*k
-                == 'o') {  // a vector: its four words as one, as the C's stub has them (discdiff.py)
+            if (
+                *k == 'o'
+            ) {  // a vector: its four words as one, as the C's stub has them (discdiff.py)
                 const uint64_t both = ee.gpr[general].lo ^ ee.gpr[general].hi;
                 args.push_back(static_cast<uint32_t>(both ^ both >> 32));
                 ++general;
@@ -996,6 +1001,9 @@ bool Disc::run(const uint32_t* args) {
     // Registers the function may not count on hold junk: C that depends on one differs. The
     // argument registers past its parameters hold the same both times (see `again`).
     const uint64_t save = rng;
+#ifdef DISCDIFF_LINKED
+    addresses.start(args);
+#endif
 
     if (DECOMPILED) {
         rng = trial_seed ^ 0x5DEECE66Dull;
@@ -1627,8 +1635,9 @@ uint64_t call_c(const uint32_t* args) {
     size_t n = 0;
 
     for (; KINDS[n] != '\0' && n < std::size(given); ++n) {
-        const bool of_arena = args[n] - kArena < kArenaBytes && strchr("wp", KINDS[n]) != nullptr;
-        given[n] = above && of_arena ? args[n] + kAbove : args[n];
+        const bool address = args[n] - kArena < kArenaBytes && addresses.taken[n]
+                             && strchr("wp", KINDS[n]) != nullptr;
+        given[n] = above && address ? args[n] + kAbove : args[n];
     }
 
     memset(back_c, 0, sizeof back_c);
@@ -1910,6 +1919,9 @@ uint64_t discdiff_call_regs(
     std::vector<uint32_t> args;
     char kind = 'w';
     bool known = false;
+#ifdef DISCDIFF_LINKED
+    a = below(a);
+#endif
 
     for (const Callee& c : CALLEES) {
         if (c.at != a) {
@@ -2143,6 +2155,9 @@ namespace {
 /** What the C calls through a pointer to a function the case has no stub of. */
 void* through_pointer(const char* type, uint32_t a) {
     const uint32_t entry = pointers_made++ % kPointers;
+#ifdef DISCDIFF_LINKED
+    a = below(a);
+#endif
     pointers_called[entry] = a;
     pointer_types[entry] = type;
     return reinterpret_cast<char*>(discdiff_pointers) + 16 * entry;
