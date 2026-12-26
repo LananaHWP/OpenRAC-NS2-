@@ -60,6 +60,14 @@ CORRECTED = {
                             (": func_0045E038(", ": return func_0045E038("),
                             ("); return;", ");"),
                             ("    func_0045E038(-1);", "    return func_0045E038(-1);")),
+    # The size in $a0 is already forwarded by extra_params. Both 5668EC jalr and
+    # 5668FC jal leave the allocation in $v0 at 566908, tested at 566AC0 and 566AF0.
+    "src/overlays/l00_multiplayer_menu/L00_005668D8.c": (
+        ("void func_0011EF60(", "s32 func_0011EF60("),
+        ("void func_L00_005668D8(", "s32 func_L00_005668D8("),
+        ("void (*handler)(void) = (void (*)(void))", "s32 (*handler)(void) = (s32 (*)(void))"),
+        ("handler();\n        return;", "return handler();"),
+        ("    func_0011EF60();", "    return func_0011EF60();")),
     # The second set of $vf15, which its comment says leaves no code: each turn changes the register, so the disc's
     # third and fourth joints go on from there.
     "src/overlays/shared/L02_004C9E30.c": (("""        vu0_vf15 = word;

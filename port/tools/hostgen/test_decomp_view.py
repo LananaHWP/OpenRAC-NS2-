@@ -264,6 +264,20 @@ class DeadlockedView(unittest.TestCase):
             self.assertIn(f"return func_0045E038({number});", text)
         self.assertNotIn("return;", text)
 
+    def test_menu_allocator_returns_the_handlers_result(self):
+        given = ("extern void func_0011EF60(void);\n"
+                 "void func_L00_005668D8(void) {\n"
+                 "    void (*handler)(void) = (void (*)(void))D_00488408[0];\n"
+                 "    if (handler != 0) {\n        handler();\n        return;\n    }\n"
+                 "    func_0011EF60();\n}")
+        text = rac4_view.corrected("src/overlays/l00_multiplayer_menu/L00_005668D8.c", given)
+        self.assertIn("s32 func_L00_005668D8(void)", text)
+        self.assertIn("s32 (*handler)(void) = (s32 (*)(void))", text)
+        self.assertIn("return handler();", text)
+        self.assertIn("extern s32 func_0011EF60(void);", text)
+        self.assertIn("return func_0011EF60();", text)
+        self.assertNotIn("return;", text)
+
     def test_a_listed_fault_is_corrected_and_a_mended_one_is_said(self):
         path, said = "src/game/0046FD40.c", io.StringIO()
         with contextlib.redirect_stderr(said):
