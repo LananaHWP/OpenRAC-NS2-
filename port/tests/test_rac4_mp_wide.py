@@ -27,6 +27,15 @@ class Rooms(unittest.TestCase):
         self.assertIn(["func_00541B68", "bound", "func_00472560(10)"], EDITS)
         self.assertIn(["func_00544548", "not bound", "j < 9"], EDITS)
 
+    def test_new_match(self):
+        # The record reset counts down from the last index, outside a for initializer.
+        self.assertIn(["func_0015E718", "bound", "i = 9"], EDITS)
+        for name, column in (("func_0015E718", "NET_RECORDS"),
+                             ("func_L00_0075C110", "NET_SAVED")):
+            rules = WIDE["functions"][name].split("; ")
+            self.assertIn("bound", rules)
+            self.assertIn("ea " + column, rules)
+
 
 if __name__ == "__main__":
     unittest.main()
