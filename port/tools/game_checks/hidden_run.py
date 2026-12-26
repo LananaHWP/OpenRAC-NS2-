@@ -32,6 +32,7 @@ import shutil
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -145,6 +146,8 @@ def shots_in(folder: Path) -> dict[int, Path]:
 
 def make_sheet(shots: dict[int, Path], out: Path, columns: int = 4, width: int = 480) -> Path | None:
     """One picture of all the shots in rows, each with its frame number over it. Needs Pillow."""
+    if not shots:
+        return None
     from PIL import Image, ImageDraw
 
     pictures = []
@@ -169,6 +172,19 @@ def make_sheet(shots: dict[int, Path], out: Path, columns: int = 4, width: int =
     return out
 
 
+def ended_in(process: subprocess.Popen, seconds: float, watch: Callable[[int], None] | None) -> bool:
+    """Waits for PROCESS to end, SECONDS at most, with WATCH called on the way; whether it did."""
+    until = time.monotonic() + seconds
+    while (left := until - time.monotonic()) > 0:
+        try:
+            process.wait(timeout=min(left, 1.0) if watch else left)
+            return True
+        except subprocess.TimeoutExpired:
+            if watch:
+                watch(process.pid)
+    return False
+
+
 def nobody_plays() -> None:
     """Ends the script when a game someone plays is open."""
     player = someone_plays()
@@ -180,11 +196,12 @@ def run(exe: Path, data: Path, levels: Path | None, out: Path, *, press: str = "
         shots: list[int] | None = None, every: int = 100, start: int = 0, seconds: float = 55.0,
         settings: dict[str, str] | None = None, card: Path | None = None, env: dict[str, str | None] | None = None,
         args: list[str] | None = None, movies: bool = False, alone: bool = True,
-        most: float = MOST_SECONDS) -> Result:
+        most: float = MOST_SECONDS, watch: Callable[[int], None] | None = None) -> Result:
     """Plays one hidden run into OUT. shots: the frames to keep; without it every `every`th from
     `start` on. press: OPENRAC_PRESS's text. movies: play them, as they are skipped otherwise.
     alone: False for one of several runs at once, whose caller has called nobody_plays() itself.
-    most: the longest this run may last, for the online matches, which take longer to begin."""
+    most: the longest this run may last, for the online matches, which take longer to begin.
+    watch: called about once a second with the game's process number while it runs."""
     if alone:
         nobody_plays()
     out = out.resolve()
@@ -228,9 +245,7 @@ def run(exe: Path, data: Path, levels: Path | None, out: Path, *, press: str = "
     with (out / "run.log").open("w") as log:
         process = subprocess.Popen(command, env=environment, stdout=log, stderr=subprocess.STDOUT, cwd=out)
         try:
-            code = process.wait(timeout=min(seconds, most))
-        except subprocess.TimeoutExpired:
-            stopped = True
+            stopped = not ended_in(process, min(seconds, most), watch)
         finally:
             if process.poll() is None:  # also when this script is stopped
                 process.terminate()
