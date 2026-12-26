@@ -88,9 +88,7 @@ void draw_results(Front& front, Area body) {
                        && winner != state.results + state.result_count;
 
     if (shown) {
-        openrac_front_person person = winner->person;
-        person.team = winner->team;
-        look().side_player(front, body.cut_right(180.0f), person, say("Winner"));
+        look().side_player(front, body.cut_right(180.0f), winner->person, say("Winner"));
         body.cut_right(theme::kGap);
     }
 

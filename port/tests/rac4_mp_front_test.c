@@ -914,11 +914,14 @@ static void test_results(void) {
     CHECK(strcmp(state.result_title, "Bob wins") == 0);
     results.mode = MODE_DEATHMATCH;
     results.teams = 0;
+    GREF(uint8_t, mp_wide_at(WIDE_GS_SKINS, 2)) = 3;
     results.winning_team = -1;
     results.winning_slot = 0;
     rac4_front_live(&state);
     CHECK(strcmp(state.result_title, "Ann wins") == 0 && state.results[0].team == -1);
     CHECK(state.result_heads[3] != NULL && state.result_heads[4] == NULL);
+    /* Without teams a player still has his colour and skin, for his picture. */
+    CHECK(state.results[0].person.team == 1 && state.results[0].person.skin == 3);
 
     /* He has left since; then nobody won, in a draw or a match that ended early. */
     results.winning_slot = 5;

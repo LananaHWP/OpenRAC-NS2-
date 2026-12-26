@@ -388,17 +388,24 @@ static int fill_results(openrac_front_state* state) {
         openrac_front_result* out = &g_results[n];
 
         *out = (openrac_front_result){.team = results.teams ? p->team : -1, .won = p->won};
-        out->person = (openrac_front_person){.key = 1u + (uint64_t)p->slot,
-                                             .slot = p->slot,
-                                             .ping = -1,
-                                             .platform = OPENRAC_FRONT_NO_CARD,
-                                             .input = OPENRAC_FRONT_OTHER_PAD,
-                                             .team = out->team,
-                                             .volume = 100,
-                                             .games = -1,
-                                             .wins = -1,
-                                             .flags = p->local ? OPENRAC_FRONT_SELF : 0};
+        out->person = (openrac_front_person){
+            .key = 1u + (uint64_t)p->slot,
+            .slot = p->slot,
+            .ping = -1,
+            .platform = OPENRAC_FRONT_NO_CARD,
+            .input = OPENRAC_FRONT_OTHER_PAD,
+            .team = p->team,
+            .volume = 100,
+            .games = -1,
+            .wins = -1,
+            .flags = p->local ? OPENRAC_FRONT_SELF : 0
+        };
         rac4_front_utf8(out->person.name, sizeof out->person.name, (const uint8_t*)p->name);
+
+        /* The room is still there, and with it what the player wore. */
+        if (RAC4_HERE(gaddr, NET_SETTINGS) != 0) {
+            out->person.skin = slot_byte(WIDE_GS_SKINS, p->slot);
+        }
 
         const int timed = results.mode == MODE_KING_OF_THE_HILL || results.mode == MODE_JUGGERNAUT;
         const int cells[] = {p->score, p->kills, p->deaths, p->suicides, p->captures};
