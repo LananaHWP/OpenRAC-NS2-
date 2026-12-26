@@ -311,6 +311,16 @@ EDITS = {
     "L01_00400100": [
         ('            D_003660F8[1]->damage_boost_timer = 1800;\n            D_003660F8[1]->damage_multiplier = 4.0f;', '            for (s32 slot = 1; slot < coop_limit(2); slot++) {\n                D_003660F8[slot]->damage_boost_timer = 1800;\n                D_003660F8[slot]->damage_multiplier = 4.0f;\n            }'),
     ],
+    # The third and fourth view's buffers for drawing the ties, half a megabyte each: a campaign level has no room for
+    # them (24 ran over the second skin), and the port draws the ties itself. They get the first view's.
+    "L00_005D4570": [
+        ("            D_00222E58[0] = heap;\n            heap += 0x80000;",
+         "            D_00222E58[0] = coop_limit(0) ? (char *)D_0023FF00.tie_cache : heap;\n"
+         "            heap += coop_limit(0) ? 0 : 0x80000;"),
+        ("            D_00222E5C[0] = heap;\n            heap += 0x80000;",
+         "            D_00222E5C[0] = coop_limit(0) ? (char *)D_0023FF00.tie_cache : heap;\n"
+         "            heap += coop_limit(0) ? 0 : 0x80000;"),
+    ],
     # An objective's counter and clock: shown to the second hero, they are shown to the rest.
     "L01_005D7518": [
         ("    return func_L01_005E6178",
