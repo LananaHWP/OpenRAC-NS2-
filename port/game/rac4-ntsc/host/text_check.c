@@ -74,8 +74,8 @@ static void on_frame(unsigned frame) {
         GREF(uint8_t, LANGUAGE) = (uint8_t)s_language;
     }
 
-    /* A level that is left or still loading has no texts to read: its block may be written over. */
-    if (!rac4_in_level() || GREF(int32_t, GAME_MODE) != MODE_PLAY) {
+    /* On the way between levels the texts are not there yet, or are being written over. */
+    if (!rac4_in_level() || GREF(int32_t, GAME_MODE) == MODE_LOADING) {
         s_running = 0;
         return;
     }
