@@ -187,7 +187,8 @@ static void draw_backdrop(int score) {
         openrac_frame_picture(BACKDROP, NULL, PLAIN, OPENRAC_BLEND_OPAQUE | OPENRAC_PICTURE_WHOLE);
     }
 
-    if (!score || !s_score_on_match) {
+    /* Before the first level there is no match to look back at. */
+    if (!score || !s_score_on_match || s_program < 2) {
         return;
     }
 

@@ -188,7 +188,14 @@ void draw_about(Front& front, Area area, const openrac_front_server& server) {
                               : (server.flags & OPENRAC_FRONT_SERVER_OFFICIAL) != 0
                                   ? say("Official server.")
                                   : say("This server gives no description.");
-    paint.wrapped(area.cut_top(area.h - 19.0f), about, kBodyText, theme::kBright, 17.0f);
+    const Area words = area.cut_top(area.h - 19.0f);
+
+    // Two small lines on a narrow picture, where one large one would end in the middle.
+    if (paint.wrap(about, kBodyText, words.w).size() == 1) {
+        paint.wrapped(words, about, kBodyText, theme::kBright, 17.0f);
+    } else {
+        paint.wrapped(words, about, kSmallText, theme::kBright, words.h / 2.0f);
+    }
 
     const auto fact = [&](Icon icon, const std::string& text, Colour tone = theme::kGold) {
         const float wide = paint.width(text, kSmallText);

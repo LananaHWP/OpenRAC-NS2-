@@ -39,9 +39,10 @@
 #define ART_AT PHOTO_BYTES
 #define ROOM_BYTES (ART_AT + ART_SLOTS * ART_BYTES)
 
-/* The HUD's numbers of the weapons, in the create screen's order (0x004EE678 of level 0). */
+/* The HUD's numbers of the weapons, in the create screen's order (0x004EE678 of level 0, which has them
+ * with 0x10000 for an icon; the HUD's table (0x0045EB08) is searched for the low half alone). */
 static const int WEAPON_ICONS[RAC4_WEAPONS] = {
-    95549, 95553, 95552, 95554, 95550, 95546, 95547, 95548
+    0x753D, 0x7541, 0x7540, 0x7542, 0x753E, 0x753A, 0x753B, 0x753C
 };
 
 int func_0045EB60(int icon, int frame);
