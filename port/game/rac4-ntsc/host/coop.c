@@ -63,6 +63,9 @@
 /* The words of a date: the second, minute, hour, day, month from 0 and year from 1900. */
 #define DATE_WORDS 6
 #define DIFFICULTY 0x0021DF64u
+/* What the campaign's two heroes wear (player_one_skin, player_two_skin). */
+#define FIRST_SKIN 0x00171B52u
+#define SECOND_SKIN 0x00171B74u
 /* 1 while the loop of several views does the second of its two ticks (0x005962F8 of level 0). */
 #define SECOND_TICK (0x00172160u + 0x1680u)
 /* The page level 0's menus begin with: 2 is the network's. */
@@ -128,9 +131,11 @@ static struct {
     struct coop_pad now[COOP_SEATS];
     int difficulty;
     int level, mission; /* to ask the game for, 0 for none */
-    int save;           /* the host's: the saved game it begins with, -1 for a new one */
-    int end;            /* enum rac4_coop_end, while LEAVING */
-    uint32_t meet;      /* a meeting at this tick or after, COOP_NO_END for none */
+    int dressed;        /* the skins the room had are to be put on */
+    int skin[COOP_SEATS];
+    int save;      /* the host's: the saved game it begins with, -1 for a new one */
+    int end;       /* enum rac4_coop_end, while LEAVING */
+    uint32_t meet; /* a meeting at this tick or after, COOP_NO_END for none */
 
     /* The memory's sums: this round's, and for the host each round's here and there: whichever comes
      * first waits for the other. */
@@ -1319,7 +1324,13 @@ static void go_to_level(void) {
         return;
     }
 
+    /* What the first two wear; the others wear the second's. */
+    for (int i = 0; s.dressed && i < 2; i++) {
+        GREF(uint16_t, i == 0 ? FIRST_SKIN : SECOND_SKIN) = (uint16_t)s.skin[i];
+    }
+
     s.save = -1;
+    s.dressed = 0;
     RAC4_HERE(int32_t, DIFFICULTY) = s.difficulty;
     /* The multiplayer menus' program loads a map as online games do, and would wait for its players. */
     RAC4_HERE(int32_t, MULTIPLAYER) = 0;
@@ -1347,6 +1358,8 @@ static void begin(const struct coop_link* link, const struct rac4_coop_plan* pla
     s.mission = plan->mission;
     s.save = plan->slot;
     s.quitter = -1;
+    s.dressed = 1;
+    memcpy(s.skin, plan->skin, sizeof s.skin);
     s.difficulty = plan->difficulty;
     s.delay = FIRST_DELAY;
     s.meet = COOP_NO_END;
