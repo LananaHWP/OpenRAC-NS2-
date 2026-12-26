@@ -544,6 +544,9 @@ func_004B7188	coop	QuitAnswer	wrap	only the player who asked quits a campaign on
 func_00498950	coop	HudColor	wrap	four heroes have four colours (host/coop_menu.c)	int (int)
 func_004A90A0	coop	WeaponsAnew	wrap	every hero's weapon display is drawn anew (host/coop_menu.c)	void (void)
 func_004A7DD0	coop	WeaponTake	wrap	the same (host/coop_menu.c)	int (int, int, int)
+func_00439B28	coop	WeaponBanks	wrap	the third and fourth hero's weapons get their sounds too (host/coop_banks.c)	void (void)
+func_00439D28	coop	WeaponBankHere	wrap	the same: whether a weapon may be taken up (host/coop_banks.c)	int (int)
+func_004399A0	coop	WeaponBanksAway	wrap	the same, before a level loads (host/coop_banks.c)	void (void)
 
 # Campaign-only imports from rac4_campaign.py. No guest code addresses. host/coop_store.c.
 coop_history	campaign	coop_history	host	One hero's ring, after level relocation	void *(void *, int)

@@ -616,6 +616,10 @@ openrac_add_c_test(rac4_coop_heroes NO_FP_CONTRACT DISCARD_UNUSED
           game/rac4-ntsc/host/coop_place.c game/rac4-ntsc/host/coop_menu.c
           game/rac4-ntsc/host/coop_rules.c
   INCLUDES . runtime/include game/common/include game/rac4-ntsc/host)
+# The weapons' sounds of three and four heroes, over a stand-in for the disc's loader.
+openrac_add_c_test(rac4_coop_banks
+  SOURCES tests/rac4_coop_banks_test.c game/rac4-ntsc/host/coop_banks.c
+  INCLUDES . runtime/include game/common/include game/rac4-ntsc/host)
 # Deadlocked's scripted runs: the log of its interface and the levels asked for.
 openrac_add_c_test(rac4_walk
   SOURCES tests/rac4_walk_test.c game/rac4-ntsc/host/walk.c
