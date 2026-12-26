@@ -49,7 +49,8 @@ say in the commit body what you ran, where, and what it printed at the end.
 
 A game whose port does not play yet says so in one place, `"unready"` in its
 `games/<game>/game.json`: a sentence on why. Its actions stay complete in
-`actions.json`. While the line is there:
+`actions.json`. In one version's entry, the line holds back that disc alone. While
+it is there:
 
 - the launcher takes the port's steps out of the list (build, rebuild, the
   disc's files, the lighting bake, playing with edits) and shows Play as

@@ -146,12 +146,16 @@ def sdk_needed(paths):
 
 
 def ready_parts(parts):
-    """PARTS without those of a game whose manifest says "unready": no Windows installer carries it
-    yet (tools/openrac_common/games.py, shipped)."""
-    def unready(game):
-        manifest = Path(__file__).resolve().parents[1] / "games" / game / "game.json"
-        return bool(manifest.is_file() and json.loads(manifest.read_text(encoding="utf-8")).get("unready"))
-    return [part for part in parts if not unready(part.split("-")[0])]
+    """PARTS without those of a game or a version whose manifest says "unready": no Windows installer
+    carries it yet (tools/openrac_common/games.py, shipped)."""
+    def unready(part):
+        name, _, version = part.partition("-")
+        manifest = Path(__file__).resolve().parents[1] / "games" / name / "game.json"
+        if not manifest.is_file():
+            return False
+        game = json.loads(manifest.read_text(encoding="utf-8"))
+        return bool(game.get("unready") or game["versions"].get(version, {}).get("unready"))
+    return [part for part in parts if not unready(part)]
 
 
 def windows_parts(paths):

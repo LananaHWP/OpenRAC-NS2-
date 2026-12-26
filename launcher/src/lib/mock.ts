@@ -135,6 +135,7 @@ interface RawVersion {
   setup?: string;
   build?: { host?: string; readme?: string };
   source?: { name: string; repo: string; license?: string; commit?: string; date?: string };
+  unready?: string;
 }
 
 interface RawGame {
@@ -143,7 +144,7 @@ interface RawGame {
   year?: number;
   short?: string;
   titles?: Record<string, string>;
-  /** Why its port is not offered yet (core/src/catalog.rs, unready). */
+  /** Why its port is not offered yet (core/src/catalog.rs, unready); a version may say it alone. */
   unready?: string;
   versions: Record<string, RawVersion>;
 }
@@ -228,11 +229,12 @@ const PORT_STEPS = new Set([
 ]);
 
 // As core/src/actions.rs (hold_back) does when it reads the file.
-for (const { id, unready } of Object.values(manifests)) {
-  if (!unready) continue;
-
-  for (const [key, list] of Object.entries(actions.versions)) {
-    if (!key.startsWith(`${id}/`) || !list) continue;
+for (const { id, unready: whole, versions } of Object.values(manifests)) {
+  for (const [version, { unready: own }] of Object.entries(versions)) {
+    const unready = whole ?? own;
+    const key = `${id}/${version}`;
+    const list = actions.versions[key];
+    if (!unready || !list) continue;
     actions.versions[key] = list
       .filter((a) => !PORT_STEPS.has(a.id))
       .map((a) =>
