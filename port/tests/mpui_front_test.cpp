@@ -11,8 +11,10 @@
 #include <cstdio>
 #include <optional>
 #include <random>
+#include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "mpui/front/front.h"
@@ -37,6 +39,7 @@ public:
         float wide = 0.0f;
         std::string text;
         std::optional<Area> clip;  // The clip in force when it was drawn.
+        TextStyle style;
     };
 
     explicit Recorder(float width) : m_width(width) {}
@@ -100,7 +103,7 @@ public:
 
     void text(Point at, std::string_view text, TextStyle style, Colour) override {
         broken += std::isfinite(at.x) && std::isfinite(at.y) ? 0 : 1;
-        lines.push_back({at, text_width(text, style), std::string(text), m_clip});
+        lines.push_back({at, text_width(text, style), std::string(text), m_clip, style});
     }
 
     void icon(Icon icon, const Area& area, Colour) override {
@@ -1641,6 +1644,38 @@ void settle(Session& session) {
 }
 
 // Up Your Arsenal keeps the same scores in view when a player switches from pad to touch.
+// In Deadlocked's look all names of the results have the size of the longest, cup or not.
+void test_results_have_one_size() {
+    use_look(kDeadlocked);
+
+    for (const int badges : {0, 1}) {
+        Session session(512.0f);
+        openrac_front_state& state = session.world.state;
+        state.stage = OPENRAC_FRONT_STAGE_RESULTS;
+        state.result_icons = badges;
+        state.match.team_play = 0;
+        put(session.world.results[0].person.name, "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWW");
+        settle(session);
+        std::set<std::pair<float, float>> sizes;
+        std::size_t rows = 0;
+
+        for (int n = 0; n < state.result_count; ++n) {
+            for (const Recorder::Line& line : session.canvas.lines) {
+                if (line.at.x < 200.0f && !line.text.empty()
+                    && std::string(state.results[n].person.name)
+                           .starts_with(line.text.substr(0, 5))) {
+                    sizes.insert({line.style.size, line.style.across});
+                    ++rows;
+                }
+            }
+        }
+
+        CHECK(rows > 2 && sizes.size() == 1);
+    }
+
+    use_look(kUpYourArsenal);
+}
+
 void test_results_keep_their_rows_on_touch() {
     Session session;
     session.frame();
@@ -2202,7 +2237,7 @@ void test_columns_keep_a_gap() {
     for (const float width : {kNarrowWidth, kWideWidth, look().widest}) {
         Session session(width);
         std::array<openrac_front_rank, 1> ranks{};
-        put(ranks[0].name, "WWWWWWWWWWWWWWW");
+        put(ranks[0].name, "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWW");
         put(ranks[0].clan, "QFRCQ");
         put(ranks[0].record, "9999 - 9999");
         put(ranks[0].score, "99999");
@@ -2762,6 +2797,7 @@ void test_all() {
 }
 
 int main() {
+    test_results_have_one_size();
     test_results_keep_their_rows_on_touch();
     test_all();
 
