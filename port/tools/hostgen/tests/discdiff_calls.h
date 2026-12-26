@@ -134,10 +134,26 @@ uint32_t narrowed_to(char kind, uint32_t word) {
                          : word;
 }
 
+#ifdef DISCDIFF_LINKED
+/**
+ * Where the C sees main memory a second time in a run "above": the port's game stack, statics and texts lie above
+ * 0x80000000, the console's below 0x02000000, so what takes an address for a signed number, compares it with a limit or
+ * cuts it goes wrong in the port alone. The C then gets its frames and the addresses it is given up there.
+ */
+constexpr uint32_t kAbove = 0xE0000000u;
+bool above = false;
+
+/** An address as the console has it. */
+uint32_t below(uint32_t a) {
+    return above && a - kAbove < kRam ? a - kAbove : a;
+}
+#endif
+
 /** Whether an address is in the tested code's own frame, which each side lays out its own way. */
 bool is_local(uint32_t a) {
 #ifdef DISCDIFF_LINKED
     // The arguments on the stack are the disc's function's to point at; the C has them in locals of its own.
+    a = below(a);
     return a >= kStackLow && a < kStack + 0x200;
 #else
     return a >= kStackLow && a < kStack;

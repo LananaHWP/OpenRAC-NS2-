@@ -311,14 +311,23 @@ struct Watched {
     static constexpr uint32_t kBlock = 65'536;
 #endif
     uint8_t* ram = nullptr;
+    uint8_t* again = nullptr;  // the same memory where the C sees it a second time (kAbove)
     std::array<bool, kRam / kBlock> written{};
+
+    void protect(size_t at, size_t bytes, int how) {
+        mprotect(ram + at, bytes, how);
+
+        if (again != nullptr) {
+            mprotect(again + at, bytes, how);
+        }
+    }
 
     /** Starts over: no block is written. */
     void watch() {
         for (uint32_t b = 0; b < written.size(); ++b) {
             if (written[b]) {
                 written[b] = false;
-                mprotect(ram + size_t{b} * kBlock, kBlock, PROT_READ);
+                protect(size_t{b} * kBlock, kBlock, PROT_READ);
             }
         }
     }
@@ -326,20 +335,23 @@ struct Watched {
     /** Every block counts as written: a write through another segment's address does not fault here. */
     void all() {
         written.fill(true);
-        mprotect(ram, kRam, PROT_READ | PROT_WRITE);
+        protect(0, kRam, PROT_READ | PROT_WRITE);
     }
 
     /** Whether a fault was the first write to a block, which can now be written. */
     bool first_write(const void* at) {
+        const auto* const p = static_cast<const uint8_t*>(at);
+        const bool second = again != nullptr && p >= again && p < again + kRam;
         const auto offset =
-            static_cast<uint64_t>(static_cast<const uint8_t*>(at) - ram);  // huge when before it
+            static_cast<uint64_t>(p - (second ? again : ram));  // huge when before it
 
         if (ram == nullptr || offset >= kRam || written[offset / kBlock]) {
             return false;
         }
 
         written[offset / kBlock] = true;
-        return mprotect(ram + offset / kBlock * kBlock, kBlock, PROT_READ | PROT_WRITE) == 0;
+        protect(offset / kBlock * kBlock, kBlock, PROT_READ | PROT_WRITE);
+        return true;
     }
 };
 
@@ -478,7 +490,7 @@ enum Difference {
 Difference difference(uint32_t disc, uint32_t c) {
     const uint32_t a = disc & 0x7FFFFFFFu, b = c & 0x7FFFFFFFu;
 
-    if (disc == c) {
+    if (disc == c || (disc != 0 && disc == below(c))) {
         return kSameWord;
     }
 
@@ -1487,6 +1499,7 @@ bool load(int argc, char** argv) {
             ps2::fp::host_adder = number(5) != 0;
             filling = number(6) != 0;
             lanes_apart = number(7) != 0;
+            above = number(8) != 0;
         } else if (what == "function") {
             functions.push_back({atoi(field.at(1).c_str()), number(2), field.at(3)});
             numbers.emplace(field.at(3), numbers.size() + 1);
@@ -1610,9 +1623,38 @@ void result_words(const ps2::Ee& ee, uint32_t* out) {
 
 /** Calls the C, its arguments as words. */
 uint64_t call_c(const uint32_t* args) {
+    uint32_t given[64];
+    size_t n = 0;
+
+    for (; KINDS[n] != '\0' && n < std::size(given); ++n) {
+        const bool of_arena = args[n] - kArena < kArenaBytes && strchr("wp", KINDS[n]) != nullptr;
+        given[n] = above && of_arena ? args[n] + kAbove : args[n];
+    }
+
     memset(back_c, 0, sizeof back_c);
-    linked->call(args, back_c);
+    linked->call(KINDS[n] == '\0' ? given : args, back_c);
     return back_c[0] | uint64_t{back_c[1]} << 32;
+}
+
+/** Puts the C's main memory at a second address too. Each case's process has pages of its own. */
+bool see_above() {
+    const int file = memfd_create("discgate", 0);
+
+    if (file < 0 || ftruncate(file, kRam) != 0 || write(file, openrac_guest_base, kRam) != kRam) {
+        return false;
+    }
+
+    for (const uint32_t at : {0u, kAbove}) {
+        const int how = MAP_SHARED | MAP_FIXED;
+
+        if (mmap(openrac_guest_base + at, kRam, PROT_READ | PROT_WRITE, how, file, 0)
+            == MAP_FAILED) {
+            return false;
+        }
+    }
+
+    watched[1].again = openrac_guest_base + kAbove;
+    return close(file) == 0;
 }
 
 /** The C starts with the VU0 registers the disc's code did. */
@@ -1785,6 +1827,15 @@ void discdiff_call_words(uint32_t at, char kind, int n, const uint32_t* args, ui
 }
 #endif
 
+/** The port's own data as the C is to see it. */
+static uint32_t in_reach(uint32_t a) {
+#ifdef DISCDIFF_LINKED
+    return above ? a + kAbove : a;
+#else
+    return a;
+#endif
+}
+
 uint32_t openrac_guest_frame(uint32_t size) {
     openrac_guest_sp = (openrac_guest_sp - size) & ~15u;
     return openrac_guest_sp;
@@ -1792,7 +1843,7 @@ uint32_t openrac_guest_frame(uint32_t size) {
 
 uint32_t openrac_guest_static_site(uint32_t, uint64_t, int* fresh) {
     *fresh = 0;
-    return kStatics;
+    return in_reach(kStatics);
 }
 
 #ifdef DISCDIFF_LINKED
@@ -1814,18 +1865,18 @@ uint32_t openrac_guest_string(const char* text, size_t size) {
     static std::map<const char*, uint32_t> found;
 
     if (const auto known = found.find(text); known != found.end()) {
-        return known->second;
+        return in_reach(known->second);
     }
 
     for (uint32_t at = ENTRY; at + size <= ENTRY + SIZE; at += 4) {
         if (memcmp(mem(at), text, size) == 0) {
-            return found[text] = at;
+            return in_reach(found[text] = at);
         }
     }
 
     for (uint32_t at = 0x00100000u; at + size <= kStackLow; at += 8) {
         if (memcmp(mem(at), text, size) == 0) {
-            return found[text] = at;
+            return in_reach(found[text] = at);
         }
     }
 
@@ -2298,7 +2349,7 @@ struct Search {
         calls[1].clear();
         side = 1;
         senseless = true;  // quiet
-        openrac_guest_sp = kStack;
+        openrac_guest_sp = in_reach(kStack);
         static uint64_t result;
 
         if (sigsetjmp(escape, 1) != 0) {
@@ -2463,7 +2514,7 @@ int main(int argc, char** argv) {
             const pid_t child = fork();
 
             if (child == 0) {
-                if (!load_case(path)) {
+                if (!load_case(path) || (above && !see_above())) {
                     fflush(nullptr);
                     _exit(3);
                 }
@@ -2737,7 +2788,7 @@ int main(int argc, char** argv) {
         const bool between = false;
 #endif
         senseless = DECOMPILED && (disc.wild || disc.ee.mirrored != 0 || between);
-        openrac_guest_sp = kStack;
+        openrac_guest_sp = in_reach(kStack);
         static uint64_t result;
         const int stopped = sigsetjmp(escape, 1);
 

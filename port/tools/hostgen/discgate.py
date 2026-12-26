@@ -642,7 +642,7 @@ def describe(game: Game, overlay: int, cases: list[Path], out: Path, args, how: 
     lines += [f"function\t{level}\t{at:#x}\t{name}" for level, table in game.tables.items() for at, name in table]
     lines += [f"callee\t{at:#x}\t{kinds}\t{result}" for at, (kinds, result) in game.callees(overlay).items()]
     lines.append(f"trials\t{args.trials}\t{args.seconds}\t{args.random}\t{int(args.extremes)}\t{int("host" in how)}\t"
-                 f"{int("out" in how)}\t{int("lanes" in how)}")
+                 f"{int("out" in how)}\t{int("lanes" in how)}\t{int(args.above)}")
     lines += [f"case\t{c}" for c in cases]
     out.write_text("\n".join(lines) + "\n")
     return out
@@ -893,6 +893,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--level", type=int, help="run each function in this level's copy instead of its own program")
     ap.add_argument("--keep-runner", action="store_true", help="do not build the test program again")
     ap.add_argument("--reuse", action="store_true", help="keep the cases and verdicts of before where the C is the same")
+    ap.add_argument("--above", action="store_true", help="the C's frames, texts and the addresses it is given lie above "
+                    "0x80000000, as the port's game stack does (a folder of its own: --work)")
     ap.add_argument("command", choices=("run", "show", "report", "check"))
     ap.add_argument("names", nargs="*")
     args = ap.parse_args(argv)
