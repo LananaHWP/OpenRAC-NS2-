@@ -289,6 +289,49 @@ static void turrets(int n) {
     CHECK(GREF(uint8_t, base + 8) == 0xBC);
 }
 
+static gaddr held_row(gaddr pair, int i) {
+    return game_coop_held(pair - 0x80, i);
+}
+
+static gaddr pickup_row(gaddr pair, int i) {
+    return game_coop_pickup(pair - 0x88, i);
+}
+
+static void challenge(int n) {
+    const gaddr vars = 0x540000;
+    rows(n, held_row, vars + 0x80, 4);
+    rows(n, pickup_row, vars + 0x88, 4);
+    memset(G(vars - 1), 0xAB, 0x92);
+    for (int i = 0; i < n; ++i) {
+        const gaddr inventory = 0x560000 + i * 0x2000;
+        GREF(gaddr, hero(i) + HERO_INVENTORY) = inventory;
+        for (int j = 0; j < 32; ++j) GREF(uint16_t, inventory + 0xA32 + j * 0x44) = i * 40 + j + 1;
+        GREF(int, game_coop_held(vars, i)) = i + 2;
+        GREF(int, game_coop_pickup(vars, i)) = i + 7;
+        CHECK(game_coop_bag(vars, i, hero(i), 0) == (n > 2));
+        if (n > 2) CHECK(!GREF(uint16_t, inventory + 0xA32));
+    }
+    CHECK(game_coop_other(vars, 0, n + 6) == (n > 1));
+    save();
+    for (int i = 0; i < n; ++i) GREF(int, game_coop_pickup(vars, i)) = -1;
+    restore();
+    for (int i = 0; i < n; ++i) {
+        const gaddr inventory = GREF(gaddr, hero(i) + HERO_INVENTORY);
+        CHECK(game_coop_bag(vars, i, hero(i), 1) == (n > 2));
+        for (int j = 0; j < 32; ++j) CHECK(GREF(uint16_t, inventory + 0xA32 + j * 0x44) == i * 40 + j + 1);
+    }
+    if (n > 2) {
+        for (int i = 0; i < n; ++i) {
+            GREF(gaddr, hero(i) + HERO_INVENTORY) = 0x560000;
+            game_coop_bag(vars, i, hero(i), 0);
+        }
+        CHECK(!GREF(uint16_t, 0x560A32));
+        for (int i = 0; i < n; ++i) game_coop_bag(vars, i, hero(i), 1);
+        CHECK(GREF(uint16_t, 0x560A32) == 1);
+    }
+    CHECK(GREF(uint8_t, vars - 1) == 0xAB && GREF(uint8_t, vars + 0x90) == 0xAB);
+}
+
 int main(void) {
     openrac_guest_base = calloc(1, GUEST_RAM_SIZE);
     CHECK(openrac_guest_base);
@@ -301,6 +344,7 @@ int main(void) {
         health(n);
         ratios(n);
         turrets(n);
+        challenge(n);
         guards();
         if (n <= 2) CHECK(!sites.used);
         RAC4_HERE(int, MULTIPLAYER) = 1;

@@ -11,6 +11,10 @@ from __future__ import annotations
 import re
 
 IMPORTS = {
+    "coop_bag": "int coop_bag(void *, int, void *, int)",
+    "coop_held": "void * coop_held(void *, int)",
+    "coop_pickup": "void * coop_pickup(void *, int)",
+    "coop_other": "int coop_other(void *, int, int)",
     "coop_turrets": "void * coop_turrets(void *, int)",
     "coop_clear_turrets": "void coop_clear_turrets(void *)",
     "coop_release": "void coop_release(void *, int)",
@@ -42,6 +46,33 @@ IMPORTS = {
 }
 
 EDITS = {
+    "L01_004AF358": [
+        ("        do {", "        if (!coop_bag(p, i, q, 0)) do {"),
+        ("p->f80[i]", "*(s32 *)coop_held(p, i)"),
+        ("p->f88[i]", "*(s32 *)coop_pickup(p, i)"),
+    ],
+    "L01_004AF1F0": [
+        ("(s32 *)(linked + 0x88) + i", "coop_pickup(linked, i)"),
+    ],
+    "L01_004AF530": [
+        ("if (d->f88[idx] != -1)", "if (coop_pickup(d, idx) && d->f88[idx] != -1)"),
+        ("d->f88[idx]", "*(s32 *)coop_pickup(d, idx)", 3),
+        ("if (func_00547EC8(p->f26E4, item))",
+         "if (!coop_limit(0) || !coop_other(d, idx, item)) { if (func_00547EC8(p->f26E4, item))"),
+        ("func_00547DC8(p->f26E4, item, 0);", "func_00547DC8(p->f26E4, item, 0); }"),
+    ],
+    "L01_004AF620": [
+        ("linked = arg0->fAC;", "linked = arg0->fAC; if (!coop_pickup(linked, arg1)) return;"),
+        ("linked->f88[alt] == arg2", "coop_other(linked, arg1, arg2)"),
+        ("linked->f88[alt] != linked->f88[arg1]", "!coop_other(linked, arg1, linked->f88[arg1])"),
+        ("linked->f88[arg1]", "*(s32 *)coop_pickup(linked, arg1)", 4),
+        ("    s32 alt;", ""),
+        ("    alt = (arg1 ^ 1) & 1;", ""),
+    ],
+    "L01_004AF7E0": [
+        ("for (j = 0x1F; j >= 0; j--)", "if (!coop_bag(linked, i, q, 1)) for (j = 0x1F; j >= 0; j--)"),
+        ("*(s32 *)((u32)slots + (i << 2))", "*(s32 *)coop_held(linked, i)"),
+    ],
     "L01_00507260": [
         ("vars->f738 = 0;", "vars->f738 = 0; coop_clear_turrets(&vars->f734);"),
     ],

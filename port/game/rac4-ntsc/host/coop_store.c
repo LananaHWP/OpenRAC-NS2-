@@ -12,6 +12,9 @@
 #include "rac4_game.h"
 
 enum {
+    BAG = 12,
+    HELD = 13,
+    PICKUP = 14,
     TURRETS = 11,
     RATIO = 10,
     PREVIOUS = 9,
@@ -285,4 +288,45 @@ int game_coop_candidate(gaddr base, int slot, int pass) {
 
 int game_coop_lost(gaddr hero) {
     return seats() && (!hero || GREF(float, hero + HERO_HEALTH) <= 0.0f);
+}
+
+/* Placed object variables: two sets of 32 shorts, then two pairs of words.
+ * The +90 flag belongs to the object. Never move it or the callback argument. */
+gaddr game_coop_held(gaddr vars, int slot) {
+    return owned(vars + 0x80, slot, 4, HELD, vars);
+}
+
+gaddr game_coop_pickup(gaddr vars, int slot) {
+    return owned(vars + 0x88, slot, 4, PICKUP, vars);
+}
+
+int game_coop_other(gaddr vars, int slot, int item) {
+    const int n = seats();
+    if (!n) return GREF(int, game_coop_pickup(vars, (slot ^ 1) & 1)) == item;
+    for (int i = 0; i < n; ++i) {
+        if (i != slot && GREF(int, game_coop_pickup(vars, i)) == item) return 1;
+    }
+    return 0;
+}
+
+int game_coop_bag(gaddr vars, int slot, gaddr hero, int restore) {
+    const int n = seats();
+    if (!n) return 0; /* Use the original loop for each player, even if they share. */
+    if ((unsigned)slot >= (unsigned)n || !hero) return 1;
+    const gaddr inventory = GREF(gaddr, hero + HERO_INVENTORY);
+    for (int i = 0; i < slot; ++i) {
+        const gaddr other = hero_at(i);
+        if (other && GREF(gaddr, other + HERO_INVENTORY) == inventory) return 1;
+    }
+    const gaddr saved = owned(vars, slot, 0x40, BAG, vars);
+    for (unsigned j = 0; j < 32; ++j) {
+        const gaddr amount = inventory + 0xA32 + 0x44 * j;
+        if (restore) {
+            GREF(uint16_t, amount) = GREF(uint16_t, saved + 2 * j);
+        } else {
+            GREF(uint16_t, saved + 2 * j) = GREF(uint16_t, amount);
+            GREF(uint16_t, amount) = 0;
+        }
+    }
+    return 1;
 }

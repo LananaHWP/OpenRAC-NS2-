@@ -553,3 +553,7 @@ coop_clear_turrets	campaign	coop_clear_turrets	host	Clear additional counters wi
 coop_release	campaign	coop_release	host	Release an assigned gun	void (void *, int)
 coop_candidate	campaign	coop_candidate	host	First turret before second	int (void *, int, int)
 coop_lost	campaign	coop_lost	host	Missing or dead target in an extended campaign	int (void *)
+coop_bag	campaign	coop_bag	host	Save and restore each distinct inventory once	int (void *, int, void *, int)
+coop_held	campaign	coop_held	host	Equipped weapon before temporary challenge	void * (void *, int)
+coop_pickup	campaign	coop_pickup	host	Temporary weapon index	void * (void *, int)
+coop_other	campaign	coop_other	host	Any other holder of this item	int (void *, int, int)

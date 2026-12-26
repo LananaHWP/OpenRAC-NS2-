@@ -45,4 +45,9 @@ void game_coop_release(gaddr, int);
 int game_coop_candidate(gaddr, int, int);
 int game_coop_lost(gaddr);
 
+int game_coop_bag(gaddr, int, gaddr, int);
+gaddr game_coop_held(gaddr, int);
+gaddr game_coop_pickup(gaddr, int);
+int game_coop_other(gaddr, int, int);
+
 #endif
