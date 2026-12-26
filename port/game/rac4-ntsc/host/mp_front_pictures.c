@@ -209,7 +209,7 @@ static int read_picture(
                                    .width = (uint16_t)head[0],
                                    .height = (uint16_t)head[1],
                                    .bits = 8,
-                                   .swizzled = OPENRAC_UI_IMAGE_PALETTE_ORDER};
+                                   .swizzled = OPENRAC_UI_SWIZZLED_PALETTE};
 
     return 1;
 }

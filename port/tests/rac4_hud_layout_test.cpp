@@ -414,6 +414,8 @@ void rac4_screen_size(int* width, int* height) {
 
 void rac4_view_interface(int) {}
 
+void rac4_view_lines(int) {}
+
 // The game's layouts, without the port's side-by-side option (rac4_views_test.c).
 int rac4_views_beside(void) {
     return 0;

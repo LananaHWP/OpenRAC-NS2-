@@ -32,6 +32,7 @@ MAX_JOBS = 8
 # In addition to every rac4 C test, run these standalone checks of the same parts.
 SHARED = set("""
     rac4_coop_mouse
+    control_protocol
     level_descriptor level_program load_exec graph_dma coll_line water_plane ps2float ps2double
     net_hits net_playback mp_server mpui_words keyboard_mouse_rac4 key_prompts rac4_profile
     rac4_hud_layout frame_anchor frame_record screen_effect display_list view_mobys

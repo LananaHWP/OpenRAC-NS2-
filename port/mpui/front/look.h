@@ -9,6 +9,7 @@
 
 #include <string_view>
 
+#include "mpui/front/contract.h"
 #include "mpui/front/geometry.h"
 
 namespace openrac::mpui::front {
@@ -17,6 +18,7 @@ class Front;
 class Painter;
 class Ui;
 struct Frame;
+struct ListRow;
 
 // The gold and amber names are Up Your Arsenal's; each game puts its own colours in their places.
 struct Colours {
@@ -73,6 +75,16 @@ struct Look {
     void (*scroll_bar)(Painter& paint, const Area& track, const Area& thumb, bool lit) = nullptr;
     // Draws the server over a page, in the place its frame gives (Frame::status).
     void (*status)(Front& front, const Area& area) = nullptr;
+    // Draws the picture of `screen` at the top of a page's side, leaves `keep` of its height for the
+    // rest and takes what it used off `side`. Returns where it is; nothing where none fits.
+    Area (*side_art)(Front& front, Area& side, int screen, float keep) = nullptr;
+    // Shows a player in 3D over a page's side, with the name and `about` at the foot.
+    void (*side_player)(
+        Front& front, const Area& side, const openrac_front_person& person, std::string_view about
+    ) = nullptr;
+    // An open game's row in FIND GAME and its height, in the place of one line of columns.
+    void (*game_row)(Front& front, const ListRow& row, const openrac_front_game& game) = nullptr;
+    float game_pitch = 0.0f;
     // Screens of the game's own, which draw their frame themselves and return its places.
     Frame (*online)(Front& front, std::string_view title) = nullptr;
     Frame (*create)(Front& front, std::string_view title) = nullptr;

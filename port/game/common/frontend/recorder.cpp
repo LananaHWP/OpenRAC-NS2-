@@ -85,6 +85,8 @@ renderer::StripRecord strip_record(
     out.untextured = (d.material.flags & OPENRAC_MATERIAL_UNTEXTURED) != 0;
     out.liquid = (d.flags & OPENRAC_STRIP_LIQUID) != 0;
     out.fogged = (d.flags & OPENRAC_STRIP_FOG) != 0;
+    out.fog_inverse = (d.flags & OPENRAC_STRIP_FOG_INVERSE) != 0;
+    out.tested = (d.flags & OPENRAC_STRIP_ALPHA_TEST) != 0;
     out.chain_depth = (d.flags & OPENRAC_STRIP_CHAIN_DEPTH) != 0;
     out.second_layer = (d.flags & OPENRAC_STRIP_SECOND_LAYER) != 0;
     out.frame_copy = (d.flags & OPENRAC_STRIP_FRAME_COPY) != 0;
@@ -243,6 +245,7 @@ bool ui_item(std::span<const std::uint8_t> ram, const openrac_game_ui_item& item
     out.place = item.side != 0.0f || item.down != 0.0f ? item.place : 0u;
     std::memcpy(out.view, item.view, sizeof(out.view));
     out.down = item.down;
+    out.line = item.line;
 
     // A host glyph page is already decoded. Keep it alive with its frame like any game page.
     if ((item.flags & OPENRAC_UI_GLYPH) && !item.image.bits) {
@@ -373,7 +376,8 @@ bool strip(std::span<const std::uint8_t> ram, const openrac_frame_strip_desc& d)
     // A flag the contract does not name is refused.
     if ((d.flags
          & ~(OPENRAC_STRIP_LIQUID | OPENRAC_STRIP_FOG | OPENRAC_STRIP_CHAIN_DEPTH
-             | OPENRAC_STRIP_GAME_CUT | OPENRAC_STRIP_SECOND_LAYER | OPENRAC_STRIP_FRAME_COPY))
+             | OPENRAC_STRIP_GAME_CUT | OPENRAC_STRIP_SECOND_LAYER | OPENRAC_STRIP_FRAME_COPY
+             | OPENRAC_STRIP_FOG_INVERSE | OPENRAC_STRIP_ALPHA_TEST))
             != 0
         || (untextured && fogged)) {
         return false;

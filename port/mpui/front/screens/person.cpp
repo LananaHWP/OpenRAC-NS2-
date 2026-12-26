@@ -294,6 +294,7 @@ void draw_head(Front& front, Area area, const openrac_front_person& person) {
 
     Area line = area;
     front.ui().ping(line.cut_right(44.0f), person.ping);
+    line.cut_right(look().row_mark);
     draw_card_icons(front, line.cut_left(36.0f), person, false);
     line.cut_left(2.0f);
     std::string facts = describe_card(person);

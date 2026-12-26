@@ -154,13 +154,16 @@ static void fill_games(openrac_front_state* state) {
 
         openrac_front_game* out = &g_games[shown++];
 
-        *out = (openrac_front_game){.key = rac4_front_game_key(from->code),
-                                    .map = map,
-                                    .mode = ad->mode,
-                                    .players = from->players,
-                                    .most = most,
-                                    .ping = rules->ping >= 0 ? rules->ping : rules->host_ms,
-                                    .minutes = ad->rules[RULE_MINUTES]};
+        *out = (openrac_front_game){
+            .key = rac4_front_game_key(from->code),
+            .map = map,
+            .mode = ad->mode,
+            .players = from->players,
+            .most = most,
+            .ping = rules->ping >= 0 ? rules->ping : rules->host_ms,
+            .minutes = ad->rules[RULE_MINUTES],
+            .plan = rac4_front_plan(RAC4_FRONT_MAP_PHOTO + map)
+        };
         out->ping = rules->revision != 0 ? out->ping : -1;
         out->flags |= rule_flags(rules);
         out->flags |= friends > 0 ? OPENRAC_FRONT_GAME_FRIENDS : 0;

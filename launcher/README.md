@@ -84,9 +84,14 @@ the game you used last.
   `~/Library/Application Support/OpenRAC` on macOS, `$XDG_DATA_HOME/openrac`
   or `~/.local/share/openrac` on Linux. Each slot shows its planet, bolts and
   save time, with backups you can restore. Its folder is in Settings,
-  **Files**. **Edit** opens a slot in the save editor: planet, bolts, health
-  upgrades, weapons, gadgets, ammo, gold weapons, gold bolts, planets and
-  skill points. **Advanced save editing** adds every field and the raw bytes.
+  **Files**. **Edit** opens a slot in the save editor. The choices depend on
+  the game. Ratchet & Clank has gold weapons, gold bolts, gadgets and more.
+  Its **Advanced save editing** option adds every field and the raw bytes.
+  In [Deadlocked and Gladiator](docs/RAC4_SAVE_FORMAT.md) you can change
+  bolts, XP and max nanotech, Dread Points, medals, skins, mission wins,
+  skill points and game options. You can also get weapons, level up, fill
+  ammo and fit Alpha and Omega Mods. Campaign and Challenge Mode both work.
+  **Edit** beside a co-op save changes only that party's slot.
   The editor will not write while the game runs, backs up the card before
   every write, and offers Undo
   ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#the-save-editor)).
