@@ -116,6 +116,20 @@ class Generator(unittest.TestCase):
         self.assertEqual(view.text("func_00400000", "src/game/a.c"), "func_00400020")
         self.assertEqual(view.text("func_00400000", "src/game/b.c"), "func_00400010")
 
+    def test_a_headers_inline_call_gets_the_name_measured_for_the_file_that_includes_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for file, text in {"include/pal/a.h": "static void f(void) { func_00400000(); func_00400030(); }",
+                               "src/pal/game/a.c": '#include "pal/a.h"\nvoid func_00500000(void) { f(); }',
+                               "src/pal/game/b.c": '#include "pal/a.h"\nvoid func_00500010(void) { f(); }'}.items():
+                path = Path(tmp) / file
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+            table = {"units": {"src/pal/game/a.c": {"func_00400000": "func_00400010", "func_00400030": "func_00400040"},
+                               "src/pal/game/b.c": {"func_00400030": "func_00400050"}}}
+            rac4.name_headers(Path(tmp), table, {("src/pal/game/a.c", "func_00500000"): "func_00500000",
+                                                 ("src/pal/game/b.c", "func_00500010"): "func_00500010"})
+            self.assertEqual(table["units"]["include/pal/a.h"], {"func_00400000": "func_00400010"})
+
     def test_multiplayer_menu_words_move_with_level_zero(self):
         facts = json.loads((rac4.RELEASE / "release/release.json").read_text())
         with tempfile.TemporaryDirectory() as tmp:

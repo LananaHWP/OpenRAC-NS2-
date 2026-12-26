@@ -319,6 +319,10 @@ static void hand_list(gaddr list, int count) {
 #define MOBY_LIGHTS 0x36u
 #define LIGHTS_GLOW 8u
 
+/* Set in the flags for every view of the screen but the first: a moby that an earlier one drew stays
+ * marked. A player's sights find what is marked alone, so his own view must count whichever is last. */
+#define KEEP_MARKS 2
+
 /* MobyProc (0x00470BF0, hand-written; rac3 func_003CB798): `count` mobys from `list`, or, for -1, all
  * of the world's up to the table's end. Marks each as drawn or not, as the console does, and hands
  * them to the window. `packets`, where its jobs would have gone, comes back a row on, as from a pass
@@ -329,8 +333,6 @@ int func_00470BF0(int first, int packets, int count, int flags) {
     static gaddr hidden[MOBY_MOST];
     const moby_tests tests = read_tests();
     int hides = 0;
-
-    (void)flags;
 
     /* Each moby in play, up to the end's mark. */
     for (int i = 0; i < MOBY_MOST && (count < 0 || i < count); ++i) {
@@ -354,10 +356,17 @@ int func_00470BF0(int first, int packets, int count, int flags) {
             continue;
         }
 
-        b[MOBY_DRAWN] = (uint8_t)passes(&tests, b);
+        const int drawn = passes(&tests, b);
+
+        /* As the console's: set by every view, cleared by the first alone. */
+        if (drawn) {
+            b[MOBY_DRAWN] = 1;
+        } else if ((flags & KEEP_MARKS) == 0) {
+            b[MOBY_DRAWN] = 0;
+        }
 
         /* Its lights glow, and with them all that does this frame. */
-        if (b[MOBY_DRAWN] != 0 && (GREF(uint16_t, m + MOBY_LIGHTS) & LIGHTS_GLOW) != 0) {
+        if (drawn && (GREF(uint16_t, m + MOBY_LIGHTS) & LIGHTS_GLOW) != 0) {
             WORD(uint32_t, GLOW_FLAGS) |= GLOW_BY_MOBY;
         }
 

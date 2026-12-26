@@ -29,6 +29,7 @@
 #define ROOMS 32
 #define ROOM_SEATS 64 /* of a chat room */
 #define NO_CLIENT 0xFF
+#define VOICE_ALLOWED 2 /* openrac_chat_member::voice */
 
 static openrac_front_game g_games[MP_GAMES];
 static openrac_front_room g_rooms[ROOMS];
@@ -433,6 +434,33 @@ static void copy_line(openrac_front_line* out, const struct openrac_chat_line* l
 }
 
 /* What was said here and in private, by time. */
+/* What the server allows, and whether the player uses it. */
+static void fill_voice(openrac_front_state* state) {
+    int may = openrac_online.voice.lobby, speaks = 0;
+
+    for (int n = 0; n < openrac_online.count; n++) {
+        const struct openrac_chat_member* member = &openrac_online.members[n];
+
+        if (member->session != 0 && member->session == openrac_online.session) {
+            may |= member->voice == VOICE_ALLOWED;
+            speaks = member->speaking;
+        }
+    }
+
+    state->can_talk = may && openrac_game_option("game_voice", 0);
+    state->voice_off = may && !state->can_talk;
+    state->talking = openrac_online.hud.talk || speaks;
+    state->voice_trouble[0] = 0;
+
+    if (openrac_online.voice.mode != 0 && openrac_online.hud.trouble != NULL) {
+        rac4_front_copy(
+            state->voice_trouble,
+            sizeof state->voice_trouble,
+            openrac_say(openrac_online.hud.trouble)
+        );
+    }
+}
+
 static void fill_lines(openrac_front_state* state) {
     const struct mp_client* c = rac4_mp_client();
     int said, private, count = 0, same = 0;
@@ -447,6 +475,7 @@ static void fill_lines(openrac_front_state* state) {
     }
 
     state->can_chat = openrac_online.send != NULL;
+    fill_voice(state);
 
     for (int a = 0, b = 0; (a < said || b < private) && count < LINES;) {
         const int whisper = a == said || (b < private && whispers[b].time < talk[a].time);

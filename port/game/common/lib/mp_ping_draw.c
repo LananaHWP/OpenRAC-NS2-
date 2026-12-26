@@ -189,7 +189,9 @@ static void hint(const PingHud* hud, char* words, float x, float y) {
 static void wheel(const PingHud* hud, const PingCamera* camera, int selection, int64_t now) {
     static const int offsets[4][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
     const float s = hud->scale;
-    const float cx = 129 * s - camera->side, cy = camera->height / 2 - 16 * s;
+    /* In a low view it would lie on Deadlocked's list of weapons: there it stands right of that. */
+    const float aside = hud->game->plain_marks && camera->height < 300 ? 48 : 0;
+    const float cx = 129 * s - camera->side + aside, cy = camera->height / 2 - 16 * s;
     for (int i = 0; i < 4; ++i) {
         const float x = cx + offsets[i][0] * 43 * s, y = cy + offsets[i][1] * 43 * s;
         const PingStyle* style = &hud->styles[i];

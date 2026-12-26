@@ -67,6 +67,8 @@
 #define LINES_TOP 360.0f
 /* The height of one of two views, which the lines are laid out for. */
 #define HALF_VIEW 208.0f
+/* The height the player card is laid out in where two views share the picture. */
+#define CARD_IN_SPLIT 300.0f
 #define WHOLE_VIEW 416.0f
 /* The same for two views and for more, how far apart lines are, and how high one is. */
 #define LINES_TOP_TWO 156.0f
@@ -221,7 +223,8 @@ static int measure(mp_hud_view* v) {
         v->middle_x = canvas.middle_x;
         v->middle_y = canvas.middle_y;
         v->scale = 0.75f;
-        v->panel_h = fminf(canvas.height, HALF_VIEW);
+        /* The player card's title and three rows, a line each in the smaller letters. */
+        v->panel_h = CARD_IN_SPLIT;
         v->views = 2;
         v->beside = canvas.beside;
     }
@@ -250,7 +253,7 @@ static float highlight_y(int row, int views) {
 }
 
 static float highlight_h(int views) {
-    return views == 2 ? 0.07f : 0.05f;
+    return views == 2 ? 0.062f : 0.05f;
 }
 
 static void game_hud(int local, int shown) {
