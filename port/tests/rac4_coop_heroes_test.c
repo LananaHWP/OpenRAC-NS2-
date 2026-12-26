@@ -281,6 +281,36 @@ static void lose(void) {
     }
 }
 
+/* The first lesson, by the player who is still on his pad. */
+static int lesson[2];
+
+int64_t func_L01_004563B8(int player) {
+    return lesson[player];
+}
+
+/* The added heroes wait in the first lesson as long as the second hero, and nobody else is touched. */
+static void waits(void) {
+    for (int heroes = 2; heroes <= 4; heroes++) {
+        for (int on = 0; on < 2; on++) {
+            start(on ? 21 : 22, heroes);
+            lesson[0] = 1;
+
+            for (lesson[1] = 1; lesson[1] >= 0; lesson[1]--) {
+                for (int slot = 0; slot < heroes; slot++) {
+                    GREF(int16_t, rac4_coop_hero(slot) + HERO_STUNNED) = 0;
+                    func_00534D70(rac4_coop_hero(slot));
+                    CHECK(
+                        GREF(int16_t, rac4_coop_hero(slot) + HERO_STUNNED)
+                        == (slot >= 2 && on && lesson[1] ? 2 : 0)
+                    );
+                }
+            }
+        }
+    }
+
+    lesson[0] = lesson[1] = 0;
+}
+
 static void menus(void) {
     start(22, 2);
     CHECK(func_004983E8(7) == 99);
@@ -352,6 +382,7 @@ int main(void) {
     numbers();
     places();
     lose();
+    waits();
     menus();
     colors();
     rules();

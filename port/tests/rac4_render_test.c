@@ -257,6 +257,14 @@ static void test_mobys(void) {
     CHECK(GREF(uint8_t, TABLE + 0x231u) == 1);
     view_opened = 1.0f;
 
+    /* The second view of a split screen adds to the first's marks; the next first one clears them. */
+    func_00470BF0((int)TABLE, 0, -1, 1);
+    GREF(uint8_t, TABLE + 0x231u) = 1;
+    func_00470BF0((int)TABLE, 0, -1, 3);
+    CHECK(GREF(uint8_t, TABLE + 0x31u) == 1 && GREF(uint8_t, TABLE + 0x231u) == 1);
+    func_00470BF0((int)TABLE, 0, -1, 1);
+    CHECK(GREF(uint8_t, TABLE + 0x31u) == 1 && GREF(uint8_t, TABLE + 0x231u) == 0);
+
     /* A preview's copies, outside the table, are handed as the mobys they are of. */
     GREF(gaddr, 0x0022140Cu) = TABLE;
     GREF(gaddr, 0x00221410u) = TABLE + 0x600u;
@@ -266,7 +274,7 @@ static void test_mobys(void) {
 
     /* A menu's list is not the world's. */
     func_00470BF0((int)TABLE + 0x200, 0, 1, 0);
-    CHECK(moby_marks == 3 && listed_count == 1 && GREF(uint8_t, TABLE + 0x231u) == 0);
+    CHECK(moby_marks == 6 && listed_count == 1 && GREF(uint8_t, TABLE + 0x231u) == 0);
 }
 
 /* The sky's shells and stars, and the terrain's place in the frame. */

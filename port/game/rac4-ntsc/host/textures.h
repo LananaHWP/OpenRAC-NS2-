@@ -30,6 +30,9 @@ void rac4_texture_place_rows(int block, gaddr data, int rows);
  * whole frame in its texels goes to `width` and `height`. */
 int rac4_texture_frame(uint64_t texture, float* width, float* height);
 
+/* Whether handle `texture` names the round mask of the effects' heat haze (effect texture 0x3B). */
+int rac4_texture_haze_mask(uint64_t texture);
+
 /* What a handle names, for the world's quads (common/lib/strip_state.h's openrac_strip_image). */
 int rac4_strip_image(uint64_t texture, openrac_game_ui_image* out);
 

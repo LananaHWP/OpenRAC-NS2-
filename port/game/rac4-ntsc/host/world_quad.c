@@ -149,6 +149,13 @@ int rac4_corner_quad(gaddr positions, gaddr colours, gaddr coordinates) {
 
     const int lines = quad.settings.blend == BLEND_LINES;
 
+    /* The mask of a patch of heat haze (jump pads, jets) stays a strip, as the copy of the frame
+     * that is laid over it: the window makes one patch of the two (renderer::frame_copy_haze). As a
+     * quad it would come after the copy, which would then show as a square. */
+    if (rac4_texture_haze_mask(quad.settings.texture)) {
+        return 0;
+    }
+
     /* Not a panel: a picture of the game's. */
     if (!rac4_texture_panel(quad.settings.texture)) {
         found = rac4_strip_image(quad.settings.texture, &quad.quad.image);

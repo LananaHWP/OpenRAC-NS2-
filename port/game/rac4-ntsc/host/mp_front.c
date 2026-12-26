@@ -290,11 +290,18 @@ void rac4_front_want_coop(void) {
     g_coop = 1;
 }
 
+static int is_score(int page) {
+    return page == PAGE_SCORE || page == PAGE_SCORE_AFTER;
+}
+
 void rac4_front_close(void) {
     const gaddr manager = GREF(gaddr, MENU_MANAGER);
 
-    /* From the title straight here no page of the menus was open yet. */
-    if (g_open && manager != 0 && GREF(gaddr, manager + MANAGER_PAGE) == 0) {
+    /* From the title straight here no page of the menus was open yet. After a match the disc still asks
+     * for its GAME SCORE, whose place the results had. */
+    if (g_open && manager != 0
+        && (GREF(gaddr, manager + MANAGER_PAGE) == 0
+            || is_score(GREF(int32_t, manager + MANAGER_NEXT)))) {
         GREF(int32_t, manager + MANAGER_NEXT) = PAGE_MULTIPLAYER;
     }
 
@@ -341,9 +348,12 @@ static void draw_front(void) {
     }
 }
 
-/* 0x00719430, mp_menu_change_page. */
+/* 0x00719430, mp_menu_change_page. The disc's GAME SCORE has ten rows, so after a match online the
+ * port's results come in its place. */
 void func_L00_00719430(gaddr manager) {
-    if (GREF(int32_t, manager + MANAGER_NEXT) == PAGE_NETWORK_SETUP) {
+    const int next = GREF(int32_t, manager + MANAGER_NEXT);
+
+    if (next == PAGE_NETWORK_SETUP || (is_score(next) && rac4_front_has_results())) {
         GREF(int32_t, manager + MANAGER_NEXT) = -1;
         open_front();
         return;
@@ -383,7 +393,7 @@ static int shows_score(gaddr manager) {
          page = GREF(gaddr, page + PAGE_UNDER)) {
         const int number = GREF(int32_t, page + PAGE_NUMBER);
 
-        if (number == PAGE_SCORE || number == PAGE_SCORE_AFTER) {
+        if (is_score(number)) {
             return 1;
         }
 

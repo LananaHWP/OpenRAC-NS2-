@@ -100,7 +100,8 @@ enum {
     SAY_APART, /* u32 run: this game has gone on without what another still had: a meeting */
     SAY_HERE, /* a guest at a meeting: u32 run, u32 who, s16 level: `who` is another in each game */
     SAY_AT,   /* host at a meeting: u32 run, s16 level */
-    SAY_ASK   /* a guest before his first level: u32 who: he wants the progress */
+    SAY_ASK,  /* a guest before his first level: u32 who: he wants the progress */
+    SAY_BYE   /* this player leaves now: nobody waits until his room says so */
 };
 
 /* The messages of COOP_STATE, by their first word; the run is the second. */
@@ -124,6 +125,7 @@ static struct {
     unsigned seats;
     unsigned joining; /* the seats that play on from the next meeting; 0 for those of now */
     unsigned carded;  /* host: the guests who have his card */
+    unsigned bye;     /* who said that he leaves, until he comes again */
     uint32_t run;     /* one more at each meeting */
     uint32_t loads;   /* rac4_program_loads as the load began */
     int fresh;        /* blanks since the pads were last taken */
@@ -197,7 +199,7 @@ static uint32_t word_of(const uint8_t* p) {
 
 /* The seats that are somebody's. */
 static unsigned seated(void) {
-    return s.alone ? 1u << s.own : s.link->seated();
+    return s.alone ? 1u << s.own : s.link->seated() & ~s.bye;
 }
 
 static int seat_count(void) {
@@ -386,6 +388,10 @@ static void end_as(int end) {
     }
 
     fprintf(stderr, "[info] rac4: co-op: seat %d is out of the game (%d)\n", s.own, end);
+
+    const uint8_t bye[1] = {SAY_BYE};
+
+    say(COOP_ALL, bye, sizeof bye);
     s.phase = LEAVING;
     s.level = 0;
     s.meet = COOP_NO_END;
@@ -507,6 +513,7 @@ static void say_here(void) {
 
 /* Another game sits in seat `from`: nothing of the one before counts. */
 static void forget(int from) {
+    s.bye &= ~(1u << from);
     s.carded &= ~(1u << from);
     free(s.in[from].bytes);
     free(s.out[from].bytes);
@@ -645,6 +652,8 @@ static void take_control(int from, const uint8_t* p, size_t size) {
         take_meet(word_of(p + 1), word_of(p + 5), p[9]);
     } else if (size == 11 && p[0] == SAY_HERE && s.own == s.host) {
         take_here(from, word_of(p + 1), word_of(p + 5), (int16_t)(p[9] | p[10] << 8));
+    } else if (size == 1 && p[0] == SAY_BYE) {
+        s.bye |= 1u << from;
     } else if (size == 5 && p[0] == SAY_ASK && s.own == s.host) {
         take_ask(from, word_of(p + 1));
     } else if (size == 7 && p[0] == SAY_AT && from == s.host) {
@@ -1017,6 +1026,7 @@ static void meet(uint32_t tick) {
     func_00157F98();
 
     if (s.joining != 0) {
+        s.bye &= ~s.joining;
         s.seats = s.joining & (seated() | 1u << s.own);
         s.joining = 0;
     }
@@ -1309,6 +1319,10 @@ int rac4_coop_pad(int pad, uint16_t* buttons, uint8_t analog[4]) {
 
 int rac4_coop_motor(int pad) {
     return pad == s.own ? 0 : -1;
+}
+
+int rac4_coop_skin(int seat) {
+    return s.phase != OFF && seat >= 0 && seat < COOP_SEATS ? s.skin[seat] : -1;
 }
 
 uint32_t rac4_coop_ms(void) {

@@ -1265,6 +1265,11 @@ static void test_world_quads(void) {
         CHECK(world_quad.flags == OPENRAC_QUAD_IMAGE && world_quad.image.pixels == 0x004000C0u);
         CHECK(world_quad.material.source_k == 1 && world_quad.material.dest_k == -1);
 
+        /* The mask of a patch of heat haze stays a strip, until another texture is in its place. */
+        CHECK(rac4_texture_haze_mask(func_00448F98(0x3B)));
+        CHECK(rac4_corner_quad(at, at + 0x100u, at + 0x200u) == 0 && world_quads == before + 4);
+        CHECK(!rac4_texture_haze_mask(func_00448F98(2)));
+
         /* The weapon upgrade's colour field, square to the view: to the sides of a wide picture. */
         for (int i = 0; i < 4; ++i) {
             GREF(float, at + (gaddr)i * 16u) = 10.0f;

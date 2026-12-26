@@ -70,7 +70,7 @@ SEE = re.compile(r"mp-probe see t=(-?\d+) slot=(\d+) client=(\d+) state=(-?\d+) 
 RESULT = re.compile(r"mp-probe result slot=(\d+) .* kills=(-?\d+) deaths=(-?\d+) .*?suicides=(-?\d+)")
 STATE = re.compile(r"mp-probe link=(-?\d+) ended=\d+ match=(-?\d+) .*members=(\d+) me=(-?\d+)")
 TRAFFIC = re.compile(r"mp-probe traffic t=(-?\d+) stream (\d+) (\d+) datagrams (\d+) (\d+) packets (\d+) (\d+)")
-MOST = 180.0     # seconds a run may last
+MOST = 1200.0    # seconds a run may last, for a match of fifteen minutes; --seconds is what it does last
 PLAYING = 6      # enum mp_match_phase's MATCH_PLAYING
 LATEST = 1000    # ms: the longest delay looked for
 STEP = 10        # ms between two tried delays
@@ -174,6 +174,23 @@ def compare(own: list, seen: list) -> dict | None:
     return best | {"ran": ran, "still": still / ran if ran else 0.0}
 
 
+def crowd(views: list[View], pairs: list[dict], texts: list[str]) -> str:
+    """A full room in three lines: how late and how far off its players see each other, whether every console saw
+    everybody's deaths, and how many pictures (a tick each) a second the consoles came to."""
+    lines = []
+    if pairs:
+        late, off = sorted(x["late"] for x in pairs), sorted(x["off"] for x in pairs)
+        lines.append(f"{len(pairs)} views: late {statistics.median(late):.0f} ms, at most {late[-1]}; "
+                     f"off {statistics.median(off):.2f}, at most {off[-1]:.2f}")
+    own = {v.me: v.deaths.get(v.me, 0) for v in views}
+    missed = sum(max(0, n - v.deaths.get(who, 0)) for v in views for who, n in own.items())
+    lines.append(f"{sum(own.values())} deaths; {missed} of them not seen on another console")
+    rate = sorted(int(m[1]) for t in texts if (m := re.search(r"\d+ frames, (\d+) a second", t)))
+    if rate:
+        lines.append(f"pictures a second: {statistics.median(rate):.0f}, at least {rate[0]}")
+    return "\n".join(lines)
+
+
 def play(a: argparse.Namespace, server, links: list) -> list:
     """Every console's run, all at the same time."""
     results: list = [None] * a.players
@@ -236,14 +253,14 @@ def judge(views: list[View], room_only: bool, room: int = 0, first: int = 1) -> 
         elif v.phase < PLAYING and not room_only:
             wrong.append(f"console {i + 1}: never in the match (phase {v.phase})")
     pairs = []
-    if room_only or wrong:
+    if (room_only and len(views) <= CROWD) or wrong:
         return pairs, wrong
     for i, v in enumerate(views, first - 1):
         for j, other in enumerate(views, first - 1):
             if i == j:
                 continue
             got = compare(other.paths.get(other.me, []), v.paths.get(other.me, []))
-            if not got or not got["ran"] or got["still"] == 1:
+            if not room_only and (not got or not got["ran"] or got["still"] == 1):
                 wrong.append(f"console {i + 1} never saw the hero of console {j + 1} run")
             if got:
                 pairs.append({"viewer": i + 1, "hero": j + 1} | got)
@@ -325,7 +342,9 @@ def main() -> int:
               f"results (slot, kills, deaths, suicides) {views[0].results}")
     wrong += [f"console {i + 1} crashed (exit {r.exit_code})" if r else f"console {i + 1} did not start"
               for i, r in enumerate(runs, a.first - 1) if not r or r.status == "crash"]
-    for x in pairs:
+    if len(runs) > CROWD:
+        print(crowd(views, pairs, texts))
+    for x in pairs if len(runs) <= CROWD else ():
         print(f"console {x['viewer']} sees {x['hero']}: late {x['late']} ms, off {x['off']:.2f}, "
               f"worst {x['worst']:.2f}, still {x['still']:.0%} of {x['ran']} looks")
     rates = [traffic(t) for t in texts]

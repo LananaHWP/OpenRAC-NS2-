@@ -47,6 +47,14 @@ class Numbers(unittest.TestCase):
         self.assertIn("never in the match", online.judge(staging, False)[1][0])
         self.assertEqual(online.judge(staging, True), ([], []))
 
+    def test_a_crowd(self):
+        dying = "".join(f"mp-probe see t={t} slot=1 client=1 state=0 1 2 3 hp={hp}\n" for t, hp in ((1, 50), (2, 0)))
+        views = [online.View(log(0, {0: 0, 1: 120})), online.View(log(1, {0: 200, 1: 0}) + "\n" + dying)]
+        said = online.crowd(views, online.judge(views, False)[0], ["100 frames, 59 a second", "9 frames, 48 a second"])
+        self.assertIn("2 views: late 160 ms, at most 200;", said)
+        self.assertIn("1 deaths; 1 of them not seen on another console", said)
+        self.assertIn("pictures a second: 54, at least 48", said)
+
     def test_traffic(self):
         text = ("mp-probe traffic t=1000 stream 100 200 datagrams 1000 3000 packets 10 30 wanted 00000000\n"
                 "mp-probe traffic t=3000 stream 300 600 datagrams 5000 9000 packets 70 90 wanted 00000002\n")

@@ -3,10 +3,11 @@
  *
  * See mp_client.h. A frame that does not hold what its packet says changes nothing: a room's roster
  * is read whole into `pending` before the room takes it. */
+#include "mp_client.h"
+
 #include <stdlib.h>
 #include <string.h>
 
-#include "mp_client.h"
 #include "openrac/game_host.h"
 #include "openrac/host_env.h"
 #include "openrac/player_login.h"
@@ -38,6 +39,7 @@ typedef openrac_net_reader reader;
 #define MP_POLICY_VERSION 1
 #define MP_EVERY_PLATFORM 31
 #define MP_EVERY_INPUT 63
+#define ROOM_VOICE 4         /* a flag of a room: its players may talk */
 #define TIME_ANSWER_BYTES 16 /* the time asked with, and the server's */
 #define MP_RELAY_WORDS 4     /* The most words before a relay's bytes. */
 #define ACK_MS 1000          /* A source this long silent has nothing left to confirm. */
@@ -1575,8 +1577,7 @@ static int send_sample(
         return send_repeats(c, sample, n);
     }
 
-    return send_datagram(c, sample, n)
-           || send_state_tcp(c, sample, n);
+    return send_datagram(c, sample, n) || send_state_tcp(c, sample, n);
 }
 
 const struct mp_traffic* mp_client_traffic(const struct mp_client* c) {
@@ -2044,19 +2045,20 @@ int mp_client_create(struct mp_client* c, const struct mp_advert* advert) {
     }
 
     if (filtered(c)) {
-        /* A room for everybody: no flags, every platform and input, nobody barred or named. */
+        /* A room for everybody: they may talk where the server has voice, every platform and input,
+         * nobody barred or named. */
         put_policy(c);
         put_u8(c, c->advert.capacity);
         put_text(c, c->advert.name);
-        put_u8(c, 0);
+        put_u8(c, c->admin ? ROOM_VOICE : 0);
         put_u8(c, MP_EVERY_PLATFORM);
         put_u8(c, MP_EVERY_INPUT);
         put_u8(c, 0);
         put_u8(c, 0);
 
-        /* No ping limit, no voice, idle players stay. */
+        /* No ping limit (two bytes), voice, idle players stay. */
         if (c->admin) {
-            put_i32(c, 0);
+            put_i32(c, 1 << 8);
         }
 
         put_text(c, "");
