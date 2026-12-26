@@ -52,3 +52,7 @@ func_L00_00619EA8	overlay_619EA8.c
 patched_step	static s32 patched_step(s32 i) { return 11; }
 patched_zero	static s32 patched_zero(void) { return 0; }
 func_L00_0071BA48	overlay_71BA48.c
+# The EMP's record (item 12, the co-op players' own) has no standing sequence: the short at +0x30 is -1. Let go of L2 with it in
+# hand and the matching C sets the hero's sequence -1, the word before the class's list: 0x10014020, which the console
+# reads as an empty register page for the one frame until the next state sets sequence 0. That is what it is here at once.
+func_00512650	game_512650.c
