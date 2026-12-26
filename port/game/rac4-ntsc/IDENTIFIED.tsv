@@ -460,3 +460,7 @@ code	func_L00_0068E1C0	0x0068E1C0	weather_draw	the zone's snow, weather through 
 code	func_L00_0068D9A0	0x0068D9A0	weather_layers	the flat tint with lightning and the two mappings of a scrolling texture
 code	func_L00_0068AC58	0x0068AC58	colour_filter	draws the view in shades of grey or sepia by the green channel
 code	func_004F8778	0x004F8778	screen_composite	a copy over the view by destination alpha or fixed weight, mixed or added
+code	func_L01_00517048	0x00517048	transporter_beam_draw	the green beam of DreadZone Station's transporter: two rings joined by L01_00555628, colour 208020, added
+code	func_L01_00555628	0x00555628	tube_draw	rings of points round a matrix's first axis joined into strips: texture, scroll, blend kind, sides
+data	-	0x0021DAE8	vendor_omega_unlocked	a byte for each omega mod: 1 puts it in the vendor (func_004E73D8)
+data	-	0x0020FF20	bot_vendor_unlocked	a byte for each bot weapon and upgrade, 1 to 16 (func_004E7428)
