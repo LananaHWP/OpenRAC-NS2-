@@ -184,6 +184,41 @@ static void stats(int n) {
     CHECK(GREF(uint8_t, game_coop_start(PROGRESS + 0x27, n - 1)) == n + 2);
 }
 
+static void kills(int n) {
+    const gaddr base = 0x329B0C, page = 0x3096A8, entry = page + 0x88 + 0x24;
+    memset(G(base - 1), 0xAA, 10);
+    memset(G(base), 0, 8);
+    memset(G(page), 0xBB, 0x170);
+    game_coop_clear_kills();
+    for (int i = 0; i < n; ++i) {
+        for (int j = 0; j <= i; j++) game_coop_credit(base, i);
+    }
+    if (n > 2) game_coop_credit(base, n);
+    CHECK(GREF(int, base) == 1 && GREF(int, base + 4) == (n > 1 ? 2 : 0));
+    CHECK(GREF(uint8_t, base - 1) == 0xAA && GREF(uint8_t, base + 8) == 0xAA);
+    memcpy(G(page + 0x14), G(base), 8);
+    game_coop_results(page + 8);
+    CHECK(GREF(uint8_t, page + 7) == 0xBB && GREF(uint8_t, page + 0x7C) == 0xBB);
+    save();
+    game_coop_clear_kills();
+    CHECK(game_coop_winner(page + 0x14, n > 1) == n - 1);
+    game_coop_results(page + 8);
+    CHECK(game_coop_winner(page + 0x14, n > 1) == (n > 1));
+    restore();
+    game_coop_results(page + 8);
+    CHECK(game_coop_winner(page + 0x14, n > 1) == n - 1);
+    CHECK(!game_coop_kill_text(entry + 0x48));
+    GREF(int, entry) = 1;
+    GREF(int, entry + 0x24) = 2;
+    CHECK(game_coop_kill_text(entry) == (n > 2));
+    CHECK(game_coop_kill_text(entry + 0x24) == (n > 2));
+    if (n > 2) {
+        CHECK(!strcmp(G(entry + 8), "P1 1  P3 3"));
+        CHECK(!strcmp(G(entry + 0x2C), n == 4 ? "P2 2  P4 4" : "P2 2"));
+    }
+    CHECK(GREF(uint8_t, entry + 0x1C) == 0xBB && GREF(uint8_t, entry + 7) == 0xBB);
+}
+
 int main(void) {
     openrac_guest_base = calloc(1, GUEST_RAM_SIZE);
     CHECK(openrac_guest_base);
@@ -192,6 +227,7 @@ int main(void) {
         history(n);
         weapons(n);
         stats(n);
+        kills(n);
         guards();
         if (n <= 2) CHECK(!sites.used);
         RAC4_HERE(int, MULTIPLAYER) = 1;

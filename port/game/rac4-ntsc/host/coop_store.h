@@ -26,4 +26,10 @@ int game_coop_changed(int, int);
 int game_coop_sum(gaddr);
 void game_coop_backup(int);
 
+void game_coop_credit(gaddr, int);
+void game_coop_results(gaddr);
+void game_coop_clear_kills(void);
+int game_coop_winner(gaddr, int);
+int game_coop_kill_text(gaddr);
+
 #endif

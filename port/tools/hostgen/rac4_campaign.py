@@ -11,6 +11,11 @@ from __future__ import annotations
 import re
 
 IMPORTS = {
+    "coop_credit": "void coop_credit(void *, int)",
+    "coop_results": "void coop_results(void *)",
+    "coop_clear_kills": "void coop_clear_kills(void)",
+    "coop_winner": "int coop_winner(void *, int)",
+    "coop_kill_text": "int coop_kill_text(void *)",
     "coop_stats": "void * coop_stats(void *, int)",
     "coop_stat_slot": "int coop_stat_slot(int)",
     "coop_compare": "void coop_compare(void)",
@@ -27,6 +32,26 @@ IMPORTS = {
 }
 
 EDITS = {
+    "004FC6F0": [
+        ("func_00472560(2) : 0", "func_00472560(coop_limit(2)) : 0"),
+        ("D_00329B00.fC[idx]++;", "coop_credit(D_00329B00.fC, idx);"),
+    ],
+    "L01_0064F6C8": [
+        ("func_L00_005BCAE0(&D_359440, 0, 0x74);",
+         "func_L00_005BCAE0(&D_359440, 0, 0x74); coop_clear_kills();"),
+    ],
+    "004FC160": [
+        ("*(State *)state = D_00329B00;", "*(State *)state = D_00329B00; coop_results(state);"),
+    ],
+    "004B4348": [
+        ("s2 = func_004989C0(1, 0);", "s2 = func_004989C0(coop_winner(&D_003096A8.f14, 1), 0);"),
+        ("s2 = func_004989C0(0, 0);", "s2 = func_004989C0(coop_winner(&D_003096A8.f14, 0), 0);"),
+        ("? 0x3474 : 0x1336", "&& !coop_limit(0) ? 0x3474 : 0x1336"),
+        ("0x32, 0x3475);", "0x32, coop_limit(0) ? 0x1336 : 0x3475);"),
+    ],
+    "004B2C28": [
+        ("func_0011D920(p + 8,", "if (!coop_kill_text(p)) func_0011D920(p + 8,"),
+    ],
     "004D64F0": [
         ("total_ += D_0020B480[1].field;",
          "total_ += D_0020B480[1].field + coop_sum(&D_0020B480[0].field);"),
@@ -94,6 +119,12 @@ EDITS = {
         ('func_005BCAE0(&D_307B30, 0, 0x470);', 'func_005BCAE0(&D_307B30, 0, 0x470); coop_level();'),
     ],
 }
+
+
+for unit, totals in (("004FC6F0", "D_00329B00"), ("L01_004FA678", "D_00359440")):
+    for who, count in (("pl->f2F10", 1), ("other->f2F10", 2), ("0", 1)):
+        EDITS.setdefault(unit, []).append(
+            (f"{totals}.fC[{who}]++;", f"coop_credit({totals}.fC, {who});", count))
 
 
 # Only the guards paired with writes to these rows. Several units use a different

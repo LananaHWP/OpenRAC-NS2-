@@ -538,3 +538,8 @@ coop_compare	campaign	coop_compare	host	Snapshot additional statistics for class
 coop_changed	campaign	coop_changed	host	Compare fields for participating additional players	int (int, int)
 coop_sum	campaign	coop_sum	host	Additional statistics on the results page	int (void *)
 coop_backup	campaign	coop_backup	host	Preserve extended progress over the final reset	void (int)
+coop_credit	campaign	coop_credit	host	Add one kill to the selected local	void (void *, int)
+coop_results	campaign	coop_results	host	Capture the extra personal results beside the normal 29 words	void (void *)
+coop_clear_kills	campaign	coop_clear_kills	host	Clear the extra mission counters	void (void)
+coop_winner	campaign	coop_winner	host	Most personal kills, first on ties	int (void *, int)
+coop_kill_text	campaign	coop_kill_text	host	Two personal counts in each of the existing kill widgets	int (void *)

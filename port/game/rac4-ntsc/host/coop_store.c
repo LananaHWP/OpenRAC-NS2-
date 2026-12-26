@@ -6,11 +6,14 @@
  * host statics. Resolve the site again even on restore into a different allocator history. */
 #include "coop_store.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include "rac4_game.h"
 
 enum {
+    KILLS = 7,
+    RESULTS = 8,
     STATS = 4,
     COMPARE = 5,
     BACKUP = 6,
@@ -166,4 +169,53 @@ void game_coop_backup(int restore) {
         memcpy(G(saved + size), G(weapon), 8);
         memcpy(G(saved + size + 8), G(start), 2);
     }
+}
+
+void game_coop_credit(gaddr base, int slot) {
+    const gaddr at = row(base, slot, 4, KILLS);
+    if (at) ++GREF(uint32_t, at);
+}
+
+void game_coop_clear_kills(void) {
+    if (seats()) memset(G(extra(KILLS, 0, 8)), 0, 8);
+}
+
+/* Remember the destination as well, so the shared number formatter can recognize just
+ * these two rows. The result words start at page +8, entries at +88, stride 24 hex. */
+void game_coop_results(gaddr result) {
+    if (seats()) {
+        const gaddr copy = extra(RESULTS, 0, 12);
+        GREF(gaddr, copy) = result;
+        memcpy(G(copy + 4), G(extra(KILLS, 0, 8)), 8);
+    }
+}
+
+int game_coop_winner(gaddr first, int best) {
+    const int n = seats();
+    int most = GREF(int, first + 4u * (unsigned)best);
+    for (int i = 2; i < n; ++i) {
+        const int kills = GREF(int, extra(RESULTS, 0, 12) + 4u * (unsigned)(i - 1));
+        if (kills > most) {
+            best = i;
+            most = kills;
+        }
+    }
+    return best;
+}
+
+int game_coop_kill_text(gaddr entry) {
+    const int n = seats();
+    if (!n) return 0;
+    const gaddr copy = extra(RESULTS, 0, 12);
+    const gaddr offset = entry - GREF(gaddr, copy) - 0x80u;
+    if (offset != 0x24 && offset != 0x48) return 0;
+    const int first = offset == 0x24 ? 1 : 2;
+    const unsigned value = GREF(unsigned, entry);
+    if (first + 2 <= n) {
+        const unsigned other = GREF(unsigned, copy + 4u * (unsigned)first);
+        snprintf(G(entry + 8), 0x14, "P%d %u  P%d %u", first, value, first + 2, other);
+    } else {
+        snprintf(G(entry + 8), 0x14, "P%d %u", first, value);
+    }
+    return 1;
 }
