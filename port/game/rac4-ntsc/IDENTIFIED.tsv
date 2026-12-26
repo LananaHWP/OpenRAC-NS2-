@@ -466,3 +466,9 @@ data	D_00242080	0x00242080	hero_respawn_history	0046B4E0 and L00_005DC9A8 index 
 data	D_00171B67	0x00171B67	start_weapons	00516C30 stores the selected item here, two bytes before 00527340 checks the unlock list
 data	D_0020B480	0x0020B480	campaign_player_stats	L01_0064F6C8 passes rows at +0 and +2A0 to class 2682, L15_004EC300 saves 540 bytes
 data	D_00329B00	0x00329B00	mission_results	004FC160 copies 29 words, 004B4348 displays words 3 and 4 as personal kills
+code	func_0048FB70	0x0048FB70	pad_decode	reads the active-low buttons from the two report bytes, swaps them and tracks held and newly pressed buttons
+code	func_005256E0	0x005256E0	hero_camera_mode	sets the player and the camera option together, 0 third person, 1 lock-strafe, 2 first person
+code	func_004A7B60	0x004A7B60	quick_select_button	tests Triangle and, in lock-strafe or first person, R2 too, allowing a prompt to take Triangle
+code	func_004A6AD8	0x004A6AD8	quick_select_update	tap to switch, hold for the wheel, release for the selected weapon
+code	func_0053B578	0x0053B578	hero_check_attack	Circle also accepts R1 in lock-strafe and first person, wrench throw checks aim
+code	func_L05_00466298	0x00466298	hovership_steer	left stick moves, right stick turns, Square or R2 climbs, Cross or L2 descends
