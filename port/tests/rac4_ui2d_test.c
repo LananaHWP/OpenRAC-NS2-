@@ -1247,6 +1247,27 @@ static void test_world_quads(void) {
         CHECK(rac4_corner_quad(at, at + 0x100u, at + 0x200u) == 1 && world_quads == before + 4);
         CHECK(world_quad.flags == OPENRAC_QUAD_IMAGE && world_quad.image.pixels == 0x004000C0u);
         CHECK(world_quad.material.source_k == 1 && world_quad.material.dest_k == -1);
+
+        /* The weapon upgrade's colour field, square to the view: to the sides of a wide picture. */
+        for (int i = 0; i < 4; ++i) {
+            GREF(float, at + (gaddr)i * 16u) = 10.0f;
+            GREF(float, at + (gaddr)i * 16u + 4u) = i & 1 ? -7.0f : 7.0f;
+            GREF(float, at + (gaddr)i * 16u + 8u) = i & 2 ? -7.0f : 7.0f;
+        }
+        for (int i = 0; i < 3; ++i) {
+            GREF(float, 0x00229BC0u + (gaddr)i * 4u) = 0.0f;
+            GREF(float, 0x00229BE0u + (gaddr)i * 4u) = i == 0 ? 1.0f : 0.0f;
+            GREF(float, 0x00229BF0u + (gaddr)i * 4u) = i == 1 ? 1.0f : 0.0f;
+        }
+        wider_now = 4.0f / 3.0f;
+        CHECK(rac4_corner_quad(at, at + 0x100u, at + 0x200u) == 1);
+        CHECK(NEAR(world_quad.corner[0][1], 7.0f));
+        rac4_quads_wide = 1;
+        CHECK(rac4_corner_quad(at, at + 0x100u, at + 0x200u) == 1);
+        CHECK(NEAR(world_quad.corner[0][1], 28.0f / 3.0f));
+        CHECK(NEAR(world_quad.corner[3][1], -28.0f / 3.0f) && NEAR(world_quad.corner[3][2], -7.0f));
+        rac4_quads_wide = 0;
+        wider_now = 1.0f;
         usual();
     }
 
