@@ -415,6 +415,81 @@ void func_0045CA60(int level, int warp, int mission) {
 
 void func_L00_00707A98(void) {}
 
+/* ---- A player's own pad and shots (mp_shots.c) ---- */
+
+#define SHOT_PAD 0x00700000u
+#define SHOT_QUEUE 0x00701000u
+#define SHOT_NOW 100000
+
+void func_L00_006066F0(gaddr pad, int ticks);
+int func_00548620(
+    gaddr queue, int kind, gaddr pad, int local, int time, int source, int item, int slot, gaddr moby, gaddr data
+);
+
+static int g_shot_sent; /* the stamp in the last local shot's message */
+
+void func_L00_006066F0__game(gaddr pad, int ticks) {
+    GREF(int32_t, pad + 0x568) = ticks;
+}
+
+int func_00548620__game(
+    gaddr queue, int kind, gaddr pad, int local, int time, int source, int item, int slot, gaddr moby, gaddr data
+) {
+    (void)kind, (void)source, (void)item, (void)moby, (void)data;
+
+    if (time == -1) {
+        time = GREF(int32_t, 0x00172378) + (int)((float)GREF(int32_t, pad + 0x568) * 16.666666f);
+    }
+
+    for (int i = 0; i < 32; i++) {
+        const gaddr event = queue + 0x30 + i * 0x50;
+
+        if (GREF(uint8_t, event + 2) == 0xFF) {
+            GREF(uint8_t, event + 2) = (uint8_t)slot;
+            GREF(int32_t, event + 4) = time;
+            g_shot_sent = local ? time : g_shot_sent;
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+static int32_t shot_time(int i) {
+    return GREF(int32_t, SHOT_QUEUE + 0x30 + i * 0x50 + 4);
+}
+
+static void test_shots(void) {
+    const int32_t time = GREF(int32_t, 0x00172378), alone = GREF(int32_t, NET_ALONE);
+
+    for (int i = 0; i < 32; i++) {
+        GREF(uint8_t, SHOT_QUEUE + 0x30 + i * 0x50 + 2) = 0xFF;
+    }
+
+    GREF(int32_t, 0x00172378) = SHOT_NOW;
+    GREF(int32_t, NET_ALONE) = 0;
+
+    /* The game asks for five ticks and gets none; the shot acts now and its message says five later. */
+    func_L00_006066F0(SHOT_PAD, 5);
+    CHECK(GREF(int32_t, SHOT_PAD + 0x568) == 0);
+    CHECK(func_00548620(SHOT_QUEUE, 8, SHOT_PAD, 1, -1, 0, 1, 0, 0, 0) == 1);
+    CHECK(shot_time(0) == SHOT_NOW && g_shot_sent == SHOT_NOW + 83);
+    CHECK(GREF(int32_t, SHOT_PAD + 0x568) == 0);
+
+    /* Another console's: a little before its stamp, and at once when that is nonsense. */
+    CHECK(func_00548620(SHOT_QUEUE, 8, 0, 0, SHOT_NOW + 83, 1, 1, 0, 0, SHOT_PAD) == 1);
+    CHECK(shot_time(1) == SHOT_NOW + 33);
+    CHECK(func_00548620(SHOT_QUEUE, 8, 0, 0, 0x7FFFFFFF, 1, 1, 0, 0, SHOT_PAD) == 1);
+    CHECK(shot_time(2) == SHOT_NOW);
+
+    /* Nothing is sent: nothing is ahead. */
+    GREF(int32_t, NET_ALONE) = 1;
+    CHECK(func_00548620(SHOT_QUEUE, 8, SHOT_PAD, 1, -1, 0, 1, 0, 0, 0) == 1);
+    CHECK(shot_time(3) == SHOT_NOW && g_shot_sent == SHOT_NOW);
+    GREF(int32_t, 0x00172378) = time;
+    GREF(int32_t, NET_ALONE) = alone;
+}
+
 /* mp_spectate.c: nobody is out of the match here. */
 int rac4_watched(int local) {
     (void)local;
@@ -1175,6 +1250,7 @@ static void test_wide(void) {
 int main(void) {
     openrac_guest_base = calloc(1, openrac_guest_ram_size);
     CHECK(openrac_guest_base != NULL);
+    test_shots();
     test_hits_closed();
     test_closed();
     set_up_library();
