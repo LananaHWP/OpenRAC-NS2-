@@ -13,6 +13,8 @@
 /* The shared host C is built for PAL's program here. */
 #define RAC4_PAL 1
 #define RAC4_DISC 1
+/* Level 0's 0070B538 tests and sets this byte. Main's glow buffer size is at 00220A5C. */
+#define RAC4_LOBBY_DATA 0x00220A6Cu
 
 /* 0x00466780 fills the folder name at 0x001718C8 from sector 1000 (SYSTEM.CNF). */
 #define RAC4_SAVE_FOLDER "BESCES-53285RATCHET"
