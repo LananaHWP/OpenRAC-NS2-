@@ -29,6 +29,7 @@ the names src/pal's C uses whose address on PAL's disc is not the one the name s
 from __future__ import annotations
 
 import argparse
+import bisect
 import collections
 import difflib
 import re
@@ -416,6 +417,54 @@ def measured(source: Path, names: dict[str, list]) -> tuple[list[tuple[str, str,
             [(file, name, new) for (file, name), new in sorted(us.items())])
 
 
+def level_functions(source: Path, version: str) -> dict[str, dict[int, tuple[int, str]]]:
+    """program -> {address: (size, the code's print)} of the levels' functions (config/<version>/functions.tsv)."""
+    out: dict = collections.defaultdict(dict)
+    for line in (source / f"config/{version}/functions.tsv").read_text().splitlines():
+        f = line.split("\t")
+        if len(f) > 6 and f[0].startswith("func"):
+            for place in f[6].split(","):
+                if ":" in place:
+                    out[f"level_{place[:2]}"][int(place[3:], 16)] = (int(f[2]), f[3])
+    return out
+
+
+def apart(rows: list[tuple], us: dict, pal: dict) -> list[tuple]:
+    """ROWS with two functions of a level that came to one place told apart. Functions of equal code (a getter, a wrapper)
+    are one match to the decompilation, whose place is another copy's. Such a function lies as far on as the ones around
+    it, when a function of the same code is there. A place it gets can be one another was wrongly given: again, until
+    nothing moves."""
+    for _ in range(20):
+        found = apart_once(rows, us, pal)
+        if found == rows:
+            break
+        rows = found
+    return rows
+
+
+def apart_once(rows: list[tuple], us: dict, pal: dict) -> list[tuple]:
+    out = []
+    for program in dict.fromkeys(row[0] for row in rows):
+        own = sorted(row for row in rows if row[0] == program)
+        at = {a: a + row[3] for row in own for a in us.get(program, ()) if row[1] <= a <= row[2]}
+        times = collections.Counter(at.values())
+        sure = sorted(a for a, to in at.items() if times[to] == 1 and us[program][a][0] > 28)
+        for a in sorted(a for a, to in at.items() if times[to] > 1):
+            i = bisect.bisect(sure, a)
+            near = {at[b] - b for b in sure[max(0, i - 1):i + 1]}
+            fits = {shift for shift in near if pal[program].get(a + shift) == us[program][a]}
+            if len(fits) != 1 or fits == {at[a] - a}:
+                continue
+            split = []
+            for row in own:
+                _, first, last, shift, count = row
+                split += [row] if not first <= a <= last else [
+                    (program, x, y, shift, count) for x, y in ((first, a - 4), (a + 4, last)) if x <= y and first != last]
+            own = sorted([*split, (program, a, a, *fits, 1)])
+        out += own
+    return out
+
+
 def generate(source: Path, jobs: int, direct: set | None = None) -> tuple[dict[str, str], list, list]:
     """Return the three tables and the conflicting rows. Optionally retain the direct relocation pairs before inference."""
     encrypted = {line.split("\t")[0] for v in ("us", "pal") for line in
@@ -448,6 +497,7 @@ def generate(source: Path, jobs: int, direct: set | None = None) -> tuple[dict[s
     for prog, a, b in follow_copies(source, {(prog, a): best_of(seen) for prog, table in pairs.items() for a, seen in table.items()}):
         pairs[prog][a][b] += 1
     rows, conflicts = runs(pairs)
+    rows = apart(rows, level_functions(source, "us"), level_functions(source, "pal"))
     out = {}
     out["addresses.tsv"] = (
         f"# NTSC-U's addresses of each program, first and last, how far on PAL has them, and how many fields prove it. Written by {ME}.\n"
