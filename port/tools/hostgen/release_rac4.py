@@ -466,7 +466,9 @@ def wide_tables(wide: dict, edits: str, names: Names, parted: dict[str, str], by
             raise ValueError(f"mp/wide.json: PAL has nothing for {name} (release/release.json \"wide\")")
         return new
 
-    out = dict(wide)
+    if wide.get("sites") or wide.get("programs"):
+        raise ValueError("mp/wide.json: instruction sites and programs' bases are not paired with PAL's")
+    out = dict(wide, source="../../rac4-ntsc/host/mp_wide.c")
     out["comment"] = [f"Written by {ME} from port/game/rac4-ntsc/mp/wide.json; do not edit."]
     out["settings"] = f"{names.addresses.at(MAIN, int(wide['settings'], 16)):08X}"
     rows_at, *rest = wide["rows"].split()
@@ -724,49 +726,6 @@ def own_c_rows(table: str, names: Names, report: dict, file: str, parted: dict[s
     return [f"{symbol}\t{rest}" for symbol, rest in out.items()]
 
 
-def wide_tables(wide: dict, hand: list[list[str]], names: Names, parted: dict[str, str]) -> tuple[dict, list[str]]:
-    """Carry the multiplayer bounds and storage. Only 'at' and LEVEL= addresses move.
-    Settings offsets, strides, row counts and the names of the port's tables stay the same.
-    """
-    def moved(digits, level=MAIN):
-        value = names.addresses.at(level, int(digits, 16))
-        if value is None:
-            raise ValueError(f"mp/wide.json: no address for {level}:{digits}")
-        return f"{value:08X}"
-
-    def function(old):
-        new = parted.get(old) or names.function(old)
-        if new is None:
-            raise ValueError(f"mp/wide.json: no PAL function for {old}")
-        return new
-
-    if wide.get("sites") or wide.get("programs"):
-        raise ValueError("mp/wide.json: instruction sites or program bases need pairing on PAL")
-    first, rest = wide["rows"].split(" ", 1)
-    out = dict(wide, settings=moved(wide["settings"]), rows=moved(first) + " " + rest,
-               storage={}, functions={}, source="../../rac4-ntsc/host/mp_wide.c")
-    for table, row in wide["storage"].items():
-        kind, address, stride, count = row.split()
-        if kind == "at":
-            address = moved(address)
-        elif kind != "settings":
-            raise ValueError(f"mp/wide.json: unknown storage for {table}: {row}")
-        count = re.sub(r"(\d+)=([0-9A-F]{8})", lambda m: m[1] + "=" + moved(m[2], int(m[1])), count)
-        out["storage"][table] = " ".join((kind, address, stride, count))
-    for old, edits in wide["functions"].items():
-        new = function(old)
-        if out["functions"].setdefault(new, edits) != edits:
-            raise ValueError(f"mp/wide.json: conflicting edits for {new}")
-    lines = []
-    for old, edit, expr in hand:
-        level = int(old[6:8]) if old.startswith("func_L") else MAIN
-        new = NAME.sub(lambda m: names.word(m[0], level), expr)
-        if f"_{release.DEAD}_" in new:
-            raise ValueError(f"mp/wide_c.tsv: unresolved expression for {old}: {expr}")
-        lines.append("\t".join((function(old), edit, new)))
-    return out, lines
-
-
 def generate(source: Path) -> tuple[dict[str, str], dict]:
     """Every file of rac4-pal this writes, by its path there, and the report."""
     facts = json.loads((RELEASE / "release/release.json").read_text(encoding="utf-8"))
@@ -894,11 +853,6 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
         "host/rac4_names.tsv": text([f"# The shared host C's functions and addresses, NTSC-U's and PAL's. Written by {ME}; do not edit.",
                                      *(f"{a}\t{b}" for a, b in (functions | values).items())]),
     }
-    asm = config["asm"]
-    if asm.get("wide"):
-        wide, lines = wide_tables(json.loads((PRIMARY / asm["wide"]).read_text()), rows(PRIMARY / asm["wide_c"]), names, parted)
-        out[asm["wide"]] = json.dumps(wide, indent=2) + "\n"
-        out[asm["wide_c"]] = text([f"# Written by {ME} from rac4-ntsc's wide_c.tsv. Do not edit.", *lines])
     out["release/release_carry.json"] = json.dumps(report, indent=1) + "\n"
     return out, report
 
