@@ -66,9 +66,8 @@ static void widen_backdrop(openrac_game_quad* quad) {
     float away[4], side[4];
 
     for (int i = 0; i < 4; ++i) {
-        const float from[3] = {
-            quad->corner[i][0] - eye[0], quad->corner[i][1] - eye[1], quad->corner[i][2] - eye[2]
-        };
+        const float from[3] =
+            {quad->corner[i][0] - eye[0], quad->corner[i][1] - eye[1], quad->corner[i][2] - eye[2]};
 
         away[i] = dot(from, forward);
         side[i] = dot(from, left);
@@ -115,6 +114,7 @@ void func_0044DB58(gaddr list, gaddr record, gaddr matrix, int flags) {
     quad.settings = openrac_strip_state_now();
     quad.settings.texture = texture;
     quad.settings.filter = filter;
+    quad.fogged = 1;
 
     /* The frame's own buffers are 512 texels a side, of which the screen is a part. */
     if (rac4_texture_frame(texture, &width, &height)) {
@@ -143,6 +143,7 @@ int rac4_corner_quad(gaddr positions, gaddr colours, gaddr coordinates) {
 
     memset(&quad, 0, sizeof quad);
     quad.settings = openrac_strip_state_now();
+    quad.fogged = 1;
 
     const int lines = quad.settings.blend == BLEND_LINES;
 

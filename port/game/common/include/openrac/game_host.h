@@ -1397,6 +1397,8 @@ int openrac_game_mobys_drawn(gaddr first, int count);
  * coordinates a place in it. */
 #define OPENRAC_QUAD_IMAGE 1u
 #define OPENRAC_QUAD_FRAME_COPY 2u
+/* `fog` and `fog_colour` are filled in, as an openrac_frame_strip's with OPENRAC_STRIP_FOG. */
+#define OPENRAC_QUAD_FOG 4u
 
 /* A quad the game draws in the world (lib/world_quad.h): its corners in world space (x, y, z, w),
  * the strip 0 1 2, 1 2 3; RGBA bytes and texture coordinates (parts of the image across and down)
@@ -1426,6 +1428,8 @@ typedef struct openrac_game_quad {
     /* The moby whose draw callback drew the quad, for hiding the quad with it (photo mode); 0:
      * parent says it, or nothing does. Unlike parent it never moves the quad. */
     uint32_t owner;
+    float fog[4];
+    uint32_t fog_colour;
 } openrac_game_quad;
 
 /* Draws `quad` with the frame's other world quads, in call order. Its image is read now and kept
