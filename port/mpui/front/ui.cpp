@@ -453,7 +453,12 @@ bool Ui::command(const Area& area, std::string_view label, bool enabled, Colour 
 
 bool Ui::action(const Area& area, std::string_view label, bool enabled, Colour colour) {
     const Item it = item(make_id(label), area, enabled);
-    m_painter->text(area.inset(theme::kPad, 0.0f), label, kHeadingStyle, text_colour(it, colour));
+    m_painter->text(
+        area.inset(theme::kPad + look().row_mark, 0.0f),
+        label,
+        kHeadingStyle,
+        text_colour(it, colour)
+    );
 
     return it.chosen;
 }
