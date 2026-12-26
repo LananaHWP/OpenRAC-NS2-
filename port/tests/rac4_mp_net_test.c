@@ -490,6 +490,11 @@ static void test_shots(void) {
     GREF(int32_t, NET_ALONE) = alone;
 }
 
+int func_005185D0__game(gaddr hero, int apply) {
+    (void)hero;
+    return apply;
+}
+
 /* mp_spectate.c: nobody is out of the match here. */
 int rac4_watched(int local) {
     (void)local;

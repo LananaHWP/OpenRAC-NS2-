@@ -461,6 +461,7 @@ func_L00_006E8DC8	hero	LocalUpdate	wrap	a local player's update, which sends his
 func_00474488	combat	NetHitQueue	wrap	online the shooter's console decides about a direct hit (host/mp_hits.c); rac3 func_L39_005B5FD0
 func_00474580	combat	NetHitAdd	wrap	the same for a hit in pieces; rac3 func_L39_005B60C8
 func_00517BB0	combat	NetHitAttacker	wrap	a claimed hit keeps its weapon (host/mp_hits.c); rac3 func_L39_00626998
+func_005185D0	combat	HeroHit	wrap	a hit on a dead player does not take the kill (host/mp_hits.c); rac3 func_L39_00626D38	int (unsigned int, int)
 # Rooms of more than ten players, and of more than 16, whose numbers do not fit in four bits (host/mp_wide.h).
 func_0015F2F8	online	TeamOfSlot	wrap	a player who wants no team joins the smaller of the first two (host/mp_wide_room.c)	int (int, int, int, int)
 func_00160068	online	RoomJoinRequest	wrap	a player asks for a slot: the game's own answer has ten rows on its stack (host/mp_wide_room.c); rac3 func_001970F8	int (int, int, int, unsigned int)
