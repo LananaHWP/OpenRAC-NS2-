@@ -2,7 +2,8 @@
  * Copyright (c) 2026 the OpenRAC contributors
  *
  * Three and four heroes in Deadlocked's campaign, with stand-ins for the game's functions: how many a level
- * starts with, whom a fallen hero comes back to, when the level is lost, and whose button works the menus.
+ * starts with, whom a fallen hero comes back to, when the level is lost, and whose button works the menus,
+ * and the colours.
  * With two, every one of them must call the game's own with the list of heroes as it was. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -144,6 +145,13 @@ int func_004983E8__game(int before) {
     return 99;
 }
 
+static int suit[2];
+
+int func_00498950__game(int player) {
+    return player < 2 ? suit[player] : 0;
+}
+
+int func_00498950(int player);
 int func_004983E8(int before);
 int func_0047F568(int mode, int push, int with, int more, gaddr done);
 void func_004F9AC8(void);
@@ -286,6 +294,19 @@ static void menus(void) {
     CHECK(func_004983E8(7) == 3 && GREF(int32_t, 0x0021F598u) == 1);
 }
 
+static void colors(void) {
+    start(22, 2);
+    suit[0] = 0;
+    suit[1] = 1;
+    CHECK(func_00498950(1) == 1 && func_00498950(2) == 0);
+    start(22, 4);
+    CHECK(func_00498950(0) == 0 && func_00498950(1) == 1);
+    CHECK(func_00498950(2) == 2 && func_00498950(3) == 3);
+    suit[0] = 2;
+    suit[1] = 7;
+    CHECK(func_00498950(2) == 0 && func_00498950(3) == 1);
+}
+
 int main(void) {
     openrac_guest_base = calloc(1, GUEST_RAM_SIZE);
     CHECK(openrac_guest_base);
@@ -293,6 +314,7 @@ int main(void) {
     places();
     lose();
     menus();
+    colors();
     free(openrac_guest_base);
     puts("rac4 coop heroes: how many, the places, the level's loss and the menus");
     return 0;

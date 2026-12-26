@@ -223,6 +223,17 @@ EDITS = {
     "L00_00664CB8": [
         ('func_005BCAE0(&D_307B30, 0, 0x470);', 'func_005BCAE0(&D_307B30, 0, 0x470); coop_level();'),
     ],
+    # The heroes share their weapons: a kill pays no more of them than with two.
+    "004729D8": [
+        ("for (i = first; !none && i < D_0021DDA4[0]; i++) {",
+         "for (i = first; !none && i < D_0021DDA4[0] && (i < first + 2 || (u32)(weapon - 2) >= 18); i++) {"),
+    ],
+    # More health for all comes with all their health.
+    "L00_006D1EF8": [
+        ("func_L00_00573220(D_00343E7C[0]);",
+         "func_L00_00573220(D_00343E7C[0]);\n"
+         "                for (s32 i = 2; i < coop_limit(0); i++) func_L00_00573220(D_00343E7C[i - 1]);"),
+    ],
     # The four weapons beside the pad's cross, which only the campaign's HUD has: two rows on the disc.
     "004AE190": [
         ("i < 2", "i < coop_limit(2)"),

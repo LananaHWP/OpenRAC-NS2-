@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (c) 2026 the OpenRAC contributors
  *
- * Three and four heroes in the campaign (coop_heroes.h): who works the menus, and the weapons. */
+ * Three and four heroes in the campaign (coop_heroes.h): who works the menus, the weapons and the
+ * colours. */
 #include <stdint.h>
 
 #include "coop_heroes.h"
@@ -24,6 +25,7 @@ void func_00497EB8__game(int player, int page);
 int func_00498158__game(int player, int item);
 int func_004A7DD0__game(int player, int item, int quiet);
 void func_004A90A0__game(void);
+int func_00498950__game(int player);
 
 /* 0x00498368: the menu's answer to a hero's button, 0 for none. */
 int func_00498368(int player, unsigned before);
@@ -103,6 +105,33 @@ void func_00497EB8(int player, int page) {
     }
 
     func_00497EB8__game(player, page);
+}
+
+/* 0x00498950: the colour of a hero's HUD, a team's number. The first two have their suits' colours; the
+ * others take the first of the four teams' colours that no hero before them has. */
+int func_00498950(int player) {
+    if (player < 2 || player >= COOP_HEROES_MOST || !rac4_coop_wide()) {
+        return func_00498950__game(player);
+    }
+
+    unsigned taken = 0;
+    int color = 0;
+
+    for (int slot = 0; slot <= player; slot++) {
+        color = 0;
+
+        if (slot < 2) {
+            color = func_00498950__game(slot);
+        } else {
+            while (taken >> color & 1u) {
+                color++;
+            }
+        }
+
+        taken |= 1u << (color & 31);
+    }
+
+    return color;
 }
 
 /* 0x00498158: whether a hero may take a weapon. On the disc the two may not hold the same one. The game
