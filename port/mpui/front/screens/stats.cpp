@@ -267,8 +267,19 @@ void draw_settings(Front& front, Area body) {
         state.setting_pages, state.setting_pages + state.setting_page_count
     );
     memory.setting_tab = ui.tabs(top, tabs, memory.setting_tab);
-    const Area help = draw_text_box(ui, body.cut_bottom(46.0f));
-    body.cut_bottom(theme::kGap);
+    Area help;
+
+    // What an option does stands under the rows, or beside them under the page's picture.
+    if (look().side_art != nullptr) {
+        Area side = body.cut_right(front.wide() ? 256.0f : 176.0f);
+        body.cut_right(theme::kGap);
+        look().side_art(front, side, OPENRAC_FRONT_SETTINGS, 100.0f);
+        help = draw_text_box(ui, side);
+    } else {
+        help = draw_text_box(ui, body.cut_bottom(46.0f));
+        body.cut_bottom(theme::kGap);
+    }
+
     const OptionsResult result = draw_options(
         front,
         draw_box(ui, body),

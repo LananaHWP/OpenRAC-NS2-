@@ -61,6 +61,8 @@ int art_of(int screen) {
             return ART_CLAN;
         case OPENRAC_FRONT_FRIENDS:
             return ART_FRIENDS;
+        case OPENRAC_FRONT_SETTINGS:
+            return ART_ARMOUR;
         default:
             return 0;
     }
