@@ -22,6 +22,7 @@ It writes, in port/game/rac4-pal:
   NTSC-U's, is dropped). "gone": definitions that are not this disc's code, or that src/ has already. A
   name PAL has nothing for gets release.DEAD's mark, so what reads it is a stub in hostgen's report;
 - release/skip.txt: the files with nothing left in them;
+- headers/: the maths library declarations in PAL names;
 - hostgen.json, libraries.tsv, hand/names.tsv, hand/overrides.tsv: rac4-ntsc's, in PAL's names;
 - tables/ps2_float.tsv: which functions compute with floats; tables/never_run.tsv: which without C nothing reaches;
 - checks/*.tsv: what hostgen's guards let pass (assembly_allow, stub_allow, result_allow);
@@ -729,6 +730,16 @@ def own_c_rows(table: str, names: Names, report: dict, file: str, parted: dict[s
     return [f"{symbol}\t{rest}" for symbol, rest in out.items()]
 
 
+def library_headers(names: dict[str, str]) -> dict[str, str]:
+    """Carry the maths headers into the PAL tree with the main program's symbol names."""
+    headers = {}
+    for path in sorted((PRIMARY / "headers").rglob("*.h")):
+        rel = path.relative_to(PRIMARY).as_posix()
+        body = NAME.sub(lambda match: names.get(match[0], match[0]), path.read_text(encoding="utf-8"))
+        headers[rel] = f"// Generated from rac4-ntsc/{rel}. Do not edit.\n" + body
+    return headers
+
+
 def generate(source: Path) -> tuple[dict[str, str], dict]:
     """Every file of rac4-pal this writes, by its path there, and the report."""
     facts = json.loads((RELEASE / "release/release.json").read_text(encoding="utf-8"))
@@ -839,6 +850,7 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
 
     out = {
         **tables,
+        **library_headers(table["names"]),
         **checks,
         **wide,
         "release/release_names.json": json.dumps(table, indent=0) + "\n",

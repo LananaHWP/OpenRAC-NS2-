@@ -24,6 +24,18 @@ import release_rac4 as rac4  # noqa: E402
 CORE, LEVEL = "00157C58", "00400000"
 
 
+class LibraryHeaders(unittest.TestCase):
+    def test_pal_math_uses_the_two_pal_globals(self):
+        names = json.loads((rac4.RELEASE / "release/release_names.json").read_text())["names"]
+        headers = rac4.library_headers(names)
+        self.assertIn("#define HUGE_VAL D_00193F50", headers["headers/math.h"])
+        self.assertIn("#define _LIB_VERSION D_00193F58", headers["headers/math.h"])
+        for path, body in headers.items():
+            with self.subTest(path=path):
+                self.assertEqual((rac4.RELEASE / path).read_text(), body)
+                self.assertNotIn('#include "../', body)
+
+
 class MergedCalls(unittest.TestCase):
     def check_last_call(self, game, caller, family, count, last, target, level, other):
         # When the compiler merges branches, even the last C call must follow the same
