@@ -15,9 +15,19 @@
 #include "pal60_words.h"
 #include "rac4_version.h"
 
+/* The options' first word: the frame rate the game counts by, NTSC-U's 0 (60) or PAL's 1 (50).
+ * 0x004651C0 sets every step's length by it, and the picture has 448 lines at 50 and 416 at 60. It
+ * is saved with the options, so a console's save brings PAL's back. */
+#define FRAME_RATE 0x00171DB8u
+
 /* Sets NTSC-U's numbers in the data of `program`, an overlay or OPENRAC_OVERLAY_EXE for the boot
- * program, which was just copied in. A word is set only where game memory holds PAL's. */
+ * program, which was just copied in. A word is set only where game memory holds PAL's. A saved game
+ * is followed by its level's program, so its frame rate is set here too. */
 void rac4_program_loaded(int program) {
+    if (GREF(int32_t, FRAME_RATE) == 1) {
+        GREF(int32_t, FRAME_RATE) = 0;
+    }
+
     for (size_t i = 0; i < sizeof kProgramWords / sizeof kProgramWords[0]; ++i) {
         const Pal60Word* row = &kProgramWords[i];
 
