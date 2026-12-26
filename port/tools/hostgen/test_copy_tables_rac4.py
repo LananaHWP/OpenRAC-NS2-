@@ -127,10 +127,16 @@ class CopyTables(unittest.TestCase):
             source = Path(tmp)
             (source / "config/us").mkdir(parents=True)
             (source / "config/us/map.tsv").write_text(f"{caller}\t{file}\tmatch\n")
+            unit = source / file
+            unit.parent.mkdir(parents=True)
+            unit.write_text(f"void {caller}(void) {{ func_00403000(); }}\n")
             self.assertEqual(tables.misnamed(pal, source, primary, []),
                              [f"{caller}\tfunc_00403100\t1\t00500500\t20\t00504000\t00000000\t3"])
             split = [("func_00403100", "func_L01_00504000", [])]
             self.assertEqual(tables.misnamed(pal, source, primary, split), [])
+            # A row naming the callee as only the primary's relocations do corrects nothing here.
+            unit.write_text(f"void {caller}(void) {{ func_00403200(); }}\n")
+            self.assertEqual(tables.misnamed(pal, source, primary, []), [])
 
     def test_a_callee_s_row_is_the_place_the_caller_s_own_level_has_it_at(self):
         # Level 2 calls func_00403100 where level 1, whose names the C has, calls func_00403000, and the other way round.

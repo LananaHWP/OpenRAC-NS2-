@@ -30221,6 +30221,9 @@
 "src/levels/shared/L04_006028D8.c": {
 "func_L04_006028D8": "func_L00_00699630"
 },
+"src/levels/shared/L00_0058FCE0.c": {
+"func_L00_0058FCA0": "func_L01_00521440"
+},
 "src/levels/shared/L01_003C9930.c": {
 "func_L00_00710BD8": "func_L00_00714A30"
 },

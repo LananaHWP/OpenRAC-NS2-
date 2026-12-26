@@ -477,8 +477,8 @@ def misnamed(programs: Programs, source: Path, text: str, split: list) -> list[s
     import release_carry_rac3
     import release_rac4 as rel
     table = rel.release.Release.load(rel.RELEASE / "release/release_names.json")
-    files = {rac4_view.own_name(name): rel.viewed(file) for name, file, status, *_ in rel.rows(source / "config/us/map.tsv")
-             if status == "match"}
+    read = {rac4_view.own_name(name): file for name, file, status, *_ in rel.rows(source / "config/us/map.tsv") if status == "match"}
+    files = {name: rel.viewed(file) for name, file in read.items()}
     # Two of the primary's functions can be one here (L02_0066D3C8 and L14_0067B0E0): hostgen keeps the first file's.
     defines: dict[str, str] = {}
     for name, file in sorted(files.items(), key=lambda item: item[1]):
@@ -509,6 +509,8 @@ def misnamed(programs: Programs, source: Path, text: str, split: list) -> list[s
         target = programs.name(level, int(carried[5], 16))
         if roots.get(target, target) == called:
             continue  # the file's own name already reaches this family
+        if called not in table.text((source / read[caller]).read_text(encoding="utf-8", errors="surrogateescape"), file):
+            continue  # the primary's row names the callee as its relocations do, which PAL's file does not
         if out.setdefault((here, called), carried) != carried:
             raise ValueError(f"misnamed_calls: two targets for {here} -> {called}")
     return ["\t".join(row) for row in out.values()]
