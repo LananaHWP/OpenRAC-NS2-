@@ -19,9 +19,11 @@
 #include "check.h"
 #include "polaris/assets/textures/texture.h"
 #include "polaris/assets/textures/texture_pool.h"
+#include "polaris/core/frame/raster_pass.h"
 #include "polaris/core/framebuffer.h"
 #include "polaris/core/renderer.h"
 #include "polaris/features/effects/effects.h"
+#include "polaris/gpu/buffer.h"
 #include "polaris/gpu/target.h"
 #include "renderer_gl_context.h"
 
@@ -187,6 +189,82 @@ void test_a_textured_strips_alpha_test() {
     CHECK(std::abs(untested.back() - kImage) <= 1);
 }
 
+// A bright strip the game's cut leaves nothing of marks no glow and does not stop the frame; one in
+// view does mark it.
+void test_a_strip_cut_whole_does_not_glow() {
+    TexturePool textures;
+    const UiImage picture = image(0x80);
+    std::vector<EffectVertex> vertices;
+    EffectStrip strip = slanted_strip(vertices);
+
+    strip.untextured = true;
+    strip.state.colour_writes = kWriteColour | kWriteAlpha;
+    strip.cut = true;
+    strip.cut_matrix = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
+                        0.0f, 0.0f, -1.0f, -1.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+
+    // In view, then behind the camera.
+    for (const bool behind : {false, true}) {
+        std::vector<EffectVertex> placed = vertices;
+
+        // Behind it, and bright either way.
+        for (EffectVertex& v : placed) {
+            v.z = behind ? -v.z : v.z;
+            v.rgba = 0xFF808080u;
+        }
+
+        FrameBuffer target;
+        std::string error;
+
+        CHECK(target.create(kSide, kSide, error, 1));
+        RenderState state{textures, {target.id(), kSide, kSide}, {}};
+        EffectRenderer effects("glow", EffectPart::All);
+
+        CHECK(effects.init(state, error));
+        gpu::set_target(target.id(), {0, 0, kSide, kSide});
+        gpu::clear({.colour = {{0.0f, 0.0f, 0.0f, 0.0f}}, .depth = 0.0f});
+        FrameInput input;
+
+        input.camera = camera();
+        input.strips = {&strip, 1};
+        input.strip_vertices = placed;
+        input.effect_images = {&picture, 1};
+        effects.mark_glow(input, state);
+        CHECK((state.stats.draw_calls != 0) != behind);
+        effects.release();
+        target.release();
+    }
+}
+
+// A pass whose vertex buffer is empty is left out, not an error that ends the game.
+void test_a_pass_without_vertices_is_left_out() {
+    FrameBuffer target;
+    std::string error;
+    gpu::Buffer empty, filled;
+    int drawn = 0;
+
+    CHECK(target.create(kSide, kSide, error, 1));
+    empty.write({}, gpu::Usage::Stream);
+    filled.write(gpu::bytes_of(std::array<float, 3>{}), gpu::Usage::Stream);
+
+    // The empty one, one that is not there, and a filled one.
+    for (const unsigned name : {empty.id(), 0u, filled.id()}) {
+        const RasterBuffer geometry{name, 12};
+
+        raster_pass(
+            "test pass",
+            {target.id(), kSide, kSide},
+            {{&geometry, 1}, {}, ColourAttachments::ColourDepth},
+            [&] { ++drawn; }
+        );
+        CHECK(drawn == (name == filled.id() ? 1 : 0));
+    }
+
+    empty.release();
+    filled.release();
+    target.release();
+}
+
 }  // namespace
 
 // Runs the tests on the graphics API asked for; skips without it.
@@ -202,6 +280,8 @@ int main() {
 
     test_fog_over_the_inverse_of_the_depth();
     test_a_textured_strips_alpha_test();
+    test_a_strip_cut_whole_does_not_glow();
+    test_a_pass_without_vertices_is_left_out();
 
     return openrac::test::result();
 }

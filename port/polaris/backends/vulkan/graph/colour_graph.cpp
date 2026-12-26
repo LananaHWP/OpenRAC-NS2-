@@ -292,6 +292,14 @@ Result<void> prepare_colour_reads(std::string_view name) {
     return execution.run_prepared([](unsigned) {}, graph::PlanCache::Imports::Rebind);
 }
 
+bool raster_geometry_filled(const RasterInputs& inputs) {
+    return std::ranges::all_of(inputs.geometry, [](const RasterBuffer& buffer) {
+        const auto* found = vk::detail::g->buffers.find(buffer.name);
+
+        return found && found->size != 0;
+    });
+}
+
 Result<void> prepare_raster_reads(std::string_view name, RasterInputs inputs) {
     vk::GraphExecution execution;
     auto pass = execution.make_pass(name);
