@@ -184,6 +184,8 @@ func_004F5428	draw	FrameHandOverTransition	host	the same during a transition: no
 func_00459758	draw	FrameCopy	host	the drawn frame copied for the next one's effects: nothing (host/screen.c)	void (void)
 func_004494E8	draw	FadeToBlack	host	the picture faded to black over a number of frames, the sound with it (host/screen.c); rac3 func_0038A618	void (int, int)
 func_00449BF8	draw	CoverView	host	r, g, b, a over the view by the blend that holds (host/screen.c); rac3 func_0038B200	void (int, int, int, int)
+func_L00_0067FAE0	draw	UpgradeFrame	wrap	a weapon's upgrade: the black that clears its frame is not laid over the weapon (host/screen.c); rac3 func_L01_004CA8C8	void (void)
+func_L00_005AF6F8	draw	MobyScreenFrame	wrap	a moby's own screen, game mode 7: the same (host/screen.c); rac3 func_L01_00403C48	void (void)
 func_004DCCB8	draw	ResetViewAlpha	host	the view's alpha set to full, its colour kept (host/screen.c); rac3 func_003D13E8	void (void)
 func_004E7E58	draw	LoadPicture	host	a 32-bit picture put in video memory: drawn at once when it goes into the frame, else kept against its handle (host/screen.c); rac3 func_003A9BE8	unsigned long long (unsigned int, int, int, int)
 func_0044DB58	draw	DrawWorldQuad	wrap	the world's quad (heat and lenses show the frame behind them): handed to the window (host/world_quad.c); rac3 func_L01_00407E28	void (unsigned int, unsigned int, unsigned int, int)
