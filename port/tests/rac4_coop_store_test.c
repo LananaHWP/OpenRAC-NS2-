@@ -219,6 +219,31 @@ static void kills(int n) {
     CHECK(GREF(uint8_t, entry + 0x1C) == 0xBB && GREF(uint8_t, entry + 7) == 0xBB);
 }
 
+static gaddr hero(int i) {
+    return 0x400000 + (unsigned)i * 0x3200;
+}
+
+static void health(int n) {
+    const gaddr a = 0x500008, b = 0x500018;
+    rows(n, game_coop_vital, a, 4);
+    rows(n, game_coop_vital, b, 4);
+    for (int i = 0; i < 4; ++i) {
+        RAC4_HERE(gaddr, HERO_POINTERS + 4 * i) = i < n ? hero(i) : 0;
+        GREF(float, hero(i) + HERO_HEALTH) = 3.0f;
+    }
+    game_coop_sample(a);
+    save();
+    GREF(float, hero(n - 1) + HERO_HEALTH) = 0.5f;
+    game_coop_sample(b);
+    CHECK(!game_coop_damaged(b));
+    CHECK(game_coop_damaged(a) == (n > 2));
+    game_coop_sample(a);
+    CHECK(!game_coop_damaged(a));
+    restore();
+    CHECK(game_coop_damaged(a) == (n > 2));
+    CHECK(GREF(uint8_t, a + 8) == 0xBC && GREF(uint8_t, b + 8) == 0xBC);
+}
+
 int main(void) {
     openrac_guest_base = calloc(1, GUEST_RAM_SIZE);
     CHECK(openrac_guest_base);
@@ -228,6 +253,7 @@ int main(void) {
         weapons(n);
         stats(n);
         kills(n);
+        health(n);
         guards();
         if (n <= 2) CHECK(!sites.used);
         RAC4_HERE(int, MULTIPLAYER) = 1;

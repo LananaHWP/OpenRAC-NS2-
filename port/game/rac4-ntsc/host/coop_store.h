@@ -32,4 +32,8 @@ void game_coop_clear_kills(void);
 int game_coop_winner(gaddr, int);
 int game_coop_kill_text(gaddr);
 
+gaddr game_coop_vital(gaddr, int);
+void game_coop_sample(gaddr);
+int game_coop_damaged(gaddr);
+
 #endif

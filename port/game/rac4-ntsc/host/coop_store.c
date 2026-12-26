@@ -12,6 +12,7 @@
 #include "rac4_game.h"
 
 enum {
+    PREVIOUS = 9,
     KILLS = 7,
     RESULTS = 8,
     STATS = 4,
@@ -44,14 +45,18 @@ static gaddr extra(unsigned table, gaddr owner, unsigned bytes) {
     return at;
 }
 
-static gaddr row(gaddr base, int slot, unsigned stride, unsigned table) {
+static gaddr owned(gaddr base, int slot, unsigned stride, unsigned table, gaddr owner) {
     if ((unsigned)slot < 2 || !seats()) {
         return base + (unsigned)slot * stride;
     }
     if ((unsigned)slot >= (unsigned)seats()) {
         return 0;
     }
-    return extra(table, 0, 2 * stride) + (unsigned)(slot - 2) * stride;
+    return extra(table, owner, 2 * stride) + (unsigned)(slot - 2) * stride;
+}
+
+static gaddr row(gaddr base, int slot, unsigned stride, unsigned table) {
+    return owned(base, slot, stride, table, 0);
 }
 
 gaddr game_coop_history(gaddr base, int slot) {
@@ -218,4 +223,33 @@ int game_coop_kill_text(gaddr entry) {
         snprintf(G(entry + 8), 0x14, "P%d %u", first, value);
     }
     return 1;
+}
+
+/* The guest address of the pair distinguishes both the objective and the field
+ * (+8 in the hit counters, +18 in the timed conditions). */
+gaddr game_coop_vital(gaddr base, int slot) {
+    return owned(base, slot, 4, PREVIOUS, base);
+}
+
+static gaddr hero_at(int slot) {
+    return RAC4_HERE(gaddr, HERO_POINTERS + 4u * (unsigned)slot);
+}
+
+void game_coop_sample(gaddr base) {
+    const int n = seats();
+    for (int i = 2; i < n; ++i) {
+        const gaddr hero = hero_at(i);
+        GREF(float, game_coop_vital(base, i)) = hero ? GREF(float, hero + HERO_HEALTH) : 0;
+    }
+}
+
+int game_coop_damaged(gaddr base) {
+    const int n = seats();
+    for (int i = 2; i < n; ++i) {
+        const gaddr hero = hero_at(i);
+        if (hero && GREF(float, hero + HERO_HEALTH) < GREF(float, game_coop_vital(base, i))) {
+            return 1;
+        }
+    }
+    return 0;
 }

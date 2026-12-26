@@ -543,3 +543,6 @@ coop_results	campaign	coop_results	host	Capture the extra personal results besid
 coop_clear_kills	campaign	coop_clear_kills	host	Clear the extra mission counters	void (void)
 coop_winner	campaign	coop_winner	host	Most personal kills, first on ties	int (void *, int)
 coop_kill_text	campaign	coop_kill_text	host	Two personal counts in each of the existing kill widgets	int (void *)
+coop_vital	campaign	coop_vital	host	Objective health sample for a particular player	void * (void *, int)
+coop_sample	campaign	coop_sample	host	Remember the additional players at the same instant	void (void *)
+coop_damaged	campaign	coop_damaged	host	Any additional player took damage	int (void *)

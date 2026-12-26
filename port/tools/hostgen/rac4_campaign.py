@@ -11,6 +11,9 @@ from __future__ import annotations
 import re
 
 IMPORTS = {
+    "coop_vital": "void * coop_vital(void *, int)",
+    "coop_sample": "void coop_sample(void *)",
+    "coop_damaged": "int coop_damaged(void *)",
     "coop_credit": "void coop_credit(void *, int)",
     "coop_results": "void coop_results(void *)",
     "coop_clear_kills": "void coop_clear_kills(void)",
@@ -32,6 +35,31 @@ IMPORTS = {
 }
 
 EDITS = {
+    "L01_00497790": [
+        ("*(f32 *)(sub + 0xC) = *(f32 *)((u8 *)func_006658C0(1) + 0x2E20);",
+         "*(f32 *)(sub + 0xC) = *(f32 *)((u8 *)func_006658C0(1) + 0x2E20); coop_sample(sub + 8);"),
+    ],
+    "L01_00497878": [
+        ("s0->fC = *(f32 *)((u8 *)func_006658C0(1) + 0x2E20);",
+         "s0->fC = *(f32 *)((u8 *)func_006658C0(1) + 0x2E20); coop_sample(&s0->f8);"),
+    ],
+    "L01_00497A98": [
+        ("func_00510BE8(1)->f2E20 < vars->fC",
+         "func_00510BE8(1)->f2E20 < vars->fC || coop_damaged(&vars->f8)"),
+    ],
+    "L01_0049A8F0": [
+        ("v->unk1C = func_00510BE8(1)->unk2E20;",
+         "v->unk1C = func_00510BE8(1)->unk2E20; coop_sample(&v->unk18);"),
+    ],
+    "L01_0049A7E8": [
+        ("v->unk1C = func_006658C0(1)->unk2E20;",
+         "v->unk1C = func_006658C0(1)->unk2E20; coop_sample(&v->unk18);"),
+    ],
+    "L01_0049A9C0": [
+        ("player != NULL &&\n                    state->f18[j] - player->f2E20",
+         "player != NULL && j < coop_limit(10) &&\n"
+         "                    *(f32 *)coop_vital(state->f18, j) - player->f2E20"),
+    ],
     "004FC6F0": [
         ("func_00472560(2) : 0", "func_00472560(coop_limit(2)) : 0"),
         ("D_00329B00.fC[idx]++;", "coop_credit(D_00329B00.fC, idx);"),
@@ -66,6 +94,7 @@ EDITS = {
         ("D_0039DEA8 = *b;", "D_0039DEA8 = *b; coop_compare();"),
     ],
     "L01_00497EC0": [
+        ("< s->previous[1]", "< s->previous[1] || coop_damaged(s->previous)"),
         # Retain the disc's first pair, object tests, and type vs group distinction.
         ("!= liveTotal(1)", "!= liveTotal(1) || coop_changed(0, 0)"),
         ("!= liveOther(1)", "!= liveOther(1) || coop_changed(16, 16)"),
