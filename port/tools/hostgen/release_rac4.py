@@ -24,6 +24,7 @@ It writes, in port/game/rac4-pal:
 - release/skip.txt: the files with nothing left in them;
 - hostgen.json, libraries.tsv, hand/names.tsv, hand/overrides.tsv: rac4-ntsc's, in PAL's names;
 - tables/ps2_float.tsv: which functions compute with floats; tables/never_run.tsv: which without C nothing reaches;
+- checks/*.tsv: what hostgen's guards let pass (assembly_allow, stub_allow, result_allow);
 - tables/unit_data.tsv: the globals a file defines under its own name, at PAL's addresses;
 - host/rac4_names.tsv: the functions and the addresses of the shared host C and profile (release_host.py);
 - release/release_carry.json: what the above rests on besides the same code, and what was left out.
@@ -359,6 +360,25 @@ def carried(value, names: Names, report: dict, where: str):
     return one(value) if isinstance(value, str) else value
 
 
+def guard_rows(table: str, said) -> list[str]:
+    """A guard's table (checks/*.tsv: names, then the reason) in the names SAID gives, without the names PAL has nothing for."""
+    out = []
+    for line in table.splitlines():
+        if line.startswith("#"):
+            if line.count("\t"):
+                out.append(line)
+            continue
+        *symbols, reason = line.split("\t")
+        new = [said(s) for s in symbols]
+        if not line or any(f"_{release.DEAD}_" in s for s in new):
+            continue
+        reason = re.sub(r"\b(?:func|D)_(?:L\d\d_)?[0-9A-F]{8}\b", lambda m: said(m[0]), reason)
+        for old, now in zip(symbols, new):
+            reason = reason.replace(f"0x{old[-8:]}", f"0x{now[-8:]}")
+        out.append("\t".join([*new, reason]))
+    return out
+
+
 def merge(base: dict, over: dict) -> dict:
     """OVER's keys on BASE: null takes a key out, a dict goes into the one there."""
     out = dict(base)
@@ -628,8 +648,14 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
     unit_data = [(unit, name, names.word(symbol, unit_program(unit)))
                  for unit, name, symbol, *_ in rows(PRIMARY / "tables/unit_data.tsv")]
 
+    # What the guards let pass (checks/): the primary's rows in PAL's names, with the addresses its reasons give.
+    checks = {file: text([f"# rac4-ntsc's rows in PAL's names, and release/release.json's. Written by {ME}; do not edit.",
+                          *guard_rows((PRIMARY / file).read_text(encoding="utf-8"), said), *facts.get(key, [])])
+              for key in ("assembly_allow", "stub_allow", "result_allow") if (file := cfg.get(key))}
+
     out = {
         **tables,
+        **checks,
         "release/release_names.json": json.dumps(table, indent=0) + "\n",
         "release/skip.txt": text([f"# Files with no function of PAL's left in them. Written by {ME}; do not edit.", *empty]),
         "hostgen.json": json.dumps(config, indent=2) + "\n",

@@ -2,7 +2,6 @@
 src/core/00157C58.c
 src/game/00437EB0.c
 src/game/00438688.c
-src/game/004455A8.c
 src/game/00445630.c
 src/game/0044BFA8.c
 src/game/004535A0.c
@@ -740,6 +739,7 @@ src/pal/game/0043E538.c
 src/pal/game/0043E758.c
 src/pal/game/0043EB28.c
 src/pal/game/0043FCA8.c
+src/pal/game/00445BE0.c
 src/pal/game/00446EC0.c
 src/pal/game/00447028.c
 src/pal/game/004470B0.c
