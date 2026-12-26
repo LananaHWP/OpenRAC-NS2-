@@ -106,6 +106,14 @@ int named_keyboard(const Players& players) {
     return -1;
 }
 
+// Whether the first two players' settings are the defaults, which is when Seats may move a controller
+// or the keyboard from one of them to the other.
+bool first_two_default(const Players& players) {
+    static const Players defaults = default_players();
+
+    return players.wants[0] == defaults.wants[0] && players.wants[1] == defaults.wants[1];
+}
+
 }  // namespace
 
 // ---- Settings ----
@@ -114,7 +122,21 @@ Players default_players() {
     Players players;
 
     players.wants[0] = {"auto", std::string(kKeyboardFallback)};
-    players.wants[1] = {"auto"};
+
+    // Each other player takes the next controller.
+    for (std::size_t p = 1; p < kPlayers; ++p) {
+        players.wants[p] = {"auto"};
+    }
+
+    return players;
+}
+
+Players held_to(Players players, int ports) {
+    // A port the game does not have reads nothing, so it takes no controller from the others.
+    for (int p = std::max(ports, 0); p < kPlayers; ++p) {
+        players.wants[static_cast<std::size_t>(p)].clear();
+    }
+
     return players;
 }
 
@@ -187,7 +209,7 @@ Assignment assign(const Players& players, std::span<const std::string> connected
     return out;
 }
 
-// ---- Two players ----
+// ---- Players on one screen ----
 
 Seats::Seats(const Assignment& now, const Controllers& controllers) {
     keep(now, controllers);
@@ -215,11 +237,16 @@ Assignment Seats::assign(const Players& players, const Controllers& controllers)
 
     // Player 1 has the keyboard or the screen to play on, and player 2 has nothing.
     const bool second_first =
-        players == default_players() && out.pad[1] < 0 && (m_keyboard == 0 || m_on_screen);
+        first_two_default(players) && out.pad[1] < 0 && (m_keyboard == 0 || m_on_screen);
 
     // Then the first controller left, to the one with nothing before the other.
     give_auto_controller(players, second_first ? 1 : 0, out, taken);
     give_auto_controller(players, second_first ? 0 : 1, out, taken);
+
+    // And to the players after them.
+    for (std::size_t p = 2; p < kPlayers; ++p) {
+        give_auto_controller(players, p, out, taken);
+    }
 
     // No one has the keyboard always.
     if (out.keyboard < 0) {
@@ -259,7 +286,7 @@ bool Seats::play_on_screen(const Players& players, const Assignment& now) {
     const bool no_better = now.pad[1] >= 0 && !m_seats[0].sure;
 
     // Player 2 has a controller, or one that may come back; or the settings say who has which.
-    if (no_better || m_seats[1].sure || !(players == default_players())) {
+    if (no_better || m_seats[1].sure || !first_two_default(players)) {
         return false;
     }
 
@@ -271,7 +298,7 @@ bool Seats::play_on_screen(const Players& players, const Assignment& now) {
 
 bool Seats::play_on_keyboard(const Players& players, const Assignment& now) {
     // There is no controller to give, player 2 has one, or the settings say who has which.
-    if (now.pad[0] < 0 || now.pad[1] >= 0 || !(players == default_players())) {
+    if (now.pad[0] < 0 || now.pad[1] >= 0 || !first_two_default(players)) {
         return false;
     }
 
@@ -284,7 +311,7 @@ bool Seats::play_on_keyboard(const Players& players, const Assignment& now) {
 int Seats::fallback_keyboard(
     const Players& players, const Assignment& now, const Controllers& controllers
 ) const {
-    const bool defaults = players == default_players();
+    const bool defaults = first_two_default(players);
 
     // Whether the keyboard may be `p`'s: their settings say so and they have no controller, or with
     // the default settings, player 2 has none that was pressed.

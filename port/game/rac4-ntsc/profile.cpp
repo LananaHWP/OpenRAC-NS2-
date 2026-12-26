@@ -467,6 +467,9 @@ public:
         }
     }
 
+    // A local game is for up to four (host/pad.c).
+    [[nodiscard]] int pad_ports() const override { return 4; }
+
     // One of the models over a menu's 2D, by its place among the eight.
     [[nodiscard]] std::optional<std::array<float, 2>> model_window(
         std::span<const std::uint8_t> ram, std::uint32_t moby
