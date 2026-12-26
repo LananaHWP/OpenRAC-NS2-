@@ -156,12 +156,40 @@ static void draw_frame(const openrac_ui_quad* quad, float width, float height) {
     rac4_cut_to(NULL);
 }
 
+/* Gives four mixed colours whose alpha is over 0x80 what the console shows for them. It mixes with
+ * (source - drawn) * alpha / 0x80 + drawn, so 0xB4 brightens the source by 180 / 128 (the digits
+ * that count up in a weapon's upgrade, 0x004ECAC0), where the window's alpha ends at 0x80. What the
+ * console takes from the drawn picture beside is left out: these lie on dark panels. */
+static void brighten(uint32_t rgba[4]) {
+    if (rac4_blend() != OPENRAC_BLEND_MIX) {
+        return;
+    }
+
+    for (int i = 0; i < 4; ++i) {
+        const uint32_t from = rgba[i], alpha = from >> 24;
+
+        if (alpha <= 0x80u) {
+            continue;
+        }
+
+        rgba[i] = 0x80000000u;
+
+        /* Red, green and blue. */
+        for (int bit = 0; bit < 24; bit += 8) {
+            const uint32_t value = (from >> bit & 0xFFu) * alpha >> 7;
+
+            rgba[i] |= (value > 0xFFu ? 0xFFu : value) << bit;
+        }
+    }
+}
+
 /* Draws `quad` with the image `texture` names (0: in its colours alone). One whose image is not
  * known is left out. */
 static void draw(openrac_ui_quad* quad, uint64_t texture) {
     float width, height;
 
     rac4_ui_install();
+    brighten(quad->rgba);
 
     if (texture == 0) {
         quad->flags |= OPENRAC_UI_FLAT | rac4_quad_flags(0);
@@ -377,6 +405,7 @@ static void draw_cell(
         }
 
         memcpy(glyph.rgba, rgba, sizeof glyph.rgba);
+        brighten(glyph.rgba);
         rac4_ui_install();
         rac4_menu_log_glyph();
         openrac_ui_draw_glyph(&glyph);
