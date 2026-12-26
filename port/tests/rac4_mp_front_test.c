@@ -832,6 +832,21 @@ static void test_room(void) {
     CHECK(state.people[2].powers == OPENRAC_FRONT_POWER_KICK && state.people[0].powers == 0);
     CHECK(state.people[0].key != state.people[1].key && state.weapon_count == RAC4_WEAPONS);
 
+    /* A guest has no advert: the rules are those the host sent, the title is the list's. */
+    client.room.host = 6;
+    snprintf(client.room.code, sizeof client.room.code, "ROOM01");
+    client.game_count = 1;
+    snprintf(client.games[0].code, sizeof client.games[0].code, "ROOM01");
+    snprintf(client.games[0].advert.name, sizeof client.games[0].advert.name, "Friday");
+    GREF(uint32_t, NET_RULES) = SETTINGS_AT + 0x400;
+    memset(openrac_guest_base + SETTINGS_AT + 0x400, 0, RULE_BYTES);
+    openrac_guest_base[SETTINGS_AT + 0x400 + RULE_MINUTES] = 15;
+    rac4_front_live(&state);
+    CHECK(state.match.minutes == 15 && strcmp(state.match.name, "Friday") == 0);
+    client.room.host = 5;
+    client.game_count = 0;
+    GREF(uint32_t, NET_RULES) = 0;
+
     /* The second player of this console changes the skin alone. */
     give(OPENRAC_FRONT_DO_SKIN, 1, 7, 0, "");
     CHECK(changed_slot == 1 && changed_skin == 7 && changed_team == 0 && changed_ready == 0);

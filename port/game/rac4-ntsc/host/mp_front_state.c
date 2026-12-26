@@ -276,10 +276,29 @@ int rac4_front_next_team(int32_t session) {
     return 0;
 }
 
+/* The room's title. A guest has it from the list. */
+static const char* room_title(const struct mp_client* c) {
+    if (c->advert.name[0] != 0) {
+        return c->advert.name;
+    }
+
+    for (int n = 0; n < c->game_count; n++) {
+        if (strcmp(c->games[n].code, c->room.code) == 0) {
+            return c->games[n].advert.name;
+        }
+    }
+
+    return "";
+}
+
 static void fill_room(openrac_front_state* state, const struct mp_client* c) {
     const gaddr s = RAC4_HERE(gaddr, NET_SETTINGS);
+    /* The advert is the host's own, a guest has the rules he sent. */
+    const gaddr sent = RAC4_HERE(gaddr, NET_RULES);
     openrac_front_match* match = &state->match;
-    const uint8_t* rules = c->advert.rules;
+    const uint8_t* rules =
+        c->room.host != c->session && sent != 0 ? (const uint8_t*)G(sent) : c->advert.rules;
+    const char* title = room_title(c);
     int before = -1;
 
     if (s == 0) {
@@ -317,9 +336,7 @@ static void fill_room(openrac_front_state* state, const struct mp_client* c) {
         rac4_front_copy(match->host_name, sizeof match->host_name, host->name);
     }
 
-    rac4_front_copy(
-        match->name, sizeof match->name, c->advert.name[0] != 0 ? c->advert.name : match->host_name
-    );
+    rac4_front_copy(match->name, sizeof match->name, title[0] != 0 ? title : match->host_name);
     rac4_front_copy(match->map_name, sizeof match->map_name, rac4_front_map_name(map));
     rac4_front_copy(
         match->mode_name, sizeof match->mode_name, rac4_front_mode_name(mode, match->team_play)
@@ -358,7 +375,7 @@ static void fill_played(openrac_front_state* state, const struct mp_results* res
     );
 
     if (c != NULL && c->room.in) {
-        rac4_front_copy(match->name, sizeof match->name, c->advert.name);
+        rac4_front_copy(match->name, sizeof match->name, room_title(c));
     }
 }
 
