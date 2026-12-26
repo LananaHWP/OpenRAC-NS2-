@@ -353,7 +353,9 @@ def carried(value, names: Names, report: dict, where: str):
         return {new: carried(v, names, report, f"{where}.{k}" if not NAME.fullmatch(k) else where)
                 for k, v in value.items() if (new := one(k)) is not None}
     if isinstance(value, list):
-        return [new for v in value if (new := carried(v, names, report, where)) is not None]
+        out = [new for v in value if (new := carried(v, names, report, where)) is not None]
+        # Two NTSC-U functions can be one on PAL (func_00403230 and func_L00_00533220): named once.
+        return list(dict.fromkeys(out)) if all(isinstance(v, str) and NAME.fullmatch(v) for v in out) else out
     return one(value) if isinstance(value, str) else value
 
 

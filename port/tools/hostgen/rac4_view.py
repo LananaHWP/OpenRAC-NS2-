@@ -39,6 +39,12 @@ US_DATA = {"D_0021EC9C": 0x0021F35C,  # func_0048A9A8's serial number
            **{f"D_{at:08X}": at - 0xA0 for at in range(0x00220A60, 0x00220A70, 4)},  # func_004FA100's colour
            "D_00220F98": 0x00220ED0,  # func_L00_00727530's empty text
            **{f"D_{at:08X}": at - 0x100 for at in range(0x00222188, 0x002221D0, 8)}}  # func_0054B938's texts
+# The console's timer in ticks (func_0012E370) fills 32 bits in 15 seconds. The disc's code divides all of it into
+# milliseconds; where the C calls the result an s32, which changes no instruction, an online menu's time runs backwards
+# from then on.
+_TICKS = ((re.compile(r"\bs32 (?=func_0012E370\()"), "s64 "),
+          (re.compile(r"(?<=\bfunc_0012FEB0\()s32(?=,)"), "s64"),
+          (re.compile(r"\bs32 (?=(\w+);\s*\1 = func_0012E370\()"), "s64 "))
 _PAL_DATA = re.compile(r"\b(D_[0-9A-F]{8})__pal\b")
 VERSIONS = ("us", "pal")
 CATALOGUE = "config/{}/functions.tsv"
@@ -206,6 +212,14 @@ def us_data(path: str, text: str) -> str:
     return _PAL_DATA.sub(lambda m: f"D_{US_DATA[m[1]]:08X}" if m[1] in US_DATA else m[0], text)
 
 
+def whole_ticks(text: str) -> str:
+    """TEXT with the timer's ticks in 64 bits wherever they are taken (_TICKS)."""
+    if "func_0012E370" in text:
+        for narrow, wide in _TICKS:
+            text = narrow.sub(wide, text)
+    return text
+
+
 def export(source: Path, folder: Path) -> None:
     """Writes the files the view changes under FOLDER, by their paths in SOURCE."""
     functions = library_functions(source)
@@ -216,6 +230,7 @@ def export(source: Path, folder: Path) -> None:
             text = own_name(given) if "_FB_" in given else given
             text = us_data(path.relative_to(source).as_posix(), _RESIDENT.sub("func_", text))
             text = types_apart(text, functions)
+            text = whole_ticks(text)
             text = past_remnants(text, code) if path.relative_to(source).parts[:2] != ("src", "pal") else text
             text = called_by_address(path.relative_to(source).as_posix(), text, functions)
             if text != given:

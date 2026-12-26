@@ -9,18 +9,16 @@
 #include "mp_front_live.h"
 #include "mp_match.h"
 #include "mp_net.h"
+#include "rac4_game.h"
 
-/* The rules of the match, as the host sent them (channel 23). */
-#define RULES 0x001737E8u
-
-static const char* mode_name(int mode) {
+static const char* mode_name(int mode, gaddr rules) {
     switch (mode) {
         case MODE_CONQUEST:
             return "conquest";
         case MODE_CAPTURE_THE_FLAG:
             return "ctf";
         case MODE_DEATHMATCH:
-            return rac4_front_teams(mode, G(RULES)) ? "team-deathmatch" : "deathmatch";
+            return rac4_front_teams(mode, G(rules)) ? "team-deathmatch" : "deathmatch";
         case MODE_KING_OF_THE_HILL:
             return "king-of-the-hill";
         case MODE_JUGGERNAUT:
@@ -53,13 +51,15 @@ int rac4_mp_presence(char* out, int size) {
 
     int at = snprintf(out, (size_t)size, "multiplayer stage=%s", stage_name(c));
 
-    const gaddr settings = GREF(gaddr, NET_SETTINGS);
+    const gaddr settings = RAC4_HERE(gaddr, NET_SETTINGS);
 
-    if (!c->room.in || !settings || at >= size) {
+    const gaddr rules = RAC4_HERE(gaddr, NET_RULES);
+
+    if (!c->room.in || !settings || !rules || at >= size) {
         return 1;
     }
 
-    const char* mode = mode_name(GREF(uint8_t, settings + SETTINGS_MODE));
+    const char* mode = mode_name(GREF(uint8_t, settings + SETTINGS_MODE), rules);
     const int level = GREF(int16_t, settings + SETTINGS_LEVEL);
 
     if (rac4_front_map_of(level) >= 0) {

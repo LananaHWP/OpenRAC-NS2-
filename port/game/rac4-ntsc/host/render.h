@@ -16,6 +16,7 @@ extern unsigned rac4_draw_ordinal;
 /* How many times func_0044DB58 is running: its strip is the quad itself, already recorded. */
 extern int rac4_in_world_quad;
 
-/* Records four corners (four floats each) that show the panel the texture now set names, as a quad of
- * the world: a strip samples only the game's own pictures. */
-void rac4_panel_quad(gaddr positions, gaddr colours, gaddr coordinates);
+/* Records four corners (four floats each) as a quad of the world when the texture now set names a panel
+ * the game drew, which a strip cannot sample, or when they are the lines over one: the window draws the
+ * quads after the strips, in their order. Returns 0 when they are neither. */
+int rac4_panel_quad(gaddr positions, gaddr colours, gaddr coordinates);

@@ -15,6 +15,7 @@
 #include "mp_front_parts.h"
 #include "mp_match.h"
 #include "mp_net.h"
+#include "mp_wide.h"
 #include "openrac/game_host.h"
 #include "openrac/host_env.h"
 #include "openrac/mp_server.h"
@@ -69,17 +70,17 @@ gaddr rac4_match_settings(void) {
 }
 
 gaddr rac4_match_hero(int slot) {
-    if (slot < 0 || slot >= MP_CHAT_SLOTS || !rac4_match_map()) {
+    if (slot < 0 || slot >= mp_wide_slots() || !rac4_match_map()) {
         return 0;
     }
 
-    const gaddr hero = RAC4_HERE(gaddr, HERO_POINTERS + 4u * (unsigned)slot);
+    const gaddr hero = GREF(gaddr, mp_wide_at(WIDE_HERO_LIST, slot));
 
     return hero != 0 && (hero & 3u) == 0 && hero < openrac_guest_ram_size - 0x3200u ? hero : 0;
 }
 
 gaddr rac4_local_hero(int local) {
-    for (int slot = 0; slot < MP_CHAT_SLOTS; slot++) {
+    for (int slot = 0; slot < mp_wide_slots(); slot++) {
         const gaddr hero = rac4_match_hero(slot);
 
         if (hero != 0 && GREF(uint8_t, hero + HERO_LOCAL) != 0
@@ -95,7 +96,7 @@ gaddr rac4_local_hero(int local) {
 static int all_placed(const struct mp_client* c) {
     int seats = 0;
 
-    for (int slot = 0; slot < MP_CHAT_SLOTS; slot++) {
+    for (int slot = 0; slot < mp_wide_slots(); slot++) {
         if (c->slot_client[slot] == 0xFF) {
             continue;
         }
@@ -241,7 +242,7 @@ static int talk_character(int slot, float position[3]) {
 }
 
 static const mp_talk_game GAME = {
-    .teams = MP_CHAT_SLOTS,
+    .teams = MP_CHAT_TEAMS,
     .version = MP_VERSION,
     .target = OPENRAC_CARD_TARGET,
     .official = OPENRAC_CARD_OFFICIAL,

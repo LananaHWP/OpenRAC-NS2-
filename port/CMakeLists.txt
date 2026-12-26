@@ -944,10 +944,12 @@ openrac_add_c_test(rac4_mp_trust NO_STRICT_ALIASING
 openrac_add_c_test(rac4_mp_match NO_STRICT_ALIASING WRAPV NO_FP_CONTRACT MATH
   SOURCES tests/rac4_mp_match_test.c game/rac4-ntsc/host/mp_chat.c game/rac4-ntsc/host/mp_ping.c
           game/rac4-ntsc/host/mp_hud.c game/rac4-ntsc/host/mp_spectate.c
-          game/rac4-ntsc/host/mp_controls.c
+          game/rac4-ntsc/host/mp_controls.c game/rac4-ntsc/host/mp_wide.c
+          game/rac4-ntsc/host/mp_ids.c
           game/rac4-ntsc/host/mp_front_letters.c game/common/lib/mp_talk.c game/common/lib/mp_pings.c
           game/common/lib/mp_ping_draw.c game/common/lib/mp_ping_look.c
           game/common/lib/mp_match_hud.c game/common/lib/mp_text.c
+          game/common/lib/ui_state.c game/common/lib/strip_state.c
   INCLUDES . game/common/include runtime/include ../sdk/include game/rac4-ntsc/host
   LIBS openrac_words)
 # Remote players' movement over bad lines, on the packet queues of Up Your Arsenal and Deadlocked.

@@ -28,6 +28,8 @@
 #define NET_LINK_LOST (NET_STATE + 0x1681u)
 /* A pointer to the settings object's data, of the program loaded. */
 #define NET_SETTINGS 0x0021DFE8u
+/* The same for the match's rules, RULE_BYTES as the host sent them (channel 23). */
+#define NET_RULES 0x0021DFF0u
 
 /* What the game calls a connection. */
 #define MP_CONNECTION 1

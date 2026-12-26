@@ -20,7 +20,7 @@
 #include "openrac/guest.h"
 #include "openrac/net_frame.h"
 
-#define MP_CHAT_SLOTS 10 /* the heroes the disc has */
+#define MP_CHAT_TEAMS 10 /* the teams the disc has */
 
 /* ---- mp_chat.c ---- */
 

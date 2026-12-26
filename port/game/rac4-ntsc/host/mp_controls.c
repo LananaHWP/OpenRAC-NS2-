@@ -14,6 +14,7 @@
 
 #include "mp_net.h"
 #include "mp_protocol.h"
+#include "mp_wide.h"
 #include "openrac/game_host.h"
 #include "rac4_game.h"
 
@@ -21,7 +22,6 @@
 #define OPTIONS 0x00171D50u
 #define OPTION_MODES 0x00171DE0u     /* u8 [slot in the room]: the camera mode */
 #define OPTION_VIBRATION 0x00171DECu /* u8 [pad place], the first player's 0 */
-#define CHOSEN_MODES 0x001711D0u     /* words [slot in the room] */
 /* The profiles in use, eight wide, with the same rows. */
 #define PROFILES 0x001DFAB0u
 #define PROFILE_MODES (PROFILES + 0x120u)
@@ -105,8 +105,8 @@ static void fill(int number) {
 static int slot_of(int local) {
     const gaddr settings = GREF(gaddr, NET_SETTINGS);
 
-    for (int slot = 0; settings != 0 && slot < MP_DISC_SLOTS; slot++) {
-        if (GREF(uint8_t, settings + SETTINGS_CLIENTS + (gaddr)slot) == GREF(int32_t, NET_CLIENT)
+    for (int slot = 0; settings != 0 && slot < mp_wide_slots(); slot++) {
+        if (GREF(uint8_t, mp_wide_at(WIDE_GS_CLIENTS, slot)) == GREF(int32_t, NET_CLIENT)
             && local-- == 0) {
             return slot;
         }
@@ -140,8 +140,8 @@ void rac4_mp_controls_start(int locals) {
         if (slot >= 0) {
             const uint8_t mode = GREF(uint8_t, PROFILE_MODES + (gaddr)i);
 
-            GREF(uint8_t, OPTION_MODES + (gaddr)slot) = mode;
-            GREF(int32_t, CHOSEN_MODES + 4u * (gaddr)slot) = mode;
+            GREF(uint8_t, mp_wide_at(WIDE_CAMERA_MODES, slot)) = mode;
+            GREF(int32_t, mp_wide_at(WIDE_CHOSEN_MODES, slot)) = mode;
         }
 
         controls.given[i] = packed(i);
