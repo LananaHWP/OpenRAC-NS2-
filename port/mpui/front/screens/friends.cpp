@@ -54,6 +54,7 @@ std::vector<const openrac_front_person*> people_of(const openrac_front_state& st
 void draw_row(Front& front, const ListRow& row, const openrac_front_person& person) {
     Painter& paint = front.paint();
     Area line = row.area.inset(theme::kPad * 0.5f, 0.0f);
+    line.cut_left(look().row_mark * 0.5f);
     const bool online = has(person, OPENRAC_FRONT_ONLINE_NOW);
     const bool lit = row.item.focused;
     paint.dot(
@@ -91,15 +92,22 @@ void draw_card(Front& front, Area area, const openrac_front_person* person) {
     Painter& paint = front.paint();
 
     if (person == nullptr) {
+        const bool art = look().side_art != nullptr
+                         && look().side_art(front, area, OPENRAC_FRONT_FRIENDS, 130.0f).h > 0.0f;
         const Area box = draw_text_box(ui, area);
-        paint.icon(
-            Icon::PEOPLE,
-            {box.x, box.y + box.h * 0.25f, box.w, 34.0f},
-            32.0f,
-            theme::kMuted.faded(0.6f)
-        );
+        const float above = art ? 6.0f : box.h * 0.25f + 44.0f;
+
+        if (!art) {
+            paint.icon(
+                Icon::PEOPLE,
+                {box.x, box.y + box.h * 0.25f, box.w, 34.0f},
+                32.0f,
+                theme::kMuted.faded(0.6f)
+            );
+        }
+
         paint.wrapped(
-            {box.x, box.y + box.h * 0.25f + 44.0f, box.w, 90.0f},
+            {box.x, box.y + above, box.w, box.h - above},
             say("Meet players in the lobby or in a game, then add them from their card. You can "
                 "also add a friend by name."),
             kSmallText,
@@ -115,6 +123,11 @@ void draw_card(Front& front, Area area, const openrac_front_person* person) {
                                                             : 3;
     CommandBox commands(ui, area.cut_bottom(CommandBox::height(count)), count);
     area.cut_bottom(theme::kGap);
+
+    if (look().side_art != nullptr) {
+        look().side_art(front, area, OPENRAC_FRONT_FRIENDS, 92.0f);
+    }
+
     Area box = draw_text_box(ui, area);
 
     Area title = box.cut_top(theme::kRow);

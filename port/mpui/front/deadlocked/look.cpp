@@ -59,6 +59,8 @@ int art_of(int screen) {
     switch (screen) {
         case OPENRAC_FRONT_CLAN:
             return ART_CLAN;
+        case OPENRAC_FRONT_FRIENDS:
+            return ART_FRIENDS;
         default:
             return 0;
     }
