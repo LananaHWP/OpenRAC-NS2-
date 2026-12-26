@@ -142,6 +142,16 @@ openrac_host_fn openrac_guest_function(gaddr address) {
     return (openrac_host_fn)test_sound_callback;
 }
 
+/* How loud a listener hears a sound: only a game online asks for its own hero's share. */
+int func_004E0248(gaddr slot, gaddr place, gaddr listener, int a3) {
+    (void)slot;
+    (void)place;
+    (void)listener;
+    (void)a3;
+    fprintf(stderr, "a sound was measured for one hero in a local game\n");
+    exit(1);
+}
+
 /* Records a sound command and returns a handle for the two commands that give one. */
 uint32_t openrac_sound_command(uint32_t command, const void* data, uint32_t size) {
     CHECK(
