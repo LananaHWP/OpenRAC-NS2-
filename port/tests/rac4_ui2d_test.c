@@ -73,6 +73,7 @@ void func_004E7990(int name, unsigned long long word, int unused);
 void func_004E7A70(int x0, int x1, int y0, int y1);
 void func_004E7708(void);
 void func_004594C8(int black);
+void func_00449BF8(int red, int green, int blue, int alpha);
 void func_00459430(void);
 void func_0044DB58(gaddr list, gaddr record, gaddr matrix, int flags);
 void func_005002A8(gaddr page);
@@ -246,11 +247,15 @@ void func_0044DB58__game(gaddr list, gaddr record, gaddr matrix, int flags) {
 }
 
 static uint64_t cached_texture;
+static uint64_t cached_depth;
 
 int func_0044DF08(int list, unsigned int name, long long word) {
     if (name == 6) {
         CHECK(list == 0x00221270);
         cached_texture = (uint64_t)word;
+    } else if (name == 0x4E) {
+        CHECK(list == 0x00221270);
+        cached_depth = (uint64_t)word;
     }
     return 1;
 }
@@ -272,7 +277,10 @@ void openrac_frame_end(void) {
     ++ends;
 }
 
+static uint64_t depth_at_fill;
+
 void openrac_frame_fill(const float* rect, uint32_t rgba, int blend) {
+    depth_at_fill = openrac_strip_state_now().depth;
     CHECK(rect == NULL);
     fill_colour = rgba;
     fill_blend = blend;
@@ -860,6 +868,13 @@ static void test_frame(void) {
     CHECK(clears == 1 && clear_colour == 0x80332211u);
     func_004594C8(1);
     CHECK(clears == 2 && clear_colour == 0);
+
+    GREF(uint8_t, 0x00239540u) = 1;
+    GREF(uint32_t, 0x001DFCF8u) = 0x00100000u;
+    func_00449BF8(1, 2, 3, 0x60);
+    CHECK(fill_colour == 0x60030201u && depth_at_fill == 0x131000080ull);
+    CHECK(cached_depth == 0x31000080u && openrac_strip_state_now().depth == cached_depth);
+    GREF(uint8_t, 0x00239540u) = 0;
 
     GREF(int32_t, 0x001DFCF4u) = 0x00080000;
 

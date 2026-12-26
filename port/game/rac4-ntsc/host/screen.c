@@ -56,6 +56,7 @@ void func_004E7830(int mask);
 void func_00459430(void);
 int func_004E0858(void);
 void func_004E7990(int name, unsigned long long word, int unused);
+void func_0044DE80(int list, int name, unsigned long long word, int always);
 int func_00138D70(int mode);
 
 /* 0x004E7638: the list started over in its first buffer. */
@@ -147,9 +148,13 @@ void func_004594C8(int black) {
 void func_00449BF8(int red, int green, int blue, int alpha) {
     const uint32_t rgba = ((uint32_t)red & 0xFFu) | ((uint32_t)green & 0xFFu) << 8
                           | ((uint32_t)blue & 0xFFu) << 16 | ((uint32_t)alpha & 0xFFu) << 24;
+    const int list = (int)OPENRAC_DATA(0x00221270u);
+    const uint32_t depth = 0x31000000u | (RAC4_WORD(uint32_t, BUFFERS + 8u) >> 13);
     float rect[4];
 
     rac4_ui_install();
+    /* The cover keeps the depth beneath it. The next strip can reuse the restored setting. */
+    func_0044DE80(list, 0x4E, depth | 0x100000000ull, 0);
     rac4_draw_everywhere();
 
     /* A cover of the whole screen is one of the whole window. */
@@ -159,6 +164,8 @@ void func_00449BF8(int red, int green, int blue, int alpha) {
         rac4_view_covers(rect);
         openrac_frame_fill(rect, rgba, rac4_blend());
     }
+
+    func_0044DE80(list, 0x4E, depth, 0);
 }
 
 /* 0x004DCCB8: the view's alpha set to full, its colour kept (the blend adds none of the source):
