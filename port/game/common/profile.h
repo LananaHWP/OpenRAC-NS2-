@@ -479,6 +479,12 @@ public:
     // Going Commando's gp + 0x3180, 0x44 before it.
     [[nodiscard]] virtual std::uint32_t terrain_before_tie_records() const { return 0x44; }
 
+    // Where the table of the ties' classes is, by a record's slot (+0x1D), named as
+    // scenery_matrices' words are. It says that the records hold the ties' occlusion words (+0x10),
+    // which TieProc tests in the occlusion mask, and the classes the distances within which it
+    // leaves out a tie's back faces. 0: every tie is drawn, both sides (the others, not looked at).
+    [[nodiscard]] virtual std::uint32_t tie_class_table() const { return 0; }
+
     // The terrain the port hides from afar though the game's occlusion mask shows it: pieces of
     // rooms that hang in the sky of another place. None for a game without such pieces.
     [[nodiscard]] virtual std::span<const NearTerrain> near_terrain() const { return {}; }
