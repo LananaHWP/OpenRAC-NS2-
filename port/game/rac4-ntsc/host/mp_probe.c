@@ -50,7 +50,7 @@ static struct {
     int asked, playing; /* the variable was read, and is set */
     int host, players, map, mode, teams;
     char address[262], name[17];
-    int opened, ready, phase, match, count;
+    int opened, ready, phase, match, count, played;
     int duel; /* the kills it lasts, 0 without one */
     int64_t next, look, move;
     int64_t traffic; /* when the link's bytes are told next */
@@ -335,11 +335,17 @@ void rac4_mp_probe(void) {
 
     tell_results();
 
+    const int by_hand = rac4_mp_probe_by_hand(rac4_mp_match_played(0));
+
     if (now < probe.next) {
         return;
     }
 
     probe.next = now + ASK_MS;
+    probe.played |= match == MATCH_PLAYING;
+
+    /* Somebody may have left since the first match. */
+    const int wanted = probe.played ? count : probe.players;
 
     if (!probe.opened) {
         rac4_front_link_opening(); /* the menus' part of the link: the pings among it */
@@ -353,11 +359,9 @@ void rac4_mp_probe(void) {
         } else {
             enter_room(c);
         }
-    } else if (match == MATCH_STAGING && !probe.ready) {
+    } else if (match == MATCH_STAGING && !probe.ready && !by_hand) {
         get_ready(c);
-    } else if (
-        match == MATCH_STAGING && probe.host && count >= probe.players && slots() >= probe.players
-    ) {
+    } else if (match == MATCH_STAGING && probe.host && count >= wanted && slots() >= wanted) {
         fprintf(stderr, "mp-probe start %d\n", rac4_mp_match_start());
     }
 }
