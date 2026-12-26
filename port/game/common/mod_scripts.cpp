@@ -1136,7 +1136,7 @@ int omni_out_f32(lua_State* L) {
     if (!omni_float_address(address)) {
         return 0;
     }
-    float* p = static_cast<float*>(openrac_guest_ptr(static_cast<gaddr>(address)));
+    float* p = static_cast<float*>(G(static_cast<gaddr>(address)));
     if (lua_isnoneornil(L, 2)) {
         lua_pushnumber(L, static_cast<double>(*p));
         return 1;
