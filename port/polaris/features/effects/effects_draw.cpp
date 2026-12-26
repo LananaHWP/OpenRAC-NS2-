@@ -506,9 +506,12 @@ struct EffectRenderer::DrawPass {
                 continue;
             }
 
-            // A mask strip is drawn with the light after it, unless the material has either.
+            // A mask strip is drawn with the light after it, unless the material has either or the
+            // cut left them other triangles.
             if (!prepared.layers.empty() && prepared.layers[i] != StripLayers::None
-                && !prepared.meshes[strip_index] && !prepared.meshes[strip_index + 1]) {
+                && !prepared.meshes[strip_index] && !prepared.meshes[strip_index + 1]
+                && prepared.strip_counts[strip_index] != 0
+                && prepared.strip_counts[strip_index] == prepared.strip_counts[strip_index + 1]) {
                 draw_layered(input.strips[i + 1], prepared.layers[i]);
                 ++i;
                 continue;

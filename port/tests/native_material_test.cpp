@@ -264,6 +264,25 @@ void test_a_mask_strip_and_its_light_are_one_draw() {
     other = light;
     other.cut = true;
     CHECK(strip_layers(mask, other, vertices) == StripLayers::None);
+
+    // A light that leaves the frame's alpha alone, over a mask that writes it: Deadlocked's lava.
+    other = light;
+    other.state.alpha_test.fail = FailWrites::Rgb;
+    CHECK(strip_layers(mask, other, vertices) == StripLayers::Boost);
+    EffectStrip silent = mask;
+
+    silent.state.alpha_test.fail = FailWrites::Rgb;
+    CHECK(strip_layers(silent, other, vertices) == StripLayers::None);
+
+    // The game's cut on both, by the same view.
+    other = light;
+    other.cut = true;
+    EffectStrip cut_mask = mask;
+
+    cut_mask.cut = true;
+    CHECK(strip_layers(cut_mask, other, vertices) == StripLayers::Boost);
+    other.cut_matrix[0] = 2.0f;
+    CHECK(strip_layers(cut_mask, other, vertices) == StripLayers::None);
 }
 
 // The draws of a batch under the list's TEST as EffectRenderer's draw_batch_with_alpha_test made
