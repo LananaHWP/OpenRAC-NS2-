@@ -2005,18 +2005,26 @@ async fn write_save_rac2(
     .map_err(|e| e.to_string())?
 }
 
+/// The editors do their file work off the UI thread, including the live card check on writes.
+async fn edit_card<T: Send + 'static>(
+    serial: String,
+    edit: impl FnOnce(&Path, &str) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let card = openrac_launcher_core::saves::get_memcard_dir(&serial);
+        edit(&card, &serial)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// One Up Your Arsenal save slot for its save editor (core/src/save_edit_rac3.rs).
 #[tauri::command]
 async fn read_save_rac3(
     serial: String,
     slot: usize,
 ) -> Result<openrac_launcher_core::save_edit_rac3::Rac3SaveView, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let card = openrac_launcher_core::saves::get_memcard_dir(&serial);
-        openrac_launcher_core::save_edit_rac3::read_save(&card, &serial, slot)
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    edit_card(serial, move |card, disc| openrac_launcher_core::save_edit_rac3::read_save(card, disc, slot)).await
 }
 
 /// Writes the Up Your Arsenal save editor's fields into a slot, with write_save_rac2's guards.
@@ -2029,14 +2037,60 @@ async fn write_save_rac3(
     fields: openrac_launcher_core::save_edit_rac3::Rac3SaveFields,
 ) -> Result<openrac_launcher_core::save_edit_rac3::Rac3WriteResult, String> {
     let in_use = card_check(&app).await?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let card = openrac_launcher_core::saves::get_memcard_dir(&serial);
-        openrac_launcher_core::save_edit_rac3::write_save(&card, &serial, slot, &fingerprint, &fields, || {
-            in_use(&card, &serial)
+    edit_card(serial, move |card, disc| {
+        openrac_launcher_core::save_edit_rac3::write_save(card, disc, slot, &fingerprint, &fields, || {
+            in_use(card, disc)
         })
     })
     .await
-    .map_err(|e| e.to_string())?
+}
+
+/// A Deadlocked campaign slot on this card, personal or redirected to the party folder.
+#[tauri::command]
+async fn read_save_rac4(
+    serial: String,
+    slot: usize,
+    party: bool,
+) -> Result<openrac_launcher_core::save_edit_rac4::Rac4SaveView, String> {
+    edit_card(serial, move |card, disc| openrac_launcher_core::save_edit_rac4::read_save(card, disc, slot, party)).await
+}
+
+/// Back up and edit one checked Deadlocked slot.
+#[tauri::command]
+async fn write_save_rac4(
+    app: AppHandle,
+    serial: String,
+    slot: usize,
+    party: bool,
+    fingerprint: String,
+    fields: openrac_launcher_core::save_edit_rac4::Rac4SaveFields,
+) -> Result<openrac_launcher_core::save_edit_rac4::Rac4WriteResult, String> {
+    let in_use = card_check(&app).await?;
+    edit_card(serial, move |card, disc| {
+        openrac_launcher_core::save_edit_rac4::write_save(card, disc, slot, party, &fingerprint, &fields, || {
+            in_use(card, disc)
+        })
+    })
+    .await
+}
+
+/// Restore the same file, leaving all other slots and party notes alone.
+#[tauri::command]
+async fn undo_save_rac4(
+    app: AppHandle,
+    serial: String,
+    slot: usize,
+    party: bool,
+    fingerprint: String,
+    backup: String,
+) -> Result<(), String> {
+    let in_use = card_check(&app).await?;
+    edit_card(serial, move |card, disc| {
+        openrac_launcher_core::save_edit_rac4::undo_save(card, disc, slot, party, &fingerprint, &backup, || {
+            in_use(card, disc)
+        })
+    })
+    .await
 }
 
 /// What the mods that are on keep beside a Going Commando save (core/src/mod_save_data.rs): their
@@ -3844,6 +3898,9 @@ pub fn run() {
             write_save_rac2,
             read_save_rac3,
             write_save_rac3,
+            read_save_rac4,
+            write_save_rac4,
+            undo_save_rac4,
             read_save_rac2_extra,
             read_mod_save_data_rac2,
             write_mod_save_data_rac2,
