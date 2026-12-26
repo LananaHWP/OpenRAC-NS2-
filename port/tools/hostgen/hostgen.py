@@ -3148,6 +3148,15 @@ def uncalled_statics(reports: list[UnitReport]) -> set[str]:
 GAME_TABLE = "a table of the game, by its address"
 
 
+def assembly_fallbacks(summary: dict, allow: dict[str, str]) -> tuple[list[str], list[str]]:
+    """hostgen.json "assembly_named": every function translated from the disc's code instead of from C, and those with
+    no row in "assembly_allow", reached or not. assembly_guard passes one that nothing reaches; a game whose
+    decompilation is whole has none, and one that appears says that its C is no longer read (four of Deadlocked's
+    network functions, when another Clang spelled a typedef another way)."""
+    fallen = sorted(summary.get("from_assembly", {}))
+    return fallen, [name for name in fallen if name not in allow]
+
+
 def stub_guard(summary: dict, allow: dict[str, str], callers_left_out: dict[str, str] | None = None,
                unit_of: dict[str, str] | None = None, uncalled: set[str] | None = None) -> dict:
     """The stubs that code the port runs calls, for a game whose port translates the disc's assembly
@@ -3635,6 +3644,15 @@ def translate(args: argparse.Namespace, cfg: dict, source: Path, address_view: b
                   "it C (hand/hand.tsv, or a host row) or a row with the reason in hostgen.json \"data_allow\"",
                   file=sys.stderr)
         return 1
+    if cfg.get("assembly_named"):
+        # Before the stamp too, and without --quiet: no function falls back to the disc's code unseen.
+        fallen, unallowed = assembly_fallbacks(summary, read_assembly_allow(args.game.parent, cfg))
+        print(f"hostgen: {len(fallen)} functions run as the disc's code{': ' if fallen else ''}{', '.join(fallen)}",
+              file=sys.stderr)
+        if unallowed:
+            print(f"hostgen: error: {', '.join(unallowed)}: translated from the disc's code instead of C, without a row "
+                  "in hostgen.json \"assembly_allow\"", file=sys.stderr)
+            return 1
     if cfg.get("assembly_allow") and summary["assembly_allow_unused"]:
         # A row that allows nothing any more: the table stays true, so it goes with the change.
         for name in summary["assembly_allow_unused"]:

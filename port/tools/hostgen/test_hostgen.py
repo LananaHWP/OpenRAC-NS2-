@@ -934,6 +934,20 @@ class Translate(unittest.TestCase):
         self.assertEqual(out, ["3", exact, exact, tenth, "16777215"])
         self.assertEqual(self.run_program(files, host_c=mode)[0], "2")
 
+    def test_a_typedef_of_a_nameless_records_typedef_is_that_record(self):
+        # `typedef NetAddressWords Id;`: Clang 21 gives "NetAddressWords" as Id's type, Clang 23 "struct
+        # NetAddressWords". Read as no record there, four of Deadlocked's network functions fell to their assembly.
+        integer = {"desugaredQualType": "int", "qualType": "s32"}
+        record = {"kind": "RecordDecl", "id": "1", "tagUsed": "struct", "completeDefinition": True,
+                  "inner": [{"kind": "FieldDecl", "name": n, "type": integer} for n in ("f0", "f4")]}
+        named = {"kind": "TypedefDecl", "name": "NetAddressWords", "type": {"qualType": "struct NetAddressWords"},
+                 "inner": [{"kind": "ElaboratedType", "ownedTagDecl": {"id": "1"}}]}
+        for spelled in ("NetAddressWords", "struct NetAddressWords"):
+            other = {"kind": "TypedefDecl", "name": "Id",
+                     "type": {"desugaredQualType": spelled, "qualType": "NetAddressWords"}}
+            register = program_module.register_records({"inner": [record, named, other]})
+            self.assertEqual(register(ctype.Base("Id")), "unsigned long long")
+
     def test_records_in_the_argument_registers_and_results_by_value(self):
         # hostgen.json "records_in_registers": Deadlocked's network library passes its addresses, eight bytes, by
         # value (func_01EA8BA0), and gives them back so (func_01EA48D8) or, bigger ones, in the caller's place
@@ -7855,6 +7869,12 @@ class AssemblyGuard(unittest.TestCase):
         got = hostgen.assembly_guard(self.summary(), {})
         self.assertEqual(got["assembly_reached"], {"func_A": ["func_X"], "func_E": [], "func_F": ["func_X"]})
         self.assertEqual(got["assembly_unallowed"], ["func_A", "func_F"])
+
+    def test_no_function_falls_back_to_the_discs_code_unnamed(self):
+        # hostgen.json "assembly_named": func_E too, which nothing reaches and assembly_guard passes.
+        self.assertEqual(hostgen.assembly_fallbacks(self.summary(), {}), (["func_E", "func_F"], ["func_E", "func_F"]))
+        self.assertEqual(hostgen.assembly_fallbacks(self.summary(), {"func_F": "why"}), (["func_E", "func_F"], ["func_E"]))
+        self.assertEqual(hostgen.assembly_fallbacks({}, {}), ([], []))
 
     def test_an_allowed_row_stands_and_an_unused_one_is_said(self):
         got = hostgen.assembly_guard(self.summary(), {"func_A": "why", "func_Z": "why"})
