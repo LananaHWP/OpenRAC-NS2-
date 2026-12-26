@@ -77,5 +77,54 @@
  "at_60": 1509,
  "marked": {},
  "without_c": [],
- "host_unused": []
+ "host_unused": [],
+ "wide_unplaced": {
+  "HUD_ROWS": [
+   2,
+   4,
+   10,
+   13,
+   14,
+   15
+  ],
+  "HUD_ORDER": [
+   2,
+   4,
+   10,
+   13,
+   14,
+   15
+  ],
+  "HERO_NEAR": [
+   2,
+   4,
+   11
+  ],
+  "HERO_COUNT_SHOTS": [
+   14
+  ],
+  "HERO_REQUEST": [
+   2,
+   4,
+   6
+  ],
+  "COLOR_BEAM": [
+   5,
+   7,
+   11,
+   15
+  ],
+  "COLOR_SHOT": [
+   5,
+   7,
+   11,
+   14,
+   15
+  ],
+  "COLOR_TEXT": [
+   2,
+   4,
+   6
+  ]
+ }
 }
