@@ -1178,6 +1178,8 @@ static void test_coop(void) {
     const openrac_front_coop_game* const games = state.coop.games;
 
     CHECK(state.coop.game_count == 5 && state.game_count == 0 && !state.coop.searching);
+    /* The line above the list counts them too, their 11 players and this one. */
+    CHECK(state.link.games == 5 && state.link.players == 12);
     CHECK(games[0].planet.level == 6 && games[0].difficulty == 2 && games[0].ping == 65);
     CHECK(games[0].flags == 0 && games[0].reason[0] == 0);
     CHECK(strcmp(games[1].reason, "Needs the European game") == 0);
