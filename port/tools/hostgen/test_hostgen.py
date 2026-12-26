@@ -4841,6 +4841,24 @@ class Places(unittest.TestCase):
             self.assertIn("game_twice(", text)
             self.assertEqual(text.count("openrac_call_in_copy("), 1)
 
+    def test_the_ports_own_function_is_not_its_callers_one_listed_call(self):
+        # rac4_campaign.py puts calls to the port's functions into the game's source: they have no address either.
+        with tempfile.TemporaryDirectory() as tmp:
+            head = "# caller\tcallee\thome\tcanon\tsize\town\texe\twords\n"
+            (Path(tmp) / "misnamed.tsv").write_text(head)
+            (Path(tmp) / "copies.tsv").write_text(
+                head + "func_L01_004C4000\tfunc_L01_00516000\t1\t004C4000\t96\t00516000\t00000000\t4\n")
+            out = self.generate(Path(tmp),
+                "extern int func_L01_00516000(int); extern int coop_bag(void *, int);\n"
+                "int func_L01_004C4000(int n) { return func_L01_00516000(n) + coop_bag(0, n); }\n",
+                "func_L01_00516000\tshared\t172\tfp\t2\t01:00516000,03:00504000\n"
+                "func_L01_004C4000\tshared\t96\tfp2\t2\t01:004C4000,03:004B1000\n",
+                {"relocate": [0x15F000, 0x600000], "call_copies": str(Path(tmp) / "copies.tsv"),
+                 "misnamed_calls": str(Path(tmp) / "misnamed.tsv"), "misnamed_guard": True})
+            text = (out / "a.c").read_text().split("\nint func_L01_004C4000(")[1]
+            self.assertIn("game_coop_bag(", text)
+            self.assertEqual(text.count("openrac_call_in_copy("), 1)
+
     def test_a_static_helpers_cast_call_goes_where_its_callers_level_has_the_function(self):
         # rac3/pal's func_L01_004C44D8 (the ship vendor) shows its button's text through a static inline
         # helper that calls func_L01_00516D60 through a cast. The helper has no place, so it called
