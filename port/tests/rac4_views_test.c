@@ -108,15 +108,7 @@ void openrac_ui_view(const openrac_ui_split_view* v) {
 
 void func_00447988(void) {}
 
-/* No campaign online here. */
-int rac4_coop_on(void) {
-    return 0;
-}
-
-int rac4_coop_own(void) {
-    return 0;
-}
-
+/* Every local view reaches the recorder. */
 void openrac_frame_mute(int on) {
     CHECK(!on);
 }
@@ -337,6 +329,7 @@ int main(void) {
     /* One player: no view, the game's row as it was. */
     func_L00_005AEA40(0);
     CHECK(begun == 0 && ended == 0 && !rac4_views_drawing() && row(0, 4) == 1.0f);
+    CHECK(pictures == 0);
 
     /* Two, one above the other, at 4:3 and at 16:9: each half of the whole picture. */
     for (int wide = 0; wide < 2; ++wide) {

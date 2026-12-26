@@ -40,6 +40,14 @@ size_t live_udp_receive(void*, uint8_t* body, size_t capacity) {
     unsigned dropped = 0;
     return udp ? udp->state({body, capacity}, dropped) : 0;
 }
+
+int live_input_send(void*, const uint8_t* body, size_t size) {
+    return udp && udp->send(openrac::voice::Kind::Input, {body, size});
+}
+
+size_t live_input_receive(void*, uint8_t* body, size_t capacity) {
+    return udp ? udp->input({body, capacity}) : 0;
+}
 }
 
 // What the runtime and the launcher give the client.

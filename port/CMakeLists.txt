@@ -551,20 +551,22 @@ if(Python3_FOUND)
 endif()
 
 openrac_add_c_test(rac4_io
-  SOURCES tests/rac4_io_test.c game/rac4-ntsc/host/pad.c game/rac4-ntsc/host/sound.c
+  SOURCES tests/rac4_io_test.c tests/rac4_coop_offline.c
+          game/rac4-ntsc/host/pad.c game/rac4-ntsc/host/sound.c
           game/common/lib/pad.c
-  INCLUDES runtime/include game/common/include)
+  INCLUDES . runtime/include game/common/include)
 # Deadlocked's DMA sends, program break, startup and VU0 sine, pinned before their refactor.
 openrac_add_c_test(rac4_host NO_FP_CONTRACT MATH
-  SOURCES tests/rac4_host_test.c game/rac4-ntsc/host/dma.c game/rac4-ntsc/host/entry.c
+  SOURCES tests/rac4_host_test.c tests/rac4_coop_offline.c
+          game/rac4-ntsc/host/dma.c game/rac4-ntsc/host/entry.c
           game/rac4-ntsc/host/heap.c game/rac4-ntsc/host/trig.c game/rac4-ntsc/host/vu0_programs.c
           game/common/lib/vu0_sine.c
   INCLUDES . runtime/include game/common/include
   LIBS openrac_ps2float)
 # Deadlocked's kernel clock and alarms, stored texel order and the frame under its pause menu.
-openrac_add_c_test(rac4_library
+openrac_add_c_test(rac4_library DISCARD_UNUSED
   SOURCES tests/rac4_library_test.c game/rac4-ntsc/host/clock.c game/rac4-ntsc/host/kept_picture.c
-          game/rac4-ntsc/host/texels.c
+          game/rac4-ntsc/host/texels.c game/rac4-ntsc/host/coop.c
   INCLUDES . runtime/include game/common/include)
 # Deadlocked's joints and the places of its mobys.
 openrac_add_c_test(rac4_moby_anim NO_FP_CONTRACT MATH
@@ -601,29 +603,15 @@ openrac_add_c_test(rac4_coop_store
   SOURCES tests/rac4_coop_store_test.c game/rac4-ntsc/host/coop_store.c
   INCLUDES . runtime/include game/common/include game/rac4-ntsc/host)
 # The two tether endpoints are selected by the campaign placement module.
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/game/rac4-ntsc/host/coop_place.c")
-  openrac_add_c_test(rac4_coop_tether NO_FP_CONTRACT
-    SOURCES tests/rac4_coop_tether_test.c game/rac4-ntsc/host/coop_place.c
-            game/rac4-ntsc/host/coop_heroes.c
-    INCLUDES . runtime/include game/common/include game/rac4-ntsc/host)
-  target_compile_options(rac4_coop_tether_test PRIVATE -ffunction-sections -fdata-sections)
-  if(APPLE)
-    target_link_options(rac4_coop_tether_test PRIVATE -Wl,-dead_strip)
-  else()
-    target_link_options(rac4_coop_tether_test PRIVATE -Wl,--gc-sections)
-  endif()
-endif()
+openrac_add_c_test(rac4_coop_tether NO_FP_CONTRACT DISCARD_UNUSED
+  SOURCES tests/rac4_coop_tether_test.c game/rac4-ntsc/host/coop_place.c
+          game/rac4-ntsc/host/coop_heroes.c
+  INCLUDES . runtime/include game/common/include game/rac4-ntsc/host)
 # The campaign with three and four heroes, over stand-ins for the game.
-openrac_add_c_test(rac4_coop_heroes NO_FP_CONTRACT
+openrac_add_c_test(rac4_coop_heroes NO_FP_CONTRACT DISCARD_UNUSED
   SOURCES tests/rac4_coop_heroes_test.c game/rac4-ntsc/host/coop_heroes.c
           game/rac4-ntsc/host/coop_place.c game/rac4-ntsc/host/coop_menu.c
   INCLUDES . runtime/include game/common/include game/rac4-ntsc/host)
-target_compile_options(rac4_coop_heroes_test PRIVATE -ffunction-sections -fdata-sections)
-if(APPLE)
-  target_link_options(rac4_coop_heroes_test PRIVATE -Wl,-dead_strip)
-else()
-  target_link_options(rac4_coop_heroes_test PRIVATE -Wl,--gc-sections)
-endif()
 # Deadlocked's scripted runs: the log of its interface and the levels asked for.
 openrac_add_c_test(rac4_walk
   SOURCES tests/rac4_walk_test.c game/rac4-ntsc/host/walk.c
@@ -633,9 +621,9 @@ openrac_add_c_test(rac4_text_check
   SOURCES tests/rac4_text_check_test.c game/rac4-ntsc/host/text_check.c
   INCLUDES . runtime/include game/common/include)
 # Deadlocked's on-screen pad contexts, late camera latch and mouse hooks.
-openrac_add_c_test(rac4_controls NO_FP_CONTRACT MATH
+openrac_add_c_test(rac4_controls NO_FP_CONTRACT MATH DISCARD_UNUSED
   SOURCES tests/rac4_controls_test.c game/rac4-ntsc/host/aim_mouse.c
-          game/rac4-ntsc/host/camera_latch.c game/rac4-ntsc/host/touch.c
+          game/rac4-ntsc/host/camera_latch.c game/rac4-ntsc/host/touch.c game/rac4-ntsc/host/coop.c
   INCLUDES . runtime/include game/common/include
   LIBS openrac_ps2float)
 # The skins' models of Deadlocked's port pages let go before a level's change.
@@ -654,17 +642,19 @@ openrac_add_c_test(rac4_ui2d NO_FP_CONTRACT MATH
           runtime/ps2float.cpp common/ps2_float.cpp
   INCLUDES . runtime/include game/common/include)
 # Deadlocked's world: what its passes, mobys, particles, strips and draw callbacks hand the recorder.
-openrac_add_c_test(rac4_render NO_FP_CONTRACT MATH
+openrac_add_c_test(rac4_render NO_FP_CONTRACT MATH DISCARD_UNUSED
   SOURCES tests/rac4_render_test.c game/rac4-ntsc/host/render.c game/rac4-ntsc/host/wide_view.c
+          game/rac4-ntsc/host/views.c game/rac4-ntsc/host/coop.c
           game/common/lib/strip_state.c game/common/lib/ui_state.c
   INCLUDES . runtime/include game/common/include)
 # Deadlocked's split screen: what each layout tells the recorder, the shared 2D and the view tests.
-openrac_add_c_test(rac4_views NO_FP_CONTRACT MATH
-  SOURCES tests/rac4_views_test.c game/rac4-ntsc/host/views.c
+openrac_add_c_test(rac4_views NO_FP_CONTRACT MATH DISCARD_UNUSED
+  SOURCES tests/rac4_views_test.c game/rac4-ntsc/host/views.c game/rac4-ntsc/host/coop.c
   INCLUDES . runtime/include game/common/include)
 # Deadlocked's snow, dust and embers, as world quads.
-openrac_add_c_test(rac4_snow NO_FP_CONTRACT MATH
+openrac_add_c_test(rac4_snow NO_FP_CONTRACT MATH DISCARD_UNUSED
   SOURCES tests/rac4_snow_test.c game/rac4-ntsc/host/snow.c
+          game/rac4-ntsc/host/views.c game/rac4-ntsc/host/coop.c
   INCLUDES . runtime/include game/common/include)
 # The open water of Up Your Arsenal and Deadlocked, as strips.
 openrac_add_c_test(water_plane NO_FP_CONTRACT MATH
@@ -981,7 +971,7 @@ openrac_add_c_test(rac4_mp_net NO_STRICT_ALIASING
   SOURCES tests/rac4_mp_net_test.c game/rac4-ntsc/host/mp_net.c game/rac4-ntsc/host/mp_dme.c
           game/rac4-ntsc/host/mp_netobj.c game/rac4-ntsc/host/mp_medius.c
           game/rac4-ntsc/host/mp_match.c game/rac4-ntsc/host/mp_results.c
-          game/rac4-ntsc/host/mp_probe.c
+          game/rac4-ntsc/host/mp_probe.c game/rac4-ntsc/host/mp_log.c
           game/rac4-ntsc/host/mp_hits.c
           game/rac4-ntsc/host/mp_shots.c
           game/rac4-ntsc/host/mp_objects.c game/rac4-ntsc/host/mp_validate.c

@@ -87,6 +87,9 @@ void openrac_guest_add_level_program(int level, gaddr base, const uint8_t* bytes
     note('k');
 }
 
+/* No skin model is shown here (host/skin_model.c). */
+void rac4_skin_leave(void) {}
+
 /* The game's copy: the entry of the buffer's program, the buffer used for something else after. */
 int func_001579A0__game(void) {
     const int entry = GREF(int32_t, RECORDS + 12u);

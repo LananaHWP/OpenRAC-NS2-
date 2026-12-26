@@ -81,6 +81,7 @@ typedef struct openrac_strip {
     int vectors;
     int plain;
     openrac_strip_image image;
+    uint64_t owner; /* The callback and its argument, for matching a split view's strips. */
 } openrac_strip;
 
 /* Records `strip` at the anchor in effect with the state its layer has now. 1 when the window took
