@@ -21,8 +21,10 @@ enum class Kind : std::uint8_t {
     Bind,
     Voice,
     State,
-    Status
+    Status,
+    Input  // The pads of a Deadlocked campaign: they may be lost, and their game repeats them.
 };
+constexpr std::size_t kKinds = 5;
 constexpr std::size_t kHeader = 22;
 constexpr std::size_t kOverhead = kHeader + 16;
 
@@ -64,8 +66,8 @@ private:
     std::uint32_t session_ = 0;
     std::uint32_t generation_ = 0;
     std::array<std::uint8_t, 32> tx_{}, rx_{};
-    std::array<std::uint64_t, 4> sent_{};
-    std::array<Window, 4> windows_{};
+    std::array<std::uint64_t, kKinds> sent_{};
+    std::array<Window, kKinds> windows_{};
 };
 
 // A connected, nonblocking UDP socket filters incoming addresses at the OS boundary.

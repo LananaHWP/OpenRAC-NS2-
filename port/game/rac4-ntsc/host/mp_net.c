@@ -362,6 +362,16 @@ static size_t udp_receive(void* user, uint8_t* body, size_t capacity) {
                                         : 0;
 }
 
+static int input_send(void* user, const uint8_t* body, size_t size) {
+    (void)user;
+    return openrac_online.input_send && openrac_online.input_send(body, size);
+}
+
+static size_t input_receive(void* user, uint8_t* body, size_t capacity) {
+    (void)user;
+    return openrac_online.input_receive ? openrac_online.input_receive(body, capacity) : 0;
+}
+
 static int packet(void* user, int kind, openrac_net_reader body) {
     (void)user;
 
@@ -417,7 +427,7 @@ static const struct mp_events events = {
     .object = object,
     .rules = rules,
     .packet = packet,
-    .datagrams = {udp_setup, udp_send, udp_receive},
+    .datagrams = {udp_setup, udp_send, udp_receive, input_send, input_receive},
 };
 
 /* ---- The players' movement ---- */
