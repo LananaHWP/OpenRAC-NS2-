@@ -31,6 +31,11 @@
 #include "rac4_game.h"
 
 #define TICKS 0x0021DDB8u /* the game's, sixty a second */
+#define IN_MATCH 0x0021E6B4u
+#define HEROES_HERE 0x0021DDA4u /* the number of them on this console */
+#define PICTURE_RATE 0x0021DF60u
+#define FIELDS 0x0021E054u /* the vertical blanks */
+#define ROOM_CLOCK 0x00172378u
 #define TRAFFIC_MS 5000
 #define LOOK_MS 50  /* game_checks/rac4/online.py measures from these */
 #define ASK_MS 1500 /* between two lists, or two tries */
@@ -206,7 +211,7 @@ static void look(const struct mp_client* c) {
             t->sent,
             t->received,
             c->state.wanted,
-            GREF(int32_t, TICKS),
+            RAC4_HERE(int32_t, TICKS),
             (long long)openrac_net_ms()
         );
     }
@@ -355,4 +360,29 @@ void rac4_mp_probe(void) {
     ) {
         fprintf(stderr, "mp-probe start %d\n", rac4_mp_match_start());
     }
+}
+
+void rac4_probe_steps(void) {
+    static int64_t next;
+    const char* wanted = openrac_env_string("OPENRAC_RAC4_STEPS");
+    const int64_t now = openrac_net_ms();
+
+    if (!wanted || now < next) {
+        return;
+    }
+
+    next = now + 1000;
+    fprintf(
+        stderr,
+        "rac4-steps level %d mode %d match %d heroes %d rate %d steps %d fields %d clock %d at %lld ms\n",
+        RAC4_HERE(int32_t, CURRENT_LEVEL),
+        RAC4_HERE(int32_t, GAME_MODE),
+        RAC4_HERE(int32_t, IN_MATCH),
+        G(RAC4_HERE(gaddr, HEROES_HERE)) ? GREF(int32_t, RAC4_HERE(gaddr, HEROES_HERE)) : 0,
+        RAC4_HERE(int32_t, PICTURE_RATE),
+        RAC4_HERE(int32_t, TICKS),
+        RAC4_HERE(int32_t, FIELDS),
+        RAC4_HERE(int32_t, ROOM_CLOCK),
+        (long long)now
+    );
 }

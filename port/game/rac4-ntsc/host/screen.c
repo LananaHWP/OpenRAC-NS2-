@@ -17,6 +17,7 @@
 #include "draw_state.h"
 #include "kept_picture.h"
 #include "menu_backdrop.h"
+#include "mp_probe.h"
 #include "openrac/frame.h"
 #include "openrac/game_host.h"
 #include "openrac/ui.h"
@@ -49,6 +50,8 @@
 #define FRAME_COUNT 0x002211CCu
 /* The pictures a second a match with more than one hero is to have, 30 or 60 (0x006A9338). */
 #define PICTURE_RATE 0x0021DF60u
+/* Where the number of heroes of this console is. */
+#define HEROES_HERE 0x0021DDA4u
 /* The six sound groups' volumes the fade turns down (0x004494E8). */
 #define VOLUMES 0x00171FC8u
 #define VOLUME_GROUPS 6
@@ -76,9 +79,12 @@ void func_004E7638(void) {
  * dear for the console gets 30 pictures a second: two steps of the game for each picture, which its
  * drawing and a wait on timer 1 stretch over two fields (level 0's 0x00595A20). Neither takes two
  * fields here, so both steps passed in one and the match ran at twice its speed. No match is too
- * dear for the port: every one has a step a field and 60 pictures, as the small ones on the disc. */
+ * dear for the port: every one has a step a field and 60 pictures, as the small ones on the disc.
+ * A split screen (0x005962F8) waits for a field after each of its two steps and is left as it is. */
 static void every_field(void) {
-    if (RAC4_WORD(int32_t, PICTURE_RATE) == 30) {
+    const gaddr heroes = RAC4_WORD(gaddr, HEROES_HERE);
+
+    if (RAC4_WORD(int32_t, PICTURE_RATE) == 30 && heroes && GREF(int32_t, heroes) < 2) {
         RAC4_WORD(int32_t, PICTURE_RATE) = 60;
     }
 }
@@ -86,6 +92,7 @@ static void every_field(void) {
 /* 0x004E7688: the other buffer: the next frame's drawing starts. */
 void func_004E7688(void) {
     every_field();
+    rac4_probe_steps();
     func_004E7688__game();
 
     /* A split screen's next view: the picture goes on. */
