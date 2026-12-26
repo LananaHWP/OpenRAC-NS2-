@@ -342,7 +342,8 @@ struct Watched {
     bool first_write(const void* at) {
         const auto* const p = static_cast<const uint8_t*>(at);
         const bool second = again != nullptr && p >= again && p < again + kRam;
-        const auto offset = static_cast<uint64_t>(p - (second ? again : ram));  // huge when before it
+        const auto offset =
+            static_cast<uint64_t>(p - (second ? again : ram));  // huge when before it
 
         if (ram == nullptr || offset >= kRam || written[offset / kBlock]) {
             return false;
@@ -1644,7 +1645,9 @@ bool see_above() {
     }
 
     for (const uint32_t at : {0u, kAbove}) {
-        if (mmap(openrac_guest_base + at, kRam, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, file, 0)
+        const int how = MAP_SHARED | MAP_FIXED;
+
+        if (mmap(openrac_guest_base + at, kRam, PROT_READ | PROT_WRITE, how, file, 0)
             == MAP_FAILED) {
             return false;
         }
