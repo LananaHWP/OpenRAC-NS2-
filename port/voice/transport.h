@@ -160,7 +160,7 @@ private:
     SequenceTotals totals_;
     Inbox<256> movement_;
     Inbox<64> audio_;
-    Inbox<256> input_;
+    Inbox<64> input_;
     JoiningThread thread_;
 };
 
