@@ -19,6 +19,8 @@ int func_0015C6E8(int type);
 int func_0015C6E8__game(int type);
 int func_00511318(int category, int creator, int index);
 int func_00511318__game(int category, int creator, int index);
+int func_00512748(gaddr hero, int more);
+int func_00512748__game(gaddr hero, int more);
 gaddr func_0053C920(gaddr id, int kind, int due, int now);
 gaddr func_0053C920__game(gaddr id, int kind, int due, int now);
 gaddr func_0053CA80(void);
@@ -55,6 +57,23 @@ int func_00511318(int category, int creator, int index) {
     const uint32_t id = (uint32_t)func_00511318__game(category, creator, index);
 
     return wide() ? (int)mp_uid_make(id, creator, mp_wide_slots()) : (int)id;
+}
+
+/* 0x00512748: the team a hero's points go to. Where everybody plays for himself in teams that change (the
+ * Juggernaut) it is his slot, which the game reads from his model: past ten its four bits have only a colour. */
+#define RULE_OWN_POINTS 0x32u
+
+int func_00512748(gaddr hero, int more) {
+    const int team = func_00512748__game(hero, more);
+    const int slot = GREF(int32_t, hero + HERO_SLOT);
+    const gaddr rules = RAC4_HERE(gaddr, NET_RULES);
+
+    if (mp_wide_slots() <= MP_DISC_SLOTS || slot < 0 || slot >= mp_wide_slots() || !rules
+        || RAC4_HERE(int32_t, MULTIPLAYER) != 1 || !GREF(uint8_t, rules + RULE_OWN_POINTS)) {
+        return team;
+    }
+
+    return slot;
 }
 
 /* 006EBE20 links 256 records. Keep one in reserve for local events (mp_validate.c)
