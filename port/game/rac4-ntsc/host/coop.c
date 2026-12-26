@@ -47,6 +47,9 @@
 /* The words of a date: the second, minute, hour, day, month from 0 and year from 1900. */
 #define DATE_WORDS 6
 #define DIFFICULTY 0x0021DF64u
+/* The page level 0's menus begin with: 2 is the network's. */
+#define MENUS_BEGIN 0x0021DE80u
+#define BEGIN_NETWORK 2
 /* The delay before the line is known. */
 #define FIRST_DELAY 6
 /* The frame from which a test's level may be asked for. */
@@ -60,7 +63,9 @@ enum {
     SAY_LEVEL = 1, /* host: u8 seats, u8 delay, s16 level, s16 mission: everybody loads it */
     SAY_ANSWER,    /* u32 id, u32 have: a message of COOP_STATE is here up to there */
     SAY_SUMS, /* u32 run, u32 tick, u32 sums[SPREAD]: the memory's in the ticks from `tick` on */
-    SAY_MEET  /* host: u32 run, u32 tick: at its first moment of play from there on */
+    SAY_MEET, /* host: u32 run, u32 tick: at its first moment of play from there on */
+    SAY_GONE, /* host: u32 run, u32 tick, u8 seat: his last tick was the one before */
+    SAY_APART /* u32 run: this game has gone on without what another still had: a meeting */
 };
 
 /* The messages of COOP_STATE, by their first word; the run is the second. */
@@ -305,6 +310,7 @@ static void end_as(int end) {
     }
 
     if (RAC4_HERE(int32_t, CHANGE_PENDING) == 0) {
+        RAC4_HERE(int32_t, MENUS_BEGIN) = BEGIN_NETWORK;
         rac4_start_level(0);
     }
 }
@@ -796,11 +802,6 @@ static void begin(const struct coop_link* link, const struct rac4_coop_plan* pla
     s.delay = FIRST_DELAY;
     s.meet = COOP_NO_END;
     s_end = RAC4_COOP_GOES_ON;
-}
-
-/* Until the room's link is there (coop_online.c). */
-__attribute__((weak)) const struct coop_link* coop_link_room(void) {
-    return NULL;
 }
 
 int rac4_coop_start(const struct rac4_coop_plan* plan) {

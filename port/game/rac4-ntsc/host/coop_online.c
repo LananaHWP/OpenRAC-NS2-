@@ -62,6 +62,22 @@ struct coop_room* rac4_coop_room(void) {
     return &g.room;
 }
 
+const char* rac4_coop_name(int seat) {
+    static char names[COOP_ROOM_SEATS][MP_NAME];
+    const struct mp_client* c = rac4_mp_client();
+    const struct mp_member* member =
+        c != NULL && g.room.in && seat >= 0 && seat < COOP_ROOM_SEATS ? mp_client_member_at(c, seat)
+                                                                      : NULL;
+
+    if (member == NULL) {
+        return "";
+    }
+
+    rac4_front_bare_name(names[seat], sizeof names[seat], member->name);
+
+    return names[seat];
+}
+
 void rac4_coop_online_open(void) {
     static const struct rac4_mp_campaign HANDLER = {message, refused, left};
 
@@ -98,6 +114,8 @@ static void start(const struct rac4_coop_plan* plan) {
 
     if (rac4_coop_start(plan)) {
         rac4_front_close();
+        /* The menus open them again after it. */
+        rac4_front_want_coop();
         return;
     }
 
