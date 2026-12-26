@@ -219,7 +219,8 @@ void mp_ping_draw(
         const int edge = project(camera, m->point, 16 * hud.scale, &x, &y);
         icon(&hud, m->kind, x, y, edge ? 21 : 28, alpha);
         const struct openrac_online_seat* seat = &openrac_online.seats[i / PING_LIMIT];
-        if (seat->session && seat->session == m->session && (unsigned)seat->team < MPUI_TEAMS) {
+        if (!game->plain_marks && seat->session && seat->session == m->session
+            && (unsigned)seat->team < MPUI_TEAMS) {
             const float offset = (x < w / 2 ? 17 : -17) * hud.scale;
             const unsigned ink = (mpui_team_ink(seat->team) & 0xFFFFFFu) | ((unsigned)alpha << 24);
             openrac_mp_badge(

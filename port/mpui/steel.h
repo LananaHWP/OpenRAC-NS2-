@@ -18,7 +18,7 @@ extern "C" {
 #endif
 
 /* Colours as the game's: 0xAABBGGRR, where 0x80 of alpha covers fully. */
-#define OPENRAC_STEEL_TEXT 0x80D6CBBEu     /* every text; its shadow lies 2 right and 2 down */
+#define OPENRAC_STEEL_TEXT 0x80D6CBBEu /* every text; its shadow lies 2 right and 2 down */
 #define OPENRAC_STEEL_SHADOW 0x40000000u
 #define OPENRAC_STEEL_SELECTED 0x80A7BEF7u /* the selected row's text, its alpha 0x66 to 0x80 */
 #define OPENRAC_STEEL_GREY 0x80808080u     /* a text of what cannot be done, or of waiting */
@@ -51,6 +51,9 @@ enum {
     OPENRAC_STEEL_BOLTS_LEFT = 1,  /* the piece and the traces at the top left */
     OPENRAC_STEEL_BOLTS_RIGHT = 2, /* and at the bottom right */
     OPENRAC_STEEL_BOLTS = 3,
+    /* Black behind the plate and the corner pieces, which the disc has over a black screen: for a
+     * frame over a bright picture. */
+    OPENRAC_STEEL_BACKED = 4,
 };
 
 /* The frame over `box`, the middle of its edges. `open` is 0 to 1: the game opens a menu by letting

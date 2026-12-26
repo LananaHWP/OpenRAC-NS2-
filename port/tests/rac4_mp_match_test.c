@@ -5,8 +5,9 @@
  * mp_hud.c, mp_spectate.c): a match of ten written into game memory, the server's packets, and the
  * game's drawing calls recorded. No server and no disc.
  *
- * `rac4_mp_match_test DIR [INDEX]` writes what each scene draws to DIR, for
- * tools/match_hud_shots.py, which wrote the letters' widths to INDEX. */
+ * `rac4_mp_match_test DIR [INDEX [LAYOUTS]]` writes what each scene draws to DIR, for
+ * tools/match_hud_shots.py, which wrote the letters' widths to INDEX. LAYOUTS is the game's file of
+ * its interface's shapes (gui_layouts); without it the frames lack their corner pieces. */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -256,7 +257,7 @@ static int arrives(int packet) {
 
 /* ---- The map ---- */
 
-#define HEROES 0x00339500u
+#define HEROES 0x00680000u
 #define HERO_BYTES 0x31F0u
 #define WIDE_HEROES 0x00700000u
 #define PADS 0x00500000u
@@ -318,7 +319,12 @@ static void set_match(int mode, int teams, int players) {
     GREF(uint8_t, SETTINGS + SETTINGS_MODE) = (uint8_t)mode;
     GREF(uint8_t, RULES_AT + 0x22u) = (uint8_t)teams;
     GREF(int8_t, RULES_AT + 0x24u) = 3;
+    memset(G(RULES_AT + 0x44u), 10, 6);
     memset(G(MATCH_AT), 0, 0x700);
+    GREF(int16_t, MATCH_AT + 0x580u) = 1200;
+    GREF(int16_t, MATCH_AT + 0x582u) = 1600;
+    GREF(uint8_t, MATCH_AT + 0x64Cu) = 4;
+    GREF(uint8_t, MATCH_AT + 0x64Du) = 3;
     memset(client.slot_client, 0xFF, sizeof client.slot_client);
 
     for (int slot = 0; slot < 10; slot++) {
@@ -344,9 +350,10 @@ static void set_match(int mode, int teams, int players) {
         GREF(int16_t, MATCH_AT + 0x418u + 2 * (gaddr)slot) = (int16_t)(20 - slot);
         GREF(int16_t, MATCH_AT + 0x42Cu + 2 * (gaddr)slot) = (int16_t)(3 + slot);
         GREF(int16_t, MATCH_AT + 0x440u + 2 * (gaddr)slot) = 1;
-        GREF(uint8_t, MATCH_AT + 0x4B8u + (gaddr)slot) = (uint8_t)(slot / 3);
-        GREF(float, MATCH_AT + 0x4CCu + 4 * (gaddr)slot) = 61.5f * (float)slot;
-        GREF(int16_t, MATCH_AT + 0x56Cu + 2 * (gaddr)slot) = (int16_t)(100 * slot);
+        GREF(uint8_t, MATCH_AT + 0x490u + (gaddr)slot) = (uint8_t)(slot * 7 % 5);
+        GREF(uint8_t, MATCH_AT + 0x4B8u + (gaddr)slot) = (uint8_t)(3 - slot / 3);
+        GREF(float, MATCH_AT + 0x4CCu + 4 * (gaddr)slot) = 61.5f * (float)(9 - slot);
+        GREF(int16_t, MATCH_AT + 0x56Cu + 2 * (gaddr)slot) = (int16_t)(10 * (20 - slot));
     }
 }
 
@@ -361,6 +368,7 @@ static struct {
     char texts[8192];
     int cut, senders;
     float badge_right;
+    int pictures;
 } drawn;
 
 static FILE* shot;
@@ -446,13 +454,47 @@ gaddr func_0045E038(int id) {
         int id;
         const char* text;
     } TABLE[] = {
-        {0x11C4, "SHIFT"},       {0x11C3, "CAPS"},   {0x11C2, "SPACE"},       {0x1397, "DONE"},
-        {0x1396, "DEL"},         {0x1398, "CANCEL"}, {0x1005, "PLAYERS"},     {0xF86, "Chat"},
-        {0xF84, "Chat Message"}, {0x1332, "Player"}, {0xFD3, "Message List"}, {0xFDF, "KEYBOARD"},
-        {0x1178, "All"},         {0x1631, "TEAM"},   {0x10FC, "Location"},    {0x117, "Enemies"},
-        {0x106, "Help"},         {0x105, "Items"},   {0xF1A, "Blue"},         {0xF1B, "Red"},
-        {0xF1C, "Green"},        {0xF1D, "Orange"},  {0xF20, "Yellow"},       {0xF1F, "Purple"},
-        {0x1644, "Aqua"},        {0xF1E, "Pink"},    {0x3526, "Olive"},       {0x3525, "Maroon"},
+        {0x11C4, "SHIFT"},
+        {0x11C3, "CAPS"},
+        {0x11C2, "SPACE"},
+        {0x1397, "DONE"},
+        {0x1396, "DEL"},
+        {0x1398, "CANCEL"},
+        {0x1005, "PLAYERS"},
+        {0xF86, "Chat"},
+        {0xF84, "Chat Message"},
+        {0x1332, "PLAYER"},
+        {0xFD3, "Message List"},
+        {0xFDF, "KEYBOARD"},
+        {0x1178, "ALL"},
+        {0x3419, "MESSAGES"},
+        {0x1631, "TEAM"},
+        {0x10FC, "Location"},
+        {0x117, "Enemies"},
+        {0x106, "Help"},
+        {0x105, "Items"},
+        {0xF1A, "Blue"},
+        {0xF1B, "Red"},
+        {0xF1C, "Green"},
+        {0xF1D, "Orange"},
+        {0xF20, "Yellow"},
+        {0xF1F, "Purple"},
+        {0x1644, "Aqua"},
+        {0xF1E, "Pink"},
+        {0x3526, "Olive"},
+        {0x3525, "Maroon"},
+        {0x1336, "KILLS"},
+        {0x1337, "DEATHS"},
+        {0xF37, "NODES"},
+        {0x2ED9, "BOLTS"},
+        {0x1765, "SAVES"},
+        {0x2EDA, "H TIME"},
+        {0x2EDB, "J TIME"},
+        {0x8D7, "Time"},
+        {0x240D, "GAME SCORE"},
+        {0x362D, "BACK"},
+        {0x23C6, "\x10 SELECT"},
+        {0x184F, "Message Send Failed"},
     };
 
     for (size_t i = 0; i < sizeof TABLE / sizeof *TABLE; i++) {
@@ -502,7 +544,7 @@ void func_00454A70(
         /* A name stands clear of the pictures before it. */
         if (n > 2 && align == 0 && strcmp(bytes + n - 2, ": ") == 0) {
             drawn.senders++;
-            CHECK(x >= drawn.badge_right + 2);
+            CHECK(drawn.badges == 0 || x >= drawn.badge_right + 2);
             /* Light enough for grass and dirt, over a shadow. */
             CHECK(
                 (colour & 255) + (colour >> 8 & 255) + (colour >> 16 & 255) > 330 && shadow == 1
@@ -612,6 +654,71 @@ void func_00497980(int sound) {
 void func_L00_0061E508(gaddr text, int frames) {
     drawn.message = text;
     drawn.message_frames = frames;
+}
+
+int openrac_ui_draw_quad(const openrac_ui_quad* q) {
+    if (shot != NULL) {
+        fprintf(shot, "quad");
+
+        for (int k = 0; k < 4; k++) {
+            fprintf(shot, " %f %f %08x", q->x[k], q->y[k], q->rgba[k]);
+        }
+
+        fputc('\n', shot);
+    }
+
+    return 1;
+}
+
+int rac4_match_picture(int id, const float rect[4], const float cell[4], uint32_t rgba) {
+    drawn.pictures++;
+
+    if (shot != NULL) {
+        fprintf(shot, "picture %d", id);
+
+        for (int k = 0; k < 8; k++) {
+            fprintf(shot, " %f", k < 4 ? rect[k] : cell[k - 4]);
+        }
+
+        fprintf(shot, " %08x\n", rgba);
+    }
+
+    return 1;
+}
+
+/* 0x00498918 with the disc's colours of the teams. */
+uint32_t func_00498918(int team, int shade) {
+    static const uint32_t INKS[11] =
+        {0x80734c00u,
+         0x8015136du,
+         0x80244b27u,
+         0x801c2b91u,
+         0x802699bfu,
+         0x80632773u,
+         0x80737326u,
+         0x809973bfu,
+         0x80264c4cu,
+         0x8000004cu,
+         0x80808080u};
+
+    CHECK(team >= 0 && team < 11 && shade == 0);
+
+    return INKS[team];
+}
+
+const char* rac4_front_map_name(int map) {
+    return map == 3 ? "Sarathos Swamp" : "";
+}
+
+int rac4_front_map_of(int level) {
+    return level == 44 ? 3 : -1;
+}
+
+const char* rac4_front_mode_name(int mode, int teams) {
+    static const char* const NAMES[] =
+        {"Conquest", "Capture the Flag", "Deathmatch", "King of the Hill", "Juggernaut"};
+
+    return mode == MODE_DEATHMATCH && teams ? "Team Deathmatch" : NAMES[mode];
 }
 
 static int reticles;
@@ -900,7 +1007,7 @@ static void chat(void) {
     func_L00_0059F8E8(0);
     func_00541060();
     CHECK(reticles && shows("Captain Rook: ") && shows("Anyone near"));
-    CHECK(shows("F\x80\x42hre") && drawn.badges > 4);
+    CHECK(shows("F\x80\x42hre") && drawn.badges == 0);
     end();
 }
 
@@ -973,18 +1080,49 @@ static void pings(void) {
     end();
 }
 
+/* Reads the game's interface layouts, whose file has its pointers from their own places on. */
+static void read_layouts(const char* path) {
+    static const uint16_t SHAPES[] =
+        {0x154,
+         0x1B8,
+         0x21C,
+         0x280,
+         0x2F4,
+         0x368,
+         0x3DC,
+         0x444,
+         0x558,
+         0x5F4,
+         0x658,
+         0x6BC,
+         0x720,
+         0x834,
+         0x8C4,
+         0x92C,
+         0x994,
+         0x9FC,
+         0xAA8};
+    const gaddr at = 0x00270CC0u;
+    FILE* f = path != NULL ? fopen(path, "rb") : NULL;
+
+    if (f == NULL) {
+        return;
+    }
+
+    CHECK(fread(G(at), 1, 0x18000, f) > 0x1000);
+    fclose(f);
+
+    for (size_t i = 0; i < sizeof SHAPES / sizeof *SHAPES; i++) {
+        GREF(gaddr, at + SHAPES[i]) += at + SHAPES[i];
+        GREF(gaddr, at + SHAPES[i] + 0xCu) += at + SHAPES[i] + 0xCu;
+    }
+}
+
 static void names(void) {
     begin("names");
     func_L00_006B1190(TEXTS + 0x3000u);
-    CHECK(drawn.prints == 2 && drawn.badges == 1);
-    end();
-
-    GREF(uint8_t, RULES_AT + 0x22u) = 0;
-    begin("names_alone");
-    func_L00_006B1190(TEXTS + 0x3000u);
     CHECK(drawn.prints == 2 && drawn.badges == 0);
     end();
-    GREF(uint8_t, RULES_AT + 0x22u) = 2;
 }
 
 static void composer(void) {
@@ -1029,10 +1167,10 @@ static void scores(void) {
         int mode;
         const char *name, *head, *best;
     } MODES[] = {
-        {MODE_CONQUEST, "scores_conquest", "Score", "900"},
-        {MODE_CAPTURE_THE_FLAG, "scores_flag", "Captures", "3"},
-        {MODE_DEATHMATCH, "scores_deathmatch", "Score", "19"},
-        {MODE_KING_OF_THE_HILL, "scores_hill", "Time", "9:13"},
+        {MODE_CONQUEST, "scores_conquest", "NODES", "200"},
+        {MODE_CAPTURE_THE_FLAG, "scores_flag", "CAPS", "3"},
+        {MODE_DEATHMATCH, "scores_deathmatch", "KILLS", "19"},
+        {MODE_KING_OF_THE_HILL, "scores_hill", "H TIME", "9:13"},
     };
 
     begin("alive");
@@ -1043,11 +1181,11 @@ static void scores(void) {
 
     for (int i = 0; i < 4; i++) {
         GREF(uint8_t, SETTINGS + SETTINGS_MODE) = (uint8_t)MODES[i].mode;
-        now += 8000 - now % 8000; /* the first of the board's two pages */
+        now += 8000 - now % 8000; /* the board's first page */
         begin(MODES[i].name);
         func_L00_0059F8E8(0);
         CHECK(openrac_online.hud.scores[0] && rac4_match_hud_covered(0));
-        CHECK(shows(MODES[i].head) && shows("Deaths") && shows(MODES[i].best));
+        CHECK(shows(MODES[i].head) && shows("DEATHS") && shows(MODES[i].best));
         CHECK(shows("Blue") && shows("Red"));
         end();
     }
@@ -1261,6 +1399,32 @@ static void controls(void) {
     CHECK(GREF(uint8_t, 0x00171DE7u) == 2 && GREF(int32_t, 0x00171D50u + 0x70u) == 64);
 }
 
+/* Pictures of a room of `players` in a usual and a wide picture. */
+static void gallery(int players) {
+    char name[64];
+
+    for (int i = 0; i < openrac_online.count; i++) {
+        openrac_online.members[i].ping_ms_plus_one = 24 + 17 * i % 60;
+        openrac_online.members[i].voice = i % 5 == 3 ? 0 : 2;
+        openrac_online.members[i].speaking = i == 1 || i == 5;
+    }
+
+    for (int wide = 0; wide < 2; wide++) {
+        side = wide ? 85 : 0;
+        now += 8000 - now % 8000;
+        snprintf(name, sizeof name, "board_%d_%s", players, wide ? "16x9" : "4x3");
+        health(0, 0);
+        GREF(int32_t, 0x00172160u + 0x218u) = 583000;
+        begin(name);
+        func_L00_0059F8E8(0);
+        CHECK(openrac_online.hud.scores[0]);
+        end();
+    }
+
+    side = 0;
+    health(0, 50);
+}
+
 /* The other fourteen of a room of 24: their rows are the port's own. */
 static void wide_room(void) {
     mp_wide_open(24);
@@ -1294,18 +1458,124 @@ static void wide_room(void) {
     openrac_online.members[0].session = openrac_online.session = 501;
     CHECK(rac4_match_hero(23) == WIDE_HEROES + HERO_BYTES * 23 && rac4_match_hero(24) == 0);
 
-    /* Three pages; whichever is up has names past the disc's ten, and the teams' totals count all. */
+    /* Two pages; whichever is up has names past the disc's ten, and the teams' totals count all. */
     health(0, 0);
     begin("room_of_24");
     func_L00_0059F8E8(0);
-    CHECK(openrac_online.hud.scores[0] && openrac_online.hud.score_pages == 3);
-    CHECK(shows("Wide ") && shows("872") && shows("869"));
+    CHECK(openrac_online.hud.scores[0] && openrac_online.hud.score_pages == 2);
+    CHECK(shows("Wide ") && shows("889") && shows("887"));
     end();
+
+    if (shots != NULL) {
+        static const char* const MORE[14] =
+            {"Rook Jr",
+             "Clip",
+             "Nova",
+             "Hex",
+             "Marlow",
+             "Ozzy",
+             "Pike",
+             "Quill",
+             "Rust",
+             "Sprocket",
+             "Talon",
+             "Uma",
+             "Volt",
+             "Wren"};
+
+        GREF(uint8_t, SETTINGS + SETTINGS_MODE) = MODE_CONQUEST;
+        openrac_online.count = 24;
+
+        for (int slot = 0; slot < 24; slot++) {
+            openrac_online.members[slot].session = 501 + slot;
+            openrac_online.members[slot].team = slot % 2;
+            openrac_online.seats[slot].session = 501 + slot;
+
+            if (slot >= 10) {
+                snprintf((char*)G(mp_wide_at(WIDE_GS_NAMES, slot)), 16, "%s", MORE[slot - 10]);
+                GREF(int16_t, mp_wide_at(WIDE_SCORE_KILLS, slot)) = (int16_t)(33 - slot);
+                GREF(uint8_t, mp_wide_at(WIDE_SCORE_BYTE_0, slot)) = (uint8_t)(slot % 4);
+                GREF(int16_t, mp_wide_at(WIDE_SCORE_LAST_2, slot)) = (int16_t)(10 * (34 - slot));
+            }
+        }
+
+        gallery(24);
+        memset(openrac_online.seats, 0, sizeof openrac_online.seats);
+    }
 
     rac4_talk_close();
     linked = 0;
     mp_wide_open(0);
     CHECK(rac4_match_hero(10) == 0);
+}
+
+/* The scenes beside the disc's own screens. */
+static void design(void) {
+    struct openrac_chat_editor* c = &openrac_online.hud.editor[0];
+
+    openrac_online.lines = 0;
+    says(502, MP_TALK_PARTY, "Anyone near the bridge?");
+    says(501, MP_TALK_TEAM, "On my way, hold the node");
+    says(505, MP_TALK_PARTY, "Two of them at the turrets");
+    says(504, MP_TALK_TEAM, "Need a ride to the north base");
+
+    static const int TALKS[4] = {1, 2, 4, 5};
+    static const float LEVELS[4] = {0.8f, 0.3f, 0.1f, 0.55f};
+
+    for (int i = 0; i < 4; i++) {
+        openrac_online.members[TALKS[i]].speaking = 1;
+        openrac_online.hud.levels[TALKS[i]] = LEVELS[i];
+    }
+
+    for (int k = 0; k < 8; k++) {
+        c->order[k] = k;
+    }
+
+    for (int wide = 0; wide < 2; wide++) {
+        const char* const shape = wide ? "16x9" : "4x3";
+        char name[64];
+
+        side = wide ? 85 : 0;
+        GREF(int32_t, MATCH_AT + 0x1Cu) = 1;
+        snprintf(name, sizeof name, "talk_%s", shape);
+        begin(name);
+        func_L00_0059F8E8(0);
+        func_00541060();
+        end();
+
+        openrac_online.input = 1;
+        c->open = c->quick = 1;
+        c->choice = 2;
+        snprintf(name, sizeof name, "phrases_%s", shape);
+        begin(name);
+        func_L00_0059F8E8(0);
+        end();
+
+        c->quick = 0;
+        c->choice = 17;
+        snprintf(c->text, sizeof c->text, "Wait for me at the node");
+        c->caret = c->anchor = 23;
+        snprintf(name, sizeof name, "keyboard_%s", shape);
+        begin(name);
+        func_L00_0059F8E8(0);
+        end();
+
+        c->player = 502;
+        c->account = 9001;
+        c->choice = 1;
+        snprintf(name, sizeof name, "player_%s", shape);
+        begin(name);
+        func_L00_0059F8E8(0);
+        end();
+        c->open = c->player = 0;
+    }
+
+    for (int i = 0; i < 4; i++) {
+        openrac_online.members[TALKS[i]].speaking = 0;
+    }
+
+    memset(c, 0, sizeof *c);
+    side = 0;
 }
 
 int main(int argc, char** argv) {
@@ -1314,6 +1584,7 @@ int main(int argc, char** argv) {
     CHECK(openrac_guest_base != NULL);
     shots = argc > 1 ? argv[1] : NULL;
     read_index(argc > 2 ? argv[2] : NULL);
+    read_layouts(argc > 3 ? argv[3] : NULL);
 
     if (shots != NULL) {
         write_badges();
@@ -1337,13 +1608,23 @@ int main(int argc, char** argv) {
     leave();
     CHECK(voice_closed == 1);
 
+    if (shots != NULL) {
+        enter(MODE_CONQUEST, 2, 8);
+        design();
+        gallery(8);
+        leave();
+        enter(MODE_CONQUEST, 2, 2);
+        gallery(2);
+        leave();
+    }
+
     /* Ten teams of one, and a match without teams. */
     enter(MODE_DEATHMATCH, 10, 10);
     CHECK(strcmp(openrac_online.quick[0], "Nice shot!") == 0);
     health(0, 0);
     begin("ten_teams");
     func_L00_0059F8E8(0);
-    CHECK(shows("Aqua") && openrac_online.hud.score_pages == 2);
+    CHECK(shows("Aqua") && openrac_online.hud.score_pages == 1);
     end();
     leave();
     enter(MODE_JUGGERNAUT, 0, 6);
