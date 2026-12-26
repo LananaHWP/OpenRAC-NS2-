@@ -1666,7 +1666,8 @@ void rac4_coop_install(void) {
     }
 
     s_test = 1;
-    s_plan.scaled = openrac_game_option("game_coop_scale_difficulty", 1) != 0;
+    /* Every program of a test reads the same settings. */
+    s.scaled = openrac_game_option("game_coop_scale_difficulty", 1) != 0;
     s.save = s.quitter = -1;
     rac4_coop_mouse_reset();
     s.link = coop_link_test(port, s.own, s_plan.seats, ms, lost);
