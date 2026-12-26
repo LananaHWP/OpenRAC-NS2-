@@ -180,7 +180,7 @@ void test_terrain_capture_and_distance_units() {
 // The ties' occlusion words and near faces are read only with the table of their classes.
 void test_tie_classes() {
     Fixture fixture;
-    constexpr std::uint32_t kTable = 0xC00;    // Synthetic class table, header and packets.
+    constexpr std::uint32_t kTable = 0xC00;  // Synthetic class table, header and packets.
     constexpr std::uint32_t kHeader = 0xC40;
     constexpr std::uint32_t kPackets = 0xC80;
     const auto captured = [&] {
@@ -189,9 +189,9 @@ void test_tie_classes() {
         );
     };
 
-    fixture.ram[kTieRecords + 0x10] = 0x12;  // Occlusion bit byte.
-    fixture.ram[kTieRecords + 0x11] = 0x34;  // Occlusion mask-byte index.
-    fixture.ram[kTieRecords + 0x1D] = 2;     // Its class's slot.
+    fixture.ram[kTieRecords + 0x10] = 0x12;                      // Occlusion bit byte.
+    fixture.ram[kTieRecords + 0x11] = 0x34;                      // Occlusion mask-byte index.
+    fixture.ram[kTieRecords + 0x1D] = 2;                         // Its class's slot.
     fixture.put(kTieRecords, std::array<float, 4>{4, 0, 0, 5});  // The camera stands in it.
     fixture.put(kTable + 8, kHeader);
     fixture.put(kHeader, kPackets);

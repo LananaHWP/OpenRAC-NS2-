@@ -569,7 +569,7 @@ void LevelScene::build_groups(Layer layer, const std::vector<Instance>& instance
         g.hero_shadow_caster = (list.key & 1) != 0;
         g.gameplay_essential = (list.key & 16) != 0;
         g.floats_on_water = (list.key & 32) != 0;
-        g.cull = (list.key & 64) == 0 ? renderer::gpu::Cull::None
+        g.cull = (list.key & 64) == 0    ? renderer::gpu::Cull::None
                  : (list.key & 128) != 0 ? renderer::gpu::Cull::Front
                                          : renderer::gpu::Cull::Back;
         fill_group(
