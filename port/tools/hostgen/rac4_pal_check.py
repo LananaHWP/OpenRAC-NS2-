@@ -218,12 +218,37 @@ def translate(table, address):
     return int(table.get(key, key), 16)
 
 
+def lobby_address(folder):
+    text = (folder / "host/rac4_version.h").read_text()
+    m = re.search(r"^#define RAC4_LOBBY_DATA (0x[0-9A-F]+)u$", text, re.M)
+    require(m, f"{folder}: missing lobby flag")
+    return int(m[1], 16)
+
+
+def menu_operands(us, pal, host):
+    """The lobby byte and main's glow buffer size share a US address. Check both programs separately."""
+    for folder, code, gp, manager, message, lobby, glow in (
+            (US, us, 0x22597F, 0x707F28, 0x707FD0, 0x707778, 0x448F98),
+            (PAL, pal, 0x2259FF, 0x70BCE8, 0x70BD90, 0x70B538, 0x4495D8)):
+        table = host if folder == PAL else {}
+        for p, start, positions, expected in (
+                (0, manager, (16,), translate(table, 0x220D14)),
+                (0, message, (0, 5, 121, 124, 127), translate(table, 0x2209A4)),
+                (0, lobby, (1, 175), lobby_address(folder)),
+                (rel.MAIN, glow, (46,), translate(table, 0x2209BC))):
+            words = copies.words(code[p], start, 4 * (max(positions) + 1))
+            operands = copies.formed(words or (), gp)
+            for i in positions:
+                require(operands.get(i) == expected, f"{folder}: {start:08X} word {i} should form {expected:08X}")
+
+
 def program(home):
     return "main" if home == rel.MAIN else "frontbin" if home == rel.rac4_view.FRONT_END else f"level_{home:02}"
 
 
 def raw(facts, addresses, entries, host):
     """Every raw operand in the shared C, including ones the rename tables leave unchanged."""
+    yield "rac4_version.h", 0, lobby_address(US), lobby_address(PAL)
     files = [p for p in sorted((US / "host").glob("*.[ch]")) if not (PAL / "host" / p.name).is_file()]
     uses, report = [], {"host_unresolved": {}}
     rel.host_addresses(files + [US / "profile.cpp"], SimpleNamespace(programs=entries, addresses=addresses),
@@ -436,6 +461,7 @@ def main(argv=None):
         require(translate(host, a) == b, f"program.c: {a:08X} should be {b:08X}")
     structures(us[rel.MAIN], pal[rel.MAIN], host)
     palettes(us[41], pal[41], host)
+    menu_operands(us, pal, host)
     names, sites = call_sites(source)
     count = calls(pal, rel.rows(PAL / "tables/call_copies.tsv"), "call_copies", (names, sites))
     count += calls(pal, rel.rows(PAL / "tables/misnamed_calls.tsv"), "misnamed_calls")

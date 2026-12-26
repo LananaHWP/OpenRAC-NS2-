@@ -87,6 +87,18 @@ class Generator(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "2:00400000"):
             rac4.wide_tables(wide, hand, names, {})
 
+    def test_multiplayer_menu_words_move_with_level_zero(self):
+        facts = json.loads((rac4.RELEASE / "release/release.json").read_text())
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "mp_front.c"
+            path.write_text("unsigned manager = 0x00220D14u, frames = 0x002209A4u;")
+            shifts = rac4.Addresses([["main", "002209A4", "00220D14", "0xA0"],
+                                     ["level_00", "002209A4", "002209A4", "0xB0"],
+                                     ["level_00", "00220D14", "00220D14", "0xC0"]], {})
+            names = rac4.Names(*discs(), shifts, {})
+            self.assertEqual(rac4.host_addresses([path], names, facts, {}),
+                             {"0x002209A4": "0x00220A54", "0x00220D14": "0x00220DD4"})
+
     def test_overlay_entry_and_text_length_take_precedence_over_boot_addresses(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
