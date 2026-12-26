@@ -36,6 +36,15 @@
 /* The lines about players who left. */
 #define DEPARTURES 0x00222060u
 
+/* The messages' box of each player's page and of the one over all (0x0049DB18): how much of its way it has
+ * still to go, then the way and the place of its middle and size in parts of the page, and how much of it
+ * shows. */
+#define BOXES 0x003072A8u
+#define BOX_OVER_ALL 0x003070A8u
+#define BOX_BYTES 0x200u
+#define BOX_SHOWN 0x28u
+#define BOX_BORDER 0.0145f
+
 /* The levels' word for a match that goes on without its link (level 0's L00_006E8DC8 reads it). */
 #define PLAYS_ALONE 0x0021E734u
 
@@ -58,6 +67,14 @@
 #define LINES_TOP 360.0f
 /* The height of one of two views, which the lines are laid out for. */
 #define HALF_VIEW 208.0f
+#define WHOLE_VIEW 416.0f
+/* The same for two views and for more, how far apart lines are, and how high one is. */
+#define LINES_TOP_TWO 156.0f
+#define LINES_TOP_MORE 168.0f
+#define LINE_HIGH 14.0f
+/* What stays free over a message's box, and under the last line. */
+#define OVER_BOX 6.0f
+#define UNDER_LINES 2.0f
 
 void func_00454350(int font);
 int func_00454780(gaddr text, int length, float scale);
@@ -250,8 +267,59 @@ static int lost_connection(void) {
     return c == NULL || c->phase != MP_READY || GREF(int32_t, OPENRAC_LDATA(0, PLAYS_ALONE)) != 0;
 }
 
-static float feed_bottom(const mp_hud_view* v) {
-    const int lines = RAC4_HERE(int32_t, MATCH_LINES) + RAC4_HERE(int32_t, DEPARTURES);
+/* The top of the message's box `box` on a page `high` pixels high, and how much of the box shows. */
+static float box_top(gaddr box, float high, float* shown) {
+    const float left = RAC4_HERE(float, box);
+    const float y = RAC4_HERE(float, box + 0x18u) - RAC4_HERE(float, box + 0x08u) * left;
+    const float size = RAC4_HERE(float, box + 0x20u) - RAC4_HERE(float, box + 0x10u) * left;
+
+    *shown = RAC4_HERE(float, box + BOX_SHOWN);
+
+    return (y - 0.5f * (size + BOX_BORDER)) * high;
+}
+
+/* How far what ends at `bottom` in the view that is drawn has to go up to stand over a message's box and on
+ * the screen. It goes as fast as the box opens. */
+static float lift(float bottom) {
+    rac4_view_canvas canvas = {.height = WHOLE_VIEW};
+    const int split = rac4_split_canvas(&canvas);
+    const gaddr own = BOXES + BOX_BYTES * (gaddr)(split ? canvas.player : 0);
+    float up = fmaxf(0, bottom - (canvas.height - UNDER_LINES));
+
+    for (int n = 0; n < 2; n++) {
+        float shown;
+        const float top = n == 0 ? box_top(own, canvas.height, &shown)
+                                 : box_top(BOX_OVER_ALL, WHOLE_VIEW, &shown) - canvas.top;
+
+        /* A box over all views lies in one of them, or between. */
+        if (shown > 0 && top > 0.25f * canvas.height && top < canvas.height) {
+            up = fmaxf(up, (bottom - top + OVER_BOX) * fminf(1, 4 * shown));
+        }
+    }
+
+    return up;
+}
+
+/* The game's lines: how many there are, and how far they go up. */
+static int line_count(void) {
+    return RAC4_HERE(int32_t, MATCH_LINES) + RAC4_HERE(int32_t, DEPARTURES);
+}
+
+static float lines_lift(void) {
+    rac4_view_canvas canvas;
+    const int views = rac4_split_canvas(&canvas) ? canvas.views : 1;
+    const float first = views == 1   ? LINES_TOP
+                        : views == 2 ? LINES_TOP_TWO + canvas.height - HALF_VIEW
+                                     : LINES_TOP_MORE + canvas.height - HALF_VIEW;
+    const int count = line_count();
+
+    return count > 0 ? lift(first + (float)(count - 1) * (views == 1 ? 15.0f : 12.0f) + LINE_HIGH)
+                     : 0;
+}
+
+/* Where the feed ends, over the game's lines or in their place. */
+static float feed_place(const mp_hud_view* v) {
+    const int lines = line_count();
 
     if (v->views == 2) {
         /* The game's lines start at 156 of a half's 208 and go down. */
@@ -259,6 +327,12 @@ static float feed_bottom(const mp_hud_view* v) {
     }
 
     return lines > 0 || lost_connection() ? LINES_TOP - 6 : LINES_TOP + 24;
+}
+
+static float feed_bottom(const mp_hud_view* v) {
+    const float place = feed_place(v);
+
+    return place - (line_count() > 0 ? lines_lift() : lift(place));
 }
 
 static void team_name(char* out, unsigned size, int team) {
@@ -440,6 +514,8 @@ void func_00457648(
 ) {
     if (h.lines) {
         rac4_view_canvas canvas;
+
+        y -= lines_lift();
 
         if (rac4_split_canvas(&canvas)) {
             /* A tall view's lines stand as far from its bottom as a low one's. */
