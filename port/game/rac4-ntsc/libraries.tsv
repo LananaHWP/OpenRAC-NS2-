@@ -536,6 +536,7 @@ func_004983E8	coop	MenuButton	wrap	every hero's button works the menus (host/coo
 func_0047F568	coop	ModeRequest	wrap	refused with all heroes down (host/coop_menu.c)	int (int, int, int, int, unsigned int)
 func_00497EB8	coop	HudPage	wrap	the third's and fourth's HUD with the second's (host/coop_menu.c)	void (int, int)
 func_00498158	coop	WeaponMayTake	wrap	more than two may hold the same weapon (host/coop_menu.c)	int (int, int)
+func_004A90A0	coop	WeaponsAnew	wrap	every hero's weapon display is drawn anew (host/coop_menu.c)	void (void)
 func_004A7DD0	coop	WeaponTake	wrap	the same (host/coop_menu.c)	int (int, int, int)
 
 # Campaign-only imports from rac4_campaign.py. No guest code addresses. host/coop_store.c.
