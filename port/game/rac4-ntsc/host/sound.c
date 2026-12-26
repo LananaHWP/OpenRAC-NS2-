@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "coop.h"
 #include "openrac/game_host.h"
 #include "openrac/game_lib.h"
 #include "openrac/guest.h"
@@ -399,6 +400,49 @@ int func_00158A30(int command_arg, int bytes, int data_arg) {
     return 0;
 }
 
+/* --- What each player of a co-op game online hears --- */
+
+/* The game's table of sounds (0x001D2200): 52 of 0x80 bytes. Each: +0x4 what it is (there +0x19 the
+ * flag for the sounds a dim level leaves alone), +0xC its volume, +0x20 its place, +0x54 flags. */
+#define SOUND_SLOTS (0x001D2200u + 0x2C0u)
+#define SOUND_SLOT_BYTES 0x80u
+#define SOUND_COUNT 52u
+/* A sound heard the same everywhere. */
+#define SOUND_EVERYWHERE 0x10u
+/* Each view's camera, its place first. */
+#define VIEW_CAMERAS 0x0022CA80u
+#define VIEW_CAMERA_BYTES 0x470u
+/* A level that dims the sounds above the ground, to half. */
+#define SOUNDS_DIM 0x0022CEE0u
+
+int func_004E0248(gaddr slot, gaddr place, gaddr listener, int a3);
+
+/* The game adds up what all its views hear. Each computer plays that sum's part of its own view; the
+ * sum itself stays the game's, as it is the same everywhere. */
+static void rac4_hear_own(uint32_t sound, gaddr slot) {
+    if (!rac4_coop_on() || sound == 0 || slot < SOUND_SLOTS
+        || slot >= SOUND_SLOTS + SOUND_COUNT * SOUND_SLOT_BYTES
+        || (slot - SOUND_SLOTS) % SOUND_SLOT_BYTES != 0 || GREF(gaddr, slot + 4u) == 0) {
+        return;
+    }
+
+    int volume = GREF(int16_t, slot + 0xCu);
+
+    if ((GREF(uint32_t, slot + 0x54u) & SOUND_EVERYWHERE) == 0) {
+        const gaddr camera =
+            OPENRAC_LDATA(0, VIEW_CAMERAS) + (gaddr)rac4_coop_own() * VIEW_CAMERA_BYTES;
+
+        volume = volume * func_004E0248(slot, slot + 0x20u, camera, 1) / 1024;
+    }
+    if (GREF(int32_t, OPENRAC_LDATA(0, SOUNDS_DIM)) != 0
+        && (GREF(uint8_t, GREF(gaddr, slot + 4u) + 0x19u) & 4u) == 0
+        && GREF(float, slot + 0x28u) > 0) {
+        volume /= 2;
+    }
+
+    openrac_sound_heard(sound, volume);
+}
+
 /* Submit a sound command and queue its callback with the original userdata. */
 int func_00158C60(
     int command_arg, int bytes, int data_arg, int callback_arg, long long callback_userdata
@@ -411,6 +455,10 @@ int func_00158C60(
     /* An answered command queues its callback and returns 1; a refused one warns once and returns
      * 0. */
     if (rac4_dispatch_command(command, bytes, data, 0, &reply)) {
+        if (command == OPENRAC_SND_PLAY_VOL_PAN_PMPB || command == OPENRAC_SND_SET_SOUND_PARAMS) {
+            rac4_hear_own(reply, (gaddr)callback_userdata);
+        }
+
         rac4_queue_callback(callback, (int)reply, callback_userdata);
         return 1;
     }

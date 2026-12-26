@@ -23,6 +23,7 @@
 #define make_dir(p) mkdir((p), 0755)
 #endif
 
+#include "coop_card.h"
 #include "coop_link.h"
 #include "coop_look.h"
 #include "coop_online.h"
@@ -60,9 +61,17 @@
 /* The words of a date: the second, minute, hour, day, month from 0 and year from 1900. */
 #define DATE_WORDS 6
 #define DIFFICULTY 0x0021DF64u
+/* 1 while the loop of several views does the second of its two ticks (0x005962F8 of level 0). */
+#define SECOND_TICK (0x00172160u + 0x1680u)
 /* The page level 0's menus begin with: 2 is the network's. */
 #define MENUS_BEGIN 0x0021DE80u
 #define BEGIN_NETWORK 2
+/* So long a game stands before it is taken to have gone another way than one that is at a meeting. */
+#define STRAYED_MS 2000
+/* What a guest at a meeting says he is there after, again and again. */
+#define HERE_MS 1000
+/* The words before a copy, less the handles of the sounds: SEND_COPY's. */
+#define HEAD_WORDS (3 + DATE_WORDS)
 /* The delay before the line is known. */
 #define FIRST_DELAY 6
 /* The frame from which a test's level may be asked for. */
@@ -76,16 +85,18 @@ int func_00157F98(void);                              /* the sound library's ans
 enum {
     SAY_LEVEL = 1, /* host: u8 seats, u8 delay, s16 level, s16 mission: everybody loads it */
     SAY_ANSWER,    /* u32 id, u32 have: a message of COOP_STATE is here up to there */
-    SAY_SUMS, /* u32 run, u32 tick, u32 sums[SPREAD]: the memory's in the ticks from `tick` on */
-    SAY_MEET, /* host: u32 run, u32 tick: at its first moment of play from there on */
-    SAY_GONE, /* host: u32 run, u32 tick, u8 seat: his last tick was the one before */
-    SAY_APART /* u32 run: this game has gone on without what another still had: a meeting */
+    SAY_SUMS,  /* u32 run, u32 tick, u32 sums[SPREAD]: the memory's in the ticks from `tick` on */
+    SAY_MEET,  /* host: u32 run, u32 tick, u8 seats: at its first moment of play from there on */
+    SAY_GONE,  /* host: u32 run, u32 tick, u8 seat: his last tick was the one before */
+    SAY_APART, /* u32 run: this game has gone on without what another still had: a meeting */
+    SAY_HERE, /* a guest at a meeting: u32 run, u32 who, s16 level: `who` is another in each game */
+    SAY_AT    /* host at a meeting: u32 run, s16 level */
 };
 
 /* The messages of COOP_STATE, by their first word; the run is the second. */
 enum {
     SEND_SUMS = 1, /* a guest at the meeting: his pages' sums */
-    SEND_COPY      /* host: u32 tick, and the copy */
+    SEND_COPY /* host: u32 tick, u32 date[], u32 handles, u32 card, the handles, his card, the copy */
 };
 
 enum phase {
@@ -100,9 +111,11 @@ static struct {
     enum phase phase;
     int own, host, delay;
     unsigned seats;
-    uint32_t run;   /* one more at each meeting */
-    uint32_t loads; /* rac4_program_loads as the load began */
-    int fresh;      /* blanks since the pads were last taken */
+    unsigned joining; /* the seats that play on from the next meeting; 0 for those of now */
+    unsigned carded;  /* host: the guests who have his card */
+    uint32_t run;     /* one more at each meeting */
+    uint32_t loads;   /* rac4_program_loads as the load began */
+    int fresh;        /* blanks since the pads were last taken */
     unsigned long blanks;
     struct coop_step step;
     struct coop_pad now[COOP_SEATS];
@@ -123,14 +136,24 @@ static struct {
 
     struct coop_pipe_out out[COOP_SEATS];
     struct coop_pipe_in in[COOP_SEATS];
+
     struct {
         uint32_t id, have;
         int64_t at;
     } told[COOP_SEATS]; /* the last answer about it */
+
     uint32_t next_id;
     uint32_t* theirs[COOP_SEATS]; /* the page sums a guest sent for the meeting */
     uint8_t* copy;                /* what the host sent for it */
     uint32_t copy_size;
+
+    uint32_t who[COOP_SEATS]; /* the game in each seat (SAY_HERE); in the own the word it says */
+    unsigned left;            /* host at a meeting: the guests who have no copy yet */
+    int meeting;              /* 1 during one */
+    int again;                /* guest at a meeting: its run is another, the sums go once more */
+    uint32_t at_run;          /* where the host met last (SAY_AT) */
+    int at_level;
+    int64_t stands; /* since when the game waits for a pad, 0 while it does not */
 
     int64_t said; /* when a packet last went */
     int64_t waited, waited_most;
@@ -210,9 +233,11 @@ static void send_pads(void) {
 /* --- What comes in --- */
 
 static void ask_to_meet(void) {
-    uint8_t message[9] = {SAY_MEET};
+    uint8_t message[10] = {SAY_MEET};
 
     s.meet = s.step.tick + MEET_AHEAD;
+    s.joining |= s.seats;
+    message[9] = (uint8_t)s.joining;
     memcpy(message + 1, &s.run, 4);
     memcpy(message + 5, &s.meet, 4);
     say(COOP_ALL, message, sizeof message);
@@ -229,7 +254,8 @@ static void take_round(int seat, uint32_t from, const uint32_t sums[SPREAD]) {
         const struct round *here = &s.rounds[s.host][at], *there = &s.rounds[i][at];
         unsigned apart = 0;
 
-        if (i == s.host || (seat != s.host && i != seat) || here->from != from || there->from != from) {
+        if (i == s.host || (seat != s.host && i != seat) || here->from != from
+            || there->from != from) {
             continue;
         }
 
@@ -274,6 +300,18 @@ static void take_gone(int seat, uint32_t tick) {
     }
 }
 
+/* The host's: the last of his pads that is here is his last. */
+static void say_gone(int seat) {
+    uint8_t message[10] = {SAY_GONE};
+    const uint32_t tick = s.step.seat[seat].have;
+
+    memcpy(message + 1, &s.run, 4);
+    memcpy(message + 5, &tick, 4);
+    message[9] = (uint8_t)seat;
+    say(COOP_ALL, message, sizeof message);
+    take_gone(seat, tick);
+}
+
 /* Who left his seat for good: the host says from which tick on, and when it was the host the lowest seat
  * left takes over. */
 static void follow_seats(void) {
@@ -289,6 +327,13 @@ static void follow_seats(void) {
         }
 
         fprintf(stderr, "[info] rac4: co-op: seat %d hosts now\n", s.host);
+        /* A meeting that the old one asked for may not have reached all. */
+        s.meet = COOP_NO_END;
+        s.joining = 0;
+
+        if (s.host == s.own) {
+            ask_to_meet();
+        }
     }
 
     for (int i = 0; s.host == s.own && i < COOP_SEATS; i++) {
@@ -296,15 +341,7 @@ static void follow_seats(void) {
             continue;
         }
 
-        uint8_t message[10] = {SAY_GONE};
-        /* The last of his pads that is here is his last. */
-        const uint32_t tick = s.step.seat[i].have;
-
-        memcpy(message + 1, &s.run, 4);
-        memcpy(message + 5, &tick, 4);
-        message[9] = (uint8_t)i;
-        say(COOP_ALL, message, sizeof message);
-        take_gone(i, tick);
+        say_gone(i);
     }
 }
 
@@ -386,18 +423,115 @@ static void take_requests(int on) {
 
 /* The game that is played is the host's, and he saves it. A guest's games stay as they are: what his
  * computer saves meanwhile goes to a card of its own beside his. */
-static void own_cards(int on) {
-    static char cards[1024];
-    static const char* was;
+static struct {
+    char dir[1024];
+    const char* was; /* the player's own card, while the other is in; NULL else */
+} s_cards;
 
-    if (on && was == NULL && openrac_game_card_dir != NULL
-        && snprintf(cards, sizeof cards, "%s-coop", openrac_game_card_dir) < (int)sizeof cards) {
-        was = openrac_game_card_dir;
-        make_dir(cards);
-        openrac_game_card_dir = cards;
-    } else if (!on && was != NULL) {
-        openrac_game_card_dir = was;
-        was = NULL;
+static void own_cards(int on) {
+    if (on && s_cards.was == NULL && openrac_game_card_dir != NULL
+        && snprintf(s_cards.dir, sizeof s_cards.dir, "%s-coop", openrac_game_card_dir)
+               < (int)sizeof s_cards.dir) {
+        s_cards.was = openrac_game_card_dir;
+        make_dir(s_cards.dir);
+        openrac_game_card_dir = s_cards.dir;
+    } else if (!on && s_cards.was != NULL) {
+        openrac_game_card_dir = s_cards.was;
+        s_cards.was = NULL;
+    }
+}
+
+/* --- Coming into a game that runs --- */
+
+static int level_now(void) {
+    return openrac_game_loaded_level();
+}
+
+/* A guest's at a meeting, again and again while he waits. */
+static void say_here(void) {
+    uint8_t message[11] = {SAY_HERE};
+    const int level = level_now();
+
+    memcpy(message + 1, &s.run, 4);
+    memcpy(message + 5, &s.who[s.own], 4);
+    message[9] = (uint8_t)level;
+    message[10] = (uint8_t)(level >> 8);
+    say(s.host, message, sizeof message);
+}
+
+/* The host's: a guest waits at the meeting of `run`. When that is not where the game is, he came later,
+ * or went another way: he gets the level and the next meeting. */
+static void take_here(int from, uint32_t run, uint32_t who, int level) {
+    const int fresh = s.who[from] != who;
+
+    if (fresh) {
+        s.who[from] = who;
+        s.carded &= ~(1u << from);
+        free(s.in[from].bytes);
+        free(s.out[from].bytes);
+        memset(&s.in[from], 0, sizeof s.in[from]);
+        memset(&s.out[from], 0, sizeof s.out[from]);
+        memset(&s.told[from], 0, sizeof s.told[from]);
+        free(s.theirs[from]);
+        s.theirs[from] = NULL;
+    }
+
+    const int stands = s.stands != 0 && openrac_net_ms() - s.stands >= STRAYED_MS;
+
+    if (s.phase == RUNNING ? !fresh && (run == s.run || !stands) : !s.meeting || run == s.run) {
+        return;
+    }
+    if (s.phase == RUNNING && s.seats >> from & 1u) {
+        say_gone(from);
+    }
+
+    const int here = level_now();
+
+    if (level != here) {
+        const uint8_t message[7] =
+            {SAY_LEVEL,
+             (uint8_t)(s.seats | 1u << from),
+             (uint8_t)s.delay,
+             (uint8_t)here,
+             (uint8_t)(here >> 8),
+             0xFF,
+             0xFF};
+
+        fprintf(stderr, "[info] rac4: co-op: seat %d is sent to level %d\n", from, here);
+        say(from, message, sizeof message);
+        return;
+    }
+    if (s.meeting) {
+        /* He comes to this one. */
+        uint8_t message[10] = {SAY_MEET};
+        const uint32_t before = s.run - 1;
+
+        s.seats |= 1u << from;
+        s.left |= 1u << from;
+        memcpy(message + 1, &before, 4);
+        message[9] = (uint8_t)s.seats;
+        say(COOP_ALL, message, sizeof message);
+        return;
+    }
+    if (s.meet == COOP_NO_END || !(s.joining >> from & 1u)) {
+        fprintf(stderr, "[info] rac4: co-op: seat %d comes in\n", from);
+        s.joining |= 1u << from;
+        ask_to_meet();
+    }
+}
+
+/* The host's meeting is another than this guest's: his is the one that counts. */
+static void take_meet(uint32_t run, uint32_t tick, unsigned seats) {
+    if (s.meeting) {
+        s.joining = seats;
+
+        if (run + 1 != s.run) {
+            s.run = run + 1;
+            s.again = 1;
+        }
+    } else if (s.phase == RUNNING && run == s.run) {
+        s.meet = tick;
+        s.joining = seats;
     }
 }
 
@@ -416,13 +550,22 @@ static void take_control(int from, const uint8_t* p, size_t size) {
 
         memcpy(sums, p + 9, sizeof sums);
         take_round(from, word_of(p + 5), sums);
-    } else if (size == 9 && p[0] == SAY_MEET && from == s.host && word_of(p + 1) == s.run) {
-        s.meet = word_of(p + 5);
-    } else if (size == 10 && p[0] == SAY_GONE && from == s.host && word_of(p + 1) == s.run
-               && p[9] < COOP_SEATS) {
+    } else if (size == 10 && p[0] == SAY_MEET && from == s.host) {
+        take_meet(word_of(p + 1), word_of(p + 5), p[9]);
+    } else if (size == 11 && p[0] == SAY_HERE && s.own == s.host) {
+        take_here(from, word_of(p + 1), word_of(p + 5), (int16_t)(p[9] | p[10] << 8));
+    } else if (size == 7 && p[0] == SAY_AT && from == s.host) {
+        s.at_run = word_of(p + 1);
+        s.at_level = (int16_t)(p[5] | p[6] << 8);
+    } else if (
+        size == 10 && p[0] == SAY_GONE && from == s.host && word_of(p + 1) == s.run
+        && p[9] < COOP_SEATS
+    ) {
         take_gone(p[9], word_of(p + 5));
-    } else if (size == 5 && p[0] == SAY_APART && s.own == s.host && word_of(p + 1) == s.run
-               && s.meet == COOP_NO_END) {
+    } else if (
+        size == 5 && p[0] == SAY_APART && s.own == s.host && word_of(p + 1) == s.run
+        && s.meet == COOP_NO_END
+    ) {
         ask_to_meet();
     }
 }
@@ -434,7 +577,7 @@ static void take_long(int from, uint8_t* bytes, uint32_t size) {
     if (kind == SEND_SUMS && s.own == s.host && size == 8 + 4 * COOP_PAGES) {
         free(s.theirs[from]);
         s.theirs[from] = (uint32_t*)(void*)bytes;
-    } else if (kind == SEND_COPY && from == s.host && size > 24 + 4 * DATE_WORDS) {
+    } else if (kind == SEND_COPY && from == s.host && size > 8 + 4 * HEAD_WORDS) {
         free(s.copy);
         s.copy = bytes;
         s.copy_size = size;
@@ -509,10 +652,10 @@ static void show_others(unsigned waiting) {
             seat->health_most = GREF(float, hero + HERO_MAX_HEALTH);
         }
 
-        seat->state = !(seated >> i & 1u)         ? RAC4_COOP_LEFT
-                      : !(here >> i & 1u)         ? RAC4_COOP_RECONNECTING
+        seat->state = !(seated >> i & 1u)              ? RAC4_COOP_LEFT
+                      : !(here >> i & 1u)              ? RAC4_COOP_RECONNECTING
                       : hero != 0 && seat->health <= 0 ? RAC4_COOP_DEAD
-                                                  : RAC4_COOP_PLAYING;
+                                                       : RAC4_COOP_PLAYING;
     }
 }
 
@@ -560,6 +703,7 @@ static void pump(void) {
 /* --- The meeting --- */
 
 static void start_ticks(uint32_t tick) {
+    s.left = 0;
     coop_step_start(&s.step, s.run, s.seats, s.own, tick, s.delay);
     s.meet = COOP_NO_END;
     memset(s.rounds, 0xFF, sizeof s.rounds);
@@ -604,27 +748,59 @@ static void take_date(void) {
     s_date[5] = (uint32_t)t.tm_year;
 }
 
+/* The first copy a guest gets has the host's card before it. */
+static void send_copy(int to, uint32_t* head, size_t words, const uint8_t* copy, size_t size) {
+    size_t card_size = 0;
+    uint8_t* card = NULL;
+
+    if (!(s.carded >> to & 1u) && openrac_game_card_dir != NULL) {
+        card = coop_card_pack(openrac_game_card_dir, &card_size);
+    }
+
+    uint8_t* both = card != NULL ? realloc(card, card_size + size) : NULL;
+
+    if (both != NULL) {
+        memcpy(both + card_size, copy, size);
+        head[HEAD_WORDS - 1] = (uint32_t)card_size;
+        send_long(to, SEND_COPY, head, words, both, card_size + size);
+        free(both);
+        s.carded |= 1u << to;
+        return;
+    }
+
+    free(card);
+    head[HEAD_WORDS - 1] = 0;
+    send_long(to, SEND_COPY, head, words, copy, size);
+}
+
 /* Sends every guest what his memory lacks, and the handles of the sounds. */
 static void meet_as_host(uint32_t tick, int64_t from) {
-    /* The words before the copy: the tick, the date, the size of the handles, and them. */
-    static uint32_t head[2 + DATE_WORDS + HANDLES_MOST / 4];
-    uint32_t* const sounds = head + 2 + DATE_WORDS;
+    /* The words before the copy: the tick, the date, the sizes of the handles and the card, the handles. */
+    static uint32_t head[HEAD_WORDS + HANDLES_MOST / 4];
+    uint32_t* const sounds = head + HEAD_WORDS;
     const uint32_t handles = (uint32_t)openrac_sound_handles_save(sounds, HANDLES_MOST);
 
     take_date();
     head[0] = tick;
     memcpy(head + 1, s_date, sizeof s_date);
-    head[1 + DATE_WORDS] = handles;
+    head[HEAD_WORDS - 2] = handles;
 
-    unsigned left = s.seats & ~(1u << s.host);
+    const int level = level_now();
+    uint8_t message[7] = {SAY_AT};
 
-    while ((left &= s.link->seated()) != 0 && still_in()) {
+    memcpy(message + 1, &s.run, 4);
+    message[5] = (uint8_t)level;
+    message[6] = (uint8_t)(level >> 8);
+    say(COOP_ALL, message, sizeof message);
+    s.left = s.seats & ~(1u << s.host);
+
+    while ((s.left &= s.link->seated()) != 0 && still_in()) {
         pump();
 
         for (int i = 0; i < COOP_SEATS; i++) {
             size_t size;
 
-            if (!(left >> i & 1u) || s.theirs[i] == NULL || s.theirs[i][1] != s.run) {
+            if (!(s.left >> i & 1u) || s.theirs[i] == NULL || s.theirs[i][1] != s.run) {
                 continue;
             }
 
@@ -632,16 +808,16 @@ static void meet_as_host(uint32_t tick, int64_t from) {
 
             if (copy != NULL) {
                 fprintf(stderr, "[info] rac4: co-op: seat %d gets %zu bytes\n", i, size);
-                send_long(i, SEND_COPY, head, 2 + DATE_WORDS + (handles + 3) / 4, copy, size);
+                send_copy(i, head, HEAD_WORDS + (handles + 3) / 4, copy, size);
                 free(copy);
             }
 
             free(s.theirs[i]);
             s.theirs[i] = NULL;
-            left &= ~(1u << i);
+            s.left &= ~(1u << i);
         }
 
-        if (left != 0) {
+        if (s.left != 0) {
             rest(from, AGAIN_MS);
         }
     }
@@ -650,11 +826,20 @@ static void meet_as_host(uint32_t tick, int64_t from) {
     openrac_sound_handles_load(sounds, handles);
 }
 
-/* Takes the host's copy; returns its tick. */
-static uint32_t meet_as_guest(int64_t from) {
+/* What a guest's meeting came to. */
+enum met {
+    MET,
+    MET_NOT,  /* the game is over, or goes to another level */
+    MET_ALONE /* the host left before he sent the copy: this one may be the next */
+};
+
+/* Takes the host's copy, and its tick. */
+static enum met meet_as_guest(int64_t from, uint32_t* at) {
     static uint32_t sums[COOP_PAGES];
+    int64_t said = openrac_net_ms();
 
     coop_state_sums(sums);
+    say_here();
     send_long(s.host, SEND_SUMS, NULL, 0, sums, sizeof sums);
 
     for (;;) {
@@ -663,19 +848,38 @@ static uint32_t meet_as_guest(int64_t from) {
         if (s.copy != NULL && word_of(s.copy + 4) == s.run) {
             break;
         }
-        if (!still_in()) {
-            return 0;
+        if (!still_in() || s.level != 0) {
+            return MET_NOT;
+        }
+        if (!(s.link->seated() >> s.host & 1u)) {
+            return MET_ALONE;
+        }
+        if (openrac_net_ms() - said >= HERE_MS) {
+            said = openrac_net_ms();
+            say_here();
+        }
+        if (s.again) {
+            s.again = 0;
+            send_long(s.host, SEND_SUMS, NULL, 0, sums, sizeof sums);
         }
 
         rest(from, AGAIN_MS);
     }
 
-    const uint32_t tick = word_of(s.copy + 8), handles = word_of(s.copy + 12 + 4 * DATE_WORDS);
-    const size_t sounds = 16 + 4 * DATE_WORDS;
-    const size_t before = sounds + ((size_t)handles + 3) / 4 * 4;
+    *at = word_of(s.copy + 8);
+
+    const uint32_t handles = word_of(s.copy + 4 * HEAD_WORDS);
+    const uint32_t card = word_of(s.copy + 4 * HEAD_WORDS + 4);
+    const size_t sounds = 8 + 4 * HEAD_WORDS;
+    const size_t cards = sounds + ((size_t)handles + 3) / 4 * 4;
+    const size_t before = cards + card;
 
     memcpy(s_date, s.copy + 12, sizeof s_date);
 
+    if (handles <= HANDLES_MOST && card != 0 && before < s.copy_size && s_cards.was != NULL
+        && !coop_card_apply(openrac_game_card_dir, s.copy + cards, card)) {
+        fprintf(stderr, "[error] rac4: co-op: the host's card cannot be read\n");
+    }
     if (handles > HANDLES_MOST || before >= s.copy_size
         || !coop_state_apply(s.copy + before, s.copy_size - before)) {
         fprintf(stderr, "[error] rac4: co-op: the host's copy does not fit this game\n");
@@ -685,7 +889,19 @@ static uint32_t meet_as_guest(int64_t from) {
 
     free(s.copy);
     s.copy = NULL;
-    return tick;
+    return MET;
+}
+
+/* The host is gone: the lowest seat left takes over. */
+static void next_host(void) {
+    const unsigned seated = s.link->seated() | 1u << s.own;
+
+    s.seats = (s.seats | 1u << s.own) & seated;
+
+    for (s.host = 0; !(s.seats >> s.host & 1u); s.host++) {
+    }
+
+    fprintf(stderr, "[info] rac4: co-op: seat %d hosts now\n", s.host);
 }
 
 static void meet(uint32_t tick) {
@@ -695,13 +911,40 @@ static void meet(uint32_t tick) {
     /* What the sound library still owes the game comes first, in every game. */
     func_00157F98();
 
-    if (s.own == s.host) {
-        meet_as_host(tick, from);
-    } else {
-        tick = meet_as_guest(from);
+    if (s.joining != 0) {
+        s.seats = s.joining & (s.link->seated() | 1u << s.own);
+        s.joining = 0;
     }
+
+    enum met met = MET;
+
+    s.meeting = 1;
+
+    do {
+        if (met == MET_ALONE) {
+            next_host();
+        }
+        if (s.own == s.host) {
+            meet_as_host(tick, from);
+            met = MET;
+        } else {
+            met = meet_as_guest(from, &tick);
+        }
+    } while (met == MET_ALONE);
+
+    s.meeting = 0;
+    s.again = 0;
+
     if (s.phase == LEAVING) {
         return;
+    }
+    if (met == MET_NOT) {
+        s.phase = LOADING;
+        return;
+    }
+    if (s.joining != 0) {
+        s.seats = s.joining;
+        s.joining = 0;
     }
 
     start_ticks(tick);
@@ -732,6 +975,8 @@ static void wait_for_pads(void) {
         return;
     }
 
+    s.stands = from;
+
     do {
         rest(from, 4);
         pump();
@@ -739,7 +984,17 @@ static void wait_for_pads(void) {
         if (openrac_net_ms() - s.said >= AGAIN_MS) {
             send_pads();
         }
+        if (openrac_net_ms() - from >= STRAYED_MS && s.own != s.host && s.at_run == s.run + 1
+            && s.at_level != level_now()) {
+            /* The host met at another level, to which this game did not go. */
+            s.level = s.at_level;
+            s.mission = -1;
+            s.phase = LOADING;
+            break;
+        }
     } while (coop_step_missing(&s.step) != 0 && still_in());
+
+    s.stands = 0;
 
     const int64_t took = openrac_net_ms() - from;
 
@@ -784,10 +1039,12 @@ static void run_tick(void) {
         return;
     }
 
-    if (s.step.tick >= s.meet && GREF(int32_t, GAME_MODE) == MODE_PLAY) {
+    /* In the first of the two ticks between two pictures: who comes in begins with that one. */
+    if (s.step.tick >= s.meet && GREF(int32_t, GAME_MODE) == MODE_PLAY
+        && GREF(uint8_t, SECOND_TICK) == 0) {
         meet(s.step.tick);
     }
-    if (s.phase == LEAVING) {
+    if (s.phase != RUNNING) {
         return;
     }
 
@@ -798,7 +1055,7 @@ static void run_tick(void) {
     pump();
     wait_for_pads();
 
-    if (s.phase == LEAVING) {
+    if (s.phase != RUNNING) {
         return;
     }
 
@@ -936,6 +1193,7 @@ static void begin(const struct coop_link* link, const struct rac4_coop_plan* pla
     s.difficulty = plan->difficulty;
     s.delay = FIRST_DELAY;
     s.meet = COOP_NO_END;
+    s.who[s.own] = (uint32_t)openrac_net_ms() * 2654435761u | 1u;
     s_end = RAC4_COOP_GOES_ON;
     take_requests(1);
     own_cards(s.own != s.host);

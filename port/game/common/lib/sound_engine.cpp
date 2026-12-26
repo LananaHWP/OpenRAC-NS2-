@@ -1193,6 +1193,12 @@ uint32_t openrac_sound_play(
     return player().play(bank, static_cast<std::uint32_t>(sound), request);
 }
 
+void openrac_sound_heard(uint32_t sound, int32_t volume) {
+    std::lock_guard lock(g_lock);
+
+    player().set_heard(sound, volume);
+}
+
 uint32_t openrac_sound_set_params(
     uint32_t sound, int32_t mask, int32_t volume, int32_t pan, int32_t pitch_mod, int32_t pitch_bend
 ) {
