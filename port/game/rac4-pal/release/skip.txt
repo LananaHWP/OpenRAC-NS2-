@@ -4306,6 +4306,7 @@ src/pal/levels/shared/L02_004CB378.c
 src/pal/levels/shared/L02_004CB690.c
 src/pal/levels/shared/L02_004CBCB0.c
 src/pal/levels/shared/L02_004CBE78.c
+src/pal/levels/shared/L02_004CBF30.c
 src/pal/levels/shared/L02_004CC740.c
 src/pal/levels/shared/L02_004CCAF0.c
 src/pal/levels/shared/L02_004CCEC8.c

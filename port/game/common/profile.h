@@ -336,6 +336,10 @@ public:
     // them. Going Commando's Ship Shack draws its ship there, over its grid panel.
     [[nodiscard]] virtual bool own_mobys_split_the_2d() const { return false; }
 
+    // How many controllers the game reads: two ports in most, four players with a multitap on one of
+    // them in a few.
+    [[nodiscard]] virtual int pad_ports() const { return 2; }
+
     // For a moby the game is drawing with a camera of its own: where its window's centre is from the
     // picture's (GameState::picture_shift) when it is one of the models a menu draws over all of its
     // 2D (Deadlocked's skins in EDIT PROFILE). It is then drawn at its place in the 2D path, with a

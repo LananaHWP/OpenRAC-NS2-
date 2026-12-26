@@ -34727,6 +34727,7 @@
 "func_L02_004CB9F8",
 "func_L02_004CBCB0",
 "func_L02_004CBE78",
+"func_L02_004CBF30",
 "func_L02_004CC740",
 "func_L02_004CCAF0",
 "func_L02_004CCEC8",
@@ -48908,6 +48909,9 @@
 ],
 "func_L02_004CBE78": [
 "src/pal/levels/shared/L02_004CBE78.c"
+],
+"func_L02_004CBF30": [
+"src/pal/levels/shared/L02_004CBF30.c"
 ],
 "func_L02_004CC740": [
 "src/pal/levels/shared/L02_004CC740.c"

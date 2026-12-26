@@ -10,10 +10,8 @@
 #include <string.h>
 
 #include "mp_front_live.h"
-#include "openrac/frame.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
-#include "openrac/ui.h"
 #include "textures.h"
 
 /* The disc's table of contents, resident: a group's first sector, then its files' (sector, sectors). */
@@ -28,11 +26,6 @@
 #define PHOTO_SIDE (SCREEN_SIDE / 2)
 #define PHOTO_BYTES (4u * PHOTO_SIDE * PHOTO_SIDE)
 
-/* The arena behind the menus: the photo of its map, so small that it comes out of focus. */
-#define BACKDROP_SIDE 64
-#define BACKDROP_BYTES (4u * BACKDROP_SIDE * BACKDROP_SIDE)
-#define BACKDROP_MAP 0
-
 #define ART_PICTURES 73
 #define ART_PLACES 8u /* in the file: where each starts and how long it is */
 #define PICTURE_HEADER 0x20u
@@ -42,9 +35,8 @@
 /* The most one screen shows. */
 #define ART_SLOTS 6
 
-/* The room has the photo, the backdrop, then the art. */
-#define BACKDROP_AT PHOTO_BYTES
-#define ART_AT (BACKDROP_AT + BACKDROP_BYTES)
+/* The room has the photo, then the art. */
+#define ART_AT PHOTO_BYTES
 #define ROOM_BYTES (ART_AT + ART_SLOTS * ART_BYTES)
 
 /* The HUD's numbers of the weapons, in the create screen's order (0x004EE678 of level 0). */
@@ -64,18 +56,17 @@ struct picture {
     openrac_game_ui_image image;
 };
 
-static struct picture g_photo, g_backdrop, g_art[ART_SLOTS];
+static struct picture g_photo, g_art[ART_SLOTS];
 static unsigned g_clock;
 
 void rac4_front_pictures_reset(void) {
     memset(&g_photo, 0, sizeof g_photo);
-    memset(&g_backdrop, 0, sizeof g_backdrop);
     memset(g_art, 0, sizeof g_art);
 }
 
 /* Reads the file of the table's entry `entry`, in the group that starts at `start`. The caller frees
  * it. */
-static uint8_t* read_file(gaddr start, gaddr entry, uint32_t least) {
+uint8_t* rac4_front_read_file(gaddr start, gaddr entry, uint32_t least) {
     const uint64_t sector = (uint64_t)GREF(uint32_t, start) + GREF(uint32_t, entry);
     const uint32_t bytes = GREF(uint32_t, entry + 4u) * SECTOR;
     uint8_t* file = bytes >= least && bytes <= 0x200000u ? malloc(bytes) : NULL;
@@ -88,9 +79,8 @@ static uint8_t* read_file(gaddr start, gaddr entry, uint32_t least) {
     return file;
 }
 
-/* Reads the photo of map `map` at `side` pixels, a half of its size or less, to `at`. */
-static int read_photo(int map, int side, uint32_t at, openrac_game_ui_image* out) {
-    uint8_t* file = read_file(
+int rac4_front_photo_pixels(int map, int side, uint8_t* rgba) {
+    uint8_t* file = rac4_front_read_file(
         SCREENS_START, SCREENS + 8u * (gaddr)map, SCREEN_HEADER + 4u * SCREEN_SIDE * SCREEN_SIDE
     );
     int32_t sides[2] = {0, 0};
@@ -106,7 +96,6 @@ static int read_photo(int map, int side, uint32_t at, openrac_game_ui_image* out
         return 0;
     }
 
-    static uint8_t small[PHOTO_BYTES];
     const uint8_t* from = file + SCREEN_HEADER;
     const int by = SCREEN_SIDE / side;
 
@@ -119,16 +108,28 @@ static int read_photo(int map, int side, uint32_t at, openrac_game_ui_image* out
                     sum += from[4 * ((y * by + n / by) * SCREEN_SIDE + x * by + n % by) + k];
                 }
 
-                small[4 * (y * side + x) + k] = (uint8_t)(sum / (by * by));
+                rgba[4 * (y * side + x) + k] = (uint8_t)(sum / (by * by));
             }
-            small[4 * (y * side + x) + 3] = 0x80;
+            rgba[4 * (y * side + x) + 3] = 0x80;
         }
     }
 
     free(file);
-    openrac_front_hand_over(at, small, 4u * (uint32_t)(side * side));
+
+    return 1;
+}
+
+/* Reads the photo of map `map` to `at`. */
+static int read_photo(int map, uint32_t at, openrac_game_ui_image* out) {
+    static uint8_t small[PHOTO_BYTES];
+
+    if (!rac4_front_photo_pixels(map, PHOTO_SIDE, small)) {
+        return 0;
+    }
+
+    openrac_front_hand_over(at, small, sizeof small);
     *out = (openrac_game_ui_image
-    ){.pixels = at, .width = (uint16_t)side, .height = (uint16_t)side, .bits = 32};
+    ){.pixels = at, .width = PHOTO_SIDE, .height = PHOTO_SIDE, .bits = 32};
 
     return 1;
 }
@@ -191,7 +192,7 @@ static int photo(int id, uint32_t room, openrac_game_ui_image* out) {
     if (g_photo.id != id) {
         memset(&g_photo, 0, sizeof g_photo);
         g_photo.id = id;
-        read_photo(id - RAC4_FRONT_MAP_PHOTO, PHOTO_SIDE, room, &g_photo.image);
+        read_photo(id - RAC4_FRONT_MAP_PHOTO, room, &g_photo.image);
     }
 
     *out = g_photo.image;
@@ -227,33 +228,6 @@ static int art(int id, uint32_t room, openrac_game_ui_image* out) {
     *out = slot->image;
 
     return out->width != 0;
-}
-
-/* The arena over the whole window, however wide, dark and out of focus: the scene the title stands
- * before. */
-void rac4_front_backdrop(void) {
-    /* From the top to the bottom, 0x80 for as bright as the photo. */
-    static const uint32_t DARK[4] = {0x80A090A0u, 0x80A090A0u, 0x80382C38u, 0x80382C38u};
-    const float cell[4] = {0.0f, 6.0f, BACKDROP_SIDE, BACKDROP_SIDE - 10.0f};
-    float screen[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-    uint32_t bytes;
-    const uint32_t room = openrac_front_image_room(&bytes);
-
-    if (bytes < ROOM_BYTES) {
-        return;
-    }
-    if (g_backdrop.id == 0) {
-        g_backdrop.id = 1;
-        read_photo(BACKDROP_MAP, BACKDROP_SIDE, room + BACKDROP_AT, &g_backdrop.image);
-    }
-    if (g_backdrop.image.width == 0) {
-        return;
-    }
-
-    openrac_ui_screen(&screen[2], &screen[3]);
-    openrac_frame_wide(1);
-    openrac_ui_draw_rect(&g_backdrop.image, screen, cell, DARK, 0);
-    openrac_frame_wide(0);
 }
 
 int rac4_front_picture(int id, openrac_game_ui_image* out) {

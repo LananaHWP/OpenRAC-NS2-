@@ -14,21 +14,29 @@
 #include <string.h>
 
 #include "../../common/lib/mp_known.h"
+#include "menu_backdrop.h"
 #include "mp_front_live.h"
 #include "mp_front_parts.h"
 #include "mp_steel.h"
-#include "skin_model.h"
 #include "openrac/frame.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
 #include "openrac/mp_front.h"
 #include "openrac/mp_front_input.h"
 #include "rac4_game.h"
+#include "skin_model.h"
 
 /* The menus' manager, and what it keeps: the page asked for, -1 for none. */
 #define MENU_MANAGER 0x00220D14u /* level 0's own address, not to be moved */
 #define MANAGER_NEXT 0x118u
+#define MANAGER_PAGE 0x108u
+#define PAGE_UNDER 0x0Cu
+#define PAGE_NUMBER 0x9Cu /* what 0x0071C158 returns */
+#define PAGE_IS_POPUP 0xA8u
 #define PAGE_NETWORK_SETUP 0xE
+/* GAME SCORE: 0x00707C28 opens the one or the other after a match. */
+#define PAGE_SCORE 0x12
+#define PAGE_SCORE_AFTER 0x18
 #define MENU_OVERLAY 0
 /* 1 keeps the game's own interface elements, the menu's pages among them, off the picture
  * (func_00496A78). */
@@ -144,6 +152,7 @@ static float front_kerning(int font, uint32_t code, uint32_t next) {
         if (GREF(int16_t, pair) == wanted) {
             return (float)GREF(int8_t, pair + 2u) / 4.0f;
         }
+
         if (GREF(uint8_t, pair + 3u) != 0) {
             break;
         }
@@ -300,7 +309,6 @@ static void draw_front(void) {
 
     const openrac_front_input input = openrac_front_read_input(MENU_OVERLAY, read_pad);
 
-    rac4_front_backdrop();
     play_sounds(openrac_front_frame(&g_state, &input));
 
     for (openrac_front_command command; openrac_front_take(&command) != 0;) {
@@ -335,10 +343,36 @@ void func_L00_00718910(gaddr manager) {
     func_L00_00718910__game(manager);
 }
 
-/* 0x00707F28, mp_menu_draw_frame: the picture behind the menus, then the manager's pages. */
+/* Whether the menus show GAME SCORE, a pop-up over it or not. */
+static int shows_score(gaddr manager) {
+    if (g_open) {
+        return g_state.stage == OPENRAC_FRONT_STAGE_RESULTS;
+    }
+
+    /* The page, then those a pop-up stands over. */
+    for (gaddr page = manager != 0 ? GREF(gaddr, manager + MANAGER_PAGE) : 0; page != 0;
+         page = GREF(gaddr, page + PAGE_UNDER)) {
+        const int number = GREF(int32_t, page + PAGE_NUMBER);
+
+        if (number == PAGE_SCORE || number == PAGE_SCORE_AFTER) {
+            return 1;
+        }
+
+        if (GREF(uint8_t, page + PAGE_IS_POPUP) != 1) {
+            break;
+        }
+    }
+
+    return 0;
+}
+
+/* 0x00707F28, mp_menu_draw_frame: the frame cleared, then the manager's pages. The picture behind
+ * them comes between the two (menu_backdrop.h). */
 void func_L00_00707F28(void) {
     const gaddr place = MENU_MANAGER, hidden = OPENRAC_DATA(ELEMENTS_HIDDEN);
     const gaddr manager = GREF(gaddr, place);
+
+    rac4_menu_backdrop_next(shows_score(manager));
 
     if (!g_open || manager == 0) {
         func_L00_00707F28__game();
