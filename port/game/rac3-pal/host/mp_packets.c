@@ -170,7 +170,7 @@ static void on_servers(reader* r) {
 /* func_0014EB98 uses low-delay samples for clock correction. Reject late echoes,
  * including TIME(0) from the loading worker. A long poll gap retires its probe. */
 int mp_net_clock_reply(reader r, int64_t now) {
-    if (!openrac_net_clock_reply(&server_clock, r, now)) {
+    if (!openrac_net_clock_reply_smooth(&server_clock, r, now)) {
         return 0;
     }
 

@@ -240,8 +240,10 @@ int openrac_net_split_address(
 #define CLOCK_STEP 1000 /* So far off, this console slept or the server is another one. */
 
 /* Low-delay samples correct the clock. Late echoes are refused, TIME(0) of the loading worker
- * included. A long poll gap retires its probe. */
-int openrac_net_clock_reply(struct openrac_net_clock* clock, openrac_net_reader r, int64_t now) {
+ * included. Adaptive clocks also follow a change of route or a sleeping host. */
+static int clock_reply(
+    struct openrac_net_clock* clock, openrac_net_reader r, int64_t now, int adaptive
+) {
     if (r.n != 16) {
         return 0;
     }
@@ -263,7 +265,8 @@ int openrac_net_clock_reply(struct openrac_net_clock* clock, openrac_net_reader 
 
     const int64_t sample = (int64_t)server + rtt / 2 - now;
     /* A sample is off by half its round trip at most, so more than that is no matter of the line. */
-    const int stepped = clock->known && fabs((double)sample - clock->smoothed) > CLOCK_STEP;
+    const int stepped =
+        adaptive && clock->known && fabs((double)sample - clock->smoothed) > CLOCK_STEP;
 
     /* All begins again, but for `known`. */
     if (stepped) {
@@ -277,16 +280,18 @@ int openrac_net_clock_reply(struct openrac_net_clock* clock, openrac_net_reader 
         clock->best_rtt = rtt;
     }
 
-    if (!clock->late || rtt < clock->late_best) {
-        clock->late_best = rtt;
+    if (adaptive) {
+        if (!clock->late || rtt < clock->late_best) {
+            clock->late_best = rtt;
+        }
+
+        if (++clock->late >= CLOCK_AGE) {
+            clock->best_rtt = clock->late_best;
+            clock->late = 0;
+        }
     }
 
-    if (++clock->late >= CLOCK_AGE) {
-        clock->best_rtt = clock->late_best;
-        clock->late = 0;
-    }
-
-    if (best && (!clock->known || clock->accepted < CLOCK_FIRST)) {
+    if (best && (!clock->known || (adaptive && clock->accepted < CLOCK_FIRST))) {
         clock->smoothed = (double)sample;
     } else if (clock->known && rtt <= clock->best_rtt + 60) {
         const double delta = ((double)sample - clock->smoothed) / CLOCK_SMOOTHING;
@@ -304,4 +309,14 @@ int openrac_net_clock_reply(struct openrac_net_clock* clock, openrac_net_reader 
     }
 
     return 1;
+}
+
+int openrac_net_clock_reply(struct openrac_net_clock* clock, openrac_net_reader r, int64_t now) {
+    return clock_reply(clock, r, now, 1);
+}
+
+int openrac_net_clock_reply_smooth(
+    struct openrac_net_clock* clock, openrac_net_reader r, int64_t now
+) {
+    return clock_reply(clock, r, now, 0);
 }
