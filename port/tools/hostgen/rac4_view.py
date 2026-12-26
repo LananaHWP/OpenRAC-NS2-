@@ -91,6 +91,11 @@ CORRECTED = {
     # both precision and amount as words (124038, 124158), as does the host's va_arg(int).
     "src/game/004A89A0.c": (("s32 v, s64 v2", "s32 v, s32 v2"),
                             ("func_004A89A0(s32 player, s64 ammo)", "func_004A89A0(s32 player, s32 ammo)")),
+    # The command menu's place, flash and reset routines hand the player's context to level 41's 00540020 and
+    # use its result as the menu's index. Only this file leaves the context out.
+    "src/overlays/shared/L41_0040E150.c": (
+        ("s32 func_L00_005C8380(void)", "s32 func_L00_005C8380(s32)"),
+        ("= func_L00_005C8380()", "= func_L00_005C8380(context)")),
     # Each map case branches to 54D6CC with the lookup's pointer in $v0. The
     # loading screen moves it to strcpy's $a1 at 54B518, including on the default path.
     "src/game/0054D5E0.c": (("void func_0045E038(", "const char *func_0045E038("),
