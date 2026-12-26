@@ -769,7 +769,7 @@ S24_POINT(Mission_IsAvailable, 29) /* rac4.mission.is_available */
 S25_POINT(Mission_BoltReward, 30) /* rac4.mission.bolt_reward */
 S25_POINT(Mission_PointsReward, 31) /* rac4.mission.points_reward */
 S26_POINT(SkillPoint_Complete, 32) /* rac4.skill_point.complete */
-S27_POINT(Mission_Complete, 33) /* rac4.mission.complete */
+S22_POINT(Mission_Complete, 33) /* rac4.mission.complete */
 S27_POINT(Level_Load, 34) /* rac4.level.load */
 S28_POINT(Level_Request, 35) /* rac4.level.request */
 S22_POINT(Level_RestoreCheckpoint, 36) /* rac4.level.restore_checkpoint */
@@ -820,7 +820,7 @@ static const openrac_script_point k_points[49] = {
     {"rac4.mission.bolt_reward", "i32(i32,i32)", 2, k_S25_kinds, k_S25_names, OPENRAC_SV_I32, k_Mission_BoltReward_links, k_Mission_BoltReward_thunks, S25_call},
     {"rac4.mission.points_reward", "i32(i32,i32)", 2, k_S25_kinds, k_S25_names, OPENRAC_SV_I32, k_Mission_PointsReward_links, k_Mission_PointsReward_thunks, S25_call},
     {"rac4.skill_point.complete", "void(i32,i32)", 2, k_S26_kinds, k_S26_names, OPENRAC_SV_VOID, k_SkillPoint_Complete_links, k_SkillPoint_Complete_thunks, S26_call},
-    {"rac4.mission.complete", "i32()", 0, k_S27_kinds, k_S27_names, OPENRAC_SV_I32, k_Mission_Complete_links, k_Mission_Complete_thunks, S27_call},
+    {"rac4.mission.complete", "void()", 0, k_S22_kinds, k_S22_names, OPENRAC_SV_VOID, k_Mission_Complete_links, k_Mission_Complete_thunks, S22_call},
     {"rac4.level.load", "i32()", 0, k_S27_kinds, k_S27_names, OPENRAC_SV_I32, k_Level_Load_links, k_Level_Load_thunks, S27_call},
     {"rac4.level.request", "void(i32,i32,i32)", 3, k_S28_kinds, k_S28_names, OPENRAC_SV_VOID, k_Level_Request_links, k_Level_Request_thunks, S28_call},
     {"rac4.level.restore_checkpoint", "void()", 0, k_S22_kinds, k_S22_names, OPENRAC_SV_VOID, k_Level_RestoreCheckpoint_links, k_Level_RestoreCheckpoint_thunks, S22_call},
@@ -935,7 +935,7 @@ static const openrac_script_alias k_aliases[98] = {
     {"func_L01_0049CF70", "rac4.squad.update_bot"},
     {"func_L01_0049DE60", "rac4.squad.run_order"},
     {"func_L01_004A6908", "rac4.squad.revive"},
-    {"func_L01_005842A8", "rac4.mission.complete"},
+    {"func_L01_00584568", "rac4.mission.complete"},
     {"func_L01_0064FAF0", "rac4.skill_point.complete"},
 };
 

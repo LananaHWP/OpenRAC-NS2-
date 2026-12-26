@@ -190,8 +190,8 @@ type Mission_BoltRewardFn = (level: number, mission: number) -> number
 type Mission_PointsRewardFn = (level: number, mission: number) -> number
 -- rac4.skill_point.complete (SkillPoint_Complete) void(i32,i32): Earns a skill point of level, once (challenge_complete; key: sdk/catalogue/rac4/skill_points.tsv): its bolts, the level's when all 15 are earned, and the message. A replacement that does not call the original earns none.
 type SkillPoint_CompleteFn = (level: number, key: number) -> ()
--- rac4.mission.complete (Mission_Complete) i32(): The current mission won (mission_complete): its completed bit (level_progress, 0x001F87F0) and an autosave.
-type Mission_CompleteFn = () -> number
+-- rac4.mission.complete (Mission_Complete) void(): The current mission won (mission_complete), as its end page opens: counts the win, pays its Dread Points and bolts, opens what it unlocks and saves. rac4.mission.start is where a mission begins.
+type Mission_CompleteFn = () -> ()
 -- rac4.level.load (Level_Load) i32(): The way to the next level (level_change_begin): picks the change for the level asked for (0x002212E0) and starts reading its files. Rac2's and rac3's level.load.
 type Level_LoadFn = () -> number
 -- rac4.level.request (Level_Request) void(i32,i32,i32): Asks for a level (level_change_request; -1: back to the title screen): the request is carried out at the end of the frame. The star map, the missions' ends and openrac_api.play_travel come here.

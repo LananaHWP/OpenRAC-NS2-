@@ -233,7 +233,8 @@ code	func_0054ACE8	0x0054ACE8	challenge_is_available	whether a mission's require
 code	func_0046B3B8	0x0046B3B8	challenge_bolt_reward	the bolts a mission pays; the hook point rac4.mission.bolt_reward
 code	func_0046B330	0x0046B330	mission_points_reward	the Dread Points a mission pays, half as much each time it was done before; the hook point rac4.mission.points_reward
 code	func_L01_0064FAF0	0x0064FAF0	skill_point_complete	earns a skill point of level, once; the hook point rac4.skill_point.complete
-code	func_L01_005842A8	0x005842A8	mission_complete	the current mission won; the hook point rac4.mission.complete
+code	func_L01_005842A8	0x005842A8	mission_begin	the mission in place begins, before its opening scene: heroes healed on the station, its row's bit 2 (begun), an autosave; the controller's state 5 calls it
+code	func_L01_00584568	0x00584568	mission_complete	the current mission won (the controller's state 13): its count of wins and difficulty, its pay (func_L01_00585828), what it opens, an autosave; the hook point rac4.mission.complete
 code	func_004F3DA8	0x004F3DA8	level_change_begin	the way to the next level; the hook point rac4.level.load
 code	func_0045CA60	0x0045CA60	level_change_request	asks for a level; the hook point rac4.level.request
 code	func_L00_00664CF8	0x00664CF8	checkpoint_restore_level	puts the players, the fog and the level's part back as the last checkpoint kept them, or clears it when there is none; the hook point rac4.level.restore_checkpoint
