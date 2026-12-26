@@ -114,6 +114,24 @@ class CopyTables(unittest.TestCase):
             cls.rows = {path.stem: [line.split("\t") for line in path.read_text().splitlines() if not line.startswith("#")]
                         for path in (game / "tables").glob("*.tsv")}
 
+    def test_carry_uses_the_call_ordinal_and_the_callers_own_names(self):
+        import release
+        caller, file = "func_L01_00500500", "src/game/example.c"
+        primary = f"{caller}\tfunc_00403000\t1\t00500500\t80\t00503100\t00000000\t2"
+        table = release.Release({"units": {file: {"func_00403000": "func_00403100"}}})
+        pal = mock.Mock(table=[(caller, 20, [(1, 0x500500)])],
+                        code={1: [(0x500500, code(20, jal(0x503000), NOP, NOP, jal(0x504000)))]})
+        pal.name.return_value = "func_L01_00504000"
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(release.Release, "load", return_value=table), \
+                mock.patch.object(tables, "Programs", return_value=mock.Mock(code=PROGRAMS)):
+            source = Path(tmp)
+            (source / "config/us").mkdir(parents=True)
+            (source / "config/us/map.tsv").write_text(f"{caller}\t{file}\tmatch\n")
+            self.assertEqual(tables.misnamed(pal, source, primary, []),
+                             [f"{caller}\tfunc_00403100\t1\t00500500\t20\t00504000\t00000000\t3"])
+            split = [("func_00403100", "func_L01_00504000", [])]
+            self.assertEqual(tables.misnamed(pal, source, primary, split), [])
+
     def test_a_callee_s_row_is_the_place_the_caller_s_own_level_has_it_at(self):
         # Level 2 calls func_00403100 where level 1, whose names the C has, calls func_00403000, and the other way round.
         rows = {r[1]: r for r in self.rows["call_copies"] if r[0] == "func_L01_00500500"}

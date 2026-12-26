@@ -1,4 +1,4 @@
-"""RAC1 baked PVS export; layouts documented in docs/engine/formats/OCCLUSION.md.
+"""Baked PVS export of RAC1 and Deadlocked; layouts documented in docs/engine/formats/OCCLUSION.md.
 
 Only local disc data is written. Unknown/stale object mappings remain always visible.
 """
@@ -19,7 +19,56 @@ def write_stamp(levels: Path) -> None:
     (levels / STAMP).write_text(json.dumps({"format": 1}) + "\n", encoding="utf-8", newline="\n")
 
 
+def word(bit):
+    """A mask bit as the game keeps it: the mask's byte, then the bit in it; 0x7f80 always shows."""
+    return (bit >> 3) << 8 | 1 << (bit & 7) if 0 <= bit < 1023 else 0x7f80
+
+
+def mapping_sections(data: bytes, offset: int) -> list[list[tuple[int, int]]]:
+    """The (bit, key) records of the terrain, the ties and the mobys."""
+    counts = unpack("<3I", data, offset)
+    records = list(struct.iter_unpack("<ii", span(data, offset + 16, sum(counts) * 8)))
+    sections, start = [], 0
+    for count in counts:
+        sections.append(records[start:start + count])
+        start += count
+    return sections
+
+
+# Deadlocked's art instances file: where its header names the mappings.
+ART_MAPPINGS = 0x1c
+
+
+def export_tie_words(level, directory: Path):
+    """Deadlocked: the ties' words alone. The port reads the terrain's and the mobys' words and the
+    camera's mask from the running game, which keeps no list of ties it could read."""
+    if not level.art or len(level.art) < ART_MAPPINGS + 4:
+        return
+    offset, = unpack("<I", level.art, ART_MAPPINGS)
+    if not offset:
+        return
+    records = mapping_sections(level.art, offset)[1]
+    ties = {}
+    for bit, ident in records:
+        ties.setdefault(str(ident), word(bit))
+    fmt = games.of(level)
+    start, = unpack("<I", level.art, fmt.ties)
+    count, = unpack("<I", level.art, start) if start else (0,)
+    keys = [unpack("<i", level.art, start + 16 + i * fmt.tie_record + 12)[0] for i in range(count)]
+    # By place while every key agrees, as the game's loader does, else by key.
+    if [key & 0xffff for key in keys] == [ident & 0xffff for _, ident in records]:
+        words = [word(bit) for bit, _ in records]
+    else:
+        words = [ties.get(str(key), 0x7f80) for key in keys]
+    document = {"format": 1, "game": fmt.game, "version": level.version, "level": level.id,
+                "ties": ties, "tie_words": words}
+    (directory / "pvs.json").write_text(json.dumps(document, separators=(',', ':')) + '\n', encoding="utf-8", newline="\n")
+
+
 def export_pvs(level, directory: Path):
+    if games.of(level).game == "rac4":
+        export_tie_words(level, directory)
+        return
     if games.of(level).game != "rac1" or len(level.gameplay) < 0x90:
         return
     grid_offset, = unpack("<I", level.index, 0x0c)
@@ -27,15 +76,8 @@ def export_pvs(level, directory: Path):
     if not grid_offset or not mapping_offset:
         return
     grid = level.block(grid_offset)
-    counts = unpack("<3I", level.gameplay, mapping_offset)
-    records = list(struct.iter_unpack(
-        "<ii", span(level.gameplay, mapping_offset + 16, sum(counts) * 8)))
-    sections, start = [], 0
-    for count in counts:
-        sections.append(records[start:start + count])
-        start += count
-    def word(bit):
-        return (bit >> 3) << 8 | 1 << (bit & 7) if 0 <= bit < 1023 else 0x7f80
+    sections = mapping_sections(level.gameplay, mapping_offset)
+    counts = [len(section) for section in sections]
     terrain_offset, = unpack("<I", level.index, 8)
     terrain = level.block(terrain_offset)
     table, count = unpack("<2I", terrain)

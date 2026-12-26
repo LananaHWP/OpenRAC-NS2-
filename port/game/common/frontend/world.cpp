@@ -1223,7 +1223,14 @@ void effect_quad(std::span<const std::uint8_t> ram, const openrac_game_quad& qua
 
     // No frontend state yet: nothing keeps the quad.
     if (g) {
+        const std::size_t before = g->effects.size();
+
         capture_quad(quad, lookup, g->effects, g->effect_images);
+
+        // A quad drawn in a player's view is that view's.
+        if (g->effects.size() > before) {
+            g->effects.back().view = g->recorder.open_view();
+        }
     }
 }
 

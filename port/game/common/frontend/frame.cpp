@@ -327,7 +327,7 @@ void keep_effect_corners(Kept& k) {
         for (const renderer::EffectQuad& e : k.effects) {
             // A quad with no id is not followed from tick to tick.
             if (e.id != 0) {
-                auto& corners = k.prev_effect_corners[e.id];
+                auto& corners = k.prev_effect_corners[e.motion_key()];
 
                 std::memcpy(corners.data(), e.corner, sizeof(e.corner));
             }
@@ -391,6 +391,8 @@ void keep_effects(std::span<const std::uint8_t> ram, const host::GameState& stat
     g->effect_images.clear();
     g->particles.clear();
     g->sky_sprites.clear();
+    // Kept until now: the views' cameras turned their particles.
+    g->view_states = {};
 }
 
 // Reports what this tick drew: in the log (OPENRAC_FRAME_LOG) and to the debug overlay.
@@ -486,7 +488,8 @@ bool leave_late_frame() {
     }
 
     // A late tick is left out while the skip limit allows and its uploads can be kept.
-    if (pacing.late > pacing.period && g->skipped < kMostSkipped && g->kept->has_camera
+    // Not with OPENRAC_NO_RENDER's `shots`, whose few pictures are all wanted.
+    if (!pictures_at_shots() && pacing.late > pacing.period && g->skipped < kMostSkipped && g->kept->has_camera
         && g->index > 1 && keep_tick_images()) {
         ++g->skipped;
         ++left_out;
@@ -738,7 +741,6 @@ bool pose_and_finish(
                             );
     g->moby_cameras.clear();
     g->world_hidden.clear();
-    g->view_states = {};
     stats::gauge("render preparation ms", tick.prepared ? tick.prepared->seconds * 1000.0 : 0.0);
     part.emplace("lights");
     light_scene(tick.ram, tick.state);

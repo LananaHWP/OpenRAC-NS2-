@@ -37,6 +37,16 @@ func_0054AFB8	value SEEN	buf[0] @ buf[0] & 15
 func_0054AFB8	value WHOLE	buf[0] & 15
 func_L00_00703588	value SEEN	t @ t & 15
 func_L00_00703588	value WHOLE	t & 15
+# The HUD clears 0xC4 bytes and marks the ten scores unused. The address of
+# order[i - 1] before adding i is inside the last score.
+func_00498D18	value HUD_RESET	0xC4
+func_00498DE8	ea HUD_ORDER	D_002F3408.f84[k - 1]
+func_00498FF0	ea HUD_ORDER	D_002F3408.f84[i - 1]
+# Two local arrays indexed by team. Redirect both the clear and the subscripts.
+func_00542168	value TEAM_COUNTS	counts
+func_00542168	value TEAM_BYTES	sizeof(counts)
+func_L41_00418CE8	value TEAM_SEEN	seen
+func_L41_00418CE8	bound	func_00453608(seen, 0, 10)
 # Match finish clears the previous results first, then fills the lists of twenty per team.
 func_00544548	value CLEAR_RESULTS	&D_001E0D78 #1
 func_00544548	ea MEMBERS	D_001E0D78.f28[D_003367B8[i]->f2F14].f0[D_001E0D78.f28[D_003367B8[i]->f2F14].f50]
@@ -47,6 +57,8 @@ func_L00_007459C8	ea MEMBERS	D_001E0D78.slots[i].ids[j]
 func_L00_007463F8	ea MEMBERS	D_001E0D78.teams[t].players[j]
 # Two tables' addresses in one variable, each made a row's where it is formed.
 func_00544548	not ea	*cell
+# The material colour has a different table in each program (data_copies.tsv).
+func_L00_006F5670	value COLOR_INDEX	arg0 @ D_004CF008[arg0]
 # A team in the four bits of a model's flags.
 func_0047EB60	value TINT	a << 11
 func_L00_006EAF38	value TINT	team << 11

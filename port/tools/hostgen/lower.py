@@ -266,6 +266,7 @@ class _Fn:
     frame: list = field(default_factory=list)        # (field, type)
     report: FnReport | None = None
     tail_id: str | None = None                       # the last statement, a call whose result is returned
+    early_ids: frozenset[str] = frozenset()          # the same call before a bare `return;`: its result too
     fallen_id: str | None = None                     # the call a closing `if` tests, whose result is returned
     labels: dict = field(default_factory=dict)       # label decl id -> name
     label_arrays: dict = field(default_factory=dict)  # decl id of a local array of &&labels -> label names
@@ -307,6 +308,29 @@ def _strip_parens(n: dict) -> dict:
     while n.get("kind") == "ParenExpr":
         n = _inner(n)[0]
     return n
+
+
+def _called_name(n: dict) -> str | None:
+    """The function a call statement names, or None."""
+    if n.get("kind") != "CallExpr":
+        return None
+    ref = _strip_casts(_inner(n)[0])
+    return ref.get("referencedDecl", {}).get("name") if ref.get("kind") == "DeclRefExpr" else None
+
+
+def _early_calls(n: dict, name: str | None) -> list[str]:
+    """The calls of `name` that a bare `return;` follows at once: the register still has what they gave,
+    as after the function's last call (func_0054D5E0, a map's name by its level)."""
+    kids = [s for s in _inner(n) if s.get("kind")]
+    found = [i for s in kids for i in _early_calls(s, name)]
+    for one, after in zip(kids, kids[1:]):
+        # `case 1: call(); return;`: the call hangs under the label.
+        while one.get("kind") in ("CaseStmt", "DefaultStmt", "LabelStmt"):
+            one = [s for s in _inner(one) if s.get("kind")][-1]
+        if (name and after.get("kind") == "ReturnStmt" and not _inner(after)
+                and _called_name(one) == name):
+            found.append(one.get("id"))
+    return found
 
 
 def _fallen_call(body: dict) -> tuple[dict | None, bool]:
@@ -1036,7 +1060,9 @@ class Unit:
         self.fn.body_node = body
         self.fn.sibling_named = self._sibling_named(body)
         if inherits:
-            self.fn.tail_id = [s for s in _inner(body) if s.get("kind")][-1].get("id")
+            tail = [s for s in _inner(body) if s.get("kind")][-1]
+            self.fn.tail_id = tail.get("id")
+            self.fn.early_ids = frozenset(_early_calls(body, _called_name(tail)))
         elif getattr(self.program, "fallen_results", False) and self.cls(sig_t.ret) in ("int", "ptr"):
             # hostgen.json "fallen_results": a function with a result that ends without a return leaves its
             # callers the last call's, as the register does (func_L39_004FAA68, a certificate's field read:
@@ -1493,7 +1519,8 @@ class Unit:
             for d in _inner(n):
                 out.extend(self.local_decl(d, depth))
             return out
-        if self.fn is not None and self.fn.tail_id is not None and n.get("id") == self.fn.tail_id:
+        if self.fn is not None and self.fn.tail_id is not None and (
+                n.get("id") == self.fn.tail_id or n.get("id") in self.fn.early_ids):
             ret = self.host(ctype.strip_quals(self.fn.sig.ret))
             call = self.rv(n)
             if call.startswith("GFN(void (*)"):

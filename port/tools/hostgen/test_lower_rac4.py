@@ -140,6 +140,28 @@ class Rac4(unittest.TestCase):
         # Its first value is worked out once, and the second only when that is 0.
         self.assertEqual(out, ["7", "101", "102", "5", "2.500"])
 
+    def test_a_result_left_before_a_bare_return_is_returned(self):
+        # func_0054D5E0: void in the C, and its caller takes the text the last call left.
+        out = self.run_program({"text.c": "s32 text(s32 id) { return id + 1000; }\n", "name.c": """
+            extern void text(s32);
+            void name(s32 level) {
+                switch (level) {
+                case 41: text(1); return;
+                case 42: text(2); return;
+                }
+                text(-1);
+            }
+        """, "main.c": """
+            extern s32 name(s32);
+            s32 test_main(void) {
+                test_print(name(41));
+                test_print(name(42));
+                test_print(name(43));
+                return 0;
+            }
+        """})
+        self.assertEqual(out, ["1001", "1002", "999"])
+
     def test_the_consoles_largest_number_goes_through_inline_assembly(self):
         # Its bits are a NaN to the host: sqrt.s in assembly gave one back (func_0043E500).
         out = self.run_program({"main.c": """

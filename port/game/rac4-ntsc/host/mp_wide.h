@@ -50,6 +50,8 @@
     X(NET_RECORDS, 0x01F31380u, 0xAD0) /* the players' network records */                          \
     X(NET_ALONE, 0x002121A0u, 0xC0)    /* their data in a match without a network */               \
     X(HERO_LIST, 0x003367B8u, 4)                                                                   \
+    X(HUD_ROWS, 0x002F3414u, 12)                                                                   \
+    X(HUD_ORDER, 0x002F348Cu, 4)                                                                   \
     X(CAMERA_MODES, 0x00171DE0u, 1)        /* a player's camera mode, in the options */            \
     X(CHOSEN_MODES, 0x001711D0u, 4)        /* and the one he has chosen */
 
@@ -151,12 +153,10 @@
     X(COLOR_BEAM, 0x0038DDA8u, 4)                                                                  \
     X(COLOR_SHOT, 0x0038DFF8u, 4)                                                                  \
     X(COLOR_TEXT, 0x00391960u, 4)                                                                  \
-    X(COLOR_ROW, 0x00397F60u, 4)                                                                   \
-    X(COLOR_HERO, 0x00398070u, 4)                                                                  \
+    X(COLOR_HERO, 0x00398070u, 3)                                                                  \
     X(COLOR_MAP, 0x00398098u, 4)                                                                   \
     X(COLOR_GLOW, 0x003980C8u, 8)                                                                  \
-    X(COLOR_VEHICLE, 0x00398120u, 16)                                                              \
-    X(COLOR_RESULT, 0x00398218u, 4)
+    X(COLOR_VEHICLE, 0x00398120u, 16)
 
 #define MATCH_STATE 0x00354630u   /* the match's own record, in the map's data */
 #define MATCH_RESULTS 0x001E0D78u /* what the results screens show */
@@ -175,7 +175,12 @@ enum mp_wide_table {
     WIDE_EVENT_SENDER, /* bits 10 to 14 of an event's head */
     WIDE_MEMBERS,      /* a player's place in a team's list, which holds twenty (RESULT_TEAMS) */
     WIDE_TINT,         /* a team in the four bits of a model's flags, from bit 11: only its colour */
-    WIDE_CLEAR_RESULTS /* match_finish clears the previous results */
+    WIDE_CLEAR_RESULTS, /* match_finish clears the previous results */
+    WIDE_TEAM_COUNTS,   /* match update's local counts[10] */
+    WIDE_TEAM_BYTES,    /* sizeof(counts) in its clear */
+    WIDE_TEAM_SEEN,     /* flag update's local seen[10] */
+    WIDE_HUD_RESET,     /* clear and mark the additional score rows unused */
+    WIDE_COLOR_INDEX    /* a colour lookup whose table varies by program */
 };
 
 /* What a match on the network has for rows: 10, or the room's size past that. It holds until the

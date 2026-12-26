@@ -374,12 +374,14 @@ struct ListDecoder {
         strip.previous_parent_position_only = previous_effect_parent_position_only;
         strip.before_mobys = r.liquid;
 
+        // A view's strip is turned to that view's camera, and drawn in it alone.
+        strip.view = c.view < recording->views.size() ? recording->views[c.view].view + 1 : view;
+
         strip.cut = r.game_cut;
         strip.cut_matrix = r.cut;
         strip.frame_copy = r.frame_copy;
         strip.second_layer = r.second_layer;
         strip.tested = r.tested;
-        strip.view = view;
         strip.surface = surface;
         strip.uv_motion = uv_motion;
         // The two layers move by offsets of their own, their waves opposite ways.

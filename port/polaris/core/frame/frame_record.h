@@ -331,6 +331,11 @@ public:
     // True while a split-screen view is open.
     [[nodiscard]] bool view_open() const { return m_view_open; }
 
+    // The id of the open view (FrameView::view) plus one, 0 while none is open.
+    [[nodiscard]] std::uint32_t open_view() const {
+        return m_view_open && !m_open.views.empty() ? m_open.views.back().view + 1 : 0;
+    }
+
     // Appends `command` with the current anchor; returns its index.
     std::uint32_t push(FrameCommand command);
 

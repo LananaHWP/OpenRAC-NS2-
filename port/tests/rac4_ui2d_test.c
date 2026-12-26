@@ -504,6 +504,14 @@ void func_0044D6D0__game(gaddr a, int wrap) {
     (void)a, (void)wrap;
 }
 
+void func_0044CFE8__game(gaddr known) {
+    (void)known;
+}
+
+void func_L00_005AF6F8__game(void) {}
+
+void func_L00_0067FAE0__game(void) {}
+
 void func_004E7638__game(void) {}
 
 void func_004E7688__game(void) {}

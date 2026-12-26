@@ -30,6 +30,7 @@ int func_001275F0(void);
 int func_001574E8(void);
 float func_00453928(float angle);
 float func_00453940(float angle);
+void func_0013C518(gaddr out, gaddr in, float angle);
 void rac4_vu0_sine_cosine(void);
 void rac4_vu0_cosine(void);
 void rac4_vu0_sine(void);
@@ -138,8 +139,8 @@ void rac4_play_install(void) {}
 void rac4_tools_install(void) {}
 void rac4_camera_latch_install(void) {}
 void rac4_walk_install(void) {}
-void rac4_text_check_install(void) {}
 void rac4_players_install(void) {}
+void rac4_text_check_install(void) {}
 void rac4_options_install(void) {
     options_installed = 1;
 }
@@ -255,11 +256,31 @@ static void test_vu0_programs(void) {
     CHECK(fabsf(rows[2][2] - 1.0f) < 1e-5f && fabsf(rows[2][0]) < 1e-5f);
 }
 
+/* Synthetic series at x = 1/2 gives cosine 1/4. The cut root of 15/16 is one
+ * float below the nearest, so check the exact rows even for the in-place turn. */
+static void test_turn_z(void) {
+    const float k[4] = {-32, 8, -2, -1.5f};
+    const float angle = 0x1.921fb6p+0f - 0.5f;
+    const float s = 0x1.efbdeap-1f;
+    const float start[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 2, 3, 1};
+    const float right[16] = {0.25f, s, 0, 0, -s, 0.25f, 0, 0, 0, 0, 1, 0, -2 * s, 0.5f, 3, 1};
+    const float left[16] = {0.25f, -s, 0, 0, s, 0.25f, 0, 0, 0, 0, 1, 0, 2 * s, 0.5f, 3, 1};
+    const gaddr a = 0x00200000u, b = a + sizeof start;
+    memcpy(G(0x00167C70u), k, sizeof k);
+    memcpy(G(a), start, sizeof start);
+    func_0013C518(b, a, angle);
+    CHECK(memcmp(G(b), right, sizeof right) == 0);
+    CHECK(memcmp(G(a), start, sizeof start) == 0);
+    func_0013C518(a, a, -angle);
+    CHECK(memcmp(G(a), left, sizeof left) == 0);
+}
+
 int main(void) {
     test_sends();
     test_program_break();
     test_startup();
     test_sine();
+    test_turn_z();
     test_vu0_programs();
 
     return 0;
