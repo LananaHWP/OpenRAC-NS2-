@@ -75,6 +75,9 @@ struct Context {
     std::uint32_t kept_value = 0;              // Owned copy of the captured word.
     int before_overlay = OPENRAC_OVERLAY_EXE;  // Overlay observed inside the loader boundary.
 
+    // The first payload need not fill a word.
+    std::uint32_t first_size = sizeof(kValue);
+
     gaddr gp = 0;               // Last configured small-data base.
     gaddr low = 0;              // Last configured program range.
     gaddr high = 0;             // Last configured program range.
@@ -119,6 +122,21 @@ void prepare(int level, gaddr entry) {
     const std::array<std::uint32_t, 5> record{kDestination, sizeof(kValue), 1, entry, kValue};
 
     std::memcpy(G(kRecord), record.data(), sizeof(record));
+}
+
+// The next header follows the last payload byte, even when it falls inside a word.
+void test_packed_level_records() {
+    Context context;
+
+    use(context);
+    prepare(1, kLevelEntry);
+    context.first_size = 1;
+
+    // Keep a complete copy immediately after the shortened first record.
+    std::memmove(G(kPayload + context.first_size), G(kRecord), kPayload - kRecord + sizeof(kValue));
+    poke(kRecord + sizeof(gaddr), context.first_size);
+    rac3_program_keep_level(1, kBufferWord);
+    CHECK(context.kept == 2 && context.kept_value == kValue);
 }
 
 // A returned frontbin record selects its own table, including NTSC's distinct program entry.
@@ -382,14 +400,22 @@ void openrac_guest_set_level_range(gaddr low, gaddr high) {
     g_context->order += 'g';
 }
 
-// Records the one level program piece the wrapper keeps, and copies its word.
+// Checks each piece against its fixture and copies its payload.
 void openrac_guest_add_level_program(
     int level, gaddr base, const std::uint8_t* bytes, std::uint32_t size
 ) {
-    CHECK(base == kDestination && size == sizeof(kValue));
+    CHECK(
+        base == kDestination
+        && size == (g_context->kept == 0 ? g_context->first_size : sizeof(kValue))
+    );
     ++g_context->kept;
     g_context->kept_level = level;
-    std::memcpy(&g_context->kept_value, bytes, sizeof(kValue));
+
+    // Copy only the bytes present in a short record.
+    if (size <= sizeof(kValue)) {
+        std::memcpy(&g_context->kept_value, bytes, size);
+    }
+
     g_context->order += 'k';
 }
 
@@ -417,6 +443,7 @@ const char* openrac_env_string(const char*) {
 
 // Runs both release builds against the production wrapper, not a duplicate classifier.
 int main() {
+    test_packed_level_records();
     test_frontbin_return_selects_frontbin();
     test_boot_frontend_identity_stays_separate();
     test_level_capture_precedes_load_and_uses_caller_state();

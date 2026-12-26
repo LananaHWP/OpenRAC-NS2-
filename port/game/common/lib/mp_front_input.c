@@ -336,4 +336,3 @@ openrac_front_input openrac_front_read_input(int overlay, int (*pad)(openrac_fro
 
     return out;
 }
-

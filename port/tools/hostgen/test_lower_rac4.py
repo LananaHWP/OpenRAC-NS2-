@@ -40,6 +40,12 @@ class CopyAddresses(unittest.TestCase):
         for defs in ([helper], [helper, function]):
             unit = lower.Unit(p, "test", {"inner": defs}, lower.UnitReport("test"))
             self.assertEqual("place_of" in unit._inline_helpers(), function in defs)
+        # A function with its C under the spelling of a level's copy.
+        p.placed[1, 0x47FC20] = "func_00401000"
+        p.places[caller] = [(1, 0x47FC20)]
+        p.call_copy_callees = {"func_00401000": [(getter, frozenset({263}))]}
+        unit = lower.Unit(p, "test", {"inner": [helper, function]}, lower.UnitReport("test"))
+        self.assertIn("place_of", unit._inline_helpers())
 
     def test_a_split_callee_cannot_borrow_the_call_in_the_next_case(self):
         caller, split, other = "func_L01_0047D6D8", "func_L00_006B8FD8", "func_L01_0047D6A8"
@@ -68,6 +74,28 @@ class CopyAddresses(unittest.TestCase):
                     self.assertEqual(expr, "openrac_code_in_copy(0, 0x00622CE0u, 336u, openrac_self_, 0x00623208u)")
                 else:
                     self.assertTrue(expr.startswith("openrac_folded_address("), expr)
+
+
+class WordShifts(unittest.TestCase):
+    def shift(self, target, count, enabled=True, compound=False):
+        unit = lower.Unit(SimpleNamespace(mask_shifts=enabled), "word.c", {}, lower.UnitReport("word.c"))
+        operand = {"kind": "DeclRefExpr", "type": {"qualType": target}}
+        amount = {"kind": "IntegerLiteral", "type": {"qualType": "int"}, "value": str(count)}
+        unit.rv = lambda n: "word" if n is operand else str(count)
+        unit.lv = lambda n: lower.LV("word")
+        expr = {"opcode": "<<", "inner": [operand, amount], "type": operand["type"]}
+        if compound:
+            return unit.rv_CompoundAssignOperator(dict(expr, opcode="<<="))
+        return unit.rv_BinaryOperator(expr)
+
+    def test_shift_the_bits_then_read_the_signed_word(self):
+        self.assertEqual(self.shift("int", 32), "((int)((unsigned int)(word) << (32 & 31)))")
+        self.assertEqual(self.shift("long long", 63), "((long long)((unsigned long long)(word) << 63))")
+        self.assertEqual(self.shift("int", 24, compound=True), f"(word = {self.shift('int', 24)})")
+
+    def test_quadword_and_other_games(self):
+        self.assertEqual(self.shift("unsigned __int128", 64), "(word << 64)")
+        self.assertEqual(self.shift("int", 4, enabled=False), "(word << 4)")
 
 
 class CompoundDivision(unittest.TestCase):

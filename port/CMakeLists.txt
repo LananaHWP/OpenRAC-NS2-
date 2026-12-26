@@ -229,6 +229,8 @@ add_library(openrac_mpui STATIC
   mpui/front/deadlocked/online.cpp
   mpui/front/deadlocked/create.cpp
   mpui/front/deadlocked/staging.cpp
+  mpui/front/deadlocked/coop.cpp
+  mpui/front/deadlocked/coop_staging.cpp
   mpui/front/painter.cpp
   mpui/front/server_pages.cpp
   mpui/front/text_edit.cpp
@@ -262,7 +264,8 @@ openrac_add_test(mpui_front LIBS openrac_mpui)
 add_executable(mpui_shots EXCLUDE_FROM_ALL tools/mpui_shots/mpui_shots.cpp
   game/common/lib/mp_front.cpp game/common/lib/mp_front_demo.c game/common/lib/mp_front_settings.c
   game/common/lib/mp_filter_rows.c game/common/lib/mp_text.c
-  game/rac4-ntsc/host/mp_front_create.c game/rac4-ntsc/host/mp_front_demo.c
+  game/rac4-ntsc/host/mp_front_campaign.c game/rac4-ntsc/host/mp_front_create.c
+  game/rac4-ntsc/host/mp_front_demo.c
   game/rac4-ntsc/host/mp_front_filter.c game/rac4-ntsc/host/mp_front_letters.c
   game/rac4-ntsc/host/mp_front_words.c)
 target_include_directories(mpui_shots PRIVATE . game/common/include runtime/include

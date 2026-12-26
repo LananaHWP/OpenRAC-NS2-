@@ -51,15 +51,28 @@ _TICKS = ((re.compile(r"\bs32 (?=func_0012E370\()"), "s64 "),
 _PACKET_POSITION = tuple((f"packet.{axis} = vec_{axis}(hero->fA0) * 64.0f + 0.5f;",
                           f"packet.{axis} = (s32)(vec_{axis}(hero->fA0) * 64.0f + 0.5f);")
                          for axis in "xyz")
+# The menu script checks for zero itself. For INT64_MIN and -1, the disc's __divdi3 and
+# __moddi3 divide unsigned magnitudes, giving INT64_MIN and 0. A host divide can trap.
+_SCRIPT_DIVISION = (("*dst = x / y;", "*dst = y == -1 ? (long)(-(unsigned long)x) : x / y;"),
+                    ("*dst = x % y;", "*dst = y == -1 ? 0 : x % y;"))
 # Faults of single files the match cannot show: what the file has and what the disc does.
 CORRECTED = {
+    # The unused result cast turns word 11 into an indirect call. The executable
+    # and front end share the name, but level 0 calls its own clear at 005332F8.
+    "src/game/0040C7D8.c": (("((s32 (*)(void *, s32, s32))func_00403308)", "func_00403308"),),
     # Word 84 passes the blast draw callback in $a1. The same address in the main image
     # is a two-argument mover, so an unqualified name takes its level copy instead.
     "src/overlays/shared/L01_0041F948.c": (("func_00421B00", "func_L01_00421B00"),),
     "src/overlays/shared/L00_006E8DC8.c": _PACKET_POSITION,
     "src/pal/overlays/shared/L00_006EC988.c": _PACKET_POSITION,
+    "src/overlays/l00_multiplayer_menu/L00_00552AC8.c": _SCRIPT_DIVISION,
+    "src/pal/overlays/l00_multiplayer_menu/L00_00552FC8.c": _SCRIPT_DIVISION,
     # The word at 0x0021F1F0 is 0x461C4000; the match leaves the contents of the constants' pool out.
     "src/game/0046FD40.c": (("vu0_load_pair(set->fA0, 0)", "vu0_load_pair(set->fA0, 10000.0f)"),),
+    # Ammo uses %.*d (21F6E0). 4A89C4 forwards the amount in $a3. The formatter loads
+    # both precision and amount as words (124038, 124158), as does the host's va_arg(int).
+    "src/game/004A89A0.c": (("s32 v, s64 v2", "s32 v, s32 v2"),
+                            ("func_004A89A0(s32 arg0, s64 arg1)", "func_004A89A0(s32 arg0, s32 arg1)")),
     # The second set of $vf15, which its comment says leaves no code: each turn changes the register, so the disc's
     # third and fourth joints go on from there.
     "src/overlays/shared/L02_004C9E30.c": (("""        vu0_vf15 = word;

@@ -30,6 +30,16 @@ class Texts(unittest.TestCase):
         data = b"pad." + block([*TEXTS.items(), (1, b"second of its number")])
         self.assertEqual(texts.block(data, 4), TEXTS)
 
+    def test_number_without_text(self):
+        # Its offset is 0: the game points at the table's own head, which it has relocated.
+        data = bytearray(block([(1, b"OK"), (2, b"gone")]))
+        struct.pack_into("<i", data, 8 + 16, 0)
+        want = texts.block(bytes(data), 0)
+        self.assertEqual(want, {1: b"OK", 2: None})
+        self.assertEqual(texts.check_found(["2 0 1 4f4b\n", "2 0 2 -\n"], lambda level: [want])[0], [])
+        self.assertEqual(len(texts.check_found(["2 0 1 4f4b\n", "2 0 2 41\n"], lambda level: [want])[0]), 1)
+        self.assertEqual(len(texts.check_calls({"a.c": "func_0045E038(2);"}, want)[0]), 1)
+
     def test_block_past_the_file(self):
         with self.assertRaises(ValueError):
             texts.block(block([(1, b"OK")])[:-1], 0)
