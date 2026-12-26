@@ -34,7 +34,7 @@ SHARED = set("""
     level_descriptor level_program load_exec graph_dma coll_line water_plane ps2float ps2double
     net_hits net_playback mp_server mpui_words keyboard_mouse_rac4 key_prompts rac4_profile
     rac4_hud_layout frame_anchor frame_record screen_effect display_list view_mobys
-    picture_lists tick_picture undrawn_ticks sleeping_mobys menu_layers energy_effects
+    picture_lists tick_picture undrawn_ticks split_motion sleeping_mobys menu_layers energy_effects
     moby_passes terrain_chunk frame_pacing frontend_pacing frame_limiter frame_counter
     latency_sleep frontend_latch_fade movie_clock mouse_rate wheel_steps
     frontend_geometry frontend_photo_hide frontend_photo_items frontend_photo_output
