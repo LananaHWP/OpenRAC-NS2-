@@ -1,7 +1,8 @@
 # Differences port/tools/hostgen/discgate.py finds that are no fault of the port: a row a function, sorted by name,
 # each with its reason. What has no row is not explained or not fixed yet.
 # The last column: read = the difference and the C read, and the disc's code where they do not settle it; pattern = it
-# differs as the read ones with the same reason do, and only that was looked at.
+# differs as the read ones with the same reason do, and only that was looked at. trials = every recorded trial was checked to differ
+# in what the reason says and nowhere else, but not each function's C was read.
 # After it, what may differ, in discgate.py's words (parts_of): anything else is told.
 # name	program (* for each)	verdict	reason	how	what
 func_00122AF8	*	wrong	printf's arguments and format are random words; the C reads as many of them as the disc's, from other places of the stack	read	calls ram
@@ -47,42 +48,42 @@ func_004777C8	*	wrong	a local no path has set with this random data	pattern	arg2
 func_0047B320	*	lane	the fourth word of a position or a direction, which nothing reads	read	arg12
 func_00493BF8	*	wrong	a local no path has set with this random data	read	ram
 func_004963C8	*	wrong	the last places of a product of large numbers	read	ram
-func_00499DF8	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_00499F38	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_0049A068	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_0049A938	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
+func_00499DF8	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_00499F38	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_0049A068	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_0049A938	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
 func_0049AC78	*	wrong	a random count of 20,000 turns, which runs over its own list	read	arg0 arg1 arg2
-func_0049B3D8	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_004A3A28	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_004A52E0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_004A66E0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_004A9E50	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_004AD690	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_004AE040	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_004AF740	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_004AFA38	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_004B7BC0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_004B8FF0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_004B99D0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_004BAD90	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_004BD468	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_004C14F0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
+func_0049B3D8	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_004A3A28	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_004A52E0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_004A66E0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_004A9E50	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_004AD690	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_004AE040	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_004AF740	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_004AFA38	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_004B7BC0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_004B8FF0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_004B99D0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_004BAD90	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_004BD468	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_004C14F0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
 func_004C4208	*	wrong	a switch's own target left in $a0; the callee takes no argument	read	arg0
-func_004C5670	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_004C94F8	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_004CB620	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
+func_004C5670	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_004C94F8	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_004CB620	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
 func_004CCA00	*	wrong	an index past its table of six words on the stack: random data reads what lies behind	read	arg0
-func_004CD740	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_004CE448	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_004CF208	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_004CFEE8	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_004D14F0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_004D20A8	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_004D5C30	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_004D7250	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_004D8380	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_004D8B80	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_004D95C8	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
+func_004CD740	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_004CE448	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_004CF208	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_004CFEE8	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_004D14F0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_004D20A8	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_004D5C30	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_004D7250	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_004D8380	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_004D8B80	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_004D95C8	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
 func_004E02C0	*	wrong	the last places of an angle's difference, cut to an integer	read	calls ram result
 func_004E9D60	*	lane	the fourth word of a position or a direction, which nothing reads	read	ram
 func_004ED7F8	*	lane	the fourth word of a position or a direction, which nothing reads	read	ram
@@ -135,95 +136,95 @@ func_L00_0060BAE0	*	wrong	the index of a kind of particle past its four gravitie
 func_L00_006147E0	*	wrong	the last place of a sum	read	ram
 func_L00_00618F18	*	wrong	numbers no game has (above 1e19)	read	ram
 func_L00_0061AE38	*	wrong	a random index past the four rows of a matrix on the stack	read	ram
-func_L00_00622240	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_L00_00622CE0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_L00_0062B4A8	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_L00_0062CEB0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_L00_0062E2B0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_L00_00631CD0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_L00_00635510	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_L00_00635EC0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_L00_006375C0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_L00_006378B8	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_L00_0063FA40	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_L00_00640E70	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_L00_00641850	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_L00_00642C10	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_L00_006452E8	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_L00_00649370	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_L00_0064D4F0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_L00_00651378	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_L00_006534A0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_L00_006555C0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_L00_006562C8	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_L00_00657088	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_L00_00657D68	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_L00_00659370	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_L00_00659F28	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_L00_0065DC48	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_L00_0065F268	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_L00_00660398	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_L00_00660B98	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
-func_L00_006615E0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	read	result
+func_L00_00622240	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_L00_00622CE0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_L00_0062B4A8	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_L00_0062CEB0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_L00_0062E2B0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_L00_00631CD0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_L00_00635510	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_L00_00635EC0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_L00_006375C0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_L00_006378B8	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_L00_0063FA40	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_L00_00640E70	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_L00_00641850	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_L00_00642C10	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_L00_006452E8	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_L00_00649370	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_L00_0064D4F0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_L00_00651378	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_L00_006534A0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_L00_006555C0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_L00_006562C8	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_L00_00657088	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_L00_00657D68	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_L00_00659370	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_L00_00659F28	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_L00_0065DC48	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_L00_0065F268	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_L00_00660398	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_L00_00660B98	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
+func_L00_006615E0	*	wrong	the index past its table of four words on the stack: random data reads what lies behind	trials	result
 func_L00_0068A708	*	wrong	a random list whose record points into the list itself	read	ram
 func_L00_0068D478	*	wrong	a place that wraps at 1: just under 1 by the disc's rounding, 0 by the C's, the same place of the picture	read	ram
 func_L00_006CEE20	*	lane	the address of a local, which is elsewhere in the C's frame	read	ram
-func_L00_00710D08	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_007110F8	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_00711668	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_00711F78	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_00712108	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_00712608	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_007132F0	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_00713490	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_007143D8	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_00714A58	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_00714E50	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_00715760	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_00716888	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_007182A8	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_0071A5B8	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_0071C470	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_0071CC50	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_0071DD18	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_0071F430	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_00720EE0	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
+func_L00_00710D08	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_007110F8	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_00711668	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_00711F78	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_00712108	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_00712608	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_007132F0	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_00713490	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_007143D8	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_00714A58	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_00714E50	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_00715760	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_00716888	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_007182A8	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_0071A5B8	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_0071C470	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_0071CC50	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_0071DD18	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_0071F430	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_00720EE0	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
 func_L00_00721C10	*	wrong	the empty text: the same byte, at another address	read	arg5
-func_L00_00721FB0	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
+func_L00_00721FB0	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
 func_L00_007225B8	*	wrong	the empty text: the same byte, at another address	pattern	arg5
-func_L00_00722AD0	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_00723D80	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_00726200	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_00727D68	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_00729B70	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_00731078	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_00732870	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_00737208	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_00739608	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_0073B2C8	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_0073E978	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_00740838	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_00742F08	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_00745338	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
+func_L00_00722AD0	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_00723D80	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_00726200	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_00727D68	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_00729B70	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_00731078	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_00732870	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_00737208	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_00739608	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_0073B2C8	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_0073E978	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_00740838	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_00742F08	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_00745338	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
 func_L00_00746898	*	wrong	the empty text: the same byte, at another address	pattern	arg5
-func_L00_00747118	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
+func_L00_00747118	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
 func_L00_00747A58	*	wrong	a random index past the 64 marks on the stack	read	calls ram stopped
-func_L00_00748908	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_00749120	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_0074A280	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
+func_L00_00748908	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_00749120	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_0074A280	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
 func_L00_0074C1A0	*	wrong	the empty text: the same byte, at another address	pattern	arg5
-func_L00_0074D140	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_0074FF50	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_00752488	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_00754078	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_00756A48	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
+func_L00_0074D140	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_0074FF50	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_00752488	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_00754078	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_00756A48	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
 func_L00_007576A8	*	wrong	the empty text: the same byte, at another address	pattern	arg3
-func_L00_00758C10	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_0075DC10	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_0075FE70	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_00762570	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_00762FA0	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
-func_L00_00763760	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	read	result2
+func_L00_00758C10	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_0075DC10	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_0075FE70	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_00762570	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_00762FA0	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
+func_L00_00763760	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
 func_L00_0077D588	*	wrong	a colour's upper half, which the disc clears: the callers' is 0	read	arg5
 func_L00_0077D690	*	wrong	a colour's upper half, which the disc clears: the callers' is 0	read	arg5
 func_L01_003F1AB0	*	lane	the fourth word of a vector of no length: 1 in the C, left from before on the disc	read	arg4
