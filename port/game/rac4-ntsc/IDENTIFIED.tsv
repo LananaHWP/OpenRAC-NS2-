@@ -485,3 +485,24 @@ data	D_003092A0	0x003092A0	hud_dpad_rows	the D-pad cross of the campaign's HUD, 
 data	D_003091A0	0x003091A0	hud_bolts_rows	the bolts panel, two rows of 0x50; as above
 code	func_004F4D28	0x004F4D28	flight_lap_step	advances the loading scene and reports the lap end to 0x004F5B50, always zero in multiplayer
 code	func_0054C250	0x0054C250	online_loading_screen_update	times the multiplayer picture on trips to and from level zero, ending the last fade once loaded
+code	func_004660F8	0x004660F8	save_unpack_game_data	checks the two section sizes and unpacks the global section and fifteen levels with func_00468E58
+code	func_00468B40	0x00468B40	save_section_size	aligned data sizes plus eight bytes each for the section header, each chunk header and the terminator
+code	func_00468B78	0x00468B78	save_checksum	low 16 bits after starting at 0xEDB88320 and folding each byte high bit first with 0x1F45
+code	func_00468C38	0x00468C38	save_section_valid	requires a nonzero checksum over the body, padding and end marker
+code	func_00468C78	0x00468C78	save_pack_section	writes each table entry as its id, size and data, then the end marker and checksum
+code	func_00468D90	0x00468D90	save_slot_summary	the level, bolts, Challenge Mode passes, play time and date of a slot
+code	func_00468E58	0x00468E58	save_unpack_section	checks the section and copies its chunks to their destinations by id and index
+data	-	0x003D82D0	save_level_table	one 772-byte record, id 7009, for each of fifteen levels. The preceding global table has 29 data entries including id 0, then a null row
+data	-	0x00171B48	campaign_xp	func_004729D8 and func_L01_0064FD68 add XP here for func_L00_006D1C68
+data	-	0x00171B50	max_nanotech	the halfword func_L00_006D1EF8 sets from the XP thresholds
+data	-	0x00171B52	player_one_skin	the first player's equipped skin, func_004E7000 kind 12
+data	-	0x00171B58	skins_unlocked	bits 1 through 15 in the word, func_004E7000 kind 12
+data	-	0x00171B61	medal_counts	five bytes in award order, func_L01_00585828 adds one on the first win of a mission with a medal
+data	-	0x00171B74	player_two_skin	the second player's equipped skin, func_004E7000 kind 12
+data	-	0x00171BA8	skill_point_flags	func_L01_0064FAF0 sets bit key minus 30 times the level index, one word per level
+data	-	0x001D3F90	campaign_inventory	chunk 7008 shared by both heroes in func_00527050, items at +0xA30 with stride 0x44
+data	-	0x001F87F0	campaign_missions	chunk 7009, 0x304 bytes per level, func_L01_00584568 updates wins and best difficulty at bytes 9 and 10 of each 12-byte entry
+code	func_L01_00517048	0x00517048	transporter_beam_draw	the green beam of DreadZone Station's transporter: two rings joined by L01_00555628, colour 208020, added
+code	func_L01_00555628	0x00555628	tube_draw	rings of points round a matrix's first axis joined into strips: texture, scroll, blend kind, sides
+data	-	0x0021DAE8	vendor_omega_unlocked	a byte for each omega mod: 1 puts it in the vendor (func_004E73D8)
+data	-	0x0020FF20	bot_vendor_unlocked	a byte for each bot weapon and upgrade, 1 to 16 (func_004E7428)

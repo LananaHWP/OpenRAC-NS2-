@@ -469,11 +469,14 @@ bool Ui::button(const Area& area, std::string_view label, bool enabled) {
 
 Area Ui::option_row(const Area& area, std::string_view label, const Item& it, float value) {
     Area line = area.inset(theme::kPad * 0.75f, 0.0f);
+    line.cut_right(look().row_mark * 0.5f);
     std::string name(label);
 
     // The game puts a colon after the name of what is set.
     if (look().rules && !name.empty() && name.back() != ':') {
         name += ':';
+    } else if (!look().rules && name.ends_with(':')) {
+        name.pop_back();
     }
 
     const float room = line.w - theme::kPad;
