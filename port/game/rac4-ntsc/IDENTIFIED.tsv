@@ -526,3 +526,4 @@ code	func_004661D8	0x004661D8	save_unpack_new_game	reads the disc's save of a ne
 data	D_0021F660	0x0021F660	title_resets	the title's first page (func_004A1E70) calls func_004661D8 when it opens next
 code	func_L01_00522F20	0x00522F20	scene_camera_update	a level scene's fades, path and states 1 to 5; ends black unless its record has +0xB3 and +0xB4 set
 code	func_L01_00538260	0x00538260	view_fade_from_black	sets a player's black weight (0x00222A50 of level 1) to 1 and lets it fall over a number of ticks
+data	D_004CEFB0	0x004CEFB0	team_name_colours	red, green and blue of the names over the players, eleven rows by team (0x00398070 on the maps): 2020C0, C02020, 20C020, C08020, B0C020, 8020C0, 4070B0, C03070, 4C4C26, 4C0000 and FFFFFF for nobody. The letters are 0x80 grey, so the screen shows just these, over a black shadow one pixel off (0x006B1190, 0x006F5628)

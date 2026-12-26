@@ -1140,6 +1140,8 @@ void func_L00_006BD738(gaddr hero, gaddr shove) {
 int func_00512748(gaddr hero, int more);
 gaddr func_0053CA80(void);
 
+void rac4_front_link_opening(void) {}
+
 int func_00505B20(void) {
     return 0;
 }
@@ -1704,7 +1706,7 @@ static void test_wide(void) {
         static uint32_t words[3 * 3 * 14];
 
         words[a] = 0x00171E00u + 120u * (a % 3)
-                  + rac4_mp_wide_rowoff(4u * (10 + a / 9), 40u * (a / 3 % 3));
+                   + rac4_mp_wide_rowoff(4u * (10 + a / 9), 40u * (a / 3 % 3));
         CHECK(words[a] >= 0x01000000u);
 
         for (int k = 0; k < a; k++) {

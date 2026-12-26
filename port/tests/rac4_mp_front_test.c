@@ -871,6 +871,28 @@ static void test_results(void) {
     results.teams = 1;
     rac4_front_live(&state);
     CHECK(strcmp(state.result_title, "DRAW") == 0);
+
+    /* PLAY AGAIN goes back to the room. */
+    give(OPENRAC_FRONT_DO_READY, 0, 0, 0, "");
+    CHECK(!played && !rac4_front_has_results());
+    rac4_front_live(&state);
+    CHECK(state.stage != OPENRAC_FRONT_STAGE_RESULTS);
+
+    /* They come up over a cut link too, and a match without any does not hold him up. */
+    played = 1;
+    client.phase = MP_CLOSED;
+    rac4_front_live(&state);
+    CHECK(state.stage == OPENRAC_FRONT_STAGE_RESULTS && state.result_count == 2);
+    client.phase = MP_READY;
+    CHECK(rac4_front_has_results());
+    results.count = 0;
+    CHECK(!rac4_front_has_results());
+    rac4_front_live(&state);
+    CHECK(state.stage != OPENRAC_FRONT_STAGE_RESULTS && !played);
+    results.count = 2;
+    played = 1;
+    rac4_front_live(&state);
+    CHECK(state.stage == OPENRAC_FRONT_STAGE_RESULTS);
     give(OPENRAC_FRONT_DO_LEAVE_GAME, 0, 0, 0, "");
     rac4_front_live(&state);
     CHECK(state.stage == OPENRAC_FRONT_STAGE_MENU);
