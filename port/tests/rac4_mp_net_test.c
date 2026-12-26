@@ -1606,10 +1606,10 @@ static void test_wide(void) {
     for (int t = WIDE_COLOR_BEAM; t < WIDE_TABLES; t++) {
         const gaddr first = mp_wide_at(t, 0), size = mp_wide_at(t, 1) - first;
 
-        for (int team = 0; team < MP_ROOM_MAX; team++) {
-            const gaddr at = first + (gaddr)(team > 10 ? (team - 1) % 10 : team) * size + size - 1;
+        for (int seat = 0; seat < MP_ROOM_MAX; seat++) {
+            const gaddr at = first + (gaddr)(seat > 10 ? (seat - 1) % 10 : seat) * size + size - 1;
 
-            CHECK(rac4_mp_wide_address(first + (gaddr)team * size + size - 1, t) == at);
+            CHECK(rac4_mp_wide_address(first + (gaddr)seat * size + size - 1, t) == at);
         }
     }
 
@@ -1617,12 +1617,12 @@ static void test_wide(void) {
     CHECK(rac4_mp_wide_address(10 << 11, WIDE_TINT) == 10 << 11);
     CHECK(rac4_mp_wide_address(23 << 11, WIDE_TINT) == 2 << 11);
     /* 006F5628 reads three consecutive bytes, 006F5670 a whole word. */
-    for (unsigned team = 0; team < 24; team++) {
-        const unsigned color = team > 10 ? (team - 1) % 10 : team;
-        CHECK(rac4_mp_wide_address(team, WIDE_COLOR_INDEX) == color);
+    for (unsigned seat = 0; seat < 24; seat++) {
+        const unsigned color = seat > 10 ? (seat - 1) % 10 : seat;
+        CHECK(rac4_mp_wide_address(seat, WIDE_COLOR_INDEX) == color);
         for (unsigned channel = 0; channel < 3; channel++) {
             CHECK(
-                rac4_mp_wide_address(0x00398070u + 3 * team + channel, WIDE_COLOR_HERO)
+                rac4_mp_wide_address(0x00398070u + 3 * seat + channel, WIDE_COLOR_HERO)
                 == 0x00398070u + 3 * color + channel
             );
         }

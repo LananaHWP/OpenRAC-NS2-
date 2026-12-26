@@ -1147,7 +1147,7 @@ void menu_reads() {
     };
     CHECK(kbm3::slider_on(f, bar).there);
     CHECK(std::abs(kbm3::slider_on(f, bar).knob - 366.0f) < 0.5f);
-    CHECK(!kbm3::slider_on({{}, {}, {bar}}, bar).there);
+    CHECK(!kbm3::slider_on({{}, {}, {bar}, {}}, bar).there);
 
     // "Select" and "Back" of the page, then the question's "Yes" and "No".
     f = {};
