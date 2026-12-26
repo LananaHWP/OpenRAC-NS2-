@@ -379,7 +379,10 @@ there changes nothing here: hostgen and the table tools read the copy
 [decomp_view.py](decomp_view.py) makes, with every path (the decompilation's
 `config/file_names.tsv`) and every rac3 name (its own `tools/rename.py --address-view`) spelled
 by its address. rac2's names are C macros (`include/names.h`), which hostgen reads itself
-("aliases"). Older pins are read as they are.
+("aliases"). rac4-decomp has both tables and macros (`include/names/`):
+[rac4_view.py](rac4_view.py) (`by_address`) has the decompilation's own `tools/names.py` put the
+addresses back, and `rac4_view.py DECOMP OUT` writes that copy to a folder to look at. Older pins
+are read as they are.
 
 Write `func_XXXXXXXX` and a file's address path (`src/levels/shared/L01_0041BFE8.c`) in the
 port's tables, and `mp_func_XXXXXXXX` in rac3's host C, on every disc. hostgen's messages say
