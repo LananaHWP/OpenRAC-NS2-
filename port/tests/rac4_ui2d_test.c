@@ -885,22 +885,22 @@ static void test_sprite_key(void) {
     openrac_rac4_key_icons(labels);
 
     /* Draw the test button once as a clamped glyph and once as a whole-pixel sprite. */
-    CHECK(func_0044A410(8, 4, 10, 12, 0x40808080u, PAGE, 0, 5, 6, 10, 12) == 1);
-    func_0044A080(5, 6, 10, 12, 8, 4, 10, 12, 0x40808080u, PAGE);
+    CHECK(func_0044A410(8, 4, 10, 12, 0x40E0E0E0u, PAGE, 0, 5, 6, 10, 12) == 1);
+    func_0044A080(5, 6, 10, 12, 8, 4, 10, 12, 0x40E0E0E0u, PAGE);
     CHECK(quads == before && rects == boxes + 4 && glyphs == letters + 2);
-    CHECK(glyph.cell[0] == 40.0f && glyph.rgba[0] == 0x40808080u);
+    CHECK(glyph.cell[0] == 40.0f && glyph.rgba[0] == 0x40E0E0E0u);
 
     /* A different picture, a different palette and a crop of the button all stay sprites. */
     rac4_texture_place(0x101, 0x00620000u);
-    func_0044A080(5, 6, 10, 12, 8, 4, 10, 12, 0x40808080u, PAGE + 1);
+    func_0044A080(5, 6, 10, 12, 8, 4, 10, 12, 0x40E0E0E0u, PAGE + 1);
     CHECK(quads == before + 1 && quad.image.pixels == 0x00620000u);
     rac4_texture_place(0x201, 0x00630000u);
-    func_0044A080(5, 6, 10, 12, 8, 4, 10, 12, 0x40808080u, PAGE + (1ull << 37));
+    func_0044A080(5, 6, 10, 12, 8, 4, 10, 12, 0x40E0E0E0u, PAGE + (1ull << 37));
     CHECK(quads == before + 2 && quad.image.palette == 0x00630000u);
-    func_0044A080(5, 6, 10, 12, 8, 4, 9, 12, 0x40808080u, PAGE);
+    func_0044A080(5, 6, 10, 12, 8, 4, 9, 12, 0x40E0E0E0u, PAGE);
     CHECK(quads == before + 3);
     openrac_rac4_key_icons(NULL);
-    func_0044A080(5, 6, 10, 12, 8, 4, 10, 12, 0x40808080u, PAGE);
+    func_0044A080(5, 6, 10, 12, 8, 4, 10, 12, 0x40E0E0E0u, PAGE);
     CHECK(quads == before + 4);
 }
 
@@ -929,7 +929,7 @@ static void test_keys(void) {
     before = glyphs;
     func_00454A70(5.0f, 6.0f, 1.0f, 1.0f, 0x40112233u, text, -1, 0, 0, 0, 0.0f, 0.0f);
     CHECK(rects == boxes + 2 && glyphs == before + 4);
-    CHECK(glyph.cell[0] == 40.0f && glyph.rgba[0] == 0x40808080u);
+    CHECK(glyph.cell[0] == 40.0f && glyph.rgba[0] == 0x40E0E0E0u);
     CHECK(glyph.rect[0] > 4.5f && glyph.rect[2] < 14.5f && glyph.rect[3] < 17.5f);
     CHECK(openrac_take_menu_icons(icons) == 1);
     openrac_rac4_key_icons(NULL);
@@ -1201,7 +1201,7 @@ static void test_frame_quads(void) {
     func_004E7A70(0, 511, 0, 415);
 
     /* The whole of the small copy over the screen: the whole window. */
-    func_0044A080(0, 0, 512, 416, 0, 0, 256, 256, 0x40808080u, copy);
+    func_0044A080(0, 0, 512, 416, 0, 0, 256, 256, 0x40E0E0E0u, copy);
     CHECK(snapshots == 3 && frame_pictures == 3 && frame_whole);
     CHECK(frame_blend == (OPENRAC_BLEND_MIX | OPENRAC_PICTURE_WHOLE));
 
@@ -1436,7 +1436,7 @@ int openrac_ui_draw_rect(
 ) {
     /* A masked label uses textured rectangles so the letters obey the same cut as the key. */
     if (image != NULL) {
-        CHECK(cell != NULL && cell[0] == 40.0f && rgba[0] == 0x40808080u);
+        CHECK(cell != NULL && cell[0] == 40.0f && rgba[0] == 0x40E0E0E0u);
         CHECK(quad.flags == (OPENRAC_UI_FLAT | flags));
     } else {
         const uint32_t mask = OPENRAC_UI_SHAPE | OPENRAC_UI_OUTSIDE;

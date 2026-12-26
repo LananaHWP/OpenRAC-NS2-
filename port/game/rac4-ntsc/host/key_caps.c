@@ -211,7 +211,7 @@ int rac4_key_cap(uint64_t texture, const float cell[4], const float rect[4], uin
     const char* const second = strchr(label, '\n');
     const int first = (int)(second != NULL ? second - label : (long)strlen(label));
     const float middle = 0.5f * (y0 + y1);
-    const uint32_t white = alpha << 24 | 0x808080u;
+    const uint32_t white = alpha << 24 | 0xE0E0E0u;
 
     if (second == NULL) {
         const float area[4] = {x0 + margin, y0, x1 - 0.5f * margin, y1};

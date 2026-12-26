@@ -11,9 +11,10 @@
 extern "C" {
 #endif
 
-/* The button icons' glyph codes: Cross, Circle, Triangle, Square, L1, R1, L2, R2 and the sticks. */
+/* The button icons' glyph codes: Cross, Circle, Triangle, Square, L1, R1, L2, R2, the sticks and the
+ * d-pad's left, right, down and up. */
 #define RAC4_FIRST_ICON 0x10
-#define RAC4_LAST_ICON 0x19
+#define RAC4_LAST_ICON 0x1D
 #define RAC4_ICONS (RAC4_LAST_ICON - RAC4_FIRST_ICON + 1)
 
 /* How this game's font reads a text. */
