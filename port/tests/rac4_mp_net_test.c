@@ -1112,6 +1112,50 @@ void func_L00_006BD738(gaddr hero, gaddr shove) {
     narrow.pushed++;
 }
 
+gaddr func_0053CA80(void);
+
+gaddr func_0053CA80__game(void) {
+    const gaddr event = GREF(gaddr, 0x00220D88u);
+    CHECK(event != 0);
+    GREF(gaddr, 0x00220D88u) = GREF(gaddr, event + 0x58);
+    GREF(gaddr, event + 0x58) = GREF(gaddr, 0x00220D8Cu);
+    GREF(gaddr, 0x00220D8Cu) = event;
+    return event;
+}
+
+static void test_events(void) {
+    const gaddr first = 0x00354260u;
+    for (int width = 10; width <= 24; width += 14) {
+        mp_wide_open(width);
+        GREF(gaddr, 0x00220D88u) = first;
+        GREF(gaddr, 0x00220D8Cu) = 0;
+        for (unsigned i = 0; i < 256; i++) {
+            const gaddr event = first + i * 0x5C;
+            GREF(gaddr, event + 0x58) = i < 255 ? event + 0x5C : 0;
+        }
+        const unsigned records = width == 10 ? 256 : 768;
+        for (unsigned i = 0; i < records; i++) {
+            const gaddr event = func_0053CA80();
+            CHECK(event && GREF(gaddr, 0x00220D8Cu) == event);
+            GREF(unsigned, event + 8) = i;
+        }
+        CHECK(GREF(gaddr, 0x00220D88u) == 0);
+        if (width == 24) {
+            const gaddr refused = func_0053CA80();
+            CHECK(refused && GREF(int, refused + 0x50) == -1);
+            GREF(unsigned, refused + 8) = 999;
+        }
+        gaddr event = GREF(gaddr, 0x00220D8Cu);
+        for (unsigned i = records; i; i--) {
+            CHECK(event && GREF(unsigned, event + 8) == i - 1);
+            event = GREF(gaddr, event + 0x58);
+        }
+        CHECK(!event);
+        GREF(gaddr, 0x00220D8Cu) = 0;
+    }
+    mp_wide_open(0);
+}
+
 static void test_numbers(void) {
     GREF(int32_t, NET_CONSOLE) = 17;
     GREF(uint8_t, HERO_17 + HERO_SLOT) = 17;
@@ -1140,6 +1184,22 @@ static void test_numbers(void) {
         CHECK((head & 0xFFFF8000u) == 0xFFFF8000u && (head & 15) == 2);
         CHECK(rac4_mp_wide_address(head, WIDE_SEEN) == head);
         CHECK(rac4_mp_wide_address(head >> 10 & 15, WIDE_EVENT_SENDER) == (unsigned)who);
+    }
+
+    /* The sender's fifth bit is also bit zero of the event duration. Preserve the
+     * expiration computed by 006EBFE8 across creation and the relay's sender stamp. */
+    for (unsigned who = 0; who < 24; who++) {
+        for (unsigned delay = 0; delay <= 3; delay++) {
+            const uint32_t tick = delay ? 100 : 0;
+            GREF(uint32_t, BUFFER) = (delay << 14) | 0x3F3u;
+            GREF(uint32_t, BUFFER + 4) = tick;
+            for (int pass = 0; pass < 2; pass++) {
+                mp_event_sender(G(BUFFER), (int)who);
+                const uint32_t head = GREF(uint32_t, BUFFER);
+                CHECK((head & 0x3FF) == 0x3F3 && (head >> 10 & 31) == who);
+                CHECK(GREF(uint32_t, BUFFER + 4) + (head >> 14) == tick + delay);
+            }
+        }
     }
 
     rac4_mp_wide_address(0x12800005, WIDE_SEEN);
@@ -1374,6 +1434,9 @@ static void test_wide(void) {
     GREF(gaddr, NET_SETTINGS) = SETUP;
     mp_wide_open(8);
     CHECK(mp_wide_slots() == 10 && rac4_mp_wide_bound(10) == 10 && rac4_mp_wide_bound(9) == 9);
+    CHECK(rac4_mp_wide_address(BUFFER, WIDE_TEAM_COUNTS) == BUFFER);
+    CHECK(rac4_mp_wide_address(40, WIDE_TEAM_BYTES) == 40);
+    CHECK(rac4_mp_wide_address(BUFFER, WIDE_TEAM_SEEN) == BUFFER);
     CHECK(rac4_mp_wide_address(SETUP + SETTINGS_TEAMS + 12, WIDE_GS_TEAMS) == SETUP + 0x106);
     mp_wide_open(24);
     CHECK(mp_wide_slots() == 24 && rac4_mp_wide_bound(10) == 24 && rac4_mp_wide_bound(9) == 23);
@@ -1391,6 +1454,41 @@ static void test_wide(void) {
 
         CHECK(rac4_mp_wide_address(first + 24 * size, t) == first + 24 * size);
         CHECK(rac4_mp_wide_address(first - 1, t) == first - 1);
+    }
+
+    /* 00498DE8 inserts a player into the sorted pointer list immediately after the
+     * ten HUD rows. Insert each one first, moving the older rows across the split. */
+    const gaddr scores = 0x002F3414u, order = 0x002F348Cu;
+    for (unsigned i = 0; i < 24; i++) {
+        const gaddr row = rac4_mp_wide_address(scores + 12 * i, WIDE_HUD_ROWS);
+        if (i >= 10) {
+            CHECK(GREF(int32_t, row) == -1);
+        }
+        GREF(unsigned, row) = i;
+        GREF(unsigned, row + 8) = 100 + i;
+        for (unsigned j = i; j; j--) {
+            GREF(gaddr, rac4_mp_wide_address(order + j * 4, WIDE_HUD_ORDER)) =
+                GREF(gaddr, rac4_mp_wide_address(order + (j - 1) * 4, WIDE_HUD_ORDER));
+        }
+        GREF(gaddr, order) = row;
+    }
+    for (unsigned i = 0; i < 24; i++) {
+        const gaddr row = GREF(gaddr, mp_wide_at(WIDE_HUD_ORDER, i));
+        CHECK(GREF(unsigned, row) == 23 - i && GREF(unsigned, row + 8) == 123 - i);
+    }
+    CHECK(!GREF(gaddr, order + 40));
+    CHECK(rac4_mp_wide_address(0xC4, WIDE_HUD_RESET) == 0xC4);
+    CHECK(GREF(int32_t, mp_wide_at(WIDE_HUD_ROWS, 23)) == -1);
+    CHECK(!GREF(gaddr, mp_wide_at(WIDE_HUD_ORDER, 10)));
+
+    /* 00542168 and 00418CE8 both use a local array indexed by the hero's team. */
+    const gaddr counts = rac4_mp_wide_address(BUFFER, WIDE_TEAM_COUNTS);
+    const gaddr seen = rac4_mp_wide_address(BUFFER, WIDE_TEAM_SEEN);
+    CHECK(counts != BUFFER && seen != BUFFER && rac4_mp_wide_address(40, WIDE_TEAM_BYTES) == 96);
+    memset(G(counts), 0, rac4_mp_wide_address(40, WIDE_TEAM_BYTES));
+    memset(G(seen), 1, rac4_mp_wide_bound(10));
+    for (int i = 0; i < 24; i++) {
+        CHECK(!GREF(int32_t, counts + i * 4) && GREF(uint8_t, seen + i));
     }
 
     /* 0061E808 clears all ten team columns. At 14 players the elapsed-time column would
@@ -1456,6 +1554,15 @@ static void test_wide(void) {
     CHECK(rac4_mp_wide_address(9 << 11, WIDE_TINT) == 9 << 11);
     CHECK(rac4_mp_wide_address(10 << 11, WIDE_TINT) == 10 << 11);
     CHECK(rac4_mp_wide_address(23 << 11, WIDE_TINT) == 2 << 11);
+    /* 006F5628 reads three consecutive bytes, 006F5670 a whole word. */
+    for (unsigned team = 0; team < 24; team++) {
+        const unsigned color = team > 10 ? (team - 1) % 10 : team;
+        CHECK(rac4_mp_wide_address(team, WIDE_COLOR_INDEX) == color);
+        for (unsigned channel = 0; channel < 3; channel++) {
+            CHECK(rac4_mp_wide_address(0x00398070u + 3 * team + channel, WIDE_COLOR_HERO)
+                  == 0x00398070u + 3 * color + channel);
+        }
+    }
 
     /* No two options of slots past ten are one word. */
     CHECK(rac4_mp_wide_rowoff(36, 80) == 116);
@@ -1539,6 +1646,7 @@ int main(void) {
     test_results();
     test_wide();
     test_numbers();
+    test_events();
     test_last_scores();
     test_team_of_slot();
     test_teams_of_24(1);
