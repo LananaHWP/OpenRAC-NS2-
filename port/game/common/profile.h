@@ -543,6 +543,10 @@ public:
     // (relocated when read); 0 for a game without them.
     [[nodiscard]] virtual std::uint32_t particle_updates() const { return 0; }
 
+    // Whether the game keeps its particle textures' texels in the console's order for 8-bit pictures
+    // (frontend/ui_images.h, untiled_texels), not in rows: Deadlocked.
+    [[nodiscard]] virtual bool particles_tiled() const { return false; }
+
     // The game's dead zone on each stick axis, as its pad code reads the bytes: an axis counts
     // from {inner} away from 0x7F and is full {span} beyond (platform/pad.h's StickDeadZone);
     // {0, 0} for a game without a known one.

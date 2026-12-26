@@ -578,6 +578,9 @@ public:
 
     [[nodiscard]] bool interpolates_effect_quads() const override { return true; }
 
+    // Sent as they lie (0x00490C50's table of them): sparks, smoke, casings, stones and lightning.
+    [[nodiscard]] bool particles_tiled() const override { return true; }
+
     [[nodiscard]] std::array<std::uint32_t, 4> scenery_matrices() const override {
         return kScenery;
     }
