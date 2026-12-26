@@ -114,16 +114,11 @@ DecodedDisplayList decode_display_list(
             decoded.recording.serial = captured.serial;
         }
     } else if (captured.standalone) {
-        // A recording made with no anchors is drawn whole at the 2D path's start.
         // A recording made with no anchors (a frame the game hands over in commands alone): drawn
         // in call order, at the 2D path's start.
         decoded.recording = *captured.latest;
         decoded.recording.serial = captured.serial;
-
-        // Each command splices in at offset 0, in call order.
-        for (std::size_t i = 0; i < decoded.recording.commands.size(); ++i) {
-            decoded.splices.push_back({0, static_cast<std::uint32_t>(i)});
-        }
+        read_standalone_recording(decoded.recording, decoded);
     }
 
     take_views(decoded, captured.latest);
