@@ -759,6 +759,12 @@ void rac4_front_tick(void) {
         g_drive.listed = rac4_front_ask_games() ? now : now - LIST_MS + RETRY_MS;
     }
 
+    const int screen = openrac_front_screen();
+
+    if (!c->room.in && (screen == OPENRAC_FRONT_ONLINE || screen == OPENRAC_FRONT_COOP)) {
+        rac4_front_ask_here(rac4_front_here());
+    }
+
     if (g_drive.follow[0] != 0) {
         char code[ROOM_CODE];
 

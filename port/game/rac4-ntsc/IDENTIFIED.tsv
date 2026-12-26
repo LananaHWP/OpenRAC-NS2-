@@ -489,7 +489,7 @@ code	func_0054C250	0x0054C250	online_loading_screen_update	times the multiplayer
 code	func_004660F8	0x004660F8	save_unpack	a whole save (func_00468A78 packs it) copied back: the global table, then fifteen levels; only when its sizes are the tables' own
 code	func_00468E58	0x00468E58	save_unpack_section	one section of a save into its table's places, by the chunks' ids; counts what is unknown, short or missing
 code	func_004B7A68	0x004B7A68	quit_answered	the pause menu's "quit?": with yes every hero's menu is taken apart, one player is left and the title is asked for
-code	func_00505B20	0x00505B20	menu_player	the player whose menu is open
+code	func_00505B20	0x00505B20	menu_player	the player of the open menu in a match, whose menus are each player's own (the campaign's pause menu hears all)
 code	func_00454350	0x00454350	font_set	the font to print with: its page record, glyphs and kerning at 0x0021DE88, its number at 0x0021DEC4
 code	func_004E0248	0x004E0248	sound_share	how much of a sound a listener hears, in 1024ths: from the sound's record, its place and the listener's camera
 data	-	0x0021DA30	video_memory_next	the next free video memory of the frame, in bytes; func_00449120 and func_00449298 take from it

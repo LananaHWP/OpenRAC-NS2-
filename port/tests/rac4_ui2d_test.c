@@ -322,6 +322,11 @@ void openrac_frame_screen(float width, float height) {
     CHECK(width == 512.0f && height == 416.0f);
 }
 
+/* No campaign online here. */
+int rac4_coop_on(void) {
+    return 0;
+}
+
 void openrac_frame_begin(void) {}
 
 void openrac_frame_end(void) {

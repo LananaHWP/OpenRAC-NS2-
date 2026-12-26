@@ -1178,6 +1178,8 @@ static void test_coop(void) {
     const openrac_front_coop_game* const games = state.coop.games;
 
     CHECK(state.coop.game_count == 5 && state.game_count == 0 && !state.coop.searching);
+    /* The line above the list counts them too, their 11 players and this one. */
+    CHECK(state.link.games == 5 && state.link.players == 12);
     CHECK(games[0].planet.level == 6 && games[0].difficulty == 2 && games[0].ping == 65);
     CHECK(games[0].flags == 0 && games[0].reason[0] == 0);
     CHECK(strcmp(games[1].reason, "Needs the European game") == 0);
@@ -1221,7 +1223,8 @@ static void test_coop(void) {
     CHECK(state.stage == OPENRAC_FRONT_STAGE_ROOM && state.coop.room);
     CHECK(strcmp(state.coop.code, "ROOM09") == 0 && state.coop.option_count == 1);
     CHECK(state.people_count == 2 && state.match.most == 2 && state.match.host);
-    CHECK(state.people[0].flags & OPENRAC_FRONT_HOST && state.people[1].team == 1);
+    CHECK(state.people[0].flags & OPENRAC_FRONT_HOST && state.people[0].team == 1);
+    CHECK(state.people[1].slot == 1 && state.people[1].team == 0);
     CHECK(!state.match.can_start && state.match.countdown == -1);
     CHECK(state.match.ready == 1 && !state.match.can_ready); /* the host starts instead */
     give(OPENRAC_FRONT_DO_COOP_STEP, 0, 1, 0, "");

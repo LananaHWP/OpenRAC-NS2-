@@ -43,6 +43,8 @@ int rac4_front_photo_pixels(int map, int side, uint8_t* rgba);
 void rac4_front_fill_servers(openrac_front_state* state, const char* here);
 /* Asks them all again; at most every five seconds. */
 void rac4_front_ask_servers(void);
+/* Asks the server `here` again for its players and games, once they are old. */
+void rac4_front_ask_here(const char* here);
 /* Writes the address of the server `key`, "" for none that is listed. */
 void rac4_front_server_address(uint64_t key, char out[262]);
 /* The first server of the list, "" when there is none. */

@@ -195,6 +195,10 @@ static void fill_missions(openrac_front_coop* coop, int chosen, int is_new, int 
 
 /* ---- The room ---- */
 
+/* The colour of a seat's HUD in the campaign (0x00498950, coop_menu.c), a team's number: red, blue, then
+ * the next two. */
+static const int SEAT_TEAM[COOP_ROOM_SEATS] = {1, 0, 2, 3};
+
 static void fill_person(openrac_front_state* state, const struct coop_room* room, int seat) {
     const struct coop_room_seat* at = &room->seat[seat];
     const struct mp_client* c = room->client;
@@ -205,7 +209,8 @@ static void fill_person(openrac_front_state* state, const struct coop_room* room
     const int ready = seat == room->host || coop_room_is_ready(room, seat);
 
     rac4_front_person(out, at->session, member != NULL ? member->name : "");
-    out->slot = out->team = seat;
+    out->slot = seat;
+    out->team = SEAT_TEAM[seat];
     out->skin = at->skin;
     rac4_front_copy(out->skin_name, sizeof out->skin_name, rac4_front_skin_name(at->skin));
     out->flags |= seat == room->host ? OPENRAC_FRONT_HOST : 0u;
@@ -218,7 +223,7 @@ static void fill_person(openrac_front_state* state, const struct coop_room* room
     }
     if (own) {
         out->ping = out->ping < 0 && c->clock.known ? (int)c->clock.rtt : out->ping;
-        state->me.team = state->match.my_team = seat;
+        state->me.team = state->match.my_team = SEAT_TEAM[seat];
         state->me.skin = at->skin;
         state->me.flags |= out->flags & OPENRAC_FRONT_READY;
     }
