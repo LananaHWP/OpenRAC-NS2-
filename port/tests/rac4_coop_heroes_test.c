@@ -294,6 +294,11 @@ static void waits(void) {
         for (int on = 0; on < 2; on++) {
             start(on ? 21 : 22, heroes);
             lesson[0] = 1;
+            GREF(int32_t, 0x0021EBD8u) = 8;
+
+            for (int slot = 0; slot < 4; slot++) {
+                GREF(uint32_t, 0x00306D24u + 0x10u * (gaddr)slot) = slot < 2 ? 0x27 : 0x3F;
+            }
 
             for (lesson[1] = 1; lesson[1] >= 0; lesson[1]--) {
                 for (int slot = 0; slot < heroes; slot++) {
@@ -302,6 +307,10 @@ static void waits(void) {
                     CHECK(
                         GREF(int16_t, rac4_coop_hero(slot) + HERO_STUNNED)
                         == (slot >= 2 && on && lesson[1] ? 2 : 0)
+                    );
+                    CHECK(
+                        GREF(uint32_t, 0x00306D24u + 0x10u * (gaddr)slot)
+                        == (slot < 2 || on ? 0x27 : 0x3F)
                     );
                 }
             }
