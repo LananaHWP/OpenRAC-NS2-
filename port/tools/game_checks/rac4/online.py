@@ -6,6 +6,7 @@
     python3 port/tools/game_checks/rac4/online.py --exe <openrac-rac4-ntsc> --data <data> --levels <levels>
         --server-jar <server.jar> [--java JAVA] [--out build/rac4-online] [--players 2] [--map 44] [--mode 2]
         [--link "delay=80 jitter=20 loss=3"] [--seconds 90] [--every 200] [--free] [--duel KILLS] [--room-only]
+        [--script "CONSOLE SECONDS COMMAND;..."] [--rules OFFSET=VALUE,...]
 
 The first console opens MULTIPLAYER, makes a room and starts the match when everybody is in it; the others
 join. Nobody chooses anything by hand (OPENRAC_RAC4_MP_PLAY, port/game/rac4-ntsc/host/mp_probe.c). In the
@@ -20,7 +21,8 @@ prints, for every console's view of every other hero:
 It fails when a console does not reach the match, or never sees another hero move. --link puts every console
 but the first behind a bad line of its own (rac3/badlink.py has the words; Linux only). --duel has everybody shoot at
 the first console's hero until the match ends after KILLS kills, and fails unless every console saw the same
-deaths and has the same results. --room-only ends well once everybody is in the room.
+deaths and has the same results. --script has a console (0: every one) do what it is told in place of running
+about (OPENRAC_RAC4_MP_SCRIPT, port/game/rac4-ntsc/host/mp_probe_script.c). --room-only ends well once everybody is in the room.
 
 OUT has a folder for each console (run.log, its pictures, sheet.png), the server's log, and online.json with
 the numbers, so that two builds can be compared.
@@ -59,6 +61,16 @@ PLAYING = 6      # enum mp_match_phase's MATCH_PLAYING
 LATEST = 1000    # ms: the longest delay looked for
 STEP = 10        # ms between two tried delays
 MOVED = 0.02     # units between two looks below which a hero stands
+
+
+def script_of(scripts: list[str], console: int) -> str:
+    """The commands of CONSOLE, counted from 1, out of "CONSOLE SECONDS COMMAND;..." texts, in the order of their time."""
+    commands = []
+    for text in scripts:
+        number, _, rest = text.partition(" ")
+        if int(number) in (0, console):
+            commands += [c.strip() for c in rest.split(";") if c.strip()]
+    return ";".join(sorted(commands, key=lambda c: float(c.split()[0])))
 
 
 def presses(console: int, duel: int) -> str:
@@ -137,10 +149,12 @@ def play(a: argparse.Namespace, server, links: list) -> list:
         folder = a.out / f"console{i + 1}"
         address = links[i].endpoint if links[i] else server.endpoint
         what = f"join {address} Guest{i + 1}" if i else f"host {address} Host {a.players} {a.map} {a.mode} {int(not a.free)}"
-        env = {"OPENRAC_RAC4_MP_PLAY": what, "XDG_DATA_HOME": str(folder / "home"), "OPENRAC_UNCAPPED": None,
+        script = script_of(a.script, i + 1)
+        env = {"OPENRAC_RAC4_MP_PLAY": what, "OPENRAC_RAC4_MP_SCRIPT": script or None,
+               "OPENRAC_RAC4_MP_RULES": a.rules or None, "XDG_DATA_HOME": str(folder / "home"), "OPENRAC_UNCAPPED": None,
                "OPENRAC_RAC4_LOAD_SECONDS": "0", "OPENRAC_UNCAPPED_UNTIL": str(FAST), "OPENRAC_NO_BLEND": "1",
                "OPENRAC_RAC4_MP_DUEL": str(a.duel) if a.duel else None, **dict(e.split("=", 1) for e in a.env)}
-        results[i] = hidden_run.run(a.exe, a.data, a.levels, folder, press=presses(i, a.duel), frames=100000,
+        results[i] = hidden_run.run(a.exe, a.data, a.levels, folder, press=MENU if script else presses(i, a.duel), frames=100000,
                                     shots=None, every=a.every, start=RUN_FROM, seconds=a.seconds, most=MOST, env=env,
                                     alone=False)
 
@@ -208,6 +222,8 @@ def main() -> int:
     p.add_argument("--env", action="append", default=[], help="NAME=VALUE for every console")
     p.add_argument("--free", action="store_true", help="no teams: everybody against everybody")
     p.add_argument("--duel", type=int, default=0, metavar="KILLS")
+    p.add_argument("--script", action="append", default=[], metavar='"CONSOLE SECONDS COMMAND;..."')
+    p.add_argument("--rules", default="", help="bytes over the mode's rules: OFFSET=VALUE,..., the offset hexadecimal")
     p.add_argument("--room-only", action="store_true")
     a = p.parse_args()
     from menus import LocalServer  # rac3's, which the lab there uses too
