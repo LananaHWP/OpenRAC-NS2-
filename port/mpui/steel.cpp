@@ -21,6 +21,8 @@ constexpr std::uint32_t kLight = 0x80C8C8C8u;
 constexpr std::uint32_t kBolt = 0x3EC8C8C8u;
 constexpr std::uint32_t kGroove = 0x25000000u;
 constexpr std::uint32_t kPlate = 0x58060654u;
+constexpr std::uint32_t kBehindPlate = 0x58000000u;
+constexpr std::uint32_t kBehindPiece = 0x80000000u;
 
 // Where a shape hangs from its corner of the frame, and its colour.
 struct Hung {
@@ -140,7 +142,13 @@ void openrac_steel_frame(const Pen* pen, const Box* box, float open, unsigned bo
 
         return faded(0x70000000u | c << 16 | c << 8 | c, open);
     };
-    polygon(*pen, cut_corners(*box, 8.0f * px, 8.0f * py, 8.0f * py), grey);
+    const auto plate = cut_corners(*box, 8.0f * px, 8.0f * py, 8.0f * py);
+
+    if ((bolts & OPENRAC_STEEL_BACKED) != 0) {
+        polygon(*pen, plate, [open](Point) { return faded(kBehindPlate, open); });
+    }
+
+    polygon(*pen, plate, grey);
 
     // The four edges come from one screen away.
     const float away_x = (1.0f - open) * kScreenWide * px;
@@ -177,20 +185,32 @@ void openrac_steel_frame(const Pen* pen, const Box* box, float open, unsigned bo
         fill(*pen, rx - 7.5f * px, ry + 5.5f * py, rx - 6.5f * px, ry + 10.5f * py, groove);
     }
 
-    for (int n = 0; pen->shape != nullptr && n < OPENRAC_STEEL_SHAPES; ++n) {
+    const auto shape = [&](int n, std::uint32_t rgba) {
         const bool right = n >= OPENRAC_STEEL_FIRST_RIGHT;
-        const unsigned side = right ? OPENRAC_STEEL_BOLTS_RIGHT : OPENRAC_STEEL_BOLTS_LEFT;
         const Hung& hung = kHung[static_cast<std::size_t>(n)];
 
-        if ((bolts & side) != 0) {
-            pen->shape(
-                pen->user,
-                n,
-                (right ? rx : lx) + hung.x * px,
-                (right ? ry : ly) + hung.y * py,
-                faded(hung.rgba, open)
-            );
+        pen->shape(
+            pen->user,
+            n,
+            (right ? rx : lx) + hung.x * px,
+            (right ? ry : ly) + hung.y * py,
+            faded(rgba, open)
+        );
+    };
+
+    for (int n = 0; pen->shape != nullptr && n < OPENRAC_STEEL_SHAPES; ++n) {
+        const unsigned side =
+            n >= OPENRAC_STEEL_FIRST_RIGHT ? OPENRAC_STEEL_BOLTS_RIGHT : OPENRAC_STEEL_BOLTS_LEFT;
+        const std::uint32_t rgba = kHung[static_cast<std::size_t>(n)].rgba;
+
+        if ((bolts & side) == 0) {
+            continue;
         }
+        if ((bolts & OPENRAC_STEEL_BACKED) != 0 && rgba != kGroove) {
+            shape(n, kBehindPiece);
+        }
+
+        shape(n, rgba);
     }
 }
 

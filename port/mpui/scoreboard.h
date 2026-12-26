@@ -10,7 +10,8 @@
 enum {
     MPUI_SCORE_LIMIT = 24,
     MPUI_TEAM_LIMIT = 10,
-    MPUI_PAGE_SIZE = 8
+    MPUI_PAGE_SIZE = 8,
+    MPUI_PAGE_MOST = 12 /* on a game's own page */
 };
 
 /* How a live board is ordered. */
@@ -54,7 +55,7 @@ static inline void mpui_rank(mpui_score* rows, int count, int winner, int differ
 }
 
 typedef struct {
-    mpui_score groups[MPUI_PAGE_SIZE], players[MPUI_PAGE_SIZE];
+    mpui_score groups[MPUI_PAGE_SIZE], players[MPUI_PAGE_MOST];
     int first[MPUI_PAGE_SIZE], length[MPUI_PAGE_SIZE];
     int group_count, player_count;
 } mpui_score_page;
