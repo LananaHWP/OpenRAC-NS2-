@@ -70,6 +70,7 @@ SEE = re.compile(r"mp-probe see t=(-?\d+) slot=(\d+) client=(\d+) state=(-?\d+) 
 RESULT = re.compile(r"mp-probe result slot=(\d+) .* kills=(-?\d+) deaths=(-?\d+) .*?suicides=(-?\d+)")
 STATE = re.compile(r"mp-probe link=(-?\d+) ended=\d+ match=(-?\d+) .*members=(\d+) me=(-?\d+)")
 TRAFFIC = re.compile(r"mp-probe traffic t=(-?\d+) stream (\d+) (\d+) datagrams (\d+) (\d+) packets (\d+) (\d+)")
+DEAD = 0x99  # a hero's state
 TICKS = re.compile(r"mp-probe traffic .* ticks (-?\d+) at (\d+) ms")
 MOST = 1200.0    # seconds a run may last, for a match of fifteen minutes; --seconds is what it does last
 PLAYING = 6      # enum mp_match_phase's MATCH_PLAYING
@@ -117,13 +118,14 @@ class View:
     def __init__(self, text: str):
         self.me, self.phase, self.members = -1, -1, 0
         self.paths: dict[int, list[tuple[int, tuple[float, ...]]]] = {}
-        self.deaths: dict[int, int] = {}  # by client: how often its health fell to 0
+        self.deaths: dict[int, int] = {}  # by client: how often its hero died
         self.health: dict[int, float] = {}
         self.results = [tuple(map(int, m)) for m in RESULT.findall(text)]  # of every match, in turn
         self.matches, self.ended = 0, {}  # and the deaths seen until the last one's end
         for line in text.splitlines():
             if m := SEE.search(line):
-                client, health = int(m[3]), float(m[8])
+                # Who falls to his death dies on the others' consoles by his state alone.
+                client, health = int(m[3]), 0.0 if int(m[4]) == DEAD else float(m[8])
                 if health <= 0 < self.health.get(client, 0):
                     self.deaths[client] = self.deaths.get(client, 0) + 1
                 self.health[client] = health
