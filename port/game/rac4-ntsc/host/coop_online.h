@@ -16,6 +16,9 @@ void rac4_coop_online_open(void);
 void rac4_coop_online_tick(void);
 
 struct coop_room* rac4_coop_room(void);
+/* What the others see the player of `seat` called, UTF-8, "" for a free seat. It stands until the next
+ * call for the same seat. */
+const char* rac4_coop_name(int seat);
 /* Leaves the room, or gives up the one that is asked for. */
 void rac4_coop_room_leave(void);
 

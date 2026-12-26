@@ -16,6 +16,7 @@
 #include "openrac/frame.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
+#include "openrac/picture.h"
 #include "openrac/ui.h"
 
 void func_L00_005AEA40(int layout);
@@ -73,7 +74,7 @@ void rac4_screen_size(int* width, int* height) {
 }
 
 /* What the recorder and the shared 2D were told. */
-static int begun, ended, view;
+static int begun, ended, view, pictures;
 static int frame_wide;
 static openrac_frame_viewport share;
 static openrac_ui_split_view over;
@@ -230,9 +231,14 @@ static int turned(int y0, int y1, int x0, int x1) {
     return 1;
 }
 
+void openrac_game_picture_spans_sends(void) {
+    CHECK(begun == 0);
+    ++pictures;
+}
+
 /* A picture of `players` views from layout `first`, on a picture `w` times the game's width. */
 static void picture(int players, int first, float w, int side) {
-    begun = ended = 0;
+    begun = ended = pictures = 0;
     wider = w;
     beside = side;
     GREF(int32_t, SPLIT) = players - 1;
@@ -277,6 +283,7 @@ static void picture(int players, int first, float w, int side) {
     beside = side;
     func_L00_005AEA40(0);
     CHECK(!rac4_views_drawing() && ended == players && !over_set);
+    CHECK(pictures == 1);
     CHECK(rac4_view_wider() == w);
 }
 
