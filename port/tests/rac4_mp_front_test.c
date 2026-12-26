@@ -839,6 +839,37 @@ static void test_room(void) {
     CHECK(changed_slot == 101);
 }
 
+/* The talk button's question while voice chat is off, and what its YES does. */
+static void test_voice(void) {
+    online = 1;
+    client.phase = MP_READY;
+    openrac_game_set_option("game_voice", 0);
+    openrac_online.session = 7;
+    openrac_online.count = 1;
+    openrac_online.members[0].session = 7;
+    openrac_online.members[0].voice = 1; /* the server does not let him */
+    rac4_front_live(&state);
+    CHECK(!state.can_talk && !state.voice_off);
+    openrac_online.members[0].voice = 2;
+    rac4_front_live(&state);
+    CHECK(!state.can_talk && state.voice_off);
+    give(OPENRAC_FRONT_DO_VOICE_ON, 0, 0, 0, "");
+    CHECK(openrac_game_option("game_voice", 0) && openrac_game_option("game_voice_push", 0));
+    openrac_online.members[0].speaking = 1;
+    rac4_front_live(&state);
+    CHECK(state.can_talk && !state.voice_off && state.talking);
+
+    /* The button is held in a room too, not in the server's chat rooms alone. */
+    openrac_online.voice.lobby = 0;
+    give(OPENRAC_FRONT_DO_TALK, 0, 1, 0, "");
+    CHECK(openrac_online.voice.push);
+    give(OPENRAC_FRONT_DO_TALK, 0, 0, 0, "");
+    CHECK(!openrac_online.voice.push);
+    memset(&openrac_online.members[0], 0, sizeof openrac_online.members[0]);
+    openrac_online.session = openrac_online.count = 0;
+    openrac_game_set_option("game_voice", 0);
+}
+
 static void test_results(void) {
     results = (struct mp_results){.mode = MODE_CONQUEST, .teams = 1, .winning_team = 1, .winning_slot = -1, .count = 2};
     results.player[0] = (struct mp_result_player){.slot = 2, .team = 1, .won = 1, .kills = 9, .name = "Bob"};
@@ -1315,6 +1346,7 @@ int main(void) {
     test_listed();
     test_full_room();
     test_room();
+    test_voice();
     test_results();
     test_servers();
     test_people();

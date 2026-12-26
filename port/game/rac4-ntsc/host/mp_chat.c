@@ -424,6 +424,8 @@ void rac4_talk_tick(void) {
 
     begin();
     mp_talk_tick();
+    /* A room outside a match has voices too, and so has a campaign online all along. */
+    openrac_online.staging = c->room.in && !openrac_online.match;
     mp_ping_tick();
     tell_away(c);
     rac4_match_hud_tick();

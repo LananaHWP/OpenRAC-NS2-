@@ -542,6 +542,8 @@ find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_FOUND)
   add_test(NAME rac3_front_commands COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_rac3_front_commands.py")
+  add_test(NAME rac4_front_commands COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_rac4_mp_commands.py")
   add_test(NAME mod_binding COMMAND "${Python3_EXECUTABLE}" -m unittest discover
            -s "${PROJECT_SOURCE_DIR}/../sdk/tools" -p "test_gen_binding.py")
   if(TARGET crash_symbols_test)
