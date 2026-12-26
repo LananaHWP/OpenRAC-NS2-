@@ -6,7 +6,8 @@
  * - OPENRAC_RAC4_LANGUAGE=N: the language block (0 to 7, as the level's file orders them) every level
  *   is loaded with;
  * - OPENRAC_RAC4_TEXTS=PATH: in every level loaded, once it runs, each text the game finds
- *   (0x0045E038 for every number), one line "level language number bytes" with the bytes in hex;
+ *   (0x0045E038 for every number), one line "level language number bytes" with the bytes in hex, "-" for a
+ *   number the disc has without a text;
  * - OPENRAC_RAC4_SHOW=FRAMES:NUMBER,NUMBER,...: once a level runs, shows each of these texts for so
  *   many frames in the box of the help and prompts (0x00496CB0).
  *
@@ -27,6 +28,8 @@ int func_00496CB0(int player, int text);   /* shows a text in the player's promp
 /* The options' language, which chooses the level file's block of texts. */
 #define LANGUAGE 0x00171DF5u
 #define LANGUAGES 8
+/* The level's table of texts. A number without a text has offset 0, so it points at the table. */
+#define TEXT_TABLE 0x00221384u
 /* The text of a number nothing has, "". */
 #define NO_TEXT 0x0021EEE0u
 /* Frames a loaded level runs before its texts are read. */
@@ -54,6 +57,11 @@ static void write_texts(void) {
         }
 
         fprintf(s_out, "%d %d %d ", (int)GREF(int32_t, CURRENT_LEVEL), (int)GREF(uint8_t, LANGUAGE), id);
+
+        if (text == GREF(gaddr, OPENRAC_DATA(TEXT_TABLE))) {
+            fprintf(s_out, "-\n");
+            continue;
+        }
 
         for (const unsigned char* s = (const unsigned char*)G(text); *s != '\0'; ++s) {
             fprintf(s_out, "%02x", *s);

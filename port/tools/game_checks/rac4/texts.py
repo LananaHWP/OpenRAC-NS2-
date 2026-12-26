@@ -43,8 +43,9 @@ CALLS = {"func_0045E038": 0, "func_0045E080": 0, "func_00496CB0": 1, "func_0047B
 NUMBER = re.compile(r"0[xX][0-9A-Fa-f]+|\d+")
 
 
-def block(data: bytes, at: int) -> dict[int, bytes]:
-    """The texts of the block at AT by number; the first of a number counts, as in the game."""
+def block(data: bytes, at: int) -> dict[int, bytes | None]:
+    """The texts of the block at AT by number; the first of a number counts, as in the game. None: a
+    number without a text. Its offset is 0, so the game's pointer is the head of the table itself."""
     count, size = struct.unpack_from("<2i", data, at)
     start, texts = at + 8, {}
     if count < 0 or 16 * count > size or start + size > len(data):
@@ -52,7 +53,7 @@ def block(data: bytes, at: int) -> dict[int, bytes]:
     for i in range(count):
         offset, number = ENTRY.unpack_from(data, start + ENTRY.size * i)[:2]
         end = data.index(b"\0", start + offset)
-        texts.setdefault(number, data[start + offset:end])
+        texts.setdefault(number, data[start + offset:end] if offset != 0 else None)
     return texts
 
 
@@ -85,8 +86,8 @@ class DiscTexts:
         return self.known[number]
 
 
-def shown(text: bytes) -> str:
-    return repr(text)[2:-1]
+def shown(text: bytes | None) -> str:
+    return "no text" if text is None else repr(text)[2:-1]
 
 
 def check_found(lines, texts_of) -> tuple[list[str], Counter]:
@@ -94,8 +95,9 @@ def check_found(lines, texts_of) -> tuple[list[str], Counter]:
     found: dict[tuple[int, int], dict[int, bytes]] = {}
     for line in lines:
         level, language, number, *text = line.split(" ")
-        found.setdefault((int(level), int(language)), {})[int(number)] = bytes.fromhex(
-            text[0].strip() if text else "")
+        text = text[0].strip() if text else ""
+        found.setdefault((int(level), int(language)), {})[int(number)] = (
+            None if text == "-" else bytes.fromhex(text))
     faults = []
     for (level, language), have in sorted(found.items()):
         want = texts_of(level)[language]
@@ -111,7 +113,7 @@ class Known:
     """What a printed string may be made of: the texts of BLOCKS and the words in them."""
 
     def __init__(self, languages: list[dict[int, bytes]]):
-        every = {text for texts in languages for text in texts.values()}
+        every = {text for texts in languages for text in texts.values() if text is not None}
         self.all = b"\0" + b"\0".join(sorted(every)) + b"\0"
         self.words = {w.lower() for text in every for w in WORD.findall(FORM.sub(b" ", text))}
 
@@ -182,7 +184,7 @@ def check_calls(files: dict[str, str], known: dict[int, bytes], names=None) -> t
                     if number == 0:
                         continue
                     numbers.add(number)
-                    if number not in known:
+                    if known.get(number) is None:
                         faults.append(f"{name}: {match[1]} names text {number:#x}, which the disc has not")
     return faults, numbers
 
