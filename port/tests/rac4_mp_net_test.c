@@ -688,6 +688,9 @@ static void test_match(void) {
     /* Back in level 0: the results, and the same room again. */
     in_level = 0;
     GREF(int32_t, CURRENT_LEVEL) = 0;
+    rac4_mp_match_update(); /* the lobby still loads */
+    CHECK(rac4_mp_match_phase() == MATCH_PLAYING && !session.left);
+    GREF(uint8_t, 0x002209BCu) = 1;
     rac4_mp_match_update();
     CHECK(session.left == 1 && rac4_mp_match_played(0) && c->room.in && !c->room.started);
     rac4_mp_match_update();
