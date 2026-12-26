@@ -862,6 +862,16 @@ ListResult Ui::list(
     LayerState& layer = m_layers[m_stack.back()];
     const Id was = make_id(spec.name, state.has_key ? state.key : key_of(state.cursor));
     const bool had_focus = layer.focus == was;
+
+    if (spec.shown != state.shown) {
+        if (spec.shown >= 0 && spec.shown < spec.count && !had_focus) {
+            state.cursor = spec.shown;
+            state.has_key = false;
+        }
+
+        state.shown = spec.shown;
+    }
+
     const int cursor_before = state.cursor;
     const float most = std::max(0.0f, static_cast<float>(spec.count) * spec.pitch - area.h);
     const int page = std::max(1, static_cast<int>(area.h / spec.pitch) - 1);
@@ -1171,7 +1181,7 @@ void Ui::draw_keys() {
     constexpr float kLine = 26.0f;
     Area box{
         whole.middle_x() - kPitch * 5.0f - 12.0f,
-        188.0f,
+        theme::kKeysTop,
         kPitch * 10.0f + 24.0f - kKeyGap,
         kPitch * 5.0f + 24.0f + kLine
     };

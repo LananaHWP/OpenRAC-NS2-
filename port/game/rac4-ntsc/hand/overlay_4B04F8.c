@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (c) 2026 the OpenRAC contributors */
 /* A jump pad. It keeps where each of ten players flies to and how fast, and a room has 24: rows 10 to 19 and 20 to 23
- * are in two more copies of its variables, 0x200 bytes each, at 0x50780000 (GUEST_PORT_LOW) by the pad's place in the
+ * are in two more copies of its variables, 0x200 bytes each, at 0x50760000 (GUEST_PORT_LOW) by the pad's place in the
  * level's memory. */
 void func_L01_004B04F8(Moby *moby) {
     Vars *vars = moby->vars;
@@ -28,8 +28,8 @@ void func_L01_004B04F8(Moby *moby) {
             vars->spark_height[i] = func_004725D8(D_00221DF8[0], D_00221DF8[1]);
         }
         for (j = 0; j < 10; j++) {
-            (j / 10 == 0 ? vars : (Vars *)(0x50780000 + (((((u32)moby >> 8) % 640) * 2 + j / 10 - 1) << 9)))->turn[j % 10] = (moby->id + j) % 8;
-            (j / 10 == 0 ? vars : (Vars *)(0x50780000 + (((((u32)moby >> 8) % 640) * 2 + j / 10 - 1) << 9)))->flying[j % 10] = NULL;
+            (j / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + j / 10 - 1) << 9)))->turn[j % 10] = (moby->id + j) % 8;
+            (j / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + j / 10 - 1) << 9)))->flying[j % 10] = NULL;
         }
         if (vars->off) {
             func_00473A88(moby, 1, -1);
@@ -78,28 +78,28 @@ void func_L01_004B04F8(Moby *moby) {
         drawn = 0;
         for (i = 0, player = D_003660F8[0]; i < 10; player = D_003660F8[++i]) {
             if (player) {
-                if ((i / 10 == 0 ? vars : (Vars *)(0x50780000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->flying[i % 10] == player) {
+                if ((i / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->flying[i % 10] == player) {
                     if (player->state == 0x83) {
-                        f32 speed = flat_length(*(vu0_q *)&(i / 10 == 0 ? vars : (Vars *)(0x50780000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->way[i % 10]);
-                        f32 far = flat_distance(*(vu0_q *)&(i / 10 == 0 ? vars : (Vars *)(0x50780000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->target[i % 10], player->position);
+                        f32 speed = flat_length(*(vu0_q *)&(i / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->way[i % 10]);
+                        f32 far = flat_distance(*(vu0_q *)&(i / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->target[i % 10], player->position);
 
                         if (far < 0.5f) {
                             speed = 0.0f;
-                        } else if (speed != 0.0f && ahead_of(player->position, *(vu0_q *)&(i / 10 == 0 ? vars : (Vars *)(0x50780000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->target[i % 10], *(vu0_q *)&(i / 10 == 0 ? vars : (Vars *)(0x50780000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->way[i % 10]) < 0.0f) {
+                        } else if (speed != 0.0f && ahead_of(player->position, *(vu0_q *)&(i / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->target[i % 10], *(vu0_q *)&(i / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->way[i % 10]) < 0.0f) {
                             speed = 0.0f;
                         }
-                        speed -= (i / 10 == 0 ? vars : (Vars *)(0x50780000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->slow[i % 10];
-                        flat_resize((vu0_q *)&(i / 10 == 0 ? vars : (Vars *)(0x50780000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->way[i % 10], speed);
+                        speed -= (i / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->slow[i % 10];
+                        flat_resize((vu0_q *)&(i / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->way[i % 10], speed);
                         player->push = vu0_resize_xy(&player->push, 0.0f);
-                        player->velocity = *(vu0_q *)&(i / 10 == 0 ? vars : (Vars *)(0x50780000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->way[i % 10];
+                        player->velocity = *(vu0_q *)&(i / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->way[i % 10];
                         player->velocity = vu0_set_w(player->velocity, vu0_w_bits(0));
                     } else {
-                        (i / 10 == 0 ? vars : (Vars *)(0x50780000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->flying[i % 10] = NULL;
+                        (i / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->flying[i % 10] = NULL;
                     }
                 } else if (player->floor == moby) {
                     if (vars->target_id != -1) {
-                        func_L01_004B13B0(moby, (vu0_q *)&(i / 10 == 0 ? vars : (Vars *)(0x50780000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->target[i % 10]);
-                        player->height = vu0_load_f(&(i / 10 == 0 ? vars : (Vars *)(0x50780000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->target[i % 10].z) - vu0_lane_z(player->position) + 6.0f;
+                        func_L01_004B13B0(moby, (vu0_q *)&(i / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->target[i % 10]);
+                        player->height = vu0_load_f(&(i / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->target[i % 10].z) - vu0_lane_z(player->position) + 6.0f;
                     } else {
                         player->height = vars->height;
                     }
@@ -113,20 +113,20 @@ void func_L01_004B04F8(Moby *moby) {
                             vu0_q offset;
                             vu0_q *to;
 
-                            if (++(i / 10 == 0 ? vars : (Vars *)(0x50780000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->turn[i % 10] >= 12) {
-                                (i / 10 == 0 ? vars : (Vars *)(0x50780000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->turn[i % 10] = 0;
+                            if (++(i / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->turn[i % 10] >= 12) {
+                                (i / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->turn[i % 10] = 0;
                             }
-                            angle = D_003B2E00[(i / 10 == 0 ? vars : (Vars *)(0x50780000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->turn[i % 10]];
-                            radius = D_00221E80[(i / 10 == 0 ? vars : (Vars *)(0x50780000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->turn[i % 10] & 3];
+                            angle = D_003B2E00[(i / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->turn[i % 10]];
+                            radius = D_00221E80[(i / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->turn[i % 10] & 3];
                             offset = vu0_set_xyz(offset, on_circle(angle, radius));
-                            *(vu0_q *)&(i / 10 == 0 ? vars : (Vars *)(0x50780000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->target[i % 10] = vu0_add_xyz(*(vu0_q *)&(i / 10 == 0 ? vars : (Vars *)(0x50780000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->target[i % 10], offset);
-                            far = flat_distance(*(vu0_q *)&(i / 10 == 0 ? vars : (Vars *)(0x50780000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->target[i % 10], player->position);
+                            *(vu0_q *)&(i / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->target[i % 10] = vu0_add_xyz(*(vu0_q *)&(i / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->target[i % 10], offset);
+                            far = flat_distance(*(vu0_q *)&(i / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->target[i % 10], player->position);
                             slow = braking(player->gravity * 0.00027777778f, far, 0.5f, player->height);
-                            to = (vu0_q *)&(i / 10 == 0 ? vars : (Vars *)(0x50780000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->way[i % 10];
-                            put_way(to, player->position, *(vu0_q *)&(i / 10 == 0 ? vars : (Vars *)(0x50780000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->target[i % 10], sqrt_asm(2.0f * slow * far));
+                            to = (vu0_q *)&(i / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->way[i % 10];
+                            put_way(to, player->position, *(vu0_q *)&(i / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->target[i % 10], sqrt_asm(2.0f * slow * far));
                             player->push = vu0_resize_xy(&player->push, 0.0f);
-                            (i / 10 == 0 ? vars : (Vars *)(0x50780000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->slow[i % 10] = slow;
-                            (i / 10 == 0 ? vars : (Vars *)(0x50780000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->flying[i % 10] = player;
+                            (i / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->slow[i % 10] = slow;
+                            (i / 10 == 0 ? vars : (Vars *)(0x50760000 + (((((u32)moby >> 8) % 640) * 2 + i / 10 - 1) << 9)))->flying[i % 10] = player;
                         }
                     }
                 }

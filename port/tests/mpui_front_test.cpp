@@ -388,7 +388,7 @@ struct World {
         put(match.team_names[1], "Red");
     }
 
-    // The campaign for two, which Deadlocked has.
+    // The campaign with others, which Deadlocked has.
     void fill_campaign() {
         openrac_front_coop& coop = state.coop;
 
@@ -397,6 +397,8 @@ struct World {
             game.key = 900 + n;
             game.ping = 40;
             game.difficulty = static_cast<int>(n % 5);
+            game.players = 2;
+            game.most = 4;
             put(game.host, "Host");
             put(game.planet.name, "Shaar");
             put(game.mission, "Return to the Deathbowl");
@@ -439,7 +441,7 @@ struct World {
     }
 };
 
-// Whether the look there is now has `screen`: the campaign for two is Deadlocked's alone.
+// Whether the look there is now has `screen`: the campaign with others is Deadlocked's alone.
 bool exists(int screen) {
     return &look() == &kDeadlocked || screen < OPENRAC_FRONT_COOP
            || screen > OPENRAC_FRONT_COOP_STAGING;
@@ -2408,8 +2410,8 @@ void test_any_order_of_presses() {
 
 }  // namespace
 
-// A campaign for two is found, joined, hosted and played from, and its room is its own screen.
-void test_the_campaign_for_two() {
+// A co-op campaign is found, joined, hosted and played from, and its room is its own screen.
+void test_the_coop_campaign() {
     Session session;
     openrac_front_state& state = session.world.state;
     session.frame();
@@ -2442,17 +2444,18 @@ void test_the_campaign_for_two() {
     session.press(PRESS_CIRCLE);
     CHECK(session.find(OPENRAC_FRONT_DO_COOP_HOST).kind == OPENRAC_FRONT_DO_COOP_HOST);
 
-    // The room follows, with a free place until a partner comes.
+    // The room follows, with a free seat until all are there.
     state.coop.room = 1;
     state.people_count = state.match.players = 1;
-    state.match.most = 2;
+    state.match.most = 4;
     state.stage = OPENRAC_FRONT_STAGE_ROOM;
     settle(session);
     CHECK(session.front.screen() == OPENRAC_FRONT_COOP_STAGING);
-    CHECK(session.canvas.shows("K7RQ"));
-    state.people_count = state.match.players = 2;
+    CHECK(session.canvas.shows("Code: K7RQ"));
+    CHECK(session.canvas.shows("Open slot"));
+    state.people_count = state.match.players = 4;
     settle(session);
-    CHECK(!session.canvas.shows("K7RQ"));
+    CHECK(!session.canvas.shows("Open slot"));
     session.drop();
     session.press(PRESS_START);
     CHECK(session.find(OPENRAC_FRONT_DO_START).kind == OPENRAC_FRONT_DO_START);
@@ -2499,7 +2502,7 @@ void test_all() {
     test_a_servers_page_in_a_room();
     test_a_long_page_scrolls();
     test_loading();
-    test_the_campaign_for_two();
+    test_the_coop_campaign();
     test_every_screen_draws();
     test_rules_are_accepted_once();
     test_rules_that_are_not_there();

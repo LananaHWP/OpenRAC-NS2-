@@ -342,11 +342,9 @@ bool show_picture(const std::uint8_t* rgba, int width, int height, float black);
 // nothing for a run the launcher did not start. Pushes the quit again when the window was closed.
 void play_intro();
 
-// A movie the game draws with its own list (openrac_game_play_movie_over) is playing: its ticks
-// start from a cleared frame and their 2D fills the movie's own box (frontend.cpp picture_box): the
-// movies are 16:9 pictures squeezed into the game's 4:3 frame, stretched back inside the picture the
-// player chose.
-void set_movie_playing(bool on);
+// A recorded movie starts each tick from a cleared frame. Its picture and 2D fill the same box
+// inside the player's picture. An anamorphic movie stretches back to 16:9 on a wide screen.
+void set_movie_playing(bool on, bool anamorphic = true);
 
 // Whether this tick wants the scene crop (openrac_game_scene_crop): the frame cuts the top and
 // bottom of the game's 4:3 view, where its letterbox bars would be, eased over

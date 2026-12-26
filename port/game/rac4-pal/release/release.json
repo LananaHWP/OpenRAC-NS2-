@@ -99,12 +99,39 @@
    "is": "0021FD70",
    "why": "The pointer to the sound slots (0x001D24C0, PAL's 0x001D2540) after the same six words."
   },
+  "level_41:00397F60": {
+   "is": "00398160",
+   "why": "The ten colour words occur together only here in PAL's level 41 data, at the same shift as the next five palettes."
+  },
   "level_00:0021F6B0": {
    "is": "0021F770",
    "why": "The packet's template: the same words, after the same three numbers."
   }
  },
- "host_levels": {},
+ "host_levels": {
+  "about": "mp_wide.c reads the MP_WIDE_HERO and MP_WIDE_COLORS bases with OPENRAC_LDATA(MAPS_LEVEL, ...).",
+  "mp_wide.h:0x01F0C850": 41,
+  "mp_wide.h:0x001D3F90": 41,
+  "mp_wide.h:0x00171B67": 41,
+  "mp_wide.h:0x001DFBF0": 41,
+  "mp_wide.h:0x001DFC18": 41,
+  "mp_wide.h:0x00223580": 41,
+  "mp_wide.h:0x00248A40": 41,
+  "mp_wide.h:0x002765F8": 41,
+  "mp_wide.h:0x00337F8C": 41,
+  "mp_wide.h:0x00372E30": 41,
+  "mp_wide.h:0x0036E150": 41,
+  "mp_wide.h:0x003919A8": 41,
+  "mp_wide.h:0x0038DDA8": 41,
+  "mp_wide.h:0x0038DFF8": 41,
+  "mp_wide.h:0x00391960": 41,
+  "mp_wide.h:0x00397F60": 41,
+  "mp_wide.h:0x00398070": 41,
+  "mp_wide.h:0x00398098": 41,
+  "mp_wide.h:0x003980C8": 41,
+  "mp_wide.h:0x00398120": 41,
+  "mp_wide.h:0x00398218": 41
+ },
  "host_addresses": {
   "about": "Numbers of the shared host C: PAL's value, why.",
   "0x0021E180": {
@@ -155,6 +182,12 @@
     "func_00438C68",
     "func_00445C70",
     "func_004A3180"
+   ]
+  },
+  {
+   "why": "The title screen's card read (004A3180) polls this function. On a read error (+0x1D4), PAL clears 64 bytes before returning the first word. NTSC-U's 00469280 returns the stale word.",
+   "functions": [
+    "func_00469B10"
    ]
   },
   {
