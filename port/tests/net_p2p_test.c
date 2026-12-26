@@ -97,9 +97,19 @@ static void talk(void) {
     CHECK(!openrac_p2p_direct(a, 1, now_ms()));
     CHECK(!openrac_p2p_send(a, 1, (const uint8_t*)"x", 1, now_ms()));
 
+    /* A third whose program is gone: A's probes to his closed port come back as errors, which must not
+     * stop A from reading B. */
+    openrac_p2p* gone = openrac_p2p_open(77, 2, "off", 0);
+    uint8_t offer[OPENRAC_P2P_OFFER_MOST];
+
+    CHECK(gone != NULL);
+    CHECK(openrac_p2p_take_offer(a, 2, offer, openrac_p2p_offer(gone, offer), now_ms()));
+    openrac_p2p_close(gone);
+
     swap_offers(a, 0, b, 1);
     CHECK(run(a, b, 2000, both_direct));
     CHECK(openrac_p2p_rtt(a, 1) >= 0 && openrac_p2p_rtt(a, 1) < 500);
+    CHECK(!openrac_p2p_direct(a, 2, now_ms()));
 
     /* Both ways, in order on loopback, and nothing else in between. */
     for (int i = 0; i < 40; i++) {

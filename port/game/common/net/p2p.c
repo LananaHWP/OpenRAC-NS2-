@@ -11,6 +11,7 @@
  * each place as u32 address and u16 port. Numbers have their high byte first. */
 #include "openrac/net_p2p.h"
 
+#include <errno.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -184,9 +185,22 @@ static void send_to(openrac_p2p* p, struct place at, const uint8_t* bytes, size_
 static int nonblocking(socket_t fd) {
 #ifdef _WIN32
     u_long on = 1;
+    DWORD off = FALSE, size = 0;
+
+    /* A probe to a closed port comes back as an ICMP error, which would fail the next read. */
+    WSAIoctl(fd, _WSAIOW(IOC_VENDOR, 12), &off, sizeof off, NULL, 0, &size, NULL, NULL); /* SIO_UDP_CONNRESET */
     return ioctlsocket(fd, FIONBIO, &on) == 0;
 #else
     return fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK) == 0;
+#endif
+}
+
+/* Whether a failed read only means that nothing is here. */
+static int nothing_more(void) {
+#ifdef _WIN32
+    return WSAGetLastError() == WSAEWOULDBLOCK;
+#else
+    return errno == EAGAIN || errno == EWOULDBLOCK;
 #endif
 }
 
@@ -668,6 +682,9 @@ void openrac_p2p_tick(openrac_p2p* p, int64_t now) {
         socklen_t size = sizeof from;
         const int n = (int)recvfrom(p->fd, (char*)in, sizeof in, 0, (struct sockaddr*)&from, &size);
 
+        if (n < 0 && !nothing_more()) {
+            continue; /* an error of an earlier send: the next packet may be good */
+        }
         if (n <= 0) {
             break;
         }
