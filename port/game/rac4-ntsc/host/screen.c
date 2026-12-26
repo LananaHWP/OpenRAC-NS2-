@@ -47,6 +47,8 @@
 #define FRAME_COPY_TEXTURE (0x0020BCB0u + 8u * 8u)
 /* The frames since the program started. */
 #define FRAME_COUNT 0x002211CCu
+/* The pictures a second a match with more than one hero is to have, 30 or 60 (0x006A9338). */
+#define PICTURE_RATE 0x0021DF60u
 /* The six sound groups' volumes the fade turns down (0x004494E8). */
 #define VOLUMES 0x00171FC8u
 #define VOLUME_GROUPS 6
@@ -70,8 +72,20 @@ void func_004E7638(void) {
     rac4_ui_install();
 }
 
+/* The game adds up what a match's players, weapons, vehicles and map cost (0x006A9338), and one too
+ * dear for the console gets 30 pictures a second: two steps of the game for each picture, which its
+ * drawing and a wait on timer 1 stretch over two fields (level 0's 0x00595A20). Neither takes two
+ * fields here, so both steps passed in one and the match ran at twice its speed. No match is too
+ * dear for the port: every one has a step a field and 60 pictures, as the small ones on the disc. */
+static void every_field(void) {
+    if (RAC4_WORD(int32_t, PICTURE_RATE) == 30) {
+        RAC4_WORD(int32_t, PICTURE_RATE) = 60;
+    }
+}
+
 /* 0x004E7688: the other buffer: the next frame's drawing starts. */
 void func_004E7688(void) {
+    every_field();
     func_004E7688__game();
 
     /* A split screen's next view: the picture goes on. */

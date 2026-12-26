@@ -88,9 +88,7 @@ void draw_results(Front& front, Area body) {
                        && winner != state.results + state.result_count;
 
     if (shown) {
-        openrac_front_person person = winner->person;
-        person.team = winner->team;
-        look().side_player(front, body.cut_right(180.0f), person, say("Winner"));
+        look().side_player(front, body.cut_right(180.0f), winner->person, say("Winner"));
         body.cut_right(theme::kGap);
     }
 
@@ -124,6 +122,9 @@ void draw_results(Front& front, Area body) {
         return lines[static_cast<std::size_t>(n)].result < 0;
     };
     spec.empty = say("Waiting for the results...");
+    // One size for all names, the one the longest needs beside its cup.
+    Fit names;
+    bool measured = !look().even_names;
     const ListResult result = ui.list(rows, spec, [&](const ListRow& row) {
         const Line& at = lines[static_cast<std::size_t>(row.index)];
         Area line = row.area.inset(theme::kPad * 0.5f, 0.0f);
@@ -175,6 +176,18 @@ void draw_results(Front& front, Area body) {
             draw_team(front, {line.x + 7.0f, line.middle_y()}, at.team, 9.0f);
             line.cut_left(20.0f);
         }
+        if (!measured) {
+            measured = true;
+
+            for (int n = 0; n < state.result_count; ++n) {
+                const float cup = state.results[n].won != 0 && !grouped ? 16.0f : 0.0f;
+                const float icons = state.result_icons != 0 ? 42.0f : 0.0f;
+                const Fit one =
+                    paint.fit(state.results[n].person.name, kBodyText, line.w - cup - icons);
+
+                names = {std::min(names.across, one.across), std::min(names.size, one.size)};
+            }
+        }
         if (each.won != 0 && !grouped) {
             paint.icon(Icon::TROPHY, line.cut_right(16.0f), 12.0f, theme::kGold);
         }
@@ -184,8 +197,16 @@ void draw_results(Front& front, Area body) {
             line.cut_right(6.0f);
         }
 
+        if (!look().even_names) {
+            names = paint.fit(each.person.name, kBodyText, line.w);
+        }
+
         paint.text(
-            line, each.person.name, kBodyText, name_colour(each.person.flags, row.item.focused)
+            line,
+            each.person.name,
+            kBodyText,
+            name_colour(each.person.flags, row.item.focused),
+            names
         );
     });
 

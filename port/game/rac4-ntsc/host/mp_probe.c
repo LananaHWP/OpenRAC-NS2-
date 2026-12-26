@@ -30,6 +30,7 @@
 #include "openrac/host_env.h"
 #include "rac4_game.h"
 
+#define TICKS 0x0021DDB8u /* the game's, sixty a second */
 #define TRAFFIC_MS 5000
 #define LOOK_MS 50  /* game_checks/rac4/online.py measures from these */
 #define ASK_MS 1500 /* between two lists, or two tries */
@@ -196,7 +197,7 @@ static void look(const struct mp_client* c) {
         fprintf(
             stderr,
             "mp-probe traffic t=%lld stream %llu %llu datagrams %llu %llu packets %u %u wanted "
-            "%08x\n",
+            "%08x ticks %d at %lld ms\n",
             (long long)now,
             (unsigned long long)t->stream_out,
             (unsigned long long)t->stream_in,
@@ -204,7 +205,9 @@ static void look(const struct mp_client* c) {
             (unsigned long long)t->datagrams_in,
             t->sent,
             t->received,
-            c->state.wanted
+            c->state.wanted,
+            GREF(int32_t, TICKS),
+            (long long)openrac_net_ms()
         );
     }
 
