@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the OpenRAC contributors
 //
-// COOPERATIVE PLAY online: the campaigns that wait for a partner, a row each as the disc lists its
+// COOPERATIVE PLAY online: the campaigns open to others, a row each as the disc lists its
 // saves, beside the planet of the selected one; and HOST GAME, where a campaign of one's own is
 // chosen, with its difficulty and who may join.
 
@@ -95,6 +95,8 @@ void draw_game(Front& front, const ListRow& row, float landscape) {
     const float each = line.h / 3.0f;
     Area first = line.cut_top(each);
     front.ui().ping(first.cut_right(46.0f), game.ping);
+    const std::string players = of_text(game.players, game.most);
+    paint.text(first.cut_right(paint.width(players, kSmallText) + 6.0f), players, kSmallText, tone);
     first.cut_right(4.0f);
 
     if ((game.flags & (OPENRAC_FRONT_GAME_FRIENDS | OPENRAC_FRONT_GAME_INVITED)) != 0) {
@@ -105,7 +107,16 @@ void draw_game(Front& front, const ListRow& row, float landscape) {
 
     const bool friendly = (game.flags & OPENRAC_FRONT_GAME_FRIENDS) != 0;
     paint.text(first, game.host, kBodyText, friendly && !lit ? theme::kFriend : tone);
-    paint.text(line.cut_top(each), game.mission, kSmallText, lit ? theme::kBright : theme::kMuted);
+    // A game that cannot be joined says why in the mission's place.
+    const bool why = refused && game.reason[0] != 0;
+    paint.text(
+        line.cut_top(each),
+        why ? game.reason : game.mission,
+        kSmallText,
+        why   ? theme::kWarning.faded(0.85f)
+        : lit ? theme::kBright
+              : theme::kMuted
+    );
     paint.text(
         {line.x + kStar * 1.12f * 5.0f + 8.0f,
          line.y,
@@ -270,7 +281,7 @@ Frame draw_coop_page(Front& front, std::string_view title) {
         const std::string about = shown->reason[0] != 0 ? std::string(shown->reason)
                                   : (shown->flags & OPENRAC_FRONT_GAME_STARTED) != 0
                                       ? std::string(say("They are playing. You start beside them."))
-                                      : std::string(say("Waiting for a partner"));
+                                      : std::string(say("Waiting for players"));
         draw_planet(
             front, side, shown->planet, shown->host, shown->mission, shown->difficulty, about
         );

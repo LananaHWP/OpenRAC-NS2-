@@ -277,7 +277,7 @@ void draw_invite_popup(Front& front) {
     spec.empty = say("No other friend is online now");
     const ListResult result = ui.list(area, spec, [&](const ListRow& row) {
         const openrac_front_person& person = *online[static_cast<std::size_t>(row.index)];
-        Area line = row.area.inset(theme::kPad * 0.5f, 0.0f);
+        Area line = row.area.inset(theme::kPad * look().row_side, 0.0f);
         const bool sent = has(person, OPENRAC_FRONT_INVITED);
 
         if (sent) {
