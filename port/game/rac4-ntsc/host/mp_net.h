@@ -103,6 +103,8 @@ void rac4_mp_fairplay_shot(int slot, int kind, int item, int32_t stamp);
 
 /* openrac_game_presence while online play is open (mp_presence.c). */
 int rac4_mp_presence(char* out, int size);
+/* What friends read beside the player's name: "In match: Conquest, Sarathos". */
+void rac4_mp_status(char* out, size_t size);
 
 /* ---- Between the four files ---- */
 
