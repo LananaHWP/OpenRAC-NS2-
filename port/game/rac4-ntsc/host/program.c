@@ -22,6 +22,7 @@
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
 #include "rac4_game.h"
+#include "skin_model.h"
 #include "rac4_version.h"
 
 /* What a level's program replaces: hostgen.json's "relocate". */
@@ -82,6 +83,11 @@ int rac4_start_level(int level) {
     /* The menus' own program (level 0) and the levels play.c names. */
     if (level != 0 && !rac4_level_known(level)) {
         return 0;
+    }
+
+    /* A menu's page may be up. */
+    if (loaded_overlay == FRONTBIN_OVERLAY) {
+        rac4_skin_leave();
     }
 
     func_0045CA60(level, 0, -1);

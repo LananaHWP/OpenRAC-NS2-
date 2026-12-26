@@ -289,8 +289,13 @@ static unsigned link_here(void) {
     return here;
 }
 
+/* Whose program ends has left his seat. Only the host knows of the other guests. */
+static unsigned link_seated(void) {
+    return l.seat == 0 || l.wire[0].fd < 0 ? link_here() : (1u << l.seats) - 1u;
+}
+
 const struct coop_link* coop_link_test(int port, int seat, int seats, int ms, int lost) {
-    static const struct coop_link link = {link_send, link_receive, link_wait, link_here};
+    static const struct coop_link link = {link_send, link_receive, link_wait, link_here, link_seated};
 
     l.seat = seat;
     l.seats = seats;

@@ -50,6 +50,9 @@ void rac4_coop_leave(void);
 /* How the last campaign ended, once; RAC4_COOP_GOES_ON while one runs or none did. */
 int rac4_coop_take_end(void);
 
+/* The time since the campaign's last meeting by its ticks, in milliseconds and never 0 (clock.c). */
+uint32_t rac4_coop_ms(void);
+
 /* From the startup (entry.c). */
 void rac4_coop_install(void);
 
