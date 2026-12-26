@@ -276,19 +276,23 @@ int rac4_front_next_team(int32_t session) {
     return 0;
 }
 
-/* The room's title. A guest has it from the list. */
+/* The room's title. A guest has it from the list, which no longer names a room that plays. */
 static const char* room_title(const struct mp_client* c) {
+    static char title[sizeof c->games[0].advert.name];
+    static char code[sizeof c->room.code];
+
     if (c->advert.name[0] != 0) {
         return c->advert.name;
     }
 
     for (int n = 0; n < c->game_count; n++) {
         if (strcmp(c->games[n].code, c->room.code) == 0) {
-            return c->games[n].advert.name;
+            snprintf(title, sizeof title, "%s", c->games[n].advert.name);
+            snprintf(code, sizeof code, "%s", c->room.code);
         }
     }
 
-    return "";
+    return strcmp(code, c->room.code) == 0 ? title : "";
 }
 
 static void fill_room(openrac_front_state* state, const struct mp_client* c) {

@@ -843,8 +843,10 @@ static void test_room(void) {
     openrac_guest_base[SETTINGS_AT + 0x400 + RULE_MINUTES] = 15;
     rac4_front_live(&state);
     CHECK(state.match.minutes == 15 && strcmp(state.match.name, "Friday") == 0);
-    client.room.host = 5;
     client.game_count = 0;
+    rac4_front_live(&state);
+    CHECK(strcmp(state.match.name, "Friday") == 0);
+    client.room.host = 5;
     GREF(uint32_t, NET_RULES) = 0;
 
     /* The second player of this console changes the skin alone. */
