@@ -83,7 +83,7 @@ void draw_results(Front& front, Area body) {
     Area head = Area{table.x, table.y, table.w, theme::kRow}.inset(theme::kPad * 0.5f, 0.0f);
     const Area rows = draw_heading(ui, table, say("PLAYER"), {}, Align::LEFT);
 
-    const float least = ui.touch() ? 25.0f : 19.0f;
+    const float least = ui.touch() ? look().touch_result_pitch : 19.0f;
     head.cut_right(Ui::bar_width(rows, static_cast<int>(lines.size()), least));
 
     for (int n = heads - 1; n >= 0; --n) {
@@ -100,8 +100,9 @@ void draw_results(Front& front, Area body) {
     ListSpec spec;
     spec.name = "results";
     spec.count = static_cast<int>(lines.size());
-    spec.pitch =
-        std::clamp(rows.h / static_cast<float>(std::max(spec.count, 1)), least, std::max(least, theme::kRow));
+    spec.pitch = std::clamp(
+        rows.h / static_cast<float>(std::max(spec.count, 1)), least, std::max(least, theme::kRow)
+    );
     spec.heading = [&lines](int n) {
         return lines[static_cast<std::size_t>(n)].result < 0;
     };

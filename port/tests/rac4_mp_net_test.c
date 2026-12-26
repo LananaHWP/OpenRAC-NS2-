@@ -130,6 +130,13 @@ openrac_transport* openrac_transport_connect(
     return (openrac_transport*)&statics;
 }
 
+/* mp_probe_script.c's, which asks for weapons and heroes: the online check runs it. */
+void rac4_mp_probe_script(void) {}
+
+void rac4_mp_probe_rules(uint8_t rules[0x58]) {
+    (void)rules;
+}
+
 /* mp_controls.c's, tested in rac4_mp_match_test.c */
 void rac4_mp_controls_start(int locals) {
     (void)locals;
@@ -849,6 +856,92 @@ static void test_match(void) {
     rac4_mp_close();
 }
 
+/* Into a room as a guest, through a match, and back in the menu with `s` as the room has it. */
+static struct mp_client* guest_back(uint8_t* s) {
+    static const struct mp_match_player player = {.skin = 3, .team = 1};
+
+    in_level = 0;
+    GREF(int32_t, CURRENT_LEVEL) = 0;
+    GREF(gaddr, NET_SETTINGS) = 0;
+    GREF(uint8_t, NET_STATE + 0x250) = 0;
+    CHECK(rac4_mp_open("server.example", "Player", 1));
+
+    struct mp_client* c = rac4_mp_client();
+
+    c->phase = MP_READY;
+    c->session = 101;
+    c->game_count = 1;
+    strcpy(c->games[0].code, "ABCD");
+    CHECK(rac4_mp_match_join("ABCD", &player));
+    enter(c, 0);
+    rac4_mp_match_update();
+    settings_fill(s);
+    s[SETTINGS_LEVEL] = 44;
+    GREF(int32_t, NET_STATE + 0x10) = 1;
+    GREF(int32_t, NET_STATE + 0x218) = 5000;
+    GREF(int32_t, SETUP + SETTINGS_MAP_AT) = 5000;
+    change(s, 0, 0, SLOT_STARTED);
+    change(s, 1, 1, SLOT_READY);
+    GREF(gaddr, NET_SETTINGS) = SETUP;
+    rac4_mp_match_update();
+    rac4_mp_match_update();
+    CHECK(rac4_mp_match_phase() == MATCH_PLAYING && session.level == 44);
+    session.level = 0;
+    in_level = 1;
+    GREF(int32_t, CURRENT_LEVEL) = 44;
+    rac4_mp_match_update();
+    in_level = 0;
+    GREF(int32_t, CURRENT_LEVEL) = 0;
+    GREF(uint8_t, 0x002209BCu) = 1;
+    rac4_mp_match_update();
+    rac4_mp_match_update();
+    CHECK(rac4_mp_match_phase() == MATCH_SETTINGS);
+    GREF(gaddr, NET_SETTINGS) = SETUP; /* the answer to his REPLAY */
+
+    return c;
+}
+
+/* A guest is back in the menu before the host is, and is sent the settings of the match that is over. */
+static void test_back_first(void) {
+    uint8_t* s = G(SETUP);
+
+    guest_back(s);
+
+    /* While the host is away, no map loads. */
+    for (int i = 0; i < 4; i++) {
+        rac4_mp_match_update();
+        CHECK(rac4_mp_match_phase() == MATCH_SETTINGS && !session.level);
+    }
+
+    /* The host leaves his old game and opens the next: the guest asks for a slot in it. */
+    GREF(gaddr, NET_SETTINGS) = 0;
+    rac4_mp_match_update();
+    CHECK(rac4_mp_match_phase() == MATCH_SETTINGS);
+    change(s, 0, 0, SLOT_JOINED);
+    change(s, 1, 0xFF, SLOT_JOINED);
+    GREF(int32_t, SETUP + SETTINGS_MAP_AT) = -1;
+    GREF(gaddr, NET_SETTINGS) = SETUP;
+    rac4_mp_match_update();
+    CHECK(rac4_mp_match_phase() == MATCH_ASKING && !session.level);
+    rac4_mp_close();
+    rac4_mp_match_leave();
+
+    /* The host never comes back, and the room is the guest's: he stages it, and no map loads. */
+    struct mp_client* c = guest_back(s);
+
+    rac4_mp_match_update();
+    CHECK(rac4_mp_match_phase() == MATCH_SETTINGS);
+    c->room.host = c->session;
+    c->room.started = 1;
+    GREF(uint8_t, NET_STATE + 0x250) = 1;
+    rac4_mp_match_update();
+    rac4_mp_match_update();
+    CHECK(rac4_mp_match_phase() == MATCH_STAGING && !session.level && !s[SETTINGS_STATES]);
+    CHECK(!c->room.started && GREF(int32_t, SETUP + SETTINGS_MAP_AT) == -1);
+    rac4_mp_match_leave();
+    rac4_mp_close();
+}
+
 /* The results a map leaves, as match_finish writes them. */
 static void test_results(void) {
     const gaddr r = 0x001E0D78u;
@@ -1302,6 +1395,7 @@ int main(void) {
     game.gone = 0;
     test_guest();
     test_match();
+    test_back_first();
     test_results();
     test_wide();
     test_numbers();

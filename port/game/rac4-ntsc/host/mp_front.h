@@ -100,6 +100,17 @@ void rac4_front_say_rules(char* out, size_t size, int mode, const uint8_t rules[
 /* Lists `rules` a line each. Returns how many of `most` it wrote. */
 int rac4_front_terms(openrac_front_fact* out, int most, int mode, const uint8_t rules[RULE_BYTES]);
 
+/* mp_front_campaign.c */
+
+/* The planet of the campaign's level `level`, 1 to 15: its name and its pictures. Another number
+ * gives a planet without any. */
+void rac4_front_planet(openrac_front_planet* out, int level);
+/* The missions of `level`, by their place there: writes their names to `out`. Returns how many. */
+int rac4_front_missions(openrac_front_mission* out, int most, int level);
+/* What the campaign calls difficulty `difficulty`, 0 to 4, and what it says about it. */
+const char* rac4_front_difficulty(int difficulty);
+void rac4_front_difficulty_about(char* out, size_t size, int difficulty);
+
 /* mp_front_create.c */
 
 /* The game being made, as the host announces it. */

@@ -37,6 +37,9 @@
 /* The game's sine and cosine (host/trig.c). */
 float func_00453928(float angle);
 float func_00453940(float angle);
+void func_0044DE80(int list, int name, unsigned long long word, int always);
+void func_004E7990(int name, unsigned long long word, int unused);
+unsigned long long func_0045EC28(int number);
 /* The view's part of the screen the interface draws in, in pixels: left, right, top, bottom. */
 void func_00501E20(gaddr left, gaddr right, gaddr top, gaddr bottom);
 /* View `view`'s rectangle on the screen, in pixels: left, top, right, bottom. */
@@ -286,6 +289,12 @@ void func_00449E98(int y0, int y1, int x0, int x1, unsigned long long rgba) {
     }
 }
 
+/* Sprites and accepted glyphs leave their texture set and tell the game's cache (0x0044DF08).
+ * Keep both in step so a later strip can reuse the texture without setting it again. */
+static void sprite_texture(uint64_t texture) {
+    func_0044DE80((int)OPENRAC_DATA(0x00221270u), 6, texture, 1);
+}
+
 /* 0x0044A080: a sprite of whole pixels, `w` by `h` at (x, y), of the tw by th texels at (u, v). */
 void func_0044A080(
     int x,
@@ -310,6 +319,7 @@ void func_0044A080(
         rac4_wide(1);
         draw(&quad, texture);
         rac4_wide(0);
+        sprite_texture(texture);
         return;
     }
 
@@ -318,6 +328,7 @@ void func_0044A080(
     }
 
     draw(&quad, texture);
+    sprite_texture(texture);
 }
 
 /* 0x0044A238: the same at fractions of a pixel. */
@@ -346,6 +357,7 @@ void func_0044A238(
     sample(&quad, (float)u, (float)v, (float)tw, (float)th);
     colour(&quad, (uint32_t)rgba);
     draw(&quad, texture);
+    sprite_texture(texture);
 }
 
 /* A glyph's corners as its builders work them out, left, top, right, bottom; with `snap` on whole
@@ -435,6 +447,7 @@ int func_0044A410(
     }
 
     draw_cell(corners, u, v, tw, th, colours, texture);
+    sprite_texture(texture);
 
     return 1;
 }
@@ -465,6 +478,7 @@ int func_0044A5C8(
     }
 
     draw_cell(corners, u, v, tw, th, colours, texture);
+    sprite_texture(texture);
 
     return 1;
 }
@@ -507,6 +521,7 @@ int func_0044A7D0(
 
     draw_cell(below, u, v, tw, th, shadows, texture);
     draw_cell(corners, u, v, tw, th, colours, texture);
+    sprite_texture(texture);
 
     return 1;
 }
@@ -644,10 +659,44 @@ static void panel_kept(gaddr points, unsigned long long texture) {
     panel_part(texture, middle - half, middle + half, top, bottom, 0.0f, 1.0f);
 }
 
+/* A list with nothing chosen draws its selection box at the page's corner without a size, and the
+ * box's corner pieces round it. The console shows them too, in the few pixels a television hides. */
+#define CORNER_PIECE 16.0f /* as far as a corner piece reaches from its box */
+
+static int s_no_box; /* the last box had no size */
+static float s_no_box_at[2];
+
+/* Whether the quad is a selection box without a size, or one of its corner pieces. */
+static int of_no_box(gaddr points, unsigned long long texture) {
+    const float x = GREF(float, points), y = GREF(float, points + 4u);
+    float far = 0.0f, size = 0.0f;
+
+    for (gaddr i = 0; i < 4; ++i) {
+        const float px = GREF(float, points + 8u * i), py = GREF(float, points + 8u * i + 4u);
+
+        size = fmaxf(size, fmaxf(fabsf(px - x), fabsf(py - y)));
+        far = fmaxf(far, fmaxf(fabsf(px - s_no_box_at[0]), fabsf(py - s_no_box_at[1])));
+    }
+
+    if (texture == 0) {
+        s_no_box = size == 0.0f;
+        s_no_box_at[0] = x;
+        s_no_box_at[1] = y;
+        return s_no_box;
+    }
+
+    s_no_box = s_no_box && far <= CORNER_PIECE;
+    return s_no_box;
+}
+
 /* 0x0044B278: the interface's quad: four points in pixels, a colour each, the whole of its image or
  * none. */
 void func_0044B278(gaddr points, gaddr colours, unsigned long long texture) {
     openrac_ui_quad quad;
+
+    if (of_no_box(points, texture)) {
+        return;
+    }
 
     /* The panel in the empty quarter of three players' screen. */
     if (texture != 0 && rac4_wide_held() && RAC4_WORD(int32_t, SPLIT_SCREEN) == THREE_PLAYERS
@@ -774,6 +823,77 @@ void func_0045EE90(
 
     colour(&quad, TURNED_COLOUR);
     draw(&quad, texture);
+}
+
+/* Level 0's 0x005B1D30, shared by the levels. The target markers turn about a point given as
+ * fractions of their width and height. Their first texel is 1 on each axis, even when mirrored. */
+void func_L00_005B1D30(
+    float x, float y, float width, float height, float angle, int columns, int rows,
+    long long texture, long long z, int rgba, unsigned char flip_u, unsigned char flip_v,
+    float pivot_u, float pivot_v
+) {
+    const float c = func_00453928(angle), s = func_00453940(angle);
+    const float across_x = width * c, across_y = -width * s;
+    const float down_x = height * s, down_y = height * c;
+    openrac_ui_quad quad = {0};
+
+    (void)z; /* The 2D layer draws in call order. */
+    for (int i = 0; i < 4; ++i) {
+        const int right = i & 1, above = i >> 1;
+        const float u = right ? pivot_u : -(1.0f - pivot_u);
+        const float v = above ? -pivot_v : 1.0f - pivot_v;
+        const float px = x + across_x * u + down_x * v;
+        const float py = y + across_y * u + down_y * v;
+
+        rac4_from_chip(
+            openrac_ps2_ftoi(px * 16.0f) + rac4_offset_x() - 8,
+            openrac_ps2_ftoi(py * 16.0f) + rac4_offset_y() - 8,
+            &quad.x[i],
+            &quad.y[i]
+        );
+        quad.u[i] = right != (flip_u != 0) ? (float)columns : 1.0f;
+        quad.v[i] = above != (flip_v != 0) ? (float)rows : 1.0f;
+    }
+
+    colour(&quad, (uint32_t)rgba);
+    draw(&quad, (uint64_t)texture);
+    sprite_texture((uint64_t)texture);
+}
+
+/* Level 0's 0x005B2130. The game lays out the health arcs a segment at a time, the track
+ * before the remaining health. Each triangle takes the colour of its last vertex. */
+void func_L00_005B2130(gaddr corners, gaddr uv, gaddr colours, long long texture, int clamp) {
+    openrac_ui_quad quad = {0};
+
+    for (gaddr i = 0; i < 4; ++i) {
+        const uint32_t xy = GREF(uint32_t, corners + 8u * i);
+        const uint32_t st = GREF(uint32_t, uv + 4u * i);
+
+        rac4_from_chip((int)(xy & 0xFFFFu), (int)(xy >> 16), &quad.x[i], &quad.y[i]);
+        quad.u[i] = (float)(st & 0x3FFFu) / 16.0f;
+        quad.v[i] = (float)((st >> 16) & 0x3FFFu) / 16.0f;
+        quad.rgba[i] = GREF(uint32_t, colours + 4u * i);
+    }
+
+    func_004E7990(8, clamp ? 5 : 0, 0);
+    draw(&quad, (uint64_t)texture);
+    sprite_texture((uint64_t)texture);
+}
+
+/* Level 0's 0x005CAD80. The HUD lookup returns the same width and height exponents as the
+ * image table. The game draws the whole image before its spinning overlay. */
+void func_L00_005CAD80(int index, int x, int y, int w, int h, int alpha) {
+    const uint64_t texture = func_0045EC28(index);
+    const int tw = 1 << ((texture >> 26) & 0xFu);
+    const int th = 1 << ((texture >> 30) & 0xFu);
+    openrac_ui_quad quad = {0};
+
+    place(&quad, chip_x(x), chip_y(y), chip_x(x + w), chip_y(y + h));
+    sample(&quad, 0.0f, 0.0f, (float)tw, (float)th);
+    colour(&quad, (uint32_t)alpha << 24 | 0x7F7F7Fu);
+    draw(&quad, texture);
+    /* This draw sets the texture directly, without updating the game's cache. */
+    func_004E7990(6, texture, 0);
 }
 
 /* The sprite files' shapes (0x004EE5C0): a list of points by their numbers, which 0x004EE370 and its

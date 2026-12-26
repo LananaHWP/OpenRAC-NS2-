@@ -257,8 +257,8 @@ head (each is the offset of the piece of code that reads such a row):
 | 0x30 | the next constant row plus 4 × the frame's next step row |
 
 An **order** makes two joints' worth of one channel: two halves of four
-bytes. A byte names a value: bit 7 set, bits 5–6 the row's number (modulo 4)
-among those of its kind, bits 2–4 the column, bits 0–1 the kind (0 constant,
+bytes. A byte naming a value has bit 7 set. Bits 5 to 6 give the row's number (modulo 4)
+among those of its kind, bits 2 to 4 the column and bits 0 to 1 the kind (0 constant,
 1 steps, 2 whole). The evaluator keeps the last four rows of each kind, and
 has read row *k* + 2 when it makes order *k*. The rotation orders take the
 joints in turn from the first (an odd count leaves the last half unused). In
@@ -511,10 +511,10 @@ log2 width and height); the pixels are 8 bits in row order
 
 | Word | Bits | |
 |---|---|---|
-| 0 | 0–3, 4–15 | page; kerning list, in records |
-| 0 | 16–24, 25–31 | x; left bearing, quarters of a pixel |
-| 1 | 0–8, 9–16 | y; signed top, quarters |
-| 1 | 17–22, 23–28, 29–31 | height; width; right bearing, quarters |
+| 0 | 0 to 3, 4 to 15 | page, kerning list (in records) |
+| 0 | 16 to 24, 25 to 31 | x, left bearing (quarters of a pixel) |
+| 1 | 0 to 8, 9 to 16 | y, signed top (quarters) |
+| 1 | 17 to 22, 23 to 28, 29 to 31 | height, width, right bearing (quarters) |
 
 The bearings are rounded to whole pixels when drawn (`func_004553D8`). A
 kerning record is s16 the next character, s8 quarters, u8 last. A font is 16
@@ -543,7 +543,7 @@ sections below, each an s32 count and its records (`func_0048C5C0`).
 | 9 | node routes | u16 next node, next gate, cost, mask |
 | 10 | group pairs | u16 first group route, s16 count; [from group x groups + to group] |
 | 11 | node pairs | u16 first node route, s16 count; a group's [from x nodes + to] at its first entry |
-| 12–15 | cuboids, spheres, cylinders, paths | s32 number in the gameplay file |
+| 12 to 15 | cuboids, spheres, cylinders, paths | s32 number in the gameplay file |
 | 16 | empty, not loaded | |
 | 17 | area exits | u16 node, node of the other area (version 2) |
 | 18 | areas | u16 first group, count, first exit, count, 0, 0 (version 2) |
