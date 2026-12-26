@@ -207,6 +207,12 @@ static void test_digests(void) {
     rac4_mp_integrity_tick();
     CHECK(memcmp(first + 9, out.body + 9, 16) && !memcmp(first + 25, out.body + 25, 16));
     memcpy(first, out.body, sizeof first);
+
+    /* A weapon taken by a player is no rule. */
+    GREF(int16_t, ITEMS + 5 * 0xB0 + 0x40) = 0x20;
+    receive(check, sizeof check);
+    rac4_mp_integrity_tick();
+    CHECK(!memcmp(first + 9, out.body + 9, 32));
     GREF(uint8_t, RULES + 0x57) = 1;
     receive(check, sizeof check);
     rac4_mp_integrity_tick();
