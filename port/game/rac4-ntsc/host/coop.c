@@ -453,7 +453,8 @@ static void request_level(int level, int save, int mission) {
 void func_004B7188(int yes) {
     if (yes == 0 || s.phase != RUNNING) {
         func_004B7188__game(yes);
-    } else if (seat_count() > 1 && s.answered != s.own) {
+    } else if (s.answered != s.own) {
+        /* He may be gone already: his computer is some ticks ahead of this one. */
         fprintf(stderr, "[info] rac4: co-op: seat %d quits\n", s.answered);
         s.quitter = s.answered;
     } else {
