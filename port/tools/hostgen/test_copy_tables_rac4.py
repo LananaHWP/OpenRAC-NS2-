@@ -252,6 +252,17 @@ class Release(unittest.TestCase):
             self.assertEqual(found, [("func_L02_00600300", 0x21E900, 1, 0x21E900)])
             self.assertEqual(tables.refiled(FakeRelease(0x21E900, 0x21E900), source, 0x21E000, 0x400000, GP), [])
 
+    def test_a_prefixed_name_can_belong_to_the_files_level(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(tables, "first_names", return_value=self.NAMES):
+            source = Path(folder)
+            (source / "config/us").mkdir(parents=True)
+            (source / "src/overlays/shared").mkdir(parents=True)
+            file = "src/overlays/shared/L01_00500300.c"
+            (source / file).write_text("extern int D_L02_0021E700, D_L02_0021E500;\n")
+            (source / "config/us/map.tsv").write_text(f"func_L01_00500300\t{file}\tmatch\n")
+            found = tables.refiled(FakeRelease(0x21E900, 0x21F000), source, 0x21E000, 0x400000, GP)
+            self.assertEqual(found, [("func_L02_00600300", 0x21E900, 1, 0x21E900)])
+
 
 if __name__ == "__main__":
     unittest.main()
