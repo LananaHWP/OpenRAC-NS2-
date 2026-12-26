@@ -270,12 +270,17 @@ static void on_destroy(int creator, int id) {
     game.destroyed++;
 }
 
+void func_L00_006F7E18(gaddr message);
+
 static int on_message(int connection, int channel, int client, gaddr body) {
     CHECK(connection == MP_CONNECTION);
     game.got++;
     game.channel = channel;
     game.client = client;
     memcpy(game.body, G(body), sizeof game.body);
+    if (channel == CHANNEL_MATCH_STATE) {
+        func_L00_006F7E18(body);
+    }
 
     return 1;
 }
@@ -991,6 +996,36 @@ static void test_back_first(void) {
     rac4_mp_close();
 }
 
+/* A guest changes skin. The host takes the name and clan from this packet. */
+static void test_wide_change(void) {
+    uint8_t* s = G(SETUP);
+    struct mp_client* c = guest_back(s);
+    const int slots[] = {10, 16, 23};
+
+    c->room.capacity = 24;
+    mp_wide_open(24);
+    change(s, 0, 0, SLOT_JOINED);
+    change(s, 1, 0xFF, SLOT_JOINED);
+    for (size_t i = 0; i < sizeof slots / sizeof slots[0]; i++) {
+        const int slot = slots[i];
+        GREF(uint8_t, mp_wide_at(WIDE_GS_CLIENTS, slot)) = 1;
+        strcpy(G(mp_wide_at(WIDE_GS_NAMES, slot)), "Fifteen letters");
+        strcpy(G(mp_wide_at(WIDE_GS_CLANS, slot)), "CLAN");
+        rac4_mp_match_update();
+        const size_t before = c->out_len;
+        CHECK(rac4_mp_match_change(slot, 1, 5, 0));
+        CHECK(c->out_len >= before + 0x20);
+        const uint8_t* body = c->out + c->out_len - 0x20;
+        CHECK(body[-1] == CHANNEL_SLOT_UPDATE && body[0] == slot);
+        CHECK(!strcmp((const char*)body + 7, "Fifteen letters"));
+        CHECK(!strcmp((const char*)body + 0x17, "CLAN"));
+        GREF(uint8_t, mp_wide_at(WIDE_GS_CLIENTS, slot)) = 0xFF;
+    }
+    rac4_mp_match_leave();
+    rac4_mp_close();
+    mp_wide_open(0);
+}
+
 /* The results a map leaves, as match_finish writes them. */
 static void test_results(void) {
     const gaddr r = 0x001E0D78u;
@@ -1230,6 +1265,9 @@ static int kills_counted, scores_taken;
 
 void func_00543338(void) {
     kills_counted++;
+    if (mp_wide_slots() == 24) {
+        GREF(int16_t, mp_wide_at(WIDE_SCORE_KILLS, 23))++;
+    }
 }
 
 void func_L00_006F7E18__game(gaddr message) {
@@ -1237,9 +1275,8 @@ void func_L00_006F7E18__game(gaddr message) {
     scores_taken++;
 }
 
-void func_L00_006F7E18(gaddr message);
-
 static void test_last_scores(void) {
+    kills_counted = scores_taken = 0;
     memset(G(REQUEST), 0, 0x10);
     GREF(uint8_t, REQUEST + 0xC) = 0x40;
     func_L00_006F7E18(REQUEST);
@@ -1356,6 +1393,55 @@ static void test_wide(void) {
         CHECK(rac4_mp_wide_address(first - 1, t) == first - 1);
     }
 
+    /* 0061E808 clears all ten team columns. At 14 players the elapsed-time column would
+     * overwrite the pointer to the map's teams, then the score mode and spawn pointer. */
+    for (int t = WIDE_SCORE_TEAM_POINTS; t <= WIDE_SCORE_TEAM_FLAGS; t++) {
+        const gaddr first = mp_wide_at(t, 0), size = mp_wide_at(t, 1) - first;
+        for (int i = 10; i < 24; i++) {
+            memset(G(rac4_mp_wide_address(first + (gaddr)i * size, t)), i, size);
+        }
+    }
+    CHECK(WIDE_SCORE_TEAM_FLAGS - WIDE_SCORE_TEAM_POINTS == 9);
+    for (int i = 10; i < 24; i++) {
+        const gaddr address = MATCH_STATE + 0x624u + (gaddr)i * 4;
+        CHECK(GREF(uint32_t, rac4_mp_wide_address(address, WIDE_SCORE_TEAM_TIME))
+              == 0x01010101u * (uint32_t)i);
+        CHECK(GREF(uint32_t, address) == 0);
+    }
+
+    /* Queue a whole room of deaths twice before the next match tick. The node timers
+     * start immediately after record 19. */
+    for (unsigned i = 0; i < 48; i++) {
+        const gaddr address = rac4_mp_wide_address(0x00354EA0u + 24 * i, WIDE_KILL_PAIRS);
+        memset(G(address), (int)i + 1, 24);
+    }
+    CHECK(GREF(uint32_t, 0x00355080u) == 0);
+    for (unsigned i = 0; i < 48; i++) {
+        const gaddr address = mp_wide_at(WIDE_KILL_PAIRS, i / 2) + 24 * (i % 2);
+        CHECK(GREF(uint8_t, address) == i + 1 && GREF(uint8_t, address + 23) == i + 1);
+    }
+
+    /* A full team, then a second finish at the same width. The list's count and score
+     * start where the last four members would have been. */
+    const gaddr team = mp_wide_at(WIDE_RESULT_TEAMS, 0) + 23 * 100;
+    const gaddr count = mp_wide_at(WIDE_RESULT_TEAMS, 23) + 0x50;
+    GREF(int, count) = 24;
+    for (unsigned i = 0; i < 24; i++) {
+        GREF(unsigned, rac4_mp_wide_address(team + 4 * i, WIDE_MEMBERS)) = i;
+    }
+    for (unsigned i = 0; i < 24; i++) {
+        CHECK(GREF(unsigned, rac4_mp_wide_address(team + 4 * i, WIDE_MEMBERS)) == i);
+    }
+    CHECK(GREF(int, count) == 24);
+    GREF(int, mp_wide_at(WIDE_RESULT_LEFT, 16)) = 1;
+    GREF(int16_t, mp_wide_at(WIDE_RESULT_LAST_1, 23)) = 9;
+    mp_wide_open(24);
+    CHECK(GREF(int, count) == 24);
+    CHECK(rac4_mp_wide_address(MATCH_RESULTS, WIDE_CLEAR_RESULTS) == MATCH_RESULTS);
+    CHECK(!GREF(int, count) && !GREF(int, mp_wide_at(WIDE_RESULT_LEFT, 16)));
+    CHECK(!GREF(int16_t, mp_wide_at(WIDE_RESULT_LAST_1, 23)));
+    CHECK(GREF(uint8_t, mp_wide_at(WIDE_KILL_PAIRS, 23)) == 47);
+
     /* A colour for everybody without teams: eleven are the disc's, then the ten again. */
     for (int t = WIDE_COLOR_BEAM; t < WIDE_TABLES; t++) {
         const gaddr first = mp_wide_at(t, 0), size = mp_wide_at(t, 1) - first;
@@ -1419,6 +1505,10 @@ static void test_wide(void) {
     arrive(c, 100, RELAY_ROOM_PACKET, state, sizeof state);
     func_01E9E798();
     CHECK(game.got == 1 && GREF(int16_t, mp_wide_at(WIDE_SCORE_LAST_2, 23)) == 9);
+    CHECK(kills_counted == 1 && GREF(int16_t, mp_wide_at(WIDE_SCORE_KILLS, 23)) == 0);
+    arrive(c, 100, RELAY_ROOM_PACKET, state, sizeof state);
+    func_01E9E798();
+    CHECK(game.got == 1); /* a second result needs its own rows */
     memset(rows, 0, sizeof rows);
     CHECK(
         mp_wide_match_write(rows, sizeof rows, 24) == sizeof rows - 1 && rows[sizeof rows - 3] == 9
@@ -1445,6 +1535,7 @@ int main(void) {
     test_guest();
     test_match();
     test_back_first();
+    test_wide_change();
     test_results();
     test_wide();
     test_numbers();

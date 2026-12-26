@@ -82,7 +82,6 @@ gaddr mp_net_words(int32_t a, int32_t b, int32_t c) {
 #define EVENT_FREE 0x00220D88u
 #define EVENT_NEXT 0x58u
 #define KILLS_QUEUED 0x00220E4Cu
-#define KILLS_MOST 30
 #define EVENTS_ENOUGH 2 /* mp_validate.c asks for no more */
 
 gaddr mp_hero(int slot) {
@@ -140,7 +139,7 @@ static const struct mp_world* world_now(void* user) {
         w->events_free++;
     }
 
-    w->kills_free = KILLS_MOST - RAC4_HERE(int32_t, KILLS_QUEUED);
+    w->kills_free = 2 * mp_wide_slots() - RAC4_HERE(int32_t, KILLS_QUEUED);
 
     return w;
 }

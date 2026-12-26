@@ -154,18 +154,25 @@ static uint32_t color_of(uint32_t team) {
     return team > NO_TEAM ? (team - 1) % NO_TEAM : team;
 }
 
-/* Where a team's list has a player: past its twenty is its count, and the write goes nowhere. */
-static uint32_t member(uint32_t address) {
-    static gaddr nowhere;
-    const uint32_t past = (address - game_rows(WIDE_RESULT_TEAMS)) % tables[WIDE_RESULT_TEAMS].bytes;
+/* Each team has twenty member IDs followed by its count and totals. */
+#define TEAM_MEMBERS 20u
+#define MORE_MEMBERS ((MP_ROOM_MAX - TEAM_MEMBERS) * 4u)
+static gaddr extra_members;
 
-    if (past < 20 * 4) {
+static uint32_t member(uint32_t address) {
+    const uint32_t offset = address - game_rows(WIDE_RESULT_TEAMS);
+    const uint32_t team = offset / tables[WIDE_RESULT_TEAMS].bytes;
+    const uint32_t past = offset % tables[WIDE_RESULT_TEAMS].bytes - TEAM_MEMBERS * 4u;
+
+    if (team >= MP_ROOM_MAX || past >= MORE_MEMBERS) {
         return rac4_mp_wide_address(address, WIDE_RESULT_TEAMS);
     }
 
-    nowhere = nowhere ? nowhere : openrac_guest_static(4);
+    if (!extra_members) {
+        extra_members = openrac_guest_static(MP_ROOM_MAX * MORE_MEMBERS);
+    }
 
-    return nowhere;
+    return extra_members + team * MORE_MEMBERS + past;
 }
 
 uint32_t rac4_mp_wide_address(uint32_t address, int table) {
@@ -175,6 +182,16 @@ uint32_t rac4_mp_wide_address(uint32_t address, int table) {
 
     if (table == WIDE_MEMBERS) {
         return member(address);
+    }
+
+    if (table == WIDE_CLEAR_RESULTS) {
+        for (int i = WIDE_RESULT_TEAMS; i < WIDE_HERO_POOL; i++) {
+            memset(G(port_rows(i)), 0, (size_t)tables[i].bytes * MP_WIDE_ROWS);
+        }
+        if (extra_members) {
+            memset(G(extra_members), 0, MP_ROOM_MAX * MORE_MEMBERS);
+        }
+        return address;
     }
 
     if (table == WIDE_TINT) {

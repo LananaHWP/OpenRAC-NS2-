@@ -475,7 +475,6 @@ void rac4_mp_match_leave(void) {
 }
 
 int rac4_mp_match_change(int slot, int team, int skin, int ready) {
-    const gaddr s = settings();
     uint8_t body[SLOT_BYTES] = {0};
 
     if (match.phase != MATCH_STAGING || slot < 0 || slot >= mp_wide_slots() || skin < 0
@@ -497,8 +496,8 @@ int rac4_mp_match_change(int slot, int team, int skin, int ready) {
     body[0] = (uint8_t)slot;
     body[4] = (uint8_t)team;
     body[5] = (uint8_t)skin;
-    memcpy(body + 7, G(s + (gaddr)slot * 16), 15);
-    memcpy(body + 0x17, G(s + SETTINGS_CLANS + (gaddr)slot * 8), 4);
+    memcpy(body + 7, G(mp_wide_at(WIDE_GS_NAMES, slot)), NAME_BYTES - 1);
+    memcpy(body + 0x17, G(mp_wide_at(WIDE_GS_CLANS, slot)), CLAN_BYTES - 1);
 
     /* The host takes the names and colours with any state but ready (0x0015FE78). */
     const int to = mp_client_host(rac4_mp_client());
