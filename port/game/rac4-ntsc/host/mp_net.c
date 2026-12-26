@@ -540,6 +540,7 @@ int func_0015ADA8(void) {
     rac4_talk_tick();
     rac4_mp_report_tick();
     rac4_mp_integrity_tick();
+    rac4_mp_fairplay_tick();
 
     return result;
 }
