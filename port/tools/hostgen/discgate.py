@@ -326,6 +326,19 @@ def build_runner(game: Game, jobs: int) -> Path:
                      "uint32_t rac4_mp_wide_address(uint32_t address, int) { return address; }\n"
                      "uint32_t rac4_mp_wide_rowoff(uint32_t slot, uint32_t row) { return slot + row; }\n"
                      "int rac4_mp_wide_bound(int count) { return count; }\n}\n")
+    # Three and four heroes of the campaign (host/coop_store.c, coop_rules.c): the port's own C with the disc's two.
+    store = (game.game / "host/coop_store.c").read_text(encoding="utf-8")
+    several = "return (n == 3 || n == 4) &&"
+    if several not in store:
+        raise RuntimeError("host/coop_store.c: its seats() is no longer the one the gate knows")
+    coop = out / "coop.c"
+    coop.write_text(store.replace(several, "return 0 &&") +
+                    '#include "coop_heroes.h"\n'
+                    "int rac4_coop_wide(void) { return 0; }\n"
+                    "int rac4_coop_heroes(void) { return 2; }\n"
+                    "gaddr rac4_coop_hero(int slot) { return hero_at(slot); }\n"
+                    "int rac4_coop_up(gaddr hero) { return hero != 0 && GREF(float, hero + HERO_HEALTH) > 0.0f; }\n"
+                    "int game_coop_page_hero(int page) { return page != 1; }\n")
     renamed = [f"-D{name}={name}_of_the_runtime" for name in REPLACED]
     here = Path(__file__).parent / "tests"
     ps2 = ["-I", INTERPRETER, "-I", INTERPRETER / "ps2"]
@@ -333,7 +346,7 @@ def build_runner(game: Game, jobs: int) -> Path:
     work += [(["clang++", "-std=c++20", *flags, *include, *renamed], p)
              for p in (*(PORT / r for r in (*discdiff.RUNTIME, "runtime/guest.cpp")), crash)]
     work += [(["clang", "-std=gnu11", *flags, *include, "-I", game.game / "host"], p)
-             for p in (game.game / "host/vu0_programs.c", PORT / "game/common/lib/vu0_sine.c")]
+             for p in (coop, game.game / "host/coop_rules.c", game.game / "host/vu0_programs.c", PORT / "game/common/lib/vu0_sine.c")]
     work += [(["clang++", "-std=c++20", *flags, "-DDISCDIFF_LINKED", *include, *ps2], here / "discdiff.cpp")]
 
     def one(numbered) -> Path:
