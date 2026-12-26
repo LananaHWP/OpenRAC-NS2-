@@ -17,6 +17,8 @@ void rac4_probe_steps(void);
 
 /* mp_probe_script.c: what this console's hero does in the match, and the scores it sees. */
 void rac4_mp_probe_script(void);
+/* Whether the script leaves it to the pad to get ready for the next match; presses it once the RESULTS are up. */
+int rac4_mp_probe_by_hand(int results);
 /* The script's presses, over the first pad's packet of 32 bytes (pad.c). */
 void rac4_mp_probe_pad(uint8_t packet[32]);
 /* OPENRAC_RAC4_MP_RULES over a mode's own rules: "OFFSET=VALUE,...", the offset hexadecimal. */

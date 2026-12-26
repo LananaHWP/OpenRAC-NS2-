@@ -20,6 +20,8 @@
  *   health H               this hero's health
  *   press MASK MS [X Y [X Y]]  holds buttons, as OPENRAC_PRESS has them, and the left and right stick
  *   drop                   closes the link to the server
+ *   hand                   after the match this console gets ready by PLAY AGAIN on its results, pressed on the
+ *                          pad five seconds after they came, not by itself
  *   mobys [CLASS]          prints the map's mobys
  *
  * "SECONDS odd COMMAND" and "SECONDS even COMMAND" are for the heroes of every other slot, so that a full room can
@@ -85,6 +87,8 @@ static struct {
     int began;        /* the match's start it was read for */
     int told;         /* the last second whose score was printed */
     int points;       /* the sum of what was scored when it was printed */
+    int hand;         /* PLAY AGAIN is pressed on the pad */
+    int64_t again;    /* when: 0 without results, -1 once it was */
 } script;
 
 #define PRESSES 8
@@ -389,6 +393,8 @@ static void run_command(const char* name, const char* words) {
 
     if (strcmp(name, "drop") == 0) {
         rac4_mp_close();
+    } else if (strcmp(name, "hand") == 0) {
+        script.hand = 1;
     } else if (strcmp(name, "mobys") == 0) {
         print_mobys(atoi(words));
     } else if (strcmp(name, "away") == 0) {
@@ -588,6 +594,26 @@ void rac4_mp_probe_script(void) {
         run_command(name, words);
         return;
     }
+}
+
+int rac4_mp_probe_by_hand(int results) {
+    const int64_t now = openrac_net_ms();
+
+    if (!script.hand) {
+        return 0;
+    }
+
+    if (!results) {
+        script.again = 0;
+    } else if (script.again == 0) {
+        script.again = now + 5000;
+    } else if (script.again > 0 && now >= script.again) {
+        script.again = -1;
+        fprintf(stderr, "mp-probe presses PLAY AGAIN\n");
+        add_press("2000 100");
+    }
+
+    return 1;
 }
 
 void rac4_mp_probe_rules(uint8_t rules[PROBE_RULES]) {
