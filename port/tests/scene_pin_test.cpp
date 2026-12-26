@@ -1719,6 +1719,42 @@ void test_level_placements() {
     pin("level placements", text, kLevelPlacementsPin);
 }
 
+// Checks that an animated model in a linked mod folder still shares the level's paint.
+void test_linked_mod_textures() {
+#ifndef _WIN32
+    // Creating directory links can require extra privileges on Windows.
+    const fs::path root = fresh_folder("linked_mod");
+    const fs::path dir = root / "level_03";
+    const fs::path mod = root / "mod";
+    const fs::path link = root / "link";
+
+    // A format 4 level and a mod with one spinning copy of its square, both naming the same paint.
+    write_manifest(dir, 4, "square.gltf");
+    write_square(dir / "square.gltf");
+    write_png(dir / "textures" / "paint.png", 1, 1, {255, 255, 255, 255});
+    write_square(mod / "spin.gltf");
+    write_text(
+        mod / "animated.json",
+        std::format(
+            R"({{"format":1,"objects":[{{"model":"spin.gltf","matrix":{},)"
+            R"("spin_axis":[0,0,1],"spin_speed":1}}]}})",
+            moved(0, 0, 1)
+        )
+    );
+    fs::create_directory_symlink(mod, link);
+
+    scene::LevelData level;
+    std::string error;
+
+    CHECK(scene::load_level(dir, level, error, {.edited = link / "placements.json"}));
+    CHECK(level.spins.size() == 1);
+    CHECK(level.missing_images == 0);
+    CHECK(level.image_paths.size() == 1);
+
+    fs::remove_all(root);
+#endif
+}
+
 // Deadlocked's paint jobs: picture n of every job is one swapped texture, when some face wears it,
 // and a job with fewer pictures has none there.
 void test_player_paints() {
@@ -2787,6 +2823,7 @@ int run_tests() {
     test_level_packs();
     test_glow_maps();
     test_level_placements();
+    test_linked_mod_textures();
     test_player_paints();
     test_skinned_preview();
     test_camera_walls();
