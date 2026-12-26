@@ -37,6 +37,7 @@ ENTRY = struct.Struct("<ihhhhHh")
 ESCAPE = re.compile(rb"\\x([0-9A-F]{2})")
 PRINT = re.compile(rb"(-?\d+),(-?\d+)\|([^\t]*)")
 WORD = re.compile(rb"(?:[A-Za-z']|[\x80-\xff].|\x19)+", re.DOTALL)
+PAIR = re.compile(rb"[\x80-\xff].", re.DOTALL)
 FORM = re.compile(rb"%[-+ 0#]*\d*(?:\.\d+)?[a-zA-Z]")
 # The calls that take a text's number: the function and which argument it is.
 CALLS = {"func_0045E038": 0, "func_0045E080": 0, "func_00496CB0": 1, "func_0047B7F8": 2}
@@ -120,8 +121,8 @@ class Known:
     def right(self, text: bytes) -> bool:
         if text.strip(b" ") == b"" or text in self.all:
             return True
-        # Codes 0x00 to 0x07 mean nothing to the font: only rubbish has them.
-        if any(code < 8 for code in text):
+        # Codes 0x00 to 0x07 mean nothing to the font but as a letter's second byte: only rubbish has them.
+        if any(code < 8 for code in PAIR.sub(b"", text)):
             return False
         return all(word.lower() in self.words for word in WORD.findall(text))
 
@@ -208,7 +209,7 @@ def main(arguments_: list[str]) -> int:
             for (level, language), count in sorted(counts.items()):
                 print(f"{path}: level {level} language {language}: {count} texts")
     elif kind == "log":
-        known = Known(disc.level(1) + disc.level(0))
+        known = Known(disc.level(1) + disc.level(0) + [dict(enumerate(allowed_texts()))])
         for path in paths:
             with open(path, "rb") as lines:
                 more, count = check_log(lines, known, allowed_texts())
