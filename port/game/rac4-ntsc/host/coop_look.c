@@ -378,6 +378,14 @@ static void draw_others(const Page* p) {
             );
             room -= taken + 4 * s;
         }
+        if (seat->direct) {
+            const float taken = 22 * s;
+
+            mp_draw_label(
+                v, "P2P", left + room - taken / 2, name_y, taken, 0.6f * s, OPENRAC_STEEL_GREY, 1
+            );
+            room -= taken + 4 * s;
+        }
 
         mp_draw_words(
             v,
@@ -702,10 +710,11 @@ float rac4_coop_panel_foot(void) {
 
 void rac4_coop_demo(void) {
     static const struct rac4_coop_seat SEATS[RAC4_COOP_SEATS] = {
-        {1, RAC4_COOP_PLAYING, -1, 0, 10, 10, "Veradictus"},
-        {1, RAC4_COOP_PLAYING, -1, 1, 7, 10, "Skrunch"},
-        {1, RAC4_COOP_PLAYING, -1, 2, 10, 10, "Małgosia"},
-        {1, RAC4_COOP_PLAYING, -1, 3, 3, 10, "xX_Tyhrranoid_Xx"},
+        /* Skrunch and the last are reached directly. */
+        {1, RAC4_COOP_PLAYING, -1, 0, 10, 10, "Veradictus", 0},
+        {1, RAC4_COOP_PLAYING, -1, 1, 7, 10, "Skrunch", 1},
+        {1, RAC4_COOP_PLAYING, -1, 2, 10, 10, "Małgosia", 0},
+        {1, RAC4_COOP_PLAYING, -1, 3, 3, 10, "xX_Tyhrranoid_Xx", 1},
     };
     const char* const wanted = openrac_env_string("OPENRAC_RAC4_COOP_DEMO");
 

@@ -54,6 +54,7 @@ struct rac4_coop_seat {
     int team;    /* the suit's colour */
     float health, health_most;
     char name[33]; /* UTF-8 */
+    int direct;    /* reached straight, not through the server (coop_direct.h) */
 };
 
 struct rac4_coop_view {

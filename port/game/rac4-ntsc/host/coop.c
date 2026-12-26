@@ -25,6 +25,7 @@
 #endif
 
 #include "coop_card.h"
+#include "coop_direct.h"
 #include "coop_link.h"
 #include "coop_look.h"
 #include "coop_mouse.h"
@@ -758,6 +759,7 @@ static void show_others(unsigned waiting) {
 
         seat->here = (int)(s.seats >> i & 1u);
         seat->seconds = -1;
+        seat->direct = (int)(coop_direct_reached() >> i & 1u);
 
         /* Who left keeps his name for the line that tells it. */
         if (name[0] != 0) {
