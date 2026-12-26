@@ -12,6 +12,7 @@
 #include "../game/rac4-ntsc/host/mp_match.h"
 #include "../game/rac4-ntsc/host/mp_net.h"
 #include "../game/rac4-ntsc/host/mp_results.h"
+#include "../game/rac4-ntsc/host/mp_wide.h"
 #include "mpui/words.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
@@ -51,6 +52,11 @@ static struct mp_advert asked_advert;
 static int plain_create;
 
 gaddr openrac_relocate_data(gaddr address) {
+    return address;
+}
+
+gaddr openrac_relocate_level_data(int from, gaddr address) {
+    (void)from;
     return address;
 }
 
@@ -721,6 +727,41 @@ static void test_listed(void) {
     give(OPENRAC_FRONT_DO_CANCEL, 0, 0, 0, "");
 }
 
+static void test_full_room(void) {
+    memset(&client, 0, sizeof client);
+    client.phase = MP_READY;
+    client.session = client.room.host = 100;
+    client.room.in = 1;
+    phase = MATCH_STAGING;
+    GREF(gaddr, NET_SETTINGS) = SETTINGS_AT;
+    memset(G(SETTINGS_AT), 0, GAME_SETTINGS_BYTES);
+    GREF(uint8_t, SETTINGS_AT + SETTINGS_LEVEL) = 44;
+    GREF(uint8_t, SETTINGS_AT + SETTINGS_MODE) = MODE_CAPTURE_THE_FLAG;
+    const int widths[] = {11, 17, 24};
+    for (int k = 0; k < COUNT(widths); k++) {
+        const int width = widths[k];
+        client.room.count = client.room.capacity = width;
+        mp_wide_open(width);
+        for (int i = 0; i < width; i++) {
+            client.room.member[i] = (struct mp_member){.session = 100 + i, .client = i};
+            snprintf(G(mp_wide_at(WIDE_GS_NAMES, i)), 16, "Pilot%d", i + 1);
+            snprintf(G(mp_wide_at(WIDE_GS_CLANS, i)), 8, "C%d", i + 1);
+            GREF(uint8_t, mp_wide_at(WIDE_GS_CLIENTS, i)) = (uint8_t)i;
+            GREF(uint8_t, mp_wide_at(WIDE_GS_TEAMS, i)) = i % 2;
+            GREF(uint8_t, mp_wide_at(WIDE_GS_STATES, i)) = SLOT_READY;
+        }
+        rac4_front_live(&state);
+        CHECK(state.people_count == width && state.match.ready == width);
+        for (int i = 0; i < width; i++) {
+            const openrac_front_person* p = &state.people[i];
+            CHECK(p->slot == i && p->team == i % 2 && p->session == 100 + i);
+            CHECK(!strcmp(p->name, G(mp_wide_at(WIDE_GS_NAMES, i))));
+            CHECK(!strcmp(p->clan, G(mp_wide_at(WIDE_GS_CLANS, i))));
+        }
+    }
+    mp_wide_open(0);
+}
+
 static void test_room(void) {
     uint8_t* s = openrac_guest_base + SETTINGS_AT;
 
@@ -879,6 +920,7 @@ int main(void) {
     test_create();
     test_games();
     test_listed();
+    test_full_room();
     test_room();
     test_results();
     test_servers();
