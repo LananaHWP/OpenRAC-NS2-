@@ -393,3 +393,143 @@ void func_004FAAA8(void) {
     effect.strength = strength > 0xFFu ? 0xFFu : strength;
     openrac_frame_screen_effect(&effect);
 }
+
+/* Weather (level 0's 0x0068E1C0) and the Colorblind cheat share the end of one view.
+ * Keep the game's choice of layers, lightning, wind and two scrolling texture mappings.
+ * 0x004FB940 closes this group before the reticle and HUD, even with all effects off. */
+#define WEATHER_RECORD GREF(gaddr, OPENRAC_LDATA(0, 0x002202F8u))
+#define VIEW_PLANES OPENRAC_DATA(0x00237240u)
+
+static openrac_atmosphere s_air;
+static int s_weather_copy;
+
+int func_L00_0068BD20(int layer, gaddr colours, gaddr corners, int scaled);
+unsigned long long func_00448F98(int number);
+void func_004F8778__game(
+    int texture, int width, int height, int add, int distance, int weight, unsigned rgb, unsigned z
+);
+void func_004FB940__game(void);
+
+/* The current view is the source of both tints. 004F7FD8 builds the blur from record +50. */
+void func_L00_0068C370(void) {
+    s_weather_copy = 1;
+}
+
+/* The part of a whole weather picture that the player sees, including the extra width. */
+typedef struct {
+    float w, h, wider;
+} weather_size;
+
+static weather_size weather_view(void) {
+    const float wider = openrac_game_picture_wider();
+    weather_size view = {wider, 1.0f, wider};
+    float rect[4];
+
+    if (rac4_view_covers(rect)) {
+        int width, height;
+
+        rac4_screen_size(&width, &height);
+        view.w = (rect[2] - rect[0]) / (float)width;
+        view.h = (rect[3] - rect[1]) / (float)height;
+    }
+    return view;
+}
+
+/* 00688B08 gives corners in sixteenths of a texel. 004F8778 reads the view's fraction of the
+ * 256 x 208 picture from its top left. Extend that interval symmetrically on wider screens. */
+static void weather_uv(float out[8], gaddr corners, const openrac_game_ui_image* image) {
+    const weather_size view = weather_view();
+
+    for (gaddr axis = 0; axis < 2; ++axis) {
+        const gaddr at = corners + 4u * axis;
+        const float unit = 16.0f * (float)(axis == 0 ? image->width : image->height);
+        const float left = GREF(float, at), right = GREF(float, at + 8u);
+        const float bottom_left = GREF(float, at + 16u), bottom_right = GREF(float, at + 24u);
+
+        for (gaddr i = 0; i < 4; ++i) {
+            const float x = view.w * (0.5f / view.wider + ((i & 1) ? 0.5f : -0.5f));
+            const float y = (i & 2) ? view.h : 0.0f;
+            const float top = left + (right - left) * x;
+            const float bottom = bottom_left + (bottom_right - bottom_left) * x;
+
+            out[2 * i + axis] = (top + (bottom - top) * y) / unit;
+        }
+    }
+}
+
+/* Each weather record uses at most one of the two texture slots. The two draws of that
+ * texture are weighted and summed. Their order depends on the phase but their sum does not. */
+void func_L00_0068BEE0(gaddr cursor, int layer) {
+    (void)cursor;
+    const int number = GREF(uint8_t, WEATHER_RECORD + 0x68u + (gaddr)layer);
+
+    if (!number) {
+        return;
+    }
+
+    GFRAME(words, 16u + 64u);
+    const gaddr corners = words + 16u;
+
+    if (!func_L00_0068BD20(layer, words, corners, 1)
+        || !rac4_texture_image(func_00448F98(number), &s_air.veil)) {
+        return;
+    }
+
+    /* When only slot one is present (Ghost Station), 0068E1C0 skips 0068C840.
+     * The blend then reads the world's original alpha, still subject to the depth test. */
+    s_air.veil_uses_alpha = layer == 1 && !s_weather_copy;
+    for (gaddr i = 0; i < 2; ++i) {
+        s_air.colour[i] = GREF(uint32_t, words + i * 4u);
+        weather_uv(s_air.uv[i], corners + i * 32u, &s_air.veil);
+    }
+}
+
+/* Mode 1 uses the eased depth ramp (004F7ED8), mode 0 the supplied fixed weight. Glow
+ * has its own native call. Leave the unrelated dormant soften route with the game. */
+void func_004F8778(
+    int texture, int width, int height, int add, int distance, int weight, unsigned rgb, unsigned z
+) {
+    if (height == 208) {
+        s_air.veil_add = add;
+    } else if (s_weather_copy) {
+        if (distance) {
+            s_air.distance_tint = rgb | 0x80000000u;
+            s_air.distance_add = add;
+        } else {
+            s_air.fixed_tint = rgb | ((uint32_t)weight << 24);
+            s_air.fixed_add = add;
+        }
+    } else {
+        func_004F8778__game(texture, width, height, add, distance, weight, rgb, z);
+    }
+}
+
+/* Colorblind and Sepia Tone: the strips put green in alpha. The last rectangle multiplies
+ * its RGB by that alpha. The two settings are still current for what follows. */
+void func_L00_0068AC58(int red, int green, int blue) {
+    s_air.monochrome = (unsigned)red | (unsigned)green << 8 | (unsigned)blue << 16 | 0x80000000u;
+    func_004E7990(0x47, 0x30000, 0);
+    func_004E7990(0x42, 0x8000000098ull, 0);
+}
+
+void func_004FB940(void) {
+    if (s_air.distance_tint || s_air.fixed_tint || s_air.veil.pixels || s_air.monochrome) {
+        openrac_screen_effect effect = {0};
+
+        effect.kind = OPENRAC_SCREEN_ATMOSPHERE;
+        effect.atmosphere = &s_air;
+        if (s_weather_copy) {
+            s_air.view_height = weather_view().h;
+            effect.blur = GREF(uint32_t, WEATHER_RECORD + 0x50u);
+        }
+        if (s_air.distance_tint || s_air.veil.pixels) {
+            effect.depth = 0xFFFFu;
+            effect.near_plane = GREF(float, VIEW_PLANES + 0xA0u) / 1024.0f;
+            effect.far_plane = GREF(float, VIEW_PLANES + 0xA4u) / 1024.0f;
+        }
+        openrac_frame_screen_effect(&effect);
+    }
+    s_air = (openrac_atmosphere){0};
+    s_weather_copy = 0;
+    func_004FB940__game();
+}

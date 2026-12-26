@@ -39,6 +39,17 @@ Result<void> schedule_view_effect(
     const FrameCommand& command = recording.commands[at];
     const std::size_t owner = command.view;
 
+    // Atmosphere is part of the world, independent of the order of the separate 2D stream.
+    // A layout with no submitted world has nothing to filter. Never replay it over the composite.
+    if (command.index < recording.screen_effects.size()
+        && recording.screen_effects[command.index].kind == ScreenEffectKind::Atmosphere) {
+        if (plan.views[owner].has_world) {
+            plan.views[owner].screen_effects.push_back(command.index);
+        }
+        plan.prepared[at] = true;
+        return {};
+    }
+
     // A reachable effect does not prove that an earlier truncated world was submitted.
     if (!plan.views[owner].has_world) {
         return view_failure(at, "view effect has no submitted world");
@@ -323,8 +334,12 @@ bool FrameView::valid() const {
 }
 
 Result<void> FrameRecording::validate_view_effect_context(FrameViewContext context) const {
-    const bool effects = std::any_of(views.begin(), views.end(), [](const FrameView& view) {
-        return !view.screen_effects.empty();
+    // World atmosphere belongs before composite colour finishing. Only ordered post effects
+    // require a camera and colour finishing at their original command position.
+    const bool effects = std::any_of(views.begin(), views.end(), [this](const FrameView& view) {
+        return std::any_of(view.screen_effects.begin(), view.screen_effects.end(), [this](auto i) {
+            return i >= screen_effects.size() || screen_effects[i].kind != ScreenEffectKind::Atmosphere;
+        });
     });
 
     // Ordinary split-screen frames and unscoped/panel effects keep their existing renderer policy.

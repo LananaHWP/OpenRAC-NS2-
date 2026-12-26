@@ -178,7 +178,7 @@ void target_end();
 // Cuts what follows to `rect` (null: the whole target).
 void scissor(const float* rect);
 // Records a screen effect over the target as drawn so far, at this point of the frame.
-void screen_effect(const openrac_screen_effect& effect);
+void screen_effect(std::span<const std::uint8_t> ram, const openrac_screen_effect& effect);
 // Keeps the last frame drawn with its world, before its 2D, as port picture `id`.
 void snapshot_world(std::uint32_t id);
 // How the textures of the water surface's strips that follow move.
