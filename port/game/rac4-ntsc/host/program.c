@@ -109,6 +109,9 @@ static int overlay_of(gaddr entry) {
 }
 
 #define MATCH_OVERLAY 41
+/* The split-screen numbers of the story's levels 1 to 15 (20 more). */
+#define SPLIT_FIRST 21
+#define SPLIT_LAST 35
 
 /* openrac_game_program_level (game_host.h). */
 static int program_level(void) {
@@ -118,7 +121,16 @@ static int program_level(void) {
 /* A program is in memory; the level it plays was written before it. */
 static void note_program(int overlay) {
     loaded_overlay = overlay;
-    loaded_map = overlay == MATCH_OVERLAY ? GREF(int32_t, CURRENT_LEVEL) : -1;
+    loaded_map = -1;
+
+    const int level = GREF(int32_t, CURRENT_LEVEL);
+
+    /* A match's maps share a program. So do the story's level and its split-screen number, whose
+     * file has fewer ties and shrubs: drawn as the story's, they would not be the ones in memory. */
+    if (overlay == MATCH_OVERLAY
+        || (level >= SPLIT_FIRST && level <= SPLIT_LAST && level - 20 == overlay)) {
+        loaded_map = level;
+    }
     openrac_game_program_level = program_level;
 }
 

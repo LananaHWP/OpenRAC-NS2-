@@ -269,10 +269,56 @@ void LevelScene::choose_scenery(
         rebuilt = true;
     }
 
+    // The ties this view's camera stands in: the layer is grouped again when they change.
+    if (choose_near_ties(eye, view)) {
+        // Only the ties take it.
+        for (std::size_t k = 0; k < m_scenery.size(); ++k) {
+            // The layer is set again with the new list.
+            if (kSceneryLayers[k] == Layer::Ties) {
+                set_instances(Layer::Ties, resident_scenery(k));
+                rebuilt = true;
+            }
+        }
+    }
+
     // How often the layers are grouped again (a frame's average: the share of frames).
     if (stats::enabled()) {
         stats::gauge("scenery regroups", rebuilt ? 1 : 0);
     }
+}
+
+bool LevelScene::choose_near_ties(const renderer::Vec3& eye, const renderer::Mat4& view) {
+    std::vector<std::uint8_t> next;
+
+    // The records' spheres and depths belong together; a game without them has neither.
+    if (m_tie_near_faces.size() == m_tie_spheres.size()) {
+        // From outside, a closed tie shows no back faces: only those the camera stands in matter.
+        for (std::size_t i = 0; i < m_tie_spheres.size(); ++i) {
+            const auto& s = m_tie_spheres[i];
+            const Vec3 to{s[0] - eye[0], s[1] - eye[1], s[2] - eye[2]};
+
+            // The camera is outside it.
+            if (renderer::dot(to, to) > s[3] * s[3]) {
+                continue;
+            }
+
+            // The game takes the depth as a whole number, 0 behind the camera and 127 at most.
+            const float depth = -(view[2] * to[0] + view[6] * to[1] + view[10] * to[2]);
+            const float whole = std::floor(std::clamp(depth, 0.0f, 127.0f));
+
+            // The list is made at the first such tie.
+            if (whole < static_cast<float>(m_tie_near_faces[i])) {
+                next.resize(m_tie_spheres.size());
+                next[i] = 1;
+            }
+        }
+    }
+
+    const bool changed = next != m_tie_front_only;
+
+    m_tie_front_only = std::move(next);
+
+    return changed;
 }
 
 std::vector<Instance> LevelScene::resident_scenery(std::size_t k) const {
@@ -350,18 +396,9 @@ void LevelScene::move_scenery(const GameScenery& game) {
         apply_tie_occlusion(game.tie_occlusion);
     }
 
-    // The ties the camera stands in: the layer is grouped again when they change.
-    if (game.tie_front_only != m_tie_front_only) {
-        m_tie_front_only = game.tie_front_only;
-
-        // Only the ties take it.
-        for (std::size_t k = 0; k < m_scenery.size(); ++k) {
-            // The layer is set again with the new list.
-            if (kSceneryLayers[k] == Layer::Ties) {
-                set_instances(Layer::Ties, resident_scenery(k));
-            }
-        }
-    }
+    // What choose_near_ties reads for each view.
+    m_tie_near_faces = game.tie_near_faces;
+    m_tie_spheres = game.tie_spheres;
 
     m_swaying = 0;
 
