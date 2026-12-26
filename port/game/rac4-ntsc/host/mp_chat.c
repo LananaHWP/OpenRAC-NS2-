@@ -63,10 +63,9 @@ int rac4_match_map(void) {
     return level >= MAP_FIRST && level <= MAP_LAST && rac4_in_level();
 }
 
+/* In a match they are the program's own data, whose address lies past the console's memory. */
 gaddr rac4_match_settings(void) {
-    const gaddr settings = GREF(gaddr, NET_SETTINGS);
-
-    return settings != 0 && settings < openrac_guest_ram_size - 0x200u ? settings : 0;
+    return GREF(gaddr, NET_SETTINGS);
 }
 
 gaddr rac4_match_hero(int slot) {
