@@ -154,13 +154,16 @@ static void fill_games(openrac_front_state* state) {
 
         openrac_front_game* out = &g_games[shown++];
 
-        *out = (openrac_front_game){.key = rac4_front_game_key(from->code),
-                                    .map = map,
-                                    .mode = ad->mode,
-                                    .players = from->players,
-                                    .most = most,
-                                    .ping = rules->ping >= 0 ? rules->ping : rules->host_ms,
-                                    .minutes = ad->rules[RULE_MINUTES]};
+        *out = (openrac_front_game){
+            .key = rac4_front_game_key(from->code),
+            .map = map,
+            .mode = ad->mode,
+            .players = from->players,
+            .most = most,
+            .ping = rules->ping >= 0 ? rules->ping : rules->host_ms,
+            .minutes = ad->rules[RULE_MINUTES],
+            .plan = rac4_front_plan(RAC4_FRONT_MAP_PHOTO + map)
+        };
         out->ping = rules->revision != 0 ? out->ping : -1;
         out->flags |= rule_flags(rules);
         out->flags |= friends > 0 ? OPENRAC_FRONT_GAME_FRIENDS : 0;
@@ -580,8 +583,24 @@ static void fill_link(openrac_front_state* state, const struct mp_client* c) {
             snprintf(link->server, sizeof link->server, "%s", server->name);
             snprintf(link->region, sizeof link->region, "%s", server->region);
             link->players = server->players;
+            link->games = server->games;
         }
     }
+
+    /* The list on the screen is newer than what the server said of itself. */
+    int count, open = 0, inside = c->room.in ? 0 : 1;
+    const struct rac4_front_listed* rows = rac4_front_listed(&count);
+
+    for (int n = 0; n < count; n++) {
+        inside += rows[n].game.players;
+        open += rows[n].campaign != 0;
+    }
+
+    /* Over the campaigns stand the campaigns he may join, as many as the list below has. */
+    link->games = openrac_front_screen() == OPENRAC_FRONT_COOP ? open
+                  : link->games > count                        ? link->games
+                                                               : count;
+    link->players = link->players > inside ? link->players : inside;
 }
 
 void rac4_front_live(openrac_front_state* state) {

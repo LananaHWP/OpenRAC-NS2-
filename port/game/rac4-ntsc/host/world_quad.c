@@ -20,6 +20,8 @@
 #define KNOWN_SETTINGS 0x00239540u
 
 void func_0044DB58__game(gaddr list, gaddr record, gaddr matrix, int flags);
+void func_0044DAB0__game(gaddr arrays, int flags);
+void func_L01_0054FF10__game(gaddr arrays, gaddr matrix, int flags);
 int func_0044DF08(int list, unsigned int name, long long word);
 void func_004E7990(int name, unsigned long long word, int unused);
 
@@ -66,9 +68,8 @@ static void widen_backdrop(openrac_game_quad* quad) {
     float away[4], side[4];
 
     for (int i = 0; i < 4; ++i) {
-        const float from[3] = {
-            quad->corner[i][0] - eye[0], quad->corner[i][1] - eye[1], quad->corner[i][2] - eye[2]
-        };
+        const float from[3] =
+            {quad->corner[i][0] - eye[0], quad->corner[i][1] - eye[1], quad->corner[i][2] - eye[2]};
 
         away[i] = dot(from, forward);
         side[i] = dot(from, left);
@@ -115,6 +116,7 @@ void func_0044DB58(gaddr list, gaddr record, gaddr matrix, int flags) {
     quad.settings = openrac_strip_state_now();
     quad.settings.texture = texture;
     quad.settings.filter = filter;
+    quad.fogged = 1;
 
     /* The frame's own buffers are 512 texels a side, of which the screen is a part. */
     if (rac4_texture_frame(texture, &width, &height)) {
@@ -143,6 +145,7 @@ int rac4_corner_quad(gaddr positions, gaddr colours, gaddr coordinates) {
 
     memset(&quad, 0, sizeof quad);
     quad.settings = openrac_strip_state_now();
+    quad.fogged = 1;
 
     const int lines = quad.settings.blend == BLEND_LINES;
 
@@ -158,6 +161,11 @@ int rac4_corner_quad(gaddr positions, gaddr colours, gaddr coordinates) {
     memcpy(quad.quad.corner, G(positions), sizeof quad.quad.corner);
     memcpy(quad.quad.rgba, G(colours), sizeof quad.quad.rgba);
     memcpy(quad.quad.st, G(coordinates), sizeof quad.quad.st);
+
+    if (rac4_quads_wide) {
+        widen_backdrop(&quad.quad);
+    }
+
     name_quad(&quad.quad);
 
     /* The lines over a monitor: Cd is lifted first, then their picture taken from it. */
@@ -170,6 +178,20 @@ int rac4_corner_quad(gaddr positions, gaddr colours, gaddr coordinates) {
     openrac_world_quad_draw(&quad, found);
 
     return 1;
+}
+
+/* 0x0044DAB0: the world's quad without a matrix, its corners, colours and coordinates in `arrays`. */
+void func_0044DAB0(gaddr arrays, int flags) {
+    rac4_in_corner_quad++;
+    func_0044DAB0__game(arrays, flags);
+    rac4_in_corner_quad--;
+}
+
+/* L01 0x0054FF10: the same, its corners moved by `matrix` first. */
+void func_L01_0054FF10(gaddr arrays, gaddr matrix, int flags) {
+    rac4_in_corner_quad++;
+    func_L01_0054FF10__game(arrays, matrix, flags);
+    rac4_in_corner_quad--;
 }
 
 /* 0x0044DE80: one setting, left out when it is known to be set and need not be repeated. The

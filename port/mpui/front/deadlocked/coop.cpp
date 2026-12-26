@@ -90,7 +90,6 @@ void draw_game(Front& front, const ListRow& row, float landscape) {
     const bool refused = (game.flags & OPENRAC_FRONT_GAME_REFUSED) != 0;
     const Colour tone = lit ? theme::kBright : refused ? theme::kDisabled : theme::kGold;
     Area line = row.area.inset(6.0f, 3.0f * kDown);
-    line.cut_left(5.0f);
     draw_landscape(paint, line, game.planet.thumb, landscape, lit);
     const float each = line.h / 3.0f;
     Area first = line.cut_top(each);
@@ -346,7 +345,11 @@ void draw_save(Front& front, const ListRow& row, float landscape) {
     const float each = line.h / 3.0f;
     paint.text(line.cut_top(each), save->planet.name, kBodyText, tone);
     paint.text(line.cut_top(each), save->saved, kSmallText, lit ? tone : theme::kMuted);
-    line.cut_left(draw_stars(paint, line, save->difficulty, kStar) + 6.0f);
+
+    if (save->difficulty >= 0) {
+        line.cut_left(draw_stars(paint, line, save->difficulty, kStar) + 6.0f);
+    }
+
     paint.icon(Icon::BOLT, line.cut_left(13.0f), 11.0f, theme::kMuted);
     paint.text(line, save->bolts, kSmallText, lit ? tone : theme::kGold);
 }

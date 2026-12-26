@@ -37,9 +37,9 @@
  * answered here from the room (mp/libraries.tsv), for every admitted player. */
 #include <rac3_version.h>
 
+#include "../../common/lib/mp_text.h"
 #include "mp_custom_map.h"
 #include "mp_net_internal.h"
-#include "../../common/lib/mp_text.h"
 #include "openrac/game_host.h"
 
 int32_t rac3_mp_net_session(void);

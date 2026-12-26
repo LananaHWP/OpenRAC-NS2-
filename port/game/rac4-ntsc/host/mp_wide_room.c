@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "mp_net.h"
+#include "mp_probe.h"
 #include "mp_wide.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
@@ -269,8 +270,9 @@ int func_00160068(int connection, int channel, int client, gaddr request) {
 
     if (said == JOIN_ACCEPTED) {
         const int slots = limit(GREF(int32_t, NET_SLOTS));
+        const int from = rac4_mp_probe_first_slot(slots);
 
-        for (int i = 0, n = 0; i < slots && n < players && n < MP_LOCAL_MAX; i++) {
+        for (int i = from, n = 0; i < slots && n < players && n < MP_LOCAL_MAX; i++) {
             if (AT(uint8_t, GS_CLIENTS, i) == 0xFF) {
                 take_slot(i, client, asks, n++);
                 first = first < 0 ? i : first;

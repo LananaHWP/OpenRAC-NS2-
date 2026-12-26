@@ -14,6 +14,7 @@
 #include "../../common/lib/mp_match_draw.h"
 #include "../../common/lib/mp_text.h"
 #include "coop_look.h"
+#include "menu_backdrop.h"
 #include "mp_chat.h"
 #include "mp_front.h"
 #include "mp_front_parts.h"
@@ -21,9 +22,11 @@
 #include "mp_steel.h"
 #include "mp_wide.h"
 #include "mpui/badges.h"
+#include "openrac/frame.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
 #include "rac4_game.h"
+#include "views.h"
 
 /* The rules of the match, and in them what a kill of each kind is worth in Conquest. */
 #define RULES 0x0021DFF0u
@@ -33,12 +36,19 @@
 #define MATCH_BEGAN 0x00354634u
 #define MATCH_NOW 0x00172378u
 
+/* A hero who waits to come back, and his frames until he may. */
+#define STATE_WAITS 0x99
+#define HERO_RESPAWN 0x3B2u
+#define RESPAWN_FORMAT 0x00220D48u
+
 /* The disc's texts. */
 #define TEXT_GAME_SCORE 0x240D
 #define TEXT_PLAYER 0x1332
 #define TEXT_KILLS 0x1336
 #define TEXT_DEATHS 0x1337
 #define TEXT_TIME 0x8D7
+#define TEXT_COME_BACK 0x12A5
+#define TEXT_RESPAWN 0x25FB
 #define TEXT_SELECT 0x23C6
 #define TEXT_BACK 0x23C1
 #define TEXT_MESSAGES 0xFD3
@@ -54,6 +64,8 @@
 #define DIM 0x40D6CBBEu
 
 uint32_t func_00498918(int team, int part);
+gaddr func_0045E038(int id);
+int func_0011D920(gaddr buffer, gaddr format, ...);
 
 typedef struct {
     const MpView* v;
@@ -111,22 +123,22 @@ static void middle(const Page* p, const char* s, float x, float y, float limit, 
     mp_draw_label(p->v, s, x, y, limit, size, OPENRAC_STEEL_TEXT, 1);
 }
 
-/* A line that ends at `right`. */
-static void ending(const Page* p, const char* s, float right, float y, float limit, float size) {
+/* A line that ends at `right`. Returns how wide it is. */
+static float ending(const Page* p, const char* s, float right, float y, float limit, float size) {
     GFRAME(copy, 256);
     const size_t length = strlen(s);
 
     if (length < 256) {
         memcpy(G(copy), s, length + 1);
-        text(
-            p,
-            s,
-            right - fminf((float)p->v->game->width((int)copy, (int)length, size), limit),
-            y,
-            limit,
-            size
-        );
+
+        const float wide = fminf((float)p->v->game->width((int)copy, (int)length, size), limit);
+
+        text(p, s, right - wide, y, limit, size);
+
+        return wide;
     }
+
+    return 0;
 }
 
 /* ---- GAME SCORE ---- */
@@ -461,12 +473,57 @@ static void team_rows(const Page* p, const MpBoard* b, openrac_steel_box box) {
     }
 }
 
+/* The match behind the board, darkened over the whole view: the window's sides too, or in a split
+ * screen the view's own part of it. */
+static void darken(void) {
+    float view[4];
+
+    if (rac4_view_covers(view)) {
+        openrac_frame_fill(view, RAC4_SCORE_SHADE, OPENRAC_BLEND_MIX);
+    } else {
+        openrac_frame_fill(NULL, RAC4_SCORE_SHADE, OPENRAC_BLEND_MIX | OPENRAC_PICTURE_WHOLE);
+    }
+}
+
+/* What the game says to one who waits to come back, in a box where the board stands: how long, and then
+ * which button. */
+static int waiting(int local, char* line, size_t size) {
+    const gaddr hero = rac4_local_hero(local);
+
+    if (hero == 0 || GREF(int32_t, hero + HERO_STATE) != STATE_WAITS) {
+        return 0;
+    }
+
+    const int left = GREF(int16_t, hero + HERO_RESPAWN);
+
+    if (left < 0) {
+        return 0;
+    }
+
+    GFRAME(said, 160);
+    const gaddr words = func_0045E038(left == 0 ? TEXT_COME_BACK : TEXT_RESPAWN);
+
+    if (words == 0) {
+        return 0;
+    }
+
+    if (left == 0) {
+        snprintf(line, size, "%s", (const char*)G(words));
+    } else {
+        func_0011D920(said, RESPAWN_FORMAT, words, left / 60, left % 60 * 100 / 60);
+        snprintf(line, size, "%s", (const char*)G(said));
+    }
+
+    return line[0] != 0;
+}
+
 static void scores(const MpView* v, const MpBoard* b) {
     Page p;
     Column heads[COLUMNS];
     float at[COLUMNS + 4];
     char line[160], said[129];
 
+    darken();
     open_page(&p, v);
 
     const gaddr settings = rac4_match_settings();
@@ -604,6 +661,8 @@ static void scores(const MpView* v, const MpBoard* b) {
     const openrac_steel_box footer = {l, foot, r, plate.bottom - 3.5f};
     const float foot_y = (footer.top + footer.bottom) / 2, foot_size = low || narrow ? 0.8f : 1.0f;
 
+    float end = r - 8;
+
     openrac_steel_band(&p.pen, &footer, 1, 1.0f);
     text(&p, disc(&p, TEXT_GAME_SCORE, "GAME SCORE"), l + 13, foot_y, 130, foot_size);
 
@@ -618,7 +677,11 @@ static void scores(const MpView* v, const MpBoard* b) {
             keys = line;
         }
 
-        ending(&p, keys, r - 8, foot_y, 150, foot_size);
+        end -= ending(&p, keys, end, foot_y, 150, foot_size) + 12;
+    }
+
+    if (waiting(v->local, line, sizeof line)) {
+        ending(&p, line, end, foot_y, end - l - (low || narrow ? 84 : 104), foot_size);
     }
 }
 

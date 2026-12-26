@@ -582,9 +582,14 @@ void take_input(Session& session, Flight& flight, bool headless) {
     }
 }
 
-// Returns the frame's width and height in pixels: the window's drawable size, or the size asked for
-// when the window reports none.
+// Returns the frame's width and height in pixels: a screenshot's as asked for, else the window's
+// drawable size, or the size asked for when the window reports none.
 std::pair<int, int> frame_size(const Session& session) {
+    // A window on a display of twice the pixels is twice the size; the picture is not.
+    if (!session.options.screenshot.empty()) {
+        return {session.options.width, session.options.height};
+    }
+
     int width = 0;
     int height = 0;
 

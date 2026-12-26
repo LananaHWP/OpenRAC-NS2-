@@ -171,6 +171,10 @@ int openrac_sound_snapshot_load(const void* input, size_t size);
 size_t openrac_sound_handles_save(void* output, size_t capacity);
 int openrac_sound_handles_load(const void* input, size_t size);
 
+/* How loud a playing sound is heard here (0 to 1024), whatever volume the game gives it: a co-op game
+ * online has one simulation, but each player hears it from his own hero. -1: as the game says. */
+void openrac_sound_heard(uint32_t sound, int32_t volume);
+
 #ifdef __cplusplus
 }
 #endif

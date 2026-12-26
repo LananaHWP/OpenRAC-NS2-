@@ -49,6 +49,14 @@ gaddr rac4_hero(void) {
     return in_level ? HERO : 0;
 }
 
+/* The game's cosine and sine, for a campaign online's mouse. */
+float func_00453928(float angle) {
+    return cosf(angle);
+}
+float func_00453940(float angle) {
+    return sinf(angle);
+}
+
 /* The game's own reads and turns: a stick at 0.5, and nothing. */
 void func_L00_0058E6A8__hooked(gaddr camera, gaddr x, gaddr y) {
     (void)camera;
@@ -110,6 +118,35 @@ static void test_contexts(void) {
     IS("cutscene");
     GREF(int32_t, GAME_MODE) = MODE_PLAY;
     GREF(int32_t, HERO + HERO_STATE) = 0;
+    GREF(uint8_t, CAMERA_SETTINGS) = 0;
+}
+
+/* Checks that freezing play for the ring keeps the player's bindings through a page turn. */
+static void test_quick_select_context(void) {
+    /* Player one's weapon panel and its states (seen in game code: func_004A6AD8). */
+    const gaddr panel = 0x00308108u;
+
+    GREF(float, HERO + HERO_HEALTH) = 50.0f;
+    GREF(int32_t, GAME_MODE) = MODE_OVERLAY;
+    GREF(int32_t, OVERLAY_KIND) = 13;
+    GREF(int32_t, panel) = 5;
+    IS("foot");
+    GREF(uint8_t, CAMERA_SETTINGS) = 1;
+
+    /* The ring opens at 4, turns at 6 and 7 and closes at 8. */
+    for (int state = 4; state <= 8; ++state) {
+        GREF(int32_t, panel) = state;
+        IS("foot_strafe");
+    }
+
+    /* Mission results use the same overlay (seen in game code: func_L01_003CB160). */
+    GREF(int32_t, panel) = 2;
+    IS("dialog");
+    GREF(int32_t, panel) = 5;
+    GREF(int32_t, OVERLAY_KIND) = 1;
+    IS("dialog");
+    GREF(int32_t, panel) = 0;
+    GREF(int32_t, GAME_MODE) = MODE_PLAY;
     GREF(uint8_t, CAMERA_SETTINGS) = 0;
 }
 
@@ -205,6 +242,7 @@ int main(void) {
     openrac_guest_base = calloc(1, openrac_guest_ram_size);
     CHECK(openrac_guest_base != NULL);
     test_contexts();
+    test_quick_select_context();
     test_latch();
     test_mouse();
     free(openrac_guest_base);

@@ -79,6 +79,7 @@ struct ListSpec {
     // The row the list opens on, and goes to when it becomes another while the selection is
     // elsewhere. Below 0: none.
     int shown = -1;
+    bool still = false;  // Its rows are only read: none is marked, and up and down scroll.
     // Keeps the scroll bar's place free without one, so the rows' right side never moves.
     bool steady = false;
 };
@@ -253,10 +254,9 @@ public:
 
     // Draws the button for `press` as the device in use names it. Returns its width.
     float prompt(Point at, float height, std::uint32_t press, float alpha = 1.0f);
+
     // Whether a finger does the pressing: rows then need more height.
-    bool touch() const {
-        return m_input.device == Device::TOUCH;
-    }
+    bool touch() const { return m_input.device == Device::TOUCH; }
     float prompt_width(float height, std::uint32_t press) const;
 
     // ---- Small drawings ----
@@ -337,6 +337,7 @@ private:
     void draw_scroll_bar(const ListState& state, const Area& area, float most);
     // Moves a list's selection by the pad and the keyboard.
     void move_list(ListState& state, const ListSpec& spec, int page);
+    void scroll_still(ListState& state, const ListSpec& spec, float most);
 
     Painter* m_painter = nullptr;
     std::vector<Painter> m_painters;  // One, made each frame.

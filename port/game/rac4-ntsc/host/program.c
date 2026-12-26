@@ -61,7 +61,6 @@ static const struct {
 
 /* The game's own 0x001579A0, translated: copies the next program in and returns its entry. */
 int func_001579A0__game(void);
-void func_0045CA60(int level, int save, int mission);
 
 static int loaded_overlay = OPENRAC_OVERLAY_EXE;
 /* The map of the multiplayer program, which all of them share; -1 for any other program. */
@@ -75,10 +74,7 @@ uint32_t rac4_program_loads(void) {
     return program_loads;
 }
 
-/* Asks for level `level` as the game's own menus and exits do: level_change_request (0x0045CA60),
- * which every program has a copy of; the loop of the program running ends on the word it sets. With
- * no save on the way (its second argument 0) and no mission (-1). Returns 0 for a number the disc
- * has no level for. */
+/* Requests a level without saving. Returns zero for a number the disc has no level for. */
 int rac4_start_level(int level) {
     /* The menus' own program (level 0) and the levels play.c names. */
     if (level != 0 && !rac4_level_known(level)) {
@@ -90,7 +86,7 @@ int rac4_start_level(int level) {
         rac4_skin_leave();
     }
 
-    func_0045CA60(level, 0, -1);
+    rac4_request_level(level, -1);
     fprintf(stderr, "[info] rac4: asked for level %d\n", level);
 
     return 1;
@@ -108,7 +104,9 @@ static int overlay_of(gaddr entry) {
     return OPENRAC_OVERLAY_EXE;
 }
 
-#define MATCH_OVERLAY 41
+/* The split-screen numbers of the story's levels 1 to 15 (20 more). */
+#define SPLIT_FIRST 21
+#define SPLIT_LAST 35
 
 /* openrac_game_program_level (game_host.h). */
 static int program_level(void) {
@@ -118,7 +116,16 @@ static int program_level(void) {
 /* A program is in memory; the level it plays was written before it. */
 static void note_program(int overlay) {
     loaded_overlay = overlay;
-    loaded_map = overlay == MATCH_OVERLAY ? GREF(int32_t, CURRENT_LEVEL) : -1;
+    loaded_map = -1;
+
+    const int level = GREF(int32_t, CURRENT_LEVEL);
+
+    /* A match's maps share a program. So do the story's level and its split-screen number, whose
+     * file has fewer ties and shrubs: drawn as the story's, they would not be the ones in memory. */
+    if (overlay == MATCH_OVERLAY
+        || (level >= SPLIT_FIRST && level <= SPLIT_LAST && level - 20 == overlay)) {
+        loaded_map = level;
+    }
     openrac_game_program_level = program_level;
 }
 

@@ -256,9 +256,14 @@ bool ScreenEffects::build(bool atmosphere) {
     std::string error;
 
     if (atmosphere) {
-        if (!m_atmosphere && !m_atmosphere.build(
-                {"Atmosphere", shaders::screen_effect_vert, shaders::atmosphere_frag,
-                 kAtmosphereConstants}, error)) {
+        if (!m_atmosphere
+            && !m_atmosphere.build(
+                {"Atmosphere",
+                 shaders::screen_effect_vert,
+                 shaders::atmosphere_frag,
+                 kAtmosphereConstants},
+                error
+            )) {
             log::error("Atmosphere disabled: {}", error);
             m_atmosphere_failed = true;
             return false;
@@ -566,9 +571,8 @@ void ScreenEffects::draw_atmosphere(const ScreenEffect& effect, const RenderTarg
     c.distance_tint = channels(a.distance_tint);
     c.fixed_tint = channels(a.fixed_tint);
     c.monochrome = channels(a.monochrome);
-    c.blend_modes = {
-        float(a.distance_add), float(a.fixed_add), float(a.veil_add), float(a.veil_uses_alpha)
-    };
+    c.blend_modes =
+        {float(a.distance_add), float(a.fixed_add), float(a.veil_add), float(a.veil_uses_alpha)};
     // Match the spread of the game's repeated half-texel offsets at 256 lines. Keep the
     // footprint round in wide and split views, without reducing the output resolution.
     const float spread =
@@ -585,8 +589,9 @@ void ScreenEffects::draw_atmosphere(const ScreenEffect& effect, const RenderTarg
     }
 
     const unsigned frame = effect.reads_depth() ? m_world.colour_texture() : m_frame.id();
-    const std::array textures{frame, effect.reads_depth() ? m_world.depth_texture() : frame,
-                              a.veil ? m_veil.id() : frame};
+    const std::array textures{
+        frame, effect.reads_depth() ? m_world.depth_texture() : frame, a.veil ? m_veil.id() : frame
+    };
     const gpu::Draw draw{
         .program = &m_atmosphere,
         .constants = gpu::constants_of(c),

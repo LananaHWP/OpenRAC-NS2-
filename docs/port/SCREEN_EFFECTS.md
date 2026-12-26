@@ -106,9 +106,9 @@ A frame without the call runs none of it and allocates nothing.
 - **The maps.** An export keeps a palette's alpha as the game stores it in the PNG's `orAC` chunk. A
   game whose profile says `marked_glow()` has it read with the level (`LevelData::image_glow`), for
   the textures that use an alpha above 0x80 alone. A texture a mod replaces has no map.
-- **The shadows.** The game's shadow pass, between the background and the mobys, sets the whole view's
-  alpha to 0x80. In a frame that casts any, what was drawn before the mobys does not glow
-  (`WorldGlow::background`).
+- **The shadows.** The game's shadow pass, between the background and the mobys, sets the view's alpha
+  to 0x80 (0x004DCCB8) with the test 0x35001: the target's alpha is tested, and only a pixel below
+  0x80 is written. What glows keeps its alpha, so the lava glows under a hero's shadow too.
 - **The sky.** The blend for a glowing sky shell exists (the shell's flags bit 1), but no level of the
   NTSC-U disc has such a shell or a sky texture above 0x80: the sky never glows.
 - **Particles** never write alpha.

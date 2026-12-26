@@ -5,11 +5,12 @@
  * routine makes on its two game addresses and the header, then the shared
  * decoder in the routine's own way (wad_decompress_as_game) on the stream
  * where it lies in game memory. */
+#include "game/common/lib/wad_routine.h"
+
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
-#include "game/common/lib/wad_routine.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
 #include "openrac/host_env.h"

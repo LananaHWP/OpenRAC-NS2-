@@ -19,6 +19,8 @@
 #define DEFAULT_PORT "7770"
 #define HOST_CHARACTERS "0123456789abcdefghijklmnopqrstuvwxyz.:-_"
 #define ASK_MS 5000
+/* How old the numbers of the server the player is on get, while a page shows them. */
+#define HERE_MS 15000
 #define SERVERS 64
 /* The flags of an answer. */
 #define STATUS_VOICE 1
@@ -258,6 +260,25 @@ void rac4_front_ask_servers(void) {
 
     for (int n = 0; n < servers.count; n++) {
         servers.row[n].asked = 1;
+    }
+}
+
+void rac4_front_ask_here(const char* here, int at_once) {
+    const int64_t now = openrac_net_ms();
+
+    if (!at_once && now - servers.asked < HERE_MS) {
+        return;
+    }
+
+    for (int n = 0; n < servers.count; n++) {
+        char address[262];
+
+        write_address(address, &servers.row[n]);
+
+        if (strcmp(address, here) == 0) {
+            servers.row[n].asked = 1;
+            servers.asked = now;
+        }
     }
 }
 

@@ -92,6 +92,11 @@ void openrac_game_note(const char* text) {
 /* No script plays here (host/mp_probe_script.c). */
 void rac4_mp_probe_script(void) {}
 
+int rac4_mp_probe_first_slot(int slots) {
+    (void)slots;
+    return 0;
+}
+
 void rac4_mp_probe_rules(uint8_t rules[PROBE_RULES]) {
     (void)rules;
 }
@@ -1132,7 +1137,13 @@ void func_L00_006BD738(gaddr hero, gaddr shove) {
     narrow.pushed++;
 }
 
+int func_00512748(gaddr hero, int more);
 gaddr func_0053CA80(void);
+
+int func_00512748__game(gaddr hero, int more) {
+    (void)hero, (void)more;
+    return 7; /* a colour */
+}
 
 gaddr func_0053CA80__game(void) {
     const gaddr event = GREF(gaddr, 0x00220D88u);
@@ -1423,6 +1434,23 @@ static void test_team_of_slot(void) {
     CHECK(func_0015F2F8(MODE_DEATHMATCH, 0, -1, 17) == 17);
 }
 
+static void test_points(void) {
+    enum {
+        HERO = 0x00350000
+    };
+
+    GREF(gaddr, 0x0021DFF0u) = RULES;
+    GREF(int32_t, 0x0021EDD4u) = 1;
+    GREF(int32_t, HERO + 0x2F10) = 17;
+    mp_wide_open(10);
+    GREF(uint8_t, RULES + 0x32) = 1;
+    CHECK(func_00512748(HERO, 0) == 7);
+    mp_wide_open(24);
+    CHECK(func_00512748(HERO, 0) == 17);
+    GREF(uint8_t, RULES + 0x32) = 0;
+    CHECK(func_00512748(HERO, 0) == 7);
+}
+
 static void test_room(void) {
     GREF(gaddr, NET_SETTINGS) = SETUP;
     settings_fill(G(SETUP));
@@ -1606,10 +1634,10 @@ static void test_wide(void) {
     for (int t = WIDE_COLOR_BEAM; t < WIDE_TABLES; t++) {
         const gaddr first = mp_wide_at(t, 0), size = mp_wide_at(t, 1) - first;
 
-        for (int team = 0; team < MP_ROOM_MAX; team++) {
-            const gaddr at = first + (gaddr)(team > 10 ? (team - 1) % 10 : team) * size + size - 1;
+        for (int seat = 0; seat < MP_ROOM_MAX; seat++) {
+            const gaddr at = first + (gaddr)(seat > 10 ? (seat - 1) % 10 : seat) * size + size - 1;
 
-            CHECK(rac4_mp_wide_address(first + (gaddr)team * size + size - 1, t) == at);
+            CHECK(rac4_mp_wide_address(first + (gaddr)seat * size + size - 1, t) == at);
         }
     }
 
@@ -1617,12 +1645,12 @@ static void test_wide(void) {
     CHECK(rac4_mp_wide_address(10 << 11, WIDE_TINT) == 10 << 11);
     CHECK(rac4_mp_wide_address(23 << 11, WIDE_TINT) == 2 << 11);
     /* 006F5628 reads three consecutive bytes, 006F5670 a whole word. */
-    for (unsigned team = 0; team < 24; team++) {
-        const unsigned color = team > 10 ? (team - 1) % 10 : team;
-        CHECK(rac4_mp_wide_address(team, WIDE_COLOR_INDEX) == color);
+    for (unsigned seat = 0; seat < 24; seat++) {
+        const unsigned color = seat > 10 ? (seat - 1) % 10 : seat;
+        CHECK(rac4_mp_wide_address(seat, WIDE_COLOR_INDEX) == color);
         for (unsigned channel = 0; channel < 3; channel++) {
             CHECK(
-                rac4_mp_wide_address(0x00398070u + 3 * team + channel, WIDE_COLOR_HERO)
+                rac4_mp_wide_address(0x00398070u + 3 * seat + channel, WIDE_COLOR_HERO)
                 == 0x00398070u + 3 * color + channel
             );
         }
@@ -1632,14 +1660,14 @@ static void test_wide(void) {
     CHECK(rac4_mp_wide_rowoff(36, 80) == 116);
 
     for (int a = 0; a < 3 * 3 * 14; a++) {
-        static uint32_t seen[3 * 3 * 14];
+        static uint32_t words[3 * 3 * 14];
 
-        seen[a] = 0x00171E00u + 120u * (a % 3)
+        words[a] = 0x00171E00u + 120u * (a % 3)
                   + rac4_mp_wide_rowoff(4u * (10 + a / 9), 40u * (a / 3 % 3));
-        CHECK(seen[a] >= 0x01000000u);
+        CHECK(words[a] >= 0x01000000u);
 
         for (int k = 0; k < a; k++) {
-            CHECK(seen[k] != seen[a]);
+            CHECK(words[k] != words[a]);
         }
     }
 
@@ -1716,6 +1744,7 @@ int main(void) {
     test_team_of_slot();
     test_teams_of_24(1);
     test_teams_of_24(0);
+    test_points();
     test_room();
     free(openrac_guest_base);
     printf("rac4_mp_net: ok\n");

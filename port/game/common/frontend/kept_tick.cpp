@@ -253,9 +253,8 @@ void keep_modes(Kept& k, std::span<const std::uint8_t> ram) {
         hero = host::read_guest<std::uint32_t>(ram, hero);
     }
 
-    k.hero_airborne = hero != 0
-                          ? scene::hero_airborne(ram, hero, profile.hero_air_frames())
-                          : std::nullopt;
+    k.hero_airborne =
+        hero != 0 ? scene::hero_airborne(ram, hero, profile.hero_air_frames()) : std::nullopt;
     std::uint32_t mode = 0;
     // The level's mode while a real-time cutscene plays (the profile's). Movies bypass world
     // reconstruction.

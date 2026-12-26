@@ -19,6 +19,9 @@
 #include "openrac/game_host.h"
 #include "openrac/game_lib.h"
 
+/* The host's own date (cdvd.c has it in the game). */
+int (*openrac_lib_clock)(struct tm* out);
+
 #define CHECK(condition)                                                                           \
     do {                                                                                           \
         if (!(condition)) {                                                                        \

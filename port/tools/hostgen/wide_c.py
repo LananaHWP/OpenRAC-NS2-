@@ -17,7 +17,7 @@ instructions map the element's address itself ("value", "arg": it is stored, or 
 the expression that forms it is written so too. An entry the game has itself (0-7) comes out of
 "address" as it went in and so does one mapped before, so an access more than the instructions have is
 harmless while its table is right; an expression with two tables is refused, not guessed.
-A "bound" is a comparison with the literal 8 (or 7) or a count that starts there.
+A "bound" is a comparison with the literal 8 (or 7), or an enum's constant of it, or a count that starts there.
 
 What the rule cannot tell is in a table beside hostgen.json ("wide_c", rac3-pal's mp/wide_c.tsv),
 an expression of the C a row, by its text (`text` below: the C without the casts the compiler puts
@@ -482,12 +482,14 @@ class Function:
 
     def _loaded(self, n: dict) -> set:
         """What an lvalue holds: a variable's addresses, or the settings object read through its pointer."""
+        # The settings' pointer first: a function that also sets it reads them through it all the same.
+        ref = _strip(n)
+        places = self._global(ref, True) if ref.get("kind") == "DeclRefExpr" else self.address(n)
+        if any(root is not None and root != "settings" and not moves and at == self.rooms.settings for root, at, moves in places):
+            return {("settings", 0, False)}
         var = self._variable(n)
         if var is not None and var["id"] in self.values:
             return self.values[var["id"]] or {UNKNOWN}
-        if any(root is not None and root != "settings" and not moves and at == self.rooms.settings
-               for root, at, moves in self.address(n)):
-            return {("settings", 0, False)}
         return {UNKNOWN}
 
     def address(self, n: dict) -> set:
@@ -510,12 +512,13 @@ class Function:
             return self.value(kids[0])
         return {UNKNOWN}
 
-    def _global(self, n: dict) -> set:
+    def _global(self, n: dict, given: bool = False) -> set:
+        """Where a global is. One the function gives a value has that value's addresses instead, but for `given`."""
         ref = n["referencedDecl"]
         if ref.get("kind") != "VarDecl":
             return {UNKNOWN}
         d = self.unit.decls.get(ref["id"], ref)
-        if ref["id"] in self.values or d.get("storageClass") not in ("extern", None) or ref["id"] in self.marks.locals:
+        if ref["id"] in self.values and not given or d.get("storageClass") not in ("extern", None) or ref["id"] in self.marks.locals:
             return {UNKNOWN}
         sym = symbol_of(d)
         level = self.unit.program.data_level(sym)
@@ -652,9 +655,19 @@ class Marks:
             yield n, parent
             stack.extend((c, n) for c in reversed(_inner(n)))
 
+    def _number(self, n: dict) -> int | None:
+        """A literal's number, or that of an enum's constant (PLAYER_SLOT_COUNT)."""
+        if n.get("kind") == "IntegerLiteral":
+            return int(n["value"], 0)
+        ref = n.get("referencedDecl") or {}
+        if n.get("kind") == "DeclRefExpr" and ref.get("kind") == "EnumConstantDecl":
+            for c in Function._nodes(self.unit.decls.get(ref["id"], ref)):
+                if c.get("kind") in ("ConstantExpr", "IntegerLiteral") and "value" in c:
+                    return int(c["value"], 0)
+        return None
+
     def _counts(self, n: dict) -> bool:
-        players = self.rooms.players
-        return n.get("kind") == "IntegerLiteral" and int(n["value"], 0) in (players, players - 1, POOL)
+        return self._number(n) in (self.rooms.players, self.rooms.players - 1, POOL)
 
     def _rule(self, fn: Function, needs: set[tuple[str, str]]):
         """What the rule finds in a function: (node, edit, tables)."""
@@ -732,11 +745,11 @@ class Marks:
         if n.get("kind") == "BinaryOperator" and n["opcode"] in COMPARES:
             for a, b, under in ((kids[0], kids[1], (">", "<=")), (kids[1], kids[0], ("<", ">="))):
                 a = _strip(a)
-                if not self._counts(a) or int(a["value"], 0) not in bounds or _strip(b).get("kind") == "IntegerLiteral":
+                if not self._counts(a) or self._number(a) not in bounds or self._number(_strip(b)) is not None:
                     continue
                 # A state or a button can be 7 or 8 as well: `x < 8` and `x > 7` ask for a slot, and what else
                 # there is, of the variable of a loop alone.
-                asks = n["opcode"] not in ("==", "!=") and (n["opcode"] in under) == (int(a["value"], 0) != self.rooms.players - 1)
+                asks = n["opcode"] not in ("==", "!=") and (n["opcode"] in under) == (self._number(a) != self.rooms.players - 1)
                 if asks or (Function._variable(b) or {}).get("id") in stepped:
                     yield a, "bound", set()
         elif n.get("kind") == "ForStmt" and len(n["inner"]) == 5:
@@ -745,7 +758,7 @@ class Marks:
                 for x in Function._nodes(start or {}):
                     if x.get("kind") == "BinaryOperator" and x["opcode"] == "=" or x.get("kind") == "VarDecl" and x.get("init"):
                         first = _strip(_inner(x)[-1])
-                        if self._counts(first) and int(first["value"], 0) in bounds:
+                        if self._counts(first) and self._number(first) in bounds:
                             yield first, "bound", set()
 
 

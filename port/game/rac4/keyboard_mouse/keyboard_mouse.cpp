@@ -24,14 +24,16 @@
 #include <utility>
 #include <vector>
 
+#include "frame_seek.hpp"
+#include "game/common/key_labels.h"
 #include "game/common/keyboard_mouse/core.hpp"
 #include "game/common/keyboard_mouse/direct.hpp"
 #include "game/common/keyboard_mouse/free_look.hpp"
 #include "game/common/keyboard_mouse/menu_mouse.hpp"
-#include "game/common/key_labels.h"
+#include "game/rac4-ntsc/host/coop.h"
+#include "game/rac4-ntsc/host/coop_mouse.h"
 #include "game/rac4-ntsc/host/menu_font.h"
 #include "game/rac4-ntsc/host/mouse_cameras.h"
-#include "frame_seek.hpp"
 #include "openrac/game_host.h"
 #include "openrac/mod.hpp"
 #include "places.hpp"
@@ -63,6 +65,7 @@ float g_last_py = -1.0f;
 bool g_click_held = false;
 // The free-look camera's tilt limit, from the game's pitch limits at its last turn.
 float g_look_limit = kbm::kFirstPersonTiltLimit;
+
 // NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 
 // A tick's input and where the game is, with the on-screen pad's context.
@@ -106,6 +109,25 @@ void cameras(const Tick& t, bool ring, bool pad_look, std::uint16_t pad_buttons,
     }
 
     g_cams.stick_speed = vehicle;
+
+    // A campaign online: every computer turns this player's camera, by what goes out with his pad.
+    if (rac4_coop_on() != 0) {
+        const bool turns = rac4_coop_mouse_turns() != 0;
+
+        // A camera or a gun takes the motion itself; the stick rests.
+        if (turns && m.looks) {
+            rac4_coop_mouse_look(
+                kbm::DirectLook::yaw(m.dx, m.dy, g_set.look),
+                kbm::DirectLook::pitch(m.dx, m.dy, g_set.look),
+                g_set.look.pitch_holds ? 0 : 1
+            );
+        }
+
+        g_gun_left = g_gun_down = 0.0f;
+        g_cams.aims = g_cams.follows = false;
+        g_cams.route(t, m.looks && !turns, m.dx, m.dy, g_play.look, g_set, v);
+        return;
+    }
 
     // A gun that the mouse turns takes the motion at its own update; the stick stays at rest.
     if (vehicle && openrac_rac4_gun_turned() != 0) {
@@ -352,18 +374,17 @@ void show_keys(const Tick& t) {
     namespace kp = openrac::key_prompts;
     // The icons' cells by glyph code, from 0x10: the four shapes, L1, R1, L2, R2 and the sticks.
     // The d-pad's four follow, which the other games' labels do not have.
-    constexpr std::array<kp::Cell, 10> kCodes = {
-        kp::kCross,
-        kp::kCircle,
-        kp::kTriangle,
-        kp::kSquare,
-        kp::L1,
-        kp::R1,
-        kp::L2,
-        kp::R2,
-        kp::kLeftStick,
-        kp::kRightStick
-    };
+    constexpr std::array<kp::Cell, 10> kCodes =
+        {kp::kCross,
+         kp::kCircle,
+         kp::kTriangle,
+         kp::kSquare,
+         kp::L1,
+         kp::R1,
+         kp::L2,
+         kp::R2,
+         kp::kLeftStick,
+         kp::kRightStick};
     constexpr std::array kDirections =
         {Action::MenuLeft, Action::MenuRight, Action::MenuDown, Action::MenuUp};
     static_assert(kCodes.size() + kDirections.size() == RAC4_ICONS);
@@ -456,7 +477,7 @@ void step(const openrac_input* in, kbm::PadState pad) {
     keys_end_seek(held);
     menus_mouse(t, play, held, v);
 
-    v.held |= kbm::strafes(t.touch)     ? kbm::foot_strafe_buttons(held)
+    v.held |= kbm::strafes(t.touch)       ? kbm::foot_strafe_buttons(held)
               : kbm4::in_vehicle(t.touch) ? kbm4::vehicle_buttons(held)
                                           : kbm::buttons_with_dialog(t.where, held);
     v.held = static_cast<std::uint16_t>(v.held | bot_orders(t));

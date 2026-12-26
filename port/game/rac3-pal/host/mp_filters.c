@@ -4,11 +4,11 @@
  * Private room policy, the city password exchange and server-issued chat
  * receipts. These are control frames, independent of DME map loading.
  */
+#include "../../common/lib/mp_text.h"
 #include "mp_admin.h"
 #include "mp_custom_map.h"
 #include "mp_net_internal.h"
 #include "mp_rooms.h"
-#include "../../common/lib/mp_text.h"
 #include "openrac/game_host.h"
 #include "openrac/player_login.h"
 #include "openrac/social.h"

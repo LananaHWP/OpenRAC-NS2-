@@ -61,6 +61,7 @@ enum {
 };
 
 int rac4_in_world_quad;
+int rac4_in_corner_quad;
 
 /* The word at the main program's address `a`, in the loaded program. */
 #define WORD(T, a) GREF(T, OPENRAC_DATA(a))
@@ -455,6 +456,79 @@ void func_0044CC28(int count, gaddr positions, gaddr colours, gaddr coordinates,
     (void)openrac_strip_draw(&strip);
 }
 
+/* The light a vehicle comes in with (vehicle_arrival, IDENTIFIED.tsv): a disc on its pad, then a
+ * cylinder round it. The disc's settings make both solid (blend 4: the colour alone, whatever its
+ * alpha). Here they are a light see-through field, as thin as the pad's own rings: a choice of the
+ * port's. */
+#define ARRIVAL_CLASS 0x276E
+#define OWNER_CLASS 0xBCu
+#define MOBY_VARS 0xACu
+#define ARRIVAL_OPENS 3    /* the cylinder's foot rises, and the vehicle is there */
+#define ARRIVAL_PART 0x08u /* how far a state is, 0 to 1 */
+#define VEHICLES 0x00345CC0u
+#define VEHICLE_COUNT 0x00220DA0u
+#define VEHICLE_BYTES 0x340u
+#define VEHICLES_MOST 64
+#define VEHICLE_MOBY 0x2B0u
+#define VEHICLE_LIGHT 0x330u /* its arrival's moby, until the light goes */
+#define BLEND 0x42u
+#define TESTS 0x47u
+#define MARK_ONLY 0x6Au      /* blend 8: what follows only marks the glow */
+#define FIELD_ADDED 0x68u    /* colour x a constant, added */
+#define FIELD_TESTS 0x53001u /* colour alone: no alpha for the glow, no depth */
+#define FIELD_LIGHT 0x10u    /* of 0x80, where the disc has it solid */
+
+static int of_an_arrival(void) {
+    const gaddr moby = rac4_draw_owner;
+
+    return moby >= 0x100000u && moby < openrac_guest_ram_size - 0x100u
+           && GREF(int16_t, moby + OWNER_CLASS) == ARRIVAL_CLASS;
+}
+
+/* A vehicle appears at once as the cylinder's foot rises. The disc's solid cylinder hides that; through
+ * the light field it is seen, so the vehicle fades in with it. */
+int rac4_arrival_fade(const uint8_t* record) {
+    const int count = WORD(int32_t, VEHICLE_COUNT);
+
+    for (int i = 0; i < count && i < VEHICLES_MOST; i++) {
+        const gaddr vehicle = OPENRAC_DATA(VEHICLES) + (gaddr)i * VEHICLE_BYTES;
+        const gaddr light = GREF(gaddr, vehicle + VEHICLE_LIGHT);
+
+        if (light == 0 || GREF(int16_t, light + OWNER_CLASS) != ARRIVAL_CLASS
+            || GREF(uint8_t, light + MOBY_STATE) != ARRIVAL_OPENS) {
+            continue;
+        }
+
+        const gaddr moby = GREF(gaddr, vehicle + VEHICLE_MOBY);
+
+        /* Each has variables of its own. */
+        if (moby != 0 && memcmp(record + MOBY_VARS, &GREF(uint8_t, moby + MOBY_VARS), 4) == 0) {
+            const float part = GREF(float, GREF(gaddr, light + MOBY_VARS) + ARRIVAL_PART);
+
+            return part > 0.0f && part < 1.0f ? (int)(part * 0x80) : part > 0.0f ? 0x80 : 0;
+        }
+    }
+
+    return 0x80;
+}
+
+/* Draws `strip` as thin as the field is, by the alpha of its first corner. */
+static void draw_field(const openrac_strip* strip) {
+    const openrac_strip_settings game = openrac_strip_state_now();
+    const uint32_t alpha = GREF(uint32_t, strip->colours) >> 24;
+    const uint64_t light = FIELD_LIGHT * (alpha < 0x80u ? alpha : 0x80u) / 0x80u;
+
+    if ((game.blend & 0xFFu) == MARK_ONLY) {
+        return;
+    }
+
+    openrac_strip_state_set(BLEND, FIELD_ADDED | light << 32);
+    openrac_strip_state_set(TESTS, FIELD_TESTS);
+    (void)openrac_strip_draw(strip);
+    openrac_strip_state_set(BLEND, game.blend);
+    openrac_strip_state_set(TESTS, game.tests);
+}
+
 /* The strip routine of the engine's shapes (0x0044CE08): positions of four floats, and with `mode`'s
  * lowest bit clear no texture. The liquids of class 6576 are drawn through it. The world's quad is
  * recorded where it is made (world_quad.c). */
@@ -477,10 +551,20 @@ void func_0044CE08(
         return;
     }
 
-    /* The world's quad without a matrix (0x0044DAB0): the monitors' and the screens'. */
-    if (count == 4 && !strip.plain && rac4_corner_quad(positions, colours, coordinates)) {
+    /* The world's quad without a matrix: the monitors' and the screens'. Other strips of four corners
+     * keep their place among the strips: the lava's layers are weighed by the alpha of the one before. */
+    if (rac4_in_corner_quad > 0 && count == 4 && !strip.plain
+        && rac4_corner_quad(positions, colours, coordinates)) {
         return;
     }
 
-    (void)openrac_strip_draw(&strip);
+    if (of_an_arrival()) {
+        draw_field(&strip);
+        return;
+    }
+
+    /* A panel the game drew, which a strip cannot sample, is a quad whoever draws it. */
+    if (!openrac_strip_draw(&strip) && count == 4 && !strip.plain) {
+        (void)rac4_corner_quad(positions, colours, coordinates);
+    }
 }

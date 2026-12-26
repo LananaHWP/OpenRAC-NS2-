@@ -360,7 +360,9 @@ void take_room_presses(Front& front, const openrac_front_person* selected, bool 
 
     ui.hints(
         {{PRESS_ACCEPT, choose},
-         {PRESS_CIRCLE, say(ready ? unready : "READY"), match.can_ready != 0},
+         {PRESS_CIRCLE,
+          say(ready && match.can_ready != 0 ? unready : "READY"),
+          match.can_ready != 0},
          {PRESS_SQUARE, say("QUICK CHAT")},
          {PRESS_BACK, say("LEAVE")}}
     );
@@ -435,9 +437,8 @@ void draw_staging(Front& front, Area body) {
 
     spec.name = "seats";
     // Ten slots at least, and one more to invite somebody into while there is room.
-    spec.count = std::max(
-        std::min(state.people_count + 1, match.most), std::clamp(match.most, 1, 10)
-    );
+    spec.count =
+        std::max(std::min(state.people_count + 1, match.most), std::clamp(match.most, 1, 10));
     spec.count = std::max(spec.count, state.people_count);
     // A crowd stands closer, but a finger still needs its row.
     const float least = ui.touch() ? 25.0f : 20.0f;
@@ -473,9 +474,8 @@ void draw_picker_popup(Front& front) {
     Painter& paint = front.paint();
     const bool teams = state.match.team_play != 0 && state.match.teams > 1;
     const float high = !teams ? 270.0f : state.match.teams > 8 ? 336.0f : 306.0f;
-    Area area = begin_popup(
-        front, "picker", 400.0f, high, teams ? say("TEAM AND SKIN") : say("SKIN")
-    );
+    Area area =
+        begin_popup(front, "picker", 400.0f, high, teams ? say("TEAM AND SKIN") : say("SKIN"));
 
     // The own row of this seat says what is worn now.
     const openrac_front_person* own = &state.me;

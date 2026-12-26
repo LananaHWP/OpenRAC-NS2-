@@ -430,28 +430,23 @@ static const char* g_skins[MP_SKINS];
 static int32_t g_skin_ids[MP_SKINS];
 
 static const openrac_front_demo_line LINES[] = {
-    {OPENRAC_FRONT_LINE_SYSTEM, 0, 0, -1, "", "Małgosia"},
-    {OPENRAC_FRONT_LINE_CHAT, OPENRAC_FRONT_IS_FRIEND, 211, 0, "Skrunch", "one more on Catacrom?"
-    },
-    {OPENRAC_FRONT_LINE_CHAT, 0, 221, 1, "Guest 4471", "first time here, how do I take a node?"
-    },
+    {OPENRAC_FRONT_LINE_SYSTEM, 0, 0, -1, "", "Conquest cup tonight at eight."},
+    {OPENRAC_FRONT_LINE_CHAT, OPENRAC_FRONT_IS_FRIEND, 211, 0, "Skrunch", "one more on Catacrom?"},
+    {OPENRAC_FRONT_LINE_CHAT, 0, 221, 1, "Guest 4471", "first time here, how do I take a node?"},
     {OPENRAC_FRONT_LINE_CHAT,
-        OPENRAC_FRONT_ADMIN,
-        222,
-        0,
-        "Slugha",
-        "stand at it with your Hacker Ray out, and shoot the turrets first or they will send you back "
-        "to your base every time"
-    },
+     OPENRAC_FRONT_ADMIN,
+     222,
+     0,
+     "Slugha",
+     "stand at it with your Hacker Ray out, and shoot the turrets first or they will send you back "
+     "to your base every time"},
     {OPENRAC_FRONT_LINE_WHISPER,
-        OPENRAC_FRONT_IS_FRIEND,
-        212,
-        1,
-        "Małgosia",
-        "zagramy razem w drużynie?"
-    },
-    {OPENRAC_FRONT_LINE_CHAT, OPENRAC_FRONT_SELF, 201, 0, "Veradictus", "yes, starting it now"
-    },
+     OPENRAC_FRONT_IS_FRIEND,
+     212,
+     1,
+     "Małgosia",
+     "zagramy razem w drużynie?"},
+    {OPENRAC_FRONT_LINE_CHAT, OPENRAC_FRONT_SELF, 201, 0, "Veradictus", "yes, starting it now"},
 };
 
 /* The rules' names on LOADING and the skins'. */
@@ -476,6 +471,10 @@ static int weapon_picture(int n) {
 }
 
 static void fill(openrac_front_state* state) {
+    for (int n = 0; n < COUNT(g_games); n++) {
+        g_games[n].plan = rac4_front_plan(map_picture(rac4_front_map_of(g_games[n].map)));
+    }
+
     rac4_front_fill_filters(state);
     rac4_front_fill_create(state);
     openrac_front_fill_settings(state);
@@ -603,17 +602,17 @@ static const int COOP_MISSIONS[] = {0, 1, 3, 2, 0};
 
 static openrac_front_save g_coop_saves[] = {
     {.used = 1,
-     .difficulty = 2,
+     .difficulty = -1,
      .planet = {.level = 6},
      .bolts = "148,250",
      .saved = "12/24/2026 21:40"},
     {.used = 1,
-     .difficulty = 3,
+     .difficulty = -1,
      .planet = {.level = 10},
      .bolts = "1,204,900",
      .saved = "12/20/2026 18:05"},
     {.used = 1,
-     .difficulty = 0,
+     .difficulty = -1,
      .planet = {.level = 2},
      .bolts = "9,315",
      .saved = "11/30/2026 09:12"},
@@ -733,7 +732,7 @@ static void fill_coop(openrac_front_state* state, const char* wanted) {
         state->match.team_play = 0;
 
         for (int n = 0; n < state->people_count; n++) {
-            people[n].team = n;
+            people[n].team = n < 2 ? 1 - n : n; /* the colours of the campaign's HUDs */
             state->match.ready += (people[n].flags & OPENRAC_FRONT_READY) != 0;
         }
 
@@ -755,7 +754,6 @@ static void take_coop(const openrac_front_command* command) {
             break;
         case OPENRAC_FRONT_DO_COOP_SAVE:
             g_coop_save = command->value;
-            g_coop_difficulty = g_coop_save < 0 ? 1 : g_coop_saves[g_coop_save].difficulty;
             g_coop_mission = 0;
             break;
         case OPENRAC_FRONT_DO_COOP_MISSION:

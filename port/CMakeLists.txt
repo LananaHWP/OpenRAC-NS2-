@@ -228,6 +228,7 @@ add_library(openrac_mpui STATIC
   mpui/front/deadlocked/kit.cpp
   mpui/front/deadlocked/online.cpp
   mpui/front/deadlocked/create.cpp
+  mpui/front/deadlocked/find.cpp
   mpui/front/deadlocked/staging.cpp
   mpui/front/deadlocked/coop.cpp
   mpui/front/deadlocked/coop_staging.cpp
@@ -261,7 +262,7 @@ openrac_add_test(mpui_words LIBS openrac_words)
 openrac_add_test(mpui_description LIBS openrac_mpui)
 openrac_add_test(mpui_front LIBS openrac_mpui)
 # Deadlocked's online screens drawn to picture files, without the game (tools/mpui_shots).
-add_executable(mpui_shots EXCLUDE_FROM_ALL tools/mpui_shots/mpui_shots.cpp
+add_executable(mpui_shots EXCLUDE_FROM_ALL tools/mpui_shots/main.cpp
   game/common/lib/mp_front.cpp game/common/lib/mp_front_demo.c game/common/lib/mp_front_settings.c
   game/common/lib/mp_filter_rows.c game/common/lib/mp_text.c
   game/rac4-ntsc/host/mp_front_campaign.c game/rac4-ntsc/host/mp_front_create.c
@@ -611,6 +612,7 @@ openrac_add_c_test(rac4_coop_tether NO_FP_CONTRACT DISCARD_UNUSED
 openrac_add_c_test(rac4_coop_heroes NO_FP_CONTRACT DISCARD_UNUSED
   SOURCES tests/rac4_coop_heroes_test.c game/rac4-ntsc/host/coop_heroes.c
           game/rac4-ntsc/host/coop_place.c game/rac4-ntsc/host/coop_menu.c
+          game/rac4-ntsc/host/coop_rules.c
   INCLUDES . runtime/include game/common/include game/rac4-ntsc/host)
 # Deadlocked's scripted runs: the log of its interface and the levels asked for.
 openrac_add_c_test(rac4_walk
@@ -628,8 +630,13 @@ openrac_add_c_test(rac4_text_check
 openrac_add_c_test(rac4_controls NO_FP_CONTRACT MATH DISCARD_UNUSED
   SOURCES tests/rac4_controls_test.c game/rac4-ntsc/host/aim_mouse.c
           game/rac4-ntsc/host/camera_latch.c game/rac4-ntsc/host/touch.c game/rac4-ntsc/host/coop.c
+          game/rac4-ntsc/host/coop_mouse.c
   INCLUDES . runtime/include game/common/include
   LIBS openrac_ps2float)
+# The mouse in a campaign online turns the cameras as a local game's.
+openrac_add_test(rac4_coop_mouse
+  SOURCES tests/rac4_coop_mouse_test.cpp game/rac4-ntsc/host/coop_mouse.c
+  INCLUDES . ../sdk/include runtime/include game/common/include)
 # The skins' models of Deadlocked's port pages let go before a level's change.
 openrac_add_c_test(rac4_skin_model NO_STRICT_ALIASING WRAPV
   SOURCES tests/rac4_skin_model_test.c game/rac4-ntsc/host/skin_model.c
@@ -638,6 +645,7 @@ openrac_add_c_test(rac4_skin_model NO_STRICT_ALIASING WRAPV
 openrac_add_c_test(rac4_ui2d NO_FP_CONTRACT MATH
   SOURCES tests/rac4_ui2d_test.c game/rac4-ntsc/host/draw_state.c game/rac4-ntsc/host/hud.c
           game/rac4-ntsc/host/letterbox.c game/rac4-ntsc/host/screen.c
+          game/rac4-ntsc/host/menu_backdrop.c
           game/rac4-ntsc/host/textures.c game/rac4-ntsc/host/ui2d.c
           game/rac4-ntsc/host/key_caps.c game/rac4-ntsc/host/menu_font.c game/common/lib/menu_texts.c
           game/common/lib/picture_sides.c
@@ -918,11 +926,20 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     INCLUDES tests/rac3_host game/rac3-pal/host game/common/include runtime/include . ../sdk/include)
   # Direct hits decided by the shooter, between two consoles of the test's.
   openrac_add_c_test(net_hits NO_STRICT_ALIASING MATH INCLUDES game/common/include runtime/include)
-  target_compile_options(rac3_mp_netcore_test PRIVATE -ffunction-sections -fdata-sections)
-  if(APPLE)
-    target_link_options(rac3_mp_netcore_test PRIVATE -Wl,-dead_strip)
-  else()
-    target_link_options(rac3_mp_netcore_test PRIVATE -Wl,--gc-sections)
+  # The maps' fixes on guest memory: the game functions no check reaches are stripped.
+  openrac_add_c_test(rac3_mp_fixes NO_STRICT_ALIASING WRAPV NO_FP_CONTRACT MATH
+    SOURCES tests/rac3_mp_fixes_test.c game/common/lib/coll_line.c
+    INCLUDES tests/rac3_host/mp_fixes tests/rac3_host game/rac3-pal/host game/common/include
+    runtime/include . ../sdk/include)
+  foreach(stripped rac3_mp_netcore_test rac3_mp_fixes_test)
+    target_compile_options(${stripped} PRIVATE -ffunction-sections -fdata-sections)
+    if(APPLE)
+      target_link_options(${stripped} PRIVATE -Wl,-dead_strip)
+    else()
+      target_link_options(${stripped} PRIVATE -Wl,--gc-sections)
+    endif()
+  endforeach()
+  if(NOT APPLE)
     target_link_libraries(rac3_mp_netcore_test PRIVATE pthread)
   endif()
 endif()
@@ -946,6 +963,7 @@ openrac_add_c_test(rac4_mp_front NO_STRICT_ALIASING
   game/rac4-ntsc/host/mp_front_drive.c game/rac4-ntsc/host/mp_front_servers.c
   game/rac4-ntsc/host/mp_front_link.c game/rac4-ntsc/host/mp_front_person.c
   game/rac4-ntsc/host/mp_front_coop.c game/rac4-ntsc/host/mp_front_campaign.c
+  game/rac4-ntsc/host/mp_front_saves.c
   game/rac4-ntsc/host/coop_online.c game/rac4-ntsc/host/coop_room.c
   game/common/lib/mp_server.c game/common/lib/mp_staff.c game/common/lib/mp_listing.c
   game/common/lib/mp_ladder.c
@@ -967,6 +985,8 @@ openrac_add_c_test(mp_server NO_STRICT_ALIASING
 openrac_add_c_test(rac4_coop_step SOURCES tests/rac4_coop_step_test.c game/rac4-ntsc/host/coop_step.c
   INCLUDES .)
 openrac_add_c_test(rac4_coop_pack SOURCES tests/rac4_coop_pack_test.c game/rac4-ntsc/host/coop_pack.c
+  INCLUDES .)
+openrac_add_c_test(rac4_coop_card SOURCES tests/rac4_coop_card_test.c game/rac4-ntsc/host/coop_card.c
   INCLUDES .)
 openrac_add_c_test(rac4_coop_pipe SOURCES tests/rac4_coop_pipe_test.c game/rac4-ntsc/host/coop_pipe.c
   INCLUDES .)

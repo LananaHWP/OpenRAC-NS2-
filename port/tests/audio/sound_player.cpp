@@ -375,6 +375,11 @@ void volumes_of_the_2005_library() {
     p.set_volume_pan(sound, 512, kPanKeep);
     CHECK(std::abs(p.mixer().voice(0).gain()[0] - loud[0] / 2) < 0.01f);
     p.set_volume_pan(sound, 1024, kPanKeep);
+    // Heard at half here, whatever volume the game gave it (an online co-op game's own hero).
+    p.set_heard(sound, 512);
+    CHECK(std::abs(p.mixer().voice(0).gain()[0] - loud[0] / 2) < 0.01f);
+    p.set_heard(sound, -1);
+    CHECK(p.mixer().voice(0).gain() == loud);
     p.set_master_volume(3, kFullVolume / 2);
     CHECK(std::abs(p.mixer().voice(0).gain()[0] - loud[0] / 4) < 0.001f);
     p.set_master_volume(3, kFullVolume);

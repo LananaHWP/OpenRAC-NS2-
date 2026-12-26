@@ -83,7 +83,10 @@ private:
     bool build(bool atmosphere);
     // The world's colour and (for weather) depth at full resolution, then one composite draw.
     bool prepare_atmosphere(
-        const ScreenEffect& effect, const RenderTarget& target, unsigned readable, std::string& error
+        const ScreenEffect& effect,
+        const RenderTarget& target,
+        unsigned readable,
+        std::string& error
     );
     void draw_atmosphere(const ScreenEffect& effect, const RenderTarget& target);
     // Copies `target` from `readable` and sizes the three levels to it; false, with the reason in

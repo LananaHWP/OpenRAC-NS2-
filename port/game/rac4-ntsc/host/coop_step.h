@@ -65,8 +65,11 @@ void coop_step_start(
 void coop_step_delay(struct coop_step* s, int delay);
 
 /* Reads this player's pad for the tick `delay` ahead of the next one. Ticks left out before it hold the
- * same pad; a tick that has its pad already keeps it. */
+ * same pad without the mouse's turn; a tick that has its pad already keeps it. */
 void coop_step_sample(struct coop_step* s, const struct coop_pad* pad);
+
+/* Whether that tick has no pad yet: when it has, a turn of the mouse waits for the next one. */
+int coop_step_wants(const struct coop_step* s);
 
 /* The seats whose pads for the next tick are missing, a bit each; 0 when it can run. */
 unsigned coop_step_missing(const struct coop_step* s);

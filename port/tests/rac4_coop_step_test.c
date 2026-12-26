@@ -173,7 +173,31 @@ static void leave_and_join(void) {
     CHECK(coop_step_missing(&game[0]) == 2);
 }
 
+/* A longer delay leaves ticks out: the mouse still turns once. With a shorter one it waits. */
+static void one_turn(void) {
+    struct coop_pad pad = pad_of(0, 9), pads[COOP_SEATS];
+    int turned = 0;
+
+    pad.look[0] = 100;
+    coop_step_start(&game[0], 1, 1, 0, 0, 0);
+    coop_step_delay(&game[0], 3);
+    CHECK(coop_step_wants(&game[0]));
+    coop_step_sample(&game[0], &pad);
+    CHECK(!coop_step_wants(&game[0]));
+    coop_step_delay(&game[0], 1);
+
+    for (int i = 0; i < 4; i++) {
+        coop_step_take(&game[0], pads);
+        CHECK(pads[0].buttons == pad.buttons);
+        turned += pads[0].look[0];
+        CHECK(coop_step_wants(&game[0]) == (i >= 2));
+    }
+
+    CHECK(turned == 100);
+}
+
 int main(void) {
+    one_turn();
     run(2, 3, 1, 0, 0);
     run(2, 6, 3, 3, 0);
     run(2, 2, 6, 10, 0);

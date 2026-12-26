@@ -188,6 +188,9 @@ public:
     // Sets a sound's volume and pan as PlayRequest takes them (kVolumeKeep, kPanReset, kPanKeep).
     // A sound that has ended is ignored.
     void set_volume_pan(SoundHandle sound, std::int32_t volume, std::int32_t pan);
+    // How loud the sound is to be heard, on the scale of its volume, whatever volume it was given: which
+    // sounds make room for others goes by the given one still. -1: as given.
+    void set_heard(SoundHandle sound, std::int32_t volume);
     // Sets a sound's pitch modulation, in 1/128 semitones. A sound that has ended is ignored.
     void set_pitch_mod(SoundHandle sound, std::int32_t pitch_mod);
     // Sets a sound's pitch bend, -0x8000..0x7fff. A sound that has ended is ignored.
@@ -303,6 +306,10 @@ private:
     // Keys `tone` onto a voice for the sound. A noise or reverb-only tone, or one with no voice
     // free for its priority, plays nothing and is counted in unsupported().
     void start_tone(Script& s, const assets::Tone& tone);
+    // The volume the sound is played at: the one it is heard at, or else the one it was given.
+    static std::int32_t volume_asked(const Script& s);
+    // The sound's own volume (0 to 127) at the one it was given or is heard at, with the LFOs.
+    static std::int32_t volume_out(const Script& s);
     // A tone's left and right volume before its group, by the volume law.
     std::array<std::int16_t, 2> tone_base(const Script& s, int tone_volume, int tone_pan) const;
     // A slot's gain in `group`: its base with the group's master volume and duck.

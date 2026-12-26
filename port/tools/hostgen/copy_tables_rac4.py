@@ -479,6 +479,11 @@ def misnamed(programs: Programs, source: Path, text: str, split: list) -> list[s
     table = rel.release.Release.load(rel.RELEASE / "release/release_names.json")
     files = {rac4_view.own_name(name): rel.viewed(file) for name, file, status, *_ in rel.rows(source / "config/us/map.tsv")
              if status == "match"}
+    # Two of the primary's functions can be one here (L02_0066D3C8 and L14_0067B0E0): hostgen keeps the first file's.
+    defines: dict[str, str] = {}
+    for name, file in sorted(files.items(), key=lambda item: item[1]):
+        if file not in table.gone_in.get(name, ()):
+            defines.setdefault(table.text(name, file), file)
     roots = {variant: name for name, variant, _ in split}
     places = {name: (size, dict(at)) for name, size, at in programs.table}
     first = Programs(source)
@@ -491,6 +496,8 @@ def misnamed(programs: Programs, source: Path, text: str, split: list) -> list[s
         file = files[caller]
         if file in table.gone_in.get(caller, ()):
             continue  # PAL reads its own file instead
+        if defines[table.text(caller, file)] != file:
+            continue
         level = int(home)
         code = words(first.code[level], int(canon, 16), int(size))
         if int(exe, 16) or not code or any(jal_target(code[int(i)]) != int(own, 16) for i in at.split(",")):

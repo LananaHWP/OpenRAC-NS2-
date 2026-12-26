@@ -14,6 +14,10 @@
 #include "mp_protocol.h"
 #include "mpui/front/contract.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* The pictures, by the numbers a state names them with. A map's index (rac4_mp_map) or a weapon's
  * adds to the first of its kind. */
 enum {
@@ -150,5 +154,9 @@ int rac4_front_hides(int map, int mode, int players, int most, int started, int 
 /* mp_front_demo.c: as rac3_front_demo, named by OPENRAC_RAC4_FRONT_DEMO. */
 int rac4_front_demo(openrac_front_state* state);
 void rac4_front_demo_command(const openrac_front_command* command);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

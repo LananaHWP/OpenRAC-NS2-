@@ -2,8 +2,8 @@
 /* Copyright (c) 2026 the OpenRAC contributors */
 
 /*
- * The player's keys in place of the button icons in Deadlocked's texts. The other games' icons are
- * painted over in the font's picture (common/key_prompts.h). That does not carry over: this game's
+ * The player's keys replace button icons in Deadlocked's texts and sprites. The other games paint
+ * over the font's picture (common/key_prompts.h). That does not carry over: this game's
  * icons are all in one tiled picture with a palette for each, with no empty tab among them to letter.
  * So the key is drawn where the icon was, a dark tab with a light upper edge like the shoulder
  * buttons', lettered with the glyphs of the font in use, sharp at any size as the text beside it.
@@ -60,6 +60,7 @@ typedef struct {
     int page, u, v, w, h;
 } letter_cell;
 
+/* Reads a letter or button from the current font (seen in game code: func_00454A70). */
 static letter_cell letter(char c) {
     const gaddr glyph = RAC4_WORD(gaddr, FONT_GLYPHS) + 8u * (uint8_t)c;
     const uint32_t place = GREF(uint32_t, glyph), size = GREF(uint32_t, glyph + 4u);
@@ -73,22 +74,53 @@ static letter_cell letter(char c) {
     };
 }
 
-/* The picture page `page` of the font in use is drawn from. */
-static int page_image(int page, openrac_game_ui_image* out) {
+/* Returns the handle of a font page, including its palette (seen in game code: func_00454A70). */
+static uint64_t page_texture(int page) {
     const gaddr font = RAC4_WORD(gaddr, FONT_HEADER);
+    const gaddr pictures = RAC4_WORD(gaddr, FONT_PICTURES);
+    const gaddr palettes = RAC4_WORD(gaddr, FONT_PALETTES);
+
+    /* Sprites can precede the font upload. Its header and two tables have 16 slots each
+     * (seen in game code: func_00454060). */
+    if (!font || font > GUEST_RAM_SIZE - 0x90u || !pictures || pictures > GUEST_RAM_SIZE - 0x40u
+        || !palettes || palettes > GUEST_RAM_SIZE - 0x40u) {
+        return 0;
+    }
+
     const gaddr image = GREF(uint8_t, font + 0x10u + 2u * (gaddr)page);
     const gaddr palette = GREF(uint8_t, font + 0x11u + 2u * (gaddr)page);
 
-    return rac4_texture_image(
-        func_00449350(
-            GREF(int32_t, RAC4_WORD(gaddr, FONT_PICTURES) + 4u * image),
-            GREF(int32_t, RAC4_WORD(gaddr, FONT_PALETTES) + 4u * palette),
-            GREF(int16_t, font + 0x50u + 4u * image),
-            GREF(int16_t, font + 0x52u + 4u * image),
-            GREF(uint8_t, font + 0x40u + image)
-        ),
-        out
+    /* Both indices must fit those tables. */
+    if (image >= 16 || palette >= 16) {
+        return 0;
+    }
+
+    return func_00449350(
+        GREF(int32_t, pictures + 4u * image),
+        GREF(int32_t, palettes + 4u * palette),
+        GREF(int16_t, font + 0x50u + 4u * image),
+        GREF(int16_t, font + 0x52u + 4u * image),
+        GREF(uint8_t, font + 0x40u + image)
     );
+}
+
+/* Draws a letter under the same mask as its key. Only rectangles carry the mask flags. */
+static void draw_letter(openrac_ui_glyph* glyph, int page) {
+    const uint32_t flags = rac4_quad_flags(1);
+    const uint64_t texture = page_texture(page);
+
+    /* The font has to have sent this page. */
+    if (!texture || !rac4_texture_image(texture, &glyph->page)) {
+        return;
+    }
+
+    /* A masked print uses the page's texels directly, like draw_cell in ui2d.c. */
+    if ((flags & (OPENRAC_UI_SHAPE | OPENRAC_UI_OUTSIDE)) != 0) {
+        openrac_ui_draw_rect(&glyph->page, glyph->rect, glyph->cell, glyph->rgba, flags);
+        return;
+    }
+
+    openrac_ui_draw_glyph(glyph);
 }
 
 /* Letters `text`, `count` of them, in the middle of `area`, at most `tall` high. */
@@ -121,21 +153,46 @@ static void line(const char* text, int count, const float area[4], float tall, u
 
         x = glyph.rect[2];
 
-        if (cell.w != 0 && page_image(cell.page, &glyph.page)) {
-            openrac_ui_draw_glyph(&glyph);
+        /* Spaces advance the pen without drawing. */
+        if (cell.w != 0) {
+            draw_letter(&glyph, cell.page);
         }
     }
 }
 
-int rac4_key_cap(int u, int v, const float rect[4], uint32_t alpha) {
-    const char* label = NULL;
+/* Finds a bound button by its complete cell. Other sprites can share its texture coordinates. */
+static const char* button_label(uint64_t texture, const float cell[4]) {
+    const gaddr glyphs = RAC4_WORD(gaddr, FONT_GLYPHS);
 
-    for (uint32_t i = 0; i < RAC4_ICONS && label == NULL; ++i) {
-        if (s_labels[i][0] != '\0' && rac4_menu_font.is_glyph(u, v, RAC4_FIRST_ICON + i)) {
-            label = s_labels[i];
+    /* Each one-byte code in a label or a button selects two words. */
+    if (!glyphs || glyphs > GUEST_RAM_SIZE - 8u * (UINT8_MAX + 1u)) {
+        return NULL;
+    }
+
+    /* Only bound buttons can replace the picture. */
+    for (int i = 0; i < RAC4_ICONS; ++i) {
+        /* An empty label keeps the pad icon. */
+        if (s_labels[i][0] == '\0') {
+            continue;
+        }
+
+        const letter_cell icon = letter((char)(RAC4_FIRST_ICON + i));
+
+        /* Check the page last so unrelated pictures need no handle lookup. */
+        if (cell[0] == icon.u && cell[1] == icon.v && cell[2] == icon.u + icon.w
+            && cell[3] == icon.v + icon.h && icon.w && icon.h
+            && page_texture(icon.page) == texture) {
+            return s_labels[i];
         }
     }
 
+    return NULL;
+}
+
+int rac4_key_cap(uint64_t texture, const float cell[4], const float rect[4], uint32_t alpha) {
+    const char* label = button_label(texture, cell);
+
+    /* Leave the original picture when it has no key. */
     if (label == NULL) {
         return 0;
     }

@@ -148,10 +148,7 @@ void draw_friend(
     );
     line.cut_left(6.0f);
     front.paint().text(
-        line,
-        place_text(front, person.where, line.w),
-        style,
-        playing ? theme::kGold : theme::kMuted
+        line, place_text(front, person.where, line.w), style, playing ? theme::kGold : theme::kMuted
     );
 }
 
@@ -446,13 +443,7 @@ void draw_online(Front& front, Area body) {
     server.cut_left(15.0f);
     paint.text(server, state.link.server, kSmallText, theme::kGold);
 
-    paint.wrapped(
-        help,
-        online_help(front),
-        kBodyText,
-        theme::kGold,
-        front.wide() ? 18.0f : 17.0f
-    );
+    paint.wrapped(help, online_help(front), kBodyText, theme::kGold, front.wide() ? 18.0f : 17.0f);
 
     // ---- The player, their friends, the strip ----
 

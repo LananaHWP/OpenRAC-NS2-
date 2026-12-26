@@ -283,7 +283,10 @@ std::filesystem::path redirect() {
     const std::filesystem::path in = dir / "openrac_control_protocol_in.txt";
     const std::filesystem::path out = dir / "openrac_control_protocol_out.txt";
 
-    std::ofstream(in, std::ios::binary) << kCommands;
+    // Leading spaces carry the first JSON line across several reads. Blank lines carry nothing.
+    constexpr std::size_t kPadding = 16'384;
+
+    std::ofstream(in, std::ios::binary) << "\n\r\n" << std::string(kPadding, ' ') << kCommands;
     // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): freopen returns stdin, which the C runtime owns
     CHECK(std::freopen(in.string().c_str(), "r", stdin) != nullptr);
     // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): freopen returns stdout, which the C runtime owns
@@ -387,7 +390,20 @@ Transcript run_commands() {
 
     openrac_game_play_host = &kPlay;
     request(t, out);
+
+    // The reader must make progress even when another thread owns stdin's stream lock.
+#ifdef _WIN32
+    _lock_file(stdin);
+#else
+    flockfile(stdin);
+#endif
     run_ticks(t);
+#ifdef _WIN32
+    _unlock_file(stdin);
+#else
+    funlockfile(stdin);
+#endif
+
     t.lines = answers(out);
 
     return t;

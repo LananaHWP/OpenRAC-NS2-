@@ -6,12 +6,12 @@
  * ADVANCED OPTIONS pages' (func_L39_0069A630, func_L39_0069AEF0, screens 12 and 13); the PLAYERS
  * page adds the rules the server checks (mp_filters.c). */
 
+#include "../../common/lib/mp_text.h"
 #include "mp_custom_map.h"
 #include "mp_front.h"
 #include "mp_front_live.h"
 #include "mp_menus.h"
 #include "mp_net_internal.h"
-#include "../../common/lib/mp_text.h"
 #include "mpui/words.h"
 #include "openrac/game_host.h"
 

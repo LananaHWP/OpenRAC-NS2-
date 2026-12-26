@@ -22,7 +22,8 @@ struct RasterInputs {
 };
 
 // Compiles a raster pass and invokes `record` before returning. Preparation, uploads and target
-// changes belong outside `record`. Failure propagates to the graphics error boundary.
+// changes belong outside `record`. Failure propagates to the graphics error boundary. A pass with an
+// empty geometry buffer is left out: `record` is not called, and the log says so once.
 void raster_pass(
     std::string_view name,
     const RenderTarget& target,

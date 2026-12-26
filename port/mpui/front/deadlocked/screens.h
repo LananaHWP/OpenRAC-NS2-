@@ -8,6 +8,7 @@
 #include <string_view>
 
 #include "mpui/front/chrome.h"
+#include "mpui/front/front.h"
 
 namespace openrac::mpui::front::deadlocked {
 
@@ -18,5 +19,7 @@ Frame draw_staging_page(Front& front, std::string_view title);
 Frame draw_coop_page(Front& front, std::string_view title);
 Frame draw_coop_host_page(Front& front, std::string_view title);
 Frame draw_coop_staging_page(Front& front, std::string_view title);
+// An open game's row in FIND GAME.
+void draw_game_row(Front& front, const ListRow& row, const openrac_front_game& game);
 
 }  // namespace openrac::mpui::front::deadlocked

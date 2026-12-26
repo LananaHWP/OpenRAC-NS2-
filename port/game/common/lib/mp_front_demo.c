@@ -250,7 +250,8 @@ static void show_server_rules(uint64_t key, int review) {
 
 static openrac_front_person g_crowd[FULL];
 static openrac_front_result g_crowd_results[FULL];
-static int g_draw; /* nobody won */
+static int g_draw;
+static int g_no_clan, g_long_message; /* clan-none, clan-long */ /* nobody won */
 static int g_few;  /* two players in a room of 24 */
 static int g_full; /* 1: two teams, 2: no teams, 3: ten teams */
 
@@ -322,6 +323,8 @@ static void start(const char* wanted) {
         {"results-teams", OPENRAC_FRONT_STAGE_RESULTS, OPENRAC_FRONT_CLOSED},
         {"friends", OPENRAC_FRONT_STAGE_MENU, OPENRAC_FRONT_FRIENDS},
         {"clan", OPENRAC_FRONT_STAGE_MENU, OPENRAC_FRONT_CLAN},
+        {"clan-none", OPENRAC_FRONT_STAGE_MENU, OPENRAC_FRONT_CLAN},
+        {"clan-long", OPENRAC_FRONT_STAGE_MENU, OPENRAC_FRONT_CLAN},
         {"stats", OPENRAC_FRONT_STAGE_MENU, OPENRAC_FRONT_STATS},
         {"settings", OPENRAC_FRONT_STAGE_MENU, OPENRAC_FRONT_SETTINGS},
         {"page", OPENRAC_FRONT_STAGE_MENU, OPENRAC_FRONT_PAGE},
@@ -347,6 +350,8 @@ static void start(const char* wanted) {
 
     g_map_wait = strcmp(wanted, "staging-map") == 0;
     g_draw = strcmp(wanted, "results-draw") == 0;
+    g_no_clan = strcmp(wanted, "clan-none") == 0;
+    g_long_message = strcmp(wanted, "clan-long") == 0;
     g_few = strcmp(wanted, "staging-two") == 0;
     g_full = strstr(wanted, "-full") != NULL    ? 1
              : strstr(wanted, "-alone") != NULL ? 2
@@ -462,12 +467,15 @@ int openrac_front_demo(
     state->blocked_count = 1;
     state->clan = g->friends;
     state->clan_count = 4;
-    snprintf(state->clan_name, sizeof state->clan_name, "Q Force");
+    snprintf(state->clan_name, sizeof state->clan_name, "%s", g_no_clan ? "" : "Q Force");
     snprintf(state->clan_tag, sizeof state->clan_tag, "QFRC");
     snprintf(
         state->clan_message,
         sizeof state->clan_message,
-        "Practice on Thursday, 19:00. Bring a microphone."
+        "Practice on Thursday, 19:00. Bring a microphone.%s",
+        g_long_message ? " On Saturday we play the Conquest cup: be here at 20:00, and tell the"
+                         " others if you cannot come. Good luck, Q Force!"
+                       : ""
     );
     state->clan_leader = 1;
     state->lines = g_lines;

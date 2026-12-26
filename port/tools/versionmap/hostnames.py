@@ -271,6 +271,8 @@ def cmd_write(args) -> int:
 
 # The shared C as release_carry.py reads it: names, addresses and constants outside comments and strings.
 RELEASE_FUNC = re.compile(r"\b(?:mp_)?func_(?:L\d\d_)?[0-9A-F]{8}((?:_\w+)?)\b")
+# An address the shared C writes plainly, for a table that also pairs addresses (release_host.py's ADDRESS).
+RELEASE_ADDRESS = re.compile(r"\b0x([0-9A-Fa-f]{8})(?=[uU]?\b)")
 RELEASE_SKIP = re.compile(r'"(?:\\.|[^"\\])*"|/\*.*?\*/|//[^\n]*', re.S)
 
 
@@ -281,7 +283,11 @@ def check_release(program: Path) -> list[str]:
     big = game.upper()
     code = [RELEASE_SKIP.sub(" ", f.read_text(encoding="utf-8")) for d in cfg.get("host_shared", [])
             for f in sorted((program / d).glob("*.[ch]"))]
+    # The primary's profile, built with this table too (cmake/Games.cmake).
+    if "profile_shared" in cfg:
+        code.append(RELEASE_SKIP.sub(" ", (program / cfg["profile_shared"]).read_text(encoding="utf-8")))
     used = {m.group(0) for t in code for m in RELEASE_FUNC.finditer(t)}
+    addresses = {f"0x{m.group(1).upper()}" for t in code for m in RELEASE_ADDRESS.finditer(t)}
     keys = set()
     for t in code:
         keys |= {f"{big}_ADDR_0x{a}u" for a in re.findall(rf"\b{big}_ADDR\(\s*0x([0-9A-F]{{8}})u\s*\)", t)}
@@ -304,7 +310,7 @@ def check_release(program: Path) -> list[str]:
     rows = [line.split("\t") for line in path.read_text().splitlines() if not line.startswith("#")]
     names = {cols[0]: cols[1] for cols in rows if len(cols) >= 2}
     gone = set(re.findall(r"^# (func_\w+): not in this release$", path.read_text(), re.M))
-    out += [f"{path.name}: {n} is not used by the shared C" for n in sorted((set(names) | gone) - used)]
+    out += [f"{path.name}: {n} is not used by the shared C" for n in sorted((set(names) | gone) - used - addresses)]
     # A function the table renames: each spelling the shared C uses (__game, __hooked) is renamed too.
     renamed = {n[:len(n) - len(RELEASE_FUNC.fullmatch(n).group(1))] for n in names if RELEASE_FUNC.fullmatch(n)}
     for n in sorted(used - set(names)):

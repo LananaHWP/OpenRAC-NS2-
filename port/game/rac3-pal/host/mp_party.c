@@ -8,11 +8,11 @@
  * screens, reads it through the rac3_mp_net_* accessors of mp_net.c. Leaves out what the party
  * lists to the game's lobby (mp_lobby.c) and the objects the room shares (mp_netobj.c). */
 
+#include "../../common/lib/mp_text.h"
 #include "mp_chat_feed.h"
 #include "mp_custom_map.h"
 #include "mp_net_internal.h"
 #include "mp_replay.h"
-#include "../../common/lib/mp_text.h"
 #include "openrac/game_host.h"
 
 struct net_room_state room;

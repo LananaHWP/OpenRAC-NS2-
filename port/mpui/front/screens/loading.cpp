@@ -125,37 +125,56 @@ void draw_loading(Front& front, Area body) {
     const bool wide = front.wide();
     const bool plan = wide && state.map_plan != 0;
 
+    // Many players need the whole height of the page beside the rest.
+    const bool crowd = look().split_loading_players && state.people_count > 10;
+
+    if (crowd) {
+        draw_players(front, body.cut_right(wide ? 250.0f : 256.0f));
+        body.cut_right(theme::kGap);
+    }
+
     // ---- The map and what one does there ----
 
     Area top = body.cut_top(wide ? 134.0f : 112.0f);
     body.cut_top(theme::kGap);
-    const Area picture = top.cut_left(wide ? 330.0f : 220.0f);
-    top.cut_left(theme::kGap);
+    Area picture = top;
+
+    if (crowd && !wide) {
+        // No room is left for the goal: the rules come first.
+        top = {};
+    } else {
+        picture = top.cut_left(crowd ? top.w * 0.5f : wide ? 330.0f : 220.0f);
+        top.cut_left(theme::kGap);
+    }
+
     draw_map_photo(front, picture, state.match.map_name, state.match.mode_name);
-    const Area goal = draw_heading(ui, draw_box(ui, top), say("GOAL"));
-    paint.wrapped(
-        Area{goal.x, goal.y + 6.0f, goal.w, goal.h - 6.0f}.inset(theme::kPad * 0.5f, 0.0f),
-        state.goal,
-        kBodyText,
-        theme::kGold,
-        18.0f
-    );
+
+    if (top.w > 0.0f) {
+        const Area goal = draw_heading(ui, draw_box(ui, top), say("GOAL"));
+        paint.wrapped(
+            Area{goal.x, goal.y + 6.0f, goal.w, goal.h - 6.0f}.inset(theme::kPad * 0.5f, 0.0f),
+            state.goal,
+            kBodyText,
+            theme::kGold,
+            18.0f
+        );
+    }
 
     // ---- The rest, side by side ----
 
-    if (plan) {
+    if (plan && (!crowd || body.w > 460.0f)) {
         draw_framed_picture(front, body.cut_left(body.h), state.map_plan);
         body.cut_left(theme::kGap);
     }
 
-    const bool crowd = look().split_loading_players && state.people_count > 14;
-    const Area players = body.cut_right(crowd ? 236.0f : wide ? 168.0f : 156.0f);
-    body.cut_right(theme::kGap);
-    const Area weapons = body.cut_right(crowd ? 92.0f : wide ? 116.0f : 124.0f);
+    if (!crowd) {
+        draw_players(front, body.cut_right(wide ? 168.0f : 156.0f));
+        body.cut_right(theme::kGap);
+    }
+
+    draw_weapons(front, body.cut_right(crowd ? 92.0f : wide ? 116.0f : 124.0f));
     body.cut_right(theme::kGap);
     draw_terms(front, body);
-    draw_weapons(front, weapons);
-    draw_players(front, players);
 }
 
 }  // namespace openrac::mpui::front

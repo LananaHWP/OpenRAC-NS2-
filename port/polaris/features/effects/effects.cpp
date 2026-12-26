@@ -315,10 +315,12 @@ void frame_copy_haze(
 StripLayers strip_layers(
     const EffectStrip& mask, const EffectStrip& light, std::span<const EffectVertex> vertices
 ) {
-    // One image of the game's under both, neither moved nor cut on its own.
+    // One image of the game's under both, neither moved nor cut on its own. One cut over the same
+    // corners leaves both the same triangles.
     if (light.image == 0 || mask.image != light.image || mask.untextured || light.untextured
         || mask.frame_copy || light.frame_copy || mask.surface != 0 || light.surface != 0
-        || mask.uv_motion.enabled || light.uv_motion.enabled || mask.cut || light.cut) {
+        || mask.uv_motion.enabled || light.uv_motion.enabled || mask.cut != light.cut
+        || (light.cut && mask.cut_matrix != light.cut_matrix)) {
         return StripLayers::None;
     }
 
@@ -337,11 +339,17 @@ StripLayers strip_layers(
 
     same.blend = blend;
 
+    // The mask writes the frame's alpha. The light may leave it as the mask did (Deadlocked's).
+    if (same.alpha_test.fail == FailWrites::Colour && state.alpha_test.fail == FailWrites::Rgb) {
+        same.alpha_test.fail = FailWrites::Rgb;
+    } else if (same.alpha_test.fail != FailWrites::Colour) {
+        return StripLayers::None;
+    }
+
     // Both write every colour channel of each pixel and no depth, with one state but the blend.
     if ((!add && !boost) || same != state || state.depth_write
         || state.colour_writes != kWriteColour || state.combine != TextureCombine::Modulate
-        || !state.texture_alpha || state.alpha_test.compare != Compare::Never
-        || state.alpha_test.fail != FailWrites::Colour) {
+        || !state.texture_alpha || state.alpha_test.compare != Compare::Never) {
         return StripLayers::None;
     }
 

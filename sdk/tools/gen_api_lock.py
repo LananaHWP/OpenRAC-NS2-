@@ -69,9 +69,16 @@ def run(args: list[str], text: str | None = None) -> str:
     return done.stdout
 
 
+def system_headers() -> list[str]:
+    """On a Mac, where Clang looks for the target's C headers: it has none for another system's target."""
+    if sys.platform != "darwin":
+        return []
+    return ["-isystem", run(["xcrun", "--show-sdk-path"]).strip() + "/usr/include"]
+
+
 def ast(sdk: Path) -> dict:
     out = run([clang(), "-x", "c", "-std=c99", "-fsyntax-only", f"--target={TARGET}", f"-I{sdk / 'include'}",
-               "-Xclang", "-ast-dump=json", "-"], source(sdk))
+               *system_headers(), "-Xclang", "-ast-dump=json", "-"], source(sdk))
     return json.loads(out)
 
 
@@ -172,7 +179,8 @@ def layout(sdk: Path, structs: dict[str, list[tuple[str, str]]]) -> dict[str, tu
 
 
 def macros(sdk: Path) -> dict[str, str]:
-    out = run([clang(), "-x", "c", "-std=c99", "-E", "-dM", f"--target={TARGET}", f"-I{sdk / 'include'}", "-"],
+    out = run([clang(), "-x", "c", "-std=c99", "-E", "-dM", f"--target={TARGET}", f"-I{sdk / 'include'}",
+               *system_headers(), "-"],
               source(sdk))
     found: dict[str, str] = {}
     for line in out.splitlines():
