@@ -159,7 +159,7 @@ void sky_sprite(const std::uint8_t* record, std::uint64_t tex0) {
     }
 
     std::memcpy(r.data(), record, r.size());
-    g->sky_sprites.emplace_back(r, tex0);
+    g->sky_sprites.push_back({r, tex0, g->recorder.open_view()});
 }
 
 namespace {
@@ -263,6 +263,13 @@ std::optional<renderer::EffectQuad> sky_sprite_quad(
     return q;
 }
 
+// Returns the state of split-screen view `view` (plus one), or the tick's own `state` for none.
+const host::GameState& view_state(std::uint32_t view, const host::GameState& state) {
+    return view > 0 && view <= g->view_states.size() && g->view_states[view - 1]
+               ? *g->view_states[view - 1]
+               : state;
+}
+
 }  // namespace
 
 // The sky sprites as effect quads, as SkySpriteProc draws them with the particle program (ReRAC's
@@ -271,13 +278,16 @@ std::optional<renderer::EffectQuad> sky_sprite_quad(
 // far out along their direction (kSkyDistance, inside the far plane) and scaled to match, between
 // the sky's shells as the game draws them (EffectPart::Sky), so the world goes over them.
 void sky_sprite_quads(const host::GameState& state) {
-    // A state with no field of view takes tan 0.476 (about 51 degrees in all) (assumed).
-    const SkyView view{
-        state.camera_position,
-        state.forward,
-        {-state.left[0], -state.left[1], -state.left[2]},
-        {-state.up[0], -state.up[1], -state.up[2]},
-        state.tan_half_fov_y > 0.0f ? state.tan_half_fov_y : 0.476f
+    // The sky as a camera sees it.
+    const auto seen_from = [](const host::GameState& from) {
+        // A state with no field of view takes tan 0.476 (about 51 degrees in all) (assumed).
+        return SkyView{
+            from.camera_position,
+            from.forward,
+            {-from.left[0], -from.left[1], -from.left[2]},
+            {-from.up[0], -from.up[1], -from.up[2]},
+            from.tan_half_fov_y > 0.0f ? from.tan_half_fov_y : 0.476f
+        };
     };
     std::vector<renderer::EffectQuad> quads;
 
@@ -285,15 +295,18 @@ void sky_sprite_quads(const host::GameState& state) {
 
     // Grouped by texture, then by blend.
     std::ranges::stable_sort(g->sky_sprites, {}, [](const auto& sprite) {
-        return std::pair{sprite.first[2], sprite.first[3]};
+        return std::pair{sprite.record[2], sprite.record[3]};
     });
 
-    // Each sprite the game drew this frame becomes one quad; the game's texture word is not used,
-    // as the texture is the sky's own.
+    // Each sprite the game drew this frame becomes one quad, turned to its view's eye;
+    // the game's texture word is not used, as the texture is the sky's own.
     for (const auto& sprite : g->sky_sprites) {
+        const SkyView view = seen_from(view_state(sprite.view, state));
+
         // A sprite that is not drawn adds no quad.
-        if (const auto q = sky_sprite_quad(view, sprite.first)) {
+        if (const auto q = sky_sprite_quad(view, sprite.record)) {
             quads.push_back(*q);
+            quads.back().view = sprite.view;
         }
     }
 
@@ -328,6 +341,7 @@ void particle(
     p.pixels = pixels & (openrac_guest_ram_size - 1);
     p.clut = clut & (openrac_guest_ram_size - 1);
     p.log2_side = log2_side;
+    p.view = g->recorder.open_view();
     g->particles.push_back(p);
 }
 
@@ -1021,13 +1035,15 @@ public:
         std::span<const std::uint8_t> ram, const host::GameState& state, bool reuse_textures
     )
         : m_ram(ram),
-          m_state(state),
+          m_tick(state),
           m_reuse_textures(reuse_textures),
           m_coverage(ram) {}
 
     // Adds particle `p` as a quad, or notes why it is left out.
     void add(const State::Particle& p) {
         const std::uint8_t* r = p.record.data();
+        // A split-screen view's particle is turned to that view's camera.
+        const host::GameState& state = view_state(p.view, m_tick);
         // The kind is the low two bits of byte 1: 2 is a line, 3 a ribbon.
         const int kind = r[1] & 3;
 
@@ -1040,14 +1056,15 @@ public:
         // A line is drawn as a thin quad of its own; the other kinds go on below.
         if (kind == 2) {
             // A line with no width adds nothing.
-            if (auto item = line_particle(p, m_state, m_coverage)) {
+            if (auto item = line_particle(p, state, m_coverage)) {
+                item->quad.view = p.view;
                 m_items.push_back(*item);
             }
 
             return;
         }
 
-        const ParticleDepth depth = particle_depth(r, m_state);
+        const ParticleDepth depth = particle_depth(r, state);
 
         // Outside its own near and far it is not drawn.
         if (depth.beyond()) {
@@ -1059,7 +1076,7 @@ public:
         renderer::EffectQuad q{};
 
         // A ribbon with no width adds nothing.
-        if (!shape_particle(q, r, depth, m_state)) {
+        if (!shape_particle(q, r, depth, state)) {
             return;
         }
 
@@ -1070,6 +1087,7 @@ public:
 
         q.state = particle_state(r[3]);  // byte 3 is the blend (assumed)
         q.id = p.id;
+        q.view = p.view;
         q.attachment = p.attachment;
         q.owners = g->render.profile->particle_owners(p.record);
         q.rigid = kind != 3;
@@ -1119,7 +1137,7 @@ private:
     }
 
     std::span<const std::uint8_t> m_ram;  // The game's memory; the caller's, for the frame.
-    const host::GameState& m_state;       // The tick's state; the caller's, for the frame.
+    const host::GameState& m_tick;        // The tick's state; the caller's, for the frame.
     bool m_reuse_textures = false;        // True when textures resolve through m_texture_cache.
     // RAM cannot change during extraction. Resolve each visible address pair once,
     // retaining the content cache in particle_texture across passes/animation.

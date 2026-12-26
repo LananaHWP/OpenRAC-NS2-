@@ -119,6 +119,14 @@ struct EffectQuad {
     // A sky sprite (a star or glow of the sky): drawn among the sky's shells, by the sky's own
     // effect part (EffectPart::Sky), not with the world's effects.
     bool sky = false;
+    // The one view of a split screen it is drawn in, plus one; 0 for every view. Each player's view
+    // has its own of the same id, turned to its camera.
+    std::uint32_t view = 0;
+
+    // Returns what tells the quad from the tick's others with an id, from one tick to the next.
+    [[nodiscard]] std::uint64_t motion_key() const {
+        return static_cast<std::uint64_t>(view) << 32 | id;
+    }
 };
 
 // A strip the game sent to its VU1 strip program (rac1: func_L00_001FDE48's packets: the seas,
@@ -164,6 +172,8 @@ struct EffectStrip {
     bool chain_depth = false;
     bool second_layer = false;  // The second of two layers over the same vertices.
     bool untextured = false;    // No texture is sampled.
+    // The one view of a split screen it is drawn in, plus one; 0 for every view.
+    std::uint32_t view = 0;
     // The strip samples a snapshot of the target taken before the pass's first such strip, its ST
     // the place in the game's picture (Up Your Arsenal's heat haze).
     bool frame_copy = false;

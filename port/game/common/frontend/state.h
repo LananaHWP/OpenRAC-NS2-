@@ -155,7 +155,7 @@ struct Kept {
     // The last tick's corners of each effect quad with an id (EffectQuad::id), when that tick was
     // the one before (GameProfile::interpolates_effect_quads): a frame between ticks moves the
     // quad from them (scene_hud.cpp). The tick the effects were kept on (Kept::frame).
-    std::unordered_map<std::uint32_t, std::array<std::array<float, 4>, 4>> prev_effect_corners;
+    std::unordered_map<std::uint64_t, std::array<std::array<float, 4>, 4>> prev_effect_corners;
     std::uint64_t effects_frame = ~0ull;
     // The sky shells drawn this tick, eight slots with a bit each in sky_shell_mask.
     std::array<renderer::Mat4, 8> sky_shells{};
@@ -564,6 +564,7 @@ struct State {
         std::uint32_t id;              // its slot and type (particle), 0 when not known
         std::uint32_t attachment = 0;  // Position anchor, including particles with no slot history.
         std::uint32_t address = 0;     // its record's game address, 0 when not in game memory
+        std::uint32_t view = 0;        // the split-screen view that drew it, plus one; 0 for none
     };
 
     std::vector<Particle> particles;
@@ -587,8 +588,14 @@ struct State {
     // The pool keys particle textures took for that renderer: a texture made again takes a new
     // one, never another texture's.
     std::uint32_t particle_keys = 0;
-    // The sky sprites the game drew since the last frame (sky_sprite): record, TEX0.
-    std::vector<std::pair<std::array<std::uint8_t, 0x20>, std::uint64_t>> sky_sprites;
+    // A sky sprite the game drew since the last frame (sky_sprite).
+    struct SkySprite {
+        std::array<std::uint8_t, 0x20> record{};  // The game's record.
+        std::uint64_t tex0 = 0;                   // The game's texture word.
+        std::uint32_t view = 0;                   // The view that drew it, plus one; 0 for none.
+    };
+
+    std::vector<SkySprite> sky_sprites;
     // The frame recorder (openrac/frame.h, frontend/recorder.cpp): what the game's host C appends,
     // closed at each tick's capture; the port pictures given pixels (openrac_frame_picture_set).
     renderer::FrameRecorder recorder;
