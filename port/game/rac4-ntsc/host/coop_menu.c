@@ -18,6 +18,8 @@
 #define WEAPON_ROWS 0x00308108u
 #define WEAPON_ROW_BYTES 0xB8u
 #define WEAPON_ANEW 0x98u
+/* The team whose colour is too close to red. */
+#define ORANGE_TEAM 3
 
 int func_004983E8__game(int before);
 int func_0047F568__game(int mode, int push, int with, int more, gaddr done);
@@ -116,7 +118,8 @@ void func_00497EB8(int player, int page) {
 }
 
 /* 0x00498950: the colour of a hero's HUD, a team's number. The first two have their suits' colours; the
- * others take the first of the four teams' colours that no hero before them has. */
+ * others take the first team's colour that no hero before them has, without the orange, which is too close
+ * to the first hero's red: green and yellow, their suits' (added_hero_suit in profile.cpp). */
 int func_00498950(int player) {
     if (player < 2 || player >= COOP_HEROES_MOST || !rac4_coop_wide()) {
         return func_00498950__game(player);
@@ -131,7 +134,7 @@ int func_00498950(int player) {
         if (slot < 2) {
             color = func_00498950__game(slot);
         } else {
-            while (taken >> color & 1u) {
+            while (color == ORANGE_TEAM || taken >> color & 1u) {
                 color++;
             }
         }

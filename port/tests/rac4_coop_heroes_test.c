@@ -303,7 +303,7 @@ static void colors(void) {
     CHECK(func_00498950(1) == 1 && func_00498950(2) == 0);
     start(22, 4);
     CHECK(func_00498950(0) == 0 && func_00498950(1) == 1);
-    CHECK(func_00498950(2) == 2 && func_00498950(3) == 3);
+    CHECK(func_00498950(2) == 2 && func_00498950(3) == 4);
     suit[0] = 2;
     suit[1] = 7;
     CHECK(func_00498950(2) == 0 && func_00498950(3) == 1);

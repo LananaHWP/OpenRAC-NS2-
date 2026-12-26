@@ -85,6 +85,11 @@ constexpr std::uint32_t kHeroPacks = 0x001DFC60;
 constexpr std::uint32_t kHeroPackSize = 0x20;
 constexpr std::uint32_t kHeroPackClass = 0x04;
 
+// The heroes' list, the hero's moby in his record, and whether a match is on (else the campaign).
+constexpr std::uint32_t kHeroes = 0x003367B8;
+constexpr std::uint32_t kHeroMoby = 0x2EF0;
+constexpr std::uint32_t kMatch = 0x0021EDD4;
+
 // The mission whose data is loaded, -1 for none (mission_current, 0x00653498 of level 1).
 constexpr std::uint32_t kMission = 0x001711A8;
 
@@ -194,6 +199,51 @@ int hero_class(std::span<const std::uint8_t> ram, std::uint32_t m) {
     return look > 0 && look < kHeroLooks ? kHeroLookClasses + look : -1;
 }
 
+// The suits of the campaign's third and fourth hero, whom only the port has: the game has room for the
+// looks of two, and all looks move alike, so only what is drawn differs. The game's second armour is
+// green in its other colour and yellow in its first, as their HUDs are; the third stands in while one
+// of the first two heroes wears it. The one look that the game itself gives to everybody stays.
+struct Suit {
+    int model_class;
+    int palette;
+};
+
+std::optional<Suit> added_hero_suit(std::span<const std::uint8_t> ram, std::uint32_t m) {
+    constexpr int kFirstAdded = 2;
+    constexpr int kLastAdded = 3;
+    constexpr int kArmour = 1;
+    constexpr int kOtherArmour = 2;
+    constexpr int kForEverybody = 16;
+
+    if (host::read_guest<std::int32_t>(ram, here(kMatch)) != 0) {
+        return std::nullopt;
+    }
+
+    for (int slot = kFirstAdded; slot <= kLastAdded; ++slot) {
+        const auto hero = host::read_guest<std::uint32_t>(
+            ram, here(kHeroes) + 4 * static_cast<std::uint32_t>(slot)
+        );
+
+        if (hero == 0 || hero + kHeroMoby + 4 > ram.size()
+            || host::read_guest<std::uint32_t>(ram, hero + kHeroMoby) != m) {
+            continue;
+        }
+
+        const int first = host::read_guest<std::int32_t>(ram, kHeroPacks);
+        const int second = host::read_guest<std::int32_t>(ram, kHeroPacks + kHeroPackSize);
+
+        if (first == kForEverybody || second == kForEverybody) {
+            return std::nullopt;
+        }
+
+        const bool worn = first == kArmour || second == kArmour;
+
+        return Suit{kHeroLookClasses + (worn ? kOtherArmour : kArmour), slot == kFirstAdded ? 1 : 0};
+    }
+
+    return std::nullopt;
+}
+
 // The palette a moby is drawn with (moby_upload_palettes, 0x0046CEA0): bits 11 to 14 of +0x36 when
 // bit 15 is set, else 0, the class's own.
 int moby_palette(std::span<const std::uint8_t> ram, std::uint32_t m) {
@@ -270,6 +320,12 @@ std::optional<host::LiveMoby> read_live_moby(std::span<const std::uint8_t> ram, 
     live.model_class =
         live.class_id == kHeroClass ? hero_class(ram, m) : drawn_class(ram, m, live.class_id);
     live.palette = moby_palette(ram, m);
+
+    if (const auto suit = live.class_id == kHeroClass ? added_hero_suit(ram, m) : std::nullopt) {
+        live.model_class = suit->model_class;
+        live.palette = suit->palette;
+    }
+
     live.occlusion = host::read_guest<std::uint16_t>(ram, m + kMobyOcclusion);
     live.world_sphere = moby_sphere(ram, m);
     live.matrix = *matrix;
