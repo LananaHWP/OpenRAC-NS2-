@@ -276,6 +276,10 @@ code	func_004E8068	0x004E8068	vif1_handler_add	the end of a frame's list by inte
 code	func_00490968	0x00490968	particle_alloc	a free one of 0x800 particles; while the count at 0x0021F398 is not negative only every fourth call gets one
 code	func_L01_005BE8A0	0x005BE8A0	particle_alloc_always	jumps past that count; level 0 has another wrapper of the same shape in its place
 code	func_004EEEB0	0x004EEEB0	movie_play	the native player answers it, so 0x004EF430, 0x004EF608 and the MPEG library at 0x0013CFE0 to 0x00146AD8 do not run
+code	func_00488A98	0x00488A98	movie_text	advances the movie clock at 0x00237074 each blank and chooses the title prompt or subtitles
+code	func_004496E0	0x004496E0	movie_press_start	title prompt with a 100-blank colour pulse when the movie flags at 0x0021DAD8 equal 1
+code	func_00449840	0x00449840	movie_subtitles	level 0's 0x005B0670 reads the 18-byte cues at the pointer at 0x002370B8 and draws marked lines or boxed dialogue
+code	func_00455E78	0x00455E78	text_box_wrap	measures or draws the wrapped lines in a text box initialised by 0x00455E40
 code	func_00127030	0x00127030	vblank_wait	polls for the vertical blank; no caller, nor of 0x001270C0
 code	func_00128310	0x00128310	serial_putc	a character to the development serial port; only 0x001283F8 calls it
 code	func_01EA9D28	0x01EA9D28	random_seed	the online library's random numbers from the timers, whose registers are plain memory in the port

@@ -175,6 +175,10 @@ void rac4_wide(int on) {
     openrac_frame_wide(on || wide_held);
 }
 
+int rac4_wide_held(void) {
+    return wide_held;
+}
+
 void openrac_ui_view(const openrac_ui_split_view* view) {
     CHECK(!wide_now);
 
@@ -413,21 +417,6 @@ int rac4_views_beside(void) {
     return 0;
 }
 
-static int wide_held;
-
-int rac4_wide_held(void) {
-    return wide_held;
-}
-
-void rac4_wide_holds(int on) {
-    wide_held = on;
-    openrac_frame_wide(on);
-}
-
-void rac4_wide(int on) {
-    openrac_frame_wide(on || wide_held);
-}
-
 int rac4_beside_hud(rac4_hud_beside* hud) {
     (void)hud;
     return 0;
@@ -515,14 +504,6 @@ void func_0044D2B8__game(gaddr a, int blend, int wrap, int b) {
 void func_0044D6D0__game(gaddr a, int wrap) {
     (void)a, (void)wrap;
 }
-
-void func_0044CFE8__game(gaddr known) {
-    (void)known;
-}
-
-void func_L00_005AF6F8__game(void) {}
-
-void func_L00_0067FAE0__game(void) {}
 
 void func_004E7638__game(void) {}
 
