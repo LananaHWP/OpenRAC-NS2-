@@ -230,6 +230,7 @@ func_L00_00762FA0	*	wrong	a destructor: the 64-bit result's upper half, which no
 func_L00_00763760	*	wrong	a destructor: the 64-bit result's upper half, which nobody reads	trials	result2
 func_L00_0077D588	*	wrong	a colour's upper half, which the disc clears: the callers' is 0	read	arg5
 func_L00_0077D690	*	wrong	a colour's upper half, which the disc clears: the callers' is 0	read	arg5
+func_L01_003CEC68	*	lane	the fourth word of a surface direction of no length: 1 in the C, left from before on the disc; it is thrown away as too flat right after	read	ram
 func_L01_003F1AB0	*	lane	the fourth word of a vector of no length: 1 in the C, left from before on the disc	read	arg4
 func_L01_00407BC0	*	lane	the fourth word of a vector of no length: 1 in the C, left from before on the disc	read	ram
 func_L01_0040A640	*	lane	the fourth word of a vector of no length: 1 in the C, left from before on the disc	read	arg5 arg6

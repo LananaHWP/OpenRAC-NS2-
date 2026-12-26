@@ -14,6 +14,12 @@
 #include "game/common/lib/load_exec.h"
 #include "openrac/guest.h"
 
+#if defined(_WIN32)
+#include <windows.h>
+#else
+#include <sys/mman.h>
+#endif
+
 void func_0012D9D8(gaddr path, int argc, gaddr argv);
 void rac4_exec_reload(void);
 
@@ -21,9 +27,9 @@ void rac4_exec_reload(void);
 #define PATH 0x00171830u
 #define ARGV 0x00200000u
 #define STRINGS 0x00200100u
+#define OPTIONS (GUEST_STACK_TOP - 0x40u)
 
-static uint8_t memory[0x02000000];
-uint8_t* openrac_guest_base = memory;
+uint8_t* openrac_guest_base;
 
 static int resets, overlay = 7;
 
@@ -57,8 +63,28 @@ static const char* argument(int k) {
     return (const char*)G(GREF(gaddr, BLOCK + 4u + 4u * (gaddr)k));
 }
 
+/* The console's memory and the port's own, at their places in 4 GB of addresses. */
+static uint8_t* reserve(void) {
+    const size_t size = (size_t)GUEST_PORT + GUEST_PORT_SIZE;
+#if defined(_WIN32)
+    uint8_t* const at = VirtualAlloc(NULL, size, MEM_RESERVE, PAGE_READWRITE);
+
+    CHECK(at != NULL && VirtualAlloc(at, GUEST_RAM_SIZE, MEM_COMMIT, PAGE_READWRITE) != NULL);
+    CHECK(VirtualAlloc(at + GUEST_PORT, GUEST_PORT_SIZE, MEM_COMMIT, PAGE_READWRITE) != NULL);
+    return at;
+#else
+    void* const at =
+        mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
+
+    CHECK(at != MAP_FAILED);
+    return at;
+#endif
+}
+
 int main(void) {
     static volatile int asked;
+
+    openrac_guest_base = reserve();
 
     /* Nothing asked for yet: no arguments. */
     openrac_load_exec_write_arguments(BLOCK);
@@ -66,9 +92,11 @@ int main(void) {
 
     if (setjmp(*openrac_load_exec_jump()) == 0) {
         strcpy((char*)G(STRINGS), "multi");
-        strcpy((char*)G(STRINGS + 16u), "BOPT=0102");
         GREF(gaddr, ARGV) = STRINGS;
-        GREF(gaddr, ARGV + 4u) = STRINGS + 16u;
+
+        /* The game writes its settings in 0x0045C6E8's frame, so on the port's game stack. */
+        strcpy((char*)G(OPTIONS), "BOPT=0102");
+        GREF(gaddr, ARGV + 4u) = OPTIONS;
 
         /* The network settings: the game goes on. */
         strcpy((char*)G(PATH), "cdrom0:\\NETGUI\\NTGUI.ELF;1");

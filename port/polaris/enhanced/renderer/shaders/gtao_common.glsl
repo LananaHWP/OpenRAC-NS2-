@@ -20,23 +20,46 @@ vec3 position_at(ivec2 pixel, float depth) {
            * distance;
 }
 
-// One screen axis's step along the face at `pixel`: the neighbour nearer in depth is on that face.
-vec3 face_edge(ivec2 pixel, ivec2 step, vec3 centre) {
+// The depth at `pixel`, zero outside the picture.
+float inside_depth_at(ivec2 pixel) {
+    bool outside = any(lessThan(pixel, ivec2(0)))
+        || any(greaterThanEqual(pixel, textureSize(tex_T0, 0)));
+    return outside ? 0.0 : depth_at(pixel);
+}
+
+// One screen axis's step along the face at `pixel`, whose depth is `depth`: the side whose two
+// pixels lead on to it in one plane. Depth is linear across the picture on a plane. The nearer
+// neighbour in depth alone is the wrong one beside a patch lying just above the ground, where the
+// step up to the patch is shorter than the step along the ground.
+vec3 face_edge(ivec2 pixel, ivec2 step, vec3 centre, float depth) {
     ivec2 ahead = pixel + step, behind = pixel - step;
-    float ahead_depth = any(greaterThanEqual(ahead, textureSize(tex_T0, 0))) ? 0.0 : depth_at(ahead);
-    float behind_depth = any(lessThan(behind, ivec2(0))) ? 0.0 : depth_at(behind);
+    float ahead_depth = inside_depth_at(ahead);
+    float behind_depth = inside_depth_at(behind);
     vec3 forward = position_at(ahead, ahead_depth) - centre;
     vec3 back = centre - position_at(behind, behind_depth);
     // Sky and the picture's edge have no surface to step to.
     if (behind_depth <= 0.0) {
         return ahead_depth > 0.0 ? forward : vec3(0);
     }
-    return ahead_depth > 0.0 && abs(forward.z) < abs(back.z) ? forward : back;
+    if (ahead_depth <= 0.0) {
+        return back;
+    }
+    float ahead_next = inside_depth_at(ahead + step);
+    float behind_next = inside_depth_at(behind - step);
+    // Without a second pixel on both sides, the nearer neighbour in depth.
+    if (ahead_next <= 0.0 || behind_next <= 0.0) {
+        return abs(forward.z) < abs(back.z) ? forward : back;
+    }
+    float ahead_error = abs(2.0 * ahead_depth - ahead_next - depth);
+    float behind_error = abs(2.0 * behind_depth - behind_next - depth);
+    return ahead_error < behind_error ? forward : back;
 }
 
 // The view-space face normal from depth alone, for a frame without the normal prepass.
-vec3 face_normal_at(ivec2 pixel, vec3 centre) {
-    vec3 normal = cross(face_edge(pixel, ivec2(1, 0), centre), face_edge(pixel, ivec2(0, 1), centre));
+vec3 face_normal_at(ivec2 pixel, vec3 centre, float depth) {
+    vec3 normal = cross(
+        face_edge(pixel, ivec2(1, 0), centre, depth), face_edge(pixel, ivec2(0, 1), centre, depth)
+    );
     float size = length(normal);
     // A pixel with no neighbours on its face has no normal and takes no AO.
     if (size <= 0.0) {

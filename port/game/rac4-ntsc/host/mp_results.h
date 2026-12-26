@@ -16,7 +16,7 @@ struct mp_result_player {
     int32_t account; /* -1: a second player of a console */
     int score, kills, deaths, suicides;
     int captures; /* flags or nodes, as the mode has them */
-    int seconds;  /* on the hill */
+    int seconds;  /* on the hill, or as the juggernaut */
     char name[16];
 };
 

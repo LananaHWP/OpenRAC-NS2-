@@ -29,6 +29,10 @@
 #define ROOMS 32
 #define ROOM_SEATS 64 /* of a chat room */
 #define NO_CLIENT 0xFF
+#define LEVEL_BEFORE 0x0021DA78u /* the level that was left last (0x0045CA60) */
+#define FIRST_SPLIT 60           /* the maps for two views come twenty after the others */
+#define SPLIT_LEVELS 20
+#define VOICE_ALLOWED 2 /* openrac_chat_member::voice */
 
 static openrac_front_game g_games[MP_GAMES];
 static openrac_front_room g_rooms[ROOMS];
@@ -335,6 +339,29 @@ static void fill_room(openrac_front_state* state, const struct mp_client* c) {
 
 /* ---- The results ---- */
 
+/* What was played and where. The room may be gone, so they are the match's own. */
+static void fill_played(openrac_front_state* state, const struct mp_results* results) {
+    const struct mp_client* c = rac4_mp_client();
+    openrac_front_match* match = &state->match;
+    int level = GREF(int32_t, OPENRAC_DATA(LEVEL_BEFORE));
+
+    level -= level >= FIRST_SPLIT ? SPLIT_LEVELS : 0;
+    match->map = rac4_front_map_of(level);
+    match->mode = results->mode;
+    match->team_play = results->teams;
+    match->teams = OPENRAC_FRONT_TEAMS;
+    rac4_front_copy(match->map_name, sizeof match->map_name, rac4_front_map_name(match->map));
+    rac4_front_copy(
+        match->mode_name,
+        sizeof match->mode_name,
+        rac4_front_mode_name(results->mode, results->teams)
+    );
+
+    if (c != NULL && c->room.in) {
+        rac4_front_copy(match->name, sizeof match->name, c->advert.name);
+    }
+}
+
 static int fill_results(openrac_front_state* state) {
     static struct mp_results results;
     const int count = rac4_mp_results(&results);
@@ -356,13 +383,17 @@ static int fill_results(openrac_front_state* state) {
                                              .flags = p->local ? OPENRAC_FRONT_SELF : 0};
         rac4_front_utf8(out->person.name, sizeof out->person.name, (const uint8_t*)p->name);
 
-        const int cells[] = {
-            p->score, p->kills, p->deaths,
-            results.mode == MODE_KING_OF_THE_HILL ? p->seconds : p->captures, p->suicides
-        };
+        const int timed = results.mode == MODE_KING_OF_THE_HILL || results.mode == MODE_JUGGERNAUT;
+        const int cells[] = {p->score, p->kills, p->deaths, p->suicides, p->captures};
 
         for (int k = 0; k < COUNT(cells); k++) {
             snprintf(out->cells[k], sizeof out->cells[k], "%d", cells[k]);
+        }
+
+        if (timed) {
+            snprintf(
+                out->cells[4], sizeof out->cells[4], "%d:%02d", p->seconds / 60, p->seconds % 60
+            );
         }
     }
 
@@ -372,12 +403,13 @@ static int fill_results(openrac_front_state* state) {
     state->result_heads[0] = openrac_say("SCORE");
     state->result_heads[1] = openrac_say("column|KILLS");
     state->result_heads[2] = openrac_say("column|DEATHS");
-    state->result_heads[3] = openrac_say(
-        results.mode == MODE_CONQUEST           ? "column|NODES"
-        : results.mode == MODE_CAPTURE_THE_FLAG ? "column|FLAGS"
-                                                : "column|TIME"
-    );
-    state->result_heads[4] = openrac_say("column|SUICIDES");
+    state->result_heads[3] = openrac_say("column|SUICIDES");
+    /* Only a deathmatch has nothing else to count. */
+    state->result_heads[4] = results.mode == MODE_DEATHMATCH         ? NULL
+                             : results.mode == MODE_CONQUEST         ? openrac_say("column|NODES")
+                             : results.mode == MODE_CAPTURE_THE_FLAG ? openrac_say("column|FLAGS")
+                                                                     : openrac_say("column|TIME");
+    fill_played(state, &results);
 
     /* As the disc's screen: a player if one won, else a team, else a draw, however the match ended. */
     const int alone = results.winning_slot >= 0;
@@ -433,6 +465,33 @@ static void copy_line(openrac_front_line* out, const struct openrac_chat_line* l
 }
 
 /* What was said here and in private, by time. */
+/* What the server allows, and whether the player uses it. */
+static void fill_voice(openrac_front_state* state) {
+    int may = openrac_online.voice.lobby, speaks = 0;
+
+    for (int n = 0; n < openrac_online.count; n++) {
+        const struct openrac_chat_member* member = &openrac_online.members[n];
+
+        if (member->session != 0 && member->session == openrac_online.session) {
+            may |= member->voice == VOICE_ALLOWED;
+            speaks = member->speaking;
+        }
+    }
+
+    state->can_talk = may && openrac_game_option("game_voice", 0);
+    state->voice_off = may && !state->can_talk;
+    state->talking = openrac_online.hud.talk || speaks;
+    state->voice_trouble[0] = 0;
+
+    if (openrac_online.voice.mode != 0 && openrac_online.hud.trouble != NULL) {
+        rac4_front_copy(
+            state->voice_trouble,
+            sizeof state->voice_trouble,
+            openrac_say(openrac_online.hud.trouble)
+        );
+    }
+}
+
 static void fill_lines(openrac_front_state* state) {
     const struct mp_client* c = rac4_mp_client();
     int said, private, count = 0, same = 0;
@@ -447,6 +506,7 @@ static void fill_lines(openrac_front_state* state) {
     }
 
     state->can_chat = openrac_online.send != NULL;
+    fill_voice(state);
 
     for (int a = 0, b = 0; (a < said || b < private) && count < LINES;) {
         const int whisper = a == said || (b < private && whispers[b].time < talk[a].time);

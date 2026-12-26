@@ -199,8 +199,8 @@ static int link_send(int to, int channel, const uint8_t* bytes, size_t size) {
 
     const int sent = mp_client_coop_send(c, to, channel, bytes, size);
 
-    /* A tick's pads go at once, not with the next frame. */
-    if (sent && channel == COOP_INPUT) {
+    /* A tick's pads go at once, not with the next frame; so does what is said before a load. */
+    if (sent && channel != COOP_STATE) {
         mp_client_pump(c);
     }
 

@@ -10,6 +10,7 @@
  * which the sums of all memory, gone through once in SPREAD ticks, tell the host. */
 #include "coop.h"
 
+#include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -123,6 +124,8 @@ static struct {
     enum phase phase;
     int own, host, delay;
     unsigned seats;
+    unsigned pads;    /* the seats with a controller in the game: a player who leaves keeps his, at rest,
+                       * until the next meeting. Each computer hears of him at another tick. */
     unsigned joining; /* the seats that play on from the next meeting; 0 for those of now */
     unsigned carded;  /* host: the guests who have his card */
     unsigned bye;     /* who said that he leaves, until he comes again */
@@ -226,7 +229,10 @@ int rac4_coop_own(void) {
 
 /* --- What goes out --- */
 
+#define CONTROL_LEAST 4 /* the server drops a shorter message of this channel */
+
 static void say(int to, const void* bytes, size_t size) {
+    assert(size >= CONTROL_LEAST);
     s.link->send(to, COOP_CONTROL, bytes, size);
 }
 
@@ -389,7 +395,7 @@ static void end_as(int end) {
 
     fprintf(stderr, "[info] rac4: co-op: seat %d is out of the game (%d)\n", s.own, end);
 
-    const uint8_t bye[1] = {SAY_BYE};
+    const uint8_t bye[CONTROL_LEAST] = {SAY_BYE};
 
     say(COOP_ALL, bye, sizeof bye);
     s.phase = LEAVING;
@@ -652,7 +658,7 @@ static void take_control(int from, const uint8_t* p, size_t size) {
         take_meet(word_of(p + 1), word_of(p + 5), p[9]);
     } else if (size == 11 && p[0] == SAY_HERE && s.own == s.host) {
         take_here(from, word_of(p + 1), word_of(p + 5), (int16_t)(p[9] | p[10] << 8));
-    } else if (size == 1 && p[0] == SAY_BYE) {
+    } else if (size == CONTROL_LEAST && p[0] == SAY_BYE) {
         s.bye |= 1u << from;
     } else if (size == 5 && p[0] == SAY_ASK && s.own == s.host) {
         take_ask(from, word_of(p + 1));
@@ -821,6 +827,7 @@ static void pump(void) {
 static void start_ticks(uint32_t tick) {
     s.left = 0;
     coop_step_start(&s.step, s.run, s.seats, s.own, tick, s.delay);
+    s.pads = s.seats;
     s.meet = COOP_NO_END;
     memset(s.rounds, 0xFF, sizeof s.rounds);
     s.phase = RUNNING;
@@ -1211,6 +1218,7 @@ static void run_tick(void) {
     /* A load takes everyone his own time. */
     if (GREF(int32_t, GAME_MODE) == MODE_LOADING || s.loads != rac4_program_loads()) {
         s.phase = LOADING;
+        s.pads = s.seats;
         s.link->loads(1);
         return;
     }
@@ -1308,7 +1316,7 @@ void rac4_coop_pads_read(void) {
 }
 
 int rac4_coop_pad(int pad, uint16_t* buttons, uint8_t analog[4]) {
-    if (!(s.seats >> pad & 1u)) {
+    if (!(s.pads >> pad & 1u)) {
         return 0;
     }
 
@@ -1459,6 +1467,7 @@ static void go_to_level(void) {
     }
 
     s.phase = LOADING;
+    s.pads = s.seats;
     s.loads = rac4_program_loads();
     s.link->loads(1);
 
