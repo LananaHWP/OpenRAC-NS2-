@@ -251,7 +251,8 @@
   "returns_64": [
     "func_00448F98",
     "func_004FB4E0",
-    "func_00449350"
+    "func_00449350",
+    "func_0045EC28"
   ],
   "vu0_assembly_from_retail": true,
   "variadic_thunks": true,
@@ -375,7 +376,7 @@
     "func_L01_00584068": ["int"]
   },
   "records_by_address": true,
-  "records_in_registers": true,
+  "records_by_value": true,
   "unit_data": "tables/unit_data.tsv",
   "ps2_float": "tables/ps2_float.tsv",
   "ps2_float_helpers": true,

@@ -21,6 +21,8 @@ typedef struct openrac_world_quad {
     openrac_game_quad quad;
     /* The settings it is drawn with: its record's, and the tests the game set last. */
     openrac_strip_settings settings;
+    /* Nonzero: the game's strip program draws it, and fogs it. */
+    int fogged;
 } openrac_world_quad;
 
 /* Reads the quad record at `record` into `quad`, its corners through the matrix at `matrix` when

@@ -224,6 +224,7 @@ struct SoundPlayer::Script {
     std::int32_t own_volume = 0;                                                  // the sound's
     std::int32_t volume = 0, pan = 0, pitch_mod = 0, pitch_bend = 0;              // in effect
     std::int32_t asked_volume = 0, asked_pan = 0, asked_mod = 0, asked_bend = 0;  // the caller's
+    std::int32_t heard_volume = -1;  // set_heard's, in place of asked_volume; -1 for none
     std::int32_t lfo_volume = 0, lfo_pan = 0, lfo_mod = 0, lfo_bend = 0;
     std::array<std::int8_t, 4> registers{};
     std::array<Lfo, 4> lfos{};
@@ -768,8 +769,22 @@ void SoundPlayer::unsupported(const char* what) {
     ++m_unsupported[what];
 }
 
+std::int32_t SoundPlayer::volume_out(const Script& s) {
+    const std::int32_t asked = s.heard_volume >= 0 ? s.heard_volume : s.asked_volume;
+
+    return std::clamp(((asked * s.own_volume) >> 10) + s.lfo_volume, 0, 127);
+}
+
+void SoundPlayer::set_heard(SoundHandle sound, std::int32_t volume) {
+    // Ignore sounds that already ended: the handle may be stale.
+    if (const auto it = m_scripts.find(sound); it != m_scripts.end()) {
+        it->second->heard_volume = volume;
+        apply_volume(*it->second, kVolumeKeep, kPanKeep);
+    }
+}
+
 void SoundPlayer::start_tone(Script& s, const assets::Tone& tone) {
-    s.volume = std::clamp(((s.asked_volume * s.own_volume) >> 10) + s.lfo_volume, 0, 127);
+    s.volume = volume_out(s);
     s.pan = wrap_degrees(s.asked_pan + s.lfo_pan);
 
     // Noise tones are not supported: count them so the gap shows in the report, and play nothing.
@@ -841,8 +856,7 @@ void SoundPlayer::apply_volume(Script& s, std::int32_t volume, std::int32_t pan)
         s.asked_pan = pan;
     }
 
-    const std::int32_t new_volume =
-        std::clamp(((s.asked_volume * s.own_volume) >> 10) + s.lfo_volume, 0, 127);
+    const std::int32_t new_volume = volume_out(s);
     const std::int32_t new_pan = wrap_degrees(s.asked_pan + s.lfo_pan);
 
     // Nothing changed after the LFO and clamp: skip the volume writes.

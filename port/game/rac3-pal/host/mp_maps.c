@@ -804,10 +804,10 @@ static void view_layout_after(int layout) {
         return;
     }
     /* Each RenderView but the last sends its list, and the loop sends the last after the lines,
-     * with no vertical blank between them, then waits for one: the lists are one picture
-     * (openrac/picture.h). Measured on Bakisi Isles: a header list, player 0's view in the other
-     * buffer, then the header's buffer again with player 1's view, both HUDs, the black corners
-     * and the divider. */
+     * with no vertical blank between them. The first blank takes that picture (openrac/picture.h).
+     * The second precedes the next send. Measured on Bakisi Isles: a header list, player 0's
+     * view in the other buffer, then the header's buffer again with player 1's view, both HUDs,
+     * the black corners and the divider. */
     openrac_game_picture_spans_sends();
     rac3_ui2d_split_frame(0);
     rac3_map_views_begin(&s_map_lists, players_of_group(layout));

@@ -96,6 +96,15 @@ void LayerRenderer::render(const renderer::FrameInput& input, renderer::RenderSt
     }
 }
 
+void LayerRenderer::mark_glow(const renderer::FrameInput& input, renderer::RenderState& state) {
+    const bool mobys = m_layer == Layer::Mobys || m_layer == Layer::Animated;
+
+    // The sky's textures hold no alpha above 0x80, and the rest of the background may not glow.
+    if (m_layer != Layer::Sky && (mobys || input.world_glow.background)) {
+        m_scene.mark_glow(m_layer, input, state);
+    }
+}
+
 void LayerRenderer::render_depth(const renderer::FrameInput& input, renderer::RenderState& state) {
     // The sky draws no depth.
     if (m_layer != Layer::Sky) {

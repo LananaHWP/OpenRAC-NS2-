@@ -7,11 +7,13 @@
 #include <string.h>
 
 #include "mp_controls.h"
+#include "mp_log.h"
 #include "mp_match.h"
 #include "mp_net.h"
 #include "mp_wide.h"
 #include "openrac/net_hits.h"
 #include "rac4_game.h"
+#include "rac4_version.h"
 #include "skin_model.h"
 
 /* online_session_state, as online_session_create and 0x0076EDD8 fill it. */
@@ -48,9 +50,6 @@
 
 /* How many players this console has in a level (hero_count_ptr). */
 #define HERO_COUNT 0x0021DDA4u
-/* Whether level 0's multiplayer data is in memory (0x00707778). A map's start uses up the skins'
- * models in it. The address is level 0's own, where nothing else is loaded when it is read. */
-#define LOBBY_DATA 0x002209BCu
 /* The pads of this console's players, which the disc's lobby hands to the match (0x00730A08). */
 #define HERO_PADS 0x0021DDD8u
 #define PAD_RECORDS 0x001EE600u
@@ -129,6 +128,10 @@ static void stop(int trouble, int reason) {
     enter(MATCH_NONE);
     match.trouble = trouble;
     match.reason = reason;
+
+    if (trouble) {
+        rac4_mp_log("the room was left or refused: trouble %d, reason %d", trouble, reason);
+    }
 }
 
 static void copy_text(gaddr to, const char* from, size_t size) {
@@ -318,7 +321,7 @@ void rac4_mp_match_update(void) {
              * having been played. Until the lobby's data is in, the next map would start without
              * models for its heroes. */
             if (match.played && !GREF(int32_t, OPENRAC_DATA(CHANGE_PENDING))
-                && GREF(uint8_t, LOBBY_DATA)) {
+                && GREF(uint8_t, RAC4_LOBBY_DATA)) {
                 game_out();
                 match.hosting = c->room.host == c->session;
 
@@ -611,5 +614,6 @@ void rac4_mp_match_refused(int reason) {
 void rac4_mp_match_out(int kicked) {
     if (match.phase != MATCH_NONE && kicked) {
         match.trouble = TROUBLE_KICKED;
+        rac4_mp_log("removed from the room");
     }
 }

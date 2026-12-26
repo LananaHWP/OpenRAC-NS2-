@@ -75,7 +75,8 @@ static void start(int n) {
     GREF(int, COUNT) = n;
     RAC4_HERE(int, MULTIPLAYER) = 0;
     RAC4_HERE(int, COOPERATIVE) = n > 1;
-    rac4_coop_store_install();
+    game_coop_prepare();
+    CHECK(sites.used == (n > 2 ? 10u : 0u));
 }
 
 /* Check every byte in each row, the unused seat and the two neighboring objects. */
@@ -121,9 +122,17 @@ static void history(int n) {
     for (int i = 0; i < n; ++i) {
         CHECK(rac4_coop_history(i) == game_coop_history(base, i));
     }
+    game_coop_prepare();
+    CHECK(sites.used == (n > 2 ? 10u : 0u));
+    CHECK(GREF(uint8_t, rac4_coop_history(n - 1)) == n);
     game_coop_level();
     if (n > 2) CHECK(GREF(int, rac4_coop_history(n - 1) + 0x104) == 0);
     CHECK(GREF(uint8_t, base + 0x220) == 0xBC);
+}
+
+static void hud_rows(int n) {
+    rows(n, game_coop_pad_row, OPENRAC_DATA(0x3092A0), 0x64);
+    rows(n, game_coop_bolt_row, OPENRAC_DATA(0x3091A0), 0x50);
 }
 
 static void weapons(int n) {
@@ -187,6 +196,7 @@ static void stats(int n) {
 
 static void kills(int n) {
     const gaddr base = 0x329B0C, page = 0x3096A8, entry = page + 0x88 + 0x24;
+    uint8_t counts[8], results[0x74];
     memset(G(base - 1), 0xAA, 10);
     memset(G(base), 0, 8);
     memset(G(page), 0xBB, 0x170);
@@ -197,15 +207,25 @@ static void kills(int n) {
     if (n > 2) game_coop_credit(base, n);
     CHECK(GREF(int, base) == 1 && GREF(int, base + 4) == (n > 1 ? 2 : 0));
     CHECK(GREF(uint8_t, base - 1) == 0xAA && GREF(uint8_t, base + 8) == 0xAA);
-    memcpy(G(page + 0x14), G(base), 8);
+    /* 004FC160 copies the 29 words to page +8. */
+    memcpy(G(page + 8), G(base - 0xC), 0x74);
     game_coop_results(page + 8);
     CHECK(GREF(uint8_t, page + 7) == 0xBB && GREF(uint8_t, page + 0x7C) == 0xBB);
+    memcpy(counts, G(base), sizeof counts);
+    memcpy(results, G(page + 8), sizeof results);
     save();
+    memset(G(base), 0, 8);
     game_coop_clear_kills();
     CHECK(game_coop_winner(page + 0x14, n > 1) == n - 1);
     game_coop_results(page + 8);
     CHECK(game_coop_winner(page + 0x14, n > 1) == (n > 1));
+    memset(G(page + 8), 0, sizeof results);
     restore();
+    memcpy(G(page + 8), results, sizeof results);
+    memcpy(G(base), counts, sizeof counts);
+    CHECK(game_coop_winner(page + 0x14, n > 1) == n - 1);
+    CHECK(GREF(uint8_t, page + 0x13) == 0xAA && GREF(uint8_t, page + 0x1C) == 0xAA);
+    CHECK(GREF(uint8_t, page + 7) == 0xBB && GREF(uint8_t, page + 0x7C) == 0xBB);
     game_coop_results(page + 8);
     CHECK(game_coop_winner(page + 0x14, n > 1) == n - 1);
     CHECK(!game_coop_kill_text(entry + 0x48));
@@ -218,6 +238,7 @@ static void kills(int n) {
         CHECK(!strcmp(G(entry + 0x2C), n == 4 ? "P2 2  P4 4" : "P2 2"));
     }
     CHECK(GREF(uint8_t, entry + 0x1C) == 0xBB && GREF(uint8_t, entry + 7) == 0xBB);
+    CHECK(GREF(uint8_t, entry + 0x40) == 0xBB && GREF(uint8_t, entry + 0x2B) == 0xBB);
 }
 
 static gaddr hero(int i) {
@@ -381,6 +402,7 @@ int main(void) {
     for (int n = 1; n <= 4; ++n) {
         start(n);
         history(n);
+        hud_rows(n);
         weapons(n);
         stats(n);
         kills(n);

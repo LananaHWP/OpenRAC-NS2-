@@ -69,9 +69,22 @@
 #include "polaris/features/scene/visual_model.h"
 #include "settings.h"
 
+#if defined(__GLIBC__)
+#include <malloc.h>
+#endif
+
 namespace openrac::frontend {
 
 namespace {
+
+// Gives what the last level's load and the level before it left free back to the system. glibc keeps
+// it: Deadlocked, going back and forth between two levels, held 1.4 GB it no longer used after five
+// changes. The other systems' allocators return it by themselves.
+void return_freed_memory() {
+#if defined(__GLIBC__)
+    malloc_trim(0);
+#endif
+}
 
 #include "special_acquisition.inc"
 
@@ -256,6 +269,7 @@ struct LevelSources {
     std::vector<std::filesystem::path> mod_roots;  // The loaded mods' folders for the level.
     std::filesystem::path original_texture_cache;
     void (*prepare_geometry)(scene::LevelData&) = nullptr;  // The profile's geometry step, or none.
+    bool glow_marks = false;  // The game's glow goes by its textures' alpha.
 };
 
 // Returns where level `wanted`'s files are read from.
@@ -269,6 +283,8 @@ LevelSources level_sources(int wanted) {
                                          / renderer::original_texture_cache::kDirectory;
     }
 #endif
+
+    sources.glow_marks = g->render.profile->marked_glow();
 
     // The profile prepares the geometry for the enhanced renderer, or for all.
     if (renderer::enhanced_rendering_available()
@@ -338,7 +354,8 @@ bool read_level(int wanted, const LevelSources& sources, std::string& error) {
          sources.prepare_geometry,
          false,
          true,
-         sources.original_texture_cache}
+         sources.original_texture_cache,
+         sources.glow_marks}
     );
     crash::level_breadcrumb(read ? "level data ready" : "level data failed", wanted);
 
@@ -425,7 +442,8 @@ std::future<BackdropRead> start_backdrop_read(int number) {
         sources.prepare_geometry,
         false,
         true,
-        sources.original_texture_cache
+        sources.original_texture_cache,
+        sources.glow_marks
     };
     return std::async(
         std::launch::async,
@@ -467,7 +485,8 @@ void preload_level(int number) {
              sources.prepare_geometry,
              false,
              true,
-             sources.original_texture_cache}
+             sources.original_texture_cache,
+             sources.glow_marks}
         );
         return read;
     });
@@ -664,7 +683,8 @@ void use_level(int number) {
                             && !g->render.profile->level_is_menus(number);
     const bool read = read_level(wanted, sources, error);
 
-    // No scenery expected and none found: the 2D path alone, with nothing to report.
+    // No scenery expected and none found: the 2D path and what the game hands over in commands, with
+    // nothing to report.
     if (!has_levels && !read) {
         crash::level_breadcrumb("level scenery unavailable", wanted);
         log::info(
@@ -673,6 +693,18 @@ void use_level(int number) {
         run_graphics([&] {
             auto hud = std::make_unique<renderer::DirectRenderer>("hud", renderer::Bucket::Hud);
             g->render.renderer->add(std::make_unique<renderer::DirectBackground>(*hud), error);
+
+            // A world handed over in commands is strips, which the effects draw.
+            if (g->render.profile->world_in_commands()
+                && g->render.renderer->add(
+                       std::make_unique<renderer::EffectRenderer>(
+                           "world strips", renderer::EffectPart::All, renderer::Bucket::Particles
+                       ),
+                       error
+                   ) == nullptr) {
+                log::error("the world's strips are not drawn: {}", error);
+            }
+
             g->render.renderer->add(std::move(hud), error);
 
             // A new renderer is set up once its renderers are in.
@@ -944,6 +976,8 @@ void use_level(int number) {
             .count()
     );
 
+    return_freed_memory();
+
     // An Android system that closes the game leaves no report: the log says how close it was.
     renderer::pcsx2_pack::log_memory();
 
@@ -1090,6 +1124,7 @@ void forget_render_work() {
     g->images.clear();
     g->water_impulses.clear();
     g->kept = std::make_shared<Kept>();
+    pacing.split = {};
     g->render.scene.release();
     g->render.renderer.reset();
 

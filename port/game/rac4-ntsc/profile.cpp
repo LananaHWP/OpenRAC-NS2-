@@ -28,12 +28,10 @@
 #include "game/common/guest_read.h"
 #include "game/common/moby_proc.h"
 #include "game/common/scenery_sway.h"
+#include "game/rac4-ntsc/host/loading_scene.h"
 #include "openrac/guest.h"
 #include "polaris/core/math.h"
 #include "polaris/features/scene/level.h"
-
-// The pack of the loading screen that plays (host/tools.c).
-extern "C" int rac4_loading_scene(void);
 
 namespace openrac::game::rac4 {
 namespace {
@@ -127,9 +125,9 @@ constexpr std::uint32_t kMobyClass = 0xBC;
 constexpr int kHeroClass = 9207;
 constexpr int kHeroLookClasses = 6000;
 constexpr int kHeroLooks = 17;
-constexpr int kBangleClasses = 100000;
+constexpr int kBangleClasses = 100'000;
 constexpr int kBangles = 15;
-constexpr int kMissionClasses = 1000000;
+constexpr int kMissionClasses = 1'000'000;
 constexpr int kMissions = 64;
 
 // Returns the loaded program's address for the main program's `address`.
@@ -610,6 +608,8 @@ public:
 
     [[nodiscard]] bool has_levels() const override { return true; }
 
+    [[nodiscard]] bool marked_glow() const override { return true; }
+
     [[nodiscard]] bool has_title_world() const override { return false; }
 
     // The front end is 2D alone: its frames between ticks need no camera.
@@ -683,8 +683,9 @@ public:
 
     [[nodiscard]] std::optional<std::uint32_t> freeze_mode() const override { return 4; }
 
-    // Every 2D writer of the game records its shapes (host/ui2d.c); none leaves packets in the list.
-    [[nodiscard]] bool world_without_list_is_whole() const override { return true; }
+    // Every 2D writer and world strip of the game is recorded (host/ui2d.c, host/render.c); none
+    // leaves packets in the list.
+    [[nodiscard]] bool world_in_commands() const override { return true; }
 
     // The world of the loading screen that plays, a pack of its own on the disc (level_change_begin,
     // 0x004F3DA8, picks it by the trip): exported as levels 95 to 97 (extractor/level.py,
@@ -716,6 +717,9 @@ public:
     [[nodiscard]] bool hero_state_is_pointer() const override { return true; }
 
     [[nodiscard]] std::uint32_t hero_air_frames() const override { return 0x2FE; }
+
+    // L00_005962F8 sends all the views before its two waits.
+    [[nodiscard]] bool interpolates_split_screen() const override { return true; }
 
     [[nodiscard]] bool interpolates_effect_quads() const override { return true; }
 

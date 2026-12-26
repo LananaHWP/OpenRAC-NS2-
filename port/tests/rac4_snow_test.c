@@ -12,7 +12,6 @@
 
 #include "../game/common/lib/world_quad.h"
 #include "../game/rac4-ntsc/host/textures.h"
-#include "../game/rac4-ntsc/host/views.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
 
@@ -66,7 +65,8 @@ float openrac_game_view_opened(void) {
     return 1.0f;
 }
 
-float rac4_view_wider(void) {
+/* Supplies the window's width to the single view in views.c. */
+float openrac_game_picture_wider(void) {
     return wider;
 }
 

@@ -8,6 +8,7 @@
 With no names, runs the whole list (--list). Needs clang, clang++ and ar. The display list
 and texture tests use the SDL3 and xxHash headers. Add --luau SOURCE for rac4_script with
 a local copy of the release in cmake/Luau.cmake. No game, window, server or disc is used.
+Up to eight commands run at a time. Each failed check prints its first diagnostic on one line.
 Exit status 1 for a missing check, a build error, a timeout or a failed check.
 """
 
@@ -27,12 +28,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 PORT = Path(__file__).resolve().parents[3]
+MAX_JOBS = 8
 # In addition to every rac4 C test, run these standalone checks of the same parts.
 SHARED = set("""
+    control_protocol
     level_descriptor level_program load_exec graph_dma coll_line water_plane ps2float ps2double
     net_hits net_playback mp_server mpui_words keyboard_mouse_rac4 key_prompts rac4_profile
     rac4_hud_layout frame_anchor frame_record screen_effect display_list view_mobys
-    picture_lists tick_picture undrawn_ticks sleeping_mobys menu_layers energy_effects
+    picture_lists tick_picture undrawn_ticks split_motion sleeping_mobys menu_layers energy_effects
     moby_passes terrain_chunk frame_pacing frontend_pacing frame_limiter frame_counter
     latency_sleep frontend_latch_fade movie_clock mouse_rate wheel_steps
     frontend_geometry frontend_photo_hide frontend_photo_items frontend_photo_output
@@ -79,7 +82,7 @@ LIBRARIES = {
 WHOLE = {"openrac_words", "openrac_ps2float", "openrac_sharp_cells", "openrac_overlay_images",
          "openrac_mods"}
 FIELDS = ("SOURCES", "INCLUDES", "DEFINITIONS", "LIBS")
-SWITCHES = ("NO_STRICT_ALIASING", "WRAPV", "NO_FP_CONTRACT", "MATH", "NO_TEST")
+SWITCHES = ("NO_STRICT_ALIASING", "WRAPV", "NO_FP_CONTRACT", "MATH", "DISCARD_UNUSED", "NO_TEST")
 
 
 @dataclass
@@ -150,11 +153,12 @@ def entry(name: str, c: bool, args: list[str]) -> Test:
     for lib in libs:
         if lib not in LIBRARIES and lib not in WHOLE:
             raise ValueError(f"{name}: unknown library {lib}")
-    if not c and set(libs).intersection(("openrac_renderer", "openrac_game_rac4_ntsc_profile",
-                                         "openrac_assets_disc")):
-        # Drop unused functions that call the rest of the renderer or asset reader.
+    partial = {"openrac_renderer", "openrac_game_rac4_ntsc_profile", "openrac_assets_disc"}
+    if "DISCARD_UNUSED" in switches or (not c and partial.intersection(libs)):
+        # Drop unused functions that call the rest of the game, renderer or asset reader.
         links.append("-Wl,-dead_strip" if sys.platform == "darwin" else "-Wl,--gc-sections")
-    return Test(sources, flags, list(dict.fromkeys(libs)), links)
+    # A dependency can export a path the test already includes. Share identical compilations.
+    return Test(sources, list(dict.fromkeys(flags)), list(dict.fromkeys(libs)), links)
 
 
 def tests(luau=None) -> dict[str, Test]:
@@ -226,18 +230,64 @@ def generated_files(folder: Path) -> None:
                       + ", ".join(map(json.dumps, values)) + "},\n")
 
 
+def first_error(output: str, fallback: str) -> str:
+    """Find the first diagnostic, past include stacks, warnings and progress messages."""
+    lines = [line.strip() for line in output.splitlines() if line.strip()]
+    for line in lines:
+        # Apple's linker puts the symbol on the line after the architecture.
+        if line.startswith('"') and ", referenced from:" in line:
+            return "undefined symbol " + line.split(", referenced from:", 1)[0]
+        if ": warning:" in line or ": note:" in line:
+            continue
+        if re.search(r"\berror:|undefined reference|duplicate symbol|multiple definition|"
+                     r"failed at line|check failed|assertion failed|^[\w./-]+:\d+: |^ld: ",
+                     line, re.I):
+            return line
+    return lines[0] if lines else fallback
+
+
 def command(args, cwd=PORT, env=None) -> str:
+    """Return one diagnostic on failure and an empty string on success."""
     try:
         result = subprocess.run(args, cwd=cwd, env=env, capture_output=True, text=True,
                                 errors="replace", timeout=120)
-    except (OSError, subprocess.TimeoutExpired) as error:
-        return str(error)
+    except subprocess.TimeoutExpired as error:
+        return f"{Path(args[0]).name} timed out after {error.timeout}s"
+    except OSError as error:
+        return str(error).splitlines()[0]
     if result.returncode:
-        return f"{args[0]} exited {result.returncode}\n{result.stdout}{result.stderr}"
+        return first_error(result.stderr + "\n" + result.stdout,
+                           f"{Path(args[0]).name} exited {result.returncode}")
+    return ""
+
+
+def compile_args(source: str, folder: Path) -> list[str]:
+    """Use the game's C dialect and the host's C++ dialect for mixed-source checks."""
+    if source.endswith(".c"):
+        return ["clang", "-std=gnu11", "-O1"]
+    args = ["clang++", "-std=c++20"]
+    if sys.platform == "darwin":
+        # Parse the SDK and standard library once for the C++ checks.
+        args.extend(["-fmodules", "-fcxx-modules", "-fmodules-cache-path=" + str(folder / "modules")])
+    # These checks draw thousands of layouts, glyphs and textures.
+    if source.endswith(("texture_fields.cpp", "ui_painter.cpp", "rac4_hud_layout_test.cpp",
+                        "key_prompts.cpp", "key_prompts_test.cpp", "sharp_cells.cpp")):
+        args.append("-O2")
+    return args
+
+
+def build_error(inputs) -> str:
+    """Propagate the first failed input in source order, independent of worker timing."""
+    for _, task in inputs:
+        error = task.result()
+        if error:
+            return error
     return ""
 
 
 def run(chosen: dict[str, Test], folder: Path, jobs: int, sanitize: bool, verbose: bool, luau=None) -> int:
+    if not 1 <= jobs <= MAX_JOBS:
+        raise ValueError(f"--jobs must be between 1 and {MAX_JOBS}")
     generated_files(folder)
     san = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-fno-omit-frame-pointer",
            "-gline-tables-only"] if sanitize else []
@@ -248,55 +298,41 @@ def run(chosen: dict[str, Test], folder: Path, jobs: int, sanitize: bool, verbos
     if Path("/opt/homebrew/include").is_dir():
         common.append("-I/opt/homebrew/include")
 
-    commands = {}
-
-    def objects(sources, flags):
-        paths = []
-        for source in sources:
-            compiler = ["clang", "-std=gnu11", "-O1"] if source.endswith(".c") else ["clang++", "-std=c++20"]
-            # These checks draw thousands of layouts, glyphs and textures.
-            if source.endswith(("texture_fields.cpp", "ui_painter.cpp", "rac4_hud_layout_test.cpp",
-                                "key_prompts.cpp", "key_prompts_test.cpp", "sharp_cells.cpp")):
-                compiler.append("-O2")
-            args = (*compiler, *common, *flags, "-c", source)
-            paths.append(commands.setdefault(args, folder / f"{len(commands)}.o"))
-        return paths
-
-    needed = dict.fromkeys(lib for test in chosen.values() for lib in test.libraries)
-    libraries = {lib: objects(*library(lib, luau)) for lib in needed}
-    if "openrac_common" in libraries:
-        libraries["openrac_common"] += objects([str(folder / "build_info.cpp")], ["-I."])
-    programs = {name: objects(test.sources, test.flags) for name, test in chosen.items()}
-
+    # Each worker waits only for earlier jobs. A long check can run while other tests compile.
     with ThreadPoolExecutor(jobs) as pool:
-        def compile_one(item):
-            args, path = item
-            error = command([*args, "-o", path])
-            if error:
-                print(f"{args[-1]}: {error}", file=sys.stderr)
-            return path if error else None
+        commands = {}
+        archives = {}
 
-        failed = set(pool.map(compile_one, commands.items())) - {None}
+        def objects(sources, flags):
+            inputs = []
+            for source in sources:
+                args = (*compile_args(source, folder), *common, *flags, "-c", source)
+                if args not in commands:
+                    path = folder / f"{len(commands)}.o"
+                    commands[args] = path, pool.submit(command, [*args, "-o", path])
+                inputs.append(commands[args])
+            return inputs
+
+        def make_archive(path, inputs):
+            return build_error(inputs) or command(["ar", "rcs", path, *[p for p, _ in inputs]])
 
         def archive(lib):
-            if failed.intersection(libraries[lib]):
-                return lib
-            error = command(["ar", "rcs", folder / (lib + ".a"), *libraries[lib]])
+            if lib not in archives:
+                inputs = objects(*library(lib, luau))
+                if lib == "openrac_common":
+                    inputs += objects([str(folder / "build_info.cpp")], ["-I."])
+                path = folder / (lib + ".a")
+                archives[lib] = path, pool.submit(make_archive, path, inputs)
+            return archives[lib]
+
+        def check(name, inputs):
+            error = build_error(inputs)
             if error:
-                print(f"{lib}: {error}", file=sys.stderr)
-                return lib
-            return None
-
-        broken = set(pool.map(archive, libraries)) - {None}
-
-        def check(name):
+                return error
             start = time.monotonic()
-            test = chosen[name]
-            if failed.intersection(programs[name]) or broken.intersection(test.libraries):
-                return "compilation failed"
             exe = folder / name
-            archives = [folder / (lib + ".a") for lib in test.libraries]
-            error = command(["clang++", *san, *programs[name], *archives, *test.link, "-o", exe])
+            args = ["clang++", *san, *[p for p, _ in inputs], *chosen[name].link, "-o", exe]
+            error = command(args)
             if error:
                 return error
             work = folder / (name + ".run")
@@ -307,14 +343,24 @@ def run(chosen: dict[str, Test], folder: Path, jobs: int, sanitize: bool, verbos
                 args.append("env")
                 env["OPENRAC_SHOW_MISSING"] = "1"
             error = command(args, work, env)
-            if verbose:
+            if verbose and not error:
                 print(f"{name} {time.monotonic() - start:.2f}s", flush=True)
             return error
 
+        # Build the slowest checks first so they finish alongside the short ones.
+        slow = ("key_prompts", "net_playback", "renderer_texture", "rac4_hud_layout")
+        results = {}
+        for early in (True, False):
+            names = [name for name in chosen if (name in slow) == early]
+            programs = {name: objects(chosen[name].sources, chosen[name].flags) for name in names}
+            for name in names:
+                programs[name].extend(archive(lib) for lib in chosen[name].libraries)
+            for name, inputs in programs.items():
+                results[name] = pool.submit(check, name, inputs)
+
         bad = 0
-        # Start the longest runs first so the short checks can finish alongside them.
-        order = sorted(chosen, key=lambda n: n not in ("key_prompts", "renderer_texture", "rac4_hud_layout"))
-        for name, error in zip(order, pool.map(check, order)):
+        for name, task in results.items():
+            error = task.result()
             if error:
                 print(f"{name}: {error}", file=sys.stderr)
                 bad += 1
@@ -325,7 +371,8 @@ def run(chosen: dict[str, Test], folder: Path, jobs: int, sanitize: bool, verbos
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("names", metavar="NAME", nargs="*")
-    parser.add_argument("--jobs", "-j", type=int, default=8, help="maximum concurrent jobs")
+    parser.add_argument("--jobs", "-j", type=int, default=MAX_JOBS,
+                        help=f"maximum concurrent jobs (1 to {MAX_JOBS})")
     parser.add_argument("--sanitize", action="store_true", help="use AddressSanitizer and UndefinedBehaviorSanitizer")
     parser.add_argument("--list", action="store_true", help="list checks and exit")
     parser.add_argument("--verbose", "-v", action="store_true", help="show each link and run time")

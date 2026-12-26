@@ -195,6 +195,11 @@ int openrac_frame_mobys(gaddr list, int count);
 #define OPENRAC_STRIP_SECOND_LAYER 16u
 /* The strip samples the picture drawn so far, its ST the place in it: `image` is not read. */
 #define OPENRAC_STRIP_FRAME_COPY 32u
+/* With OPENRAC_STRIP_FOG: F is the offset plus the slope over the view depth, both in 255ths and the
+ * depth in the game's units, cut to 0 to 255 at every pixel. The two bounds are not read. */
+#define OPENRAC_STRIP_FOG_INVERSE 64u
+/* A textured strip's pixels take its material's alpha test. Without it they are all drawn. */
+#define OPENRAC_STRIP_ALPHA_TEST 128u
 #define OPENRAC_STRIP_MOST_VERTICES 8192u
 
 /* A world effect strip (the seas, liquids and other callback meshes): `count` vertices as one
@@ -202,7 +207,8 @@ int openrac_frame_mobys(gaddr list, int count);
  * native material and the image as the game keeps it (openrac/ui_item.h; not read with
  * OPENRAC_MATERIAL_UNTEXTURED, which a fogged strip may not be). With OPENRAC_STRIP_FOG the F of
  * each vertex is the game's fog line over the view depth: slope per unit, offset, lower and upper
- * bound, towards `fog_colour` (0x00BBGGRR). No GS word anywhere; the arrays are copied by the call. */
+ * bound (another with OPENRAC_STRIP_FOG_INVERSE), towards `fog_colour` (0x00BBGGRR). No GS word
+ * anywhere; the arrays are copied by the call. */
 typedef struct openrac_frame_strip_desc {
     uint32_t count;
     const float* position; /* 3 floats per vertex */
@@ -214,6 +220,7 @@ typedef struct openrac_frame_strip_desc {
     float fog[4];
     uint32_t fog_colour;
     float cut[16]; /* with OPENRAC_STRIP_GAME_CUT: the matrix the game cuts with, by columns */
+    uint64_t owner; /* For motion within a split view, 0 when unknown. */
 } openrac_frame_strip_desc;
 
 /* Records the strip at the place of the call (the anchor in effect). 1 when the window takes it;
@@ -310,6 +317,10 @@ void openrac_frame_scissor(const float* rect);
 /* A screen effect over the target as drawn so far (a native post pass: the frame copied, shrunk,
  * blurred and put back), at this point of the frame. */
 void openrac_frame_screen_effect(const openrac_screen_effect* effect);
+/* The glow of the open view's world, or without views of the frame's: what it drew with an alpha
+ * above 0x80, by how much, shrunk, blurred and added over the world before its 2D. `strength` 0x80
+ * adds all of it. The profile's levels keep what glows (GameProfile::marked_glow). */
+void openrac_frame_world_glow(uint32_t strength);
 /* Keeps the last frame the window drew with its world in (the world alone, before its 2D) as port
  * picture `id`: what a menu that read its frame back as it opened draws under itself. The picture
  * follows the world while the game draws one under the menu. */

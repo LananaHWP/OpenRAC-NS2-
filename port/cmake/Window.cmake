@@ -363,6 +363,7 @@ add_library(openrac_renderer STATIC
   polaris/features/effects/effect_state.cpp
   polaris/features/effects/effects.cpp
   polaris/features/effects/effects_colour.cpp polaris/features/effects/effects_draw.cpp
+  polaris/features/effects/effects_glow.cpp
   polaris/core/framebuffer.cpp
   polaris/enhanced/renderer/agx.cpp
   polaris/enhanced/renderer/bloom.cpp
@@ -429,6 +430,7 @@ openrac_embed_shaders(openrac_renderer renderer openrac::renderer
   "${CMAKE_CURRENT_SOURCE_DIR}/polaris/shaders/shadow.frag"
   "${CMAKE_CURRENT_SOURCE_DIR}/polaris/shaders/haze.vert"
   "${CMAKE_CURRENT_SOURCE_DIR}/polaris/shaders/haze.frag"
+  "${CMAKE_CURRENT_SOURCE_DIR}/polaris/shaders/effect_glow.frag"
   "${CMAKE_CURRENT_SOURCE_DIR}/polaris/shaders/screen_effect.vert"
   "${CMAKE_CURRENT_SOURCE_DIR}/polaris/shaders/screen_effect.frag"
   "${CMAKE_CURRENT_SOURCE_DIR}/polaris/shaders/atmosphere.frag"
@@ -576,6 +578,7 @@ add_library(openrac_scene_renderer STATIC
   polaris/features/scene/level_renderer.cpp polaris/features/scene/level_upload.cpp
   polaris/features/scene/level_release.cpp polaris/features/scene/level_colour_inputs.cpp
   polaris/features/scene/level_layer_cull.cpp polaris/features/scene/level_layer_draw.cpp
+  polaris/features/scene/glow_marks.cpp
   polaris/features/scene/level_group_draw.cpp
   polaris/features/scene/level_transparency.cpp
   polaris/features/scene/object_preview.cpp
@@ -602,6 +605,7 @@ openrac_embed_shaders(openrac_scene_renderer scene openrac::scene
   "${CMAKE_CURRENT_SOURCE_DIR}/polaris/shaders/viewer/mesh.frag"
   "${CMAKE_CURRENT_SOURCE_DIR}/polaris/shaders/viewer/mesh_depth.vert"
   "${CMAKE_CURRENT_SOURCE_DIR}/polaris/shaders/viewer/mesh_depth.frag"
+  "${CMAKE_CURRENT_SOURCE_DIR}/polaris/shaders/viewer/glow_marks.frag"
   "${CMAKE_CURRENT_SOURCE_DIR}/polaris/shaders/viewer/terrain_morph.glsl"
   "${CMAKE_CURRENT_SOURCE_DIR}/polaris/shaders/viewer/hero_shadow.frag"
   "${CMAKE_CURRENT_SOURCE_DIR}/polaris/shaders/viewer/shadow_depth.vert"
@@ -1113,6 +1117,9 @@ openrac_add_test(effects_dump SOURCES tests/effects_dump_test.cpp
                  game/common/frontend/effects_dump.cpp INCLUDES . LIBS openrac_renderer)
 openrac_add_test(frontend_pacing SOURCES tests/frontend_pacing_test.cpp
                  game/common/frontend/pacing.cpp INCLUDES .)
+openrac_add_test(split_motion SOURCES tests/split_motion_test.cpp
+                 game/common/frontend/split_motion.cpp game/common/frontend/geometry.cpp
+                 polaris/core/frame/frame_record.cpp INCLUDES .)
 openrac_add_test(frame_limiter SOURCES tests/frame_limiter_test.cpp
                  game/common/frontend/pacing.cpp INCLUDES .)
 openrac_add_test(frontend_latch_fade SOURCES tests/frontend_latch_fade_test.cpp
@@ -1239,16 +1246,22 @@ set_tests_properties(native_material_gpu PROPERTIES SKIP_RETURN_CODE 77 ENVIRONM
 openrac_add_test(layered_strips_gpu LIBS openrac_renderer openrac_platform)
 set_tests_properties(layered_strips_gpu PROPERTIES LABELS gpu SKIP_RETURN_CODE 77 ENVIRONMENT
   "OPENRAC_VULKAN_VALIDATION=1")
+# The strips of a game that hands its world over in commands: their fog and their alpha test.
+openrac_add_test(strip_options_gpu LIBS openrac_renderer openrac_platform)
+set_tests_properties(strip_options_gpu PROPERTIES LABELS gpu SKIP_RETURN_CODE 77 ENVIRONMENT
+  "OPENRAC_VULKAN_VALIDATION=1")
 if(NOT APPLE)
   # SDL's offscreen driver needs EGL, which Windows does not have.
   set(gl_video "")
   if(WIN32)
     set(gl_video ";SDL_VIDEO_DRIVER=windows")
   endif()
-  foreach(api IN ITEMS desktop es)
-    openrac_add_test_run(layered_strips_gpu_${api} layered_strips_gpu)
-    set_tests_properties(layered_strips_gpu_${api} PROPERTIES LABELS gpu SKIP_RETURN_CODE 77
-      ENVIRONMENT "OPENRAC_GL_API=${api}${gl_video}")
+  foreach(name IN ITEMS layered_strips_gpu strip_options_gpu)
+    foreach(api IN ITEMS desktop es)
+      openrac_add_test_run(${name}_${api} ${name})
+      set_tests_properties(${name}_${api} PROPERTIES LABELS gpu SKIP_RETURN_CODE 77
+        ENVIRONMENT "OPENRAC_GL_API=${api}${gl_video}")
+    endforeach()
   endforeach()
 endif()
 # The sky's sprites drawn only by the sky's effect part (between the sky's shells).

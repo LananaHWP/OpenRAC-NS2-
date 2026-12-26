@@ -15,6 +15,9 @@
 /* The front end's own program, as an overlay (tools/hostgen/rac4_view.py). */
 #define FRONTBIN_OVERLAY 99
 
+/* The maps share the first map's program (seen in game code: func_001579A0). */
+#define MATCH_OVERLAY 41
+
 /* The mode the program's loop runs (func_0047EFA8 enters the one asked for; the levels' loop is
  * func_L00_00594458): the values the port tells apart. */
 #define GAME_MODE 0x0021DDB4u
@@ -94,6 +97,9 @@ gaddr rac4_hero(void);
 /* program.c */
 uint32_t rac4_program_loads(void);
 int rac4_start_level(int level);
+
+/* Requests a developer or scripted start, via the multiplayer menu between maps (walk.c). */
+void rac4_request_level(int level, int mission);
 
 /* sound.c */
 /* No answer of the sound library is owed any more: another program starts (exec.c). */

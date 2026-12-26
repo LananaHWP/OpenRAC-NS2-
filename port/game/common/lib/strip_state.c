@@ -157,6 +157,13 @@ void openrac_strip_state_fog(const float fog[4]) {
     s.fogged = 1;
 }
 
+int openrac_strip_state_fog_now(float fog[4], uint32_t* colour) {
+    memcpy(fog, s.fog, sizeof(s.fog));
+    *colour = s.fog_colour;
+
+    return s.fogged;
+}
+
 /* Whether the tests keep every pixel's depth out: no pixel passes, and those that fail leave only
  * their colour (a layer over the picture, not a surface). */
 static int colour_only(const openrac_material* material) {
@@ -311,6 +318,7 @@ int openrac_strip_draw(const openrac_strip* strip) {
                                   : (const float*)G(strip->positions);
     out.st = (const float*)G(strip->coordinates);
     out.rgba = (const uint32_t*)G(strip->colours);
+    out.owner = strip->owner;
     out.flags |= strip->flags;
     out.flags |= strip->layer != 0 ? OPENRAC_STRIP_SECOND_LAYER : 0u;
     out.flags |= liquid(&out.material) ? OPENRAC_STRIP_LIQUID : 0u;

@@ -33,7 +33,7 @@ It stops at an address or a function of the shared host C that PAL has no known 
 
 | File | Written by | Needs |
 |---|---|---|
-| `hostgen.json`, `libraries.tsv`, `hand/*.tsv`, `host/rac4_names.tsv`, `release/release_names.json`, `skip.txt`, `release_carry.json` | `release_rac4.py` | the decompilation's tables |
+| `headers/`, `hostgen.json`, `libraries.tsv`, `hand/*.tsv`, `host/rac4_names.tsv`, `release/release_names.json`, `skip.txt`, `release_carry.json` | `release_rac4.py` | the decompilation's tables |
 | `release/addresses.tsv`, `twins.tsv`, `measured_names.tsv` | `version_relocs_rac4.py` | a built decompilation and both discs' programs |
 | `mp/wide.json`, `mp/wide_c.tsv`, `hand/*.tsv`, `tables/unit_data.tsv`, `ps2_float.tsv` | `release_rac4.py` | NTSC-U's tables, `release/variant_calls.tsv` |
 | the other `tables/*.tsv`, `release/variant_calls.tsv` | `copy_tables_rac4.py` | PAL's programs |
@@ -46,12 +46,13 @@ It stops at an address or a function of the shared host C that PAL has no known 
 python3 port/tools/hostgen/rac4_pal_check.py --source games/rac4/decomp
 ```
 
-With both sets of dumped programs, this checks their identities and entries, call sites, save and
-item layouts, shared C addresses and PAL60 program words. Add `--full` with both disc images and
+With both sets of dumped programs, this checks their identities and entries, call sites, folded
+call order, level data operands, shared definitions, save and item layouts, shared C addresses
+and PAL60 program words. Add `--full` with both disc images and
 the decompilation's existing `build/obj` to replay the relocation, copy, release and file tables.
 The checks leave the generated files alone. `--evidence <file.tsv>` records the basis of each
 rename. Only the full check distinguishes object fields from the address runs they support.
-A full check also reads each disc's movie ranges, streamed bank table, level slots and eight text
+A full check also applies the counted source edits in memory and reads each disc's movie ranges, streamed bank table, level slots and eight text
 blocks per level. It reconstructs the card folder name from the executable and sector 1000.
 A match by instruction order or interpolation still needs judgment. A marked name has no PAL
 address and the release generator checks whether any retained C uses it.

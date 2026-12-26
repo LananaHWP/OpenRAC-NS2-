@@ -220,9 +220,81 @@ void test_the_tick_waits_for_a_frame_no_longer_than_its_work_allows() {
     CHECK(tick_slip(1.0 / 144.0, period, kLowLatencyLagTicks, 0.001) == 0.0);
 }
 
+// Feed pictures moving two units every two blanks. The 144 Hz refresh walks across both
+// blank boundaries. With jitter, distance must still track display time, not frame number.
+void test_split_steps(int hz, bool jitter) {
+    const duration<double> period{1.0 / 60.0};
+    openrac::frontend::SplitClock clock;
+    CHECK(!clock.capture(true, 1, start() - span(2 * period.count()), period, {}));
+    CHECK(!clock.hold());
+
+    int blank = -1;
+    float previous = 0.0f;
+    double last = 0.0;
+
+    for (int n = 0; n < hz; ++n) {
+        const double offset = jitter ? 0.0004 * ((n * 7) % 5 - 2) : 0.0;
+        const double t = (n + 0.3) / hz + offset;
+
+        while (blank < static_cast<int>(t * 60.0)) {
+            ++blank;
+            if (blank % 2 == 0) {
+                CHECK(clock.capture(true, 2, start() + span(blank / 60.0), period, {}));
+                CHECK(clock.two_ticks());
+            } else {
+                CHECK(clock.hold());
+            }
+        }
+
+        const float from = static_cast<float>(blank - blank % 2);
+        const float to = from + 2.0f;
+        const float x = from + (to - from) * clock.alpha(start() + span(t));
+        CHECK(x > previous);
+        CHECK(near(x - previous, static_cast<float>((t - last) * 60.0)));
+        previous = x;
+        last = t;
+    }
+}
+
+void test_split_cadence() {
+    for (int hz : {60, 120, 144, 240}) {
+        test_split_steps(hz, false);
+        test_split_steps(hz, true);
+    }
+
+    const duration<double> period{1.0 / 60.0};
+    openrac::frontend::SplitClock clock;
+    CHECK(!clock.capture(true, 1, start(), period, {}));
+    CHECK(!clock.hold());
+    // The port supplied now instead of the due time after a late loop.
+    const auto due = start() + span(2.0 / 60.0);
+    CHECK(clock.capture(true, 2, due + milliseconds(20), period, milliseconds(20)));
+    CHECK(clock.hold());
+    CHECK(near(clock.alpha(due + milliseconds(20)), 0.6f));
+    CHECK(near(clock.alpha(due + milliseconds(30)), 0.9f));
+    CHECK(clock.alpha(due + milliseconds(34)) == 1.0f);
+
+    // A console drawing every update switches back to one period immediately.
+    CHECK(clock.capture(true, 2, due + span(2.0 / 60.0), period, {}));
+    CHECK(clock.capture(true, 1, due + milliseconds(50), period, {}));
+    CHECK(!clock.two_ticks());
+    CHECK(near(clock.alpha(due + milliseconds(60)), 0.6f));
+
+    // Neither a skipped capture nor a loading wait counts as an intervening blank.
+    CHECK(!clock.capture(true, 2, start(), period, {}));
+    CHECK(!clock.hold());
+    CHECK(!clock.hold());
+    CHECK(!clock.capture(true, 3, start(), period, {}));
+    CHECK(!clock.capture(false, 1, start(), period, {}));
+    CHECK(clock.capture(false, 1, start(), period, {}));
+    CHECK(!clock.hold());
+    CHECK(!clock.capture(false, 2, start(), period, {}));
+}
+
 }  // namespace
 
 int main() {
+    test_split_cadence();
     test_a_frame_is_shown_when_drawn();
     test_the_alpha_is_held_at_the_edges_of_a_tick();
     test_the_alpha_runs_over_a_tick();

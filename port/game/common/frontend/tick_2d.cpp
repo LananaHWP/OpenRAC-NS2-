@@ -84,6 +84,7 @@ void take_views(DecodedDisplayList& decoded, const renderer::FrameRecording* las
             // Only the recorded view of the same player gives its effects.
             if (own.view == drawn.view) {
                 drawn.screen_effects = own.screen_effects;
+                drawn.world_glow = own.world_glow;
             }
         }
     }
@@ -115,18 +116,18 @@ DecodedDisplayList decode_display_list(
         }
     } else if (captured.standalone) {
         // A recording made with no anchors (a frame the game hands over in commands alone): drawn
-        // in call order, at the 2D path's start.
+        // whole and in call order, at the 2D path's start.
         decoded.recording = *captured.latest;
         decoded.recording.serial = captured.serial;
 
-        // Only a command-only frame supplies the world here. Other games already read its list.
-        if (g->render.profile->world_without_list_is_whole()) {
-            read_standalone_recording(decoded.recording, decoded);
-        } else {
-            // Each command splices in at offset 0, in call order.
-            for (std::size_t i = 0; i < decoded.recording.commands.size(); ++i) {
-                decoded.splices.push_back({0, static_cast<std::uint32_t>(i)});
-            }
+        // A world handed over so is its strips.
+        if (g->render.profile->world_in_commands()) {
+            take_recorded_strips(decoded.recording, decoded);
+        }
+
+        // Each command splices in at offset 0, in call order.
+        for (std::size_t i = 0; i < decoded.recording.commands.size(); ++i) {
+            decoded.splices.push_back({0, static_cast<std::uint32_t>(i)});
         }
     }
 
@@ -392,7 +393,7 @@ void choose_repeat_frame(int level, bool debug) {
          k.before_world,
          g->render.frame.id() != 0,
          level,
-         g->render.profile->world_without_list_is_whole()}
+         !g->render.profile->world_in_commands()}
     );
     // A movie's tick starts from a cleared frame: the game's picture before it does not show
     // around the movie.

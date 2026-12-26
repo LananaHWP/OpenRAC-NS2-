@@ -251,6 +251,7 @@ struct ListDecoder {
     // The parent moves the strip by its position alone.
     bool previous_effect_parent_position_only = false;
     std::uint32_t surface = 0;  // The water surface the next strips draw.
+    std::uint32_t view = 0;  // The view the next strips are drawn in, plus one (EffectStrip::view).
 
     renderer::EffectUvMotion uv_motion{};  // The water surface's UV motion.
     std::array<float, 4> uv_offsets{};     // The two textures' UV offsets.
@@ -374,14 +375,19 @@ struct ListDecoder {
         strip.before_mobys = r.liquid;
 
         // A view's strip is turned to that view's camera, and drawn in it alone.
+        strip.view = view;
+
+        // The recorder's own list of views says it when there is one.
         if (c.view < recording->views.size()) {
             strip.view = recording->views[c.view].view + 1;
+            strip.owner = c.value;
         }
 
         strip.cut = r.game_cut;
         strip.cut_matrix = r.cut;
         strip.frame_copy = r.frame_copy;
         strip.second_layer = r.second_layer;
+        strip.tested = r.tested;
         strip.surface = surface;
         strip.uv_motion = uv_motion;
         // The two layers move by offsets of their own, their waves opposite ways.
@@ -392,7 +398,13 @@ struct ListDecoder {
         // A fogged strip carries the fog as recorded.
         if (r.fogged) {
             strip.fogged = true;
-            strip.fog = {(1.0f / renderer::world::kNear) * r.fog[0], r.fog[1], r.fog[2], r.fog[3]};
+            strip.fog_inverse = r.fog_inverse;
+            // A line over the depth is per integer unit of it, as the world programs count.
+            strip.fog =
+                {(r.fog_inverse ? 1.0f : 1.0f / renderer::world::kNear) * r.fog[0],
+                 r.fog[1],
+                 r.fog[2],
+                 r.fog[3]};
             strip.fog_colour = r.fog_colour;
         }
 
@@ -648,6 +660,28 @@ struct ListDecoder {
         }
     }
 
+    // Reads the strips of the recording, and what they are drawn with, in the order of their calls,
+    // and the mobys of lists of their own. A strip recorded in a view of a split screen is that
+    // player's alone; those before a view's mobys are drawn before them.
+    void take_strips() {
+        // Each command in call order; a view of a split screen has a world of its own.
+        for (const renderer::FrameCommand& c : recording->commands) {
+            // The view is the strips' until it ends.
+            if (c.op == renderer::FrameOp::ViewBegin) {
+                view = c.index + 1;
+            } else if (c.op == renderer::FrameOp::ViewEnd) {
+                mark_early_effects();
+                strips_at_world.reset();
+                strips_after_early_effects.reset();
+                view = 0;
+            } else {
+                run_command(c);
+            }
+        }
+
+        mark_early_effects();
+    }
+
     // Walks the whole list into `decoded`.
     void decode() {
         place_commands();
@@ -662,13 +696,6 @@ struct ListDecoder {
             }
         }
 
-        run_commands(SIZE_MAX);
-        mark_early_effects();
-    }
-
-    // Runs every command of the recording at once, for a frame with no list to place them in.
-    void run_all() {
-        command_vif.assign(recording->commands.size(), 0);
         run_commands(SIZE_MAX);
         mark_early_effects();
     }
@@ -703,26 +730,17 @@ void walk_display_list(
     decoder.decode();
 }
 
-void read_standalone_recording(
-    const renderer::FrameRecording& recording, DecodedDisplayList& decoded
-) {
-    // The commands go at the 2D path's start and say nothing of the places in the list.
-    DecodedDisplayList read;
+void take_recorded_strips(const renderer::FrameRecording& recording, DecodedDisplayList& decoded) {
     const TickDisplayList none;
+    ListDecoder decoder(none, &recording, decoded);
+    const std::array places{decoded.world_at, decoded.mobys_at, decoded.first_panel};
 
-    read.images = std::move(decoded.images);
-    read.strips = std::move(decoded.strips);
-    read.strip_vertices = std::move(decoded.strip_vertices);
+    decoder.take_strips();
 
-    ListDecoder decoder(none, &recording, read);
-
-    decoder.run_all();
-
-    decoded.images = std::move(read.images);
-    decoded.strips = std::move(read.strips);
-    decoded.strip_vertices = std::move(read.strip_vertices);
-    decoded.splices = std::move(read.splices);
-    decoded.texture_mobys = std::move(read.texture_mobys);
+    // The commands say nothing of the places in the list: those are the caller's.
+    decoded.world_at = places[0];
+    decoded.mobys_at = places[1];
+    decoded.first_panel = places[2];
 }
 
 }  // namespace openrac::frontend

@@ -9,18 +9,30 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cerrno>
 #include <cmath>
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <deque>
-#include <iostream>
 #include <map>
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
+
+#ifdef _WIN32
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <io.h>
+#else
+#include <poll.h>
+#include <unistd.h>
+#endif
 
 #include "openrac/game_host.h"
 
@@ -412,29 +424,105 @@ const openrac_game_play* play() {
     return openrac_game_play_host;
 }
 
-// The reader thread's body: queues each line of stdin that is not empty, and marks the end when
-// stdin closes. Detached; it runs until stdin ends.
-void reader() {
-    std::string line;
+// A read may cover part of a command or several commands.
+using InputBuffer = std::array<char, 4096>;
 
-    // One command a line, until the driving program closes stdin.
-    while (std::getline(std::cin, line)) {
-        // A blank line carries no command.
-        if (line.empty()) {
+// Reads input without holding the stream lock that exit needs. Returns zero on EOF or error.
+[[nodiscard]] std::size_t read_input(InputBuffer& buffer) {
+#ifdef _WIN32
+    // Descriptor zero follows redirection. ReadFile can wait on pipes, consoles and regular files.
+    const HANDLE input = reinterpret_cast<HANDLE>(_get_osfhandle(0));
+    DWORD count = 0;
+
+    // A closed pipe reports an error where a file would return zero bytes.
+    if (!ReadFile(input, buffer.data(), static_cast<DWORD>(buffer.size()), &count, nullptr)) {
+        return 0;
+    }
+
+    return count;
+#else
+    pollfd input{STDIN_FILENO, POLLIN, 0};
+
+    // Retry interruptions until bytes arrive or the driver leaves.
+    for (;;) {
+        const int ready = poll(&input, 1, -1);
+
+        // A signal can interrupt the wait without closing the pipe.
+        if (ready < 0 && errno == EINTR) {
             continue;
         }
 
-        // The game's thread may be held, waiting for this line.
-        const std::lock_guard hold(g_control.lock);
+        // A hung-up pipe can still hold the driver's last command.
+        constexpr unsigned kReadable = POLLIN | POLLHUP;
 
-        g_control.lines.push_back(line);
-        g_control.more.notify_one();
+        // An invalid descriptor or a pipe error alone leaves nothing to read.
+        if (ready <= 0 || !(static_cast<unsigned>(input.revents) & kReadable)) {
+            return 0;
+        }
+
+        const ssize_t count = read(input.fd, buffer.data(), buffer.size());
+
+        // A nonblocking descriptor may have lost readiness since the poll.
+        if (count < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)) {
+            continue;
+        }
+
+        // A permanent read error ends the channel like EOF.
+        return count > 0 ? static_cast<std::size_t>(count) : 0;
+    }
+#endif
+}
+
+// Moves one complete command into the game's queue, accepting both LF and CRLF.
+void queue_line(std::string& line) {
+    // Raw reads retain the carriage return even on Windows.
+    if (!line.empty() && line.back() == '\r') {
+        line.pop_back();
     }
 
-    // The end of stdin is the driving program gone; the game's thread wakes to see it.
-    const std::lock_guard hold(g_control.lock);
+    // A blank line carries no command.
+    if (line.empty()) {
+        return;
+    }
 
-    g_control.closed = true;
+    // Publish the command before waking the game's thread.
+    {
+        const std::lock_guard hold(g_control.lock);
+
+        g_control.lines.push_back(std::move(line));
+    }
+
+    line.clear();
+    g_control.more.notify_one();
+}
+
+// Queues stdin commands on the reader thread until the driver closes its end.
+void reader() {
+    InputBuffer buffer;
+    std::string line;
+
+    // Keep the unfinished line across reads, however long it gets.
+    while (const std::size_t count = read_input(buffer)) {
+        // One driver write may contain several commands.
+        for (const char c : std::string_view(buffer.data(), count)) {
+            // Only a newline or EOF completes the command.
+            if (c == '\n') {
+                queue_line(line);
+            } else {
+                line.push_back(c);
+            }
+        }
+    }
+
+    queue_line(line);
+
+    // Publish EOF after the final command so a held game can quit.
+    {
+        const std::lock_guard hold(g_control.lock);
+
+        g_control.closed = true;
+    }
+
     g_control.more.notify_one();
 }
 

@@ -7,7 +7,10 @@
  *   goto CLASS N [X Y Z]   beside the Nth moby of a class, by its place in the list, X Y Z units from it
  *   vehicle N              beside the Nth vehicle
  *   near SLOT [DISTANCE]   behind the hero in SLOT, facing him
+ *   pair [DISTANCE]        behind the hero of the slot beside his own (0 and 1, 2 and 3, ...), facing him
+ *   ring SLOT RADIUS       on a circle about the hero in SLOT, each slot in its own place, facing him
  *   to X Y Z [YAW]         a place of the map
+ *   pin MS                 stands where he is for so long, unhurt, whatever pushes him
  *   item N                 gives an item with full ammo, as a pickup of the map does (func_L41_0043BB28)
  *   take N                 takes an item he has into the hand
  *   swap N                 the same through the game's own quick select
@@ -16,6 +19,9 @@
  *   press MASK MS [X Y [X Y]]  holds buttons, as OPENRAC_PRESS has them, and the left and right stick
  *   drop                   closes the link to the server
  *   mobys [CLASS]          prints the map's mobys
+ *
+ * "SECONDS odd COMMAND" and "SECONDS even COMMAND" are for the heroes of every other slot, so that a full room can
+ * have one script: half of it dies at one time, by the hands of the other half.
  *
  * A hero who has died presses Cross once a second, which brings him back.
  *
@@ -41,6 +47,7 @@
 #define MOBY_GONE 0xFD /* and past it: not alive */
 #define NODE_CLASS 0x2075
 #define NODE_TEAM 0x2E4u
+#define NODE_ORB 0x0Cu
 #define ROOM_CLOCK 0x00172378u
 #define MATCH_BEGAN (MATCH_STATE + 0x04u)
 #define MATCH_ENDED (MATCH_STATE + 0x64u)
@@ -66,6 +73,7 @@ gaddr func_0045E038(int text);
 int func_0054A370(gaddr inventory, int item, int mod);
 int func_00439D28(int);
 int func_004981F8(int player, int item);
+int func_005112C8(int moby);
 int func_0053EF90(gaddr vehicle, gaddr hero);
 int openrac_rac4_equip(int32_t item);
 
@@ -143,6 +151,19 @@ void rac4_mp_probe_pad(uint8_t packet[32]) {
     }
 }
 
+static struct {
+    int64_t until;
+    float place[3];
+} pin;
+
+static void hold_pin(gaddr hero) {
+    if (openrac_net_ms() < pin.until && GREF(float, hero + HERO_HEALTH) > 0.0f) {
+        memcpy(G(hero + HERO_POSITION), pin.place, sizeof pin.place);
+        memcpy(G(GREF(gaddr, hero + HERO_MOBY) + MOBY_PLACE), pin.place, sizeof pin.place);
+        GREF(float, hero + HERO_HEALTH) = 50.0f;
+    }
+}
+
 static void put_hero(gaddr hero, const float place[3], float yaw) {
     static gaddr words;
 
@@ -212,11 +233,10 @@ static void go_to_moby(gaddr hero, const char* words) {
         return;
     }
 
-    const float place[3] = {
-        GREF(float, m + MOBY_PLACE) + off[0],
-        GREF(float, m + MOBY_PLACE + 4) + off[1],
-        GREF(float, m + MOBY_PLACE + 8) + off[2]
-    };
+    const float place[3] =
+        {GREF(float, m + MOBY_PLACE) + off[0],
+         GREF(float, m + MOBY_PLACE + 4) + off[1],
+         GREF(float, m + MOBY_PLACE + 8) + off[2]};
 
     put_hero(hero, place, off[0] || off[1] ? atan2f(-off[1], -off[0]) : 0.0f);
 }
@@ -236,11 +256,10 @@ static void go_to_vehicle(gaddr hero, int number) {
         return;
     }
 
-    const float place[3] = {
-        GREF(float, m + MOBY_PLACE) + 2.0f,
-        GREF(float, m + MOBY_PLACE + 4),
-        GREF(float, m + MOBY_PLACE + 8) + 1.0f
-    };
+    const float place[3] =
+        {GREF(float, m + MOBY_PLACE) + 2.0f,
+         GREF(float, m + MOBY_PLACE + 4),
+         GREF(float, m + MOBY_PLACE + 8) + 1.0f};
 
     put_hero(hero, place, 3.1416f);
     fprintf(
@@ -297,13 +316,42 @@ static void go_to_hero(gaddr hero, const char* words) {
     }
 
     const float yaw = GREF(float, his + HERO_ROTATION + 8);
-    const float place[3] = {
-        GREF(float, his + HERO_POSITION) - distance * cosf(yaw),
-        GREF(float, his + HERO_POSITION + 4) - distance * sinf(yaw),
-        GREF(float, his + HERO_POSITION + 8) + LIFT
-    };
+    const float place[3] =
+        {GREF(float, his + HERO_POSITION) - distance * cosf(yaw),
+         GREF(float, his + HERO_POSITION + 4) - distance * sinf(yaw),
+         GREF(float, his + HERO_POSITION + 8) + LIFT};
 
     put_hero(hero, place, yaw);
+}
+
+/* Where a full room comes together: all about one hero, out of each other's way. */
+static void go_to_ring(gaddr hero, const char* words) {
+    const int own = slot_of(hero);
+    int slot = 0;
+    float radius = 4.0f;
+
+    sscanf(words, "%d %f", &slot, &radius);
+
+    const gaddr his = mp_hero(slot);
+
+    if (!his || his == hero || own < 0) {
+        return;
+    }
+
+    const float turn = 6.2832f * (float)own / (float)mp_wide_slots();
+    const float place[3] =
+        {GREF(float, his + HERO_POSITION) + radius * cosf(turn),
+         GREF(float, his + HERO_POSITION + 4) + radius * sinf(turn),
+         GREF(float, his + HERO_POSITION + 8) + LIFT};
+
+    put_hero(hero, place, atan2f(-sinf(turn), -cosf(turn)));
+}
+
+static void go_to_partner(gaddr hero, const char* words) {
+    char near[40];
+
+    snprintf(near, sizeof near, "%d %.*s", slot_of(hero) ^ 1, (int)strcspn(words, ";"), words);
+    go_to_hero(hero, near);
 }
 
 static void give_item(gaddr hero, int item) {
@@ -342,8 +390,14 @@ static void run_command(const char* name, const char* words) {
         go_to_vehicle(hero, atoi(words));
     } else if (strcmp(name, "near") == 0) {
         go_to_hero(hero, words);
-    } else if (strcmp(name, "to") == 0
-               && sscanf(words, "%f %f %f %f", &place[0], &place[1], &place[2], &yaw) >= 3) {
+    } else if (strcmp(name, "pair") == 0) {
+        go_to_partner(hero, words);
+    } else if (strcmp(name, "ring") == 0) {
+        go_to_ring(hero, words);
+    } else if (
+        strcmp(name, "to") == 0
+        && sscanf(words, "%f %f %f %f", &place[0], &place[1], &place[2], &yaw) >= 3
+    ) {
         put_hero(hero, place, yaw);
     } else if (strcmp(name, "item") == 0 && sscanf(words, "%d", &item) == 1) {
         give_item(hero, item);
@@ -353,6 +407,9 @@ static void run_command(const char* name, const char* words) {
         fprintf(stderr, "mp-probe swap %d\n", func_004981F8(0, atoi(words)));
     } else if (strcmp(name, "mod") == 0 && sscanf(words, "%d %d", &item, &mod) == 2) {
         func_0054A370(GREF(gaddr, hero + HERO_INVENTORY), item, mod);
+    } else if (strcmp(name, "pin") == 0) {
+        memcpy(pin.place, G(hero + HERO_POSITION), sizeof pin.place);
+        pin.until = openrac_net_ms() + atoi(words);
     } else if (strcmp(name, "health") == 0) {
         GREF(float, hero + HERO_HEALTH) = strtof(words, NULL);
     }
@@ -364,8 +421,26 @@ static void tell_nodes(void) {
 
     for (int i = 0; (m = find_moby(NODE_CLASS, i)) != 0; i++) {
         fprintf(
-            stderr, "%s%d", i ? "," : " nodes ", GREF(uint8_t, GREF(gaddr, m + MOBY_VARS) + NODE_TEAM)
+            stderr,
+            "%s%d",
+            i ? "," : " nodes ",
+            GREF(uint8_t, GREF(gaddr, m + MOBY_VARS) + NODE_TEAM)
         );
+
+        /* How far its orb is turned, to whom it goes, and which console has it. */
+        const gaddr orb = GREF(gaddr, GREF(gaddr, m + MOBY_VARS) + NODE_ORB);
+
+        if (orb && GREF(float, GREF(gaddr, orb + MOBY_VARS)) != 0.0f) {
+            const gaddr object = (gaddr)func_005112C8((int)orb);
+
+            fprintf(
+                stderr,
+                "(%.3f>%d by %d)",
+                GREF(float, GREF(gaddr, orb + MOBY_VARS)),
+                GREF(int32_t, GREF(gaddr, orb + MOBY_VARS) + 8),
+                object ? GREF(int32_t, object + 4) : -2
+            );
+        }
     }
 }
 
@@ -443,6 +518,10 @@ void rac4_mp_probe_script(void) {
     }
 
     const int32_t ms = GREF(int32_t, ROOM_CLOCK) - began;
+    if (rac4_hero()) {
+        hold_pin(rac4_hero());
+    }
+
     if (points_made() != script.points) {
         script.points = points_made();
         fprintf(stderr, "mp-probe points at %d ms\n", ms);
@@ -480,6 +559,19 @@ void rac4_mp_probe_script(void) {
         const char* end = strchr(words, ';');
 
         script.next = end ? end + 1 : NULL;
+
+        const int odd = strcmp(name, "odd") == 0;
+
+        if (odd || strcmp(name, "even") == 0) {
+            const int own = slot_of(rac4_hero());
+
+            if (own < 0 || (own & 1) != odd || sscanf(words, " %11[a-z]%n", name, &used) != 1) {
+                continue;
+            }
+
+            words += used;
+        }
+
         run_command(name, words);
         return;
     }

@@ -33,6 +33,7 @@ void renderer_shader_recipes(ShaderRecipes& recipes, bool /*enhanced*/) {
     recipes.graphics("shadow composite", shaders::shadow_composite_vert, shaders::shadow_frag);
     recipes.graphics("Heat haze", shaders::haze_vert, shaders::haze_frag);
     recipes.graphics("Screen effects", shaders::screen_effect_vert, shaders::screen_effect_frag);
+    recipes.graphics("effect glow marks", shaders::effect_vert, shaders::effect_glow_frag);
     recipes.graphics("Atmosphere", shaders::screen_effect_vert, shaders::atmosphere_frag);
     recipes.graphics("opaque effects depth", shaders::effect_vert, shaders::effect_depth_frag);
     const auto effect = define(

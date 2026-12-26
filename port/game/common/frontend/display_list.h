@@ -31,11 +31,8 @@ void walk_display_list(
     DecodedDisplayList& decoded
 );
 
-// Reads `recording`, a frame the game handed over in commands alone (no list matched it), into
-// `decoded`: its strips with their images, its own mobys, and each command at the 2D path's start in
-// call order. Where the world goes in the 2D path stays as the list has it.
-void read_standalone_recording(
-    const renderer::FrameRecording& recording, DecodedDisplayList& decoded
-);
+// Adds the strips of `recording`, a frame handed over in commands alone, and their images to
+// `decoded`, in the order of their calls, and the mobys it draws with lists of their own.
+void take_recorded_strips(const renderer::FrameRecording& recording, DecodedDisplayList& decoded);
 
 }  // namespace openrac::frontend

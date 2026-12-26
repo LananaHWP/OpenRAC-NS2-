@@ -61,7 +61,6 @@ static const struct {
 
 /* The game's own 0x001579A0, translated: copies the next program in and returns its entry. */
 int func_001579A0__game(void);
-void func_0045CA60(int level, int save, int mission);
 
 static int loaded_overlay = OPENRAC_OVERLAY_EXE;
 /* The map of the multiplayer program, which all of them share; -1 for any other program. */
@@ -75,10 +74,7 @@ uint32_t rac4_program_loads(void) {
     return program_loads;
 }
 
-/* Asks for level `level` as the game's own menus and exits do: level_change_request (0x0045CA60),
- * which every program has a copy of; the loop of the program running ends on the word it sets. With
- * no save on the way (its second argument 0) and no mission (-1). Returns 0 for a number the disc
- * has no level for. */
+/* Requests a level without saving. Returns zero for a number the disc has no level for. */
 int rac4_start_level(int level) {
     /* The menus' own program (level 0) and the levels play.c names. */
     if (level != 0 && !rac4_level_known(level)) {
@@ -90,7 +86,7 @@ int rac4_start_level(int level) {
         rac4_skin_leave();
     }
 
-    func_0045CA60(level, 0, -1);
+    rac4_request_level(level, -1);
     fprintf(stderr, "[info] rac4: asked for level %d\n", level);
 
     return 1;
@@ -107,8 +103,6 @@ static int overlay_of(gaddr entry) {
 
     return OPENRAC_OVERLAY_EXE;
 }
-
-#define MATCH_OVERLAY 41
 
 /* openrac_game_program_level (game_host.h). */
 static int program_level(void) {

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the OpenRAC contributors
+//
+// Draws the frames and panels of Deadlocked through the pen declared in steel.h.
 
 #include "mpui/steel.h"
 
@@ -119,8 +121,6 @@ void edge(const Pen& pen, float l, float t, float r, float b, float open) {
 }
 
 }  // namespace
-
-extern "C" {
 
 void openrac_steel_frame(const Pen* pen, const Box* box, float open, unsigned bolts) {
     if (open <= 0.0f) {
@@ -294,5 +294,3 @@ void openrac_steel_message(const Pen* pen, const Box* box, float head, float foo
     openrac_steel_band(pen, &lower, 1, open);
     fill(*pen, l, upper.bottom, r, lower.top, faded(0x80606060u, open));
 }
-
-}  // extern "C"

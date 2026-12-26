@@ -77,6 +77,42 @@ runs before the 2D pass, so with both on the glow's copy includes the bloom's ha
 bloom on does not turn the glow off: the glow marks what the game's artists chose to glow, and the
 two together are what a player who enables bloom asks for.
 
+### 1.3 The marked glow: `openrac_frame_world_glow`
+
+Deadlocked's glow does not go by how bright a pixel is but by the alpha its draws leave in the
+frame. 0x80 is opaque, so what is above it is free to say how much a pixel glows: a beam or a sheet
+of lava blended with an alpha up to 0xFF, and the lights of a suit, a weapon or a lamp, whose
+textures have a map of them in their alpha (0x80 where nothing glows). At the end of a view's world
+the game copies the frame at 256 x 256, weighs each pixel by `alpha - 0x7F` over 0x80 (nothing below
+0x80), shrinks it to 128 (one blur) and 64 (five), makes it large again and adds it times the word at
+0x002209D0 / 0x80 (0x80, or 0xBE with Super Bloom). It does so only in a frame that set a flag in
+0x002209B8: the blends that write alpha, the exhausts, and a drawn moby whose mode at +0x36 has 8.
+
+The window's target holds alpha up to 1.0, so the glow has a run of its own, between the finished
+world and its temporal resolve (`Renderer::draw_world_glow`), in the world's own target:
+
+1. the target's alpha is filled with 0;
+2. each renderer draws again what glows, into the alpha alone and against the world's depth, by how
+   far it is above 0x80 (`BucketRenderer::mark_glow`): the strips and quads whose blend writes alpha
+   (`effects_glow.cpp`), and the surfaces whose texture has such a map, or whose instance is above
+   0x80 itself (`glow_marks.cpp`);
+3. the picture weighed by that alpha is halved to the game's 256 lines (a split view's share of
+   them; more columns in a wider window), blurred as the game does and added
+   (`ScreenEffectKind::MarkedGlow`), so its width on the screen is the same at any resolution,
+   render scale and view.
+
+A frame without the call runs none of it and allocates nothing.
+
+- **The maps.** An export keeps a palette's alpha as the game stores it in the PNG's `orAC` chunk. A
+  game whose profile says `marked_glow()` has it read with the level (`LevelData::image_glow`), for
+  the textures that use an alpha above 0x80 alone. A texture a mod replaces has no map.
+- **The shadows.** The game's shadow pass, between the background and the mobys, sets the whole view's
+  alpha to 0x80. In a frame that casts any, what was drawn before the mobys does not glow
+  (`WorldGlow::background`).
+- **The sky.** The blend for a glowing sky shell exists (the shell's flags bit 1), but no level of the
+  NTSC-U disc has such a shell or a sky texture above 0x80: the sky never glows.
+- **Particles** never write alpha.
+
 ## 2. Frame copies
 
 | Copy | How the window does it now |

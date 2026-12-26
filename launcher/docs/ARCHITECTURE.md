@@ -184,6 +184,8 @@ camelCase) and generated from there into `src/lib/generated/` (below).
 | `save_copy_sources` / `preview_save_copy` / `copy_saves`                                           | `{serial}` / `{from, serial}` / `{from, serial, choice}`                           | the game's other discs with saves (`SaveCopySource`); what copying one's saves would do (`SaveImportPreview`); the copy, after a backup                                     |
 | `read_save`                                                                                        | `{serial, slot}`                                                                   | one slot for the save editor (`core/src/save_edit.rs`, `SaveView`)                                                                                                          |
 | `write_save`                                                                                       | `{serial, slot, fingerprint, change}`                                              | writes the editor's fields or raw chunks, safely (below); the backup and the slot as it now is                                                                              |
+| `read_save_rac3` / `write_save_rac3`                                                               | `{serial, slot}` / add `fingerprint, fields`                                       | Up Your Arsenal slot or the backup and updated slot (`core/src/save_edit_rac3.rs`)                                                                                          |
+| `read_save_rac4` / `write_save_rac4` / `undo_save_rac4`                                            | `{serial, slot, party}` / add `fingerprint, fields` / add `fingerprint, backup`    | Deadlocked slot, backup and updated slot, or undo for just that slot (`core/src/save_edit_rac4.rs`)                                                                         |
 | `reports_list`                                                                                     | `{game}`                                                                           | the game's session logs and crash reports, newest first (`core/src/reports.rs`)                                                                                             |
 | `latest_crash`                                                                                     | `{game, since}`                                                                    | the newest crash report since a time: after the game stopped                                                                                                                |
 | `report_text` / `report_save`                                                                      | `{game, file}`                                                                     | the text to copy; the .zip saved in Downloads and shown (its path, home as `~`)                                                                                             |
@@ -332,8 +334,17 @@ that changes state.
 
 ## The save editor
 
-On the Play page, **Edit** beside a slot of the Save files list opens
-`components/SaveEditor.svelte` over that slot. The format and every field
+On the Play page, **Edit** beside a slot loads the game's editor from
+`components/SaveManagerBlock.svelte`. [Up Your Arsenal](RAC3_SAVE_FORMAT.md)
+and [Deadlocked and Gladiator](RAC4_SAVE_FORMAT.md) share `SaveEditorDialog.svelte`
+and the checked sections and backup write in `core/src/save_sections.rs`.
+`SaveEditorRac3.svelte` and `SaveEditorRac4.svelte` supply the tabs and
+commands with draft checks in `lib/saveEditRac3.ts` and `lib/saveEditRac4.ts`.
+Deadlocked can also edit a party save. Its Undo backs up and restores one
+slot because the regular card restore preserves existing party folders.
+
+For Ratchet & Clank, **Edit** opens `components/SaveEditor.svelte`.
+The format and every field
 are in `core/src/save_edit.rs`, with unit tests on saves built in code (no
 real save file is kept in the repository).
 

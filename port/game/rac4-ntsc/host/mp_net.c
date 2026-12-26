@@ -9,6 +9,7 @@
 
 #include "mp_chat.h"
 #include "mp_layout.h"
+#include "mp_log.h"
 #include "mp_match.h"
 #include "mp_net.h"
 #include "mp_probe.h"
@@ -558,6 +559,7 @@ void rac4_mp_pump(void) {
 int func_0015ADA8(void) {
     rac4_mp_probe();
     rac4_mp_pump();
+    rac4_mp_log_changes();
 
     /* A match that goes on alone keeps its rows until its map is left. */
     if (in_match()) {

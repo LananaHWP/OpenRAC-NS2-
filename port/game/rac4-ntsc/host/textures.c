@@ -152,7 +152,7 @@ int rac4_texture_image(uint64_t texture, openrac_game_ui_image* out) {
     out->width = (uint16_t)(1u << width_log2);
     out->height = (uint16_t)(1u << height_log2);
     out->bits = !indexed ? 32 : kind == KIND_4 ? 4 : 8;
-    out->swizzled = out->bits != 8 ? 0 : OPENRAC_UI_IMAGE_PALETTE_ORDER;
+    out->swizzled = out->bits != 8 ? 0 : OPENRAC_UI_SWIZZLED_PALETTE;
     out->reserved[0] = out->reserved[1] = 0;
 
     if (s_rows[picture_place(texture)] != 0) {
@@ -160,7 +160,7 @@ int rac4_texture_image(uint64_t texture, openrac_game_ui_image* out) {
     }
 
     if (indexed && (pixels & 1u) != 0) {
-        out->swizzled |= OPENRAC_UI_IMAGE_TILED;
+        out->swizzled |= (OPENRAC_UI_SWIZZLED_PIXELS | OPENRAC_UI_SWIZZLED_UPRIGHT);
     }
 
     return 1;

@@ -256,6 +256,7 @@ def vu0_register_clobbers(text: str) -> str:
 
 _ANY_ASM = re.compile(r"\b(?:__asm__|__asm|asm)\b(?:\s*(?:__volatile__|volatile))*\s*\(")
 _GCC_ONLY = re.compile(r'"([=+]?)(&?)[jhla]"')
+_GIVEN_OPERAND = re.compile(r'(?<=, )"([=+]?)(&?)[jhla]"(?=\()')
 _PINNED = re.compile(r'(?m)^(?P<lead>[ \t]*)register[ \t]+(?P<type>\w+)[ \t]+(?P<name>\w+)[ \t]*__asm__\("(?P<reg>\$0|vf\d+|accum|hi|lo)"\);')
 _FLOAT_TIES = (("angle", "openrac_ti"), ("w", "int"))
 # What $0 and $vf0 hold.
@@ -358,7 +359,8 @@ def gcc_only_constraints(text: str) -> str:
         out += [text[last:m.start()], stmt[:at], fixed]
         last = end
     out.append(text[last:])
-    return "".join(out)
+    # An operand handed to a macro that has the statement (L02_004CA368.c's turn_joint_chain).
+    return _GIVEN_OPERAND.sub(lambda c: f'"{c[1]}{"m" if c[1] else "r"}"' + " " * len(c[2]), "".join(out))
 
 
 def _skip_literal(text: str, i: int) -> int:
@@ -684,12 +686,12 @@ def rename_va_builtins(text: str) -> str:
     return "".join(out)
 
 
-_OWN_VA_LIST = re.compile(r"^[ \t]*typedef[ \t]+char[ \t]*\*[ \t]*va_list[ \t]*;", re.M)
+_OWN_VA_LIST = re.compile(r"^[ \t]*typedef[ \t]+(?:char|void)[ \t]*\*[ \t]*va_list[ \t]*;", re.M)
 _VA_LIST_WORD = re.compile(r"\bva_list\b")
 
 
 def own_va_list(text: str) -> str:
-    """A file that declares `typedef char *va_list;` itself (no <stdarg.h>) means the console's
+    """A file that declares `typedef char *va_list;` (or `void *`) itself (no <stdarg.h>) means the console's
     va_list: a pointer into the caller's argument area, which its C walks itself (newlib's
     _vfprintf_r reads `*(int *)((ap += 8) - 8)`). hostgen takes the name va_list for the host's
     own type, which a game address cannot stand for, so in such a file the name becomes
@@ -1407,7 +1409,8 @@ def copy_tree(src: Path, dst: Path, patterns=("*.c", "*.h", "*.inc"),
     options = {"src": src, "dst": dst, "prefix": prefix, "candidates": candidates, "drafts": drafts, "set_aside": set_aside,
                "aliases": aliases, "long_long_128": long_long_128, "overrides": overrides, "release": release,
                "doubles": doubles, "second_w": second_w, "shared_vu0": shared_vu0}
-    paths = [path for pattern in patterns for path in src.rglob(pattern)]
+    # One file ("sources" may name a file) is itself: dst is then the copy's own path.
+    paths = [src] if src.is_file() else [path for pattern in patterns for path in src.rglob(pattern)]
     if jobs > 1 and len(paths) > 1:
         with ProcessPoolExecutor(jobs, initializer=_set_copy_options, initargs=(options,)) as ex:
             results = list(ex.map(_prepare_file, paths, chunksize=16))

@@ -78,7 +78,9 @@ std::optional<fs::path> animated_model_path(
         return std::nullopt;
     }
 
-    return model_path;
+    // Keep the resolved path inside the mod, but spell the root as override_of does. Otherwise a
+    // link in the root makes the model's textures look unrelated to both the mod and the level.
+    return load.out.overrides / contained;
 }
 
 // The model of animated object `object`, inside the mod folder `mod_root`; objects that name the
