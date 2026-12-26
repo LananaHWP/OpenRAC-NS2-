@@ -3750,10 +3750,21 @@ void openrac_guest_add_level_copies(const openrac_level_copy* copies, size_t cou
 }
 
 void openrac_guest_add_level_program(int level, gaddr base, const uint8_t* bytes, uint32_t size) {
+    std::vector<Chunk>& chunks = g_relocation.level_programs[level];
+
+    // The same piece again: a level paired from the disc while another ran is handed over once more
+    // as it is entered. Kept twice, each of its functions is found at two places, and a search that
+    // wants one match gives up (Deadlocked's heap was laid over level 4's code, level 7 before it).
+    for (const Chunk& c : chunks) {
+        // Its place, its size and its bytes are all the same.
+        if (c.base == base && c.bytes.size() == size
+            && std::equal(c.bytes.begin(), c.bytes.end(), bytes)) {
+            return;
+        }
+    }
+
     forget_answers();
-    g_relocation.level_programs[level].push_back(
-        Chunk{base, std::vector<std::uint8_t>(bytes, bytes + size)}
-    );
+    chunks.push_back(Chunk{base, std::vector<std::uint8_t>(bytes, bytes + size)});
 }
 
 gaddr openrac_relocate_level_data(int from, gaddr address) {

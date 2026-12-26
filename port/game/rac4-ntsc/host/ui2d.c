@@ -615,10 +615,44 @@ static void panel_kept(gaddr points, unsigned long long texture) {
     panel_part(texture, middle - half, middle + half, top, bottom, 0.0f, 1.0f);
 }
 
+/* A list with nothing chosen draws its selection box at the page's corner without a size, and the
+ * box's corner pieces round it. The console shows them too, in the few pixels a television hides. */
+#define CORNER_PIECE 16.0f /* as far as a corner piece reaches from its box */
+
+static int s_no_box; /* the last box had no size */
+static float s_no_box_at[2];
+
+/* Whether the quad is a selection box without a size, or one of its corner pieces. */
+static int of_no_box(gaddr points, unsigned long long texture) {
+    const float x = GREF(float, points), y = GREF(float, points + 4u);
+    float far = 0.0f, size = 0.0f;
+
+    for (gaddr i = 0; i < 4; ++i) {
+        const float px = GREF(float, points + 8u * i), py = GREF(float, points + 8u * i + 4u);
+
+        size = fmaxf(size, fmaxf(fabsf(px - x), fabsf(py - y)));
+        far = fmaxf(far, fmaxf(fabsf(px - s_no_box_at[0]), fabsf(py - s_no_box_at[1])));
+    }
+
+    if (texture == 0) {
+        s_no_box = size == 0.0f;
+        s_no_box_at[0] = x;
+        s_no_box_at[1] = y;
+        return s_no_box;
+    }
+
+    s_no_box = s_no_box && far <= CORNER_PIECE;
+    return s_no_box;
+}
+
 /* 0x0044B278: the interface's quad: four points in pixels, a colour each, the whole of its image or
  * none. */
 void func_0044B278(gaddr points, gaddr colours, unsigned long long texture) {
     openrac_ui_quad quad;
+
+    if (of_no_box(points, texture)) {
+        return;
+    }
 
     /* The panel in the empty quarter of three players' screen. */
     if (texture != 0 && rac4_wide_held() && RAC4_WORD(int32_t, SPLIT_SCREEN) == THREE_PLAYERS

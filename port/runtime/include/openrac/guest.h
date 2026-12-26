@@ -507,7 +507,7 @@ void openrac_guest_set_level_programs(void (*load)(int level));
  * the two disagree. */
 void openrac_guest_set_level_range(gaddr low, gaddr high);
 /* Hands over one piece of level `level`'s program: `size` bytes of `bytes`, loaded at `base`.
- * The runtime keeps a copy. */
+ * The runtime keeps a copy; the same piece handed over again changes nothing. */
 void openrac_guest_add_level_program(int level, gaddr base, const uint8_t* bytes, uint32_t size);
 /* Asks for level `level`'s program once, if it has none yet. Returns 1 when it has the program,
  * 0 when not. */

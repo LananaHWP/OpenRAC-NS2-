@@ -2025,7 +2025,11 @@ uint64_t discdiff_call_regs(
     const char kind = c != nullptr ? c->result : 'w';
     int integers = 0, floats = 0, count = 0;
 
-    for (const char* k = c != nullptr ? c->kinds : ""; *k != '\0' && integers < 8 && floats < 8; ++k) {
+    for (const char* k = c != nullptr ? c->kinds : ""; *k != '\0'; ++k) {
+        if ((*k == 'f' || *k == 'y' ? floats : integers) == 8) {
+            break;  // on the stack
+        }
+
         if (*k == 'f' || *k == 'y') {
             if (*k == 'f') {
                 args.push_back(fbits(single[floats]));

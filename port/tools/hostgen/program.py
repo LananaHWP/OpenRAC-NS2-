@@ -2099,6 +2099,11 @@ def _misnamed_call_copy(program: Program, caller: str, callee: str):
     callee_places = program.code_places(callee)
     if not levels or levels & {o for o, _ in callee_places}:
         return None
+    # A split can leave the name with level 0 alone. Deadlocked's callers still
+    # name that family, and the loaded level's jal selects its variant. Taking
+    # the caller's only varying call here ran state 5's handler in state 4 too.
+    if getattr(program, "misnamed_guard", False) and any(o in levels for o, _ in program.splits.get(callee, ())):
+        return None
     if any(o < 0 for o, _ in callee_places):
         # A function of the executable (memset, in func_L01_004CDC38's two calls) is no other
         # level's function misnamed: it is the callee. Taken for the table's one jal, the string
