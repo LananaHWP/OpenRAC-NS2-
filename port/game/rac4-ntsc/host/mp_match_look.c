@@ -403,7 +403,9 @@ static void score_rows(
         int values[COLUMNS];
         char digits[16];
 
-        if (seat->session != 0 && seat->session == openrac_online.session) {
+        /* The row of the player whose view this is, not of the other one at this console. */
+        if (seat->session != 0 && seat->session == openrac_online.session
+            && (p->v->views != 2 || seat->local == p->v->local)) {
             const openrac_steel_box row =
                 {list.left + 2.6f, top - 0.5f, list.right - 2.6f, top + pitch * 0.83f + 0.5f};
             openrac_steel_selected(&p->pen, &row, 1.0f);
