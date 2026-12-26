@@ -1189,7 +1189,10 @@ def write_report(out: Path, reports: list[UnitReport], program: Program, extra: 
         summary["corrections_without_effect"] = corrections_without_effect(
             program.misnamed_calls, {f.name: f.misnamed for f in fns})
     if result_allow is not None:
-        summary.update(result_guard(summary, result_allow, result_unjudged))
+        # hostgen.json "level_spellings": a level's name for a function of the executable is that function, and which of
+        # the two a call goes by changes with the tables.
+        same = (lambda n: min(program.code_places(n), default=same_place(n))) if program.level_spellings else None
+        summary.update(result_guard(summary, result_allow, result_unjudged, same))
     if data_allow is not None:
         summary.update(data_guard(summary, data_allow, wrapped, data_places))
     # The guard judges a build that translated the disc's assembly: without it (OPENRAC_HOSTGEN_NO_DISC,
@@ -3208,6 +3211,12 @@ def idle_rows(summary: dict, cfg: dict) -> list[str]:
     return said
 
 
+def findings_only(cfg: dict) -> bool:
+    """hostgen.json "findings": "ci": the guards of stubs and of results say what they find, but fail only a run with CI
+    set. The output is whole by then; without its stamp, a build of 20 minutes ended without its program."""
+    return cfg.get("findings") == "ci" and not os.environ.get("CI")
+
+
 def stub_guard(summary: dict, allow: dict[str, str], callers_left_out: dict[str, str] | None = None,
                unit_of: dict[str, str] | None = None, uncalled: set[str] | None = None) -> dict:
     """The stubs that code the port runs calls, for a game whose port translates the disc's assembly
@@ -3358,7 +3367,8 @@ def read_result_allow(config_dir: Path, cfg: dict) -> dict[tuple[str, str], str]
     return out
 
 
-def result_guard(summary: dict, allow: dict[tuple[str, str], str], unjudged: set[str] = frozenset()) -> dict:
+def result_guard(summary: dict, allow: dict[tuple[str, str], str], unjudged: set[str] = frozenset(),
+                 same=None) -> dict:
     """The calls that read a result the callee does not hand back in that register: it returns
     nothing, or a float where the caller reads an integer (or the other way). On the console the
     caller read whatever the register held; the translation reads 0. Mostly that is the
@@ -3367,7 +3377,9 @@ def result_guard(summary: dict, allow: dict[tuple[str, str], str], unjudged: set
     float, StartSoundEmitter reads its $v0). Each such call needs a row of "result_allow" with the
     reason the 0 is right, or the callee's real type (hand C, an "asm" "signatures" entry); main()
     fails the run on any other. A call to an `unjudged` callee (a stub of a build without the disc,
-    whose signature no code backs) is neither a finding nor a row's use."""
+    whose signature no code backs) is neither a finding nor a row's use. SAME(name): what every name of one function
+    has in common (same_place): a row holds for a call under any of them."""
+    same_place = same or globals()["same_place"]
     unjudged = {same_place(n) for n in unjudged}
     zeroed = {(caller, callee) for caller, callees in summary.get("results_zeroed", {}).items() for callee in callees
               if same_place(callee) not in unjudged}
@@ -3686,6 +3698,7 @@ def translate(args: argparse.Namespace, cfg: dict, source: Path, address_view: b
         return 1
     idle = idle_rows(summary, cfg) if cfg.get("idle_rows") == "ci" else []
     strict = bool(os.environ.get("CI"))
+    found_only = False
     for row in idle:
         print(f"hostgen: {'error' if strict else 'warning'}: {row}", file=sys.stderr)
     if idle and strict:
@@ -3749,7 +3762,9 @@ def translate(args: argparse.Namespace, cfg: dict, source: Path, address_view: b
             print(f"hostgen: error: {name} is a stub that does nothing ({why}), reached from "
                   f"{', '.join(by[:3])}{' and more' if len(by) > 3 else ''}: give it C (a host row) "
                   f"or a row with the reason in {cfg['stub_allow']}", file=sys.stderr)
-        return 1
+        found_only = findings_only(cfg)
+        if not found_only:
+            return 1
     a_cfg = cfg.get("asm") or {}
     # The guard judges code translated from the disc: a build without it (OPENRAC_HOSTGEN_NO_DISC,
     # CI) translates none, its functions stubs with no derived signature, so its findings and its
@@ -3789,7 +3804,11 @@ def translate(args: argparse.Namespace, cfg: dict, source: Path, address_view: b
                   f"the translation takes as 0: give {callee} its real result type (hand C, an \"asm\" "
                   f"\"signatures\" entry) or a row with the reason in hostgen.json \"result_allow\"",
                   file=sys.stderr)
-        return 1
+        found_only = findings_only(cfg)
+        if not found_only:
+            return 1
+    if found_only:
+        print("hostgen: the output is complete; CI fails on the findings above", file=sys.stderr)
     if not args.quiet:
         print(f"hostgen: {summary['units']} units, {summary['functions_translated']} functions translated, "
               f"{summary['functions_from_assembly']} from assembly, "

@@ -367,7 +367,7 @@ struct TickPicture {
 #ifdef OPENRAC_FRONTEND
 // Captures a new picture from the game's memory for the window, unless `p` says the last one is
 // kept; sets `p.keep`. A closed window ends the program.
-void capture_picture(TickPicture& p) {
+void capture_picture(TickPicture& p, bool recorded_movie) {
     // Only the window reads the game's memory for a picture.
     if (g_window) {
         const auto* ram = runtime::Memory::get().base();
@@ -379,7 +379,8 @@ void capture_picture(TickPicture& p) {
         static UndrawnTicks undrawn;
         const bool in_level = openrac_game_loaded_level() != OPENRAC_OVERLAY_EXE;
 
-        p.keep = undrawn.keep(g_reports_draws, p.draws, in_level);
+        // A movie recording with no world layers is already a complete picture.
+        p.keep = undrawn.keep(g_reports_draws, p.draws, in_level && !recorded_movie);
         const bool capture = !p.keep_unsent && !p.keep;
 
         // A new picture is captured now; a closed window ends the program.
@@ -391,7 +392,7 @@ void capture_picture(TickPicture& p) {
 #endif
 
 // Takes what the game sent since the last blank, and with a window captures its picture.
-TickPicture take_picture() {
+TickPicture take_picture(bool recorded_movie) {
     // A blank with no display list sent since the last one: the game drew nothing new into the
     // chip, and the console's screen shows the picture it showed. Waiting on a load the game sends
     // nothing (rac1: DoSpaceTransition's waits after the flight, the whole load once Start skipped
@@ -401,16 +402,16 @@ TickPicture take_picture() {
     static bool sent_once = false;
     TickPicture p;
 
-    p.sent = !g_vsync_since_kick;
+    p.sent = recorded_movie || !g_vsync_since_kick;
     p.keep_unsent = !p.sent && sent_once;
     sent_once = sent_once || p.sent;
     p.sent_once = sent_once;
-    p.chain = g_chain;
+    p.chain = recorded_movie ? 0 : g_chain;
     // This blank ends a picture the game said spans its sends (program/picture_lists.h).
     g_picture_lists.end();
 #ifdef OPENRAC_FRONTEND
-    p.draws = g_reports_draws ? g_draws : ~0u;
-    capture_picture(p);
+    p.draws = recorded_movie ? 0 : (g_reports_draws ? g_draws : ~0u);
+    capture_picture(p, recorded_movie);
 #endif
 
     return p;
@@ -909,7 +910,7 @@ struct Resume {
 
 }  // namespace
 
-int end_game_tick() {
+int end_game_tick(bool recorded_movie) {
 #ifdef OPENRAC_FRONTEND
     // The game's work for this tick, for OPENRAC_MOTION_LOG: from the end of the last wait to here.
     const double tick_work =
@@ -922,7 +923,7 @@ int end_game_tick() {
 #endif
 
     yield_tick();
-    const TickPicture picture = take_picture();
+    const TickPicture picture = take_picture(recorded_movie);
     const Resume resume{};
 
     stats::begin_frame(stats::FrameKind::Tick, static_cast<std::uint64_t>(g_frame));

@@ -172,6 +172,8 @@ func_00448788	draw	FrameSettings	wrap	a frame's first settings, a view's cut and
 func_0044CFE8	draw	BeginEffects	wrap	the effects' pass begins with all its settings, which the game takes for set from then on: followed (host/draw_state.c)	void (unsigned int)
 func_0044D1B8	draw	RestoreDepthBuffer	wrap	the usual depth settings when others were set: followed (host/draw_state.c)	void (unsigned int)
 func_0044D238	draw	RestoreFilter	wrap	the usual filter when another was set: followed (host/draw_state.c)	void (unsigned int)
+func_L00_005B5040	draw	RestoreDepthBufferLevel	wrap	the levels' copy of RestoreDepthBuffer, under a name of its own (host/draw_state.c)	void (unsigned int)
+func_L00_005B50C0	draw	RestoreFilterLevel	wrap	the levels' copy of RestoreFilter, under a name of its own (host/draw_state.c)	void (unsigned int)
 func_0044D2B8	draw	SetBlendMode	wrap	a prepared blend by its number, and a wrap: followed (host/draw_state.c)	void (unsigned int, int, int, int)
 func_0044D6D0	draw	SetWrapMode	wrap	a prepared wrap by its number: followed (host/draw_state.c)	void (unsigned int, int)
 func_00459430	draw	PutDrawEnv	host	the frame's drawing environment: the whole screen and the usual settings (host/draw_state.c); rac3 func_00392698	void (void)
@@ -199,10 +201,16 @@ func_004BA958	menu	BuildVideoOptions	wrap	the audio and video options' page: the
 func_004B9DF8	menu	CloseVideoOptions	wrap	the page goes: the port's Video page with it (host/options.c)	void (void)
 func_004BA888	menu	VideoOptionsButtons	wrap	the page's buttons, the port's rows' while they show (host/options.c); rac3 func_L01_00490970	void (void)
 func_004BA338	menu	WidePictureRow	host	the wide picture's row opens the port's Video page; the byte stays off (host/options.c); rac3 func_003B6588	void (int)
+func_L00_006421B8	menu	WidePictureRowLevel	host	the levels' copy of WidePictureRow, which their page's table names (host/options.c)	void (int)
 func_L00_005940A0	draw	DrawSplitFrame	wrap	the lines between a split screen's views and the panels beside them, over the whole of a wider window (host/hud.c)	void (void)
 func_L00_005B0A10	draw	DrawLetterbox	wrap	the cutscenes' bars, drawn by the window (host/letterbox.c); rac3 func_L01_004054F0	void (void)
 func_004FA8D0	draw	StartScreenGlow	host	the frame's glowing pixels copied and blurred: the window's own passes (host/screen.c); rac3 func_L01_004DE670	void (void)
 func_004FAAA8	draw	DrawScreenGlow	host	the glow added over the frame (host/screen.c); rac3 func_L01_004DE6F0	void (void)
+func_L00_0068C370	draw	WeatherCopy	host	the current view as the source for both weather tints (host/screen.c)	void (void)
+func_L00_0068BEE0	draw	WeatherLayer	host	a scrolling weather texture, its two mappings and their weights (host/screen.c)	void (unsigned int, int)
+func_004F8778	draw	WeatherComposite	wrap	the depth and fixed colour layers of the weather (host/screen.c)	void (int, int, int, int, int, int, unsigned int, unsigned int)
+func_L00_0068AC58	draw	Monochrome	host	Colorblind and Sepia Tone, from the green channel of the world (host/screen.c)	void (int, int, int)
+func_004FB940	draw	FinishScreenEffects	wrap	weather and colour filter together before the HUD (host/screen.c)	void (void)
 func_0011D920	libc	sprintf	host	newlib's, which walks the saved argument registers: formatted by the port (host/print.c); rac3 func_0011B2E8	int (unsigned int, unsigned int, ...)
 func_0011D878	libc	snprintf	host	newlib's: formatted by the port (host/print.c)	int (unsigned int, unsigned int, unsigned int, ...)
 func_0011D5D8	libc	printf	host	newlib's, to the console's TTY: formatted by the port, to the log (host/print.c); rac3 func_0011AF48	int (unsigned int, ...)
@@ -375,7 +383,7 @@ func_0054ACE8	mission	Mission_IsAvailable	hook	challenge_is_available: whether a
 func_0046B3B8	mission	Mission_BoltReward	hook	challenge_bolt_reward: the bolts a mission pays. A hook point for mods; the game's C with none.
 func_0046B330	mission	Mission_PointsReward	hook	challenge_experience_reward: the Dread Points a mission pays, half as much each time it was done before. A hook point for mods; the game's C with none.
 func_L01_0064FAF0	skill_point	SkillPoint_Complete	hook	challenge_complete: earns a skill point of level, once. A hook point for mods; the game's C with none.
-func_L01_005842A8	mission	Mission_Complete	hook	mission_complete: the current mission won. A hook point for mods; the game's C with none.
+func_L01_00584568	mission	Mission_Complete	hook	mission_complete: the current mission won. A hook point for mods; the game's C with none.
 func_004F3DA8	level	Level_Load	hook	level_change_begin: the way to the next level. A hook point for mods; the game's C with none.
 func_0045CA60	level	Level_Request	hook	level_change_request: asks for a level. A hook point for mods; the game's C with none.
 func_L00_00664CF8	level	Level_RestoreCheckpoint	hook	checkpoint_restore_level: puts the players, the fog and the level's part back as the last checkpoint kept them, or clears it when there is none. A hook point for mods; the game's C with none.
@@ -404,7 +412,7 @@ func_L00_006796D0	graph	RestoreFrame	host	that picture drawn over the window, ea
 # From hand-written assembly (h1): the program started again, a thread woken from an interrupt, a matrix turned.
 func_0012D9D8	kernel	rac4LoadExec	host	LoadExecPS2's wrapper (0x0012D8B8 builds the argument block, then syscall 6): the game started again with "multi" or without (host/exec.c); rac3 func_00124ED8	void (unsigned int, int, unsigned int)
 func_00127968	kernel	WakeupThread	host	iGetThreadId, then iWakeupThread or a queued wake-up for the calling thread itself, from the SIF calls' end and an alarm; rac3's multiplayer func_00127068
-func_0013C518	vu0	sceVu0RotMatrixZ	host	the instructions of rac3-pal func_0012FFE0
+func_0013C518	vu0	rac4RotMatrixZ	host	turn about Z using the same series as the X and Y turns (host/trig.c)	void (void *, void *, float)
 # Hand-written routines whose work the port does another way.
 func_0011A1F0	libc	memchr	host	newlib's in assembly (src/core/0011A1F0.c); rac3 func_00119F3C
 func_0011A370	libc	memcpy	host	newlib's in assembly (src/core/0011A370.c); rac3 func_0011A0B0
@@ -476,6 +484,7 @@ func_0015C2D8	online	ConsoleCameOrLeft	wrap	frees a leaver's slots and kept plac
 func_0015C6E8	online	ObjectId	wrap	the id of a player or a shot has its creator's fifth bit (host/mp_wide_ids.c); rac3 func_00197498	int (int)
 func_00511318	online	GuberId	wrap	guber_make_id: the same for a guber (host/mp_wide_ids.c); rac3 func_L39_0061D800	int (int, int, int)
 func_0053C920	online	EventNew	wrap	an event has its sender's fifth bit (host/mp_wide_ids.c)	unsigned int (unsigned int, int, int, int)
+func_0053CA80	online	EventTake	wrap	extend the shared free list before its last record (host/mp_wide_ids.c)	unsigned int (void)
 func_L00_00703320	online	ReceiveShot	wrap	a shot of a player past 16 (host/mp_wide_ids.c); rac3 func_L39_00677A20	int (int, int, int, unsigned int)
 func_L00_007034B8	online	ReceivePush	wrap	a push of a player past 16 (host/mp_wide_ids.c); rac3 func_L39_00677BB8	int (int, int, int, unsigned int)
 func_L00_006EA9C8	online	SendPush	wrap	a push names its whole slot (host/mp_wide_ids.c)	void (unsigned int, unsigned int, int, signed char, int)
@@ -496,6 +505,10 @@ func_L00_00707F28	menu	MenuDrawFrame	wrap	mp_menu_draw_frame: the picture behind
 func_L00_006F7E18	online	TakeScores	wrap	the host's scores: before the last ones the kills that wait are counted (host/mp_results.c)	void (unsigned int)
 func_0054C8C0	menu	LoadingScreenDraw	wrap	loading_screen_draw: a match of the port's own menus keeps its map's picture (host/mp_front.c)	void (void)
 func_0054CC60	menu	LoadingScreenDrawBars	wrap	the bars above and below the loading texts, drawn last: the port's page in their place (host/mp_front.c)	void (void)
+func_004A2020	menu	TitleCoopOpen	wrap	COOPERATIVE PLAY opens without a second controller: online needs none (host/title_coop.c)	void (void)
+func_004A2158	menu	TitleCampaignRows	wrap	the page of New Game and Load: ONLINE under them for two players (host/title_coop.c)	int (int)
+func_004A22E8	menu	TitleNewGame	wrap	New Game: two players here need the second controller (host/title_coop.c)	void (void)
+func_004A2308	menu	TitleLoad	wrap	Load, and ONLINE, whose row has the same call (host/title_coop.c)	void (void)
 # What a player sees during an online match (rac4/m3).
 func_L00_0059F8E8	hud	ViewReticles	wrap	reticles_draw: a view's reticles, then the port's match HUD and marks (host/mp_hud.c); rac3 func_L39_00588CE0	void (int)
 func_00541060	hud	KillLines	wrap	the last kills, at the HUD's side and not under the port's pages (host/mp_hud.c); rac3 func_L39_0066FC08	int (void)
@@ -510,3 +523,37 @@ func_004970F8	hud	HudSetUp	wrap	two views side by side: the option is read when 
 func_00497810	hud	HudLayout	wrap	a player's HUD layout; of two side by side a quarter's (host/views.c)	int (unsigned int)
 func_00497848	hud	HudLayoutWith	wrap	the same for the number given with the layout (host/views.c)	int (unsigned int)
 func_00497880	hud	HudViewPlace	wrap	the same for where the view starts (host/views.c)	void (int, gaddr, gaddr)
+
+# Campaign-only imports from rac4_campaign.py. No guest code addresses. host/coop_store.c.
+coop_history	campaign	coopHistory	host	One hero's ring, after level relocation	void *(void *, int)
+coop_level	campaign	coopLevel	host	Discard the previous level's extra rows	void (void)
+coop_weapon	campaign	coop_weapon	host	Remembered weapon word	void * (void *, int)
+coop_start	campaign	coop_start	host	Starting item outside the unlock list	void * (void *, int)
+coop_limit	campaign	coop_limit	host	Local loop bound in extended campaigns	int (int)
+coop_forget	campaign	coop_forget	host	Clear a removed weapon without touching unlocks	int (void *, void *, int)
+coop_progress	campaign	coop_progress	host	Reset volatile progress on card load	void (void)
+coop_stats	campaign	coop_stats	host	Player statistics	void * (void *, int)
+coop_stat_slot	campaign	coop_stat_slot	host	Validate the participating player	int (int)
+coop_compare	campaign	coop_compare	host	Snapshot additional statistics for class 2682	void (void)
+coop_changed	campaign	coop_changed	host	Compare fields for participating additional players	int (int, int)
+coop_sum	campaign	coop_sum	host	Additional statistics on the results page	int (void *)
+coop_backup	campaign	coop_backup	host	Preserve extended progress over the final reset	void (int)
+coop_credit	campaign	coop_credit	host	Add one kill to the selected local	void (void *, int)
+coop_results	campaign	coop_results	host	Capture the extra personal results beside the normal 29 words	void (void *)
+coop_clear_kills	campaign	coop_clear_kills	host	Clear the extra mission counters	void (void)
+coop_winner	campaign	coop_winner	host	Most personal kills, first on ties	int (void *, int)
+coop_kill_text	campaign	coop_kill_text	host	Two personal counts in each of the existing kill widgets	int (void *)
+coop_vital	campaign	coop_vital	host	Objective health sample for a particular player	void * (void *, int)
+coop_sample	campaign	coop_sample	host	Remember the additional players at the same instant	void (void *)
+coop_damaged	campaign	coop_damaged	host	Any additional player took damage	int (void *)
+coop_ratio	campaign	coop_ratio	host	High water ratio for one hero	void * (void *, int)
+coop_clear_ratios	campaign	coop_clear_ratios	host	Begin a fresh boss damage window	void (void *)
+coop_turrets	campaign	coop_turrets	host	Station owner counters by original slot	void * (void *, int)
+coop_clear_turrets	campaign	coop_clear_turrets	host	Clear additional counters with the owner	void (void *)
+coop_release	campaign	coop_release	host	Release an assigned gun	void (void *, int)
+coop_candidate	campaign	coop_candidate	host	First turret before second	int (void *, int, int)
+coop_lost	campaign	coop_lost	host	Missing or dead target in an extended campaign	int (void *)
+coop_bag	campaign	coop_bag	host	Save and restore each distinct inventory once	int (void *, int, void *, int)
+coop_held	campaign	coop_held	host	Equipped weapon before temporary challenge	void * (void *, int)
+coop_pickup	campaign	coop_pickup	host	Temporary weapon index	void * (void *, int)
+coop_other	campaign	coop_other	host	Any other holder of this item	int (void *, int, int)

@@ -1588,6 +1588,13 @@ int openrac_game_play_movie_over(
     void (*overlay)(const uint8_t* rgba, int width, int height, int blanks)
 );
 
+/* As openrac_game_play_movie, keeping its 4:3 picture and closing fade. The player records the
+ * picture, then calls `captions` to draw over it. The count follows the sound as in
+ * openrac_game_play_movie_over, and is zero when the last frame is repeated during the fade. */
+int openrac_game_play_movie_captioned(
+    uint32_t lsn, uint32_t bytes, int channel, int start_skips, void (*captions)(int blanks)
+);
+
 /* The buttons of a pad, in the console's bit order (active low, as the pad
  * library reports them) and its analog values; false if none is connected. */
 /* Ratchet & Clank's blend snapshot: moby `moby`'s current pose (its keys A and B and the blend

@@ -20,6 +20,8 @@
 /* Whether the online screens are up, and what closes them: the title menu is under them. */
 int rac4_front_is_open(void);
 void rac4_front_close(void);
+/* They begin with the co-op games the next time they open (title_coop.c). */
+void rac4_front_want_coop(void);
 
 /* mp_front_pictures.c */
 int rac4_front_picture(int id, openrac_game_ui_image* out);
@@ -52,6 +54,8 @@ int rac4_front_split(const char* text, char host[254]);
 /* An open game and its room's rules, which say nothing on a server without filters. */
 struct rac4_front_listed {
     struct mp_game game;
+    int campaign; /* it plays the campaign: `plays` and not the game's own advert */
+    struct mp_coop_advert plays;
     openrac_listing rules;
 };
 
@@ -65,8 +69,11 @@ void rac4_front_link_close(void);
 void rac4_front_hub_open(const char* name);
 /* The address of the hub once it turned out to be a game server's, "" otherwise. */
 const char* rac4_front_hub_direct(void);
-/* Asks for the open games, and the last answer. */
-void rac4_front_ask_games(void);
+/* Whether a screen of the co-op games is up. */
+int rac4_front_in_coop(void);
+/* Asks for the open games, the co-op ones on their screens, and the last answer. Returns 0 when
+ * the server is not asked now. */
+int rac4_front_ask_games(void);
 const struct rac4_front_listed* rac4_front_listed(int* count);
 /* Whether one came since the login. */
 int rac4_front_is_listed(void);
@@ -103,7 +110,28 @@ void rac4_front_show_game(uint64_t key);
 /* RESULTS are on show until the player leaves them. */
 void rac4_front_results_seen(void);
 
+/* How many of this player's friends are in the game `code`, and whether one invited there. */
+int rac4_front_friends_in(const char* code);
+int rac4_front_is_invited(const char* code);
+
+/* mp_front_coop.c: the campaign with others */
+
+/* What the co-op screens show, and the players of a campaign's room. */
+void rac4_front_fill_coop(openrac_front_state* state);
+/* Returns whether it was one of theirs, or about the campaign's room. */
+int rac4_front_coop_command(const openrac_front_command* command);
+/* What opens a room of the campaign or enters one: 0 when nothing was asked of the server. */
+int rac4_front_coop_enter(const char* code, int route);
+/* What a campaign of an invitation is, "" for a broken advert. */
+void rac4_front_say_coop(char* out, size_t size, const uint8_t* advert, size_t bytes);
+
 /* mp_front_drive.c */
+/* A room was asked for: its box until the answer, or that it could not be. */
+void rac4_front_entering(const char* title, const char* text, int asked);
+/* What every room's request ends with: the keys of those this player blocked. */
+void rac4_front_put_blocks(uint8_t* out, size_t* at);
+/* What this player is called, before a server knows better. */
+const char* rac4_front_player_name(void);
 /* A box with a trouble, and one with something good to know. */
 void rac4_front_tell(const char* title, const char* text);
 void rac4_front_say_note(const char* title, const char* text);

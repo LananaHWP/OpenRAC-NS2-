@@ -1123,7 +1123,8 @@ void fill(Disc& disc) {
     for (const uint32_t at : GLOBALS) {
         for (uint32_t i = 0; rnd(4) && i < 32; i += 4) {
 #ifdef DISCDIFF_LINKED
-            if (is_constant((at & ~3u) + i)) {
+            // (A switch's table, which lies among the globals, holds places of the function's own code.)
+            if (is_constant((at & ~3u) + i) || R32((at & ~3u) + i) - ENTRY < SIZE) {
                 break;
             }
 #endif

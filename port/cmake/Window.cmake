@@ -433,6 +433,7 @@ openrac_embed_shaders(openrac_renderer renderer openrac::renderer
   "${CMAKE_CURRENT_SOURCE_DIR}/polaris/shaders/effect_glow.frag"
   "${CMAKE_CURRENT_SOURCE_DIR}/polaris/shaders/screen_effect.vert"
   "${CMAKE_CURRENT_SOURCE_DIR}/polaris/shaders/screen_effect.frag"
+  "${CMAKE_CURRENT_SOURCE_DIR}/polaris/shaders/atmosphere.frag"
 )
 target_link_libraries(openrac_renderer PUBLIC openrac_common openrac_gpu openrac_sharp_cells
                       PRIVATE openrac_renderer_graph)

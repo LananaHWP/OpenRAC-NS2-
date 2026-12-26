@@ -76,6 +76,9 @@ struct ListSpec {
     // Returns whether a row is a heading, which the selection steps over. Unset: none is.
     std::function<bool(int)> heading;
     std::string_view empty;  // Shown in the middle of a list with no rows.
+    // The row the list opens on, and goes to when it becomes another while the selection is
+    // elsewhere. Below 0: none.
+    int shown = -1;
     // Keeps the scroll bar's place free without one, so the rows' right side never moves.
     bool steady = false;
 };
@@ -224,6 +227,9 @@ public:
     // Whether the player is typing.
     bool editing() const { return m_edit.id != 0; }
 
+    // Whether the on-screen keys are out.
+    bool keys_out() const { return editing() && m_edit.keys; }
+
     void stop_editing();
     // Draws the on-screen keys over every other layer while the pad types. Called last.
     void draw_keys();
@@ -283,6 +289,7 @@ private:
         int count = 0;
         float scroll = 0.0f;  // Units above the first row shown, as drawn.
         float target = 0.0f;  // Where the scroll is going.
+        int shown = -1;       // ListSpec::shown as the list last went to it.
         float grab = -1.0f;   // The pointer's place on the scroll bar's thumb while it is dragged.
         float pan = 0.0f;     // A finger's last height while it drags the rows.
         bool panning = false;

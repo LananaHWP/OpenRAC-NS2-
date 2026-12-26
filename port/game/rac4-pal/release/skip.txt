@@ -12,9 +12,11 @@ src/game/00453EB0.c
 src/game/004599F8.c
 src/game/0045DEF0.c
 src/game/0045FA18.c
+src/game/00469280.c
 src/game/00469968.c
 src/game/00470878.c
 src/game/00470BF0.c
+src/game/00490400.c
 src/game/004979A8.c
 src/game/004A1B48.c
 src/game/004A2448.c
@@ -47,6 +49,7 @@ src/game/004ED0C8.c
 src/game/004F0650.c
 src/game/004FB860.c
 src/game/00502A88.c
+src/game/00516C30.c
 src/game/00541060.c
 src/levels/00_multiplayer_menu/L00_007087E8.c
 src/levels/00_multiplayer_menu/L00_007089A8.c
@@ -863,7 +866,6 @@ src/pal/game/00466B58.c
 src/pal/game/00469508.c
 src/pal/game/00469620.c
 src/pal/game/004699A8.c
-src/pal/game/00469B10.c
 src/pal/game/00469B80.c
 src/pal/game/00469D70.c
 src/pal/game/00469ED0.c
@@ -987,7 +989,6 @@ src/pal/game/0048F600.c
 src/pal/game/00490330.c
 src/pal/game/00490418.c
 src/pal/game/00490628.c
-src/pal/game/00490EB8.c
 src/pal/game/004913B8.c
 src/pal/game/00492AC8.c
 src/pal/game/00492D48.c
@@ -1400,7 +1401,6 @@ src/pal/game/00517210.c
 src/pal/game/005176C8.c
 src/pal/game/005179B0.c
 src/pal/game/00517B88.c
-src/pal/game/00517D00.c
 src/pal/game/00518BD0.c
 src/pal/game/00519030.c
 src/pal/game/005196E0.c

@@ -261,6 +261,7 @@ class _Fn:
     frame: list = field(default_factory=list)        # (field, type)
     report: FnReport | None = None
     tail_id: str | None = None                       # the last statement, a call whose result is returned
+    early_ids: frozenset[str] = frozenset()          # the same call before a bare `return;`: its result too
     fallen_id: str | None = None                     # the call a closing `if` tests, whose result is returned
     labels: dict = field(default_factory=dict)       # label decl id -> name
     label_arrays: dict = field(default_factory=dict)  # decl id of a local array of &&labels -> label names
@@ -302,6 +303,29 @@ def _strip_parens(n: dict) -> dict:
     while n.get("kind") == "ParenExpr":
         n = _inner(n)[0]
     return n
+
+
+def _called_name(n: dict) -> str | None:
+    """The function a call statement names, or None."""
+    if n.get("kind") != "CallExpr":
+        return None
+    ref = _strip_casts(_inner(n)[0])
+    return ref.get("referencedDecl", {}).get("name") if ref.get("kind") == "DeclRefExpr" else None
+
+
+def _early_calls(n: dict, name: str | None) -> list[str]:
+    """The calls of `name` that a bare `return;` follows at once: the register still has what they gave,
+    as after the function's last call (func_0054D5E0, a map's name by its level)."""
+    kids = [s for s in _inner(n) if s.get("kind")]
+    found = [i for s in kids for i in _early_calls(s, name)]
+    for one, after in zip(kids, kids[1:]):
+        # `case 1: call(); return;`: the call hangs under the label.
+        while one.get("kind") in ("CaseStmt", "DefaultStmt", "LabelStmt"):
+            one = [s for s in _inner(one) if s.get("kind")][-1]
+        if (name and after.get("kind") == "ReturnStmt" and not _inner(after)
+                and _called_name(one) == name):
+            found.append(one.get("id"))
+    return found
 
 
 def _fallen_call(body: dict) -> tuple[dict | None, bool]:
@@ -1013,7 +1037,9 @@ class Unit:
         self.fn.body_node = body
         self.fn.sibling_named = self._sibling_named(body)
         if inherits:
-            self.fn.tail_id = [s for s in _inner(body) if s.get("kind")][-1].get("id")
+            tail = [s for s in _inner(body) if s.get("kind")][-1]
+            self.fn.tail_id = tail.get("id")
+            self.fn.early_ids = frozenset(_early_calls(body, _called_name(tail)))
         elif getattr(self.program, "fallen_results", False) and self.cls(sig_t.ret) in ("int", "ptr"):
             # hostgen.json "fallen_results": a function with a result that ends without a return leaves its
             # callers the last call's, as the register does (func_L39_004FAA68, a certificate's field read:
@@ -1082,6 +1108,30 @@ class Unit:
             stack.extend(reversed(_inner(n)))
         return out
 
+    def _returns_own_local(self, body: dict) -> bool:
+        """Whether a return gives the address of one of the function's own locals in its frame. The
+        console's compiler inlined such a helper, so the local lay in its caller's frame, untouched when
+        the caller read it (Deadlocked's target_of, which gives a thrown turret or bomb its aim)."""
+        stack = [body]
+        while stack:
+            n = stack.pop()
+            stack.extend(_inner(n))
+            if n.get("kind") != "ReturnStmt" or not _inner(n):
+                continue
+            e, address = _inner(n)[0], False
+            # Down through the casts, one &, and the members and elements of the object itself.
+            while e.get("kind") != "DeclRefExpr" and _inner(e):
+                kind = e.get("kind")
+                if (kind == "UnaryOperator" and e.get("opcode") == "&") or e.get("castKind") == "ArrayToPointerDecay":
+                    address = True
+                elif e.get("castKind") == "LValueToRValue" or kind not in (
+                        "ImplicitCastExpr", "CStyleCastExpr", "ParenExpr", "MemberExpr", "ArraySubscriptExpr") or e.get("isArrow"):
+                    break
+                e = _inner(e)[0]
+            if address and e.get("kind") == "DeclRefExpr" and self.fn.memory.get(e.get("referencedDecl", {}).get("id")):
+                return True
+        return False
+
     def _function_body(self, decl: dict, body: dict, params: list, names: list[str]) -> str:
         fn = self.fn
         memory_ids = self._memory_resident(body, params)
@@ -1142,7 +1192,12 @@ class Unit:
         if fn.frame:
             fields = "\n".join(self._frame_slot(t, f) for f, t in fn.frame)
             frame_decl = [f"struct openrac_frame_{fn.name} {{\n{fields}\n}};"]
-            prologue.append(f"    GFRAME(frame_, sizeof(struct openrac_frame_{fn.name}));")
+            size = f"sizeof(struct openrac_frame_{fn.name})"
+            if self._returns_own_local(body):
+                # The caller reads the local after the return: the frame stays until the caller's own ends.
+                prologue.append(f"    const gaddr frame_ = openrac_guest_frame({size});")
+            else:
+                prologue.append(f"    GFRAME(frame_, {size});")
             for p, n in zip(params, names):
                 if p["id"] in fn.memory and n in getattr(fn, "by_address", ()):
                     prologue.append(f"    memcpy(G({self._mem_addr(p['id'])}), G({n}), sizeof({self.host(self.ty(p))}));")
@@ -1466,7 +1521,8 @@ class Unit:
             for d in _inner(n):
                 out.extend(self.local_decl(d, depth))
             return out
-        if self.fn is not None and self.fn.tail_id is not None and n.get("id") == self.fn.tail_id:
+        if self.fn is not None and self.fn.tail_id is not None and (
+                n.get("id") == self.fn.tail_id or n.get("id") in self.fn.early_ids):
             ret = self.host(ctype.strip_quals(self.fn.sig.ret))
             call = self.rv(n)
             if call.startswith("GFN(void (*)"):

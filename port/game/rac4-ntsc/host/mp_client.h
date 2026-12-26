@@ -38,6 +38,15 @@ struct mp_advert {
 #define MP_ADVERT_VERSION 1
 #define MP_ADVERT_BYTES (6 + 32 + 0x58)
 
+/* What the list shows of a campaign. The server reads it too: with a broken one nobody gets in. */
+struct mp_coop_advert {
+    int level, difficulty; /* 21 to 35, 0 to 4 */
+    int mission;           /* its place in the level's list */
+};
+
+#define MP_COOP_ADVERT_VERSION 1
+#define MP_COOP_ADVERT_BYTES 5
+
 struct mp_game {
     char code[MP_CODE], host[MP_NAME];
     int players, capacity;
@@ -54,6 +63,7 @@ struct mp_member {
 
 struct mp_room {
     int in, count, capacity, started;
+    int campaign; /* it plays the campaign: no match, no settings, no objects, only mp_events.coop */
     char code[MP_CODE];
     int32_t host, epoch;
     struct mp_member member[MP_ROOM_MAX];
@@ -107,6 +117,8 @@ struct mp_events {
     enum mp_takes (*takes)(void* user, int client, int channel);
     /* The loaded map, asked for each message, as a message changes it. NULL or NULL's: none. */
     const struct mp_world* (*world)(void* user);
+    /* A message of a campaign's room, of a size the channel takes: enum mp_coop_channel. */
+    void (*coop)(void* user, int client, int channel, const uint8_t* body, size_t size);
     /* A net object's record (mp_objects.c) or its end. */
     void (*object)(void* user, int32_t session, int kind, openrac_net_reader body);
     /* The rules of a server, by the digest it offers and its TLS key. Returns whether the player
@@ -154,6 +166,8 @@ struct mp_client {
     int features, offer; /* the server's FEATURE_ and OFFER_ bits */
     int admin;           /* HELLO's answer took EXT_ADMIN: longer policies, rosters with roles */
     int protocol_min, protocol_max; /* the relay protocols the server takes, 0 when it said none */
+    int campaigns;                  /* the server has rooms that play the campaign */
+    int asked;                      /* the room that is asked for plays it */
     char refusal[64]; /* what came with the last PACKET_ERROR, "" for its number alone */
     int64_t opened, heard, pumped, alive;
 
@@ -202,6 +216,7 @@ struct mp_client {
         int64_t at; /* 0: no other try is due */
     } join;
     struct mp_advert advert;          /* of the room this console hosts */
+    struct mp_coop_advert campaign;   /* or of its campaign */
     uint8_t slot_client[MP_ROOM_MAX]; /* the settings object's clients: who speaks for a slot */
 
     struct mp_queued *first, *last;
@@ -240,6 +255,13 @@ int mp_client_create2(
     struct mp_client* c, const struct mp_advert* advert, const uint8_t* rest, size_t size
 );
 int mp_client_join2(struct mp_client* c, const uint8_t* rest, size_t size);
+/* A room for the campaign. `rest` names MP_COOP_FAMILY, as it does to join or to list one: the family
+ * says what a room plays. */
+int mp_client_create_coop(
+    struct mp_client* c, const struct mp_coop_advert* advert, const uint8_t* rest, size_t size
+);
+/* The host plays something else now, or this console has become the host. */
+int mp_client_coop_advert(struct mp_client* c, const struct mp_coop_advert* advert);
 /* The server gives this console a seat it did not ask for by a code: an invitation was accepted. */
 int mp_client_invited(struct mp_client* c);
 int mp_client_list2(struct mp_client* c, const uint8_t* rest, size_t size);
@@ -260,6 +282,10 @@ void mp_client_loading(struct mp_client* c, int seconds);
 int mp_client_send(
     struct mp_client* c, int flags, int to, int channel, const uint8_t* body, size_t size
 );
+
+/* Sends a message of a campaign's room to the member `to`, -1 for everybody else. Returns 0 for one
+ * the channel does not take, and for input and memory while the seat is asked back. */
+int mp_client_coop_send(struct mp_client* c, int to, int channel, const uint8_t* body, size_t size);
 
 /* Sends the first ticks of a movement packet to everyone who can use them (openrac_net_layout's
  * send_part). Returns whether it went out. */
@@ -302,5 +328,7 @@ int64_t mp_client_time(const struct mp_client* c);
 /* Reads or writes a game's advert. Reading returns 0 for a broken one. */
 int mp_advert_read(struct mp_advert* a, const uint8_t* bytes, size_t size);
 void mp_advert_write(const struct mp_advert* a, uint8_t bytes[MP_ADVERT_BYTES]);
+int mp_coop_advert_read(struct mp_coop_advert* a, const uint8_t* bytes, size_t size);
+void mp_coop_advert_write(const struct mp_coop_advert* a, uint8_t bytes[MP_COOP_ADVERT_BYTES]);
 
 #endif

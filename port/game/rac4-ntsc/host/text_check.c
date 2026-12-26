@@ -32,7 +32,7 @@ void func_L00_0062C970(gaddr text, int frames);   /* shows a text in the box of 
 #define LANGUAGES 8
 /* The level's table of texts. A number without a text has offset 0, so it points at the table. */
 #define TEXT_TABLE 0x00221384u
-/* The text of a number nothing has, "". */
+/* The text of a number nothing has, "Paradox ERR". */
 #define NO_TEXT 0x0021EEE0u
 /* Frames a loaded level runs before its texts are read. */
 #define SETTLED 30

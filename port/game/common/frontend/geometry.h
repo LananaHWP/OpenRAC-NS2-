@@ -40,13 +40,12 @@ struct CameraPose {
 // setting, settings.h), which shows more of the world to the sides.
 Box frame_box(int window_width, int window_height, float aspect = kTvAspect);
 
-// The movies the games draw themselves are 16:9 pictures squeezed into the 4:3 frame (seen in game
+// Going Commando and Up Your Arsenal squeeze 16:9 pictures into the 4:3 frame (seen in game
 // code: BuildAspectBlitStrips).
 constexpr float kMovieAspect = 16.0f / 9.0f;
 
-// The shape a movie's frame is shown in for a player's picture of shape `aspect`: 16:9, which
-// stretches the squeezed frame back, or 4:3 where the game draws its own letterbox into the frame.
-float movie_aspect(float aspect);
+// A squeezed movie stretches back to 16:9 on a wider screen. A 4:3 movie stays 4:3.
+float movie_aspect(float aspect, bool anamorphic = true);
 
 // The largest box of shape `aspect` inside the player's picture `picture`, centred in it, in the
 // window's pixels.

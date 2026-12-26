@@ -584,6 +584,12 @@ openrac_add_c_test(rac4_options
   SOURCES tests/rac4_options_test.c game/rac4-ntsc/host/options.c
   INCLUDES . runtime/include game/common/include
   LIBS openrac_words)
+# Deadlocked's movie cues and title prompt with each release's language selection.
+foreach(disc IN ITEMS ntsc pal)
+  openrac_add_c_test(rac4_movie_${disc} MATH
+    SOURCES tests/rac4_movie_test.c game/rac4-ntsc/host/movie.c
+    INCLUDES runtime/include game/common/include game/rac4-${disc}/host)
+endforeach()
 # Deadlocked's play calls, the window's tools and the saves, on memory laid out here.
 openrac_add_c_test(rac4_play MATH
   SOURCES tests/rac4_play_test.c game/rac4-ntsc/host/play.c game/rac4-ntsc/host/save_marks.c
@@ -591,6 +597,22 @@ openrac_add_c_test(rac4_play MATH
           game/rac4-ntsc/host/mod_calls.c
           runtime/ps2float.cpp common/ps2_float.cpp
   INCLUDES . runtime/include game/common/include)
+openrac_add_c_test(rac4_coop_store
+  SOURCES tests/rac4_coop_store_test.c game/rac4-ntsc/host/coop_store.c
+  INCLUDES . runtime/include game/common/include game/rac4-ntsc/host)
+# The two tether endpoints are selected by the campaign placement module.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/game/rac4-ntsc/host/coop_place.c")
+  openrac_add_c_test(rac4_coop_tether NO_FP_CONTRACT
+    SOURCES tests/rac4_coop_tether_test.c game/rac4-ntsc/host/coop_place.c
+            game/rac4-ntsc/host/coop_heroes.c
+    INCLUDES . runtime/include game/common/include game/rac4-ntsc/host)
+  target_compile_options(rac4_coop_tether_test PRIVATE -ffunction-sections -fdata-sections)
+  if(APPLE)
+    target_link_options(rac4_coop_tether_test PRIVATE -Wl,-dead_strip)
+  else()
+    target_link_options(rac4_coop_tether_test PRIVATE -Wl,--gc-sections)
+  endif()
+endif()
 # Deadlocked's scripted runs: the log of its interface and the levels asked for.
 openrac_add_c_test(rac4_walk
   SOURCES tests/rac4_walk_test.c game/rac4-ntsc/host/walk.c
@@ -605,6 +627,10 @@ openrac_add_c_test(rac4_controls NO_FP_CONTRACT MATH
           game/rac4-ntsc/host/camera_latch.c game/rac4-ntsc/host/touch.c
   INCLUDES . runtime/include game/common/include
   LIBS openrac_ps2float)
+# The skins' models of Deadlocked's port pages let go before a level's change.
+openrac_add_c_test(rac4_skin_model NO_STRICT_ALIASING WRAPV
+  SOURCES tests/rac4_skin_model_test.c game/rac4-ntsc/host/skin_model.c
+  INCLUDES . runtime/include game/common/include)
 # Deadlocked's 2D layer: what its draw routines, settings and frame calls hand the recorder.
 openrac_add_c_test(rac4_ui2d NO_FP_CONTRACT MATH
   SOURCES tests/rac4_ui2d_test.c game/rac4-ntsc/host/draw_state.c game/rac4-ntsc/host/hud.c
@@ -903,6 +929,7 @@ openrac_add_c_test(rac3_mp_text SOURCES tests/rac3_mp_text_test.c game/common/li
   INCLUDES . game/rac3-pal/host)
 # Deadlocked's online play: every message checked, and consoles against a slow, lossy server in memory.
 openrac_add_c_test(rac4_mp SOURCES tests/rac4_mp_test.c game/rac4-ntsc/host/mp_validate.c
+  game/rac4-ntsc/host/coop_room.c
   game/rac4-ntsc/host/mp_ids.c game/common/net/frame.c game/common/net/pulse.c
   game/common/net/repeat.c game/common/net/compact.c
           game/common/net/wanted.c game/common/net/hits.c game/common/net/stream.c game/common/net/replay.c
@@ -913,6 +940,8 @@ openrac_add_c_test(rac4_mp_front NO_STRICT_ALIASING
   SOURCES tests/rac4_mp_front_test.c game/rac4-ntsc/host/mp_front_state.c
   game/rac4-ntsc/host/mp_front_drive.c game/rac4-ntsc/host/mp_front_servers.c
   game/rac4-ntsc/host/mp_front_link.c game/rac4-ntsc/host/mp_front_person.c
+  game/rac4-ntsc/host/mp_front_coop.c game/rac4-ntsc/host/mp_front_campaign.c
+  game/rac4-ntsc/host/coop_online.c game/rac4-ntsc/host/coop_room.c
   game/common/lib/mp_server.c game/common/lib/mp_staff.c game/common/lib/mp_listing.c
   game/common/lib/mp_ladder.c
   game/rac4-ntsc/host/mp_wide.c game/rac4-ntsc/host/mp_ids.c
@@ -929,6 +958,13 @@ openrac_add_c_test(mp_server NO_STRICT_ALIASING
   game/common/lib/mp_listing.c game/common/lib/mp_ladder.c game/common/lib/mp_filter_rows.c
   game/common/lib/mp_text.c game/common/net/frame.c
   INCLUDES . game/common/include runtime/include ../sdk/include LIBS openrac_words Threads::Threads)
+# The campaign online: the players' pads in step, a copy of the game packed, and carried in pieces.
+openrac_add_c_test(rac4_coop_step SOURCES tests/rac4_coop_step_test.c game/rac4-ntsc/host/coop_step.c
+  INCLUDES .)
+openrac_add_c_test(rac4_coop_pack SOURCES tests/rac4_coop_pack_test.c game/rac4-ntsc/host/coop_pack.c
+  INCLUDES .)
+openrac_add_c_test(rac4_coop_pipe SOURCES tests/rac4_coop_pipe_test.c game/rac4-ntsc/host/coop_pipe.c
+  INCLUDES .)
 # The game's calls into DME, its objects and Medius, on a room written in the test.
 openrac_add_c_test(rac4_mp_net NO_STRICT_ALIASING
   SOURCES tests/rac4_mp_net_test.c game/rac4-ntsc/host/mp_net.c game/rac4-ntsc/host/mp_dme.c
@@ -959,7 +995,8 @@ openrac_add_c_test(rac4_mp_trust NO_STRICT_ALIASING
 openrac_add_c_test(rac4_mp_match NO_STRICT_ALIASING WRAPV NO_FP_CONTRACT MATH
   SOURCES tests/rac4_mp_match_test.c game/rac4-ntsc/host/mp_chat.c game/rac4-ntsc/host/mp_ping.c
           game/rac4-ntsc/host/mp_hud.c game/rac4-ntsc/host/mp_spectate.c
-          game/rac4-ntsc/host/mp_match_look.c game/rac4-ntsc/host/mp_steel.c mpui/steel.cpp
+          game/rac4-ntsc/host/mp_match_look.c game/rac4-ntsc/host/coop_look.c
+          game/rac4-ntsc/host/mp_steel.c mpui/steel.cpp
           game/rac4-ntsc/host/mp_controls.c game/rac4-ntsc/host/mp_wide.c
           game/rac4-ntsc/host/mp_ids.c
           game/rac4-ntsc/host/mp_front_letters.c game/common/lib/mp_talk.c game/common/lib/mp_pings.c

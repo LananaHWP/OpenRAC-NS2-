@@ -344,10 +344,10 @@ type SkillPoint_CompleteFn = (level: number, key: number) -> ()
 
 ### `Mission_CompleteFn`
 
-rac4.mission.complete (Mission_Complete) i32(): The current mission won (mission_complete): its completed bit (level_progress, 0x001F87F0) and an autosave.
+rac4.mission.complete (Mission_Complete) void(): The current mission won (mission_complete), as its end page opens: counts the win, pays its Dread Points and bolts, opens what it unlocks and saves. rac4.mission.start is where a mission begins.
 
 ```lua
-type Mission_CompleteFn = () -> number
+type Mission_CompleteFn = () -> ()
 ```
 
 ### `Level_LoadFn`

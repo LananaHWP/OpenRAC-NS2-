@@ -648,6 +648,14 @@ int openrac_game_play_movie_over(
     });
 }
 
+int openrac_game_play_movie_captioned(
+    uint32_t lsn, uint32_t bytes, int channel, int start_skips, void (*captions)(int blanks)
+) {
+    return c_boundary::call("openrac_game_play_movie_captioned", 0, [&]() -> int {
+        return play_movie(lsn, bytes, channel, start_skips, nullptr, captions);
+    });
+}
+
 int openrac_game_mobys_drawn(gaddr first, int count) {
     return c_boundary::call("openrac_game_mobys_drawn", 0, [&]() -> int {
 #ifdef OPENRAC_FRONTEND
@@ -1495,7 +1503,7 @@ void openrac_frame_screen_effect(const openrac_screen_effect* effect) {
 #ifdef OPENRAC_FRONTEND
         // Only the window draws screen effects.
         if (g_window && effect != nullptr) {
-            frontend::recorder::screen_effect(*effect);
+            frontend::recorder::screen_effect(game_ram(), *effect);
         }
 #endif
         (void)effect;
@@ -1601,6 +1609,11 @@ void openrac_frame_view_begin(int view, const openrac_frame_viewport* rect) {
 
 void openrac_frame_view_end(void) {
     OPENRAC_RECORD("openrac_frame_view_end", view_end());
+}
+
+void openrac_frame_mute(int on) {
+    OPENRAC_RECORD("openrac_frame_mute", mute(on != 0));
+    (void)on;
 }
 
 #undef OPENRAC_RECORD

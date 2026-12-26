@@ -313,9 +313,11 @@ void func_005002A8(gaddr page) {
  * the panels beside them, over the whole of a wider window as the views are. */
 void func_L00_005940A0(void) {
     s_frame = 1;
+    rac4_view_lines(1);
     rac4_wide_holds(1);
     func_L00_005940A0__game();
     rac4_wide_holds(0);
+    rac4_view_lines(0);
     s_frame = 0;
 }
 
@@ -335,6 +337,13 @@ static int covered(int slot) {
         default:
             return 0;
     }
+}
+
+/* The score bar over a split screen's views is being drawn. */
+static int s_over_views;
+
+int rac4_hud_over_views(void) {
+    return s_over_views;
 }
 
 /* The two groups of a mission's title (layout 0x1A), in the order they are drawn: the text with its
@@ -431,7 +440,11 @@ void func_0050C2B0(gaddr element, float opacity, int rect, int arg) {
         openrac_ui_view(&moved);
     }
 
+    const int over_views = s_over_views;
+
+    s_over_views = over_views || (s_frame && slot == SLOT_COUNTERS);
     func_0050C2B0__game(element, opacity, rect, arg);
+    s_over_views = over_views;
 
     if (moves) {
         openrac_ui_view(moves == OF_A_VIEW ? &view : NULL);

@@ -210,7 +210,7 @@ static moby_tests read_tests(void) {
         t.depth[i] = rows[i * 4 + 2];
     }
 
-    const float opened = *fix ? openrac_game_view_opened() : 1.0f;
+    const float opened = *fix ? rac4_view_opened() : 1.0f;
 
     t.tan_x = tangent(context + 0xB0u, 0.63f);
     t.tan_y = tangent(context + 0xB4u, t.tan_x * 0.756f) * opened;

@@ -11,6 +11,7 @@
 #include "../../common/lib/mp_talk.h"
 #include "../../common/lib/mp_text.h"
 #include "../../common/lib/ui_state.h"
+#include "coop_look.h"
 #include "draw_state.h"
 #include "mp_chat.h"
 #include "mp_front_parts.h"
@@ -359,9 +360,26 @@ static const mp_hud_game PARTS = {
     .look = &rac4_match_look,
 };
 
+int rac4_hud_page(MpView* v) {
+    *v = (MpView){.game = &rac4_hud_calls, .in = &PARTS};
+
+    if (!measure(&v->at)) {
+        return 0;
+    }
+
+    openrac_ui_room(v->at.side);
+    v->w = v->at.w;
+    v->h = v->at.h;
+    v->scale = v->at.scale;
+    v->views = v->at.views;
+
+    return 1;
+}
+
 /* Level 0's 0x0059F8E8, the same in every level: the view's reticles. */
 void func_L00_0059F8E8(int view) {
     func_L00_0059F8E8__game(view);
+    rac4_coop_draw(view);
 
     if (!openrac_online.active || !openrac_online.match || view < 0 || view >= 2
         || !rac4_match_map()) {

@@ -37,6 +37,28 @@ static inline int mp_slots(int capacity) {
 /* The server keeps the games of a family apart. Both discs at 60 Hz share the rooms. */
 #define MP_FAMILY "rac4-60-1"
 #define MP_VERSION "rac4-online-1"
+/* The rooms that play the campaign together, one player a console (Server, docs/deadlocked.md). */
+#define MP_COOP_FAMILY "rac4-coop-1"
+#define MP_COOP_LEAST 2
+#define MP_COOP_MOST 4
+#define MP_COOP_LEVEL_FIRST 21
+#define MP_COOP_LEVEL_LAST 35
+#define MP_COOP_DIFFICULTIES 5
+
+/* Their messages, beside the game's own channels, and what the server lets through: the pads, to
+ * everybody; what the games agree on; a piece of a game's memory, to one. */
+enum mp_coop_channel {
+    MP_COOP_INPUT = 40,
+    MP_COOP_CONTROL = 41,
+    MP_COOP_STATE = 42
+};
+
+#define MP_COOP_INPUT_LEAST 16
+#define MP_COOP_INPUT_MOST 420
+#define MP_COOP_CONTROL_LEAST 4
+#define MP_COOP_CONTROL_MOST 1024
+#define MP_COOP_STATE_LEAST 4
+#define MP_COOP_STATE_MOST 4096
 
 /* The classes of a DME message. */
 #define MP_CLASS_DME 0

@@ -14,6 +14,8 @@
 
 /* The disc, as a server knows it: 1 PAL, 2 NTSC-U. */
 #define RAC4_DISC 2
+/* Level 0's lobby-ready byte (00707778). Main's glow buffer size shares this address only on NTSC-U. */
+#define RAC4_LOBBY_DATA 0x002209BCu
 /* The game's folder on the memory card, as its loader writes it. */
 #define RAC4_SAVE_FOLDER "BASCUS-97465RATCHET"
 /* The size of a save's global section, the sum of its table's chunks (save_format.h). */

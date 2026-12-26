@@ -58,6 +58,10 @@
   "func_0047F538": {"is": "func_0047FE68", "why": "Sets the wait 0x0021F360; PAL's takes five sixths of it, for 50 Hz. func_0047FE90 is func_0047F548, which sets the next word."},
   "func_004454E0": {"is": "func_00445B08", "why": "The same 13 calls and stores; func_00445BE0 is the function that undoes it, NTSC-U's func_004455A8 (func_L00_005975A8's jal)."}
  },
+ "wide": {
+  "about": "Functions of rac4-ntsc's mp/wide.json that no field pairs, PAL's name, the evidence.",
+  "func_00437EB0": {"is": "func_00438470", "why": "The title screen's loop, PAL's own C: the same count over D_003367B8's ten heroes."}
+ },
  "addresses": {
   "about": "PROGRAM:NTSC-U's address, PAL's, the evidence: what no field of a function both discs have proves.",
   "level_02:00220A48": {
@@ -97,12 +101,34 @@
    "is": "0021FD70",
    "why": "The pointer to the sound slots (0x001D24C0, PAL's 0x001D2540) after the same six words."
   },
+  "level_41:00397F60": {
+   "is": "00398160",
+   "why": "The ten colour words occur together only here in PAL's level 41 data, at the same shift as the next five palettes."
+  },
   "level_00:0021F6B0": {
    "is": "0021F770",
    "why": "The packet's template: the same words, after the same three numbers."
   }
  },
- "host_levels": {},
+ "host_levels": {
+  "about": "Addresses of the shared host C that are a level's own, file:address -> level (mp_wide.h's are the maps', from mp/wide.json).",
+  "mp_front.c:0x002209A4": 0,
+  "camera_latch.c:0x0022CAE0": 0,
+  "camera_latch.c:0x0022CBD0": 0,
+  "skin_model.c:0x00223240": 0,
+  "skin_model.c:0x00223250": 0,
+  "skin_model.c:0x00223260": 0,
+  "skin_model.c:0x003B1820": 0,
+  "skin_model.c:0x0022218C": 0,
+  "profile.cpp:0x00222DE0": 0,
+  "profile.cpp:0x00222D54": 0,
+  "profile.cpp:0x00222DD8": 0,
+  "profile.cpp:0x00222D4C": 0,
+  "profile.cpp:0x0032C400": 0,
+  "profile.cpp:0x00329960": 0,
+  "profile.cpp:0x0022218C": 0,
+  "mp_front.c:0x00220D14": 0
+ },
  "host_addresses": {
   "about": "Numbers of the shared host C: PAL's value, why.",
   "0x0021E180": {
@@ -116,6 +142,10 @@
   "0x01000000": {
    "is": "0x01000000",
    "why": "A bit, no address."
+  },
+  "0x01000193": {
+   "is": "0x01000193",
+   "why": "The factor of a hash (FNV-1a), no address."
   },
   "0x01FFFFFF": {
    "is": "0x01FFFFFF",
@@ -153,6 +183,19 @@
     "func_00438C68",
     "func_00445C70",
     "func_004A3180"
+   ]
+  },
+  {
+   "why": "The title screen's card read (004A3180) polls this function. On a read error (+0x1D4), PAL clears 64 bytes before returning the first word. NTSC-U's 00469280 returns the stale word.",
+   "functions": [
+    "func_00469B10"
+   ]
+  },
+  {
+   "why": "PAL polls the first controller's status on each read. Its weapon switch checks the remapped held button at pad +0x1C0 before clearing hero +0x5F0 and +0x5F4.",
+   "functions": [
+    "func_00490EB8",
+    "func_00517D00"
    ]
   },
   {
@@ -277,6 +320,16 @@
  ],
  "edits": {
   "about": "PAL's own C with NTSC-U's times, from its twin: [text, replacement, how many].",
+  "func_00517D00": {
+   "why": "Use 00516C30's 60 Hz wait, press window and random timer while retaining PAL's held-button test.",
+   "edits": [
+    ["hero->f3B8 < 8", "hero->f3B8 < 0xA", 1],
+    ["hero->f3B8 = 8", "hero->f3B8 = 0xA", 1],
+    ["hero->f3B8 += 8", "hero->f3B8 += 0xA", 2],
+    [", 8, &pressed", ", 0xA, &pressed", 2],
+    ["func_00472E70(42, 75)", "func_00472E70(0x32, 0x5A)", 1]
+   ]
+  },
   "func_00438C68": {
    "why": "The start-up notices' times: NTSC-U's.",
    "edits": [

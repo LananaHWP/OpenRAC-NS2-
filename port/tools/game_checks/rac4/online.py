@@ -6,7 +6,8 @@
     python3 port/tools/game_checks/rac4/online.py --exe <openrac-rac4-ntsc> --data <data> --levels <levels>
         --server-jar <server.jar> [--java JAVA] [--out build/rac4-online] [--players 2] [--map 44] [--mode 2]
         [--link "delay=80 jitter=20 loss=3"] [--seconds 90] [--every 200] [--free] [--duel KILLS] [--room-only]
-        [--script "CONSOLE SECONDS COMMAND;..."] [--rules OFFSET=VALUE,...]
+        [--script "CONSOLE SECONDS COMMAND;..."] [--rules OFFSET=VALUE,...] [--drawn 2] [--fight KILLS]
+        [--lan ADDRESS --room 24] [--join HOST:PORT --first 9 --room 24]
 
 The first console opens MULTIPLAYER, makes a room and starts the match when everybody is in it; the others
 join. Nobody chooses anything by hand (OPENRAC_RAC4_MP_PLAY, port/game/rac4-ntsc/host/mp_probe.c). In the
@@ -23,6 +24,13 @@ but the first behind a bad line of its own (rac3/badlink.py has the words; Linux
 the first console's hero until the match ends after KILLS kills, and fails unless every console saw the same
 deaths and has the same results. --script has a console (0: every one) do what it is told in place of running
 about (OPENRAC_RAC4_MP_SCRIPT, port/game/rac4-ntsc/host/mp_probe_script.c). --room-only ends well once everybody is in the room.
+--fight is a match for a full room: all meet around the first hero, then half of them die at one time by the hands of the
+other half, by turns, until somebody has KILLS kills; the results are compared as a duel's are.
+--drawn N has only the first N consoles draw (OPENRAC_NO_RENDER for the others, which then take a third of the memory).
+
+A room too large for one computer is split over two: the first runs with --lan and its own address in the local
+network and --room and the number of players in all; OUT/server.txt then holds the address for the second, which
+runs with --join, --first and the number of its first console. Each judges what its own consoles saw.
 
 OUT has a folder for each console (run.log, its pictures, sheet.png), the server's log, and online.json with
 the numbers, so that two builds can be compared.
@@ -51,6 +59,8 @@ MENU = "760:40:4,790:40:4,830:4000:4"
 CROWD = 4  # more consoles than this: all but two of them have a small, plain picture, for the machine's sake
 LIGHT = {"window_size": "320x240", "render_scale": "50", "msaa": "1", "enhanced_graphics": "0", "enhanced_shadows": "0",
          "bounced_light": "0", "reflection_probes": "0", "modern_water": "0", "texture_pack": "0", "gtao": "0"}
+# A console without a picture. Two of the C library's heaps instead of one for every thread: they are most of its memory.
+HEADLESS = {"OPENRAC_NO_RENDER": "1", "MALLOC_ARENA_MAX": "2"}
 FAST = 820  # frames: up to here nothing waits, so that the minute of a run goes to the match
 RUN_FROM, RUN_TO, TURN = 1500, 10000, 60  # frames: when the consoles run about, and how long one way
 DUEL_FROM = 1900  # after the map has loaded: before it, a button would be one for the menu
@@ -88,6 +98,16 @@ def presses(console: int, duel: int) -> str:
         x, y = STICKS[(i * (console % 5 + 1) + console) % len(STICKS)]
         runs.append(f"{frame}:0:{TURN}:{x}:{y}")
     return ",".join([MENU, *runs])
+
+
+def fight(kills: int) -> str:
+    """The script of a full room (mp_probe_script.c has the words), long enough for KILLS kills of each half."""
+    steps = ["4 ring 0 5"]
+    for start in range(9, 9 + 12 * (kills + 2), 12):
+        for after, attack, die in ((0, "odd", "even"), (6, "even", "odd")):
+            t = start + after
+            steps += [f"{t} {attack} pair 2.5", f"{t + 0.5} {die} health 1", f"{t + 0.7} {attack} press 800 1500"]
+    return ";".join(steps)
 
 
 class View:
@@ -158,21 +178,22 @@ def play(a: argparse.Namespace, server, links: list) -> list:
     """Every console's run, all at the same time."""
     results: list = [None] * a.players
 
-    def one(i: int) -> None:
+    def one(n: int) -> None:
+        i = n + a.first - 1
         folder = a.out / f"console{i + 1}"
-        address = links[i].endpoint if links[i] else server.endpoint
-        what = f"join {address} Guest{i + 1}" if i else f"host {address} Host {a.players} {a.map} {a.mode} {int(not a.free)}"
+        address = a.join or (links[n].endpoint if links[n] else server.endpoint)
+        what = f"join {address} Guest{i + 1}" if i else f"host {address} Host {a.room} {a.map} {a.mode} {int(not a.free)}"
         script = script_of(a.script, i + 1)
         env = {"OPENRAC_RAC4_MP_PLAY": what, "OPENRAC_RAC4_MP_SCRIPT": script or None,
                "OPENRAC_RAC4_MP_RULES": a.rules or None, "XDG_DATA_HOME": str(folder / "home"), "OPENRAC_UNCAPPED": None,
                "OPENRAC_RAC4_LOAD_SECONDS": "0", "OPENRAC_UNCAPPED_UNTIL": str(FAST), "OPENRAC_NO_BLEND": "1",
-               "OPENRAC_RAC4_MP_DUEL": str(a.duel) if a.duel else None, **dict(e.split("=", 1) for e in a.env)}
+               "OPENRAC_RAC4_MP_DUEL": str(a.duel) if a.duel else None, **(HEADLESS if n >= a.drawn else {}), **dict(e.split("=", 1) for e in a.env)}
         shape = a.aspects[i % len(a.aspects)]
         across, down = (int(n) for n in shape.split(":"))
         settings = {"window_size": f"{720 * across // down}x720", "aspect": shape}
-        if a.players > CROWD and i > 1:
+        if a.room > CROWD and i > 1:
             settings = {**LIGHT, "aspect": shape}
-        results[i] = hidden_run.run(a.exe, a.data, a.levels, folder,
+        results[n] = hidden_run.run(a.exe, a.data, a.levels, folder,
                                     press=MENU if script else presses(i, a.duel), frames=100000,
                                     shots=None, every=a.every, start=RUN_FROM, seconds=a.seconds, most=MOST, env=env,
                                     alone=False, settings=settings)
@@ -203,19 +224,20 @@ def judge_duel(views: list[View], kills: int) -> list[str]:
     return wrong
 
 
-def judge(views: list[View], room_only: bool) -> tuple[list[dict], list[str]]:
-    """The numbers of every pair, and what is wrong."""
+def judge(views: list[View], room_only: bool, room: int = 0, first: int = 1) -> tuple[list[dict], list[str]]:
+    """The numbers of every pair, and what is wrong. ROOM: the players in all, when some are on another computer."""
     wrong = []
-    for i, v in enumerate(views):
-        if v.members < len(views):
-            wrong.append(f"console {i + 1}: {v.members} of {len(views)} players in its room")
+    room = room or len(views)
+    for i, v in enumerate(views, first - 1):
+        if v.members < room:
+            wrong.append(f"console {i + 1}: {v.members} of {room} players in its room")
         elif v.phase < PLAYING and not room_only:
             wrong.append(f"console {i + 1}: never in the match (phase {v.phase})")
     pairs = []
     if room_only or wrong:
         return pairs, wrong
-    for i, v in enumerate(views):
-        for j, other in enumerate(views):
+    for i, v in enumerate(views, first - 1):
+        for j, other in enumerate(views, first - 1):
             if i == j:
                 continue
             got = compare(other.paths.get(other.me, []), v.paths.get(other.me, []))
@@ -242,11 +264,24 @@ def main() -> int:
                    help="the pictures' shapes, a console each and round again, as 4:3,21:9")
     p.add_argument("--env", action="append", default=[], help="NAME=VALUE for every console")
     p.add_argument("--free", action="store_true", help="no teams: everybody against everybody")
+    p.add_argument("--fight", type=int, default=0, metavar="KILLS")
     p.add_argument("--duel", type=int, default=0, metavar="KILLS")
     p.add_argument("--script", action="append", default=[], metavar='"CONSOLE SECONDS COMMAND;..."')
     p.add_argument("--rules", default="", help="bytes over the mode's rules: OFFSET=VALUE,..., the offset hexadecimal")
     p.add_argument("--room-only", action="store_true")
+    p.add_argument("--drawn", type=int, default=64, help="how many of the consoles here draw")
+    p.add_argument("--lan", default="", help="this computer's address, for consoles on another one")
+    p.add_argument("--join", default="", help="the match runs on another computer, at this HOST:PORT")
+    p.add_argument("--first", type=int, default=1, help="the number of the first console here")
+    p.add_argument("--room", type=int, default=0, help="the players in all, with --lan and --join")
     a = p.parse_args()
+    a.room = a.room or a.players
+    ends = a.duel or a.fight  # the kills that end a match
+    if a.fight:
+        a.script.append(f"0 {fight(a.fight)}")
+        a.rules = ",".join(filter(None, (a.rules, f"19={a.fight}")))  # RULE_KILLS
+    if a.join and (a.first < 2 or a.link):
+        p.error("--join needs --first of 2 or more, and has no --link")
     from menus import LocalServer  # rac3's, which the lab there uses too
 
     for name in ("exe", "data", "levels", "server_jar", "out"):
@@ -263,10 +298,14 @@ def main() -> int:
                       MAX_CONNECTIONS_PER_ADDRESS="64")
     server = LocalServer(a.server_jar, a.java, a.out / "server")
     links: list = [None] * a.players
+    from badlink import BadLink
     try:
-        server.start()
+        if not a.join:
+            server.start()
+        if a.lan:
+            links.append(BadLink(("127.0.0.1", server.port), "", address=a.lan).start())
+            (a.out / "server.txt").write_text(f"{a.lan}:{server.port}\n")
         if a.link:
-            from badlink import BadLink
             for i in range(1, a.players):
                 links[i] = BadLink(("127.0.0.1", server.port), a.link, seed=i, address=f"127.0.0.{i + 1}").start()
                 links[i].endpoint = f"127.0.0.{i + 1}:{server.port}"
@@ -277,18 +316,18 @@ def main() -> int:
         server.stop()
     texts = [r.log.read_text(errors="replace") if r else "" for r in runs]
     views = [View(t) for t in texts]
-    pairs, wrong = judge(views, a.room_only or bool(a.duel))
-    if a.duel and not wrong:
-        wrong = judge_duel(views, a.duel)
+    pairs, wrong = judge(views, a.room_only or bool(ends), a.room, a.first)
+    if ends and not wrong:
+        wrong = judge_duel(views, ends)
         print(f"{views[0].matches} matches, deaths by client {views[0].ended}, "
               f"results (slot, kills, deaths) {views[0].results}")
     wrong += [f"console {i + 1} crashed (exit {r.exit_code})" if r else f"console {i + 1} did not start"
-              for i, r in enumerate(runs) if not r or r.status == "crash"]
+              for i, r in enumerate(runs, a.first - 1) if not r or r.status == "crash"]
     for x in pairs:
         print(f"console {x['viewer']} sees {x['hero']}: late {x['late']} ms, off {x['off']:.2f}, "
               f"worst {x['worst']:.2f}, still {x['still']:.0%} of {x['ran']} looks")
     rates = [traffic(t) for t in texts]
-    for i, r in enumerate(rates):
+    for i, r in enumerate(rates, a.first - 1):
         if r:
             print(f"console {i + 1}: {r[0]:.1f} kB/s out, {r[1]:.1f} in, {r[2]:.0f} datagrams/s out, {r[3]:.0f} in")
     (a.out / "online.json").write_text(json.dumps(

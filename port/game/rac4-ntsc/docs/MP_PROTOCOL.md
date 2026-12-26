@@ -210,8 +210,12 @@ serves them. Two more places hold ten and are the port's now, in `GUEST_PORT_LOW
 - a Conquest node keeps its players' votes in 3 x 10 bytes: 3 x 32 at 0x50700000, by the node
   (`hand/overlay_40F880.c` and the three beside it).
 
-A jump pad (0x004B04F8) and a teleporter (0x003DF978) have two more copies of their variables there, at
-0x50780000. Left at ten: the disc's own score list (the port draws its own).
+A jump pad (0x004B04F8) and a teleporter (0x003DF978) have two more copies of their variables there.
+The first 7 MiB are available for skins. Votes use 4096 × 96 bytes and end just before 0x50760000.
+The 640 pairs of 512-byte pad records fill the rest through 0x507FFFFF.
+
+The HUD sorts up to 24 scores using `HUD_ROWS` and `HUD_ORDER`. The port draws the full scoreboard
+separately from the game's limited set of visible rows.
 
 ## 10. For the port's screens
 

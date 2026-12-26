@@ -200,6 +200,13 @@ code	func_L01_004BE540	0x004BE540	same_place	two points no more than 0.001 apart
 code	func_L01_003C9108	0x003C9108	mission_pad_update	moby class 3950: ends or starts a mission and puts the heroes at a cuboid; its variables have the mission at +0x6C, the cuboid at +0x74 (-1 none), the next pad at +0x78
 code	func_004A1E70	0x004A1E70	title_menu_open	the title's five rows: single player, cooperative play, multiplayer, game settings, language
 code	func_004A2158	0x004A2158	single_player_menu_open	New Game and Load; the cursor is on Load when the card has a saved game
+code	func_004A2020	0x004A2020	title_coop_open	COOPERATIVE PLAY chosen: with a second controller it opens the page of New Game and Load for two players, else message 14207
+code	func_004A20C8	0x004A20C8	title_multiplayer_open	MULTIPLAYER chosen: page 0x22, whose menus begin with their first page (0x0021DE80, what they begin with: 0 the first page, 2 the network's; 0x00707C28)
+code	func_004A22D8	0x004A22D8	title_set_for_two	whether New Game and Load are for two players (0x0021F66C); 0x004A22E0 gives it
+code	func_004A22E8	0x004A22E8	title_new_game	New Game chosen: page 8, the difficulties
+code	func_004A2308	0x004A2308	title_load	Load chosen: page 7, the saves
+code	func_004A0040	0x004A0040	row_box_fill	the rows of a box (0x00307254, 0x200 bytes each): 12 bytes a row, whether it can be chosen, its text, what choosing it calls
+code	func_0049F2F0	0x0049F2F0	row_box_open	opens a box of rows, lays it out for their number and keeps what Triangle calls (+0x40); nothing when it is open (+0x24)
 code	func_004B5FF0	0x004B5FF0	pause_menu_open	the pause menu's rows, each a text, an action and whether it is on
 code	func_004B6378	0x004B6378	pause_options_open	the pause menu's Options: controls, settings, save, load, quit
 code	func_005127A8	0x005127A8	hero_take_damage	takes a hit's points from a hero's health; the hook point rac4.player.take_damage
@@ -235,7 +242,8 @@ code	func_0054ACE8	0x0054ACE8	challenge_is_available	whether a mission's require
 code	func_0046B3B8	0x0046B3B8	challenge_bolt_reward	the bolts a mission pays; the hook point rac4.mission.bolt_reward
 code	func_0046B330	0x0046B330	mission_points_reward	the Dread Points a mission pays, half as much each time it was done before; the hook point rac4.mission.points_reward
 code	func_L01_0064FAF0	0x0064FAF0	skill_point_complete	earns a skill point of level, once; the hook point rac4.skill_point.complete
-code	func_L01_005842A8	0x005842A8	mission_complete	the current mission won; the hook point rac4.mission.complete
+code	func_L01_005842A8	0x005842A8	mission_begin	the mission in place begins, before its opening scene: heroes healed on the station, its row's bit 2 (begun), an autosave; the controller's state 5 calls it
+code	func_L01_00584568	0x00584568	mission_complete	the current mission won (the controller's state 13): its count of wins and difficulty, its pay (func_L01_00585828), what it opens, an autosave; the hook point rac4.mission.complete
 code	func_004F3DA8	0x004F3DA8	level_change_begin	the way to the next level; the hook point rac4.level.load
 code	func_0045CA60	0x0045CA60	level_change_request	asks for a level; the hook point rac4.level.request
 code	func_L00_00664CF8	0x00664CF8	checkpoint_restore_level	puts the players, the fog and the level's part back as the last checkpoint kept them, or clears it when there is none; the hook point rac4.level.restore_checkpoint
@@ -278,6 +286,10 @@ code	func_004E8068	0x004E8068	vif1_handler_add	the end of a frame's list by inte
 code	func_00490968	0x00490968	particle_alloc	a free one of 0x800 particles; while the count at 0x0021F398 is not negative only every fourth call gets one
 code	func_L01_005BE8A0	0x005BE8A0	particle_alloc_always	jumps past that count; level 0 has another wrapper of the same shape in its place
 code	func_004EEEB0	0x004EEEB0	movie_play	the native player answers it, so 0x004EF430, 0x004EF608 and the MPEG library at 0x0013CFE0 to 0x00146AD8 do not run
+code	func_00488A98	0x00488A98	movie_text	advances the movie clock at 0x00237074 each blank and chooses the title prompt or subtitles
+code	func_004496E0	0x004496E0	movie_press_start	title prompt with a 100-blank colour pulse when the movie flags at 0x0021DAD8 equal 1
+code	func_00449840	0x00449840	movie_subtitles	level 0's 0x005B0670 reads the 18-byte cues at the pointer at 0x002370B8 and draws marked lines or boxed dialogue
+code	func_00455E78	0x00455E78	text_box_wrap	measures or draws the wrapped lines in a text box initialised by 0x00455E40
 code	func_00127030	0x00127030	vblank_wait	polls for the vertical blank; no caller, nor of 0x001270C0
 code	func_00128310	0x00128310	serial_putc	a character to the development serial port; only 0x001283F8 calls it
 code	func_01EA9D28	0x01EA9D28	random_seed	the online library's random numbers from the timers, whose registers are plain memory in the port
@@ -433,3 +445,24 @@ code	func_L01_00577C70	0x00577C70	collision_relocate	a level's collision address
 code	func_0044CFE8	0x0044CFE8	effects_begin	the effects' pass begins: seven settings from 0x003D76C0 (blend, tests, wrap, fog colour, filter, depth) sent, and written into the record at 0x00239540, so that none is sent again while it holds
 data	-	0x00239540	draw_settings_known	what the effects' pass has set: +0x00 in use, +0x18 blend, +0x20 wrap, +0x28 fog colour, +0x30 tests, +0x38 filter, +0x40 texture, +0x48 depth
 data	D_003DA650	0x003DA650	moby_blend_rows	MobyProc's settings, six rows: +0x20 ALPHA (its low half 0x48 for mode bit 0x200), +0x30 TEST 0x5360b, +0x40 TEST 0x52001 (mode bit 0x2000: depth alone, then 0x51001, colour alone), +0x50 ALPHA by a fixed weight
+code	func_L01_00524DD0	0x00524DD0	any_input	whether a player presses a button (Start not counted) or moves a stick by more than 0.1
+code	func_L01_00524D18	0x00524D18	scene_camera_leave	ends the camera a scene leaves behind (kind 0x17) at the first input: until then its last view stays, without the HUD, as at the start of levels 4 and 5
+code	func_0043AF40	0x0043AF40	camera_choose	picks a player's camera of 48 by each kind's own test and its priority, then runs it; the kind the hero wants is at hero +0x2DDC
+code	func_L01_004D9BD0	0x004D9BD0	vehicle_arrival	the light a vehicle comes in with: brightens, rises, stands, fades (class 0x276E)
+code	func_L01_004DA300	0x004DA300	vehicle_arrival_disc	its disc: a fan of 17 points, opaque with alpha 0xFF for the screen glow
+code	func_L01_004DA638	0x004DA638	vehicle_arrival_column	its column: a ring of 17 pairs and a cap, opaque with alpha 0xFF for the screen glow
+data	-	0x003D7770	effect_blends	fifteen settings of the effects by number, 0x30 bytes each: +0x10 blend word, +0x20 tests (4 = opaque, alpha at least 0x60)
+data	-	0x0021EC30	effect_blends_marked	which of the first five settings set bit 0 of 0x002209B8
+code	func_L01_003CC6D0	0x003CC6D0	weather_zone_update	sets the active weather on changing zones unless a cheat overrides it
+code	func_004D08B0	0x004D08B0	cheat_weather	cycles the weather override, skipping Lightning Mist
+data	D_0021DE38	0x0021DE38	cheat_colour_filter	0 off, 1 Colorblind, 2 Sepia Tone
+data	D_L00_002202DC	0x002202DC	weather_id	0 off, positive from a zone, negative from the Weather cheat
+data	D_0021DED0	0x0021DED0	weather_distance_tint	whether to mix in a softened and tinted copy of the view by depth
+code	func_L00_0068E1C0	0x0068E1C0	weather_draw	the zone's snow, weather through openings and the layers over the view
+code	func_L00_0068D9A0	0x0068D9A0	weather_layers	the flat tint with lightning and the two mappings of a scrolling texture
+code	func_L00_0068AC58	0x0068AC58	colour_filter	draws the view in shades of grey or sepia by the green channel
+code	func_004F8778	0x004F8778	screen_composite	a copy over the view by destination alpha or fixed weight, mixed or added
+data	D_00242080	0x00242080	hero_respawn_history	0046B4E0 and L00_005DC9A8 index two 0x110 rings before the rewards at 0x2422A0
+data	D_00171B67	0x00171B67	start_weapons	00516C30 stores the selected item here, two bytes before 00527340 checks the unlock list
+data	D_0020B480	0x0020B480	campaign_player_stats	L01_0064F6C8 passes rows at +0 and +2A0 to class 2682, L15_004EC300 saves 540 bytes
+data	D_00329B00	0x00329B00	mission_results	004FC160 copies 29 words, 004B4348 displays words 3 and 4 as personal kills

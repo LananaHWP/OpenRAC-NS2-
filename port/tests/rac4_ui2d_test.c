@@ -91,6 +91,13 @@ int func_00448A68(int player);
 gaddr func_00448A20(int layout);
 void func_004FA8D0(void);
 void func_004FAAA8(void);
+void func_L00_0068C370(void);
+void func_L00_0068BEE0(gaddr cursor, int layer);
+void func_004F8778(
+    int texture, int width, int height, int add, int distance, int weight, unsigned rgb, unsigned z
+);
+void func_L00_0068AC58(int red, int green, int blue);
+void func_004FB940(void);
 void func_0050C2B0(gaddr element, float opacity, int rect, int arg);
 void func_0044DE80(int list, int name, unsigned long long word, int always);
 void func_004597B8(int alternate);
@@ -173,6 +180,10 @@ void rac4_wide_holds(int on) {
 
 void rac4_wide(int on) {
     openrac_frame_wide(on || wide_held);
+}
+
+int rac4_wide_held(void) {
+    return wide_held;
 }
 
 void openrac_ui_view(const openrac_ui_split_view* view) {
@@ -403,29 +414,18 @@ int func_00497810(unsigned player) {
     return 0;
 }
 
-/* The whole picture's work without a split screen (views.c). */
+/* A view's area in the wide picture (views.c). */
+static const float* view_area;
 int rac4_view_covers(float rect[4]) {
-    (void)rect;
-    return 0;
+    if (!view_area) {
+        return 0;
+    }
+    memcpy(rect, view_area, 4 * sizeof(float));
+    return 1;
 }
 
 int rac4_views_beside(void) {
     return 0;
-}
-
-static int wide_held;
-
-int rac4_wide_held(void) {
-    return wide_held;
-}
-
-void rac4_wide_holds(int on) {
-    wide_held = on;
-    openrac_frame_wide(on);
-}
-
-void rac4_wide(int on) {
-    openrac_frame_wide(on || wide_held);
 }
 
 int rac4_beside_hud(rac4_hud_beside* hud) {
@@ -504,6 +504,12 @@ void func_0044D1B8__game(gaddr a) {
     (void)a;
 }
 
+void func_L00_005B5040__game(gaddr a) {
+    (void)a;
+}
+void func_L00_005B50C0__game(gaddr a) {
+    (void)a;
+}
 void func_0044D238__game(gaddr a) {
     (void)a;
 }
@@ -535,8 +541,14 @@ void rac4_view_interface(int on) {
     (void)on;
 }
 
-void rac4_view_line(int* y0, int* y1, int* x0, int* x1) {
+int rac4_view_line(int* y0, int* y1, int* x0, int* x1) {
     (void)y0, (void)y1, (void)x0, (void)x1;
+
+    return 1;
+}
+
+void rac4_view_lines(int on) {
+    (void)on;
 }
 
 void func_004E7830(int mask) {
@@ -1296,8 +1308,113 @@ gaddr openrac_relocate_level_data(int from, gaddr address) {
 
 void func_L00_005B0A10__game(void) {}
 
+static openrac_atmosphere air;
+static int effects, finished;
+
 void openrac_frame_screen_effect(const openrac_screen_effect* effect) {
     effect_drawn = *effect;
+    if (effect->kind == OPENRAC_SCREEN_ATMOSPHERE) {
+        CHECK(effect->atmosphere != NULL);
+        air = *effect->atmosphere;
+        ++effects;
+    }
+}
+
+void func_004FB940__game(void) {
+    ++finished;
+}
+
+static int other_copies;
+void func_004F8778__game(
+    int texture, int width, int height, int add, int distance, int weight, unsigned rgb, unsigned z
+) {
+    CHECK(texture == 123 && width == 256 && height == 256 && !add && distance);
+    CHECK(weight == 128 && rgb == 0x808080 && z == 0xFFFF);
+    ++other_copies;
+}
+
+int func_L00_0068BD20(int layer, gaddr colours, gaddr corners, int scaled) {
+    CHECK((layer == 0 || layer == 1) && scaled == 1);
+    GREF(uint32_t, colours) = 0x20100804;
+    GREF(uint32_t, colours + 4u) = 0x40302010;
+    const float uv[16] = {0, 0, 1024, 0, 0, 512, 1024, 512,
+                          1024, 0, 1024, 512, 0, 0, 0, 512};
+    memcpy(G(corners), uv, sizeof uv);
+    return 1;
+}
+
+static void test_atmosphere(void) {
+    const gaddr weather = 0x004CD450u;
+    const float right[4] = {256, 0, 640, 416};
+    const float lower[4] = {-128, 208, 640, 416};
+
+    /* A weather volume uses only its own copy, even if other images have the same shape. */
+    openrac_game_ui_image image = {0};
+    const uint64_t copy = 0x620010000ull | 0x3BE0u;
+
+    GREF(uint32_t, 0x00223084u) = 0x3BE000u;
+    CHECK(rac4_strip_image(copy, &image) == OPENRAC_STRIP_PICTURE);
+    CHECK(rac4_strip_image(copy + 1u, &image) != OPENRAC_STRIP_PICTURE);
+    GREF(uint32_t, 0x00223084u) = 0;
+    CHECK(rac4_strip_image(copy, &image) != OPENRAC_STRIP_PICTURE);
+
+    GREF(gaddr, 0x002202F8u) = weather;
+    GREF(uint32_t, weather + 0x50u) = 2;
+    GREF(uint8_t, weather + 0x68u) = 2;
+    GREF(float, 0x00237240u + 0xA0u) = 32.0f;
+    GREF(float, 0x00237240u + 0xA4u) = 1048576.0f;
+    func_004F8778(123, 256, 256, 0, 1, 128, 0x808080, 0xFFFF);
+    func_004FB940();
+    CHECK(other_copies == 1 && effects == 0 && finished == 1);
+
+    // The two tints, a rotating veil and Sepia Tone share one draw on the lower view.
+    wider_now = 1.5f;
+    views_drawing = 1;
+    view_area = lower;
+    func_L00_0068C370();
+    func_004F8778(0, 256, 256, 0, 1, 128, 0x201008, 0xFFFF);
+    func_004F8778(0, 256, 256, 0, 0, 192, 0x807060, ~0u);
+    func_L00_0068BEE0(0, 0);
+    func_L00_0068BEE0(0, 1);
+    func_004F8778(0, 256, 208, 1, 1, 128, 0x808080, 0xFFFF);
+    func_L00_0068AC58(128, 128, 100);
+    CHECK(effects == 0);
+    func_004FB940();
+    CHECK(effects == 1 && finished == 2 && effect_drawn.blur == 2);
+    CHECK(air.view_height == 0.5f);
+    CHECK(effect_drawn.depth == 65535 && effect_drawn.near_plane == 0.03125f);
+    CHECK(effect_drawn.far_plane == 1024 && air.monochrome == 0x80648080u);
+    CHECK(air.distance_tint == 0x80201008u && !air.distance_add);
+    CHECK(air.fixed_tint == 0xC0807060u && !air.fixed_add);
+    CHECK(air.veil.pixels == 0x004000C0u && air.veil_add && air.veil.width == 64);
+    CHECK(!air.veil_uses_alpha);
+    CHECK(air.colour[0] == 0x20100804u && air.colour[1] == 0x40302010u);
+    CHECK(NEAR(air.uv[0][0], -0.25f) && NEAR(air.uv[0][6], 1.25f));
+    CHECK(NEAR(air.uv[0][7], 0.5f) && NEAR(air.uv[1][6], 0.5f));
+    CHECK(NEAR(air.uv[1][7], 1.25f));
+
+    // A tall view uses half the width. No tints or filter leak from the last view.
+    view_area = right;
+    GREF(uint8_t, weather + 0x68u) = 0;
+    GREF(uint8_t, weather + 0x69u) = 2;
+    func_L00_0068BEE0(0, 1);
+    func_004F8778(0, 256, 208, 1, 1, 128, 0x808080, 0xFFFF);
+    func_004FB940();
+    CHECK(effects == 2 && !air.distance_tint && !air.fixed_tint && !air.monochrome);
+    CHECK(air.veil_uses_alpha);
+    CHECK(NEAR(air.uv[0][0], -0.125f) && NEAR(air.uv[0][6], 0.625f));
+    CHECK(NEAR(air.uv[0][7], 1.0f));
+    view_area = NULL;
+    wider_now = 1.0f;
+    views_drawing = 0;
+
+    func_L00_0068AC58(128, 128, 128);
+    func_004FB940();
+    CHECK(effects == 3 && !air.veil.pixels && air.monochrome == 0x80808080u);
+    CHECK(!effect_drawn.depth && !effect_drawn.blur);
+    func_004FB940();
+    CHECK(effects == 3 && finished == 5);
+    usual();
 }
 
 static void test_letterbox(void) {
@@ -1327,14 +1444,33 @@ static void test_letterbox(void) {
     framed_now = 0;
 }
 
-/* A weapon's upgrade: the black that clears its frame left out, its fade kept, the sides covered. */
+/* A weapon's upgrade: the black that clears its frame left out, its fade kept, its backdrop wide. */
 void func_L00_0067FAE0(void);
 void func_L00_005AF6F8(void);
-static int upgrade_layers = 0x70, upgrade_fade;
+static int upgrade_fade;
+static float upgrade_away = 10.0f, upgrade_half = 7.0f;
+
+/* A quad square before the camera, which looks along x with its left along y. */
+static void upgrade_quad(void) {
+    const gaddr record = 0x00722000u;
+
+    memset(G(record), 0, 0x90);
+    memset(G(0x00229BC0u), 0, 0x50);
+    GREF(float, 0x00229BC0u) = 100.0f;
+    GREF(float, 0x00229BE0u) = GREF(float, 0x00229BF4u) = GREF(float, 0x00229C08u) = 1.0f;
+
+    for (gaddr i = 0; i < 4; ++i) {
+        GREF(float, record + 16u * i) = 100.0f + upgrade_away;
+        GREF(float, record + 16u * i + 4u) = i < 2 ? upgrade_half : -upgrade_half;
+        GREF(float, record + 16u * i + 8u) = (i & 1) != 0 ? upgrade_half : -upgrade_half;
+    }
+
+    func_0044DB58(0, record, 0, 0);
+}
 
 void func_L00_0067FAE0__game(void) {
     func_00449BF8(0, 0, 0, 0x80);
-    GREF(int32_t, 0x00222188u) = upgrade_layers;
+    upgrade_quad();
 
     if (upgrade_fade != 0) {
         func_00449BF8(0, 0, 0, upgrade_fade);
@@ -1360,14 +1496,22 @@ static void test_upgrade(void) {
     func_00449BF8(0, 0, 0, 0x80);
     CHECK(fills == fills_before + 2);
 
-    /* At 16:9 an eighth of the window is covered on each side, not while the level is drawn. */
+    /* At 16:9 the backdrop reaches a third further to each side, its height the same. */
+    CHECK(NEAR(world_quad.corner[0][1], 7.0f));
     wider_now = 4.0f / 3.0f;
     func_L00_0067FAE0();
-    CHECK(bar_count == bars_before + 2 && !wide_now);
-    CHECK(NEAR(bars[bars_before & 1][2], 64.0f) && NEAR(bars[(bars_before + 1) & 1][0], 448.0f));
-    upgrade_layers = 0x100FF;
+    CHECK(NEAR(world_quad.corner[0][1], 28.0f / 3.0f) && NEAR(world_quad.corner[3][1], -28.0f / 3.0f));
+    CHECK(NEAR(world_quad.corner[1][2], 7.0f) && NEAR(world_quad.corner[1][0], 110.0f));
+    /* The noise is large enough; outside the upgrade nothing is widened. */
+    upgrade_away = 0.5f;
+    upgrade_half = 1.0f;
     func_L00_0067FAE0();
-    CHECK(bar_count == bars_before + 2);
+    CHECK(NEAR(world_quad.corner[0][1], 1.0f));
+    upgrade_away = 10.0f;
+    upgrade_half = 7.0f;
+    upgrade_quad();
+    CHECK(NEAR(world_quad.corner[0][1], 7.0f));
+    CHECK(bar_count == bars_before);
     wider_now = 1.0f;
 }
 
@@ -1425,6 +1569,10 @@ void rac4_menu_cleared(void);
 
 void rac4_menu_cleared(void) {}
 
+void rac4_menu_covered(void);
+
+void rac4_menu_covered(void) {}
+
 void rac4_menu_log_left_out(uint64_t texture, float x, float y);
 
 void rac4_menu_log_left_out(uint64_t texture, float x, float y) {
@@ -1454,6 +1602,7 @@ int main(void) {
     test_letterbox();
     test_upgrade();
     test_glow();
+    test_atmosphere();
     test_sides();
     free(memory);
     return 0;

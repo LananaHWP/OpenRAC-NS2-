@@ -111,6 +111,14 @@ void draw_prompt_popup(Front& front) {
         memory.prompt_most,
         memory.prompt_secret
     );
+
+    // A code reads the same however it was typed.
+    if (memory.prompt_then.kind == OPENRAC_FRONT_DO_COOP_JOIN) {
+        for (char& each : memory.prompt) {
+            each = each >= 'a' && each <= 'z' ? static_cast<char>(each - 'a' + 'A') : each;
+        }
+    }
+
     const Area row = area.cut_bottom(theme::kAnswer);
     const bool filled = memory.prompt.find_first_not_of(' ') != std::string::npos;
     done = ui.button(answer_area(row, 2, 0), say("OK"), filled) || done;

@@ -8,6 +8,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "coop.h"
 #include "mp_front.h"
 #include "mp_front_live.h"
 #include "openrac/game_host.h"
@@ -40,6 +41,11 @@ void func_L00_00747638(gaddr page) {
 
 /* How many heroes the game says this console plays; 1 when it has not said yet. */
 static int playing(void) {
+    /* Online the others sit at their own computers. */
+    if (rac4_coop_on()) {
+        return 1;
+    }
+
     const gaddr count = GREF(gaddr, LOCAL_PLAYERS);
 
     if (count == 0 || count > GUEST_RAM_SIZE - 4u || (count & 3u) != 0) {

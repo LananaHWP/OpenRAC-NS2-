@@ -4,7 +4,8 @@
 // A game's screen effects as native post passes (openrac_frame_screen_effect,
 // docs/port/SCREEN_EFFECTS.md): the target as drawn so far copied, shrunk to a half, a quarter
 // and an eighth, blurred there and put back over the target, with the game's tint, threshold and
-// strength. Drawn by the 2D renderer where the recording puts the effect.
+// strength. Weather and colour filters instead read the full-size view in one pass. They run
+// before the HUD on each view of a split frame.
 //
 // What it holds on the GPU is made at the first effect and freed by release(), while the graphics
 // device is open.
@@ -79,7 +80,12 @@ private:
     };
 
     // Builds the program if needed; false, with the effects off, when it does not build.
-    bool build();
+    bool build(bool atmosphere);
+    // The world's colour and (for weather) depth at full resolution, then one composite draw.
+    bool prepare_atmosphere(
+        const ScreenEffect& effect, const RenderTarget& target, unsigned readable, std::string& error
+    );
+    void draw_atmosphere(const ScreenEffect& effect, const RenderTarget& target);
     // Copies `target` from `readable` and sizes the three levels to it; false, with the reason in
     // `error`, when there is no memory for one of them.
     bool copy_target(const RenderTarget& target, unsigned readable, std::string& error);
@@ -109,15 +115,19 @@ private:
     // The copy put back over the target, from the frame's copy and the blurred half.
     void put_back(int mode, const RenderTarget& target);
 
-    gpu::Program m_program;         // The one program of every pass (screen_effect.frag).
+    gpu::Program m_atmosphere;
+    FrameBuffer m_world;
+    gpu::Texture m_veil;
+    std::shared_ptr<const Rgba8Image> m_veil_image;
+    gpu::Program m_program;         // The glow and soften passes (screen_effect.frag).
     gpu::Texture m_frame;           // The target as drawn so far, first row at the bottom.
     std::array<Level, 3> m_levels;  // A half, a quarter and an eighth of the target.
     std::deque<Level> m_halves;     // A MarkedGlow's steps from the target down to the first level.
     // The effect being applied, kept for the passes it runs.
     ScreenEffect m_effect{};
     gpu::AllocationRetry m_retry;  // When the copies are asked for again after a refusal.
-    // True once the shader failed; the effects stay off until release().
-    bool m_failed = false;
+    // A failed program stays off until release(). Other programs may still draw.
+    bool m_failed = false, m_atmosphere_failed = false;
 };
 
 }  // namespace openrac::renderer

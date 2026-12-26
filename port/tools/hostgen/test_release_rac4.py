@@ -5,6 +5,7 @@ release_host.py do for them. No disc and no decompilation is needed.
 
 Run with python3 -m unittest discover -s port/tools/hostgen -p test_release_rac4.py."""
 import json
+import re
 import struct
 import sys
 import tempfile
@@ -85,6 +86,36 @@ def addresses(by_hand=None):
 
 
 class Generator(unittest.TestCase):
+    def test_an_alias_of_main_becomes_its_own_level_function(self):
+        key = "src/levels/01_a/L01_00400008.c", "func_L01_00400008"
+        us, pal = discs()
+        us.names[1, 0x400008] = "func_00400000"
+        us.c[key] = ("func_00400000", (1, 0x400008))
+        pal.c[key] = ("func_L01_00400028", (1, 0x400028))
+        names = rac4.Names(us, pal, addresses(), {})
+        self.assertEqual(names.function(key[1]), "func_L01_00400028")
+        self.assertEqual(names.word("func_00400008", 1), "func_L01_00400028")
+        self.assertEqual(names.function("func_00400000"), "func_00400010")
+
+    def test_a_definition_can_supply_another_placement_than_its_callers_name(self):
+        table = {"names": {"func_00400000": "func_00400010"}, "units": {}}
+        rac4.name_definitions(table, {("src/game/a.c", "func_00400000"): "func_00400020"})
+        view = release.Release(table)
+        self.assertEqual(view.text("func_00400000", "src/game/a.c"), "func_00400020")
+        self.assertEqual(view.text("func_00400000", "src/game/b.c"), "func_00400010")
+
+    def test_multiplayer_menu_words_move_with_level_zero(self):
+        facts = json.loads((rac4.RELEASE / "release/release.json").read_text())
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "mp_front.c"
+            path.write_text("unsigned manager = 0x00220D14u, frames = 0x002209A4u;")
+            shifts = rac4.Addresses([["main", "002209A4", "00220D14", "0xA0"],
+                                     ["level_00", "002209A4", "002209A4", "0xB0"],
+                                     ["level_00", "00220D14", "00220D14", "0xC0"]], {})
+            names = rac4.Names(*discs(), shifts, {})
+            self.assertEqual(rac4.host_addresses([path], names, facts, {}),
+                             {"0x002209A4": "0x00220A54", "0x00220D14": "0x00220DD4"})
+
     def test_overlay_entry_and_text_length_take_precedence_over_boot_addresses(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -146,6 +177,35 @@ class Generator(unittest.TestCase):
         self.assertEqual(rac4.merge({"a": 1, "b": {"c": 2, "d": 3}, "e": 4}, {"about": "x", "b": {"c": 5}, "e": None}),
                          {"a": 1, "b": {"c": 5, "d": 3}})
 
+    def test_a_table_for_24_players_is_found_in_every_program(self):
+        """A table at one address in two programs of NTSC-U's can be at two on PAL."""
+        table = rac4.Addresses([["main", "00300000", "00310000", "0x0", "9"], ["level_06", "00300000", "00310000", "-0x80", "9"],
+                                ["level_41", "00300000", "00310000", "0x40", "9"]], {},
+                               [["8", "002F0000", "002F0010", "-0x80", "9"], ["8", "00320000", "00320010", "-0x80", "9"]])
+        unplaced = []
+        self.assertEqual(rac4.wide_place("at 00300010 4 10:41=00300100", table, unplaced),
+                         "at 00300010 4 10:6=002FFF90,8=002FFF90,41=00300140")
+        self.assertEqual(unplaced, [0, 1, 2, 4, 5, 7, 10, 11, 13, 14, 15])
+        self.assertEqual(rac4.wide_place("settings 00000124 4 10", table, []), "settings 00000124 4 10")
+        with self.assertRaises(ValueError):
+            rac4.wide_place("at 00300010 4 10:1=00300100", table, [])
+
+    def test_the_rooms_tables_are_where_the_host_c_reads_them(self):
+        """mp_wide.h's addresses in PAL's names (host/rac4_names.tsv) are mp/wide.json's, a map's in the maps' program."""
+        def places(folder):
+            wide = json.loads((folder / "mp/wide.json").read_text(encoding="utf-8"))["storage"]
+            return {name: (m[1], m[2]) for name, place in wide.items()
+                    if (m := re.match(r"at (\w+) \d+ \d+(?:.*\b41=(\w+))?", place))}
+        ours, pals = places(rac4.PRIMARY), places(rac4.RELEASE)
+        header = (rac4.PRIMARY / "host/mp_wide.h").read_text(encoding="utf-8")
+        names = dict(row[:2] for row in rac4.rows(rac4.RELEASE / "host/rac4_names.tsv"))
+        found = 0
+        for name, at in re.findall(r"^    X\((\w+), 0x([0-9A-F]{8})u", header, re.M):
+            k = ours[name].index(at)
+            self.assertEqual(names.get(f"0x{at}", f"0x{at}"), f"0x{pals[name][k]}", name)
+            found += 1
+        self.assertGreater(found, 25)
+
     def test_two_functions_that_are_one_on_pal_are_named_once(self):
         class Names:
             def word(self, text, level):
@@ -166,6 +226,8 @@ class Generator(unittest.TestCase):
         pals = json.loads((rac4.RELEASE / "hostgen.json").read_text(encoding="utf-8"))
         own = json.loads((rac4.RELEASE / "release/release.json").read_text(encoding="utf-8"))["hostgen"]
         names = json.loads((rac4.RELEASE / "release/release_names.json").read_text(encoding="utf-8"))["names"]
+        for key in ("wide", "wide_c"):
+            self.assertTrue((rac4.RELEASE / pals["asm"][key]).is_file(), key)
         self.assertEqual([k for k in ours if k not in pals and k not in own], [])
         for key, value in ours.items():
             if key in own or key == "about":
@@ -268,6 +330,17 @@ class Words(unittest.TestCase):
     def test_words_between_two_runs_are_paired_by_their_neighbours(self):
         self.assertEqual(rac4_pal60.between([1, 60, 2, 3], [1, 50, 2, 3]), [(1, 1)])
         self.assertEqual(rac4_pal60.between([1, 60, 2], [1, 50, 7, 2]), [])
+
+    def test_a_section_without_relocation_runs_and_a_moved_table(self):
+        us = struct.pack("<6I", 7, 60, 8, 48 << 16, bits(0.05), 9)
+        pal = struct.pack("<7I", 42, 7, 50, 8, 40 << 16, bits(0.06), 9)
+        self.assertEqual(rac4_pal60.section_times(us, pal, 0x1000, 0x2000, lambda x: None),
+                         [(0x2008, 50, 60), (0x2010, 40 << 16, 48 << 16), (0x2014, bits(0.06), bits(0.05))])
+
+    def test_a_pointer_that_looks_like_packed_ticks(self):
+        us = struct.pack("<3I", 7, 48 << 16, 9)
+        pal = struct.pack("<3I", 7, 40 << 16, 9)
+        self.assertEqual(rac4_pal60.section_times(us, pal, 0x1000, 0x2000, {48 << 16: 40 << 16}.get), [])
 
     def test_an_instance_files_numbers(self):
         def file(*words):

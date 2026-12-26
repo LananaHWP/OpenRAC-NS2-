@@ -60,7 +60,10 @@ struct Look {
     float small_size = 1.0f;
     float shadow_across = 0.25f;
     float slide = 1.0f;  // How much of the way up a screen comes in from below.
+    float row_side = 0.5f;  // Beside an invited friend's row, in pads.
+    float row_mark = 0.0f;  // What a chosen row's own mark takes at its right end.
     float bar = 3.0f;    // The width of a list's scroll bar.
+    bool clear_keys = false;  // A popup moves up while the on-screen keys are out.
     bool rules = true;   // A line under every row, a colon after the name of an option.
     float touch_result_pitch = 19.0f;    // Least height of a score row under a finger.
     bool split_loading_players = false;  // Allow a second column for a crowded room.
@@ -72,7 +75,7 @@ struct Look {
     Frame (*online)(Front& front, std::string_view title) = nullptr;
     Frame (*create)(Front& front, std::string_view title) = nullptr;
     Frame (*staging)(Front& front, std::string_view title) = nullptr;
-    // The campaign for two; a game without it has none of these.
+    // The campaign with others; a game without it has none of these.
     Frame (*coop)(Front& front, std::string_view title) = nullptr;
     Frame (*coop_host)(Front& front, std::string_view title) = nullptr;
     Frame (*coop_staging)(Front& front, std::string_view title) = nullptr;

@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "../../common/lib/mp_known.h"
+#include "coop_online.h"
 #include "menu_backdrop.h"
 #include "mp_front_live.h"
 #include "mp_front_parts.h"
@@ -34,6 +35,7 @@
 #define PAGE_NUMBER 0x9Cu /* what 0x0071C158 returns */
 #define PAGE_IS_POPUP 0xA8u
 #define PAGE_NETWORK_SETUP 0xE
+#define PAGE_MULTIPLAYER 0x1A
 /* GAME SCORE: 0x00707C28 opens the one or the other after a match. */
 #define PAGE_SCORE 0x12
 #define PAGE_SCORE_AFTER 0x18
@@ -82,6 +84,7 @@ void func_0054CC60__game(void);
 
 static int g_open;    /* the online screens stand in the menu's place */
 static int g_drawing; /* they drew the last frame of this program */
+static int g_coop;    /* they begin with the co-op games: opened from the title's co-op */
 static int g_loading; /* the frame being drawn is of LOADING */
 static uint32_t g_program;
 static openrac_front_state g_state;
@@ -278,12 +281,25 @@ static void open_front(void) {
     g_drawing = 0;
     /* The button that opened them chooses nothing on them. */
     g_pad_before = ~0u;
+    openrac_front_begin(g_coop ? OPENRAC_FRONT_COOP : OPENRAC_FRONT_ONLINE);
     mp_known_use("rac4-servers.txt");
     rac4_front_go_online();
 }
 
+void rac4_front_want_coop(void) {
+    g_coop = 1;
+}
+
 void rac4_front_close(void) {
+    const gaddr manager = GREF(gaddr, MENU_MANAGER);
+
+    /* From the title straight here no page of the menus was open yet. */
+    if (g_open && manager != 0 && GREF(gaddr, manager + MANAGER_PAGE) == 0) {
+        GREF(int32_t, manager + MANAGER_NEXT) = PAGE_MULTIPLAYER;
+    }
+
     g_open = 0;
+    g_coop = 0;
     g_drawing = 0;
     rac4_skin_close();
     openrac_front_reset();
@@ -340,6 +356,16 @@ void func_L00_00719430(gaddr manager) {
 void func_L00_00718910(gaddr manager) {
     if (g_open) {
         rac4_front_tick();
+    }
+
+    rac4_coop_online_tick();
+
+    /* After a campaign its room is on show again. */
+    if (rac4_coop_take_return() && !g_open) {
+        rac4_front_want_coop();
+        open_front();
+    }
+    if (g_open) {
         return;
     }
 

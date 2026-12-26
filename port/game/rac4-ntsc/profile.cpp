@@ -30,6 +30,7 @@
 #include "game/common/scenery_sway.h"
 #include "openrac/guest.h"
 #include "polaris/core/math.h"
+#include "polaris/features/scene/level.h"
 
 // The pack of the loading screen that plays (host/tools.c).
 extern "C" int rac4_loading_scene(void);
@@ -438,6 +439,65 @@ bool essential_moby(int class_id) {
 }
 
 // The game's profile: its memory read, and what its engine does otherwise.
+// ---- The weapon upgrade's frame ----
+
+// The class (0x004EABC8's last): one flat model over the whole picture, 48 by 36 with its rim past the
+// 4:3 picture's sides; it stands 0.35 before the camera at a scale of 0.01, where half of that
+// picture's width is this much of the model (0x004EDB80, and the view's 0.55501467 radians).
+constexpr int kUpgradeFrame = 0x2715;
+constexpr float kUpgradeFrameHalf = 21.71f;
+
+// Gives the frame's corner pieces joints of their own, 1 on the left and 2 on the right, so that a
+// wider picture has them at its sides, whole and unstretched. The edges between them and the middle
+// get longer; they are one colour along. A model of any other shape is left alone.
+void upgrade_frame_sides(scene::LevelData& level) {
+    const auto found = level.moby_classes.find(kUpgradeFrame);
+
+    // A level without it, or a mod's model in its place.
+    if (found == level.moby_classes.end() || found->second.second
+        || found->second.first >= level.models.size()) {
+        return;
+    }
+
+    const scene::Model& model = level.models[found->second.first];
+    std::vector<std::uint32_t> used;
+
+    // The vertices of its triangles.
+    for (const scene::Primitive& part : model.primitives) {
+        for (std::uint32_t i = 0; i < part.index_count; ++i) {
+            const std::size_t at = std::size_t{part.first_index} + i;
+
+            if (at >= level.indices.size() || level.indices[at] >= level.vertices.size()) {
+                return;
+            }
+
+            used.push_back(level.indices[at]);
+        }
+    }
+
+    constexpr float kMiddle = 0.01f, kSide = 15.0f;
+
+    const auto known = [&](std::uint32_t v) {
+        const float across = std::fabs(level.vertices[v].position[0]);
+
+        return across < kMiddle || across > kSide;
+    };
+
+    // Nothing of the retail model lies between its middle and its corner pieces.
+    if (!std::ranges::all_of(used, known)) {
+        return;
+    }
+
+    // Each vertex wholly on its part's joint.
+    for (const std::uint32_t v : used) {
+        scene::Vertex& vertex = level.vertices[v];
+        const float across = vertex.position[0];
+
+        vertex.joints[0] = across < -kMiddle ? 1 : across > kMiddle ? 2 : 0;
+        vertex.weights[0] = 1.0f;
+    }
+}
+
 class Profile final : public host::GameProfile {
 public:
     [[nodiscard]] host::GameState read_state(
@@ -467,6 +527,28 @@ public:
         if (const auto live = read_live_moby(ram, moby)) {
             add_drawn_parts(ram, *live, mobys);
         }
+    }
+
+    // The weapon upgrade's frame has sides of its own.
+    [[nodiscard]] LevelGeometryPreparer level_geometry_preparer() const override {
+        return upgrade_frame_sides;
+    }
+
+    [[nodiscard]] bool prepares_every_renderer() const override { return true; }
+
+    [[nodiscard]] std::vector<std::array<float, 16>> parts_in_wide_picture(
+        int class_id, float wider
+    ) const override {
+        // A 4:3 picture shows the frame as it is.
+        if (class_id != kUpgradeFrame || wider <= 1.001f) {
+            return {};
+        }
+
+        std::vector<std::array<float, 16>> parts(3, renderer::identity());
+
+        parts[1][12] = -kUpgradeFrameHalf * (wider - 1.0f);
+        parts[2][12] = kUpgradeFrameHalf * (wider - 1.0f);
+        return parts;
     }
 
     // A local game is for up to four (host/pad.c).
