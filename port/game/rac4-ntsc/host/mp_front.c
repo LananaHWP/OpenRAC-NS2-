@@ -74,6 +74,9 @@ void func_L00_007647B0(int sound);
 void func_L00_00719430__game(gaddr manager);
 void func_L00_00718910__game(gaddr manager);
 void func_L00_00707F28__game(void);
+void func_00448788(void);      /* the settings a view's 2D starts with */
+void func_00454338(void);      /* the font's page forgotten */
+void func_00496A78(int page);  /* draws a page of the interface */
 void func_0054C8C0__game(void);
 void func_0054CC60__game(void);
 
@@ -366,6 +369,23 @@ static int shows_score(gaddr manager) {
     return 0;
 }
 
+/* The frame drawn is one of 0x00707FD0, which counts itself in here: the loop a message box of the
+ * menus runs until it is answered. */
+#define MESSAGE_FRAMES 0x002209A4u
+/* The interface's page over all players, where the message box is. */
+#define MESSAGE_PAGE 4
+
+/* The message box of the disc's menus. 0x00707FD0 draws its page after the frame's vertical blank, in
+ * the list of the same frame; the window's frame ends at the blank, so the box came at the start of the
+ * next one, under its clear. It is drawn here, before the blank. */
+static void draw_message(void) {
+    if (GREF(int32_t, MESSAGE_FRAMES) > 0) {
+        func_00448788();
+        func_00454338();
+        func_00496A78(MESSAGE_PAGE);
+    }
+}
+
 /* 0x00707F28, mp_menu_draw_frame: the frame cleared, then the manager's pages. The picture behind
  * them comes between the two (menu_backdrop.h). */
 void func_L00_00707F28(void) {
@@ -376,6 +396,7 @@ void func_L00_00707F28(void) {
 
     if (!g_open || manager == 0) {
         func_L00_00707F28__game();
+        draw_message();
         return;
     }
 
