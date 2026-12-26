@@ -108,6 +108,15 @@ void openrac_ui_view(const openrac_ui_split_view* v) {
 
 void func_00447988(void) {}
 
+/* Every local view reaches the recorder. */
+void openrac_frame_mute(int on) {
+    CHECK(!on);
+}
+
+float openrac_game_view_opened(void) {
+    return 1.0f;
+}
+
 /* The HUD records 0x004970F8 sets up for a match or a pair playing co-op. */
 static int coop, players_in_hud;
 
@@ -139,6 +148,11 @@ void func_00497880__game(int player, gaddr x, gaddr y) {
 
 gaddr func_00448A20(int layout) {
     return ROWS + 0x28u * (gaddr)layout;
+}
+
+/* A player's layout: the quarters of three, then of four. */
+int func_00448A68(int player) {
+    return (GREF(int32_t, SPLIT) == 2 ? 3 : 6) + player;
 }
 
 static float row(int layout, int field) {
@@ -265,12 +279,26 @@ static void picture(int players, int first, float w, int side) {
             CHECK(share.y0 == 0 && share.y1 == 416);
             CHECK(rect_is(coop ? 512 : 256, 208, coop ? 0 : 256 * i, 0));
             CHECK(row(first + i, 4) == (coop ? 1.0f : 0.5f) && row(first + i, 5) == 0.5f);
+        } else if (players > 2 && coop) {
+            /* A hero of three or four: the HUD of two, as wide as the screen, drawn into his quarter. */
+            CHECK(func_00497810((unsigned)i) == 1);
+            CHECK(rect_is(512, 208, 0, 0));
+            CHECK(row(first + i, 4) == 1.0f && row(first + i, 5) == 0.5f);
         } else {
             CHECK(rect_is(
                 (int)(share.x1 - share.x0), (int)(share.y1 - share.y0), (int)share.x0, (int)share.y0
             ));
         }
         rac4_view_interface(0);
+        if (players > 2 && coop) {
+            const float left = row(first + i, 6) < 0.0f ? 0.0f : 0.5f,
+                        top = row(first + i, 7) < 0.0f ? 0.0f : 0.5f;
+
+            CHECK(row(first + i, 0) == left && row(first + i, 2) == top);
+            CHECK(row(first + i, 4) == 0.5f && row(first + i, 5) == 0.5f);
+            func_00497880(i, 0x100, 0x104);
+            CHECK(GREF(float, 0x100) == left && GREF(float, 0x104) == top);
+        }
         if (players == 2 && side) {
             CHECK(row(first + i, 4) == 1.0f && row(first + i, 5) == 1.0f);
             CHECK(rect_is((int)roundf(256 * w), 416, (int)roundf(over.canvas[0]), 0));
@@ -329,6 +357,10 @@ int main(void) {
         CHECK(share.x0 == 256.0f && share.y0 == 208.0f && row(5, 9) == 1.0f && row(5, 4) == 0.5f);
         picture(4, 6, w, 1);
         CHECK(share.x0 == 256.0f && share.y0 == 208.0f && !turned(208, 209, 0, 512));
+        coop = 1;
+        picture(3, 3, w, 0);
+        picture(4, 6, w, 0);
+        coop = 0;
     }
 
     /* One player again. */

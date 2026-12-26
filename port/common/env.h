@@ -205,6 +205,7 @@ enum class Var : std::uint16_t {
     Rac4Backdrop,
     Rac4Coop,
     Rac4CoopDemo,
+    Rac4CoopHeroes,
     Rac4FrontDemo,
     Rac4Language,
     Rac4LoadSeconds,

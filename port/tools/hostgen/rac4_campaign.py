@@ -44,6 +44,7 @@ IMPORTS = {
     "coop_history": "void *coop_history(void *, int)",
     "coop_prepare": "void coop_prepare(void)",
     "coop_level": "void coop_level(void)",
+    "coop_pad_row": "void *coop_pad_row(void *, int)",
 }
 
 EDITS = {
@@ -221,6 +222,50 @@ EDITS = {
     ],
     "L00_00664CB8": [
         ('func_005BCAE0(&D_307B30, 0, 0x470);', 'func_005BCAE0(&D_307B30, 0, 0x470); coop_level();'),
+    ],
+    # The four weapons beside the pad's cross, which only the campaign's HUD has: two rows on the disc.
+    "004AE190": [
+        ("i < 2", "i < coop_limit(2)"),
+        ("D_003092A0[i].", "((Group *)coop_pad_row(D_003092A0, i))->", 4),
+    ],
+    "004AE280": [
+        ("(u8 *)&D_3092A0 + (arg0 * 0x64)", "(u8 *)coop_pad_row(&D_3092A0, arg0)"),
+    ],
+    "004AE2A0": [
+        ("D_003092A0 + ctx * 0x64", "(u8 *)coop_pad_row(D_003092A0, ctx)"),
+    ],
+    "004AE448": [
+        ("D_003092A0 + ctx * 0x64", "(u8 *)coop_pad_row(D_003092A0, ctx)"),
+    ],
+    "004AE708": [
+        ("address(address((u32)D_003092A0, (u32)context * 0x64), 8)",
+         "address((u32)coop_pad_row(D_003092A0, context), 8)"),
+    ],
+    "004AE778": [
+        ("D_003092A0 + func_00505B20() * 0x64", "(u8 *)coop_pad_row(D_003092A0, func_00505B20())"),
+    ],
+    "004AE910": [
+        ("D_003092A0 + func_00505B20() * 0x64", "(u8 *)coop_pad_row(D_003092A0, func_00505B20())"),
+    ],
+    "004AEBF8": [
+        ("D_003092A0 + func_00505B20() * 0x64", "(u8 *)coop_pad_row(D_003092A0, func_00505B20())"),
+    ],
+    "004AEE80": [
+        ("&D_003092A0[r]", "(Hud *)coop_pad_row(D_003092A0, r)"),
+    ],
+    "004AF168": [
+        ("    p[29] = b | 1;",
+         "    p[29] = b | 1;\n"
+         "    for (s32 i = 2; i < coop_limit(2); i++) ((s32 *)coop_pad_row(p, i))[4] |= 1;"),
+    ],
+    "004AF280": [
+        ("&D_003092A0[idx]", "(S4AF280_A *)coop_pad_row(D_003092A0, idx)"),
+    ],
+    "004AF338": [
+        ("&D_003092A0[player]", "(HudRecord *)coop_pad_row(D_003092A0, player)"),
+    ],
+    "004AF508": [
+        ("D_003092A0[player].", "((D_003092A0_t *)coop_pad_row(D_003092A0, player))->", 2),
     ],
 }
 

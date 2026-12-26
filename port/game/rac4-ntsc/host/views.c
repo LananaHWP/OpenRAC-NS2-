@@ -16,6 +16,9 @@
  * the drawn point. With the option game_split_screen they stand side by side instead, a layout the
  * game does not have: the row is the whole screen's, about the middle of the half.
  *
+ * The campaign with three and four heroes (coop_heroes.h) has the views of a match of as many. The game
+ * has no HUD of its own for them, so co-op's is laid out as in a view as wide as the screen and then
+ * drawn in the quarter, as in one of two views side by side.
  * In a campaign online each player's view is the whole screen's, with one player's HUD. The game draws them
  * all, in the same order on every computer, and the recorder drops those of the others (openrac_frame_mute).
  */
@@ -92,6 +95,8 @@ enum {
 
 /* 0x00448A20: a layout's row. */
 gaddr func_00448A20(int layout);
+/* 0x00448A68: the layout of a player's view. */
+int func_00448A68(int player);
 /* 0x00447988: the 2D's half size and pixel size, from its size. */
 void func_00447988(void);
 void func_L00_005AEA40__game(int layout);
@@ -179,6 +184,12 @@ static int coop_beside(unsigned player) {
     return s.beside_wanted && player < 2 && func_00497810__game(player) == HUD_COOP_TWO;
 }
 
+/* The same for a hero of three or four in the campaign. */
+static int coop_quarter(unsigned player) {
+    return RAC4_WORD(int32_t, SPLIT_SCREEN) >= 2 && player < 4
+           && func_00497810__game(player) == HUD_COOP_TWO;
+}
+
 /* 0x00497810: the HUD layout of `player`. */
 int func_00497810(unsigned player) {
     if (rac4_coop_on()) {
@@ -203,6 +214,14 @@ void func_00497880(int player, gaddr x, gaddr y) {
     if (hud_beside((unsigned)player) || coop_beside((unsigned)player)) {
         GREF(float, x) = player == 1 ? 0.5f : 0.0f;
         GREF(float, y) = 0.0f;
+        return;
+    }
+
+    if (coop_quarter((unsigned)player)) {
+        const gaddr row = func_00448A20(func_00448A68(player));
+
+        GREF(float, x) = GREF(float, row + offsetof(view_layout, left));
+        GREF(float, y) = GREF(float, row + offsetof(view_layout, top));
         return;
     }
 
@@ -278,24 +297,27 @@ int rac4_views_beside(void) {
 }
 
 int rac4_beside_hud(rac4_hud_beside* hud) {
-    if (s.view < 0 || !s.beside) {
+    const int quarter = s.view >= 0 && !s.beside && coop_quarter((unsigned)s.view);
+
+    if (s.view < 0 || !(s.beside || quarter)) {
         return 0;
     }
 
     const float across = s.rect[2] - s.rect[0];
-    const int coop = coop_beside((unsigned)s.view);
+    const int coop = quarter || coop_beside((unsigned)s.view);
     /* Co-op's is as wide as the screen: it keeps its size while its two corners fit. */
     const float scale = coop ? fminf(1.0f, across / COOP_CORNERS) : 1.0f;
     const float left = coop ? 0.0f : s.part[0], right = coop ? s.w : s.part[2];
 
     *hud = (rac4_hud_beside){
         .view =
-            {.rect = {s.rect[0], 0.0f, s.rect[2], 0.5f * s.h},
+            {.rect = {s.rect[0], s.rect[1], s.rect[2], s.rect[1] + 0.5f * s.h},
              .canvas = {left, 0.0f, right, 0.5f * s.h},
              .scale = scale,
              .side = 0.5f * (across - (right - left) * scale)},
         .narrow = coop && across < COOP_WHOLE * scale,
         .coop = coop,
+        .quarter = quarter,
     };
 
     return 1;
@@ -315,11 +337,13 @@ void rac4_view_interface(int on) {
     }
 
     /* The page takes its place and its scale from the view's row (0x005002A8). */
-    const gaddr row = func_00448A20(TWO + s.view);
+    const gaddr row = func_00448A20(hud.quarter ? func_00448A68(s.view) : TWO + s.view);
+    const float whole = hud.quarter ? 0.5f : 1.0f;
 
     GREF(float, row + offsetof(view_layout, left)) = (on ? hud.view.canvas[0] : s.part[0]) / s.w;
-    GREF(float, row + offsetof(view_layout, width)) = on && !hud.coop ? 0.5f : 1.0f;
-    GREF(float, row + offsetof(view_layout, height)) = on ? 0.5f : 1.0f;
+    GREF(float, row + offsetof(view_layout, top)) = (on ? hud.view.canvas[1] : s.part[1]) / s.h;
+    GREF(float, row + offsetof(view_layout, width)) = on ? (hud.coop ? 1.0f : 0.5f) : whole;
+    GREF(float, row + offsetof(view_layout, height)) = on ? 0.5f : whole;
     place_2d(on ? hud.view.canvas : s.over.canvas);
     openrac_ui_view(&s.over);
 }

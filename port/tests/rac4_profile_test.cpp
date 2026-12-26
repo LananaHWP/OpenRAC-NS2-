@@ -10,6 +10,7 @@
 
 #include "game/common/profile.h"
 #include "openrac/guest.h"
+#include "polaris/features/scene/level.h"
 #include "tests/check.h"
 
 // The main program is loaded, whose addresses are its own.

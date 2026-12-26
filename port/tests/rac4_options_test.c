@@ -144,23 +144,6 @@ int func_004BA490(int by) {
 void func_004BA620(void) {
     ++highlights;
 }
-/* A text's colour, its shadow's and where that lies: not looked at. */
-int func_00505328(int element, unsigned colour) {
-    (void)element;
-    (void)colour;
-    return 0;
-}
-int func_005049B8(int element, unsigned colour) {
-    (void)element;
-    (void)colour;
-    return 0;
-}
-int func_005048B8(int element, float x, float y) {
-    (void)element;
-    (void)x;
-    (void)y;
-    return 0;
-}
 void func_004BA6D8(void) {
     ++highlights;
 }
