@@ -499,6 +499,14 @@ void func_0044D6D0__game(gaddr a, int wrap) {
     (void)a, (void)wrap;
 }
 
+void func_0044CFE8__game(gaddr known) {
+    (void)known;
+}
+
+void func_L00_005AF6F8__game(void) {}
+
+void func_L00_0067FAE0__game(void) {}
+
 void func_004E7638__game(void) {}
 
 void func_004E7688__game(void) {}
@@ -510,29 +518,8 @@ int rac4_views_drawing(void) {
     return views_drawing;
 }
 
-/* This fixture exercises the stacked and quarter layouts. */
-int rac4_views_beside(void) {
-    return 0;
-}
-
 float rac4_view_below_hud(void) {
     return 0.0f;
-}
-
-int rac4_view_covers(float rect[4]) {
-    (void)rect;
-    return 0;
-}
-
-static int wide_held;
-
-void rac4_wide_holds(int on) {
-    wide_held = on;
-    openrac_frame_wide(on);
-}
-
-void rac4_wide(int on) {
-    openrac_frame_wide(on || wide_held);
 }
 
 void rac4_view_interface(int on) {
