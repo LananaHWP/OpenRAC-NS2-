@@ -56,7 +56,8 @@ static int make_backdrop(const uint8_t* from, int width, int lines) {
 
             /* Each line of the picture inside this square. */
             for (int py = y * BACKDROP_SHRINK; py < (y + 1) * BACKDROP_SHRINK && py < lines; ++py) {
-                const uint8_t* p = from + ((size_t)py * (size_t)width + (size_t)x * BACKDROP_SHRINK) * 4u;
+                const uint8_t* p =
+                    from + ((size_t)py * (size_t)width + (size_t)x * BACKDROP_SHRINK) * 4u;
 
                 /* Each pixel of the line inside this square, summed per channel. */
                 for (int px = 0; px < BACKDROP_SHRINK; ++px, p += 4, ++n) {
@@ -166,6 +167,7 @@ static int soft_at(int across, int rows, int x, int y, int c) {
     const int x0 = sx / BACKDROP_SHRINK, y0 = sy / BACKDROP_SHRINK;
     const int x1 = x0 + 1 < across ? x0 + 1 : x0, y1 = y0 + 1 < rows ? y0 + 1 : y0;
     const int fx = sx % BACKDROP_SHRINK, fy = sy % BACKDROP_SHRINK;
+
     const uint8_t* const top = s_backdrop + (size_t)y0 * (size_t)across * 4u + c;
     const uint8_t* const low = s_backdrop + (size_t)y1 * (size_t)across * 4u + c;
     const int a = top[x0 * 4] * (BACKDROP_SHRINK - fx) + top[x1 * 4] * fx;
@@ -218,6 +220,7 @@ void openrac_picture_sides_joined(uint32_t id, const uint8_t* rgba, int width, i
     if (whole <= width) {
         return;
     }
+
     if (whole > SEAM_WIDTH_MOST || width < BACKDROP_SHRINK || width > 512
         || width % BACKDROP_SHRINK != 0 || height <= 0 || height > SEAM_HEIGHT_MOST) {
         openrac_picture_sides(id, rgba, width, height);

@@ -68,8 +68,10 @@ static void soften(uint8_t* rgba, int length, int step, int count, int line_step
 
                     sum += p[at * step];
                 }
+
                 line[i] = (uint8_t)(sum / (2 * ARENA_SOFT + 1));
             }
+
             for (int i = 0; i < length; i++) {
                 p[i * step] = line[i];
             }
@@ -112,6 +114,7 @@ static int make_arena(void) {
 
 static int make_red(void) {
     static uint8_t rgba[4 * RED_SIDE * RED_SIDE];
+
     uint8_t* const file =
         rac4_front_read_file(MENU_START, MENU_RED, RED_HEADER + RED_COLOURS + RED_SIDE * RED_SIDE);
     uint32_t head[3] = {0, 0, 0};
@@ -149,6 +152,7 @@ static void read_look(void) {
     if (v == NULL) {
         return;
     }
+
     if (strstr(v, "black") != NULL) {
         s_look = LOOK_BLACK;
     } else if (strstr(v, "red") != NULL) {
@@ -174,9 +178,11 @@ static void draw_backdrop(int score) {
         s_ready = 0;
         s_kept = 0;
     }
+
     if (!s_ready) {
         s_ready = 1 + (s_look == LOOK_ARENA ? make_arena() : s_look == LOOK_RED ? make_red() : 0);
     }
+
     if (s_ready == 2) {
         openrac_frame_picture(BACKDROP, NULL, PLAIN, OPENRAC_BLEND_OPAQUE | OPENRAC_PICTURE_WHOLE);
     }
@@ -184,6 +190,7 @@ static void draw_backdrop(int score) {
     if (!score || !s_score_on_match) {
         return;
     }
+
     if (!s_kept) {
         s_kept = 1;
         openrac_frame_snapshot_world(LAST_VIEW);
