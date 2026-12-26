@@ -276,6 +276,7 @@ static void draw_front(void) {
 
     const openrac_front_input input = openrac_front_read_input(MENU_OVERLAY, read_pad);
 
+    rac4_front_backdrop();
     play_sounds(openrac_front_frame(&g_state, &input));
 
     for (openrac_front_command command; openrac_front_take(&command) != 0;) {
