@@ -13,7 +13,9 @@
 
 #include "../game/common/lib/strip_state.h"
 #include "../game/common/lib/ui_state.h"
+#include "../game/rac4-ntsc/host/menu_backdrop.h"
 #include "../game/rac4-ntsc/host/menu_font.h"
+#include "../game/rac4-ntsc/host/mp_front_live.h"
 #include "../game/rac4-ntsc/host/render.h"
 #include "../game/rac4-ntsc/host/textures.h"
 #include "../game/rac4-ntsc/host/views.h"
@@ -231,7 +233,23 @@ void openrac_frame_snapshot(uint32_t id) {
     ++snapshots;
 }
 
+/* The last world must be drawn before its missing quarter. */
+static unsigned programs;
+static int world_kept, world_at;
+
+void openrac_frame_snapshot_world(uint32_t id) {
+    CHECK(id == 0x52340014u);
+    ++world_kept;
+}
+
 void openrac_frame_picture(uint32_t id, const float* rect, uint32_t rgba, int blend) {
+    /* GAME SCORE darkens the match over the whole window. */
+    if (id == 0x52340014u) {
+        CHECK(rect == NULL && rgba == 0x80383838u);
+        world_at = quads;
+        return;
+    }
+
     /* The sides beside a full-screen picture. */
     if (id == 0x52340011u) {
         CHECK(rect == NULL && blend == (OPENRAC_BLEND_OPAQUE | OPENRAC_PICTURE_WHOLE));
@@ -1685,13 +1703,83 @@ void rac4_menu_log_glyph(void);
 
 void rac4_menu_log_glyph(void) {}
 
-void rac4_menu_cleared(void);
+/* No menu art on the fake disc. */
+const char* openrac_env_string(const char* name) {
+    (void)name;
+    return "black,match";
+}
 
-void rac4_menu_cleared(void) {}
+uint32_t rac4_program_loads(void) {
+    return programs;
+}
 
-void rac4_menu_covered(void);
+int rac4_front_photo_pixels(int map, int side, uint8_t* rgba) {
+    (void)map, (void)side, (void)rgba;
+    return 0;
+}
 
-void rac4_menu_covered(void) {}
+uint8_t* rac4_front_read_file(uint32_t start, uint32_t entry, uint32_t least) {
+    (void)start, (void)entry, (void)least;
+    return NULL;
+}
+
+/* A separate place for the copied pixels, as in the front end's image cache. */
+uint32_t openrac_front_image_room(uint32_t* bytes) {
+    *bytes = 0xE0000u;
+    return 0x10000u;
+}
+
+void openrac_front_hand_over(uint32_t at, const void* data, uint32_t bytes) {
+    CHECK(at >= 0x10000u && at + bytes <= 0xF0000u);
+    memcpy(G(at), data, bytes);
+}
+
+/* GAME SCORE inherits the three players' emblem even after the menus replace the map's memory. */
+static void test_score_panel(float wider, int parts) {
+    /* The top right quarter above the dividing line (seen in game code: func_L00_005940A0). */
+    const float points[] = {256, 0, 512, 0, 256, 207, 512, 207};
+    const gaddr corners = 0x400000u;
+    const gaddr pixels = 0x500000u;
+    const gaddr palette = 0x600000u;
+
+    ++programs;
+    wider_now = wider;
+    memcpy(G(corners), points, sizeof points);
+    memset(G(corners + sizeof points), 0x80, sizeof quad.rgba);
+    GREF(int32_t, 0x0021EDC8u) = 2;
+    rac4_texture_place(0x100, pixels);
+    rac4_texture_place(0x200, palette);
+    GREF(uint8_t, pixels) = 7;
+    GREF(uint8_t, palette) = 9;
+    rac4_wide_holds(1);
+    func_0044B278(corners, corners + sizeof points, PAGE);
+    rac4_wide_holds(0);
+
+    const openrac_ui_quad live = quad;
+    ++programs;
+    GREF(int32_t, 0x0021EDC8u) = 0;
+    GREF(uint8_t, pixels) = 0;
+    GREF(uint8_t, palette) = 0;
+    world_kept = 0;
+
+    /* Both the first frame and the next get the emblem, with one snapshot between them. */
+    for (int n = 0; n < 2; ++n) {
+        const int before = quads;
+
+        rac4_menu_backdrop_next(1);
+        rac4_menu_cleared();
+        CHECK(world_kept == 1 && world_at == before && quads == before + parts);
+        CHECK(!wide_now && quad.rgba[0] == 0x80383838u);
+        CHECK(NEAR(quad.x[0], live.x[0]) && NEAR(quad.x[3], live.x[3]));
+        CHECK(GREF(uint8_t, quad.image.pixels) == 7 && GREF(uint8_t, quad.image.palette) == 9);
+    }
+
+    /* The next match had no emblem. */
+    programs += 2;
+    rac4_menu_backdrop_next(1);
+    rac4_menu_cleared();
+    CHECK(world_kept == 2 && quads == world_at);
+}
 
 void rac4_menu_log_left_out(uint64_t texture, float x, float y);
 
@@ -1727,6 +1815,8 @@ int main(void) {
     test_split_glow();
     test_atmosphere();
     test_sides();
+    test_score_panel(1.0f, 1);
+    test_score_panel(4.0f / 3.0f, 3);
     free(memory);
     return 0;
 }

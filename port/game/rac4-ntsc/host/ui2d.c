@@ -19,6 +19,7 @@
 #include "../../common/lib/picture_sides.h"
 #include "../../common/lib/ui_state.h"
 #include "draw_state.h"
+#include "menu_backdrop.h"
 #include "menu_font.h"
 #include "openrac/frame.h"
 #include "openrac/game_host.h"
@@ -710,39 +711,41 @@ void func_0044AA58(gaddr corners, gaddr colours) {
     draw(&quad, 0);
 }
 
-/* A quad from (x0, y0) to (x1, y1) of the columns `u0` to `u1` of `texture`, over the window's width. */
+/* Draws columns `u0` to `u1` of the panel into the horizontal interval from `left` to `right`. */
 static void panel_part(
-    unsigned long long texture, float x0, float x1, float y0, float y1, float u0, float u1
+    const openrac_ui_quad* panel, float left, float right, float u0, float u1
 ) {
-    openrac_ui_quad quad;
+    openrac_ui_quad quad = *panel;
+    const float width = quad.image.width;
 
-    memset(&quad, 0, sizeof quad);
-
-    for (int i = 0; i < 4; ++i) {
-        quad.x[i] = (i & 1) != 0 ? x1 : x0;
-        quad.y[i] = (i & 2) != 0 ? y1 : y0;
-    }
-
-    const float wide = (float)(1u << ((texture >> 26) & 0xFu));
-
-    sample(&quad, u0 * wide, 0.0f, (u1 - u0) * wide, (float)(1u << ((texture >> 30) & 0xFu)));
-    colour(&quad, 0x80808080u);
-    quad.flags = OPENRAC_UI_SHADED;
-    draw(&quad, texture);
+    quad.x[0] = left;
+    quad.x[2] = left;
+    quad.x[1] = right;
+    quad.x[3] = right;
+    sample(&quad, u0 * width, 0.0f, (u1 - u0) * width, quad.image.height);
+    openrac_ui_draw_quad(&quad);
 }
 
-/* The picture whose four points are `points` keeps its shape in the middle of them in a wider window, and
- * the dark at its edges goes on to its sides. */
-static void panel_kept(gaddr points, unsigned long long texture) {
-    const float left = GREF(float, points), top = GREF(float, points + 4u);
-    const float right = GREF(float, points + 24u), bottom = GREF(float, points + 28u);
-    /* As wide as on the console, about its own middle. */
-    const float half = 0.5f * (right - left) / openrac_game_picture_wider();
+void rac4_draw_panel(const openrac_ui_quad* panel) {
+    const float left = panel->x[0];
+    const float right = panel->x[3];
+    const float wider = openrac_game_picture_wider();
+
+    rac4_ui_install();
+
+    /* The panel already fills the quarter at the game's own aspect. */
+    if (wider <= 1.001f) {
+        panel_part(panel, left, right, 0.0f, 1.0f);
+        return;
+    }
+
+    /* Keep the emblem's shape about its middle and extend the dark edges to the sides. */
+    const float half = 0.5f * (right - left) / wider;
     const float middle = 0.5f * (left + right);
 
-    panel_part(texture, left, middle - half, top, bottom, 0.0f, PANEL_EDGE);
-    panel_part(texture, middle + half, right, top, bottom, 1.0f - PANEL_EDGE, 1.0f);
-    panel_part(texture, middle - half, middle + half, top, bottom, 0.0f, 1.0f);
+    panel_part(panel, left, middle - half, 0.0f, PANEL_EDGE);
+    panel_part(panel, middle + half, right, 1.0f - PANEL_EDGE, 1.0f);
+    panel_part(panel, middle - half, middle + half, 0.0f, 1.0f);
 }
 
 /* A list with nothing chosen draws its selection box at the page's corner without a size, and the
@@ -775,8 +778,8 @@ static int of_no_box(gaddr points, unsigned long long texture) {
     return s_no_box;
 }
 
-/* 0x0044B278: the interface's quad: four points in pixels, a colour each, the whole of its image or
- * none. */
+/* Draws an interface quad with four colours and an optional image (seen in game code:
+ * func_0044B278). */
 void func_0044B278(gaddr points, gaddr colours, unsigned long long texture) {
     openrac_ui_quad quad;
 
@@ -784,23 +787,38 @@ void func_0044B278(gaddr points, gaddr colours, unsigned long long texture) {
         return;
     }
 
-    /* The panel in the empty quarter of three players' screen. */
-    if (texture != 0 && rac4_wide_held() && RAC4_WORD(int32_t, SPLIT_SCREEN) == THREE_PLAYERS
-        && openrac_game_picture_wider() > 1.001f) {
-        panel_kept(points, texture);
-        return;
-    }
-
     memset(&quad, 0, sizeof quad);
 
+    /* The empty quarter follows the views (seen in game code: func_L00_005940A0). */
+    const int panel = texture != 0 && rac4_wide_held()
+                      && RAC4_WORD(int32_t, SPLIT_SCREEN) == THREE_PLAYERS
+                      && rac4_texture_image(texture, &quad.image);
+    const int wide_panel = panel && openrac_game_picture_wider() > 1.001f;
+
+    /* Each corner has two floats and its own colour (seen in game code: func_0044B278). */
     for (gaddr i = 0; i < 4; ++i) {
-        rac4_from_chip(
-            chip_x(openrac_ps2_ftoi(GREF(float, points + 8u * i))),
-            chip_y(openrac_ps2_ftoi(GREF(float, points + 8u * i + 4u))),
-            &quad.x[i],
-            &quad.y[i]
-        );
+        const float x = GREF(float, points + 8u * i);
+        const float y = GREF(float, points + 8u * i + 4u);
+
+        /* A wide panel meets both edges exactly, without the console's half-pixel shift. */
+        if (wide_panel) {
+            quad.x[i] = x;
+            quad.y[i] = y;
+        } else {
+            rac4_from_chip(
+                chip_x(openrac_ps2_ftoi(x)), chip_y(openrac_ps2_ftoi(y)), &quad.x[i], &quad.y[i]
+            );
+        }
+
         quad.rgba[i] = GREF(uint32_t, colours + 4u * i);
+    }
+
+    /* GAME SCORE needs the same panel after the map's textures are gone. */
+    if (panel) {
+        quad.flags = OPENRAC_UI_SHADED | rac4_quad_flags(1);
+        rac4_menu_keep_panel(&quad);
+        rac4_draw_panel(&quad);
+        return;
     }
 
     sample(

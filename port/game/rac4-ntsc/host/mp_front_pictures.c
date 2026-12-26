@@ -320,7 +320,8 @@ int rac4_front_picture(int id, openrac_game_ui_image* out) {
     uint32_t bytes;
     const uint32_t room = openrac_front_image_room(&bytes);
 
-    if (bytes < ROOM_BYTES) {
+    /* The score panel outlives the map that supplied it. */
+    if (bytes < ROOM_BYTES + RAC4_PANEL_BYTES) {
         return 0;
     }
 

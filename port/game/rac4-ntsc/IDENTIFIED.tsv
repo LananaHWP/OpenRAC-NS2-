@@ -473,3 +473,4 @@ code	func_004A7B60	0x004A7B60	quick_select_button	tests Triangle and, in lock-st
 code	func_004A6AD8	0x004A6AD8	quick_select_update	tap to switch, hold for the wheel, release for the selected weapon
 code	func_0053B578	0x0053B578	hero_check_attack	Circle also accepts R1 in lock-strafe and first person, wrench throw checks aim
 code	func_L05_00466298	0x00466298	hovership_steer	left stick moves, right stick turns, Square or R2 climbs, Cross or L2 descends
+code	func_L00_00593EC8	0x00593EC8	split_frame_load	reads the two-player panels or three-player emblem into the split frame's picture buffer
