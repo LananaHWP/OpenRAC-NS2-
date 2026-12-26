@@ -43,6 +43,7 @@ static struct {
     int online;           /* the player wants to be on a server */
     int told;             /* the end of the last link was said */
     int64_t listed;
+    int counted;          /* the server said its players since the link came up */
     int64_t quick;        /* Quick Match looks since then, 0 while it does not */
     int entering;         /* a room was asked for */
     int in_coop;          /* a co-op screen was up in the frame before */
@@ -150,6 +151,7 @@ static void connect_to(const char* address) {
     g_drive.online = 1;
     g_drive.told = 0;
     g_drive.listed = g_drive.quick = 0;
+    g_drive.counted = 0;
     g_drive.entering = g_drive.looking = 0;
     rac4_front_link_opening();
     rac4_front_tab_open();
@@ -762,7 +764,8 @@ void rac4_front_tick(void) {
     const int screen = openrac_front_screen();
 
     if (!c->room.in && (screen == OPENRAC_FRONT_ONLINE || screen == OPENRAC_FRONT_COOP)) {
-        rac4_front_ask_here(rac4_front_here());
+        rac4_front_ask_here(rac4_front_here(), !g_drive.counted);
+        g_drive.counted = 1;
     }
 
     if (g_drive.follow[0] != 0) {
