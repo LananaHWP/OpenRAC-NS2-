@@ -618,9 +618,10 @@ bool skip_tick(const TickRead& tick, const TickPackets& packets) {
     // With `shots` the ticks away from a shot end the same way.
     const bool unseen = !picture_wanted(g->index);
 
-    // Catch up before posing hundreds of objects for a picture that will never be displayed.
-    const bool catch_up = pacing.late > pacing.period && g->skipped < kMostSkipped && g->index > 1
-                          && tick.world_ran && (tick.draws & OPENRAC_DRAW_TERRAIN) != 0 && g->hud;
+    // Catch up before posing hundreds of objects for a picture that will never be displayed. Not with `shots`:
+    // the pictures drawn ahead of a shot make its tick late, and it is the one to draw.
+    const bool catch_up = !pictures_at_shots() && pacing.late > pacing.period && g->skipped < kMostSkipped
+                          && g->index > 1 && tick.world_ran && (tick.draws & OPENRAC_DRAW_TERRAIN) != 0 && g->hud;
 
     // The tick's images are kept for those after it, where any is drawn.
     if (g->hud && (catch_up || (unseen && pictures_at_shots()))) {
