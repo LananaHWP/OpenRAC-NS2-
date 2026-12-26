@@ -651,9 +651,10 @@ void func_00497980(int sound) {
     (void)sound;
 }
 
-void func_L00_0061E508(gaddr text, int frames) {
+int func_L00_0061E508(gaddr text, int frames) {
     drawn.message = text;
     drawn.message_frames = frames;
+    return 0;
 }
 
 int openrac_ui_draw_quad(const openrac_ui_quad* q) {

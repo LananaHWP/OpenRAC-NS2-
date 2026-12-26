@@ -641,8 +641,12 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
         return names.word(name, MAIN) if NAME.fullmatch(name) else name
 
     # Which functions compute with floats: the primary's, and PAL's own C (float_functions.py says why the list).
-    floats = {said(r[0]) for r in rows(PRIMARY / "tables/ps2_float.tsv")}
-    floats |= {name for (file, _), name in kept.items() if own_tree(file)}
+    floats = {name: "" for (file, _), name in kept.items() if own_tree(file)}
+    for name, *reason in rows(PRIMARY / "tables/ps2_float.tsv"):
+        if reason:
+            floats[said(name)] = "\t" + reason[0]
+        else:
+            floats.setdefault(said(name), "")
 
     # What nothing reaches there (never_run.py): the same program, the same calls. hostgen's guard names a caller PAL has besides.
     never = [(said(name), why, ",".join(sorted(said(c) for c in more[0].split(",") if c) if more else ()))
@@ -663,7 +667,7 @@ def generate(source: Path) -> tuple[dict[str, str], dict]:
         "release/skip.txt": text([f"# Files with no function of PAL's left in them. Written by {ME}; do not edit.", *empty]),
         "hostgen.json": json.dumps(config, indent=2) + "\n",
         "tables/ps2_float.tsv": text([f"# rac4-ntsc's list in PAL's names, and PAL's own C. Written by {ME}; do not edit.",
-                                      *sorted(n for n in floats if f"_{release.DEAD}_" not in n)]),
+                                      *(n + floats[n] for n in sorted(floats) if f"_{release.DEAD}_" not in n)]),
         "tables/never_run.tsv": text([f"# rac4-ntsc's list in PAL's names. Written by {ME}; do not edit.", "# name\twhy\tcallers",
                                       *("\t".join(r).rstrip() for r in never if release.DEAD not in r[0])]),
         "tables/unit_data.tsv": text([f"# rac4-ntsc's in PAL's names. Written by {ME}; do not edit.", "# unit\tname\tsymbol",
