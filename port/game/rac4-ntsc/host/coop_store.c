@@ -12,6 +12,7 @@
 #include "rac4_game.h"
 
 enum {
+    RATIO = 10,
     PREVIOUS = 9,
     KILLS = 7,
     RESULTS = 8,
@@ -252,4 +253,12 @@ int game_coop_damaged(gaddr base) {
         }
     }
     return 0;
+}
+
+gaddr game_coop_ratio(gaddr base, int slot) {
+    return owned(base, slot, 4, RATIO, base);
+}
+
+void game_coop_clear_ratios(gaddr base) {
+    if (seats()) memset(G(extra(RATIO, base, 8)), 0, 8);
 }

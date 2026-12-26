@@ -36,4 +36,7 @@ gaddr game_coop_vital(gaddr, int);
 void game_coop_sample(gaddr);
 int game_coop_damaged(gaddr);
 
+gaddr game_coop_ratio(gaddr, int);
+void game_coop_clear_ratios(gaddr);
+
 #endif

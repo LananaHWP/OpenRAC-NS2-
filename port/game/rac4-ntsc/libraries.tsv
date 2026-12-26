@@ -546,3 +546,5 @@ coop_kill_text	campaign	coop_kill_text	host	Two personal counts in each of the e
 coop_vital	campaign	coop_vital	host	Objective health sample for a particular player	void * (void *, int)
 coop_sample	campaign	coop_sample	host	Remember the additional players at the same instant	void (void *)
 coop_damaged	campaign	coop_damaged	host	Any additional player took damage	int (void *)
+coop_ratio	campaign	coop_ratio	host	High water ratio for one hero	void * (void *, int)
+coop_clear_ratios	campaign	coop_clear_ratios	host	Begin a fresh boss damage window	void (void *)

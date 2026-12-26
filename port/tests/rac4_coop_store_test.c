@@ -244,6 +244,23 @@ static void health(int n) {
     CHECK(GREF(uint8_t, a + 8) == 0xBC && GREF(uint8_t, b + 8) == 0xBC);
 }
 
+static void ratios(int n) {
+    const gaddr base = 0x510258, other = 0x520258;
+    rows(n, game_coop_ratio, base, 4);
+    GREF(float, base + 8) = 0.25f;
+    for (int i = 0; i < n; ++i) {
+        GREF(float, game_coop_ratio(base, i)) = (i + 1) * 0.125f;
+        GREF(float, game_coop_ratio(other, i)) = 1.0f;
+    }
+    save();
+    game_coop_clear_ratios(base);
+    if (n > 2) CHECK(!GREF(float, game_coop_ratio(base, n - 1)));
+    CHECK(GREF(float, game_coop_ratio(other, n - 1)) == 1.0f);
+    restore();
+    CHECK(GREF(float, game_coop_ratio(base, n - 1)) == n * 0.125f);
+    CHECK(GREF(float, base + 8) == 0.25f);
+}
+
 int main(void) {
     openrac_guest_base = calloc(1, GUEST_RAM_SIZE);
     CHECK(openrac_guest_base);
@@ -254,6 +271,7 @@ int main(void) {
         stats(n);
         kills(n);
         health(n);
+        ratios(n);
         guards();
         if (n <= 2) CHECK(!sites.used);
         RAC4_HERE(int, MULTIPLAYER) = 1;

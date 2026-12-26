@@ -11,6 +11,8 @@ from __future__ import annotations
 import re
 
 IMPORTS = {
+    "coop_ratio": "void * coop_ratio(void *, int)",
+    "coop_clear_ratios": "void coop_clear_ratios(void *)",
     "coop_vital": "void * coop_vital(void *, int)",
     "coop_sample": "void coop_sample(void *)",
     "coop_damaged": "int coop_damaged(void *)",
@@ -35,6 +37,16 @@ IMPORTS = {
 }
 
 EDITS = {
+    "L15_004D91F0": [
+        ("vars->f1BC = 0;", "vars->f1BC = 0; coop_clear_ratios((u8 *)vars + 0x258);"),
+    ],
+    "L15_004D97B8": [
+        ("for (i = 0, p = D_00362C38[0]; i < 10; i++, p = D_00362C38[i]) {",
+         "for (i = 0; i < coop_limit(10); i++) { p = D_00362C38[i];"),
+        ("if (i >= 3)", "if (i >= coop_limit(3))"),
+        ("s->f258[i]", "*(f32 *)coop_ratio(s->f258, i)", 3),
+        ("s->f258[1] = 0.0f;", "s->f258[1] = 0.0f; coop_clear_ratios(s->f258);"),
+    ],
     "L01_00497790": [
         ("*(f32 *)(sub + 0xC) = *(f32 *)((u8 *)func_006658C0(1) + 0x2E20);",
          "*(f32 *)(sub + 0xC) = *(f32 *)((u8 *)func_006658C0(1) + 0x2E20); coop_sample(sub + 8);"),
@@ -184,6 +196,8 @@ for unit, index, kind, guards, writes in (
 
 def path_for(name: str) -> str:
     folder = "overlays/shared" if name.startswith("L") else "game"
+    if name in ("L15_004D91F0", "L15_004D97B8"):
+        folder = "overlays/l15_control_level"
     return f"src/{folder}/{name}.c"
 
 
