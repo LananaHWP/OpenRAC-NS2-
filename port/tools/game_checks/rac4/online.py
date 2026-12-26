@@ -67,7 +67,7 @@ DUEL_FROM = 1900  # after the map has loaded: before it, a button would be one f
 FIRE, CROSS = 800, 4000  # R1 and Cross in OPENRAC_PRESS, both hexadecimal
 STICKS = ((128, 0), (255, 128), (128, 255), (0, 128), (255, 0), (0, 255))
 SEE = re.compile(r"mp-probe see t=(-?\d+) slot=(\d+) client=(\d+) state=(-?\d+) (\S+) (\S+) (\S+) hp=(\S+)")
-RESULT = re.compile(r"mp-probe result slot=(\d+) .* kills=(-?\d+) deaths=(-?\d+)")
+RESULT = re.compile(r"mp-probe result slot=(\d+) .* kills=(-?\d+) deaths=(-?\d+) .*?suicides=(-?\d+)")
 STATE = re.compile(r"mp-probe link=(-?\d+) ended=\d+ match=(-?\d+) .*members=(\d+) me=(-?\d+)")
 TRAFFIC = re.compile(r"mp-probe traffic t=(-?\d+) stream (\d+) (\d+) datagrams (\d+) (\d+) packets (\d+) (\d+)")
 MOST = 180.0     # seconds a run may last
@@ -185,7 +185,9 @@ def play(a: argparse.Namespace, server, links: list) -> list:
         what = f"join {address} Guest{i + 1}" if i else f"host {address} Host {a.room} {a.map} {a.mode} {int(not a.free)}"
         script = script_of(a.script, i + 1)
         env = {"OPENRAC_RAC4_MP_PLAY": what, "OPENRAC_RAC4_MP_SCRIPT": script or None,
-               "OPENRAC_RAC4_MP_RULES": a.rules or None, "XDG_DATA_HOME": str(folder / "home"), "OPENRAC_UNCAPPED": None,
+               "OPENRAC_RAC4_MP_RULES": a.rules or None, "XDG_DATA_HOME": str(folder / "home"),
+               # On a Mac the player's own files are under HOME alone.
+               **({"HOME": str(folder / "home")} if sys.platform == "darwin" else {}), "OPENRAC_UNCAPPED": None,
                "OPENRAC_RAC4_LOAD_SECONDS": "0", "OPENRAC_UNCAPPED_UNTIL": str(FAST), "OPENRAC_NO_BLEND": "1",
                "OPENRAC_RAC4_MP_DUEL": str(a.duel) if a.duel else None, **(HEADLESS if n >= a.drawn else {}), **dict(e.split("=", 1) for e in a.env)}
         shape = a.aspects[i % len(a.aspects)]
@@ -211,7 +213,7 @@ def judge_duel(views: list[View], kills: int) -> list[str]:
     """What is wrong with a duel: other results than on the first console, or no end. The deaths each console saw are
     compared with two players only: more of them go on shooting behind the end of the match."""
     first, wrong = views[0], []
-    if first.matches and max(r[1] for r in first.results) != kills:
+    if first.matches and max(r[1] - r[3] for r in first.results) != kills:
         wrong.append(f"nobody has the {kills} kills that end a match: {first.results}")
     for i, v in enumerate(views):
         if not v.matches:
@@ -267,7 +269,7 @@ def main() -> int:
     p.add_argument("--fight", type=int, default=0, metavar="KILLS")
     p.add_argument("--duel", type=int, default=0, metavar="KILLS")
     p.add_argument("--script", action="append", default=[], metavar='"CONSOLE SECONDS COMMAND;..."')
-    p.add_argument("--rules", default="", help="bytes over the mode's rules: OFFSET=VALUE,..., the offset hexadecimal")
+    p.add_argument("--rules", default="", help="bytes over the mode's rules: OFFSET=VALUE,..., the offset hexadecimal; slot=N last: the joiners' slots start there")
     p.add_argument("--room-only", action="store_true")
     p.add_argument("--drawn", type=int, default=64, help="how many of the consoles here draw")
     p.add_argument("--lan", default="", help="this computer's address, for consoles on another one")
@@ -279,7 +281,7 @@ def main() -> int:
     ends = a.duel or a.fight  # the kills that end a match
     if a.fight:
         a.script.append(f"0 {fight(a.fight)}")
-        a.rules = ",".join(filter(None, (a.rules, f"19={a.fight}")))  # RULE_KILLS
+        a.rules = ",".join(filter(None, (f"19={a.fight}", a.rules)))  # RULE_KILLS
     if a.join and (a.first < 2 or a.link):
         p.error("--join needs --first of 2 or more, and has no --link")
     from menus import LocalServer  # rac3's, which the lab there uses too
@@ -320,7 +322,7 @@ def main() -> int:
     if ends and not wrong:
         wrong = judge_duel(views, ends)
         print(f"{views[0].matches} matches, deaths by client {views[0].ended}, "
-              f"results (slot, kills, deaths) {views[0].results}")
+              f"results (slot, kills, deaths, suicides) {views[0].results}")
     wrong += [f"console {i + 1} crashed (exit {r.exit_code})" if r else f"console {i + 1} did not start"
               for i, r in enumerate(runs, a.first - 1) if not r or r.status == "crash"]
     for x in pairs:

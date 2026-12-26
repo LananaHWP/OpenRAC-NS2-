@@ -10,6 +10,10 @@
 
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* A campaign online is being played: its pads are the ones all computers share. */
 int rac4_coop_on(void);
 /* The players who have a hero, and which of them sits here. */
@@ -55,5 +59,9 @@ uint32_t rac4_coop_ms(void);
 
 /* From the startup (entry.c). */
 void rac4_coop_install(void);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

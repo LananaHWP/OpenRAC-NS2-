@@ -538,6 +538,7 @@ func_00499120	coop	MenuButton	wrap	every hero's button works the menus (host/coo
 func_0047FEB0	coop	ModeRequest	wrap	refused with all heroes down (host/coop_menu.c)	int (int, int, int, int, unsigned int)
 func_00498BF0	coop	HudPage	wrap	the third's and fourth's HUD with the second's (host/coop_menu.c)	void (int, int)
 func_00498E90	coop	WeaponMayTake	wrap	more than two may hold the same weapon (host/coop_menu.c)	int (int, int)
+func_004B8958	coop	QuitAnswer	wrap	only the player who asked quits a campaign online (host/coop.c)	void (int)
 func_00499688	coop	HudColor	wrap	four heroes have four colours (host/coop_menu.c)	int (int)
 func_004A9E18	coop	WeaponsAnew	wrap	every hero's weapon display is drawn anew (host/coop_menu.c)	void (void)
 func_004A8B40	coop	WeaponTake	wrap	the same (host/coop_menu.c)	int (int, int, int)

@@ -146,6 +146,8 @@ void rac4_walk_install(void) {}
 
 void rac4_players_install(void) {}
 
+void rac4_scene_sound_install(void) {}
+
 void rac4_text_check_install(void) {}
 
 void rac4_options_install(void) {

@@ -640,7 +640,7 @@ constexpr std::array<Variable, kVariableCount> kVariables = {{
      "an access to game memory that is not mapped is counted, not fatal"},
     {Var::SoundLog, "OPENRAC_SOUND_LOG",
      Kind::Flag, Truth::Set, "off",
-     "each command the game sends its sound driver, on stderr"},
+     "each sound, stream, bank and volume the game asks its sound driver for, what became of it and the second of the mix, on stderr"},
     {Var::StateDump, "OPENRAC_STATE_DUMP",
      Kind::Path, Truth::NotAFlag, "none",
      "the game's state as JSON, written to that file every 600 frames and at the end"},

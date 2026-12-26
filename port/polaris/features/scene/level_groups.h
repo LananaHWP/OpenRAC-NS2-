@@ -15,6 +15,7 @@
 #include "polaris/core/renderer.h"
 #include "polaris/features/scene/level.h"
 #include "polaris/gpu/buffer.h"
+#include "polaris/gpu/draw_state.h"
 #include "polaris/gpu/vertex_inputs.h"
 
 namespace openrac::scene {
@@ -41,6 +42,7 @@ struct DrawGroup {
     // Instance flags all its instances share (their grouping key).
     bool hero_shadow_caster = false;
     bool gameplay_essential = false;
+    renderer::gpu::Cull cull = renderer::gpu::Cull::None;  // The faces left out of its draws.
     bool floats_on_water = false;
     bool no_script_emission = false;
     bool shadow_solid_instances = false;        // tint/glow cannot discard opaque static faces

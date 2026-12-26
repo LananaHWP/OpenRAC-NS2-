@@ -411,8 +411,8 @@ typedef struct openrac_front_coop_game {
 
 /* A saved campaign of this player's. */
 typedef struct openrac_front_save {
-    int used; /* 0: an empty place, which cannot be chosen */
-    int difficulty;
+    int used;       /* 0: an empty place, which cannot be chosen */
+    int difficulty; /* -1: not known */
     openrac_front_planet planet;
     char bolts[16]; /* "148,250" */
     char saved[32]; /* "12/24/2026 21:40" */

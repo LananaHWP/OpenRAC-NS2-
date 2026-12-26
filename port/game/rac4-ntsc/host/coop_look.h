@@ -72,6 +72,10 @@ extern struct rac4_coop_view rac4_coop;
 /* Draws it all in view `view`. The hook of the view's reticles calls it (mp_hud.c). */
 void rac4_coop_draw(int view);
 
+/* A blank of a game that stands and waits: its last picture, with the line over it that says why. `first`
+ * at the wait's first of these. */
+void rac4_coop_draw_standing(int first);
+
 /* Takes the answer to the question: 0 until the player gave one. */
 int rac4_coop_take_answer(void);
 

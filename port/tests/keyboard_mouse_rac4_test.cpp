@@ -100,6 +100,9 @@ extern "C" {
 openrac_rac4_follow_mouse_fn g_follow_mouse = nullptr;  // the follow camera's hook
 openrac_rac4_free_look_fn g_free_look = nullptr;        // the free-look camera's hook
 openrac_rac4_gun_mouse_fn g_gun_mouse = nullptr;        // a vehicle's gun's hook
+bool g_online = false;                                  // a campaign online is on
+bool g_online_turns = false;                            // a camera there takes the mouse
+std::array<float, 3> g_online_look{};                   // the last turn that went out
 bool g_gun = false;                                     // whether the seat has a gun
 std::int32_t g_in_hand = 2;                             // the item in the hero's hand
 std::vector<std::int32_t> g_equipped;                   // the items asked for
@@ -186,6 +189,20 @@ int openrac_rac4_quick_select(std::int32_t items[8], std::int32_t* held) {
 int openrac_rac4_equip(std::int32_t item) {
     g_equipped.push_back(item);
     return 1;
+}
+
+// A campaign online (coop.h, coop_mouse.h): whether one is on, whether a camera of the player's
+// takes the mouse, and the last turn that went out.
+int rac4_coop_on() {
+    return g_online ? 1 : 0;
+}
+
+int rac4_coop_mouse_turns() {
+    return g_online_turns ? 1 : 0;
+}
+
+void rac4_coop_mouse_look(float left, float down, int levels) {
+    g_online_look = {left, down, static_cast<float>(levels)};
 }
 }
 

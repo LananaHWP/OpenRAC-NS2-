@@ -19,5 +19,8 @@ void rac4_mp_probe_script(void);
 void rac4_mp_probe_pad(uint8_t packet[32]);
 /* OPENRAC_RAC4_MP_RULES over a mode's own rules: "OFFSET=VALUE,...", the offset hexadecimal. */
 void rac4_mp_probe_rules(uint8_t rules[PROBE_RULES]);
+/* The first slot of those who join, "slot=N" after the rules: two consoles show what is wrong past the
+ * tenth player. */
+int rac4_mp_probe_first_slot(int slots);
 
 #endif

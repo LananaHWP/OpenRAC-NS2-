@@ -2075,8 +2075,9 @@ bool collides(const Recorder& canvas) {
 }
 
 // Whether what the selected row holds stands clear of the light corners of Deadlocked's selection,
-// which reach this far into it.
-bool clear_of_the_marks(const Recorder& canvas) {
+// which reach this far into it. Of a popup, only the texts from its `title` on count: the page
+// behind it is still drawn.
+bool clear_of_the_marks(const Recorder& canvas, std::string_view title = {}) {
     constexpr float kCorner = 7.7f;
     const Area& box = canvas.marked;
 
@@ -2094,15 +2095,18 @@ bool clear_of_the_marks(const Recorder& canvas) {
     };
 
     // Every text follows its own shadow.
+    bool counts = title.empty();
+
     for (std::size_t n = 1; n < canvas.lines.size(); n += 2) {
         const Recorder::Line& line = canvas.lines[n];
+        counts = counts || line.text == title;
 
-        if (!stands(line.at.x, line.at.x + line.wide, line.at.y + 6.0f)) {
+        if (counts && !stands(line.at.x, line.at.x + line.wide, line.at.y + 6.0f)) {
             return false;
         }
     }
 
-    return std::ranges::all_of(canvas.icons, [&](const Area& icon) {
+    return !title.empty() || std::ranges::all_of(canvas.icons, [&](const Area& icon) {
         return icon.w > 20.0f || stands(icon.x, icon.right(), icon.middle_y());
     });
 }
@@ -2150,6 +2154,35 @@ void test_the_selection_covers_nothing() {
     }
 }
 
+// Nor in the popups with rows: a player's card, and the filters of FIND GAME.
+void test_the_selection_covers_nothing_in_popups() {
+    struct Way {
+        int screen;
+        std::uint32_t press;
+        const char* title;
+    };
+
+    for (const Way way :
+         {Way{OPENRAC_FRONT_FRIENDS, PRESS_ACCEPT, "PLAYER DETAILS"},
+          Way{OPENRAC_FRONT_FIND, PRESS_SQUARE, "FILTERS"}}) {
+        for (const float width : {kNarrowWidth, kWideWidth, look().widest}) {
+            Session session(width);
+            session.frame();
+            session.open(way.screen);
+            settle(session);
+            session.press(way.press);
+            settle(session);
+            CHECK(session.front.popup_open() && session.canvas.shows(way.title));
+
+            for (int n = 0; n < 12; ++n) {
+                CHECK(clear_of_the_marks(session.canvas, way.title));
+                session.press(PRESS_DOWN);
+                settle(session);
+            }
+        }
+    }
+}
+
 // A record is only read: no row of it is marked.
 void test_a_record_has_no_selection() {
     if (&look() != &kDeadlocked) {
@@ -2192,6 +2225,48 @@ void test_columns_keep_a_gap() {
 
         CHECK(name != nullptr);
         CHECK(clan == nullptr || name == nullptr || name->at.x + name->wide + 6.0f <= clan->at.x);
+    }
+}
+
+// A game's name ends before the number of its players, however long it is.
+void test_a_game_keeps_its_name_clear() {
+    for (const float width : {kNarrowWidth, kWideWidth, look().widest}) {
+        Session session(width);
+        put(session.world.games[0].name, "Tower free for all nights");
+        session.world.games[0].players = 23;
+        session.world.games[0].most = 24;
+        session.frame();
+        session.open(OPENRAC_FRONT_FIND);
+        settle(session);
+        const Recorder::Line* name = nullptr;
+        const Recorder::Line* players = nullptr;
+
+        for (const Recorder::Line& line : session.canvas.lines) {
+            name = name == nullptr && line.text.starts_with("Tower") ? &line : name;
+            players = players == nullptr && line.text == "23/24" ? &line : players;
+        }
+
+        CHECK(name != nullptr && players != nullptr);
+
+        if (name != nullptr && players != nullptr) {
+            const bool beside = std::abs(name->at.y - players->at.y) < 8.0f;
+            CHECK(!beside || name->at.x + name->wide + 5.0f <= players->at.x);
+        }
+    }
+}
+
+// The lobby's rooms and its players show which one is selected.
+void test_the_lobby_shows_its_selection() {
+    for (const std::uint32_t way : {PRESS_LEFT | 0u, PRESS_RIGHT | 0u}) {
+        Session session(kWideWidth);
+        session.frame();
+        session.open(OPENRAC_FRONT_LOBBY);
+        settle(session);
+        session.press(way);
+        settle(session);
+        const Area& box = session.canvas.marked;
+        CHECK(box.w > 60.0f && box.h > 12.0f);
+        CHECK(way == PRESS_LEFT ? box.x < kWideWidth * 0.2f : box.x > kWideWidth * 0.6f);
     }
 }
 
@@ -2658,8 +2733,11 @@ void test_all() {
     test_a_players_own_servers();
     test_long_texts_stay_apart();
     test_the_selection_covers_nothing();
+    test_the_selection_covers_nothing_in_popups();
     test_a_record_has_no_selection();
     test_columns_keep_a_gap();
+    test_a_game_keeps_its_name_clear();
+    test_the_lobby_shows_its_selection();
     test_scrolled_rows_are_whole();
     test_pointer_on_each_screen();
     test_any_order_of_presses();

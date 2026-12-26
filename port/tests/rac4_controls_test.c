@@ -49,6 +49,14 @@ gaddr rac4_hero(void) {
     return in_level ? HERO : 0;
 }
 
+/* The game's cosine and sine, for a campaign online's mouse. */
+float func_00453928(float angle) {
+    return cosf(angle);
+}
+float func_00453940(float angle) {
+    return sinf(angle);
+}
+
 /* The game's own reads and turns: a stick at 0.5, and nothing. */
 void func_L00_0058E6A8__hooked(gaddr camera, gaddr x, gaddr y) {
     (void)camera;

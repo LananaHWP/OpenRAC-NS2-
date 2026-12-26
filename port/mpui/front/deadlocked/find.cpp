@@ -39,7 +39,7 @@ void draw_game_row(Front& front, const ListRow& row, const openrac_front_game& g
     paint.text(
         numbers.cut_right(paint.width(players, kSmallText) + 6.0f), players, kSmallText, tone
     );
-    numbers.cut_right(4.0f);
+    numbers.cut_right(12.0f);
     const bool friends = (game.flags & OPENRAC_FRONT_GAME_FRIENDS) != 0;
     paint.text(first, game.name, kBodyText, friends && !lit ? theme::kFriend : tone);
 

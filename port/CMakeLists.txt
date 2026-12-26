@@ -618,6 +618,10 @@ openrac_add_c_test(rac4_coop_heroes NO_FP_CONTRACT DISCARD_UNUSED
 openrac_add_c_test(rac4_walk
   SOURCES tests/rac4_walk_test.c game/rac4-ntsc/host/walk.c
   INCLUDES . runtime/include game/common/include)
+# Deadlocked's scenes with no voice in the player's language.
+openrac_add_c_test(rac4_scene_sound
+  SOURCES tests/rac4_scene_sound_test.c game/rac4-ntsc/host/scene_sound.c
+  INCLUDES . runtime/include game/common/include)
 # Deadlocked's text check: when a level's texts are read, and the texts asked for shown in turn.
 openrac_add_c_test(rac4_text_check
   SOURCES tests/rac4_text_check_test.c game/rac4-ntsc/host/text_check.c
@@ -626,8 +630,13 @@ openrac_add_c_test(rac4_text_check
 openrac_add_c_test(rac4_controls NO_FP_CONTRACT MATH DISCARD_UNUSED
   SOURCES tests/rac4_controls_test.c game/rac4-ntsc/host/aim_mouse.c
           game/rac4-ntsc/host/camera_latch.c game/rac4-ntsc/host/touch.c game/rac4-ntsc/host/coop.c
+          game/rac4-ntsc/host/coop_mouse.c
   INCLUDES . runtime/include game/common/include
   LIBS openrac_ps2float)
+# The mouse in a campaign online turns the cameras as a local game's.
+openrac_add_test(rac4_coop_mouse
+  SOURCES tests/rac4_coop_mouse_test.cpp game/rac4-ntsc/host/coop_mouse.c
+  INCLUDES . ../sdk/include runtime/include game/common/include)
 # The skins' models of Deadlocked's port pages let go before a level's change.
 openrac_add_c_test(rac4_skin_model NO_STRICT_ALIASING WRAPV
   SOURCES tests/rac4_skin_model_test.c game/rac4-ntsc/host/skin_model.c
@@ -919,6 +928,7 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
   openrac_add_c_test(net_hits NO_STRICT_ALIASING MATH INCLUDES game/common/include runtime/include)
   # The maps' fixes on guest memory: the game functions no check reaches are stripped.
   openrac_add_c_test(rac3_mp_fixes NO_STRICT_ALIASING WRAPV NO_FP_CONTRACT MATH
+    SOURCES tests/rac3_mp_fixes_test.c game/common/lib/coll_line.c
     INCLUDES tests/rac3_host/mp_fixes tests/rac3_host game/rac3-pal/host game/common/include
     runtime/include . ../sdk/include)
   foreach(stripped rac3_mp_netcore_test rac3_mp_fixes_test)
@@ -953,6 +963,7 @@ openrac_add_c_test(rac4_mp_front NO_STRICT_ALIASING
   game/rac4-ntsc/host/mp_front_drive.c game/rac4-ntsc/host/mp_front_servers.c
   game/rac4-ntsc/host/mp_front_link.c game/rac4-ntsc/host/mp_front_person.c
   game/rac4-ntsc/host/mp_front_coop.c game/rac4-ntsc/host/mp_front_campaign.c
+  game/rac4-ntsc/host/mp_front_saves.c
   game/rac4-ntsc/host/coop_online.c game/rac4-ntsc/host/coop_room.c
   game/common/lib/mp_server.c game/common/lib/mp_staff.c game/common/lib/mp_listing.c
   game/common/lib/mp_ladder.c

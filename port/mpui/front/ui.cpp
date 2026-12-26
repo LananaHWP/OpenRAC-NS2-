@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <numeric>
+#include <tuple>
 #include <utility>
 
 #include "mpui/front/keys.h"
@@ -454,7 +455,12 @@ bool Ui::command(const Area& area, std::string_view label, bool enabled, Colour 
 
 bool Ui::action(const Area& area, std::string_view label, bool enabled, Colour colour) {
     const Item it = item(make_id(label), area, enabled);
-    m_painter->text(area.inset(theme::kPad, 0.0f), label, kHeadingStyle, text_colour(it, colour));
+    m_painter->text(
+        area.inset(theme::kPad + look().row_mark, 0.0f),
+        label,
+        kHeadingStyle,
+        text_colour(it, colour)
+    );
 
     return it.chosen;
 }
@@ -627,6 +633,8 @@ namespace {
 // Around a tab's name and between two tabs, in units.
 constexpr float kTabPad = 8.0f;
 constexpr float kTabGap = 4.0f;
+// The place of the arrow at either end of the tabs.
+constexpr float kTabArrow = 12.0f;
 // The least part of its width a tab keeps to stand beside the others.
 constexpr float kNarrowestTab = 0.8f;
 
@@ -668,8 +676,21 @@ int Ui::tabs(const Area& area, std::span<const std::string_view> labels, int cur
         wants.push_back(m_painter->width(label, kHeadingStyle) + 2.0f * kTabPad + kTabGap);
     }
 
-    const float room = line.w - prompt_width(cue, PRESS_R1) - 4.0f;
-    const auto [first, last] = tabs_shown(wants, current, room / kNarrowestTab);
+    float room = line.w - prompt_width(cue, PRESS_R1) - 4.0f;
+    auto [first, last] = tabs_shown(wants, current, room / kNarrowestTab);
+    // An arrow at an end says that more tabs follow there.
+    const bool arrows = look().row_mark > 0.0f && last - first < count;
+
+    if (arrows) {
+        room -= 2.0f * kTabArrow;
+        std::tie(first, last) = tabs_shown(wants, current, room / kNarrowestTab);
+        const Area before = line.cut_left(kTabArrow);
+
+        if (first > 0) {
+            m_painter->icon(Icon::LEFT, before, 16.0f, theme::kBright);
+        }
+    }
+
     const float total = std::accumulate(wants.begin() + first, wants.begin() + last, 0.0f);
     const float share = std::min(room / total, 1.0f);
 
@@ -695,6 +716,14 @@ int Ui::tabs(const Area& area, std::span<const std::string_view> labels, int cur
 
         if (over && m_input.pointer_released && !m_dragged && n != current) {
             next = n;
+        }
+    }
+
+    if (arrows) {
+        const Area after = line.cut_left(kTabArrow);
+
+        if (last < count) {
+            m_painter->icon(Icon::RIGHT, after, 16.0f, theme::kBright);
         }
     }
 

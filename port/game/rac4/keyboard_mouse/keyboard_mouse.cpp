@@ -30,6 +30,8 @@
 #include "game/common/keyboard_mouse/direct.hpp"
 #include "game/common/keyboard_mouse/free_look.hpp"
 #include "game/common/keyboard_mouse/menu_mouse.hpp"
+#include "game/rac4-ntsc/host/coop.h"
+#include "game/rac4-ntsc/host/coop_mouse.h"
 #include "game/rac4-ntsc/host/menu_font.h"
 #include "game/rac4-ntsc/host/mouse_cameras.h"
 #include "openrac/game_host.h"
@@ -107,6 +109,25 @@ void cameras(const Tick& t, bool ring, bool pad_look, std::uint16_t pad_buttons,
     }
 
     g_cams.stick_speed = vehicle;
+
+    // A campaign online: every computer turns this player's camera, by what goes out with his pad.
+    if (rac4_coop_on() != 0) {
+        const bool turns = rac4_coop_mouse_turns() != 0;
+
+        // A camera or a gun takes the motion itself; the stick rests.
+        if (turns && m.looks) {
+            rac4_coop_mouse_look(
+                kbm::DirectLook::yaw(m.dx, m.dy, g_set.look),
+                kbm::DirectLook::pitch(m.dx, m.dy, g_set.look),
+                g_set.look.pitch_holds ? 0 : 1
+            );
+        }
+
+        g_gun_left = g_gun_down = 0.0f;
+        g_cams.aims = g_cams.follows = false;
+        g_cams.route(t, m.looks && !turns, m.dx, m.dy, g_play.look, g_set, v);
+        return;
+    }
 
     // A gun that the mouse turns takes the motion at its own update; the stick stays at rest.
     if (vehicle && openrac_rac4_gun_turned() != 0) {
