@@ -224,6 +224,34 @@ void openrac_game_set_option(const char* key, int value) {
     }
 }
 
+/* The control options, every row different for each of four players, by `seed`: up/down, left/right and
+ * speed by camera mode, the camera mode twice, the vibration, and quick select's pause for all. */
+static void set_controls(int seed) {
+    for (int i = 0; i < 3 * 3 * 4; ++i) {
+        GREF(int32_t, 0x00171D50u + 4u * (gaddr)i) = seed + i;
+    }
+    for (int i = 0; i < 4; ++i) {
+        GREF(uint8_t, 0x00171DE0u + (gaddr)i) = (uint8_t)(seed + i);
+        GREF(uint8_t, 0x00171DECu + (gaddr)i) = (uint8_t)(seed + 2 * i);
+        GREF(int32_t, 0x001711D0u + 4u * (gaddr)i) = seed + 3 * i;
+    }
+    GREF(uint8_t, 0x00171DF4u) = (uint8_t)(seed + 1);
+}
+
+static int controls_are(int seed) {
+    int same = GREF(uint8_t, 0x00171DF4u) == (uint8_t)(seed + 1);
+
+    for (int i = 0; i < 3 * 3 * 4; ++i) {
+        same &= GREF(int32_t, 0x00171D50u + 4u * (gaddr)i) == seed + i;
+    }
+    for (int i = 0; i < 4; ++i) {
+        same &= GREF(uint8_t, 0x00171DE0u + (gaddr)i) == (uint8_t)(seed + i);
+        same &= GREF(uint8_t, 0x00171DECu + (gaddr)i) == (uint8_t)(seed + 2 * i);
+        same &= GREF(int32_t, 0x001711D0u + 4u * (gaddr)i) == seed + 3 * i;
+    }
+    return same;
+}
+
 static void press(int code) {
     button = code;
     func_004BA888();
@@ -342,6 +370,22 @@ int main(void) {
     rac4_options_restarted();
     openrac_game_on_frame(6);
     CHECK(GREF(uint8_t, 0x00171D3Du) == 1 && GREF(int32_t, 0x00171D4Cu) == 409);
+
+    /* The control options of all four players the same way, a save's after them, and nothing beside them. */
+    set_controls(5);
+    openrac_game_on_frame(7);
+    set_controls(0);
+    GREF(int32_t, 0x00171D44u) = 700; /* a volume the game hands on itself */
+    rac4_options_restarted();
+    openrac_game_on_frame(8);
+    CHECK(controls_are(5) && GREF(int32_t, 0x00171D44u) == 700);
+    set_controls(90);
+    openrac_game_on_frame(9);
+    CHECK(controls_are(90));
+    set_controls(0);
+    rac4_options_restarted();
+    openrac_game_on_frame(10);
+    CHECK(controls_are(90));
 
     free(openrac_guest_base);
     puts("rac4 options: ok");
