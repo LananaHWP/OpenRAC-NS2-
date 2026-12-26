@@ -29,6 +29,7 @@ void rac4_play_install(void);         /* play.c */
 void rac4_tools_install(void);        /* tools.c */
 void rac4_camera_latch_install(void); /* camera_latch.c */
 void rac4_walk_install(void);         /* walk.c */
+void rac4_text_check_install(void);   /* text_check.c */
 void rac4_players_install(void);      /* players.c */
 
 /* The mods' play table is the port's before the game runs, as Up Your Arsenal's: the mods load
@@ -112,6 +113,7 @@ int func_001574E8(void) {
         rac4_tools_install();
         rac4_camera_latch_install();
         rac4_walk_install();
+        rac4_text_check_install();
         rac4_players_install();
     }
 
