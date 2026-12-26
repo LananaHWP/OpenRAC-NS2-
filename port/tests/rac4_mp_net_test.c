@@ -415,6 +415,16 @@ void func_0045CA60(int level, int warp, int mission) {
 
 void func_L00_00707A98(void) {}
 
+/* mp_fairplay.c has its own test. */
+static int g_shots_seen;
+
+void rac4_mp_fairplay_tick(void) {}
+
+void rac4_mp_fairplay_shot(int slot, int kind, int item, int32_t stamp) {
+    (void)slot, (void)kind, (void)item, (void)stamp;
+    g_shots_seen++;
+}
+
 /* ---- A player's own pad and shots (mp_shots.c) ---- */
 
 #define SHOT_PAD 0x00700000u
@@ -480,7 +490,7 @@ static void test_shots(void) {
     CHECK(func_00548620(SHOT_QUEUE, 8, 0, 0, SHOT_NOW + 83, 1, 1, 0, 0, SHOT_PAD) == 1);
     CHECK(shot_time(1) == SHOT_NOW + 33);
     CHECK(func_00548620(SHOT_QUEUE, 8, 0, 0, 0x7FFFFFFF, 1, 1, 0, 0, SHOT_PAD) == 1);
-    CHECK(shot_time(2) == SHOT_NOW);
+    CHECK(shot_time(2) == SHOT_NOW && g_shots_seen == 2);
 
     /* Nothing is sent: nothing is ahead. */
     GREF(int32_t, NET_ALONE) = 1;
