@@ -485,5 +485,8 @@ void func_0044CE08(
         return;
     }
 
-    (void)openrac_strip_draw(&strip);
+    /* A panel the game drew, which a strip cannot sample, is a quad whoever draws it. */
+    if (!openrac_strip_draw(&strip) && count == 4 && !strip.plain) {
+        (void)rac4_corner_quad(positions, colours, coordinates);
+    }
 }
