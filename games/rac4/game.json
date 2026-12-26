@@ -13,9 +13,9 @@
     "repo": "https://git.openrac.dev/OpenRAC/rac4-decomp",
     "branch": "main",
     "license": "MIT (GPL libgcc, newlib libm)",
-    "commit": "4a7372f50e345023672172c7e08a8cfba0f3170c",
-    "date": "2026-11-08",
-    "imported": "2026-11-08"
+    "commit": "edeadfc0501c3dcebb85f47b45071e6ea7ea41cd",
+    "date": "2026-12-26",
+    "imported": "2026-12-26"
   },
   "versions": {
     "ntsc": {
@@ -68,9 +68,9 @@
         "repo": "https://git.openrac.dev/OpenRAC/rac4-decomp",
         "branch": "main",
         "license": "MIT (GPL libgcc, newlib libm)",
-        "commit": "4a7372f50e345023672172c7e08a8cfba0f3170c",
-        "date": "2026-11-08",
-        "imported": "2026-11-08"
+        "commit": "edeadfc0501c3dcebb85f47b45071e6ea7ea41cd",
+        "date": "2026-12-26",
+        "imported": "2026-12-26"
       },
       "build": {
         "host": "macOS or Linux through Docker (rac1/pal's linux/386 image with Wine); SN ProDG toolchain you supply",
@@ -151,9 +151,9 @@
         "repo": "https://git.openrac.dev/OpenRAC/rac4-decomp",
         "branch": "main",
         "license": "MIT (GPL libgcc, newlib libm)",
-        "commit": "4a7372f50e345023672172c7e08a8cfba0f3170c",
-        "date": "2026-11-08",
-        "imported": "2026-11-08"
+        "commit": "edeadfc0501c3dcebb85f47b45071e6ea7ea41cd",
+        "date": "2026-12-26",
+        "imported": "2026-12-26"
       },
       "build": {
         "host": "macOS or Linux through Docker (rac1/pal's linux/386 image with Wine); SN ProDG toolchain you supply",
