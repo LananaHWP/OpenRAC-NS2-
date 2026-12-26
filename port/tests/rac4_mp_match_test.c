@@ -84,6 +84,10 @@ gaddr openrac_relocate_level_data(int from, gaddr address) {
     return address;
 }
 
+int func_00505B20(void) {
+    return 0;
+}
+
 gaddr openrac_guest_static(uint32_t size) {
     const gaddr at = statics;
 

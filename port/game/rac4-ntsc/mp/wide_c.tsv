@@ -11,6 +11,7 @@ func_0015F298	bound	record + 10
 func_00510D50	bound	left = 9
 func_L01_003D8760	bound	remaining = 9
 func_L00_00599710	bound	9
+func_L00_005D3EB0	bound	j = 9
 func_L41_00625818	bound	9
 # Tens and nines that count something else than players.
 func_0015A170	not bound	D_00172160.connection_stage >= 10
@@ -86,3 +87,16 @@ func_L01_00590358	not bound	j == 10
 func_L01_00590358	not bound	j > 10
 # Idle ticks of a hero request saturate at ten, even when there are more requests.
 func_L00_005F0F58	not bound	p->idle_frames < 10
+# The options as the save keeps them, by camera mode and pad (four). The pause menu takes the player's slot for the pad.
+func_004B83C8	value SAVED_PAD	character @ D_00171D50[layout][character]
+func_004B84D0	value SAVED_PAD	character @ D_00171D80[D_001711D0[character]][character] #2
+func_004B85D8	value SAVED_PAD	character @ D_00171D38.a[D_001711D0[character]][character] #2
+# A hero starts on a ring of eight places about his team's start: the turn is his slot's eighth, and the sine is wrong past
+# a whole turn (slot 10 began 17 units off, over the void).
+func_005459B8	value START_TURN	hero->player_index @ hero->player_index * 6.28318548
+# Whether the trigger is held, in the player's own weapon record: ten entries, of which it uses that of its player's slot.
+func_L00_006FF400	value OWN_SLOT	i
+func_L00_006FF428	value OWN_SLOT	arg1
+func_L00_006FF458	value OWN_SLOT	arg1
+# Nobody's team is ten; without teams the eleventh player's is too.
+func_00527380	bound	hero->team != 10

@@ -11,6 +11,8 @@
  *   ring SLOT RADIUS       on a circle about the hero in SLOT, each slot in its own place, facing him
  *   to X Y Z [YAW]         a place of the map
  *   pin MS                 stands where he is for so long, unhurt, whatever pushes him
+ *   away CLASS             puts the map's mobys of a class far below it on this console: a node's turrets (9557)
+ *                          stop whoever turns its orb, so a script for the orb sends them away on every console
  *   item N                 gives an item with full ammo, as a pickup of the map does (func_L41_0043BB28)
  *   take N                 takes an item he has into the hand
  *   swap N                 the same through the game's own quick select
@@ -45,6 +47,7 @@
 #define MOBY_MODE 0x20u
 #define MOBY_VARS 0xACu
 #define MOBY_GONE 0xFD /* and past it: not alive */
+#define FAR_BELOW 400.0f
 #define NODE_CLASS 0x2075
 #define NODE_TEAM 0x2E4u
 #define NODE_ORB 0x0Cu
@@ -369,6 +372,14 @@ static void give_item(gaddr hero, int item) {
     );
 }
 
+static void send_away(int oclass) {
+    gaddr m;
+
+    for (int i = 0; (m = find_moby(oclass, i)) != 0; i++) {
+        GREF(float, m + MOBY_PLACE + 8) -= FAR_BELOW;
+    }
+}
+
 static void run_command(const char* name, const char* words) {
     const gaddr hero = rac4_hero();
     float place[3], yaw = 0.0f;
@@ -380,6 +391,8 @@ static void run_command(const char* name, const char* words) {
         rac4_mp_close();
     } else if (strcmp(name, "mobys") == 0) {
         print_mobys(atoi(words));
+    } else if (strcmp(name, "away") == 0) {
+        send_away(atoi(words));
     } else if (strcmp(name, "press") == 0) {
         add_press(words);
     } else if (!hero || GREF(float, hero + HERO_HEALTH) <= 0.0f) {
