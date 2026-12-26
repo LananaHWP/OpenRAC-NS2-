@@ -208,14 +208,14 @@ namespace {
 
 // Something drawn, and its first vertex: its place is known once its HUD placement has moved.
 struct DumpedDraw {
-    const char* kind;       // What it is: text, picture, colour, or an area of the frame.
-    std::uint32_t flags;    // The item's flags; an area's blend.
-    std::uint32_t rgba;     // The colour of its last corner.
-    std::uint64_t image;    // The hash of its image, or an area's kept picture; 0 for none.
-    std::uint32_t place;    // Its HUD placement.
-    bool whole;             // Over the whole window, however wide.
-    PixelRect scissor;      // What it is cut to, in the target's pixels.
-    std::size_t first;      // Its first vertex, of six.
+    const char* kind;     // What it is: text, picture, colour, or an area of the frame.
+    std::uint32_t flags;  // The item's flags; an area's blend.
+    std::uint32_t rgba;   // The colour of its last corner.
+    std::uint64_t image;  // The hash of its image, or an area's kept picture; 0 for none.
+    std::uint32_t place;  // Its HUD placement.
+    bool whole;           // Over the whole window, however wide.
+    PixelRect scissor;    // What it is cut to, in the target's pixels.
+    std::size_t first;    // Its first vertex, of six.
 };
 
 // The render worker's own, emptied by each run.
@@ -223,15 +223,14 @@ thread_local std::vector<DumpedDraw> g_dumped;
 
 // Logs what a run drew, in the order drawn: each one's box as parts of the game's picture (0 to 1
 // from its top left; below 0 and past 1 lie in a wider window's sides), and what it is cut to.
-void log_dumped(
-    const std::vector<DirectVertex>& vertices, float width, float height, float wider
-) {
+void log_dumped(const std::vector<DirectVertex>& vertices, float width, float height, float wider) {
     for (const DumpedDraw& d : g_dumped) {
         if (d.first + 6 > vertices.size()) {
             continue;
         }
 
         const auto drawn = std::span(vertices).subspan(d.first, 6);
+
         const auto [x0, x1] = std::ranges::minmax(drawn, {}, &DirectVertex::x);
         const auto [y1, y0] = std::ranges::minmax(drawn, {}, &DirectVertex::y);
         // A whole-window draw's clip space is the window's.
@@ -276,7 +275,9 @@ void UiPainter::run(const FrameRecording& recording, std::span<const FrameSplice
     place_items();
 
     if (g_dump_draws) {
-        log_dumped(m_vertices, target_width(), target_height(), 1.0f / std::max(m_picture_scale_x, 0.01f));
+        log_dumped(
+            m_vertices, target_width(), target_height(), 1.0f / std::max(m_picture_scale_x, 0.01f)
+        );
     }
 }
 
@@ -1460,6 +1461,7 @@ bool UiPainter::cut_item(const UiItem& item, DirectState& s, DirectVertex (&corn
     }
 
     const float scale = 2.0f / static_cast<float>(m_config.screen_width);
+
     const bool left = cut_sides(
         corners,
         static_cast<float>(s.scissor.x0) * scale - 1.0f,
