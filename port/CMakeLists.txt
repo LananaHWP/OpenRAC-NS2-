@@ -218,6 +218,7 @@ openrac_add_test(crash_report LIBS openrac_common)
 # reach them through openrac/mp_front.h and openrac/mp_ui.h.
 add_library(openrac_mpui STATIC
   mpui/description.cpp
+  mpui/steel.cpp
   mpui/front/chrome.cpp
   mpui/front/common.cpp
   mpui/front/front.cpp

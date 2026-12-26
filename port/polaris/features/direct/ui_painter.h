@@ -203,8 +203,8 @@ private:
     void paint_item(const UiItem& item, std::span<const UiImage> images);
     DirectState item_state(const UiItem& item, const UiImage* image);
     [[nodiscard]] PixelRect item_scissor(const UiItem& item) const;
-    // Cuts an upright item to its own box where the box would not follow it. Returns false when
-    // nothing is left of it.
+    // Cuts an upright item to its own box where the box would not follow it, and moves a slanted one's
+    // box along. Returns false when nothing is left of it.
     bool cut_item(const UiItem& item, DirectState& state, DirectVertex (&corners)[4]) const;
     // Returns how the items of `item`'s placement move out.
     [[nodiscard]] static HudItemsMove item_move(const UiItem& item);

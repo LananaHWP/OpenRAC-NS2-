@@ -156,8 +156,11 @@ def play(a: argparse.Namespace, server, links: list) -> list:
 def judge_duel(views: list[View], kills: int) -> list[str]:
     """What is wrong with a duel: other deaths or other results than on the first console, or no end."""
     first, wrong = views[0], []
-    if first.ended.get(first.me, 0) != kills * first.matches:
-        wrong.append(f"console 1 died {first.ended.get(first.me, 0)} times in {first.matches} matches to {kills}")
+    died = sum(r[2] for r in first.results)
+    if sum(first.ended.values()) != died:
+        wrong.append(f"console 1 saw {sum(first.ended.values())} deaths, and its results say {died}")
+    if first.matches and max(r[1] for r in first.results) != kills:
+        wrong.append(f"nobody has the {kills} kills that end a match: {first.results}")
     for i, v in enumerate(views):
         if not v.matches:
             wrong.append(f"console {i + 1}: the match never ended")

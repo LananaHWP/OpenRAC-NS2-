@@ -875,11 +875,18 @@ void test_hud_placement_takes_its_scissor_along() {
     scissor.screen_width = 512.0f;
     scissor.screen_height = 448.0f;
     r.commands.push_back(scissor);
+    // A slanted shape of an element that goes to the right as a whole.
+    UiItem slanted = placed_item({30.0f, 0.0f, 90.0f, 10.0f}, 2, kSide);
+
+    slanted.x[2] += 10.0f;
+    slanted.x[3] += 10.0f;
+    slanted.flags |= kUiItemWhole | kUiItemShape;
     // Over the box's left edge, wholly past its right edge, and over its left edge but not placed.
     r.ui_items =
         {placed_item({8.0f, 0.0f, 40.0f, 10.0f}, 1, kSide),
          placed_item({120.0f, 0.0f, 140.0f, 10.0f}, 1, kSide),
-         placed_item({8.0f, 0.0f, 40.0f, 10.0f}, 0, 0.0f)};
+         placed_item({8.0f, 0.0f, 40.0f, 10.0f}, 0, 0.0f),
+         slanted};
     std::vector<FrameSplice> splices{{0, 0}};
 
     // Each item is a command after the scissor.
@@ -893,10 +900,10 @@ void test_hud_placement_takes_its_scissor_along() {
     }
 
     painter.run(r, splices);
-    CHECK(painter.vertices().size() == 12 && painter.draws().size() == 2);
+    CHECK(painter.vertices().size() == 18 && painter.draws().size() == 3);
 
-    // The vertices are only read when both items' are there.
-    if (painter.vertices().size() != 12 || painter.draws().size() != 2) {
+    // The vertices are only read when the three items' are there.
+    if (painter.vertices().size() != 18 || painter.draws().size() != 3) {
         return;
     }
 
@@ -910,6 +917,9 @@ void test_hud_placement_takes_its_scissor_along() {
     // The part no placement moves keeps its corners and is cut by the scissor as before.
     CHECK(near(painter.vertices()[6].x, x(8.0f)));
     CHECK(painter.draws()[1].state.scissor.x0 == 20 && painter.draws()[1].state.scissor.x1 == 99);
+    // The slanted one cannot be cut by its corners: its box goes out with it.
+    CHECK(near(painter.vertices()[12].x, x(30.0f + kSide)));
+    CHECK(painter.draws()[2].state.scissor.x0 == 52 && painter.draws()[2].state.scissor.x1 == 131);
 }
 
 // An item of a split-screen view is cut to the view, past the screen's sides too, and goes out from
