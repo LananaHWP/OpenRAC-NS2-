@@ -78,19 +78,30 @@ void draw_players(Front& front, const Area& area) {
     Painter& paint = front.paint();
     Area box = draw_heading(front.ui(), draw_box(front.ui(), area), say("PLAYERS"));
     const int count = std::max(state.people_count, 1);
-    const int columns = box.h / static_cast<float>(count) < kLeastRow ? 2 : 1;
+    const bool split =
+        look().split_loading_players && box.h / static_cast<float>(count) < kLeastRow;
+    const int columns = split ? 2 : 1;
     const int rows = (count + columns - 1) / columns;
     const float across = box.w / static_cast<float>(columns);
     const float high = std::min(theme::kRow, box.h / static_cast<float>(rows));
 
     for (int n = 0; n < state.people_count; ++n) {
         const openrac_front_person& person = state.people[n];
-        Area line = Area{
-            box.x + static_cast<float>(n / rows) * across,
-            box.y + static_cast<float>(n % rows) * high,
-            across,
-            high
-        }.inset(theme::kPad * 0.5f, 0.0f);
+        Area row;
+
+        // A single column keeps the original cut order, including its rounding.
+        if (split) {
+            row = {
+                box.x + static_cast<float>(n / rows) * across,
+                box.y + static_cast<float>(n % rows) * high,
+                across,
+                high
+            };
+        } else {
+            row = box.cut_top(high);
+        }
+
+        Area line = row.inset(theme::kPad * 0.5f, 0.0f);
         const Area team = line.cut_left(14.0f);
         line.cut_left(5.0f);
 
@@ -138,7 +149,7 @@ void draw_loading(Front& front, Area body) {
         body.cut_left(theme::kGap);
     }
 
-    const bool crowd = state.people_count > 14;
+    const bool crowd = look().split_loading_players && state.people_count > 14;
     const Area players = body.cut_right(crowd ? 236.0f : wide ? 168.0f : 156.0f);
     body.cut_right(theme::kGap);
     const Area weapons = body.cut_right(crowd ? 92.0f : wide ? 116.0f : 124.0f);

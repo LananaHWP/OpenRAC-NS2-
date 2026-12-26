@@ -1567,6 +1567,33 @@ void settle(Session& session) {
     }
 }
 
+// Up Your Arsenal keeps the same scores in view when a player switches from pad to touch.
+void test_results_keep_their_rows_on_touch() {
+    Session session;
+    session.frame();
+    session.world.state.stage = OPENRAC_FRONT_STAGE_RESULTS;
+    settle(session);
+
+    // Every score in the fixture is 12.
+    const auto scores = [&session] {
+        std::vector<float> rows;
+
+        for (const auto& line : session.canvas.lines) {
+            if (line.text == "12") {
+                rows.push_back(line.at.y);
+            }
+        }
+
+        return rows;
+    };
+    const auto pad = scores();
+    CHECK(!pad.empty());
+    Input finger;
+    finger.device = Device::TOUCH;
+    session.frame(finger);
+    CHECK(scores() == pad);
+}
+
 // Returns the answer given to the rules on show, -1 for none.
 int rules_answer(Session& session, std::uint32_t id) {
     const openrac_front_command command = session.find(OPENRAC_FRONT_DO_ANSWER_RULES);
@@ -2338,6 +2365,7 @@ void test_all() {
 }
 
 int main() {
+    test_results_keep_their_rows_on_touch();
     test_all();
 
     // Deadlocked's screens stand in other places and grow further.

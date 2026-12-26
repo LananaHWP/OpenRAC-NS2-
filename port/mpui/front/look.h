@@ -62,6 +62,8 @@ struct Look {
     float slide = 1.0f;  // How much of the way up a screen comes in from below.
     float bar = 3.0f;  // The width of a list's scroll bar.
     bool rules = true;  // A line under every row, a colon after the name of an option.
+    float touch_result_pitch = 19.0f;  // Least height of a score row under a finger.
+    bool split_loading_players = false;  // Allow a second column for a crowded room.
     // Draws a box's panel, a heading's band and a scroll bar in the place of the plain ones.
     void (*box)(Painter& paint, const Area& area) = nullptr;
     void (*heading)(Painter& paint, const Area& line) = nullptr;
