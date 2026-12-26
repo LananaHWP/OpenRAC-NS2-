@@ -1179,7 +1179,18 @@ static void pings(void) {
     /* The disc's query leaves these empty. */
     CHECK(GREF(gaddr, HIT + 4) == 0 && GREF(gaddr, HIT + 8) == 0);
     CHECK(shows("Enemies"));
+    /* A long hint is on two lines. */
+    CHECK(shows("Right stick\nthen release"));
     end();
+
+    openrac_online.input = 4;
+    begin("wheel_keys");
+    openrac_online.ping.selection[0] = 1;
+    func_L00_0059F8E8(0);
+    openrac_online.ping.selection[0] = 0;
+    CHECK(shows("Arrows then\nrelease"));
+    end();
+    openrac_online.input = 0;
 
     /* The server's word puts it on the map: straight ahead is the middle of the view. */
     openrac_net_put_i32(frame, &length, 503);
@@ -1256,6 +1267,14 @@ static void composer(void) {
     func_00541060();
     CHECK(drawn.prints == 0);
     end();
+
+    /* The cursor's plate is on one key, whoever hears the message. */
+    c->team = 1;
+    begin("composer_team");
+    func_L00_0059F8E8(0);
+    CHECK(shows("TEAM"));
+    end();
+    c->team = 0;
 
     c->quick = 1;
 
@@ -1434,6 +1453,10 @@ static void spectate(void) {
 
 /* Two players side by side in a wide picture, then above each other, and one in a wide one. */
 static void split(void) {
+    static const rac4_view_canvas views[2][2] =
+        {{{0, 0, 0, 512, 208, 256, 104, 0, 2}, {1, 0, 208, 512, 208, 256, 312, 0, 2}},
+         {{0, 0, 0, 256, 416, 128, 208, 1, 2}, {1, 256, 0, 256, 416, 384, 208, 1, 2}}};
+
     client.locals = 2;
     GREF(uint8_t, hero_at(1) + HERO_LOCAL) = 1;
     GREF(uint8_t, hero_at(1) + 0x2FEAu) = 1;
@@ -1445,14 +1468,7 @@ static void split(void) {
         begin(beside ? "split_beside" : "split_over");
 
         for (int view = 0; view < 2; view++) {
-            canvas =
-                beside
-                    ? (
-                          rac4_view_canvas
-                      ){view, (float)view * 256, 0, 256, 416, 128 + (float)view * 256, 208, 1, 2}
-                    : (
-                          rac4_view_canvas
-                      ){view, 0, (float)view * 208, 512, 208, 256, 104 + (float)view * 208, 0, 2};
+            canvas = views[beside][view];
             health(1, view ? 0 : 50);
             filled.count = 0;
             func_L00_0059F8E8(view);
@@ -1466,6 +1482,31 @@ static void split(void) {
         }
 
         end();
+
+        /* The choice of a mark in both views: two players of one team on this console. */
+        const struct openrac_online_seat other = openrac_online.seats[1];
+
+        openrac_online.seats[1] = openrac_online.seats[0];
+        openrac_online.seats[1].local = 1;
+        openrac_net_put_i32(frame, &length, 78 + beside);
+        openrac_net_put_u8(frame, &length, 44);
+        CHECK(arrives(PACKET_PING));
+        rac4_talk_tick();
+        CHECK(openrac_online.ping.players == 3);
+        begin(beside ? "wheel_beside" : "wheel_over");
+
+        for (int view = 0; view < 2; view++) {
+            canvas = views[beside][view];
+            health(1, 50);
+            openrac_online.ping.selection[view] = 2;
+            func_L00_0059F8E8(view);
+            func_00541060();
+            openrac_online.ping.selection[view] = 0;
+            CHECK(shows("Arrows then\nrelease"));
+        }
+
+        end();
+        openrac_online.seats[1] = other;
     }
 
     memset(&canvas, 0, sizeof canvas);

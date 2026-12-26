@@ -28,7 +28,7 @@ typedef struct {
     int (*team)(int);                                    /* a team's colour */
     void (*box)(int, int, int, int, unsigned long long); /* top, bottom, left, right, colour */
     int (*font_now)(void);                               /* the font that is current */
-    int plain_marks; /* marks without the port's badges of the teams */
+    int plain_marks; /* marks without the port's team badges, their hint in letters of full size */
 } MpHud;
 
 /* A player's view: the canvas the HUD is laid out on and where it lies in the picture. */

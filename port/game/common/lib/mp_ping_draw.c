@@ -4,6 +4,7 @@
  * Team markers in the active map's reticle pass. Draw directly with the
  * game's marker and label routines, leaving its fourteen owner slots alone. */
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "mp_pings.h"
@@ -119,9 +120,10 @@ static void label(const PingHud* hud, int kind, float x, float y, int alpha, int
     GFRAME(text, 128);
     const int n = (int)strlen(line);
     memcpy(G(text), line, (size_t)n + 1);
-    const float size = (wheel ? 0.8f : 0.55f) * hud->scale;
+    const int large = wheel && hud->game->plain_marks;
+    const float size = (large ? 1.1f : wheel ? 0.8f : 0.55f) * hud->scale;
     const float width = (float)hud->game->width((int)text, n, size);
-    const float max_w = 80 * hud->scale;
+    const float max_w = (large ? 150.0f : 80.0f) * hud->scale;
     const float shadow = wheel ? 2 * hud->scale : 1.0f;
     const uint32_t opacity = (uint32_t)alpha << 24;
     hud->game->print(
@@ -138,6 +140,47 @@ static void label(const PingHud* hud, int kind, float x, float y, int alpha, int
         shadow,
         shadow
     );
+}
+
+/* What to press, at a size that reads well: a long line goes on two at the space nearest its middle.
+ * The letters shrink only when a line is still wider than the place beside the hero. */
+static void hint(const PingHud* hud, char* words, float x, float y) {
+    const float s = hud->scale, size = 0.95f * s, most = 200 * s;
+    const int all = (int)strlen(words);
+    int cut = all, begin = 0;
+
+    GFRAME(text, 128);
+
+    for (int i = 0; i < all; i++) {
+        if (words[i] == ' ' && abs(2 * i - all) < abs(2 * cut - all)) {
+            cut = i;
+        }
+    }
+
+    for (int row = 0; row < 2 && begin < all; row++) {
+        const int n = (row ? all : cut) - begin;
+
+        memcpy(G(text), words + begin, (size_t)n);
+        GREF(char, text + (gaddr)n) = 0;
+
+        const float width = (float)hud->game->width((int)text, n, size);
+
+        hud->game->print(
+            x,
+            y + (float)row * 17 * s,
+            width > most ? size * most / width : size,
+            size,
+            (int)0x80FFFFFFu,
+            (int)text,
+            n,
+            1,
+            1,
+            0x80000000u,
+            2 * s,
+            2 * s
+        );
+        begin = cut + 1;
+    }
 }
 
 /* The four-way quick-select draw centres the 30-pixel
@@ -162,6 +205,12 @@ static void wheel(const PingHud* hud, const PingCamera* camera, int selection, i
                                                      : "Right stick then release";
     GFRAME(text, 128);
     mp_text_hud((char*)G(text), 128, openrac_say(prompt), openrac_online.hud.glyphs);
+
+    if (hud->game->plain_marks) {
+        hint(hud, G(text), cx, cy + 97 * s);
+        return;
+    }
+
     const int n = (int)strlen((const char*)G(text));
     const float size = .59f * s;
     const float width = (float)hud->game->width((int)text, n, size);
