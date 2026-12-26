@@ -30,6 +30,10 @@
 #include "polaris/features/direct/ui_painter.h"
 #include "tests/check.h"
 
+extern "C" {
+#include "game/rac4-ntsc/host/draw_state.h"
+}
+
 using namespace openrac::renderer;
 
 namespace {
@@ -419,6 +423,15 @@ int rac4_match_hud_covered(int) {
     return 0;
 }
 
+// The mission's title, drawn out by the 2D routines (ui2d.c): the last one asked for.
+rac4_spread g_spread;
+
+void rac4_spread_set(const rac4_spread* spread) {
+    if (spread != nullptr) {
+        g_spread = *spread;
+    }
+}
+
 int func_00448A68(int player) {
     const int split = GREF(std::int32_t, kSplit);
 
@@ -649,9 +662,8 @@ bool holds(const Group& group, int split, float wider, bool edges) {
             fault = "came apart";
         } else if (!near(moved, expected)) {
             fault = "went to the wrong place";
-        } else if (
-            group.boxed && (after[i].x0 < after[0].x0 - 0.05f || after[i].x1 > after[0].x1 + 0.05f)
-        ) {
+        } else if (group.boxed
+                   && (after[i].x0 < after[0].x0 - 0.05f || after[i].x1 > after[0].x1 + 0.05f)) {
             fault = "has a text outside its box";
         }
     }
