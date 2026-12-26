@@ -735,7 +735,7 @@ void MobyReader::place_by_own_camera(DrawnMoby& d) const {
 
         // A moby drawn with its own camera at full light is one of the 2D layer's.
         if (address == d.moby.address && d.instance.moby_light[3] == 1.0f
-            && !camera.picture_shift) {
+            && !camera.model_window) {
             // One of the 2D layer's: in a picture wider than the game's it is cut at the game's
             // picture's sides (mesh.vert), where those parked beside the screen stay unseen. A
             // model with a window of its own (GameProfile::model_window) may stand beside it.
