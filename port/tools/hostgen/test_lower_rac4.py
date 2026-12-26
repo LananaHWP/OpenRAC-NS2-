@@ -76,6 +76,28 @@ class CopyAddresses(unittest.TestCase):
                     self.assertTrue(expr.startswith("openrac_folded_address("), expr)
 
 
+class WordShifts(unittest.TestCase):
+    def shift(self, target, count, enabled=True, compound=False):
+        unit = lower.Unit(SimpleNamespace(mask_shifts=enabled), "word.c", {}, lower.UnitReport("word.c"))
+        operand = {"kind": "DeclRefExpr", "type": {"qualType": target}}
+        amount = {"kind": "IntegerLiteral", "type": {"qualType": "int"}, "value": str(count)}
+        unit.rv = lambda n: "word" if n is operand else str(count)
+        unit.lv = lambda n: lower.LV("word")
+        expr = {"opcode": "<<", "inner": [operand, amount], "type": operand["type"]}
+        if compound:
+            return unit.rv_CompoundAssignOperator(dict(expr, opcode="<<="))
+        return unit.rv_BinaryOperator(expr)
+
+    def test_shift_the_bits_then_read_the_signed_word(self):
+        self.assertEqual(self.shift("int", 32), "((int)((unsigned int)(word) << (32 & 31)))")
+        self.assertEqual(self.shift("long long", 63), "((long long)((unsigned long long)(word) << 63))")
+        self.assertEqual(self.shift("int", 24, compound=True), f"(word = {self.shift('int', 24)})")
+
+    def test_quadword_and_other_games(self):
+        self.assertEqual(self.shift("unsigned __int128", 64), "(word << 64)")
+        self.assertEqual(self.shift("int", 4, enabled=False), "(word << 4)")
+
+
 class CompoundDivision(unittest.TestCase):
     def expression(self, op, target, arithmetic, enabled=True):
         program = SimpleNamespace(ee_compound_division=enabled)
