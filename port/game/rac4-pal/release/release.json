@@ -189,6 +189,13 @@
    ]
   },
   {
+   "why": "PAL polls the first controller's status on each read. Its weapon switch checks the remapped held button at pad +0x1C0 before clearing hero +0x5F0 and +0x5F4.",
+   "functions": [
+    "func_00490EB8",
+    "func_00517D00"
+   ]
+  },
+  {
    "why": "A second start after the first notices sets a word of PAL's own (0x0021DD08), which its boot (0x00438470, 0x00438C68) reads.",
    "functions": [
     "func_00157C58"
@@ -310,6 +317,16 @@
  ],
  "edits": {
   "about": "PAL's own C with NTSC-U's times, from its twin: [text, replacement, how many].",
+  "func_00517D00": {
+   "why": "Use 00516C30's 60 Hz wait, press window and random timer while retaining PAL's held-button test.",
+   "edits": [
+    ["hero->f3B8 < 8", "hero->f3B8 < 0xA", 1],
+    ["hero->f3B8 = 8", "hero->f3B8 = 0xA", 1],
+    ["hero->f3B8 += 8", "hero->f3B8 += 0xA", 2],
+    [", 8, &pressed", ", 0xA, &pressed", 2],
+    ["func_00472E70(42, 75)", "func_00472E70(0x32, 0x5A)", 1]
+   ]
+  },
   "func_00438C68": {
    "why": "The start-up notices' times: NTSC-U's.",
    "edits": [
