@@ -28,6 +28,7 @@ typedef struct {
     int (*team)(int);                                    /* a team's colour */
     void (*box)(int, int, int, int, unsigned long long); /* top, bottom, left, right, colour */
     int (*font_now)(void);                               /* the font that is current */
+    int plain_marks; /* marks without the port's badges of the teams */
 } MpHud;
 
 /* A player's view: the canvas the HUD is laid out on and where it lies in the picture. */
@@ -56,8 +57,35 @@ typedef struct {
     const char* heads[2]; /* the two columns' headings in English, NULL for the usual ones */
     unsigned clocks;      /* bit 0 or 1: that column counts seconds */
     unsigned page, pages;
-    char names[MPUI_PAGE_SIZE][17];
+    char names[MPUI_PAGE_MOST][17];
+    mpui_score totals[MPUI_TEAM_LIMIT]; /* every team, the best first; for a look of its own */
+    int total_count;
 } MpBoard;
+
+struct MpView; /* mp_match_draw.h */
+
+/* A player who talks, or this one while his voice cannot go out yet. */
+typedef struct {
+    const char* name; /* in UTF-8 */
+    int team;         /* -1 without one */
+    int waiting;
+    float level; /* 0 to 1 */
+} MpVoice;
+
+enum {
+    MP_VOICE_ROWS = 6
+};
+
+/* A game's own look, from its own panels. A part left NULL is drawn as the shared HUD does. */
+typedef struct mp_match_look {
+    void (*scores)(const struct MpView* v, const MpBoard* board);
+    void (*voices)(const struct MpView* v, const MpVoice* rows, int count);
+    void (*composer)(const struct MpView* v); /* writing, and quick chat */
+    /* The frame of the Players panel and its selected row, by their edges. */
+    void (*panel)(const struct MpView* v, float left, float top, float right, float bottom);
+    void (*selected)(const struct MpView* v, float left, float top, float right, float bottom);
+    int plain_names; /* a sender is his name alone, without the port's pictures */
+} mp_match_look;
 
 /* What the match HUD asks of a game. */
 typedef struct {
@@ -94,6 +122,7 @@ typedef struct {
     int (*scores)(int local, MpBoard* board);      /* 0 while no board is up */
     /* A team's name in the game's bytes; NULL for "Team 1". */
     void (*team_name)(char* out, unsigned size, int team);
+    const mp_match_look* look; /* may be NULL */
 } mp_hud_game;
 
 /* Where the Players panel stands and how wide its rows are, in fractions of the view. */

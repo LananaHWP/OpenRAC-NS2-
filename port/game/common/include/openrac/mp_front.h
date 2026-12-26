@@ -57,6 +57,10 @@ typedef struct openrac_front_host {
     void (*spread)(int on);
     int look; /* enum openrac_front_look */
     float wide; /* how much wider than its glyphs font 0 is drawn, 0 for as they are */
+    /* Draws the player's skin `skin` in 3D in the colour of `team`, fitted into `area` (left, top,
+     * right, bottom in the game's screen), over what is drawn and under what comes next. NULL for a
+     * game that has none. */
+    void (*hero)(int slot, int skin, int team, const float area[4]);
 } openrac_front_host;
 
 /* Keeps `host` (not copied) for every openrac_front_frame() from now on. */

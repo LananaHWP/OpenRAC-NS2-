@@ -224,7 +224,11 @@ add_library(openrac_mpui STATIC
   mpui/front/front.cpp
   mpui/front/icons.cpp
   mpui/front/look.cpp
-  mpui/front/look_deadlocked.cpp
+  mpui/front/deadlocked/look.cpp
+  mpui/front/deadlocked/kit.cpp
+  mpui/front/deadlocked/online.cpp
+  mpui/front/deadlocked/create.cpp
+  mpui/front/deadlocked/staging.cpp
   mpui/front/painter.cpp
   mpui/front/server_pages.cpp
   mpui/front/text_edit.cpp
@@ -945,6 +949,7 @@ openrac_add_c_test(rac4_mp_trust NO_STRICT_ALIASING
 openrac_add_c_test(rac4_mp_match NO_STRICT_ALIASING WRAPV NO_FP_CONTRACT MATH
   SOURCES tests/rac4_mp_match_test.c game/rac4-ntsc/host/mp_chat.c game/rac4-ntsc/host/mp_ping.c
           game/rac4-ntsc/host/mp_hud.c game/rac4-ntsc/host/mp_spectate.c
+          game/rac4-ntsc/host/mp_match_look.c game/rac4-ntsc/host/mp_steel.c mpui/steel.cpp
           game/rac4-ntsc/host/mp_controls.c game/rac4-ntsc/host/mp_wide.c
           game/rac4-ntsc/host/mp_ids.c
           game/rac4-ntsc/host/mp_front_letters.c game/common/lib/mp_talk.c game/common/lib/mp_pings.c

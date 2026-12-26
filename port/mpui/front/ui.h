@@ -239,6 +239,9 @@ public:
     // the others between. A click on one arrives as its press in the next frame.
     bool draw_hints(const Area& left, const Area& middle, const Area& right);
 
+    // Draws them in one band, one after the other from its right end.
+    void draw_foot(const Area& area);
+
     // Draws the button for `press` as the device in use names it. Returns its width.
     float prompt(Point at, float height, std::uint32_t press, float alpha = 1.0f);
     // Whether a finger does the pressing: rows then need more height.

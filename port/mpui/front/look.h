@@ -13,6 +13,7 @@
 
 namespace openrac::mpui::front {
 
+class Front;
 class Painter;
 class Ui;
 struct Frame;
@@ -50,6 +51,25 @@ struct Look {
     Area (*popup)(Ui& ui, const Area& box, std::string_view title);
     // Marks `row`, the selected one, as strongly as `strength` says.
     void (*mark)(Painter& paint, const Area& row, float strength);
+
+    // The rest may be left out, which is Up Your Arsenal's way.
+
+    // How large a text prints against the size a screen names, a row's and one of the small ones,
+    // and how far its shadow falls to the right, in its height.
+    float text_size = 1.0f;
+    float small_size = 1.0f;
+    float shadow_across = 0.25f;
+    float slide = 1.0f;  // How much of the way up a screen comes in from below.
+    float bar = 3.0f;  // The width of a list's scroll bar.
+    bool rules = true;  // A line under every row, a colon after the name of an option.
+    // Draws a box's panel, a heading's band and a scroll bar in the place of the plain ones.
+    void (*box)(Painter& paint, const Area& area) = nullptr;
+    void (*heading)(Painter& paint, const Area& line) = nullptr;
+    void (*scroll_bar)(Painter& paint, const Area& track, const Area& thumb, bool lit) = nullptr;
+    // Screens of the game's own, which draw their frame themselves and return its places.
+    Frame (*online)(Front& front, std::string_view title) = nullptr;
+    Frame (*create)(Front& front, std::string_view title) = nullptr;
+    Frame (*staging)(Front& front, std::string_view title) = nullptr;
 };
 
 extern const Look kUpYourArsenal;
