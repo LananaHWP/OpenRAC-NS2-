@@ -143,8 +143,16 @@ void func_004594C8(int black) {
     );
 }
 
+/* The next cover in black at full strength only clears the frame (below). */
+static int s_frame_clear;
+
 /* 0x00449BF8: the view covered with a colour, by the blend that holds. */
 void func_00449BF8(int red, int green, int blue, int alpha) {
+    if (s_frame_clear && (red | green | blue) == 0 && alpha >= 0x80) {
+        s_frame_clear = 0;
+        return;
+    }
+
     const uint32_t rgba = ((uint32_t)red & 0xFFu) | ((uint32_t)green & 0xFFu) << 8
                           | ((uint32_t)blue & 0xFFu) << 16 | ((uint32_t)alpha & 0xFFu) << 24;
     float rect[4];
@@ -159,6 +167,27 @@ void func_00449BF8(int red, int green, int blue, int alpha) {
         rac4_view_covers(rect);
         openrac_frame_fill(rect, rgba, rac4_blend());
     }
+}
+
+/* The frames of mobys alone: a weapon's upgrade (level 0's 0x0067FAE0, game mode 8) and a moby's own
+ * screen (0x005AF6F8, mode 7). Each covers the view in black at full strength, which clears the
+ * console's buffer, then draws the mobys and the effects. Here that cover lay over the weapon, its
+ * card and its noise, and only the words were seen; the window starts such a tick from black by
+ * itself (rac3-pal/host/ui2d.c, func_L01_004CA8C8 and func_L01_00403C48). The upgrade's fade, which
+ * comes after its frame, is still drawn. */
+void func_L00_0067FAE0__game(void);
+void func_L00_005AF6F8__game(void);
+
+void func_L00_0067FAE0(void) {
+    s_frame_clear = 1;
+    func_L00_0067FAE0__game();
+    s_frame_clear = 0;
+}
+
+void func_L00_005AF6F8(void) {
+    s_frame_clear = 1;
+    func_L00_005AF6F8__game();
+    s_frame_clear = 0;
 }
 
 /* 0x004DCCB8: the view's alpha set to full, its colour kept (the blend adds none of the source):

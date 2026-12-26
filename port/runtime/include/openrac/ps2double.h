@@ -5,8 +5,8 @@
  * which rounds to the nearest, a tie to the even one. The port's game thread rounds toward zero, as the EE's floats
  * do (openrac_ee_float_mode, ee.h), so a double worked out there by the host is one unit in the last place off half
  * the time, and so is the float it is cut to. These give the console's bits in any rounding mode: hostgen.json
- * "ps2_double" has the game's C compute through them (port/tools/hostgen/lower.py), and libgcc's own functions are
- * them (port/game/common/lib/libc.c).
+ * "ps2_double" uses them for the game's C operators and its libgcc calls
+ * (port/tools/hostgen/lower.py and hostgen.py).
  *
  * As there, a double with exponent 0 is a zero, a result too small for a double keeps the bits it has left (which the
  * next operation reads as a zero), and zero over zero, or infinities that cancel, are 0x7FF8000000000000. */

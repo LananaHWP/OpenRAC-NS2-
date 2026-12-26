@@ -2,23 +2,6 @@
 /* Copyright (c) 2026 the OpenRAC contributors */
 /* The matching C of rac4-decomp, but an item without a sequence of its own (-1: the EMP) has him stand as without one.
  * The disc hands -1 on and reads the word before his class's list of sequences. In "overrides". */
-#include "common.h"
-typedef struct {
-    u8 prefix[0x2314];
-    s32 mode, item;
-    u8 gap[0x33C];
-    u8 enabled;
-    u8 gap2[7];
-    u8 blocked;
-} Player;
-typedef struct {
-    u8 prefix[0x30];
-    s16 value;
-} Descriptor;
-extern Descriptor *func_00548D28(s32, s32);
-extern s32 func_00512610(Player *);
-extern s32 D_0021EDD4;
-
 /* The sequence the hero stands in with the item he holds. */
 s32 func_00512650(Player *player, s32 use_descriptor)
 {

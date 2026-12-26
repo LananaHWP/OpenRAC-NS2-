@@ -375,6 +375,7 @@ struct Run {
     // The sticks held: right x, y, left x, y; 128 is a stick at rest.
     std::uint8_t analog[4] = {128, 128, 128, 128};
     std::array<OtherPad, kOtherPads> others;  // What the other players hold.
+    std::size_t other_count = 0;              // Only the pads named by this step.
     bool skip = false;  // wait: Start pressed now and then while a scene plays, to skip it
     long ran = 0;       // The ticks run so far.
 };
@@ -953,7 +954,7 @@ std::string review_view(const Value& command) {
 #endif
 }
 
-// Starts the run of a `step` or a `wait` (`cmd`) with the command's ticks, buttons and sticks.
+// Starts a step or wait with the command's ticks, buttons, sticks and any extra pads.
 // True when it runs ticks; false for a wait already over, which is answered now.
 bool start_run(const Value& c, const Value& id, const std::string& cmd) {
     Run& run = g_control.run;
@@ -981,8 +982,9 @@ bool start_run(const Value& c, const Value& id, const std::string& cmd) {
 
     // The other players' pads, in the ports' order.
     const std::vector<Value>& others = c["others"].items;
+    run.other_count = std::min(others.size(), kOtherPads);
 
-    for (std::size_t i = 0; i < std::min(others.size(), kOtherPads); i++) {
+    for (std::size_t i = 0; i < run.other_count; i++) {
         run.others[i].buttons = buttons_of(others[i]);
         stick(others[i]["right"], run.others[i].analog[0], run.others[i].analog[1]);
         stick(others[i]["left"], run.others[i].analog[2], run.others[i].analog[3]);
@@ -1384,9 +1386,9 @@ void pad(std::uint16_t& buttons, std::uint8_t analog[4]) {
 void other_pad(int port, std::uint16_t& buttons, std::uint8_t analog[4]) {
     const Run& run = g_control.run;
 
-    // Only a running step holds the others' pads; port 1 is the first of them.
+    // A step leaves the player's own input alone on any port it did not name.
     if (!g_control.on || !run.on || run.kind != "step" || port < 1
-        || port > static_cast<int>(kOtherPads)) {
+        || static_cast<std::size_t>(port) > run.other_count) {
         return;
     }
 

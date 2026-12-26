@@ -551,8 +551,9 @@ impl Session {
                 let found = roster.inbox.iter().any(|m| {
                     m.kind == "join"
                         && self.last.is_some_and(|(at, now)| m.expires > now + at.elapsed().as_secs())
-                        && invitation(&m.text).is_some_and(|(address, room, _)| {
-                            server.as_ref().is_none_or(|s| same_endpoint(&address, s))
+                        && invitation(&m.text).is_some_and(|(address, room, game)| {
+                            game == Some(self.playing)
+                                && server.as_ref().is_none_or(|s| same_endpoint(&address, s))
                                 && room.is_some_and(|room| room.eq_ignore_ascii_case(code))
                         })
                 });
@@ -761,7 +762,11 @@ mod tests {
             address: "localhost:7177".into(),
             last: Some((Instant::now(), 100)),
             roster: Some(Roster {
-                inbox: vec![note(&hex::encode("game.example.org:7770 ABCD"), 700), note("other.test:7770", 700)],
+                inbox: vec![
+                    note(&hex::encode("game.example.org:7770 ABCD"), 700),
+                    note("other.test:7770", 700),
+                    note(&hex::encode("game.example.org:7770 XYZ789 rac4"), 700),
+                ],
                 ..Default::default()
             }),
             ..Default::default()
@@ -777,6 +782,13 @@ mod tests {
         let elsewhere = hex::encode("game.example.org:7771");
         assert_eq!(session.game(&d, &format!("invited ABCD {elsewhere}")).unwrap(), "ok 0");
         assert!(session.game(&d, "invited ABCD zz").is_err());
+
+        // A room on the same server in the other game cannot select the invitation route.
+        assert_eq!(session.game(&d, &format!("invited XYZ789 {here}")).unwrap(), "ok 0");
+        session.playing = OnlineGame::Rac4;
+        assert_eq!(session.game(&d, &format!("invited ABCD {here}")).unwrap(), "ok 0");
+        assert_eq!(session.game(&d, &format!("invited XYZ789 {here}")).unwrap(), "ok 1");
+        session.playing = OnlineGame::Rac3;
 
         session.last = Some((Instant::now() - Duration::from_secs(600), 100));
         assert_eq!(session.game(&d, "invited ABCD").unwrap(), "ok 0");
