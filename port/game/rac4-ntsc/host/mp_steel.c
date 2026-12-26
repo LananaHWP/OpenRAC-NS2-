@@ -96,7 +96,15 @@ int rac4_steel_shape(int number, openrac_front_shape* out) {
     return 1;
 }
 
-static void pen_half(
+static float least(const float x[4]) {
+    return fminf(fminf(x[0], x[1]), fminf(x[2], x[3]));
+}
+
+static float most(const float x[4]) {
+    return fmaxf(fmaxf(x[0], x[1]), fmaxf(x[2], x[3]));
+}
+
+static void pen_part(
     const float* origin, const float x[4], const float y[4], const uint32_t rgba[4]
 ) {
     openrac_ui_quad quad;
@@ -121,31 +129,46 @@ static uint32_t between(uint32_t a, uint32_t b) {
 static void pen_quad(void* user, const float x[4], const float y[4], const uint32_t rgba[4]) {
     const float* origin = user;
 
-    /* One as wide as the game's screen would be taken for a plate over the whole of a wider window: it
-     * goes in two halves. */
-    if (origin != NULL && fminf(x[0], x[2]) + origin[0] <= SCREEN_EDGE
-        && fmaxf(x[1], x[3]) + origin[0] >= SCREEN_WIDE - SCREEN_EDGE) {
-        const float top = (x[0] + x[1]) / 2, bottom = (x[2] + x[3]) / 2;
-        const float upper = (y[0] + y[1]) / 2, lower = (y[2] + y[3]) / 2;
-        const uint32_t over = between(rgba[0], rgba[1]), under = between(rgba[2], rgba[3]);
-
-        pen_half(
-            origin,
-            (const float[4]){x[0], top, x[2], bottom},
-            (const float[4]){y[0], upper, y[2], lower},
-            (const uint32_t[4]){rgba[0], over, rgba[2], under}
-        );
-        pen_half(
-            origin,
-            (const float[4]){top, x[1], bottom, x[3]},
-            (const float[4]){upper, y[1], lower, y[3]},
-            (const uint32_t[4]){over, rgba[1], under, rgba[3]}
-        );
-
+    if (origin == NULL || least(x) + origin[0] > SCREEN_EDGE
+        || most(x) + origin[0] < SCREEN_WIDE - SCREEN_EDGE) {
+        pen_part(origin, x, y, rgba);
         return;
     }
 
-    pen_half(origin, x, y, rgba);
+    /* One as wide as the game's screen would be taken for a plate over the whole of a wider window: it
+     * goes in quarters, their corners in rows of three. */
+    float across[9], down[9];
+    uint32_t ink[9];
+
+    for (int n = 0; n < 4; n++) {
+        const int at = 2 * (n & 1) + 6 * (n >> 1);
+
+        across[at] = x[n];
+        down[at] = y[n];
+        ink[at] = rgba[n];
+    }
+
+    /* The middles of the four sides, then the middle of all. */
+    static const int MIDDLES[5][3] = {{1, 0, 2}, {3, 0, 6}, {5, 2, 8}, {7, 6, 8}, {4, 3, 5}};
+
+    for (int n = 0; n < 5; n++) {
+        const int at = MIDDLES[n][0], one = MIDDLES[n][1], other = MIDDLES[n][2];
+
+        across[at] = (across[one] + across[other]) / 2;
+        down[at] = (down[one] + down[other]) / 2;
+        ink[at] = between(ink[one], ink[other]);
+    }
+
+    for (int n = 0; n < 4; n++) {
+        const int at = (n & 1) + 3 * (n >> 1);
+
+        pen_part(
+            origin,
+            (const float[4]){across[at], across[at + 1], across[at + 3], across[at + 4]},
+            (const float[4]){down[at], down[at + 1], down[at + 3], down[at + 4]},
+            (const uint32_t[4]){ink[at], ink[at + 1], ink[at + 3], ink[at + 4]}
+        );
+    }
 }
 
 static void pen_shape(void* user, int number, float x, float y, uint32_t rgba) {

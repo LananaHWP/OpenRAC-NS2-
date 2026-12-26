@@ -559,7 +559,7 @@ gaddr func_0045E038(int id) {
 int func_0011D920(gaddr buffer, gaddr format, ...) {
     va_list args;
 
-    CHECK(format == 0x00220D48u);
+    CHECK(format == OPENRAC_DATA(0x00220D48u));
     va_start(args, format);
 
     const char* words = G(va_arg(args, gaddr));
