@@ -15,7 +15,7 @@
 #define STAT_BYTES 0x2A0u
 
 enum {
-    HISTORY = 1, WEAPON, START, STATS, COMPARE, BACKUP, KILLS, RESULTS, PAD_ROWS,
+    HISTORY = 1, WEAPON, START, STATS, COMPARE, BACKUP, KILLS, RESULTS, PAD_ROWS, BOLT_ROWS,
     PREVIOUS, RATIO, TURRETS, BAG, HELD, PICKUP,
 };
 
@@ -30,6 +30,7 @@ static const uint16_t bytes[] = {
     [KILLS] = 8,
     [RESULTS] = 12,
     [PAD_ROWS] = 2 * 0x64,
+    [BOLT_ROWS] = 2 * 0x50,
     [PREVIOUS] = 8,
     [RATIO] = 8,
     [TURRETS] = 8,
@@ -84,6 +85,10 @@ gaddr game_coop_pad_row(gaddr base, int slot) {
     return row(base, slot, PAD_ROWS);
 }
 
+gaddr game_coop_bolt_row(gaddr base, int slot) {
+    return row(base, slot, BOLT_ROWS);
+}
+
 gaddr rac4_coop_history(int slot) {
     return game_coop_history(OPENRAC_DATA(0x00242080u), slot);
 }
@@ -92,7 +97,7 @@ gaddr rac4_coop_history(int slot) {
  * Claim all global pairs in order. Existing sites (including restored progress) survive. */
 void game_coop_prepare(void) {
     if (!seats()) return;
-    for (unsigned table = HISTORY; table <= PAD_ROWS; ++table) {
+    for (unsigned table = HISTORY; table <= BOLT_ROWS; ++table) {
         (void)extra(table, 0);
     }
 }

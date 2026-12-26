@@ -607,6 +607,11 @@ openrac_add_c_test(rac4_coop_tether NO_FP_CONTRACT DISCARD_UNUSED
   SOURCES tests/rac4_coop_tether_test.c game/rac4-ntsc/host/coop_place.c
           game/rac4-ntsc/host/coop_heroes.c
   INCLUDES . runtime/include game/common/include game/rac4-ntsc/host)
+# The campaign with three and four heroes, over stand-ins for the game.
+openrac_add_c_test(rac4_coop_heroes NO_FP_CONTRACT DISCARD_UNUSED
+  SOURCES tests/rac4_coop_heroes_test.c game/rac4-ntsc/host/coop_heroes.c
+          game/rac4-ntsc/host/coop_place.c game/rac4-ntsc/host/coop_menu.c
+  INCLUDES . runtime/include game/common/include game/rac4-ntsc/host)
 # Deadlocked's scripted runs: the log of its interface and the levels asked for.
 openrac_add_c_test(rac4_walk
   SOURCES tests/rac4_walk_test.c game/rac4-ntsc/host/walk.c

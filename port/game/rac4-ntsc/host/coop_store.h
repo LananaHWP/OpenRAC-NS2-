@@ -13,6 +13,7 @@ gaddr game_coop_history(gaddr base, int slot);
 void game_coop_prepare(void);
 void game_coop_level(void);
 gaddr game_coop_pad_row(gaddr base, int slot);
+gaddr game_coop_bolt_row(gaddr base, int slot);
 
 gaddr game_coop_weapon(gaddr, int);
 gaddr game_coop_start(gaddr, int);
