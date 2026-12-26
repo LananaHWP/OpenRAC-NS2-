@@ -1503,7 +1503,7 @@ void openrac_frame_screen_effect(const openrac_screen_effect* effect) {
 #ifdef OPENRAC_FRONTEND
         // Only the window draws screen effects.
         if (g_window && effect != nullptr) {
-            frontend::recorder::screen_effect(*effect);
+            frontend::recorder::screen_effect(game_ram(), *effect);
         }
 #endif
         (void)effect;

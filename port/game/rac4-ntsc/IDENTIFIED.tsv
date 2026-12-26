@@ -443,3 +443,12 @@ code	func_L01_004DA300	0x004DA300	vehicle_arrival_disc	its disc: a fan of 17 poi
 code	func_L01_004DA638	0x004DA638	vehicle_arrival_column	its column: a ring of 17 pairs and a cap, opaque with alpha 0xFF for the screen glow
 data	-	0x003D7770	effect_blends	fifteen settings of the effects by number, 0x30 bytes each: +0x10 blend word, +0x20 tests (4 = opaque, alpha at least 0x60)
 data	-	0x0021EC30	effect_blends_marked	which of the first five settings set bit 0 of 0x002209B8
+code	func_L01_003CC6D0	0x003CC6D0	weather_zone_update	sets the active weather on changing zones unless a cheat overrides it
+code	func_004D08B0	0x004D08B0	cheat_weather	cycles the weather override, skipping Lightning Mist
+data	D_0021DE38	0x0021DE38	cheat_colour_filter	0 off, 1 Colorblind, 2 Sepia Tone
+data	D_L00_002202DC	0x002202DC	weather_id	0 off, positive from a zone, negative from the Weather cheat
+data	D_0021DED0	0x0021DED0	weather_distance_tint	whether to mix in a softened and tinted copy of the view by depth
+code	func_L00_0068E1C0	0x0068E1C0	weather_draw	the zone's snow, weather through openings and the layers over the view
+code	func_L00_0068D9A0	0x0068D9A0	weather_layers	the flat tint with lightning and the two mappings of a scrolling texture
+code	func_L00_0068AC58	0x0068AC58	colour_filter	draws the view in shades of grey or sepia by the green channel
+code	func_004F8778	0x004F8778	screen_composite	a copy over the view by destination alpha or fixed weight, mixed or added
