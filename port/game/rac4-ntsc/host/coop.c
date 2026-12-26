@@ -38,6 +38,7 @@
 #include "openrac/net_frame.h"
 #include "openrac/sound_engine.h"
 #include "rac4_game.h"
+#include "save_format.h"
 
 /* Ticks in which the memory's sums go round once, and the rounds kept to compare a guest's with. */
 #define SPREAD 30
@@ -77,8 +78,10 @@
 #define TEST_FRAME 300
 
 void func_0045CA60(int level, int save, int mission); /* level_change_request */
-int func_00505B20(void);                              /* the player whose menu is open */
-int func_00157F98(void);                              /* the sound library's answers (sound.c) */
+void func_004660F8(gaddr save);                       /* a whole save is unpacked */
+void func_004B7A68__game(int yes);
+int func_00505B20(void); /* the player whose menu is open */
+int func_00157F98(void); /* the sound library's answers (sound.c) */
 
 /* The messages of COOP_CONTROL, by their first byte. */
 enum {
@@ -120,6 +123,7 @@ static struct {
     struct coop_pad now[COOP_SEATS];
     int difficulty;
     int level, mission; /* to ask the game for, 0 for none */
+    int save;           /* the host's: the saved game it begins with, -1 for a new one */
     int end;            /* enum rac4_coop_end, while LEAVING */
     uint32_t meet;      /* a meeting at this tick or after, COOP_NO_END for none */
 
@@ -414,6 +418,16 @@ static void request_level(int level, int save, int mission) {
     if (who == s.own || seat_count() < 2) {
         end_as(RAC4_COOP_LEFT_BY_CHOICE);
     }
+}
+
+/* 0x004B7A68, the answer to "quit?": it takes every hero's menu apart and asks for the title. When it was
+ * another's, the game goes on here, and close_menu closes the menu he left. */
+void func_004B7A68(int yes) {
+    if (yes != 0 && s.phase == RUNNING && seat_count() > 1 && func_00505B20() != s.own) {
+        return;
+    }
+
+    func_004B7A68__game(yes);
 }
 
 static void take_requests(int on) {
@@ -983,6 +997,7 @@ static void meet(uint32_t tick) {
 /* --- The tick --- */
 
 /* The buttons a question reads (a pad's bits are 0 while they are down). */
+#define PAD_START 0x0008u
 #define PAD_UP 0x0010u
 #define PAD_DOWN 0x0040u
 #define PAD_CROSS 0x4000u
@@ -1086,6 +1101,23 @@ static void sum_memory(void) {
     say(s.host, message, sizeof message);
 }
 
+/* A menu whose player is gone would stand for ever: his pad closes it, the same in every game. */
+static void close_menu(void) {
+    const uint32_t tick = s.step.tick - 1;
+    const int mode = GREF(int32_t, GAME_MODE);
+
+    if ((mode != MODE_PAUSE && mode != MODE_OVERLAY) || tick % 60 >= 6) {
+        return;
+    }
+
+    const int who = func_00505B20();
+
+    if (who >= 0 && who < COOP_SEATS && tick >= s.step.seat[who].until) {
+        s.now[who].buttons &=
+            (uint16_t)~(mode == MODE_PAUSE || tick / 60 % 2 == 0 ? PAD_START : PAD_CROSS);
+    }
+}
+
 static void run_tick(void) {
     /* A load takes everyone his own time. */
     if (GREF(int32_t, GAME_MODE) == MODE_LOADING || s.loads != rac4_program_loads()) {
@@ -1129,6 +1161,7 @@ static void run_tick(void) {
     show_others(0);
     sum_memory();
     coop_step_take(&s.step, s.now);
+    close_menu();
 
     if (s.step.tick % 600 == 0) {
         fprintf(
@@ -1211,6 +1244,44 @@ float rac4_coop_camera_speed(int player) {
 
 static void (*s_previous)(unsigned frame);
 
+/* The save in use (D_00171948): the card, and in the card's record the slot that autosaves go to. */
+#define SAVE_JOB 0x00171948u
+#define SAVE_JOB_CARD 0x1B0u
+#define SAVE_JOB_SLOT 0x18u
+
+/* The host's saved game in `slot` is unpacked, as the game's Load does it. The guests get it with the first
+ * copy of his memory. */
+static int load_save(int slot) {
+    static gaddr room;
+    char path[1200];
+    uint32_t size = 0;
+
+    if (openrac_game_card_dir == NULL || slot >= RAC4_SAVE_SLOTS) {
+        return 0;
+    }
+    if (room == 0) {
+        room = openrac_guest_static(RAC4_SAVE_SIZE);
+    }
+
+    snprintf(path, sizeof path, "%s/%s/save%d.bin", openrac_game_card_dir, RAC4_SAVE_FOLDER, slot);
+
+    FILE* file = fopen(path, "rb");
+
+    if (file != NULL) {
+        size = (uint32_t)fread(G(room), 1, RAC4_SAVE_SIZE, file);
+        fclose(file);
+    }
+    if (!rac4_save_whole(G(room), size)) {
+        return 0;
+    }
+
+    func_004660F8(room);
+    GREF(int32_t, SAVE_JOB + SAVE_JOB_CARD) = 0;
+    GREF(int16_t, SAVE_JOB + SAVE_JOB_SLOT) = (int16_t)slot;
+
+    return 1;
+}
+
 /* Asks the game for the level that was agreed on. */
 static void go_to_level(void) {
     /* A test peer can supply a number inside the range with no program on disc. */
@@ -1228,6 +1299,15 @@ static void go_to_level(void) {
     s.phase = LOADING;
     s.loads = rac4_program_loads();
     s.link->loads(1);
+
+    if (s.save >= 0 && s.own == s.host && !load_save(s.save)) {
+        fprintf(stderr, "[error] rac4: co-op: the saved game %d cannot be read\n", s.save);
+        s.phase = RUNNING;
+        end_as(RAC4_COOP_NOT_ALIKE);
+        return;
+    }
+
+    s.save = -1;
     RAC4_HERE(int32_t, DIFFICULTY) = s.difficulty;
     /* The multiplayer menus' program loads a map as online games do, and would wait for its players. */
     RAC4_HERE(int32_t, MULTIPLAYER) = 0;
@@ -1252,6 +1332,7 @@ static void begin(const struct coop_link* link, const struct rac4_coop_plan* pla
     s.seats = plan->seats;
     s.level = plan->level;
     s.mission = plan->mission;
+    s.save = plan->slot;
     s.difficulty = plan->difficulty;
     s.delay = FIRST_DELAY;
     s.meet = COOP_NO_END;

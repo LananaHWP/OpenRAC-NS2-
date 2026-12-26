@@ -7,6 +7,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+
+#if defined(_WIN32)
+#include <direct.h>
+#define make_dir(p) _mkdir(p)
+#define drop_dir(p) _rmdir(p)
+#else
+#include <unistd.h>
+#define make_dir(p) mkdir((p), 0755)
+#define drop_dir(p) rmdir(p)
+#endif
 
 #include "../game/common/lib/mp_talk.h"
 #include "../game/rac4-ntsc/host/coop_online.h"
@@ -15,6 +26,7 @@
 #include "../game/rac4-ntsc/host/mp_net.h"
 #include "../game/rac4-ntsc/host/mp_results.h"
 #include "../game/rac4-ntsc/host/mp_wide.h"
+#include "../game/rac4-ntsc/host/save_format.h"
 #include "mpui/words.h"
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
@@ -1034,6 +1046,109 @@ static void coop_game(const char* code, int players, int level, int denial, int 
 }
 
 /* The open campaigns with their reasons, then a room of one's own from its making to its end. */
+/* ---- The saved campaigns ---- */
+
+#define CARD "rac4_mp_front_card"
+
+const char* openrac_game_card_dir;
+
+static uint8_t saved[RAC4_SAVE_SIZE];
+
+static uint8_t* chunk(uint8_t* at, int32_t id, uint32_t size) {
+    memcpy(at, &id, 4);
+    memcpy(at + 4, &size, 4);
+
+    return at + 8;
+}
+
+static void seal(uint8_t* section, uint32_t size) {
+    const uint32_t data = size - 8;
+    const uint32_t sum = openrac_save_crc16(section + 8, data, RAC4_SAVE_GLOBAL_SIZE);
+
+    memcpy(section, &data, 4);
+    memcpy(section + 4, &sum, 4);
+}
+
+/* A campaign on `level` with `bolts`; on that planet two missions are open and the first is won. */
+static void save_campaign(const char* path, int32_t level, int32_t bolts) {
+    const uint32_t sizes[2] = {RAC4_SAVE_GLOBAL_SIZE, RAC4_SAVE_LEVEL_SIZE};
+    const int32_t ticks = 60;
+    uint8_t* at = saved + 16;
+
+    memset(saved, 0, sizeof saved);
+    memcpy(saved, sizes, sizeof sizes);
+    memcpy(chunk(at, RAC4_SAVE_CHUNK_LEVEL, 4), &level, 4);
+    memcpy(chunk(at + 12, RAC4_SAVE_CHUNK_PROGRESS, 4), &bolts, 4);
+    memcpy(chunk(at + 24, RAC4_SAVE_CHUNK_TIME, 4), &ticks, 4);
+    at += 36;
+    chunk(at, 7008, RAC4_SAVE_GLOBAL_SIZE - 8 - 36 - 8 - 8);
+    chunk(saved + 8 + RAC4_SAVE_GLOBAL_SIZE - 8, -1, 0);
+    seal(saved + 8, RAC4_SAVE_GLOBAL_SIZE);
+
+    for (unsigned n = 0; n < RAC4_SAVE_LEVELS; n++) {
+        uint8_t* const section = saved + 8 + RAC4_SAVE_GLOBAL_SIZE + n * RAC4_SAVE_LEVEL_SIZE;
+        uint8_t* const missions = chunk(section + 8, 7009, RAC4_SAVE_LEVEL_SIZE - 24);
+
+        chunk(section + RAC4_SAVE_LEVEL_SIZE - 8, -1, 0);
+
+        if ((int32_t)n == (level - 1) % 20) {
+            missions[8] = 6; /* open and won */
+            missions[9] = 1;
+            missions[10] = 3;
+            missions[12 + 8] = 2; /* open */
+        }
+
+        seal(section, RAC4_SAVE_LEVEL_SIZE);
+    }
+
+    FILE* const file = fopen(path, "wb");
+
+    CHECK(file != NULL && fwrite(saved, 1, sizeof saved, file) == sizeof saved);
+    fclose(file);
+}
+
+static void test_saves(void) {
+    openrac_game_card_dir = CARD;
+    make_dir(CARD);
+    make_dir(CARD "/" RAC4_SAVE_FOLDER);
+    save_campaign(CARD "/" RAC4_SAVE_FOLDER "/save1.bin", 26, 1204900);
+    save_campaign(CARD "/" RAC4_SAVE_FOLDER "/save2.bin", 3, 7);
+
+    /* One that was cut short is an empty place. */
+    FILE* const file = fopen(CARD "/" RAC4_SAVE_FOLDER "/save2.bin", "wb");
+
+    CHECK(file != NULL && fwrite(saved, 1, 100, file) == 100);
+    fclose(file);
+    rac4_front_live(&state);
+
+    const openrac_front_save* const saves = state.coop.saves;
+
+    CHECK(state.coop.save_count == 4 && state.coop.save == -1);
+    CHECK(!saves[0].used && saves[1].used && !saves[2].used && !saves[3].used);
+    CHECK(saves[1].planet.level == 6 && saves[1].difficulty == -1);
+    CHECK(strcmp(saves[1].bolts, "1,204,900") == 0 && saves[1].saved[0] != 0);
+    give(OPENRAC_FRONT_DO_COOP_SAVE, 0, 2, 0, "");
+    rac4_front_live(&state);
+    CHECK(state.coop.save == -1 && state.coop.planet.level == 1);
+    give(OPENRAC_FRONT_DO_COOP_SAVE, 0, 1, 0, "");
+    rac4_front_live(&state);
+    CHECK(state.coop.save == 1 && state.coop.planet.level == 6 && state.coop.mission_count > 2);
+    CHECK(state.coop.missions[0].stars == 3 && state.coop.missions[1].open);
+    CHECK(state.coop.missions[1].stars == 0 && !state.coop.missions[2].open);
+    give(OPENRAC_FRONT_DO_COOP_HOST, 0, 0, 0, "");
+    CHECK(asked_campaign.level == 26 && asked_campaign.mission == 1);
+    CHECK(rac4_coop_room()->plan.slot == 1);
+    give(OPENRAC_FRONT_DO_COOP_SAVE, 0, -1, 0, "");
+    rac4_front_live(&state);
+    CHECK(state.coop.save == -1 && state.coop.planet.level == 1);
+
+    remove(CARD "/" RAC4_SAVE_FOLDER "/save1.bin");
+    remove(CARD "/" RAC4_SAVE_FOLDER "/save2.bin");
+    drop_dir(CARD "/" RAC4_SAVE_FOLDER);
+    drop_dir(CARD);
+    openrac_game_card_dir = NULL;
+}
+
 static void test_coop(void) {
     memset(&client, 0, sizeof client);
     client.phase = MP_READY;
@@ -1079,9 +1194,11 @@ static void test_coop(void) {
     rac4_front_tick();
     rac4_front_live(&state);
 
-    /* Friends only without a friend: nobody gets in without the code. */
     memset(&profile, 0, sizeof profile);
     snprintf(client.name, sizeof client.name, "Ann");
+    test_saves();
+
+    /* Friends only without a friend: nobody gets in without the code. */
     give(OPENRAC_FRONT_DO_COOP_STEP, 0, 1, 0, "");
     give(OPENRAC_FRONT_DO_COOP_STEP, 1, 1, 0, "");
     give(OPENRAC_FRONT_DO_COOP_HOST, 0, 0, 0, "");
