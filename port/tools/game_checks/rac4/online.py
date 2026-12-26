@@ -153,9 +153,14 @@ def play(a: argparse.Namespace, server, links: list) -> list:
         env = {"OPENRAC_RAC4_MP_PLAY": what, "XDG_DATA_HOME": str(folder / "home"), "OPENRAC_UNCAPPED": None,
                "OPENRAC_RAC4_LOAD_SECONDS": "0", "OPENRAC_UNCAPPED_UNTIL": str(FAST), "OPENRAC_NO_BLEND": "1",
                "OPENRAC_RAC4_MP_DUEL": str(a.duel) if a.duel else None, **dict(e.split("=", 1) for e in a.env)}
+        shape = a.aspects[i % len(a.aspects)]
+        across, down = (int(n) for n in shape.split(":"))
+        settings = {"window_size": f"{720 * across // down}x720", "aspect": shape}
+        if a.players > CROWD and i > 1:
+            settings = {**LIGHT, "aspect": shape}
         results[i] = hidden_run.run(a.exe, a.data, a.levels, folder, press=presses(i, a.duel), frames=100000,
                                     shots=None, every=a.every, start=RUN_FROM, seconds=a.seconds, most=MOST, env=env,
-                                    alone=False, settings=LIGHT if a.players > CROWD and i > 1 else None)
+                                    alone=False, settings=settings)
 
     hidden_run.nobody_plays()
     threads = [threading.Thread(target=one, args=(i,)) for i in range(a.players)]
@@ -218,6 +223,8 @@ def main() -> int:
     p.add_argument("--link", default="")
     p.add_argument("--seconds", type=float, default=90)
     p.add_argument("--every", type=int, default=200, help="frames between two pictures")
+    p.add_argument("--aspects", type=lambda t: t.split(","), default=["16:9"],
+                   help="the pictures' shapes, a console each and round again, as 4:3,21:9")
     p.add_argument("--env", action="append", default=[], help="NAME=VALUE for every console")
     p.add_argument("--free", action="store_true", help="no teams: everybody against everybody")
     p.add_argument("--duel", type=int, default=0, metavar="KILLS")
