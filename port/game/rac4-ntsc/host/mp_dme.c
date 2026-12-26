@@ -215,7 +215,7 @@ static void join_now(void) {
  * the port's screens leave it for good. */
 static void leave_now(void) {
     if (dme.joined) {
-        mp_objects_reset(mp_net_objects());
+        mp_objects_leave(mp_net_objects());
     }
 
     dme.joined = dme.joining = 0;

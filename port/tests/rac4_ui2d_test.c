@@ -911,9 +911,9 @@ static void test_world_quads(void) {
             GREF(uint32_t, at + 0x100u + (gaddr)(i / 4) * 4u) = 0x80383838u;
         }
         memcpy(G(at + 0x200u), st, sizeof st);
-        CHECK(rac4_panel_quad(at, at + 0x100u, at + 0x200u) == 0);
+        CHECK(rac4_corner_quad(at, at + 0x100u, at + 0x200u) == 0);
         openrac_strip_state_set(6, panel);
-        CHECK(rac4_panel_quad(at, at + 0x100u, at + 0x200u) == 1);
+        CHECK(rac4_corner_quad(at, at + 0x100u, at + 0x200u) == 1);
         CHECK(world_quads == before + 1 && NEAR(world_quad.corner[3][2], 14.0f));
         CHECK(NEAR(world_quad.st[1][0], 0.5f) && memcmp(world_quad.rgba, G(at + 0x100u), 16) == 0);
         rac4_texture_place((int)(panel & 0x3FFFu), 0x00400000u);
@@ -922,11 +922,17 @@ static void test_world_quads(void) {
         /* The lines over it, (Cd - Cs) As + Cd: Cd (As + 1), then Cs As taken from it. */
         openrac_strip_state_set(6, func_00448F98(2));
         openrac_strip_state_set(0x42, 0x41);
-        CHECK(rac4_panel_quad(at, at + 0x100u, at + 0x200u) == 1 && world_quads == before + 3);
+        CHECK(rac4_corner_quad(at, at + 0x100u, at + 0x200u) == 1 && world_quads == before + 3);
         CHECK(earlier_quad.material.source_k == 0 && earlier_quad.material.dest_k == 1);
         CHECK(earlier_quad.material.dest_m == 1 && earlier_quad.flags == OPENRAC_QUAD_IMAGE);
         CHECK(world_quad.material.source_k == -1 && world_quad.material.dest_k == 0);
         CHECK(world_quad.material.dest_m == 1 && world_quad.flags == OPENRAC_QUAD_IMAGE);
+
+        /* A screen that shows a picture of the game's: one quad with it, blended as set. */
+        openrac_strip_state_set(0x42, 0x8000000044ull);
+        CHECK(rac4_corner_quad(at, at + 0x100u, at + 0x200u) == 1 && world_quads == before + 4);
+        CHECK(world_quad.flags == OPENRAC_QUAD_IMAGE && world_quad.image.pixels == 0x004000C0u);
+        CHECK(world_quad.material.source_k == 1 && world_quad.material.dest_k == -1);
         usual();
     }
 

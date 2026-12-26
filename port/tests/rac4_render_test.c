@@ -143,7 +143,7 @@ static int panel_shown;
 static int panels;
 static gaddr panel_corners[3];
 
-int rac4_panel_quad(gaddr positions, gaddr colours, gaddr coordinates) {
+int rac4_corner_quad(gaddr positions, gaddr colours, gaddr coordinates) {
     panel_corners[0] = positions;
     panel_corners[1] = colours;
     panel_corners[2] = coordinates;

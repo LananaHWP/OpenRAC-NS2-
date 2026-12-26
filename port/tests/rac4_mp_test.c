@@ -1032,6 +1032,10 @@ static int row_of(const struct console* c, int type, int client) {
     return -1;
 }
 
+static int row_player(const struct console* c, int client) {
+    return row_of(c, OBJECT_PLAYER_DATA, client);
+}
+
 static void put_le32(uint8_t* p, uint32_t v) {
     for (int i = 0; i < 4; i++) {
         p[i] = (uint8_t)(v >> 8 * i);
@@ -1446,6 +1450,25 @@ static void test_play(void) {
     run(1000);
     assert(b->created == 2 && a->created == 1);
     assert(b->memory[row_of(b, OBJECT_GAME_SETTINGS, -1)][SETTINGS_PLAYERS] == 2);
+
+    /* The match is over: a console that leaves the game takes its own objects with it, everywhere, and the
+     * next settings are new ones. */
+    const int32_t old = a->objects.row[settings].id;
+    const int guests = row_player(b, 1);
+
+    mp_objects_leave(&a->objects);
+    run(500);
+    assert(row_of(b, OBJECT_GAME_SETTINGS, -1) < 0 && row_player(b, 0) < 0 && row_player(b, 1) == guests);
+
+    const int next = mp_objects_create(&a->objects, OBJECT_GAME_SETTINGS);
+
+    assert(next == settings && a->objects.row[next].id != old);
+    settings_fill(a->memory[next], 2);
+    player_make(a, 0);
+    mp_objects_send_all(&b->objects, a->client.session);
+    run(1000);
+    assert(row_of(b, OBJECT_GAME_SETTINGS, -1) >= 0 && row_player(b, 0) >= 0 && row_player(a, 1) >= 0);
+    a->created = b->created = 0;
     assert(a->memory[row_of(a, OBJECT_PLAYER_DATA, 1)][0x10] == 0x41);
 
     /* The match: 200 samples, a third lost by the server, and reliable shots that all arrive. */
@@ -1553,10 +1576,6 @@ static void test_play(void) {
     for (int i = 0; i < CONSOLES; i++) {
         mp_client_close(&console[i].client);
     }
-}
-
-static int row_player(const struct console* c, int client) {
-    return row_of(c, OBJECT_PLAYER_DATA, client);
 }
 
 /* The same room on a server with secure datagrams: movement at 60 packets a second in parts and whole

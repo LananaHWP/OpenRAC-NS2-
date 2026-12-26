@@ -402,10 +402,6 @@ float openrac_game_picture_wider(void) {
     return g_wider;
 }
 
-int rac4_match_hud_covered(int) {
-    return 0;
-}
-
 void rac4_screen_size(int* width, int* height) {
     *width = static_cast<int>(kWidth);
     *height = static_cast<int>(kHeight);

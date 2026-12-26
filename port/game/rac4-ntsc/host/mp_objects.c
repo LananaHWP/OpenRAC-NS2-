@@ -150,6 +150,18 @@ int mp_objects_release(struct mp_objects* s, int32_t id) {
     return 1;
 }
 
+/* The game leaves, and so do this console's own objects. The server keeps the settings until then, and
+ * takes no other host's record in their place: the next match in the room has new ones. */
+void mp_objects_leave(struct mp_objects* s) {
+    for (int i = 0; i < MP_OBJECTS; i++) {
+        if (s->row[i].id) {
+            mp_objects_release(s, s->row[i].id);
+        }
+    }
+
+    mp_objects_reset(s);
+}
+
 static int send_row(struct mp_objects* s, int row, int32_t session) {
     const struct mp_object* o = &s->row[row];
     const int32_t head[4] = {o->id, o->type, o->owner, o->creator};
