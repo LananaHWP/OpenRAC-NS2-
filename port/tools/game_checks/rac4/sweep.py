@@ -5,7 +5,7 @@
 
     python3 port/tools/game_checks/rac4/sweep.py run --exe <openrac-rac4-ntsc> --data <data> --levels <levels>
         --out DIR [--seed 1] [--passes safe,mortal] [--only 1,4:3,21-35] [--jobs 4] [--through "slot.sh"]
-        [--headless] [--again]
+        [--headless | --software] [--again]
     python3 port/tools/game_checks/rac4/sweep.py one ... --case LEVEL[:MISSION]:PASS:SEED   one run again
     python3 port/tools/game_checks/rac4/sweep.py report DIR --exe <openrac-rac4-ntsc>       the tables again
 
@@ -24,7 +24,8 @@ had them, OUT/looks.tsv the runs worth a look: memory that grows, flat pictures,
 reached, a hero who never moved, a run that ended early.
 
 --headless draws nothing (OPENRAC_NO_RENDER): crashes and hangs only, for a computer without a
-graphics card. --through is a command each run is started through, for a queue several people share.
+graphics card. --software draws the kept pictures alone, on the processor: the same with a sheet, and what
+crashes while drawing. --through is a command each run is started through, for a queue several people share.
 Runs that OUT has already are not played again, unless --again. Exit status 0 without a fault.
 """
 
@@ -209,13 +210,14 @@ def pad(case: Case, frames: int, player: int = 0) -> str:
     return ",".join(script.entries)
 
 
-def environment(case: Case, frames: int, headless: bool) -> dict[str, str]:
-    """The names a run of CASE is started with, beside the hidden run's own."""
+def environment(case: Case, frames: int, drawn: str = "") -> dict[str, str]:
+    """The names a run of CASE is started with, beside the hidden run's own. DRAWN: OPENRAC_NO_RENDER's value for a
+    computer without a graphics card (`1` nothing is drawn, `shots` the kept pictures alone)."""
     rng = random.Random(f"{case.name}/env")
     env = {"OPENRAC_STUCK": str(STUCK), "OPENRAC_FOCUSED_PACING": "1",
            "OPENRAC_RAC4_LOAD_SECONDS": "2", "OPENRAC_PRESS": pad(case, frames)}
-    if headless:
-        env |= {"OPENRAC_NO_RENDER": "1", "OPENRAC_SOFTWARE_GL": "1", "SDL_VIDEODRIVER": "offscreen"}
+    if drawn:
+        env |= {"OPENRAC_NO_RENDER": drawn, "OPENRAC_SOFTWARE_GL": "1", "SDL_VIDEODRIVER": "offscreen"}
     if case.level == 0:
         return env
     env["OPENRAC_RAC4_NEXT"] = f"{NEXT_FRAME}:{case.level}" + (f":{case.mission}" if case.mission >= 0 else "")
@@ -423,7 +425,7 @@ def play(case: Case, a: argparse.Namespace) -> dict:
     result = hidden_run.run(
         exe, a.data.resolve(), a.levels.resolve(), out, frames=a.frames, every=SHOT_EVERY, start=SHOT_EVERY,
         seconds=a.seconds, most=a.seconds, alone=False, settings={"window_size": SIZE},
-        env=environment(case, a.frames, a.headless), args=shlex.split(a.game_args),
+        env=environment(case, a.frames, "1" if a.headless else "shots" if a.software else ""), args=shlex.split(a.game_args),
         watch=lambda pid: memory.append(resident(pid)))
     log = result.log.read_text(errors="replace")
     named_report = re.search(r"crash-[\d_-]+\.txt", log)
@@ -536,7 +538,7 @@ def run_all(a: argparse.Namespace) -> int:
     if not a.again:
         cases = [c for c in cases if not (a.out / c.name / "result.json").exists()]
     given = ["--exe", a.exe, "--data", a.data, "--levels", a.levels, "--out", a.out, "--frames", a.frames,
-             "--seconds", a.seconds, f"--game-args={a.game_args}", *(["--headless"] if a.headless else [])]
+             "--seconds", a.seconds, f"--game-args={a.game_args}", *(["--headless"] if a.headless else ["--software"] if a.software else [])]
 
     def start(case: Case) -> None:
         command = [*shlex.split(a.through), sys.executable, __file__, "one", *map(str, given), "--case", case.text]
@@ -558,7 +560,9 @@ def main(argv: list[str] | None = None) -> int:
             c.add_argument(f"--{path}", type=Path, required=True)
         c.add_argument("--frames", type=int, default=FRAMES)
         c.add_argument("--seconds", type=float, default=170.0)
-        c.add_argument("--headless", action="store_true")
+        how = c.add_mutually_exclusive_group()
+        how.add_argument("--headless", action="store_true", help="draw nothing")
+        how.add_argument("--software", action="store_true", help="draw the kept pictures alone, without a graphics card")
         c.add_argument("--game-args", default="", help="more of the game's own options")
         if name == "one":
             c.add_argument("--case", type=read_case, required=True)

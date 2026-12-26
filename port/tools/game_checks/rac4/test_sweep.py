@@ -76,14 +76,15 @@ class Player(unittest.TestCase):
         self.assertEqual(first, f"{sweep.MENU_PRESS}:8:4")
 
     def test_the_passes_differ_in_what_keeps_him_alive(self):
-        safe = sweep.environment(sweep.Case(4, 2, "safe", 1), 4800, False)
-        mortal = sweep.environment(sweep.Case(24, 2, "mortal", 1), 4800, True)
+        safe = sweep.environment(sweep.Case(4, 2, "safe", 1), 4800)
+        mortal = sweep.environment(sweep.Case(24, 2, "mortal", 1), 4800, "shots")
         self.assertEqual(safe["OPENRAC_RAC4_NEXT"], "60:4:2")
         self.assertIn("OPENRAC_INVINCIBLE", safe)
         self.assertNotIn("OPENRAC_INVINCIBLE", mortal)
         self.assertIn("OPENRAC_TELEPORT", mortal)
         self.assertIn("OPENRAC_PRESS2", mortal)
-        self.assertIn("OPENRAC_NO_RENDER", mortal)
+        self.assertEqual(mortal["OPENRAC_NO_RENDER"], "shots")
+        self.assertNotIn("OPENRAC_NO_RENDER", safe)
         self.assertNotIn("OPENRAC_PRESS2", safe)
 
 
