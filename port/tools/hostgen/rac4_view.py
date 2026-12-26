@@ -51,10 +51,16 @@ _TICKS = ((re.compile(r"\bs32 (?=func_0012E370\()"), "s64 "),
 _PACKET_POSITION = tuple((f"packet.{axis} = vec_{axis}(hero->fA0) * 64.0f + 0.5f;",
                           f"packet.{axis} = (s32)(vec_{axis}(hero->fA0) * 64.0f + 0.5f);")
                          for axis in "xyz")
+# The menu script checks for zero itself. For INT64_MIN and -1, the disc's __divdi3 and
+# __moddi3 divide unsigned magnitudes, giving INT64_MIN and 0. A host divide can trap.
+_SCRIPT_DIVISION = (("*dst = x / y;", "*dst = y == -1 ? (long)(-(unsigned long)x) : x / y;"),
+                    ("*dst = x % y;", "*dst = y == -1 ? 0 : x % y;"))
 # Faults of single files the match cannot show: what the file has and what the disc does.
 CORRECTED = {
     "src/overlays/shared/L00_006E8DC8.c": _PACKET_POSITION,
     "src/pal/overlays/shared/L00_006EC988.c": _PACKET_POSITION,
+    "src/overlays/l00_multiplayer_menu/L00_00552AC8.c": _SCRIPT_DIVISION,
+    "src/pal/overlays/l00_multiplayer_menu/L00_00552FC8.c": _SCRIPT_DIVISION,
     # The word at 0x0021F1F0 is 0x461C4000; the match leaves the contents of the constants' pool out.
     "src/game/0046FD40.c": (("vu0_load_pair(set->fA0, 0)", "vu0_load_pair(set->fA0, 10000.0f)"),),
     # The second set of $vf15, which its comment says leaves no code: each turn changes the register, so the disc's
