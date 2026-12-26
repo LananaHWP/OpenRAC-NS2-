@@ -773,6 +773,7 @@ private:
     );
     // build_groups' parts, also for set_instances' in-place path.
     static std::uint32_t group_key(const Instance& instance);
+    static bool mirrors(const Mat4& m);
     InstanceData instance_data(const Instance& instance) const;
     bool single_joint_candidate(const Instance& instance) const;
     static void pad_bounds(CasterBounds& bounds);
@@ -916,6 +917,7 @@ private:
     );
     std::array<MovedScenery, kSceneryLayers.size()> m_moved;  // One per scenery layer.
     std::vector<int> m_mod_hidden_ties;  // GameScenery::mod_hidden_ties, sorted
+    std::vector<std::uint8_t> m_tie_front_only;  // GameScenery::tie_front_only as last taken
     std::size_t m_moved_count = 0;       // instances moved now, over both layers
     // GameScenery::sway as move_scenery last took it, and how many instances sway now.
     std::array<std::vector<std::array<float, 2>>, kSceneryLayers.size()> m_sway;
@@ -934,6 +936,9 @@ private:
     // Gives the drawn terrain chunk's primitives the game's occlusion words, and makes the cached
     // visible lists stale when they or the far cull changed.
     void apply_terrain_occlusion(const GameScenery& game);
+
+    // Gives the ties their records' occlusion words (GameScenery::tie_occlusion) when they differ.
+    void apply_tie_occlusion(const std::vector<std::uint16_t>& words);
     // The first time scenery layer `k` is moved: checks the game's matrices `now` are its loaded
     // instances' (nine in ten), and sizes its moved state.
     void check_scenery_order(std::size_t k, const std::vector<std::array<float, 12>>& now);

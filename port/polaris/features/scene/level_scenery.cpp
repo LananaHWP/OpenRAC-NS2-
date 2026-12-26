@@ -297,6 +297,11 @@ std::vector<Instance> LevelScene::resident_scenery(std::size_t k) const {
         if (i < scenery.render_models.size()) {
             resident.back().model = scenery.render_models[i];
         }
+
+        // Only the ties have such a list.
+        if (kSceneryLayers[k] == Layer::Ties && i < m_tie_front_only.size()) {
+            resident.back().front_only = m_tie_front_only[i] != 0;
+        }
     }
 
     return resident;
@@ -337,6 +342,24 @@ void LevelScene::move_scenery(const GameScenery& game) {
         // The layer's states changed.
         if (move_layer(k, game)) {
             set_instances(kSceneryLayers[k], resident_scenery(k));
+        }
+    }
+
+    // The ties' words the same way (GameScenery::tie_occlusion), once the layer's order is known.
+    if (!game.tie_occlusion.empty()) {
+        apply_tie_occlusion(game.tie_occlusion);
+    }
+
+    // The ties the camera stands in: the layer is grouped again when they change.
+    if (game.tie_front_only != m_tie_front_only) {
+        m_tie_front_only = game.tie_front_only;
+
+        // Only the ties take it.
+        for (std::size_t k = 0; k < m_scenery.size(); ++k) {
+            // The layer is set again with the new list.
+            if (kSceneryLayers[k] == Layer::Ties) {
+                set_instances(Layer::Ties, resident_scenery(k));
+            }
         }
     }
 
@@ -396,6 +419,32 @@ Mat4 LevelScene::swayed(std::size_t k, std::size_t i, Mat4 matrix) const {
     }
 
     return matrix;
+}
+
+void LevelScene::apply_tie_occlusion(const std::vector<std::uint16_t>& words) {
+    // Only the ties carry these words.
+    for (std::size_t k = 0; k < m_scenery.size(); ++k) {
+        std::vector<Instance>& source = m_scenery[k].source;
+
+        // Another layer, or an edited level whose ties are not the game's, keeps its own.
+        if (kSceneryLayers[k] != Layer::Ties || source.size() != words.size()
+            || m_moved[k].checked != 1) {
+            continue;
+        }
+
+        bool changed = false;
+
+        // Give each tie its record's word.
+        for (std::size_t i = 0; i < source.size(); ++i) {
+            changed = changed || source[i].occlusion != words[i];
+            source[i].occlusion = words[i];
+        }
+
+        // The game makes the words once a level, so the layer is grouped again once.
+        if (changed) {
+            set_instances(Layer::Ties, resident_scenery(k));
+        }
+    }
 }
 
 void LevelScene::apply_terrain_occlusion(const GameScenery& game) {

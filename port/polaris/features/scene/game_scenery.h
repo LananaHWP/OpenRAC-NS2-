@@ -34,6 +34,12 @@ struct GameScenery {
     // +0x3B byte and +0x3A bit), for a game whose frame mask stands in for a baked grid
     // (LevelScene::set_game_pvs). Empty: the words as loaded.
     std::vector<std::uint16_t> terrain_occlusion;
+    // Each tie's occlusion word, in the placements' order (its record's +0x11 byte and +0x10 bit),
+    // which TieProc tests in the frame's mask as the terrain's. Empty: the words as loaded.
+    std::vector<std::uint16_t> tie_occlusion;
+    // Per tie, nonzero where TieProc draws no face turned away from the camera, which stands in it.
+    // Empty: none.
+    std::vector<std::uint8_t> tie_front_only;
     // Each terrain fragment's bounding sphere, in the same order, in world units.
     std::vector<std::array<float, 4>> terrain_spheres;
     // Per terrain fragment, nonzero where it is past the terrain's far cull this tick (the
