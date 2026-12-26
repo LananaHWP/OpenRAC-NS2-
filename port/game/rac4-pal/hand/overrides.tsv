@@ -41,10 +41,13 @@ func_L00_0061CF10	overlay_619EA8.c
 patched_step	static s32 patched_step(s32 i) { return 11; }
 patched_zero	static s32 patched_zero(void) { return 0; }
 func_L00_0071F8B0	overlay_71BA48.c
+func_00513728	game_512650.c
 func_00547FB0	game_546A68.c
 func_005488C8	game_547380.c
+func_0053DDA0	game_53C9F0.c
 func_00540EC8	game_53FAC8.c
 func_00543618	game_5420D0.c
+func_005448E0	game_543398.c
 func_L41_00445990	overlay_444890.c
 func_L00_005F3970	overlay_5F0F58.c
 func_L00_006EE648	overlay_6EAA88.c

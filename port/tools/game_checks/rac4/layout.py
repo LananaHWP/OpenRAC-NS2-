@@ -22,7 +22,8 @@ frames this fails when:
 What the disc does by design is in layout_allow.tsv beside this file: check, a part of the string (or
 * for any), page (a string the frame must print, * for any), and the reason. A row that no run needs
 is not an error, as a run shows only some pages. Places are parts of the game's own 4:3 picture, 0 to 1 from its top
-left; a wider window goes below 0 and past 1. Exit status 0 when nothing but allowed faults is found.
+left; a wider window goes below 0 and past 1. Exit status 0 when nothing but allowed faults is found;
+a run without its logs or without a dumped frame is not checked, and fails.
 """
 
 from __future__ import annotations
@@ -369,11 +370,15 @@ def is_allowed(check: str, text: str, prints: list[str], allowed: list[tuple[str
                for c, s, p, _ in allowed)
 
 
-def check_run(run: Path, picture: float | None, allowed: list, only: set[int] | None = None) -> list[dict]:
-    """The faults of one run, each once, with the frames that have it; `only` those frames are looked at."""
+def check_run(run: Path, picture: float | None, allowed: list, only: set[int] | None = None,
+              measured: Counter | None = None) -> list[dict]:
+    """The faults of one run, each once, with the frames that have it; `only` those frames are looked at.
+    `measured` gets how many "frames" and "strings" were."""
     if picture is None:
         settings = dict(line.replace(" ", "").split("=", 1) for line in (run / "settings.ini").read_text().splitlines()
                         if "=" in line)
+        if "window_size" not in settings:
+            raise SystemExit(f"{run}: settings.ini has no window_size; give the window's shape with --picture W:H")
         w, h = settings["window_size"].split("x")
         picture = int(w) / int(h)
     frames = read_draws(run / "run.log")
@@ -391,6 +396,9 @@ def check_run(run: Path, picture: float | None, allowed: list, only: set[int] | 
         if only is not None and frame.number not in only:
             continue
         join(frame, prints)
+        if measured is not None:
+            measured["frames"] += 1
+            measured["strings"] += len(frame.texts)
         for check, text, what in check_frame(frame, picture / (4 / 3) / 2):
             add(frame.number, frame.prints, check, text, what)
     for shot in sorted((run / "shots").glob("f*.png")):
@@ -435,13 +443,24 @@ def main(argv: list[str] | None = None) -> int:
     failed = 0
     every = {}
     for run in a.runs:
-        rows = check_run(run, shape, allowed)
+        lost = [name for name in ("run.log", "menu.log") if not (run / name).exists()]
+        if lost:
+            print(f"{run}: NOT CHECKED, no {' and no '.join(lost)}")
+            failed += 1
+            continue
+        measured: Counter = Counter()
+        rows = check_run(run, shape, allowed, measured=measured)
+        if not measured["frames"]:
+            print(f"{run}: NOT CHECKED, no frame was dumped (OPENRAC_DUMP_DRAWS)")
+            failed += 1
+            continue
         every[str(run)] = rows
         bad = [r for r in rows if not r["allowed"]]
         failed += len(bad)
         kinds = Counter(r["check"] for r in bad)
         print(f"{run}: " + (", ".join(f"{n} {k}" for k, n in sorted(kinds.items())) or "ok")
-              + (f" ({len(rows) - len(bad)} by design)" if len(rows) != len(bad) else ""))
+              + (f" ({len(rows) - len(bad)} by design)" if len(rows) != len(bad) else "")
+              + f", {measured['frames']} frames and {measured['strings']} strings measured")
         for r in rows if a.allowed else bad:
             at = f"{r['frames'][0]}" + (f" and {len(r['frames']) - 1} more" if len(r["frames"]) > 1 else "")
             print(f"  {'(by design) ' if r['allowed'] else ''}{r['check']}: "

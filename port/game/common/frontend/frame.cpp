@@ -327,7 +327,7 @@ void keep_effect_corners(Kept& k) {
         for (const renderer::EffectQuad& e : k.effects) {
             // A quad with no id is not followed from tick to tick.
             if (e.id != 0) {
-                auto& corners = k.prev_effect_corners[e.id];
+                auto& corners = k.prev_effect_corners[e.motion_key()];
 
                 std::memcpy(corners.data(), e.corner, sizeof(e.corner));
             }
@@ -391,6 +391,8 @@ void keep_effects(std::span<const std::uint8_t> ram, const host::GameState& stat
     g->effect_images.clear();
     g->particles.clear();
     g->sky_sprites.clear();
+    // Kept until now: the views' cameras turned their particles.
+    g->view_states = {};
 }
 
 // Reports what this tick drew: in the log (OPENRAC_FRAME_LOG) and to the debug overlay.
@@ -486,7 +488,8 @@ bool leave_late_frame() {
     }
 
     // A late tick is left out while the skip limit allows and its uploads can be kept.
-    if (pacing.late > pacing.period && g->skipped < kMostSkipped && g->kept->has_camera
+    // Not with OPENRAC_NO_RENDER's `shots`, whose few pictures are all wanted.
+    if (!pictures_at_shots() && pacing.late > pacing.period && g->skipped < kMostSkipped && g->kept->has_camera
         && g->index > 1 && keep_tick_images()) {
         ++g->skipped;
         ++left_out;
@@ -618,9 +621,10 @@ bool skip_tick(const TickRead& tick, const TickPackets& packets) {
     // With `shots` the ticks away from a shot end the same way.
     const bool unseen = !picture_wanted(g->index);
 
-    // Catch up before posing hundreds of objects for a picture that will never be displayed.
-    const bool catch_up = pacing.late > pacing.period && g->skipped < kMostSkipped && g->index > 1
-                          && tick.world_ran && (tick.draws & OPENRAC_DRAW_TERRAIN) != 0 && g->hud;
+    // Catch up before posing hundreds of objects for a picture that will never be displayed. Not with `shots`:
+    // the pictures drawn ahead of a shot make its tick late, and it is the one to draw.
+    const bool catch_up = !pictures_at_shots() && pacing.late > pacing.period && g->skipped < kMostSkipped
+                          && g->index > 1 && tick.world_ran && (tick.draws & OPENRAC_DRAW_TERRAIN) != 0 && g->hud;
 
     // The tick's images are kept for those after it, where any is drawn.
     if (g->hud && (catch_up || (unseen && pictures_at_shots()))) {
@@ -737,7 +741,6 @@ bool pose_and_finish(
                             );
     g->moby_cameras.clear();
     g->world_hidden.clear();
-    g->view_states = {};
     stats::gauge("render preparation ms", tick.prepared ? tick.prepared->seconds * 1000.0 : 0.0);
     part.emplace("lights");
     light_scene(tick.ram, tick.state);

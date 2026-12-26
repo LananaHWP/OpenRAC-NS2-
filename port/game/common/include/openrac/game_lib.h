@@ -187,6 +187,11 @@ int openrac_lib_sceMcGetInfo(int, int, gaddr, gaddr, gaddr);
 /* 1: the first sceMcGetInfo of a card put in answers "new card" (-1), as the console's library does,
  * and the next ones 0. 0, the default: always 0. Deadlocked empties its list of saves on it. */
 extern int openrac_lib_card_announced;
+
+/* The date for sceCdReadClock in place of the host's own: writes it and returns 1, or 0 for the host's. NULL
+ * at first. Computers that play one game in step must read one date. */
+struct tm;
+extern int (*openrac_lib_clock)(struct tm* out);
 int openrac_lib_sceMcGetDir(int, int, gaddr, unsigned int, int, gaddr);
 int openrac_lib_sceMcFormat(int, int);
 int openrac_lib_sceMcDelete(int, int, gaddr);

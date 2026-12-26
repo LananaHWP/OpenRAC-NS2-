@@ -309,11 +309,12 @@ typedef int32_t (*openrac_rac4_Mission_PointsReward)(int32_t level, int32_t miss
 #define OPENRAC_RAC4_SIG_SkillPoint_Complete "void(i32,i32)"
 typedef void (*openrac_rac4_SkillPoint_Complete)(int32_t level, int32_t key);
 
-/* Mission_Complete: The current mission won (mission_complete): its completed bit
- * (level_progress, 0x001F87F0) and an autosave. */
+/* Mission_Complete: The current mission won (mission_complete), as its end page opens: counts
+ * the win, pays its Dread Points and bolts, opens what it unlocks and saves. rac4.mission.start
+ * is where a mission begins. */
 #define OPENRAC_RAC4_HOOK_Mission_Complete "Mission_Complete"
-#define OPENRAC_RAC4_SIG_Mission_Complete "i32()"
-typedef int32_t (*openrac_rac4_Mission_Complete)(void);
+#define OPENRAC_RAC4_SIG_Mission_Complete "void()"
+typedef void (*openrac_rac4_Mission_Complete)(void);
 
 /* Level_Load: The way to the next level (level_change_begin): picks the change for the level
  * asked for (0x002212E0) and starts reading its files. Rac2's and rac3's level.load. */

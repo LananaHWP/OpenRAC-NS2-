@@ -22,6 +22,7 @@
 #include "openrac/game_host.h"
 #include "openrac/guest.h"
 #include "rac4_game.h"
+#include "skin_model.h"
 #include "rac4_version.h"
 
 /* What a level's program replaces: hostgen.json's "relocate". */
@@ -84,6 +85,11 @@ int rac4_start_level(int level) {
         return 0;
     }
 
+    /* A menu's page may be up. */
+    if (loaded_overlay == FRONTBIN_OVERLAY) {
+        rac4_skin_leave();
+    }
+
     func_0045CA60(level, 0, -1);
     fprintf(stderr, "[info] rac4: asked for level %d\n", level);
 
@@ -130,7 +136,7 @@ static void keep_next_program(void) {
         return;
     }
 
-    openrac_program_keep(overlay, records);
+    openrac_program_keep(overlay, records, OPENRAC_RECORD_WORDS);
     kept[overlay / 64] |= (uint64_t)1 << (overlay % 64);
 }
 

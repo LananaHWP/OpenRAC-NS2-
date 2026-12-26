@@ -665,7 +665,11 @@ Area begin_popup(
     const float bands = kPopupBands + (title.empty() ? kPopupHeading : 0.0f);
     const float high = std::min(height + bands, kPopupBottom - 8.0f);
     // In the middle, unless a tall one would cover the commands below the panel.
-    const float top = std::min(224.0f - high * 0.5f, kPopupBottom - high);
+    float top = std::min(224.0f - high * 0.5f, kPopupBottom - high);
+
+    if (look().clear_keys && ui.keys_out()) {
+        top = std::min(top, std::max(theme::kKeysTop - 4.0f - high, 28.0f));
+    }
 
     return draw_popup_frame(ui, {whole.middle_x() - w * 0.5f, top, w, high}, title);
 }

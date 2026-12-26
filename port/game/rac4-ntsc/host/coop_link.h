@@ -30,6 +30,8 @@ struct coop_link {
     void (*wait)(int ms);
     /* The seats whose players are linked, a bit each, this one's with them. */
     unsigned (*here)(void);
+    /* Those who still have their seat: the ones here, and who may come back to his. */
+    unsigned (*seated)(void);
 };
 
 /* TEST ONLY: the players are programs of this machine. OPENRAC_RAC4_COOP names the port, the seat and the

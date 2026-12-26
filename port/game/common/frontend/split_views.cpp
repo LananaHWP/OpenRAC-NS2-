@@ -137,6 +137,11 @@ void render_view(SceneFrame& frame, const renderer::FrameView& v, renderer::Fram
     const float aspect = static_cast<float>(picture.width()) / static_cast<float>(picture.height());
     const std::vector<renderer::ScreenEffect>& effects = frame.scene.recording.screen_effects;
     renderer::FrameInput input = view_input(frame, v, aspect);
+    const std::vector<renderer::EffectStrip> strips = effects_of_view(input.strips, v.view);
+    const std::vector<renderer::EffectQuad> quads = effects_of_view(input.effects, v.view);
+
+    input.strips = strips;
+    input.effects = quads;
 
     // The view's effects run after its render: one weighed by distance reads the world's depth.
     input.keep_depth = std::any_of(

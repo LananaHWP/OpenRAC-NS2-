@@ -6,7 +6,7 @@
  * (rac3-pal/host/save_format.h, common/lib/save_sections.h) with other tables: func_00468A78 packs
  * it, func_00468E58 reads a section back, func_00468C38 checks one.
  *
- * The global table is at 0x003D80F0 (28 chunks), the level table at 0x003D82D0 (one chunk, 7009:
+ * The global table is at 0x003D80F0 (29 chunks), the level table at 0x003D82D0 (one chunk, 7009:
  * the level's 0x304 bytes of progress at 0x001F87F0), written 15 times. The global chunks read
  * here: 0 the level the save resumes on (0x0021DE10), 39 the progress block (0x00171B40: its first
  * word the bolts, the byte at +0x26 the challenge mode count the slot list shows), 3 the play time

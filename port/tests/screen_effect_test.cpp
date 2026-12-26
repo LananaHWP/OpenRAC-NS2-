@@ -18,9 +18,11 @@
 #include <vector>
 
 #include "check.h"
+#include "polaris/assets/textures/texture.h"
 #include "polaris/core/renderer.h"
 #include "polaris/features/effects/screen_effect.h"
 #include "polaris/gpu/draw.h"
+#include "polaris/gpu/target.h"
 #include "renderer_shaders.h"
 
 namespace {
@@ -40,6 +42,10 @@ struct Context {
     std::vector<unsigned> outputs;  // Temporary targets and final view destinations, in pass order.
     std::unordered_map<unsigned, unsigned> colours;  // Framebuffer to colour attachment.
     std::vector<std::array<int, 2>> sizes;           // Sizes allocated for blur targets.
+    std::vector<openrac::renderer::gpu::Copy> blits;
+    std::size_t depth_offset = 0, radius_offset = 0;
+    std::array<float, 2> depth_map{}, radius{};
+    int uploads = 0;
     int passes = 0;                                  // Passes drawn.
     int copies = 0;                                  // Input frame copies made.
     int builds = 0;                                  // Program builds attempted.
@@ -182,6 +188,72 @@ void test_independent_view_targets() {
     effects.release();
 }
 
+// Weather takes both pictures from the current player's view. A colour cheat alone only needs RGB.
+void test_atmosphere() {
+    using namespace openrac::renderer;
+    Context context;
+
+    g_context = &context;
+    ScreenEffects effects;
+    ScreenEffect effect;
+    effect.kind = ScreenEffectKind::Atmosphere;
+    auto air = std::make_shared<Atmosphere>();
+    air->monochrome = 0x80648080;
+    effect.atmosphere = air;
+    RenderTarget upper{10000, 1919, 539};
+    effects.apply(effect, upper, 11000);
+    CHECK(context.passes == 1 && context.copies == 1 && context.blits.empty());
+    CHECK(context.sizes.empty());
+
+    air->veil = std::make_shared<Rgba8Image>(8, 8);
+    air->distance_tint = 0x80182840;
+    effect.depth = 65535;
+    effect.near_plane = 1.0f / 32;
+    effect.far_plane = 1024.0f;
+    air->view_height = 0.5f;
+    upper.depth_lens = {1.0f, 0.1f};
+    effects.apply(effect, upper, 11000);
+    CHECK(std::abs(context.radius[1] - 1.0f / 256.0f) < 1e-6f);
+    CHECK(std::abs(context.radius[0] * 1919 - context.radius[1] * 539) < 1e-5f);
+    air->view_height = 1.0f;
+    RenderTarget lower{10001, 959, 1081};
+    lower.depth_lens = upper.depth_lens;
+    effects.apply(effect, lower, 11001);
+    CHECK(std::abs(context.radius[1] - 0.5f / 256.0f) < 1e-6f);
+    CHECK(context.uploads == 1 && context.copies == 1);
+    CHECK(context.passes == 3 && context.builds == 1);
+    CHECK((context.outputs == std::vector<unsigned>{10000, 10000, 10001}));
+    CHECK(context.blits.size() == 4 && context.sizes.size() == 2);
+    if (context.blits.size() == 4 && context.sizes.size() == 2) {
+        for (std::size_t i = 0; i < 2; ++i) {
+            const auto& view = i == 0 ? upper : lower;
+            const auto& rgb = context.blits[2 * i];
+            const auto& depth = context.blits[2 * i + 1];
+            CHECK(rgb.from == 11000 + i && rgb.pictures == gpu::kColour);
+            CHECK(depth.from == view.framebuffer && depth.pictures == (gpu::kDepth | gpu::kStencil));
+            CHECK(rgb.to == depth.to && rgb.to != view.framebuffer);
+            CHECK(rgb.source.width == view.width && rgb.source.height == view.height);
+            CHECK(depth.place.width == view.width && depth.place.height == view.height);
+            CHECK((context.sizes[i] == std::array<int, 2>{view.width, view.height}));
+        }
+    }
+    // Reversed depth for a point 16 units away is 0.05 / 16 with this lens.
+    const float z = context.depth_map[0] * (0.05f / 16) + context.depth_map[1];
+    CHECK(std::abs(z - 32287.0f) < 2.0f);
+    effects.release();
+    CHECK(context.colours.empty());
+
+    // A failed weather program must leave glow and soften available.
+    context.reject_shader = true;
+    effects.apply(effect, lower, 11001);
+    context.reject_shader = false;
+    effects.apply(effect, lower, 11001);
+    CHECK(context.builds == 2 && context.passes == 3);
+    effects.apply({.kind = ScreenEffectKind::Soften}, lower, 11001);
+    CHECK(context.builds == 3 && context.passes > 3);
+    effects.release();
+}
+
 // Up Your Arsenal's distance blur: sharp up to the game's depth, then more with the distance, up to
 // the game's farthest weight (0x7F of 0x80). Its planes are 32 and 1048576 of its units.
 void test_distance_layers_follow_the_game() {
@@ -260,10 +332,16 @@ bool FrameBuffer::create_colour(int width, int height, std::string& error, bool)
     return true;
 }
 
+bool FrameBuffer::create(int w, int h, std::string& error, int samples, bool depth, bool) {
+    CHECK(samples == 1 && depth);
+    return create_colour(w, h, error) && m_depth_texture.make({.width = w, .height = h});
+}
+
 // Forgets the fake target's pictures.
 void FrameBuffer::release() {
     m_framebuffer.release();
     m_colour.release();
+    m_depth_texture.release();
     m_width = 0;
     m_height = 0;
 }
@@ -298,6 +376,13 @@ namespace gpu {
 bool Program::build(const ProgramDesc& desc, std::string& error) {
     // Every constant of the pass is described; the test reads two.
     for (const Constant& constant : desc.constants) {
+        if (constant.name == "depth_map") {
+            g_context->depth_offset = constant.offset;
+        }
+        if (constant.name == "radius") {
+            g_context->radius_offset = constant.offset;
+        }
+
         // The layer's clip depth.
         if (constant.name == "layer_depth") {
             g_context->places[0] = constant.offset;
@@ -318,7 +403,10 @@ void Program::release() {
 }
 
 // Hands out a fake name.
-bool Texture::make(const TextureDesc&, std::span<const std::byte>) {
+bool Texture::make(const TextureDesc&, std::span<const std::byte> bytes) {
+    if (!bytes.empty()) {
+        ++g_context->uploads;
+    }
     m_id = g_context->next++;
 
     return true;
@@ -364,6 +452,10 @@ void Texture::release() {
     m_id = 0;
 }
 
+void copy(const Copy& what) {
+    g_context->blits.push_back(what);
+}
+
 // Checks that no draw reads what it draws into, and records the layers.
 void draw_pass(const PassDesc& pass, std::span<const Draw> draws) {
     const auto attachment = g_context->colours.find(pass.target.framebuffer);
@@ -379,7 +471,15 @@ void draw_pass(const PassDesc& pass, std::span<const Draw> draws) {
     // Whole-frame passes have one draw, the distance blur one for each layer.
     for (const Draw& draw : draws) {
         CHECK(draw.program != nullptr && *draw.program);
-        CHECK(draw.textures.size() == 2);
+        if (pass.name == "Atmosphere") {
+            CHECK(draw.textures.size() == 3);
+            std::memcpy(g_context->depth_map.data(), &draw.constants[g_context->depth_offset],
+                        sizeof(g_context->depth_map));
+            std::memcpy(g_context->radius.data(), &draw.constants[g_context->radius_offset],
+                        sizeof(g_context->radius));
+        } else {
+            CHECK(draw.textures.size() == 2);
+        }
 
         // Even a texture that the shader's branch does not read may not be the output.
         for (const unsigned texture : draw.textures) {
@@ -408,6 +508,7 @@ namespace shaders {
 // The fake compiler does not inspect shader text; real shader compilation is a GPU test's job.
 const char* const screen_effect_vert = "";
 const char* const screen_effect_frag = "";
+const char* const atmosphere_frag = "";
 
 }  // namespace shaders
 }  // namespace openrac::renderer
@@ -418,6 +519,7 @@ int main() {
     test_disabled_and_failed_effects_do_not_draw();
     test_effects_come_back_with_memory();
     test_independent_view_targets();
+    test_atmosphere();
     test_distance_layers_follow_the_game();
 
     return openrac::test::result();

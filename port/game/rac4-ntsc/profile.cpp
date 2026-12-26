@@ -89,12 +89,14 @@ constexpr std::uint32_t kHeroPackClass = 0x04;
 constexpr std::uint32_t kMission = 0x001711A8;
 
 // The models a menu draws over its 2D (0x0046D708 makes them, 0x0046D860 draws them): eight mobys, and
-// after them whether there are any and how far their window's centre is from the screen's, in the
-// chip's sixteenths of a pixel. And the screen's size (0x001D3F40).
+// after them whether there are any, how far their window's centre is from the screen's, in the
+// chip's sixteenths of a pixel, and the window's first and last column and line. And the screen's
+// size (0x001D3F40).
 constexpr std::uint32_t kModels = 0x00266A88;
 constexpr std::uint32_t kModelCount = 8;
 constexpr std::uint32_t kModelsActive = 0x20;
 constexpr std::uint32_t kModelsShift = 0x24;
+constexpr std::uint32_t kModelsCut = 0x2C;
 constexpr float kChipPixel = 16.0f;
 constexpr std::uint32_t kScreen = 0x001D3F40;
 
@@ -471,7 +473,7 @@ public:
     [[nodiscard]] int pad_ports() const override { return 4; }
 
     // One of the models over a menu's 2D, by its place among the eight.
-    [[nodiscard]] std::optional<std::array<float, 2>> model_window(
+    [[nodiscard]] std::optional<host::ModelWindow> model_window(
         std::span<const std::uint8_t> ram, std::uint32_t moby
     ) const override {
         const std::uint32_t models = here(kModels);
@@ -490,9 +492,19 @@ public:
                 const int x = host::read_guest<std::int32_t>(ram, models + kModelsShift);
                 const int y = host::read_guest<std::int32_t>(ram, models + kModelsShift + 4);
 
-                return std::array{
-                    static_cast<float>(x) / kChipPixel / (0.5f * static_cast<float>(width)),
-                    static_cast<float>(y) / kChipPixel / (0.5f * static_cast<float>(height))
+                const auto cut = [&](std::uint32_t side) {
+                    return static_cast<float>(
+                        host::read_guest<std::int32_t>(ram, models + kModelsCut + 4 * side)
+                    );
+                };
+                const auto wide = static_cast<float>(width);
+                const auto high = static_cast<float>(height);
+
+                return host::ModelWindow{
+                    {static_cast<float>(x) / kChipPixel / (0.5f * wide),
+                     static_cast<float>(y) / kChipPixel / (0.5f * high)},
+                    // The last column and line are seen.
+                    {cut(0) / wide, cut(2) / high, (cut(1) + 1.0f) / wide, (cut(3) + 1.0f) / high}
                 };
             }
         }
@@ -533,6 +545,10 @@ public:
     [[nodiscard]] std::uint32_t moby_glow_word() const override { return 0x60; }
 
     [[nodiscard]] std::uint32_t moby_shine() const override { return 0x66; }
+
+    // MobyProc (0x004719D0) sends such a moby twice, by the rows at 0x003DA650: its depth alone
+    // (TEST 0x52001), then its colour alone against it (0x51001). The holograms.
+    [[nodiscard]] unsigned moby_whole_mode() const override { return 0x2000; }
 
     [[nodiscard]] std::uint32_t moby_update() const override { return 0xA8; }
 

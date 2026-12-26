@@ -56,6 +56,9 @@ void rac4_wide_holds(int on);
 void rac4_wide(int on);
 int rac4_wide_held(void);
 
+/* Whether the score bar over a split screen's views is being drawn (hud.c). */
+int rac4_hud_over_views(void);
+
 /* The view being drawn in a split screen, in the pixels of the game's whole screen. What stands over the
  * world is laid out on a canvas of the view's size (rac4_view_interface(0)), whose top left the shared
  * 2D takes to the view's. */

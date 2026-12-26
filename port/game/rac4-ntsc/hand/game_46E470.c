@@ -70,6 +70,7 @@ static void step(Playing *p) {
     f32 now = p->speed * 1.0f + fraction(time) * length;
     f32 rest = fraction(now);
     s32 left = (s32)now;
+    s32 at_wrap = 0;
 
     if (bits(p->speed) >= 0) {
         for (;;) {
@@ -83,6 +84,17 @@ static void step(Playing *p) {
             if (frame != last) {
                 frame++;
             } else {
+                /* A saturated speed can take billions of steps. Two visits to the same end
+                 * measure a full cycle. Skip only whole cycles, keeping the fractional tick.
+                 * An all-zero loop would never advance, so leave that sequence as it was. */
+                if (flags & WENT_PAST) {
+                    s32 period = at_wrap - left;
+                    if (period == 0) {
+                        return;
+                    }
+                    left %= period;
+                }
+                at_wrap = left;
                 flags |= WENT_PAST;
                 frame = first;
             }
@@ -106,6 +118,16 @@ static void step(Playing *p) {
                 if (frame != first) {
                     frame--;
                 } else {
+                    if (flags & WENT_PAST) {
+                        s32 period = left - at_wrap;
+                        if (period == 0) {
+                            return;
+                        }
+                        /* We still owe the step into the last frame. Keep -period..-1
+                         * even for an exact multiple, without negating INT_MIN. */
+                        left = (left + 1) % period - 1;
+                    }
+                    at_wrap = left;
                     flags |= WENT_PAST;
                     frame = last;
                 }

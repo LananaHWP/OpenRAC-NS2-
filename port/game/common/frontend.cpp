@@ -186,11 +186,12 @@ bool picture_wanted(std::uint64_t frame) {
     }
 
     // The frames ahead of a shot are drawn too: what builds up over a few (the HUD's kept images, a
-    // glow, a new texture) is in it, and the picture's own frame is written one after it is drawn.
+    // glow, a new texture) is in it. The number has gone on by one when the picture is made, and a
+    // split screen counts two a tick, so that the picture of a shot can come one number late.
     constexpr std::uint64_t kAhead = 6;
     const std::uint64_t past = frame % shots().every;
 
-    return past <= 1 || shots().every - past <= kAhead;
+    return past <= 2 || shots().every - past <= kAhead;
 }
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables): the frontend's free functions carry no state pointer (11.4)
@@ -213,7 +214,7 @@ namespace {
 std::optional<float> own_aspect(float aspect) {
     // A movie has its own shape, whatever the player's.
     if (g != nullptr && g->movie_playing) {
-        return movie_aspect(aspect);
+        return movie_aspect(aspect, g->movie_anamorphic);
     }
 
     // The tick kept decides, so the frames drawn between ticks keep its shape. A narrower picture
@@ -943,7 +944,7 @@ void mobys_drawn(std::span<const std::uint8_t> ram, std::uint32_t first, int cou
     const int level = openrac_game_loaded_level();
     host::GameState camera = g->render.profile->read_state(ram, level);
 
-    camera.picture_shift = g->render.profile->model_window(ram, first);
+    camera.model_window = g->render.profile->model_window(ram, first);
 
     // Moby records are 0x100 bytes apart, so the drawn ones follow `first` at that step (assumed).
     for (int i = 0; i < count; ++i) {
@@ -987,10 +988,11 @@ void world_drawn(std::span<const std::uint8_t> ram) {
     }
 }
 
-void set_movie_playing(bool on) {
+void set_movie_playing(bool on, bool anamorphic) {
     // Without a window there is nothing to note.
     if (g) {
         g->movie_playing = on;
+        g->movie_anamorphic = anamorphic;
     }
 }
 

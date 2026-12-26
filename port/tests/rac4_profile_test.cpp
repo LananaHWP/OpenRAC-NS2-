@@ -203,6 +203,12 @@ void shows_the_loading_screens_world() {
     CHECK(profile().loading_world() == 95);
 }
 
+// The mode bit of the holograms (MobyProc, 0x004719D0), and the fields its glow and shine come from.
+void knows_the_mode_of_the_holograms() {
+    CHECK(profile().moby_whole_mode() == 0x2000);
+    CHECK(profile().moby_glow_word() == 0x60 && profile().moby_shine() == 0x66);
+}
+
 // The paint job loaded, one of twelve, picks the player's pictures.
 void binds_the_paint_job() {
     Ram ram = memory();
@@ -221,14 +227,15 @@ void places_a_menus_model() {
 
     put(ram, 0x001D3F40, std::array{512, 416});
     put(ram, kModels + 4, kTable + 0x100);
-    put(ram, kModels + 0x24, std::array{0x7C0, 0x160});
+    put(ram, kModels + 0x24, std::array{0x7C0, 0x160, 0x120, 0x1FF, 0x34, 0x19F});
     CHECK(!profile().model_window(ram, kTable + 0x100));
     put(ram, kModels + 0x20, 1);
     CHECK(!profile().model_window(ram, kTable));
     CHECK(!profile().model_window(ram, 0));
     const auto window = profile().model_window(ram, kTable + 0x100);
 
-    CHECK(window && *window == (std::array{124.0f / 256.0f, 22.0f / 208.0f}));
+    CHECK(window && window->centre == (std::array{124.0f / 256.0f, 22.0f / 208.0f}));
+    CHECK(window && window->cut == (std::array{288.0f / 512.0f, 52.0f / 416.0f, 1.0f, 1.0f}));
     put(ram, 0x001D3F40, 0);
     CHECK(!profile().model_window(ram, kTable + 0x100));
 }
@@ -241,6 +248,7 @@ int main() {
     draws_each_player_in_his_skin();
     names_the_models_drawn();
     shows_the_loading_screens_world();
+    knows_the_mode_of_the_holograms();
     binds_the_paint_job();
     places_a_menus_model();
 

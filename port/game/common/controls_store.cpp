@@ -182,7 +182,7 @@ bool Store::erase(Scope scope, std::string_view key) {
     return written;
 }
 
-bool Store::reset(Scope scope) {
+bool Store::reset(Scope scope, int ports) {
     platform::ControlsFile& file = file_of(scope);
 
     // Another build's newer file is never written.
@@ -205,8 +205,8 @@ bool Store::reset(Scope scope) {
         file.erase_prefix(platform::kBindPrefix);
         file.erase_prefix(platform::kTuningPrefix);
 
-        // Each player's own keys go too.
-        for (int p = 0; p < platform::kPlayers; ++p) {
+        // Keep the bindings of players this menu does not show.
+        for (int p = 0; p < ports && p < platform::kPlayers; ++p) {
             file.erase_prefix(platform::player_prefix(p));
         }
 

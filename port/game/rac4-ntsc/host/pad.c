@@ -16,6 +16,7 @@
 #include <string.h>
 
 #include "coop.h"
+#include "mp_probe.h"
 #include "openrac/game_host.h"
 #include "openrac/game_lib.h"
 #include "openrac/guest.h"
@@ -138,6 +139,10 @@ int func_0013BA20(int port, int slot, int data) { /* scePadRead */
         openrac_pad_report_from_state(pad, buttons, analog, out + 2);
     } else {
         openrac_lib_scePad2Read(pad, (gaddr)data + 2u);
+    }
+
+    if (pad == 0) {
+        rac4_mp_probe_pad(out);
     }
 
     /* Digital mode has no sticks or pressures (bytes 4-19); analog without pressure mode has no

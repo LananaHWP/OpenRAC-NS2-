@@ -119,6 +119,7 @@ func_001503B8
 func_001505B0
 func_00150648
 func_00150E80
+func_001510E8	cvt.w.s saturates a positive exponent-255 value at INT_MAX
 func_00160FD8
 func_001634F0
 func_003F1038
@@ -136,6 +137,7 @@ func_00414128
 func_00414628
 func_00414BC8
 func_00414D50
+func_00414F48	outsideBounds must reject exponent-255 coordinates before placing the object
 func_00415228
 func_00415B88
 func_00415F40
@@ -820,6 +822,7 @@ func_004FBA10
 func_004FBA58
 func_004FBDD0
 func_004FC310
+func_004FD268	cvt.w.s saturates a positive exponent-255 value at INT_MAX
 func_004FDD10
 func_004FDE18
 func_004FE028
@@ -933,6 +936,7 @@ func_00522438
 func_005225D0
 func_00522700
 func_00522AF8
+func_00522D00	cvt.w.s saturates a positive exponent-255 value at INT_MAX
 func_00522E38
 func_005232C0
 func_00523B40
@@ -986,6 +990,7 @@ func_00544548
 func_00545420
 func_005454D8
 func_005459B8
+func_00546BC0	cvt.w.s saturates a positive exponent-255 value at INT_MAX
 func_00546C48
 func_00546D90
 func_00546FA8
@@ -1192,7 +1197,6 @@ func_L00_005AEA40
 func_L00_005AECE8
 func_L00_005AF738
 func_L00_005B0138
-func_L00_005B1D30
 func_L00_005B2528
 func_L00_005B2B30
 func_L00_005B4DD8
@@ -1395,8 +1399,6 @@ func_L00_0068AF08
 func_L00_0068B628
 func_L00_0068B9B0
 func_L00_0068BD20
-func_L00_0068BEE0
-func_L00_0068C370
 func_L00_0068CCE0
 func_L00_0068D170
 func_L00_0068D478
@@ -1457,6 +1459,7 @@ func_L00_006CEE20
 func_L00_006CFC28
 func_L00_006D0B68
 func_L00_006D1D98
+func_L00_006D1E38	cvt.w.s saturates a positive exponent-255 value at INT_MAX
 func_L00_006D1EF8
 func_L00_006E8DC8
 func_L00_006E9E28
@@ -1515,6 +1518,7 @@ func_L00_00715A10
 func_L00_007162A0
 func_L00_00716DA0
 func_L00_007178A8
+func_L00_00717E48	cvt.w.s saturates a positive exponent-255 value at INT_MAX
 func_L00_007180F8
 func_L00_0071A5E0
 func_L00_0071ACC8
@@ -1526,10 +1530,13 @@ func_L00_007356C0
 func_L00_00739D18
 func_L00_0073A2A0
 func_L00_0073CD78
+func_L00_0073CE78	cvt.w.s saturates a positive exponent-255 value at INT_MAX
+func_L00_0073DA30	cvt.w.s saturates a positive exponent-255 value at INT_MAX
 func_L00_00741020
 func_L00_007412D0
 func_L00_007459C8
 func_L00_00745AC8
+func_L00_007463F8	cvt.w.s saturates a positive exponent-255 value at INT_MAX
 func_L00_007497C0
 func_L00_00750A90
 func_L00_007533F0
@@ -1543,6 +1550,7 @@ func_L00_0077A950
 func_L00_0077A9E0
 func_L00_0077AB98
 func_L00_0077AD90
+func_L00_0077AF20	cvt.w.s saturates a positive exponent-255 value at INT_MAX
 func_L00_0077B1B8
 func_L00_0077B620
 func_L00_0077B8A0
@@ -2123,6 +2131,7 @@ func_L01_00477548
 func_L01_004778C8
 func_L01_00477CF8
 func_L01_00477DB0
+func_L01_00478590	cvt.w.s saturates a positive exponent-255 value at INT_MAX
 func_L01_004787E8
 func_L01_00478F88
 func_L01_00479278
@@ -2637,6 +2646,7 @@ func_L01_005008D8
 func_L01_00500AF8
 func_L01_00500C70
 func_L01_00500EE0
+func_L01_00501078	the two sign tests on the previous angles include negative exponent-255 values
 func_L01_005011A8
 func_L01_005014F8
 func_L01_005017D8
@@ -3607,6 +3617,7 @@ func_L41_0044E7A8
 func_L41_004D4FA0
 func_L41_004D5420
 func_L41_005087B0
+func_L41_0055B130	cvt.w.s saturates a positive exponent-255 value at INT_MAX
 func_L41_005F2EE0
 func_L41_00613ED0
 func_L41_00615F00

@@ -47,6 +47,21 @@ extern "C" {
  * (docs/port/SCREEN_EFFECTS.md). */
 #define OPENRAC_SCREEN_GLOW 1   /* the frame's glowing pixels copied, tinted, blurred, added back */
 #define OPENRAC_SCREEN_SOFTEN 2 /* the frame blurred and mixed back over itself */
+#define OPENRAC_SCREEN_ATMOSPHERE 3 /* the world's weather and colour filter, before the HUD */
+
+/* A single pass over a view. The two tints sample the same softened world. The moving veil
+ * crossfades between two mappings of one image, in strip order, UVs in repeats from the top left.
+ * Zero colours leave the corresponding layers out. */
+typedef struct openrac_atmosphere {
+    uint32_t distance_tint, fixed_tint; /* RGB and weight, 0x80 = full */
+    int distance_add, fixed_add;
+    float view_height; /* the view's share of the whole screen height, for the blur radius */
+    openrac_game_ui_image veil;
+    float uv[2][8];
+    uint32_t colour[2];
+    int veil_add, veil_uses_alpha; /* use the world's alpha in place of the depth ramp */
+    uint32_t monochrome; /* RGB per unit of green */
+} openrac_atmosphere;
 
 /* A screen effect's parameters, the game's own values (colours 0xAABBGGRR, 0x80 = 1.0). */
 typedef struct openrac_screen_effect {
@@ -58,7 +73,7 @@ typedef struct openrac_screen_effect {
     uint32_t threshold;
     /* How much of the blurred copy goes back, 0x80 = all of it: added (GLOW) or mixed (SOFTEN). */
     uint32_t strength;
-    /* Extra blur passes at the copy's largest size (0 to 2). */
+    /* Extra passes at the largest size (0 to 2), or ATMOSPHERE's blur steps (0 to 3). */
     uint32_t blur;
     /* SOFTEN: the chip's 24-bit depth (bigger is nearer) the blur starts behind, growing with the
      * distance; 0 blurs the whole frame alike. */
@@ -67,6 +82,8 @@ typedef struct openrac_screen_effect {
      * from. */
     float near_plane;
     float far_plane;
+    /* ATMOSPHERE only. Copied at submission together with the image it names. */
+    const openrac_atmosphere* atmosphere;
 } openrac_screen_effect;
 
 /* A view's rectangle in the game's 2D screen pixels (openrac_frame_screen's), from the top left. */

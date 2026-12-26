@@ -15,7 +15,7 @@ s32 func_L41_003DF5B8(void *arg0, s32 arg1) {
         if (*(s32 *)((u8 *)entry + 0x25CC) == 0x66) {
             result = (*(s32 *)((u8 *)entry + 0x1C34) != 0);
         }
-        result = (*(s32 *)((u8 *)(arg1 / 10 == 0 ? state : (void *)(0x50780000 + (((((u32)arg0 >> 8) % 640) * 2 + arg1 / 10 - 1) << 9))) + arg1 % 10 * 4 + 0x70) != 0) ? 1 : result;
+        result = (*(s32 *)((u8 *)(arg1 / 10 == 0 ? state : (void *)(0x50760000 + (((((u32)arg0 >> 8) % 640) * 2 + arg1 / 10 - 1) << 9))) + arg1 % 10 * 4 + 0x70) != 0) ? 1 : result;
     }
     return result;
 }

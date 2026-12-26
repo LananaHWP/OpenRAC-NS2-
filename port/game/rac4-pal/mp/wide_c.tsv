@@ -1,0 +1,58 @@
+# Written by port/tools/hostgen/release_rac4.py from port/game/rac4-ntsc/mp/wide_c.tsv, which has the reasons; do not edit.
+func_0015E728	bound	i = 9
+func_005430B0	bound	func_00472E40(10)
+func_0015A1A0	not bound	D_001721E0.f0 >= 10
+func_0015A8E0	not bound	*D_001721E0 >= 10
+func_00415F40	not bound	level < 10
+func_0041A7F8	not bound	nearby > 10
+func_00481BE0	not bound	health->f24 < 10
+func_00481BE0	not bound	level < 10
+func_004C2468	not bound	s3 < 10
+func_004C2468	not bound	i < 9
+func_004F00E0	not bound	D_00221FEC >= 10
+func_0052DDB8	not bound	hero->f370 < 10
+func_00535F90	not bound	o->f370 < 10
+func_00535F90	not bound	o->f370 >= 10
+func_00545A90	not bound	j < 9
+func_L41_00622F98	not bound	j < 9
+func_L01_003D7DA8	not bound	vars->rest < 10
+func_L00_0070B858	not bound	i == 10
+func_004B8640	rowoff	D_00171EF8[option][category]
+func_004B86E0	rowoff	D_00171E80[option][category]
+func_004B92B8	rowoff	D_00171E80[j][idx]
+func_004B93C0	rowoff	D_00171EF8[D_00171250[slot]][slot]
+func_L41_0043CB18	value SEEN	player->id
+func_L41_0043CB18	value CREATOR	player->id >> 28
+func_L41_00447950	value SEEN	player->id
+func_L41_00447950	value CREATOR	player->id >> 28
+func_00541708	value SEEN	*buf @ *buf >> 10
+func_00541708	value EVENT_SENDER	(*buf >> 10) & 15
+func_0054C520	value SEEN	buf[0] @ buf[0] & 15
+func_0054C520	value WHOLE	buf[0] & 15
+func_L00_00707320	value SEEN	t @ t & 15
+func_L00_00707320	value WHOLE	t & 15
+func_00499A50	value HUD_RESET	0xC4
+func_00499B20	ea HUD_ORDER	D_002F3508.f84[k - 1]
+func_00499D28	ea HUD_ORDER	D_002F3508.f84[i - 1]
+func_005436B0	value TEAM_COUNTS	counts
+func_005436B0	value TEAM_BYTES	sizeof(counts)
+func_L41_00419890	value TEAM_SEEN	seen
+func_L41_00419890	bound	func_00453E20(seen, 0, 10)
+func_00545A90	value CLEAR_RESULTS	&D_001E0DF8 #1
+func_00545A90	ea MEMBERS	D_001E0DF8.f28[D_003367B8[i]->f2F14].f0[D_001E0DF8.f28[D_003367B8[i]->f2F14].f50]
+func_00545A90	ea MEMBERS	results->f28[team].f0[results->f28[team].f50]
+func_L00_00741430	ea MEMBERS	D_001E0DF8.slots[i].ids[j]
+func_L00_007420E8	ea MEMBERS	D_001E0DF8.teams[t].players[j]
+func_L00_0074A4B0	ea MEMBERS	D_001E0DF8.slots[i].ids[j]
+func_L00_0074AEE0	ea MEMBERS	D_001E0DF8.teams[t].players[j]
+func_00545A90	not ea	*cell
+func_L00_006F9288	value COLOR_INDEX	arg0 @ D_004CF308[arg0]
+func_0047F490	value TINT	a << 11
+func_L00_006EEAF8	value TINT	team << 11
+func_L00_006F24F0	value TINT	team << 11
+func_L01_004D5C40	value TINT	team << 11
+func_L01_004D1F20	value TINT	slot << 11
+func_L41_003E0110	value TINT	team << 11
+func_L41_003DD2E8	value TINT	arg1 << 11
+func_L41_003DE2A0	value TINT	arg1 << 11
+func_L41_00446B00	value TINT	arg1 << 11

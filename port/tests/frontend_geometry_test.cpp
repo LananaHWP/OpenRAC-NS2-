@@ -212,6 +212,19 @@ void test_a_movie_is_sixteen_by_nine_in_a_wide_picture() {
     CHECK(near(movie_aspect(kTvAspect), kTvAspect));
 }
 
+// Deadlocked's captions and the frame under them share a 4:3 box inside the chosen picture.
+void test_a_four_by_three_movie_stays_inside_the_picture() {
+    for (const int width : {1440, 1920, 2520}) {
+        const float aspect = static_cast<float>(width) / 1080.0f;
+        const auto movie = box_inside(frame_box(width, 1080, aspect), movie_aspect(aspect, false));
+
+        CHECK(box_is(movie, (width - 1440) / 2, 0, 1440, 1080));
+    }
+    const auto wide = frame_box(1920, 1080, 21.0f / 9.0f);
+
+    CHECK(box_is(box_inside(wide, movie_aspect(21.0f / 9.0f, false)), 411, 128, 1097, 823));
+}
+
 // A box inside the player's picture stays in it, centred, wherever the picture is in the window.
 void test_a_box_inside_the_picture_stays_in_it() {
     // A 16:10 window's picture: 1920 / (16 / 9) = 1080 tall, (1200 - 1080) / 2 above.
@@ -611,6 +624,7 @@ int main() {
     test_odd_windows_round_the_box_down();
     test_a_sixteen_by_nine_picture_rounds_to_the_nearest_pixel();
     test_a_movie_is_sixteen_by_nine_in_a_wide_picture();
+    test_a_four_by_three_movie_stays_inside_the_picture();
     test_a_box_inside_the_picture_stays_in_it();
     test_the_frame_is_the_box_at_the_render_scale();
     test_the_frame_fits_a_texture_and_is_never_empty();

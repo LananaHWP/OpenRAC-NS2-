@@ -25,7 +25,8 @@ extern "C" {
  * OPENRAC_UI_IMAGE_TILED beside the palette's 1.
  * For a glyph only, zero bits names a host picture set by openrac_frame_picture_set in pixels. */
 #define OPENRAC_UI_IMAGE_PALETTE_ORDER 1u
-#define OPENRAC_UI_IMAGE_TILED 2u
+/* Bit 1 is the pixel order with exchanged sides for 4-bit images. These keep their sides. */
+#define OPENRAC_UI_IMAGE_TILED 4u
 
 typedef struct openrac_game_ui_image {
     uint32_t pixels;
@@ -53,14 +54,14 @@ typedef struct openrac_game_ui_image {
 /* The quad belongs to one view of a split screen (`view`), which may reach past the screen's sides
  * in a wider picture: it is cut to the view, and placed within it. */
 #define OPENRAC_UI_VIEW 128u
+/* The quad's colour times its alpha is added to the target, rather than mixed with it (light). */
+#define OPENRAC_UI_ADD 256u
 /* A stencil for the quads after it: the quad's shape alone is kept (its texels with any alpha, or
  * all of a flat one), nothing of it is seen. The target's depth holds the shapes, until its next
  * clear (openrac_frame_clear). */
-#define OPENRAC_UI_SHAPE 256u
+#define OPENRAC_UI_SHAPE 1024u
 /* Drawn only where no such shape is. */
 #define OPENRAC_UI_OUTSIDE 512u
-/* Added to what is drawn already, by its alpha, not mixed with it. */
-#define OPENRAC_UI_ADD 1024u
 /* Its placement is one element whatever its items overlap: every item of it goes `side` pixels
  * across, below 0 to the left (openrac_ui_place_whole). */
 #define OPENRAC_UI_WHOLE 2048u

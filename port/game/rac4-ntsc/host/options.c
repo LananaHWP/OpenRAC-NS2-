@@ -454,6 +454,13 @@ void func_004BA338(int by) {
     }
 }
 
+/* The levels' copy of it, under a name of its own: their page's table of rows calls this one. */
+void func_L00_006421B8(int by);
+
+void func_L00_006421B8(int by) {
+    func_004BA338(by);
+}
+
 /* 0x004BA888: the page's buttons, each frame it is up. */
 void func_004BA888(void) {
     if (!video_open) {

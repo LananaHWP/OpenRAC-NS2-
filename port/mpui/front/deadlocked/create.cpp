@@ -21,12 +21,6 @@ constexpr float kButtonPitch = 32.0f;  // and from one to the next.
 constexpr float kListTop = 70.5f;
 constexpr float kPlanWide = 173.0f;
 
-// Draws a button of its own panel. Returns whether it was chosen.
-bool draw_button(Front& front, const Area& area, std::string_view label) {
-    recess(front.paint(), area);
-    return front.ui().command(rows_of(area).inset(0.0f, -1.0f), label);
-}
-
 // What the selected option does, over the foot of a picture.
 void draw_note(Front& front, Area area, std::string_view text, float most) {
     Painter& paint = front.paint();

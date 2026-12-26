@@ -275,12 +275,12 @@ struct SkillPoint_Complete {
     using fn = void (*)(int32_t, int32_t);
 };
 
-// The current mission won (mission_complete): its completed bit (level_progress, 0x001F87F0) and an autosave.
+// The current mission won (mission_complete), as its end page opens: counts the win, pays its Dread Points and bolts, opens what it unlocks and saves. rac4.mission.start is where a mission begins.
 struct Mission_Complete {
     static constexpr const char* id = "rac4.mission.complete";
     static constexpr const char* name = "Mission_Complete";
-    static constexpr const char* signature = "i32()";
-    using fn = int32_t (*)();
+    static constexpr const char* signature = "void()";
+    using fn = void (*)();
 };
 
 // The way to the next level (level_change_begin): picks the change for the level asked for (0x002212E0) and starts reading its files. Rac2's and rac3's level.load.

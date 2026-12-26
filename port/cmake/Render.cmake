@@ -276,6 +276,9 @@ if(TARGET openrac_renderer_vulkan)
   #              (tests/spirv_cache_test.cpp); it needs no GPU
   openrac_add_test(spirv_cache LIBS openrac_renderer_vulkan)
   openrac_add_test(shader_precision LIBS openrac_renderer_vulkan)
+  # shared_variants  the shaders MoltenVK takes from one thread at a time: found by an array sized by
+  #              a constant, and held from every other thread (tests/shared_variants_test.cpp); no GPU
+  openrac_add_test(shared_variants LIBS openrac_renderer_vulkan)
 endif()
 
 # Required feature owners run the comparisons that live outside the generic scene.

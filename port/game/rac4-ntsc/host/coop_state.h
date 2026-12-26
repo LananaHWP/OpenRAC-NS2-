@@ -14,6 +14,11 @@
 /* Main memory, then the scratchpad. */
 #define COOP_PAGES (0x02000000u / COOP_PAGE + 4u)
 
+/* A part of the port's own memory that the game's next ticks depend on, such as a count a host file keeps:
+ * it travels with every copy and counts in the checksums. For plain numbers only: no address of this process, nothing of this
+ * player's own (settings, window, link). Called once for each, before the first campaign, in the same order in every program. */
+void coop_state_add(void* bytes, uint32_t size);
+
 /* The checksum of each page. */
 void coop_state_sums(uint32_t sums[COOP_PAGES]);
 

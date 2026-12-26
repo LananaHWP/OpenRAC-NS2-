@@ -974,6 +974,33 @@ void test_unreachable_view_effect_is_not_scheduled() {
     CHECK(!recording.commands[2].view_effect_prepared);
 }
 
+// Weather always belongs to the isolated world, including a split view with earlier native 2D.
+void test_view_atmosphere() {
+    FrameRecorder recorder;
+    ScreenEffect air;
+
+    air.kind = ScreenEffectKind::Atmosphere;
+    air.atmosphere = std::make_shared<Atmosphere>();
+    air.depth = 0xFFFF;
+    CHECK(air.reads_depth());
+    recorder.view_begin(0, {0, 0, 256, 416});
+    recorder.push(op(FrameOp::World, 1));
+    recorder.push(op(FrameOp::Fill));
+    recorder.push_screen_effect(air);
+    recorder.view_end();
+    recorder.view_begin(1, {256, 0, 512, 416});
+    recorder.push_screen_effect(air);  // A layout only, no world submitted.
+    recorder.view_end();
+    FrameRecording recording = recorder.open();
+
+    CHECK(recording.resolve_views(submitted_commands(recording, {})));
+    CHECK(recording.validate_view_effect_context({true, true}));
+    CHECK(recording.commands[3].view_effect_prepared);
+    CHECK(recording.commands[6].view_effect_prepared);
+    CHECK((recording.views[0].screen_effects == std::vector<std::uint32_t>{0}));
+    CHECK(recording.views[1].screen_effects.empty());
+}
+
 // Each terminal post pass belongs to one view, while a later unscoped effect remains global.
 void test_view_effect_submission_owns_payloads() {
     FrameRecorder recorder;
@@ -1185,6 +1212,7 @@ int main() {
     test_world_owner_does_not_depend_on_begin_reachability();
     test_unreachable_view_effect_is_not_scheduled();
     test_view_effect_submission_owns_payloads();
+    test_view_atmosphere();
     test_view_panel_effect_keeps_its_target_scope();
     test_view_effect_rejects_orphans_and_interleaved_drawing();
     test_view_effect_rollover_preserves_owner();
