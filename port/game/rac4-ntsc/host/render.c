@@ -311,6 +311,13 @@ static void hand_list(gaddr list, int count) {
     openrac_frame_mobys(list, count);
 }
 
+/* What asked for the frame's glow (screen.c), a bit each. */
+#define GLOW_FLAGS 0x002209B8u
+#define GLOW_BY_MOBY 8u
+/* A moby whose textures' alpha is what glows, not how clear it is. */
+#define MOBY_LIGHTS 0x36u
+#define LIGHTS_GLOW 8u
+
 /* MobyProc (0x00470BF0, hand-written; rac3 func_003CB798): `count` mobys from `list`, or, for -1, all
  * of the world's up to the table's end. Marks each as drawn or not, as the console does, and hands
  * them to the window. `packets`, where its jobs would have gone, comes back a row on, as from a pass
@@ -347,6 +354,11 @@ int func_00470BF0(int first, int packets, int count, int flags) {
         }
 
         b[MOBY_DRAWN] = (uint8_t)passes(&tests, b);
+
+        /* Its lights glow, and with them all that does this frame. */
+        if (b[MOBY_DRAWN] != 0 && (GREF(uint16_t, m + MOBY_LIGHTS) & LIGHTS_GLOW) != 0) {
+            WORD(uint32_t, GLOW_FLAGS) |= GLOW_BY_MOBY;
+        }
 
         /* What the world's pass hides stays hidden, though shown again by the frame's end. */
         if (count < 0 && (GREF(uint16_t, m + MOBY_MODE) & MODE_HIDDEN) != 0) {

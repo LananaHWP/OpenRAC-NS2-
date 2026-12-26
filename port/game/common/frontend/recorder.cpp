@@ -737,6 +737,13 @@ void scissor(const float* rect) {
     }
 }
 
+void world_glow(std::uint32_t strength) {
+    // Added by a byte of the GS's own (FIX).
+    if (g) {
+        g->recorder.set_world_glow(std::min(strength, 0xFFu));
+    }
+}
+
 // Records supported effects with bounded parameters before the renderer consumes the recording.
 void screen_effect(const openrac_screen_effect& effect) {
     // Unknown kinds have no native pass and must not consume a payload slot.

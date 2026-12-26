@@ -54,6 +54,8 @@ code	func_00437EB0	0x00437EB0	front_end_main	the title and main menu's loop: sen
 data	D_00221E20	0x00221E20	list_cursor	the display list's write pointer; the port sends no list
 data	D_001DFCF0	0x001DFCF0	video_buffers	byte places of the shown, drawn and depth buffers
 data	D_001D3F40	0x001D3F40	view	width, height, centre x, y, then the drawing offset in sixteenths
+data	D_002209B8	0x002209B8	glow_flags	what asked for the frame's glow, a bit each: 1 a blend that writes alpha, 4 a sky shell, 8 a moby whose +0x36 has 8 (levels: 0x002202B8)
+data	D_003D7770	0x003D7770	prepared_blends	0x30-byte rows of a blend and its tests, by gs_set_blend_mode's number; 1 and 3 write the frame's alpha above 0x80, which glows
 data	D_00237D40	0x00237D40	effect_textures	16-byte records: handle, picture and palette offsets (64 bytes), log2 sides, kind; texels tiled
 code	func_00439810	0x00439810	streamed_banks_open	opens the bank file (disc table +0x690, 48 rows of offset, size, class) and hands the table to 0x0020BA10; three slots
 code	func_00439930	0x00439930	streamed_banks_close	closes it

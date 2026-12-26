@@ -50,6 +50,7 @@ struct Context {
     int copies_asked = 0;        // Copies of the frame asked for, refused ones too.
     bool reject_copy = false;    // Injects a device without memory for the frame's copy.
     bool reject_levels = false;  // The same for the blur targets.
+    int alpha_fills = 0;         // Draws into the target's alpha alone.
 };
 
 // The fakes borrow the current test's context until that test returns.
@@ -234,6 +235,76 @@ void test_distance_layers_follow_the_game() {
     effects.release();
 }
 
+// The marked glow has the game's own size on the screen (256 lines, a split view's share of them),
+// whatever the target's, and is added to the target in one draw.
+void test_marked_glow_keeps_the_games_size() {
+    Context context;
+
+    g_context = &context;
+    openrac::renderer::ScreenEffects effects;
+    openrac::renderer::ScreenEffect effect;
+
+    effect.kind = openrac::renderer::ScreenEffectKind::MarkedGlow;
+    const openrac::renderer::RenderTarget whole{10'000, 1920, 1080};
+
+    CHECK(effects.begin_marks(whole));
+    CHECK(context.alpha_fills == 1);
+    effects.apply(effect, whole, whole.framebuffer);
+
+    // Its three sizes, then the halves between the target and the first.
+    const std::array<std::array<int, 2>, 5> sizes{
+        {{341, 256}, {170, 128}, {85, 64}, {960, 540}, {480, 270}}
+    };
+
+    CHECK(context.sizes.size() == 2 * sizes.size());
+
+    // Two buffers a size.
+    for (std::size_t i = 0; i < context.sizes.size(); ++i) {
+        CHECK(context.sizes[i] == sizes[i / 2]);
+    }
+
+    CHECK(std::count(context.outputs.begin(), context.outputs.end(), whole.framebuffer) == 2);
+
+    // Half the screen: half the lines, as many columns.
+    context.sizes.clear();
+    effect.share = 0.5f;
+    effects.apply(effect, {20'000, 1920, 540}, 20'000);
+    CHECK((context.sizes.front() == std::array<int, 2>{341, 128}));
+
+    // A target no larger than the game's needs no halves.
+    context.sizes.clear();
+    effect.share = 1.0f;
+    effects.apply(effect, {30'000, 320, 200}, 30'000);
+    CHECK((context.sizes.front() == std::array<int, 2>{240, 200}));
+    CHECK(context.sizes.size() == 6);
+    effects.release();
+    CHECK(context.colours.empty());
+}
+
+// Without memory for the glow its marks still leave the picture's alpha, and none are asked for
+// until the delay has passed.
+void test_refused_marked_glow_clears_its_marks() {
+    using openrac::renderer::gpu::AllocationRetry;
+    Context context;
+
+    g_context = &context;
+    openrac::renderer::ScreenEffects effects;
+    openrac::renderer::ScreenEffect effect;
+
+    effect.kind = openrac::renderer::ScreenEffectKind::MarkedGlow;
+    const openrac::renderer::RenderTarget target{10'000, 640, 480};
+    const AllocationRetry::Clock::time_point start{std::chrono::hours{1}};
+
+    context.reject_levels = true;
+    CHECK(effects.begin_marks(target, start));
+    effects.apply(effect, target, target.framebuffer, start);
+    CHECK(context.alpha_fills == 2);
+    CHECK(!effects.begin_marks(target, start));
+    CHECK(effects.begin_marks(target, start + AllocationRetry::kDelay));
+    effects.release();
+    CHECK(context.colours.empty());
+}
+
 }  // namespace
 
 namespace openrac::renderer {
@@ -381,6 +452,12 @@ void draw_pass(const PassDesc& pass, std::span<const Draw> draws) {
         CHECK(draw.program != nullptr && *draw.program);
         CHECK(draw.textures.size() == 2);
 
+        // A fill of the alpha reads nothing.
+        if (draw.channels == kAlpha) {
+            ++g_context->alpha_fills;
+            continue;
+        }
+
         // Even a texture that the shader's branch does not read may not be the output.
         for (const unsigned texture : draw.textures) {
             CHECK(texture != 0 && texture != output);
@@ -419,6 +496,8 @@ int main() {
     test_effects_come_back_with_memory();
     test_independent_view_targets();
     test_distance_layers_follow_the_game();
+    test_marked_glow_keeps_the_games_size();
+    test_refused_marked_glow_clears_its_marks();
 
     return openrac::test::result();
 }

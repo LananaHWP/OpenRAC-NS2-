@@ -30,6 +30,8 @@ public:
 
     void render_depth(const renderer::FrameInput& input, renderer::RenderState& state) override;
 
+    void mark_glow(const renderer::FrameInput& input, renderer::RenderState& state) override;
+
     [[nodiscard]] bool batches_opaque_colour() const override {
         return m_layer != Layer::Sky && m_scene.batches_opaque_colour();
     }

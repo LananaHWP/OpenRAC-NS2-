@@ -227,9 +227,9 @@ Result<void> Renderer::record_opaque_colour(
 bool Renderer::can_prepare_world_tail(
     std::size_t first, std::size_t hud, const FrameInput& input
 ) const {
-    // Unknown temporal callbacks retain their synchronous boundaries.
-    if (first >= hud || hud >= m_renderers.size() || !input.passes.world_resolve.joins_colour
-        || !input.passes.world_resolve.record) {
+    // Unknown temporal callbacks retain their synchronous boundaries, and the glow comes before them.
+    if (input.world_glow.strength != 0 || first >= hud || hud >= m_renderers.size()
+        || !input.passes.world_resolve.joins_colour || !input.passes.world_resolve.record) {
         return false;
     }
 

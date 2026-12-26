@@ -1008,6 +1008,27 @@ void test_view_effect_submission_owns_payloads() {
     CHECK(recording.views[0].screen_effects.size() == 1);
 }
 
+// The world's glow is the open view's own, else the frame's, and starts at none in each recording.
+void test_world_glow_belongs_to_its_view() {
+    FrameRecorder recorder;
+
+    recorder.set_world_glow(0x80);
+    recorder.view_begin(0, {0, 0, 512, 224});
+    recorder.push(op(FrameOp::World, 1));
+    recorder.set_world_glow(0xBE);
+    recorder.view_begin(1, {0, 224, 512, 448});
+    recorder.push(op(FrameOp::World, 1));
+    recorder.view_end();
+    FrameRecording recording = recorder.open();
+
+    CHECK(recording.resolve_views(submitted_commands(recording, {})));
+    CHECK(recording.world_glow == 0x80);
+    CHECK(recording.views[0].world_glow == 0xBE);
+    CHECK(recording.views[1].world_glow == 0);
+    recording.clear();
+    CHECK(recording.world_glow == 0);
+}
+
 // Explicit panel effects keep their recorded target rather than being routed to the player's world.
 void test_view_panel_effect_keeps_its_target_scope() {
     FrameRecorder recorder;
@@ -1185,6 +1206,7 @@ int main() {
     test_world_owner_does_not_depend_on_begin_reachability();
     test_unreachable_view_effect_is_not_scheduled();
     test_view_effect_submission_owns_payloads();
+    test_world_glow_belongs_to_its_view();
     test_view_panel_effect_keeps_its_target_scope();
     test_view_effect_rejects_orphans_and_interleaved_drawing();
     test_view_effect_rollover_preserves_owner();

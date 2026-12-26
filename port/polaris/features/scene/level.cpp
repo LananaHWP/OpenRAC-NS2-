@@ -731,6 +731,7 @@ bool load_level(
     read_pack_pictures_ahead(dir);
     start_level(out, dir, options.edited, options.mod_roots);
     out.original_texture_cache = options.original_texture_cache;
+    out.glow_marks = options.glow_marks;
     LevelLoad load(dir, options.edited, out, error);
 
     // A level without a readable manifest fails to load.

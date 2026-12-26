@@ -103,6 +103,11 @@ renderer::FrameInput view_input(
     // The views take turns: no view's visibility is the last view's.
     input.keep_pvs_history = false;
     input.camera = view_camera(frame, v, aspect);
+    // The view's own glow, as wide on its part of the screen as on a whole one.
+    const std::array<float, 4> rect = v.relative_rect();
+
+    input.world_glow.strength = v.world_glow;
+    input.world_glow.share = rect[3] - rect[1];
 
     return input;
 }

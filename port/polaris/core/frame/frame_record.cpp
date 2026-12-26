@@ -395,6 +395,7 @@ void FrameRecording::clear() {
     water_motions.clear();
     screen_effects.clear();
     views.clear();
+    world_glow = 0;
     view_error.clear();
 }
 
@@ -555,6 +556,13 @@ void FrameRecorder::push_screen_effect(const ScreenEffect& effect) {
     // push() can close the full recording, so payload storage is selected after it returns.
     m_open.commands[at].index = static_cast<std::uint32_t>(m_open.screen_effects.size());
     m_open.screen_effects.push_back(effect);
+}
+
+void FrameRecorder::set_world_glow(std::uint32_t strength) {
+    ++m_capture_revision;
+    m_open_dirty = true;
+    (m_view_open && !m_open.views.empty() ? m_open.views.back().world_glow : m_open.world_glow) =
+        strength;
 }
 
 void FrameRecorder::close() {

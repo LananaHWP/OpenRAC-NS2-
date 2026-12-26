@@ -592,6 +592,8 @@ void test_standalone_programs() {
     CHECK(contains(why, "missing_position"));
     build("direct", renderer_src::direct_vert, renderer_src::direct_frag);
     build("effect", renderer_src::effect_vert, renderer_src::direct_frag);
+    build("effect glow marks", renderer_src::effect_vert, renderer_src::effect_glow_frag);
+    build("world glow marks", viewer_src::mesh_depth_vert, viewer_src::glow_marks_frag);
     const std::string mesh_fragment = openrac::lighting::probe_mesh_fragment(viewer_src::mesh_frag);
 
     build("mesh", viewer_src::mesh_vert, mesh_fragment.c_str());

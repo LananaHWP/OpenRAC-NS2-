@@ -528,6 +528,8 @@ public:
 
     [[nodiscard]] bool has_levels() const override { return true; }
 
+    [[nodiscard]] bool marked_glow() const override { return true; }
+
     [[nodiscard]] bool has_title_world() const override { return false; }
 
     // The front end is 2D alone: its frames between ticks need no camera.

@@ -179,6 +179,8 @@ void target_end();
 void scissor(const float* rect);
 // Records a screen effect over the target as drawn so far, at this point of the frame.
 void screen_effect(const openrac_screen_effect& effect);
+// Adds the glow of what the world drew with an alpha above 0x80, 0x80 = all of it.
+void world_glow(std::uint32_t strength);
 // Keeps the last frame drawn with its world, before its 2D, as port picture `id`.
 void snapshot_world(std::uint32_t id);
 // How the textures of the water surface's strips that follow move.

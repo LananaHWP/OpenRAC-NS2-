@@ -290,6 +290,10 @@ void openrac_frame_scissor(const float* rect);
 /* A screen effect over the target as drawn so far (a native post pass: the frame copied, shrunk,
  * blurred and put back), at this point of the frame. */
 void openrac_frame_screen_effect(const openrac_screen_effect* effect);
+/* The glow of the open view's world, or without views of the frame's: what it drew with an alpha
+ * above 0x80, by how much, shrunk, blurred and added over the world before its 2D. `strength` 0x80
+ * adds all of it. The profile's levels keep what glows (GameProfile::marked_glow). */
+void openrac_frame_world_glow(uint32_t strength);
 /* Keeps the last frame the window drew with its world in (the world alone, before its 2D) as port
  * picture `id`: what a menu that read its frame back as it opened draws under itself. The picture
  * follows the world while the game draws one under the menu. */

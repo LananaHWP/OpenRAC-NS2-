@@ -363,6 +363,7 @@ add_library(openrac_renderer STATIC
   polaris/features/effects/effect_state.cpp
   polaris/features/effects/effects.cpp
   polaris/features/effects/effects_colour.cpp polaris/features/effects/effects_draw.cpp
+  polaris/features/effects/effects_glow.cpp
   polaris/core/framebuffer.cpp
   polaris/enhanced/renderer/agx.cpp
   polaris/enhanced/renderer/bloom.cpp
@@ -429,6 +430,7 @@ openrac_embed_shaders(openrac_renderer renderer openrac::renderer
   "${CMAKE_CURRENT_SOURCE_DIR}/polaris/shaders/shadow.frag"
   "${CMAKE_CURRENT_SOURCE_DIR}/polaris/shaders/haze.vert"
   "${CMAKE_CURRENT_SOURCE_DIR}/polaris/shaders/haze.frag"
+  "${CMAKE_CURRENT_SOURCE_DIR}/polaris/shaders/effect_glow.frag"
   "${CMAKE_CURRENT_SOURCE_DIR}/polaris/shaders/screen_effect.vert"
   "${CMAKE_CURRENT_SOURCE_DIR}/polaris/shaders/screen_effect.frag"
 )
@@ -575,6 +577,7 @@ add_library(openrac_scene_renderer STATIC
   polaris/features/scene/level_renderer.cpp polaris/features/scene/level_upload.cpp
   polaris/features/scene/level_release.cpp polaris/features/scene/level_colour_inputs.cpp
   polaris/features/scene/level_layer_cull.cpp polaris/features/scene/level_layer_draw.cpp
+  polaris/features/scene/glow_marks.cpp
   polaris/features/scene/level_group_draw.cpp
   polaris/features/scene/level_transparency.cpp
   polaris/features/scene/object_preview.cpp
@@ -601,6 +604,7 @@ openrac_embed_shaders(openrac_scene_renderer scene openrac::scene
   "${CMAKE_CURRENT_SOURCE_DIR}/polaris/shaders/viewer/mesh.frag"
   "${CMAKE_CURRENT_SOURCE_DIR}/polaris/shaders/viewer/mesh_depth.vert"
   "${CMAKE_CURRENT_SOURCE_DIR}/polaris/shaders/viewer/mesh_depth.frag"
+  "${CMAKE_CURRENT_SOURCE_DIR}/polaris/shaders/viewer/glow_marks.frag"
   "${CMAKE_CURRENT_SOURCE_DIR}/polaris/shaders/viewer/terrain_morph.glsl"
   "${CMAKE_CURRENT_SOURCE_DIR}/polaris/shaders/viewer/hero_shadow.frag"
   "${CMAKE_CURRENT_SOURCE_DIR}/polaris/shaders/viewer/shadow_depth.vert"
