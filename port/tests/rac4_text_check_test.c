@@ -14,6 +14,7 @@
 void rac4_text_check_install(void);
 gaddr func_0045E038(int text);
 int func_00496CB0(int player, int text);
+void func_L00_0062C970(gaddr text, int frames);
 
 #define OUT "rac4_text_check_test.txt"
 #define LANGUAGE 0x00171DF5u
@@ -24,7 +25,7 @@ uint32_t openrac_guest_ram_size = 0x02000000u;
 gaddr openrac_relocate_low, openrac_relocate_high;
 void (*openrac_game_on_frame)(unsigned frame);
 
-static int in_level, looked_up, shown[3], shown_count;
+static int in_level, looked_up, shown[3], shown_count, spoken;
 static uint32_t loads = 1;
 
 #define CHECK(value) check((value), __LINE__)
@@ -55,7 +56,7 @@ uint32_t rac4_program_loads(void) {
 const char* openrac_env_string(const char* name) {
     return strcmp(name, "OPENRAC_RAC4_TEXTS") == 0      ? OUT
            : strcmp(name, "OPENRAC_RAC4_LANGUAGE") == 0 ? "3"
-           : strcmp(name, "OPENRAC_RAC4_SHOW") == 0     ? "2:7,0x2A"
+           : strcmp(name, "OPENRAC_RAC4_SHOW") == 0     ? "2:7,p0x2A,s7"
                                                         : NULL;
 }
 
@@ -63,6 +64,11 @@ const char* openrac_env_string(const char* name) {
 gaddr func_0045E038(int text) {
     ++looked_up;
     return text == 7 ? TEXT : 0x0021EEE0u;
+}
+
+void func_L00_0062C970(gaddr text, int frames) {
+    CHECK(text == TEXT && frames > 0);
+    ++spoken;
 }
 
 int func_00496CB0(int player, int text) {
@@ -97,14 +103,14 @@ int main(void) {
     frames(29);
     CHECK(looked_up == 0);
     frames(40);
-    CHECK(looked_up == 0x8000 && shown_count == 4 && shown[0] == 7 && shown[1] == 0x2A);
+    CHECK(looked_up == 0x8002 && shown_count == 4 && shown[0] == 7 && shown[1] == 0x2A && spoken == 2);
 
     /* The next level's texts are read too. */
     loads = 2;
     GREF(int32_t, CURRENT_LEVEL) = 4;
     shown_count = 0;
     frames(31);
-    CHECK(looked_up == 0x10000);
+    CHECK(looked_up == 0x10002);
 
     char text[64] = {0};
     FILE* const in = fopen(OUT, "r");

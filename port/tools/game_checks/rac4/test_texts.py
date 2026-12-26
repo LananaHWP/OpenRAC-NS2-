@@ -66,6 +66,11 @@ class Texts(unittest.TestCase):
         self.assertIn("frame 606 level=2 at 193,382", faults[0])
         self.assertEqual(len(self.log(rb"\x03OK")[0]), 1)
 
+    def test_log_letter_of_two_bytes(self):
+        known = texts.Known([{1: b"Lookout!\x80\x01 Zombies are everywhere!"}])
+        line = b"9\tmode=3\tlevel=5\t1,2|are everywhere!\\x80\\x01\tglyphs=1\n"
+        self.assertEqual(texts.check_log([line], known, set())[0], [])
+
     def test_log_allowed(self):
         self.assertEqual(self.log(b"Zzyx", [b"Zzyx"])[0], [])
         self.assertEqual(len(self.log(b"Zzyx")[0]), 1)

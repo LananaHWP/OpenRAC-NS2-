@@ -8,8 +8,9 @@
  * - OPENRAC_RAC4_TEXTS=PATH: in every level loaded, once it runs, each text the game finds
  *   (0x0045E038 for every number), one line "level language number bytes" with the bytes in hex, "-" for a
  *   number the disc has without a text;
- * - OPENRAC_RAC4_SHOW=FRAMES:NUMBER,NUMBER,...: once a level runs, shows each of these texts for so
- *   many frames in the box of the help and prompts (0x00496CB0).
+ * - OPENRAC_RAC4_SHOW=FRAMES:TEXT,TEXT,...: once a level runs, shows each of these texts for so many
+ *   frames. pNUMBER in the box of the help and prompts (0x00496CB0), sNUMBER in the box of what is
+ *   spoken (func_L00_0062C970); a number alone is a prompt.
  *
  * Development only: nothing reads or asks for any of them otherwise. */
 #include <stdint.h>
@@ -24,6 +25,7 @@
 
 gaddr func_0045E038(int text);             /* text_get */
 int func_00496CB0(int player, int text);   /* shows a text in the player's prompt box */
+void func_L00_0062C970(gaddr text, int frames);   /* shows a text in the box of what is spoken */
 
 /* The options' language, which chooses the level file's block of texts. */
 #define LANGUAGE 0x00171DF5u
@@ -38,7 +40,10 @@ int func_00496CB0(int player, int text);   /* shows a text in the player's promp
 
 static FILE* s_out;
 static int s_language = -1;
-static int s_show[SHOWN_MAX];
+static struct {
+    char box;
+    int text;
+} s_show[SHOWN_MAX];
 static int s_show_count, s_show_frames;
 
 static unsigned s_loads, s_running;
@@ -104,7 +109,11 @@ static void on_frame(unsigned frame) {
         const unsigned turn = (s_running - SETTLED - 1) / (unsigned)s_show_frames;
 
         if (turn < (unsigned)s_show_count) {
-            func_00496CB0(0, s_show[turn]);
+            if (s_show[turn].box == 's') {
+                func_L00_0062C970(func_0045E038(s_show[turn].text), 2);
+            } else {
+                func_00496CB0(0, s_show[turn].text);
+            }
         }
     }
 }
@@ -115,14 +124,20 @@ static void read_show(const char* text) {
     s_show_frames = (int)strtol(text, &end, 10);
 
     if (s_show_frames <= 0 || *end != ':') {
-        fprintf(stderr, "[warn] rac4: OPENRAC_RAC4_SHOW is not FRAMES:NUMBER,...\n");
+        fprintf(stderr, "[warn] rac4: OPENRAC_RAC4_SHOW is not FRAMES:TEXT,...\n");
         return;
     }
 
     /* The first of the list follows the colon, each other a comma. */
     while ((*end == ':' || *end == ',') && s_show_count < SHOWN_MAX) {
         text = end + 1;
-        s_show[s_show_count] = (int)strtol(text, &end, 0);
+        s_show[s_show_count].box = *text == 's' ? 's' : 'p';
+
+        if (*text == 's' || *text == 'p') {
+            ++text;
+        }
+
+        s_show[s_show_count].text = (int)strtol(text, &end, 0);
 
         if (end == text) {
             break;
