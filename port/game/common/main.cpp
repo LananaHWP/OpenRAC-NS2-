@@ -385,6 +385,7 @@ int (*openrac_game_camera_position)(float xyz[3]) = nullptr;
 int (*openrac_game_updating_moby)(openrac_game_moby* out) = nullptr;
 int (*openrac_game_hero)(float position[3], float rotation[3], int32_t* state) = nullptr;
 int (*openrac_game_camera_turn)(uint8_t, float, float*, float[3], unsigned*) = nullptr;
+int (*openrac_game_camera_lead)(float*, float[3]) = nullptr;
 int (*openrac_game_moby_uv_scroll)(uint32_t, int16_t[2]) = nullptr;
 float openrac_game_camera_speed = 1.0f;
 float openrac_game_tick_stretch = 1.0f;

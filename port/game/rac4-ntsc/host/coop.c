@@ -1373,6 +1373,22 @@ float rac4_coop_camera_speed(int player) {
     return player >= 0 && player < COOP_SEATS ? s.now[player].speed : 1.0f;
 }
 
+int rac4_coop_own_ahead(uint8_t* right_x, int most) {
+    if (s.phase == OFF || s.own < 0 || s.own >= COOP_SEATS) {
+        return 0;
+    }
+
+    const struct coop_seat* own = &s.step.seat[s.own];
+    int count = 0;
+
+    /* The pads of the ticks still to run, kept until the others have them all. */
+    for (uint32_t tick = s.step.tick; tick < own->have && count < most; tick++) {
+        right_x[count++] = own->pads[tick % COOP_KEPT].analog[0];
+    }
+
+    return count;
+}
+
 /* --- The way in --- */
 
 static void (*s_previous)(unsigned frame);

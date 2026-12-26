@@ -519,6 +519,11 @@ extern int (*openrac_game_moby_enemy)(uint32_t moby);
 extern int (*openrac_game_camera_turn)(
     uint8_t right_x, float ticks, float* radians, float axis[3], unsigned* reads
 );
+/* Online play with an input delay: the turn about `axis` (in radians) that this computer's own pads,
+ * sent already but not yet run by the game, will add to its follow camera. The picture shows it at
+ * once (client-side prediction); the game's camera catches up as those ticks run. Returns 0, with no
+ * turn, when nothing is on the way or no such play runs. It only reads the game's memory. */
+extern int (*openrac_game_camera_lead)(float* radians, float axis[3]);
 
 /* For the picture, when a game installs it (rac1, rac2: class_scroll.c): how far the texture of the
  * moby at `moby`'s class has scrolled since the level loaded it, in ST units (4096 = one texture

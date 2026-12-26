@@ -15,6 +15,7 @@
 
 #include "coop.h"
 #include "coop_mouse.h"
+#include "coop_step.h"
 #include "game/common/lib/camera_turn.h"
 #include "mouse_cameras.h"
 #include "openrac/game_host.h"
@@ -44,6 +45,8 @@ void func_L00_0058E6A8__hooked(gaddr camera, gaddr x, gaddr y);
 static gaddr s_state;     /* the stick state the first player's last read was for */
 static unsigned s_player; /* that camera's player (+0x94) */
 static unsigned s_reads;  /* how many reads so far: the frontend sees whether one ran this tick */
+static gaddr s_lead_state;     /* online: the stick state of this computer's own camera */
+static unsigned s_lead_player; /* and its player */
 static openrac_rac4_follow_mouse_fn s_follow_mouse;
 
 void openrac_rac4_set_follow_mouse(openrac_rac4_follow_mouse_fn fn) {
@@ -95,6 +98,14 @@ void func_L00_0058E6A8(gaddr camera, gaddr x, gaddr y) {
         scale_turn(
             player, x, rac4_coop_camera_speed((int)player), GREF(gaddr, camera + 0x70u) + 0x1E0u
         );
+
+        /* This computer's own camera leads by its pads on the way (camera_lead); the stick's latch
+         * stays out, as the next tick's pad is one of those already. */
+        if ((int)player == rac4_coop_own()) {
+            s_lead_player = player;
+            s_lead_state = GREF(gaddr, camera + 0x70u) + 0x1E0u;
+        }
+        s_state = 0;
         return;
     }
 
@@ -173,9 +184,39 @@ static int camera_turn(
     return isfinite(*radians) ? 1 : 0;
 }
 
+/* openrac_game_camera_lead: online, the turn this computer's pads on the way will make, tick by tick
+ * through the camera's spring from where it is now, each with its own stick. What the pads do is
+ * known here exactly; only what the game does besides (a wall, a cutscene) is not, and the frontend
+ * fades that when the ticks come. */
+static int camera_lead(float* radians, float axis[3]) {
+    uint8_t ahead[COOP_DELAY_MOST + 2];
+
+    *radians = 0.0f;
+
+    if (!rac4_coop_on() || !openrac_game_option("game_coop_predict", 1) || !rac4_in_level()
+        || GREF(int32_t, GAME_MODE) != MODE_PLAY || s_lead_state == 0 || openrac_guest_ram_size < STATE_SIZE
+        || s_lead_state > openrac_guest_ram_size - STATE_SIZE || locked(s_lead_state)) {
+        return 0;
+    }
+
+    const int count = rac4_coop_own_ahead(ahead, (int)sizeof ahead);
+    float value = GREF(float, s_lead_state + STATE_VALUE);
+    float velocity = GREF(float, s_lead_state + STATE_SPEED);
+    const float speed = GREF(float, s_lead_state + STATE_TURN_SPEED);
+
+    for (int i = 0; i < count; i++) {
+        *radians += openrac_camera_turn_step(stick_turn(ahead[i]), &value, &velocity, speed);
+    }
+
+    axis_of(s_lead_player, axis);
+
+    return count > 0 && isfinite(*radians) && *radians != 0.0f;
+}
+
 /* From the startup (entry.c): nothing else names this file. */
 void rac4_camera_latch_install(void);
 
 void rac4_camera_latch_install(void) {
     openrac_game_camera_turn = camera_turn;
+    openrac_game_camera_lead = camera_lead;
 }

@@ -59,6 +59,31 @@ static inline float openrac_camera_stick(uint8_t x) {
     return x < 0x7F ? -f : f;
 }
 
+/* One tick of the spring towards `target`: moves `value` and `velocity` on as the game's spring does,
+ * in the EE's arithmetic, and returns the camera's turn in that tick at `speed`. */
+static inline float openrac_camera_turn_step(float target, float* value, float* velocity, float speed) {
+    const float diff = openrac_ps2_sub(target, *value);
+    const float most = openrac_ps2_abs_bits(diff);
+    float v = openrac_ps2_add(
+        *velocity,
+        openrac_ps2_sub(
+            openrac_ps2_mul(OPENRAC_CAMERA_STIFFNESS, diff), openrac_ps2_mul(OPENRAC_CAMERA_DAMPING, *velocity)
+        )
+    );
+
+    /* Kept within the distance left, either way. */
+    if (openrac_ps2_lt(most, v)) {
+        v = most;
+    } else if (openrac_ps2_lt(v, openrac_ps2_neg_bits(most))) {
+        v = openrac_ps2_neg_bits(most);
+    }
+
+    *velocity = v;
+    *value = openrac_ps2_add(*value, v);
+
+    return openrac_ps2_mul(speed, *value);
+}
+
 /* Returns how far the camera turns in `ticks` ticks towards `target`, from the spring's `value` and
  * `velocity` and at `speed`: a tick at a time, the last one in part, in the EE's arithmetic as the
  * game's spring computes it; the parts of a tick and their sum are the picture's own. */
@@ -69,26 +94,7 @@ static inline float openrac_camera_turn_ahead(
 
     /* One spring step a tick; a part tick at the end counts in part. */
     for (float left = ticks; left > 0.0f; left -= 1.0f) {
-        const float diff = openrac_ps2_sub(target, value);
-        const float most = openrac_ps2_abs_bits(diff);
-
-        velocity = openrac_ps2_add(
-            velocity,
-            openrac_ps2_sub(
-                openrac_ps2_mul(OPENRAC_CAMERA_STIFFNESS, diff),
-                openrac_ps2_mul(OPENRAC_CAMERA_DAMPING, velocity)
-            )
-        );
-
-        /* Kept within the distance left, either way. */
-        if (openrac_ps2_lt(most, velocity)) {
-            velocity = most;
-        } else if (openrac_ps2_lt(velocity, openrac_ps2_neg_bits(most))) {
-            velocity = openrac_ps2_neg_bits(most);
-        }
-
-        value = openrac_ps2_add(value, velocity);
-        turned += openrac_ps2_mul(speed, value) * (left < 1.0f ? left : 1.0f);
+        turned += openrac_camera_turn_step(target, &value, &velocity, speed) * (left < 1.0f ? left : 1.0f);
     }
 
     return turned;

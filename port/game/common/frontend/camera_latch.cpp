@@ -452,6 +452,36 @@ CameraTurn stick_frame(const Frame& f, const StickTurn& stick) {
     return result;
 }
 
+// Online with an input delay: the picture turned on by what this computer's own pads on the way will
+// turn (openrac_game_camera_lead), so the stick shows at once though every game reads it some ticks
+// later. Each tick that runs takes its pad's part from the lead into the game's own camera.
+CameraTurn with_lead(CameraTurn turn, const Kept& scene, float alpha, bool log_on) {
+    float radians = 0.0f;
+    float axis[3] = {0.0f, 0.0f, 1.0f};
+
+    // Only about an up within about 25 degrees of the world's, as the stick's latch.
+    if (openrac_game_camera_lead == nullptr || !g_latch.has_hero
+        || openrac_game_camera_lead(&radians, axis) == 0 || std::abs(axis[2]) <= 0.9f) {
+        return turn;
+    }
+
+    const bool pivoted = turn.yaw != 0.0f || turn.pitch != 0.0f;
+
+    turn.yaw += axis[2] > 0.0f ? radians : -radians;
+
+    // OPENRAC_CAMERA_LATCH_LOG: each frame's lead.
+    if (log_on) {
+        log::info("camera lead: frame {} alpha {:.2f} lead {:.4f}", scene.frame, alpha, radians);
+    }
+
+    // A turn of its own has its pivot already; otherwise the hero as the frame places him.
+    if (!pivoted) {
+        pivot_on_hero(turn, scene, alpha);
+    }
+
+    return turn;
+}
+
 }  // namespace
 
 CameraTurn latch_camera(
@@ -491,10 +521,12 @@ CameraTurn latch_camera(
 
     // The mouse has the picture: its frame is the kept camera turned by the mouse's motion.
     if (const std::optional<CameraTurn> turn = mouse_frame(f)) {
-        return *turn;
+        return with_lead(*turn, scene, alpha, log_on);
     }
 
-    return stick_frame(f, StickTurn{turning, new_tick, radians, axis[2], ticks});
+    return with_lead(
+        stick_frame(f, StickTurn{turning, new_tick, radians, axis[2], ticks}), scene, alpha, log_on
+    );
 }
 
 void latch_scripted_stick(std::uint8_t right_x) {

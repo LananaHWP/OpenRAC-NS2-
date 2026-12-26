@@ -21,6 +21,12 @@ gaddr func_L05_00468760(gaddr, gaddr, gaddr, gaddr, gaddr, gaddr, gaddr);
 
 float openrac_game_camera_speed = 1.0f;
 int (*openrac_game_camera_turn)(uint8_t, float, float*, float[3], unsigned*);
+int (*openrac_game_camera_lead)(float*, float[3]);
+
+int openrac_game_option(const char* key, int fallback) {
+    (void)key;
+    return fallback;
+}
 
 #define HERO 0x00B00000u
 #define VEHICLE 0x00B10000u
