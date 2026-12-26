@@ -275,6 +275,7 @@ func_L00_005C2100	camera	FreeLookUpdate	wrap	first person and lock-strafe turned
 func_L01_004E8DB0	camera	VehicleGunAim	wrap	a vehicle's gun turned by the mouse first (host/aim_mouse.c)
 func_L05_00468760	camera	VehicleTurretAim	wrap	a flying vehicle's gun turned by the mouse first (host/aim_mouse.c)
 # The save page.
+func_00464AF8	save	CardState	wrap	send a save without a playable level through the load menu's read error (host/play.c)	void (int)
 func_004CAA50	draw	SaveSlotRedraw	wrap	a slot's texts, with the mark of a save that has mods in it (host/save_marks.c)
 # The world (p3): each pass of DrawFrame (level 0's 0x005AECE8) handed to the native renderers.
 func_004E2ED0	render	TfragDraw	host	the terrain, and the world's place in the frame (host/render.c); rac3 func_L01_004B1728	void (void)

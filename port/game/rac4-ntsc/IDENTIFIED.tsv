@@ -506,3 +506,8 @@ code	func_L01_00517048	0x00517048	transporter_beam_draw	the green beam of DreadZ
 code	func_L01_00555628	0x00555628	tube_draw	rings of points round a matrix's first axis joined into strips: texture, scroll, blend kind, sides
 data	-	0x0021DAE8	vendor_omega_unlocked	a byte for each omega mod: 1 puts it in the vendor (func_004E73D8)
 data	-	0x0020FF20	bot_vendor_unlocked	a byte for each bot weapon and upgrade, 1 to 16 (func_004E7428)
+code	func_00159AB0	0x00159AB0	level_read_headers	loads the level header from +8 of a 24-byte disc entry, then the shared headers
+code	func_004636C8	0x004636C8	level_read_program	step 0 reserves the largest mission buffer, step 1 uses the default file at +0x800 if there is no mission
+code	func_00464AF8	0x00464AF8	card_set_state	stores the next card callback index, 2 for a successful load and 22 for a read error
+code	func_00465788	0x00465788	card_load_end	reports 2 or 22 when the card job finishes
+code	func_004CB378	0x004CB378	menu_resume_save	requests the saved level in solo or co-op unless the card reported 22

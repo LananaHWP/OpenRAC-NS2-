@@ -491,6 +491,62 @@ static void test_save(void) {
     CHECK(!p->save_check(save, RAC4_SAVE_SIZE));
 }
 
+/* The load menu uses the game's card states, independent of the mod save checker. */
+static int card_state;
+
+/* Reports a card state through the port's load check. */
+void func_00464AF8(int state);
+
+/* Records the state passed to the game before its load callback runs. */
+void func_00464AF8__game(int state) {
+    card_state = state;
+}
+
+/* A complete save can name a missing level even when every checksum is right. */
+static void test_load_destination(void) {
+    /* The card reports success or a read error (seen in game code: func_00465788). */
+    enum {
+        LOADED = 2,
+        READ_ERROR = 0x16
+    };
+
+    /* The story and co-op tables skip the same three planets (seen in game code: func_00159AB0). */
+    const int missing[] = {3, 9, 12, 23, 29, 32};
+
+    /* A missing program takes the menu's read error path before it requests a level. */
+    for (size_t n = 0; n < sizeof missing / sizeof missing[0]; ++n) {
+        int32_t level = 0;
+
+        a_save(missing[n]);
+        CHECK(rac4_save_whole(save, RAC4_SAVE_SIZE));
+        CHECK(!rac4_coop_level_known(missing[n]));
+        /* Restore the level chunk as the card reader does (seen in game code: func_00468E58). */
+        CHECK(openrac_save_word(save + 8, &rac4_save_sizes, RAC4_SAVE_CHUNK_LEVEL, &level));
+        GREF(int32_t, CURRENT_LEVEL) = level;
+        func_00464AF8(LOADED);
+        CHECK(card_state == READ_ERROR);
+    }
+
+    /* Empty progress on real levels leaves mission selection to the game. */
+    GREF(int32_t, CURRENT_LEVEL) = 1;
+    CHECK(!rac4_coop_level_known(1));
+    func_00464AF8(LOADED);
+    CHECK(card_state == LOADED);
+    GREF(int32_t, CURRENT_LEVEL) = 24;
+    CHECK(rac4_coop_level_known(24));
+    func_00464AF8(LOADED);
+    CHECK(card_state == LOADED);
+
+    /* A zero-filled destination cannot resume the campaign in the multiplayer menu. */
+    GREF(int32_t, CURRENT_LEVEL) = 0;
+    func_00464AF8(LOADED);
+    CHECK(card_state == READ_ERROR);
+
+    /* A card event outside the load flow keeps its meaning, even in the menus. */
+    func_00464AF8(1);
+    CHECK(card_state == 1);
+}
+
 /* ---- The save page's marks ---- */
 
 void func_004CAA50(int slot);
@@ -595,6 +651,7 @@ int main(void) {
     test_tools();
     test_loading_world();
     test_save();
+    test_load_destination();
     test_marks();
     test_loading();
     free(openrac_guest_base);

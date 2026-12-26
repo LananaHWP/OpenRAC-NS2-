@@ -39,9 +39,6 @@
 #include "openrac/sound_engine.h"
 #include "rac4_game.h"
 
-/* The campaign's levels for several players: the same places under numbers of their own. */
-#define FIRST_LEVEL 21
-#define LAST_LEVEL 35
 /* Ticks in which the memory's sums go round once, and the rounds kept to compare a guest's with. */
 #define SPREAD 30
 #define ROUNDS 16
@@ -1152,7 +1149,8 @@ static void (*s_previous)(unsigned frame);
 
 /* Asks the game for the level that was agreed on. */
 static void go_to_level(void) {
-    if (s.level < FIRST_LEVEL || s.level > LAST_LEVEL || RAC4_HERE(int32_t, CHANGE_PENDING) != 0) {
+    /* A test peer can supply a number inside the range with no program on disc. */
+    if (!rac4_coop_level_known(s.level) || RAC4_HERE(int32_t, CHANGE_PENDING) != 0) {
         return;
     }
 
@@ -1203,9 +1201,10 @@ int rac4_coop_start(const struct rac4_coop_plan* plan) {
     const struct coop_link* link = coop_link_room();
     const unsigned every = (1u << COOP_SEATS) - 1u;
 
-    if (link == NULL || s.phase != OFF || plan->level < FIRST_LEVEL || plan->level > LAST_LEVEL
-        || plan->own < 0 || plan->host < 0 || plan->seats > every
-        || !(plan->seats >> plan->own & 1u) || !(plan->seats >> plan->host & 1u)) {
+    /* Reject an unusable plan before taking the players' pads. */
+    if (link == NULL || s.phase != OFF || !rac4_coop_level_known(plan->level) || plan->own < 0
+        || plan->host < 0 || plan->seats > every || !(plan->seats >> plan->own & 1u)
+        || !(plan->seats >> plan->host & 1u)) {
         return 0;
     }
 
@@ -1289,6 +1288,7 @@ void rac4_coop_install(void) {
     s_test = test != NULL && strcmp(test, "room") == 0;
 
     /* PORT:SEAT:SEATS:LEVEL:MISSION:DELAY[:MS:LOST] */
+    /* A local test needs a playable destination before it can wait for its peers. */
     if (test == NULL
         || sscanf(
                test,
@@ -1302,7 +1302,8 @@ void rac4_coop_install(void) {
                &ms,
                &lost
            ) < 6
-        || s.own < 0 || s.own >= COOP_SEATS || s_plan.seats < 1 || s_plan.seats > COOP_SEATS) {
+        || s.own < 0 || s.own >= COOP_SEATS || s_plan.seats < 1 || s_plan.seats > COOP_SEATS
+        || !rac4_coop_level_known(s_plan.level)) {
         s_plan.seats = s_plan.level = 0;
         return;
     }
