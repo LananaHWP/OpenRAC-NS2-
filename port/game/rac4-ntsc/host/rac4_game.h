@@ -57,12 +57,16 @@ enum {
 #define HERO_INVENTORY 0x26E4u
 #define HERO_HEALTH 0x2E20u     /* a float */
 #define HERO_MAX_HEALTH 0x2F24u /* a float */
-#define HERO_CARRIED 0x2EE8u /* a flag he carries, a moby (0x00417BB8 in the maps) */
+#define HERO_CARRIED 0x2EE8u    /* a flag he carries, a moby (0x00417BB8 in the maps) */
 #define HERO_MOBY 0x2EF0u
 #define HERO_VEHICLE 0x2EF4u
 #define HERO_SEAT 0x2EFCu
 #define HERO_PAD 0x2F00u
 #define HERO_PLAYER 0x2F10u
+/* The switch a pick makes (func_00516C30): the item asked back into the first hand, and the word
+ * that asks. */
+#define HERO_ASKED_ITEM 0x26A4u
+#define HERO_ASKED 0x26BCu
 
 /* His states: Up Your Arsenal's numbers (func_005274A0's switch). */
 #define STATE_VEHICLE 0x31

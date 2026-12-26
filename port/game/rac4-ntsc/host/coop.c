@@ -26,6 +26,7 @@
 #include "coop_card.h"
 #include "coop_link.h"
 #include "coop_look.h"
+#include "coop_mouse.h"
 #include "coop_online.h"
 #include "coop_pipe.h"
 #include "coop_state.h"
@@ -83,8 +84,9 @@
 void func_0045CA60(int level, int save, int mission); /* level_change_request */
 void func_004660F8(gaddr save);                       /* a whole save is unpacked */
 void func_004B7A68__game(int yes);
-int func_00505B20(void); /* the player whose menu is open */
-int func_00157F98(void); /* the sound library's answers (sound.c) */
+int func_00498950(int player); /* the colour of his HUD */
+int func_00505B20(void);       /* the player whose menu is open */
+int func_00157F98(void);       /* the sound library's answers (sound.c) */
 
 /* The messages of COOP_CONTROL, by their first byte. */
 enum {
@@ -673,7 +675,6 @@ static void show_others(unsigned waiting) {
 
         seat->here = (int)(s.seats >> i & 1u);
         seat->seconds = -1;
-        seat->team = i;
 
         /* Who left keeps his name for the line that tells it. */
         if (name[0] != 0) {
@@ -682,6 +683,7 @@ static void show_others(unsigned waiting) {
         if (hero != 0) {
             seat->health = GREF(float, hero + HERO_HEALTH);
             seat->health_most = GREF(float, hero + HERO_MAX_HEALTH);
+            seat->team = func_00498950(i);
         }
 
         seat->state = !(taken >> i & 1u)               ? RAC4_COOP_LEFT
@@ -1025,6 +1027,8 @@ static struct coop_pad own_pad(void) {
         s.hush = 0;
     }
 
+    rac4_coop_mouse_pad(&pad);
+
     return s.hush ? coop_pad_rest() : pad;
 }
 
@@ -1164,6 +1168,7 @@ static void run_tick(void) {
     show_others(0);
     sum_memory();
     coop_step_take(&s.step, s.now);
+    rac4_coop_mouse_tick(s.step.tick - 1, s.own, s.now);
     close_menu();
 
     if (s.step.tick % 600 == 0) {
@@ -1328,6 +1333,7 @@ static void begin(const struct coop_link* link, const struct rac4_coop_plan* pla
 
     free(s.copy);
     memset(&s, 0, sizeof s);
+    rac4_coop_mouse_reset();
     s.link = link;
     s.own = plan->own;
     s.host = plan->host;
@@ -1453,6 +1459,8 @@ void rac4_coop_install(void) {
     }
 
     s_test = 1;
+    s.save = -1;
+    rac4_coop_mouse_reset();
     s.link = coop_link_test(port, s.own, s_plan.seats, ms, lost);
 
     if (s.link == NULL) {

@@ -49,6 +49,15 @@ static void check(int ok, int line) {
 
 #define CHECK(value) check((value), __LINE__)
 
+/* No campaign online here. */
+int rac4_coop_on(void) {
+    return 0;
+}
+
+int rac4_coop_own(void) {
+    return 0;
+}
+
 gaddr openrac_relocate_code(gaddr address) {
     return address;
 }
