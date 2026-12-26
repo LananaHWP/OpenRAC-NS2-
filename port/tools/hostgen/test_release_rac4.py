@@ -213,6 +213,9 @@ class Generator(unittest.TestCase):
         own = json.loads((rac4.RELEASE / "release/release.json").read_text(encoding="utf-8"))["hostgen"]
         names = json.loads((rac4.RELEASE / "release/release_names.json").read_text(encoding="utf-8"))["names"]
         for key in ("wide", "wide_c"):
+            if key not in pals["asm"]:
+                self.assertIsNone(own["asm"].get(key, ""), key)  # left out by release.json, not forgotten
+                continue
             self.assertTrue((rac4.RELEASE / pals["asm"][key]).is_file(), key)
         self.assertEqual([k for k in ours if k not in pals and k not in own], [])
         for key, value in ours.items():
