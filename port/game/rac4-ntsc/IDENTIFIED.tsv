@@ -434,3 +434,8 @@ data	D_003DA650	0x003DA650	moby_blend_rows	MobyProc's settings, six rows: +0x20 
 code	func_L01_00524DD0	0x00524DD0	any_input	whether a player presses a button (Start not counted) or moves a stick by more than 0.1
 code	func_L01_00524D18	0x00524D18	scene_camera_leave	ends the camera a scene leaves behind (kind 0x17) at the first input: until then its last view stays, without the HUD, as at the start of levels 4 and 5
 code	func_0043AF40	0x0043AF40	camera_choose	picks a player's camera of 48 by each kind's own test and its priority, then runs it; the kind the hero wants is at hero +0x2DDC
+code	func_L01_004D9BD0	0x004D9BD0	vehicle_arrival	the light a vehicle comes in with: brightens, rises, stands, fades (class 0x276E)
+code	func_L01_004DA300	0x004DA300	vehicle_arrival_disc	its disc: a fan of 17 points, opaque with alpha 0xFF for the screen glow
+code	func_L01_004DA638	0x004DA638	vehicle_arrival_column	its column: a ring of 17 pairs and a cap, opaque with alpha 0xFF for the screen glow
+data	-	0x003D7770	effect_blends	fifteen settings of the effects by number, 0x30 bytes each: +0x10 blend word, +0x20 tests (4 = opaque, alpha at least 0x60)
+data	-	0x0021EC30	effect_blends_marked	which of the first five settings set bit 0 of 0x002209B8
