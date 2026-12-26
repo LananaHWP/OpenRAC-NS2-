@@ -130,7 +130,7 @@ static void keep_next_program(void) {
         return;
     }
 
-    openrac_program_keep(overlay, records);
+    openrac_program_keep(overlay, records, OPENRAC_RECORD_WORDS);
     kept[overlay / 64] |= (uint64_t)1 << (overlay % 64);
 }
 

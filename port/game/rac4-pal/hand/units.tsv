@@ -3,13 +3,14 @@ func_0011D6F0	extern int func_0011C2D8(int); int func_0011D6F0(int file) { retur
 func_0012CBE0	extern int func_0012C680(int, int, int, int *); int func_0012CBE0(int path, int arguments, int size, int *result) { return func_0012C680(path, arguments, size, result); }
 func_0013C478	core_13C478.c
 func_0015DB98	extern void func_0015DB58(int); void func_0015DB98(int block) { func_0015DB58(block); }
+func_L00_004F42F0	#include "../game/003FBDD8.c" func_003FBDD8=func_L00_004F42F0 func_003FB530=func_L00_004F3A48 D_0035618C=D_L00_004077CC
 func_L00_005311E8	#include "../game/003FD508.c" func_003FD508=func_L00_005311E8 func_00403210=func_L00_00533700
-func_L00_00531FB0	#include "../game/003FE500.c" func_003FE500=func_L00_00531FB0 func_003FE6C0=func_L00_00532170 func_003FD508=func_L00_005311E8
-func_L00_00532170	#include "../game/003FE6C0.c" func_003FE6C0=func_L00_00532170 func_003FE7D0=func_L00_00532280
-func_L00_00532280	#include "../game/003FE7D0.c" func_003FE7D0=func_L00_00532280
-func_L00_005322A0	#include "../game/003FE7F0.c" func_003FE7F0=func_L00_005322A0
-func_L00_005338A0	#include "../game/004033B0.c" func_004033B0=func_L00_005338A0
-func_L00_00533930	#include "../game/00403440.c" func_00403440=func_L00_00533930
+func_L00_00531FB0	#include "../game/003FE500.c" func_003FE500=func_L00_00531FB0 func_003FE6C0=func_L00_00532170 func_003FD508=func_L00_005311E8 func_00403308=func_L00_005337F8
+func_L00_00532170	#include "../game/003FE6C0.c" func_003FE6C0=func_L00_00532170 func_003FE7D0=func_L00_00532280 func_00403308=func_L00_005337F8
+func_L00_00532280	#include "../game/003FE7D0.c" func_003FE7D0=func_L00_00532280 func_00403308=func_L00_005337F8
+func_L00_005322A0	#include "../game/003FE7F0.c" func_003FE7F0=func_L00_005322A0 func_00403440=func_L00_00533930
+func_L00_005338A0	#include "../game/004033B0.c" func_004033B0=func_L00_005338A0 func_003FB530=func_L00_004F3A48
+func_L00_00533930	#include "../game/00403440.c" func_00403440=func_L00_00533930 func_003FB868=func_L00_004F3D80
 func_L00_005533E8	#include "../game/00413C50.c" func_00413C50=func_L00_005533E8 func_00403308=func_L00_005337F8 func_00403440=func_L00_00533930
 func_L00_0057AD20	#include "../game/00416F60.c" func_00416F60=func_L00_0057AD20 func_00416EC8=func_L00_0057AC88 D_0021E4E0=D_L00_00221E20 D_0021E4E8=D_L00_00221E28
 func_L00_005C9970	#include "../game/0045C960.c" func_0045D158=func_L00_005C9970 func_0045D0C0=func_L00_005C98D8

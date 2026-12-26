@@ -95,7 +95,7 @@ Frame draw_page(Ui& ui, std::string_view title) {
     const float right = inner_right(paint);
     band(paint, px(25.0f, kFootTop, right + 0.5f, kFootBottom), 1);
     Area foot = px(32.0f, kFootTop, right - 6.0f, kFootBottom);
-    const float most = foot.w * 0.4f;
+    const float most = foot.w * 0.33f;
     const float used = std::min(paint.width(title, kHeadingText) + 2.0f, most);
     paint.text(foot.cut_left(used), title, kHeadingText, theme::kGold);
     foot.cut_left(14.0f);
@@ -154,6 +154,58 @@ void selected(Painter& paint, const Area& row, float strength) {
     const openrac_steel_pen pen = pen_of(paint);
     const openrac_steel_box box = steel_box(row.inset(2.6f * kAcross, 1.2f * kDown));
     openrac_steel_selected(&pen, &box, strength);
+}
+
+bool draw_button(Front& front, const Area& area, std::string_view label, bool enabled) {
+    recess(front.paint(), area);
+    return front.ui().command(rows_of(area).inset(0.0f, -1.0f), label, enabled);
+}
+
+void draw_label(Painter& paint, const Area& area, std::string_view label, std::string_view count) {
+    Area line = area.inset(8.0f, 0.0f);
+    const float wide = paint.width(count, kHeadingText) + 1.0f;
+    paint.text(line.cut_right(wide), count, kHeadingText, theme::kGold);
+    line.cut_right(8.0f);
+    paint.text(line, label, kHeadingText, theme::kGold);
+}
+
+std::string cut_to(Painter& paint, std::string_view text, TextStyle style, float width) {
+    std::string out(text);
+
+    while (!out.empty() && paint.width(out, style) > width) {
+        out.resize(out.size() - std::min<std::size_t>(out.ends_with("...") ? 4 : 1, out.size()));
+
+        // Whole characters only, and no space before the dots.
+        while (!out.empty() && (out.back() == ' ' || (out.back() & 0x80) != 0)) {
+            const bool first = (out.back() & 0xC0) == 0xC0;
+            const bool space = out.back() == ' ';
+            out.pop_back();
+
+            if (first && !space) {
+                break;
+            }
+        }
+        if (!out.empty()) {
+            out += "...";
+        }
+    }
+
+    return out;
+}
+
+float draw_stars(Painter& paint, const Area& area, int difficulty, float size) {
+    const float pitch = size * 1.12f;
+
+    for (int n = 0; n < OPENRAC_FRONT_DIFFICULTIES; ++n) {
+        paint.icon(
+            Icon::STAR,
+            {area.x + static_cast<float>(n) * pitch, area.y, size, area.h},
+            size,
+            n <= difficulty ? theme::kWarning : theme::kDisabled.faded(0.55f)
+        );
+    }
+
+    return pitch * static_cast<float>(OPENRAC_FRONT_DIFFICULTIES);
 }
 
 void draw_hero(Front& front, const Area& area, const openrac_front_person& person, int art) {

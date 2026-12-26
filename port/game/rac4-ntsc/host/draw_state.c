@@ -140,6 +140,7 @@ uint32_t rac4_quad_flags(int textured) {
 
 /* The cut in effect, first and last column, then first and last line. */
 static uint16_t s_cut[4];
+static int s_cut_set;
 
 /* Whether the cut in effect is no cut: the whole screen, which a wide window goes past. */
 static int cut_whole(void) {
@@ -148,7 +149,7 @@ static int cut_whole(void) {
     rac4_screen_size(&width, &height);
 
     /* None set yet, or all of the screen. */
-    return s_cut[1] == 0
+    return !s_cut_set
            || (s_cut[0] == 0 && s_cut[2] == 0 && s_cut[1] + 1 >= width && s_cut[3] + 1 >= height);
 }
 
@@ -174,15 +175,16 @@ void rac4_cut_to(const float rect[4]) {
 
 /* Records the cut when what the game set last changed it: columns and lines `cut` holds, the last
  * of each drawn too. */
-static void follow_cut(void) {
+static void follow_cut(int explicit_cut) {
     const uint16_t* cut = openrac_ui_state_now()->scissor;
 
-    /* The same cut again. */
-    if (memcmp(cut, s_cut, sizeof s_cut) == 0) {
+    /* The initial zeroes mean no cut until the game explicitly selects pixel (0, 0). */
+    if ((s_cut_set || !explicit_cut) && memcmp(cut, s_cut, sizeof s_cut) == 0) {
         return;
     }
 
     memcpy(s_cut, cut, sizeof s_cut);
+    s_cut_set = 1;
 
     rac4_ui_install();
     rac4_cut_to(NULL);
@@ -192,7 +194,7 @@ static void follow_cut(void) {
 void func_004E7990(int name, unsigned long long word, int unused) {
     (void)unused;
     openrac_ui_state_set((uint32_t)name, word);
-    follow_cut();
+    follow_cut(name == 0x40);
 }
 
 /* 0x004E7A70: the cut, columns x0 to x1 and lines y0 to y1, kept within the screen. */
@@ -212,7 +214,7 @@ void func_004E7A70(int x0, int x1, int y0, int y1) {
         0x40u,
         (uint64_t)x0 | ((uint64_t)x1 << 16) | ((uint64_t)y0 << 32) | ((uint64_t)y1 << 48)
     );
-    follow_cut();
+    follow_cut(1);
 }
 
 /* A routine of the game that names prepared settings: it runs, and what it named is taken. */
@@ -223,11 +225,14 @@ void func_004E7A70(int x0, int x1, int y0, int y1) {
                                                                                                    \
         name##__game arguments;                                                                    \
         openrac_ui_state_sent(before, RAC4_WORD(gaddr, LIST_CURSOR));                              \
-        follow_cut();                                                                              \
+        follow_cut(0);                                                                             \
     }
 
 /* A frame's first settings: the view's cut and fog. */
 PREPARED(func_00448788, (void), ())
+/* The effects' pass begins: every setting an effect relies on, which the game then takes for set
+ * (0x00239540) and does not send again for an effect that wants the same. */
+PREPARED(func_0044CFE8, (gaddr known), (known))
 /* The usual depth buffer and filter, when others were set. */
 PREPARED(func_0044D1B8, (gaddr a), (a))
 PREPARED(func_0044D238, (gaddr a), (a))

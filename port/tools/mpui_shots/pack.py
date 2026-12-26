@@ -110,6 +110,13 @@ def main() -> None:
         image = Image.open(io.BytesIO(texture.png())).convert("RGBA")
         (out / f"art_{n}.rgba").write_bytes(image.tobytes())
         lines.append(f"image picture {ART + n} {image.width} {image.height} art_{n}.rgba")
+    # The campaign's planets and heroes (host/mp_front_pictures.c).
+    for group, first in (("planet", 0x7EA0), ("destination", 0x7EB0), ("save_slot", 0x7EC0)):
+        for n in range(16):
+            if n in groups[group]:
+                add(f"picture {first + n}", groups[group][n])
+    add(f"picture {0x7ED0}", groups["destination_online"][1])
+    add(f"picture {0x7ED1}", groups["results"][1])
     lines += frame_shapes(iso)
     # The front end's fonts: Deadlocked's menus print everything in the first (mp_front.c). 2 and 3
     # are what Up Your Arsenal's look is tried with.

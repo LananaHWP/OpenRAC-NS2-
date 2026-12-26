@@ -68,11 +68,19 @@ void func_0044B800(gaddr points, gaddr colours, unsigned long long texture);
 void func_0045EE90(
     float x, float y, float w, float h, float angle, int tw, int th, unsigned long long texture
 );
+void func_L00_005B1D30(
+    float x, float y, float width, float height, float angle, int columns, int rows,
+    long long texture, long long z, int rgba, unsigned char flip_u, unsigned char flip_v,
+    float pivot_u, float pivot_v
+);
+void func_L00_005B2130(gaddr corners, gaddr uv, gaddr colours, long long texture, int clamp);
+void func_L00_005CAD80(int index, int x, int y, int w, int h, int alpha);
 void func_004EE5C0(gaddr shape, unsigned rgba, int lines);
 void func_004E7990(int name, unsigned long long word, int unused);
 void func_004E7A70(int x0, int x1, int y0, int y1);
 void func_004E7708(void);
 void func_004594C8(int black);
+void func_00449BF8(int red, int green, int blue, int alpha);
 void func_00459430(void);
 void func_0044DB58(gaddr list, gaddr record, gaddr matrix, int flags);
 void func_005002A8(gaddr page);
@@ -82,9 +90,11 @@ int func_00448A68(int player);
 gaddr func_00448A20(int layout);
 void func_004FA8D0(void);
 void func_004FAAA8(void);
-void func_0050C2B0(gaddr element, float opacity);
+void func_0050C2B0(gaddr element, float opacity, int rect, int arg);
 void func_0044DE80(int list, int name, unsigned long long word, int always);
 void func_004597B8(int alternate);
+void func_00459758(void);
+void func_L00_005C50F8(void);
 unsigned long long func_004E7E58(gaddr data, int at, int width, int height);
 unsigned long long func_00448F98(int number);
 unsigned long long func_0045EC28(int number);
@@ -245,8 +255,17 @@ void func_0044DB58__game(gaddr list, gaddr record, gaddr matrix, int flags) {
     (void)list, (void)record, (void)matrix, (void)flags;
 }
 
+static uint64_t cached_texture;
+static uint64_t cached_depth;
+
 int func_0044DF08(int list, unsigned int name, long long word) {
-    (void)list, (void)name, (void)word;
+    if (name == 6) {
+        CHECK(list == 0x00221270);
+        cached_texture = (uint64_t)word;
+    } else if (name == 0x4E) {
+        CHECK(list == 0x00221270);
+        cached_depth = (uint64_t)word;
+    }
     return 1;
 }
 
@@ -267,7 +286,10 @@ void openrac_frame_end(void) {
     ++ends;
 }
 
+static uint64_t depth_at_fill;
+
 void openrac_frame_fill(const float* rect, uint32_t rgba, int blend) {
+    depth_at_fill = openrac_strip_state_now().depth;
     CHECK(rect == NULL);
     fill_colour = rgba;
     fill_blend = blend;
@@ -321,11 +343,11 @@ void openrac_game_image_keep(gaddr data, uint32_t bytes) {
 
 /* The game's own routines the replacements run or call. */
 float func_00453928(float angle) {
-    return sinf(angle);
+    return cosf(angle);
 }
 
 float func_00453940(float angle) {
-    return cosf(angle);
+    return sinf(angle);
 }
 
 /* The interface's part of the screen: all of it. */
@@ -361,6 +383,41 @@ static int covered_player = -1;
 
 int rac4_match_hud_covered(int local) {
     return local == covered_player;
+}
+
+int func_00497810(unsigned player) {
+    (void)player;
+    return 0;
+}
+
+/* The whole picture's work without a split screen (views.c). */
+int rac4_view_covers(float rect[4]) {
+    (void)rect;
+    return 0;
+}
+
+int rac4_views_beside(void) {
+    return 0;
+}
+
+static int wide_held;
+
+int rac4_wide_held(void) {
+    return wide_held;
+}
+
+void rac4_wide_holds(int on) {
+    wide_held = on;
+    openrac_frame_wide(on);
+}
+
+void rac4_wide(int on) {
+    openrac_frame_wide(on || wide_held);
+}
+
+int rac4_beside_hud(rac4_hud_beside* hud) {
+    (void)hud;
+    return 0;
 }
 
 void func_00454A70__game(
@@ -453,6 +510,31 @@ int rac4_views_drawing(void) {
     return views_drawing;
 }
 
+/* This fixture exercises the stacked and quarter layouts. */
+int rac4_views_beside(void) {
+    return 0;
+}
+
+float rac4_view_below_hud(void) {
+    return 0.0f;
+}
+
+int rac4_view_covers(float rect[4]) {
+    (void)rect;
+    return 0;
+}
+
+static int wide_held;
+
+void rac4_wide_holds(int on) {
+    wide_held = on;
+    openrac_frame_wide(on);
+}
+
+void rac4_wide(int on) {
+    openrac_frame_wide(on || wide_held);
+}
+
 void rac4_view_interface(int on) {
     (void)on;
 }
@@ -499,7 +581,8 @@ void openrac_ui_place_end(void) {
 static uint64_t slots_left, slots_right;
 static int part_side;
 
-void func_0050C2B0__game(gaddr element, float opacity) {
+void func_0050C2B0__game(gaddr element, float opacity, int rect, int arg) {
+    CHECK(rect == 0 && arg == 0);
     CHECK(opacity == 1.0f);
 
     if (element == PART) {
@@ -513,13 +596,13 @@ void func_0050C2B0__game(gaddr element, float opacity) {
     slots_right |= (uint64_t)(side_now == 85 && toward_now == 1.0f) << slot;
 
     if (slot == 6) {
-        func_0050C2B0(PART, opacity);
+        func_0050C2B0(PART, opacity, 0, 0);
     }
 }
 
 void func_005002A8__game(gaddr page) {
     for (unsigned i = 0; i < 0x23; ++i) {
-        func_0050C2B0(GREF(gaddr, GREF(gaddr, page) + 0x58 + 4 * i), 1.0f);
+        func_0050C2B0(GREF(gaddr, GREF(gaddr, page) + 0x58 + 4 * i), 1.0f, 0, 0);
     }
 }
 
@@ -551,6 +634,7 @@ static void test_textures(void) {
     GREF(uint16_t, 0x00237D40u + 32u + 10u) = 1;
     usual();
     func_0044A080(10, 20, 30, 40, 0, 0, 64, 32, 0x80402010u, func_00448F98(2));
+    CHECK(openrac_strip_state_now().texture == func_00448F98(2));
     CHECK(quads == 1 && quad.image.pixels == 0x004000C0u && quad.image.palette == 0x00400040u);
     CHECK(quad.image.width == 64 && quad.image.height == 32 && quad.image.bits == 8);
     CHECK(quad.image.swizzled == (OPENRAC_UI_IMAGE_PALETTE_ORDER | OPENRAC_UI_IMAGE_TILED));
@@ -574,19 +658,35 @@ static void test_textures(void) {
     /* A buffer of the frame's is no image. */
     func_0044A080(0, 0, 8, 8, 0, 0, 8, 8, 0x80808080u, func_00448F98(-5));
     CHECK(quads == 2);
+
+    /* The picture behind the spinner. Its source can differ in size from its screen rectangle. */
+    GREF(uint8_t, 0x00239540u) = 1;
+    cached_texture = 0;
+    func_004E7990(6, 0, 0);
+    func_L00_005CAD80(1, 425, 250, 64, 64, 0x60);
+    CHECK(quads == 3 && quad.image.pixels == 0x00600000u && quad.image.palette == 0x00610000u);
+    CHECK(quad.x[0] == 424.5f && quad.y[0] == 249.5f && quad.x[3] == 488.5f && quad.y[3] == 313.5f);
+    CHECK(quad.u[3] == 64 && quad.v[3] == 32 && quad.rgba[3] == 0x607F7F7Fu);
+    CHECK(cached_texture == 0 && openrac_strip_state_now().texture == PAGE);
+    GREF(uint8_t, 0x00239540u) = 0;
 }
 
 /* A clamped sprite is text only inside a print; off the console's window it is not drawn. */
 static void test_glyphs(void) {
     const int before = quads;
 
+    GREF(uint8_t, 0x00239540u) = 1;
     CHECK(func_0044A410(8, 4, 10, 12, 0x80808080u, PAGE, 0, 5.0f, 6.0f, 10.0f, 12.0f) == 1);
+    CHECK(cached_texture == PAGE && openrac_strip_state_now().texture == PAGE);
     CHECK(quads == before + 1 && glyphs == 0 && quad.u[0] == 8.0f && quad.v[3] == 16.0f);
     func_00454A70(5.0f, 6.0f, 1.0f, 1.0f, 0x80112233u, 0, -1, 0, 0, 0, 0.0f, 0.0f);
     CHECK(quads == before + 1 && glyphs == 1 && glyph.rgba[2] == 0x80112233u);
     CHECK(glyph.cell[0] == 8.0f && glyph.cell[1] == 4.0f && glyph.cell[2] == 18.0f);
     CHECK(NEAR(glyph.rect[0], 4.5f) && NEAR(glyph.rect[3], 17.5f));
     CHECK(func_0044A410(0, 0, 8, 8, 0x80808080u, PAGE, 0, 9000.0f, 0.0f, 8.0f, 8.0f) == 0);
+    CHECK(func_0044A410(0, 0, 8, 8, 0x80808080u, PAGE + 1, 0, 9000.0f, 0.0f, 8.0f, 8.0f) == 0);
+    CHECK(cached_texture == PAGE && openrac_strip_state_now().texture == PAGE);
+    GREF(uint8_t, 0x00239540u) = 0;
 
     /* The port's own text goes on into a wide picture's margins, and only that. */
     CHECK(func_0044A410(0, 0, 8, 8, 0x80808080u, PAGE, 0, -60.0f, 0.0f, 8.0f, 8.0f) == 0);
@@ -758,6 +858,26 @@ static void test_interface(void) {
     CHECK(quad.flags == OPENRAC_UI_SHADED && quad.rgba[2] == 0x80000002u);
     CHECK(quad.u[3] == 64.0f && quad.v[3] == 32.0f && NEAR(quad.x[3], 109.5f));
 
+    /* A selection box without a size goes, its corner pieces too; what comes after it stays. */
+    const float piece[8] = {-7.5f, -8.5f, -2.5f, -8.5f, -7.5f, -2.5f, -2.5f, -2.5f};
+
+    for (int i = 0; i < 8; ++i) {
+        GREF(float, points + 4u * i) = -0.5f;
+    }
+
+    memset(&quad, 0, sizeof quad);
+    func_0044B278(points, colours, 0);
+    memcpy(G(points), piece, sizeof piece);
+    func_0044B278(points, colours, PAGE);
+    CHECK(quad.flags == 0);
+    memcpy(G(points), corners, sizeof corners);
+    func_0044B278(points, colours, PAGE);
+    CHECK(quad.flags == OPENRAC_UI_SHADED);
+    memcpy(G(points), piece, sizeof piece);
+    func_0044B278(points, colours, PAGE);
+    CHECK(quad.x[3] < 0.0f);
+    memcpy(G(points), corners, sizeof corners);
+
     /* No colour written: a shape. Then only nearer: outside it. */
     func_004E7990(0x4C, 0xFFFFFFFF00080000ull, 0);
     func_0044B278(points, colours, 0);
@@ -778,16 +898,55 @@ static void test_interface(void) {
     func_004E7A70(16, 99, -5, 1000);
     CHECK(scissors == 1 && scissor[0] == 16.0f && scissor[1] == 0.0f && scissor[2] == 100.0f);
     CHECK(scissor[3] == 416.0f);
+    func_004E7A70(0, 0, 2, 9);
+    CHECK(cut_on && scissor[2] == 1.0f && scissor[1] == 2.0f && scissor[3] == 10.0f);
+    func_004E7A70(0, 0, 0, 0);
+    CHECK(cut_on && scissor[2] == 1.0f && scissor[3] == 1.0f);
     func_004E7A70(0, 511, 0, 415);
     CHECK(whole_scissors >= 1);
 }
 
-/* A turned sprite with no turn: its sides along x and y about its centre. */
+/* A turned sprite with no turn and after a quarter turn. */
 static void test_turned(void) {
     func_0045EE90(160.0f, 320.0f, 32.0f, 64.0f, 0.0f, 64, 32, PAGE);
+    CHECK(NEAR(quad.x[0], 11.5f) && NEAR(quad.y[0], 23.5f));
+    CHECK(NEAR(quad.x[3], 7.5f) && NEAR(quad.y[3], 15.5f));
+    func_0045EE90(160.0f, 320.0f, 32.0f, 64.0f, 1.5707963f, 64, 32, PAGE);
     CHECK(NEAR(quad.x[0], 10.0f + 4.0f - 0.5f) && NEAR(quad.y[0], 20.0f - 2.0f - 0.5f));
     CHECK(NEAR(quad.x[3], 10.0f - 4.0f - 0.5f) && NEAR(quad.y[3], 20.0f + 2.0f - 0.5f));
     CHECK(quad.u[0] == 64.0f && quad.v[0] == 0.0f && quad.u[3] == 0.0f && quad.v[3] == 32.0f);
+}
+
+static void test_reticle(void) {
+    const int before = quads;
+    const gaddr xy = 0x00700000u, uv = xy + 32u, colours = uv + 16u;
+
+    usual();
+    GREF(uint8_t, 0x00239540u) = 1;
+    cached_texture = 0;
+    func_L00_005B1D30(100, 80, 32, 16, 0, 63, 31, PAGE, 0xFFFFF3, 0x60223344, 1, 0, 0, 0);
+    CHECK(quads == before + 1 && cached_texture == PAGE && quad.rgba[0] == 0x60223344);
+    CHECK(quad.x[0] == 67.5f && quad.y[0] == 95.5f && quad.x[3] == 99.5f && quad.y[3] == 79.5f);
+    CHECK(quad.u[0] == 63 && quad.u[3] == 1 && quad.v[0] == 1 && quad.v[3] == 31);
+    func_L00_005B1D30(100, 80, 32, 16, 1.5707963f, 63, 31, PAGE, 0xFFFFF3, 0, 0, 1, 0.5f, 0.5f);
+    CHECK(quads == before + 2 && quad.x[0] == 107.5f && quad.y[0] == 95.5f);
+    CHECK(quad.x[3] == 91.5f && quad.y[3] == 63.5f);
+    CHECK(quad.u[0] == 1 && quad.u[3] == 63 && quad.v[0] == 31 && quad.v[3] == 1);
+
+    for (gaddr i = 0; i < 4; ++i) {
+        GREF(uint64_t, xy + 8u * i) = 0xFFFFF000000000ull | ((0x7300u + i) << 16) | (0x7100u + i);
+        GREF(uint32_t, uv + 4u * i) = ((64u + i) << 16) | (8u + i);
+        GREF(uint32_t, colours + 4u * i) = 0x80112230u + i;
+    }
+    cached_texture = 0;
+    func_L00_005B2130(xy, uv, colours, PAGE, 0);
+    CHECK(quads == before + 3 && quad.flags == OPENRAC_UI_REPEAT && cached_texture == PAGE);
+    CHECK(quad.x[0] == 16.0f && quad.y[3] == 3.0f / 16.0f);
+    CHECK(quad.u[2] == 10.0f / 16.0f && quad.v[3] == 67.0f / 16.0f);
+    CHECK(quad.rgba[2] == 0x80112232u && quad.rgba[3] == 0x80112233u);
+    func_L00_005B2130(xy, uv, colours, PAGE, 1);
+    CHECK(quads == before + 4 && quad.flags == 0 && openrac_ui_state_now()->wrap == 5);
+    GREF(uint8_t, 0x00239540u) = 0;
 }
 
 /* A sprite file's shape: one quad of four numbered points of the scratchpad, then its outline. */
@@ -815,10 +974,26 @@ static void test_shapes(void) {
 /* The frame: its clear, a picture put straight into it, and its end, which sends no list. */
 static void test_frame(void) {
     GREF(uint32_t, 0x0020C428u) = 0x80332211u;
+    /* Before a list is open the game leaves the picture and drawing state alone. */
+    GREF(gaddr, 0x00221E20u) = 0;
+    func_00459430();
+    func_004594C8(1);
+    CHECK(clears == 0);
+    CHECK(openrac_ui_state_now()->material.depth_test == OPENRAC_MATERIAL_DEPTH_NEARER);
+
+    GREF(gaddr, 0x00221E18u) = 0x01000000u;
+    GREF(gaddr, 0x00221E20u) = 0x01000000u;
     func_004594C8(0);
     CHECK(clears == 1 && clear_colour == 0x80332211u);
     func_004594C8(1);
     CHECK(clears == 2 && clear_colour == 0);
+
+    GREF(uint8_t, 0x00239540u) = 1;
+    GREF(uint32_t, 0x001DFCF8u) = 0x00100000u;
+    func_00449BF8(1, 2, 3, 0x60);
+    CHECK(fill_colour == 0x60030201u && depth_at_fill == 0x131000080ull);
+    CHECK(cached_depth == 0x31000080u && openrac_strip_state_now().depth == cached_depth);
+    GREF(uint8_t, 0x00239540u) = 0;
 
     GREF(int32_t, 0x001DFCF4u) = 0x00080000;
 
@@ -947,6 +1122,7 @@ static void test_world_quads(void) {
  * clear after it, and the copy at a frame's end, draw everywhere again. */
 static void test_environment(void) {
     usual();
+    GREF(gaddr, 0x00221E20u) = 0x01000000u;
     func_004E7990(0x42, 0x8000000048ull, 0);
     func_004E7990(0x4C, 0xFFFFFFFF00080000ull, 0);
     func_004E7A70(16, 99, 0, 100);
@@ -964,6 +1140,26 @@ static void test_environment(void) {
     func_004597B8(0);
     func_00449E98(10, 20, 30, 50, 0x80202020u);
     CHECK(quad.flags == OPENRAC_UI_FLAT);
+
+    /* The levels and the front end copy from the same texture, set by the display mode. */
+    for (int level = 0; level <= 1; ++level) {
+        const uint64_t source = 0xEA8020000ull + (unsigned)level;
+
+        GREF(uint64_t, 0x0020BCF0u) = source;
+        func_004E7990(0x47, 0x70000, 0);
+        func_004E7990(0x08, 0, 0);
+        func_004E7990(0x14, 0, 0);
+        if (level) {
+            func_L00_005C50F8();
+        } else {
+            func_00459758();
+        }
+
+        const openrac_strip_settings state = openrac_strip_state_now();
+
+        CHECK(state.texture == source && state.tests == 0x31001 && state.clamp == 5);
+        CHECK(state.filter == 0x100000261ull);
+    }
     usual();
 }
 
@@ -1011,7 +1207,7 @@ static void test_hud(void) {
 
     /* Outside a page nothing is placed. */
     slots_left = slots_right = 0;
-    func_0050C2B0(ELEMENT(5), 1.0f);
+    func_0050C2B0(ELEMENT(5), 1.0f, 0, 0);
     CHECK(slots_left == 0 && slots_right == 0);
     CHECK(views == 0);
 
@@ -1161,6 +1357,7 @@ int main(void) {
     test_boxes();
     test_interface();
     test_turned();
+    test_reticle();
     test_shapes();
     test_frame();
     test_environment();

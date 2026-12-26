@@ -65,6 +65,10 @@ def fields(code: tuple[int, ...]) -> tuple[int, ...]:
 # bytes in level 0 and of 8 in the others. The value says which words differ.
 OTHER_FIELDS = {"func_L00_00687A30": (6, 8), "func_L00_0069C148": (35,), "func_L00_006F0C48": (13,)}
 
+# The size check makes this wrapper longer than MAX_WRAPPER. It ends in j,
+# so the jal-only call_copies lookup cannot select level 0's allocator.
+LONG_WRAPPERS = {"func_003FBDD8"}
+
 
 def callees(at: int, code: tuple[int, ...]) -> list[int]:
     """The addresses the function at AT with the words CODE calls, in order: each jal's, and those of the jumps (j)
@@ -124,7 +128,7 @@ class Programs:
             parted = {}
             for name, size, places in self.table:
                 apart = OTHER_FIELDS.get(name, ())
-                if not 8 <= size <= MAX_WRAPPER and not apart:
+                if not 8 <= size <= MAX_WRAPPER and not apart and name not in LONG_WRAPPERS:
                     continue
                 groups: dict[tuple, list] = {}
                 for program, at, code in self.copies(name, size, places):

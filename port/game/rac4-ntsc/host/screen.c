@@ -41,6 +41,8 @@
 #define BUFFERS 0x001DFCF0u
 /* The colour the frame is cleared to (0x004594C8). */
 #define CLEAR_COLOUR 0x0020C428u
+/* The texture handle the display setup (0x004588D0) gives the frame copy. */
+#define FRAME_COPY_TEXTURE (0x0020BCB0u + 8u * 8u)
 /* The frames since the program started. */
 #define FRAME_COUNT 0x002211CCu
 /* The six sound groups' volumes the fade turns down (0x004494E8). */
@@ -56,6 +58,7 @@ void func_004E7830(int mask);
 void func_00459430(void);
 int func_004E0858(void);
 void func_004E7990(int name, unsigned long long word, int unused);
+void func_0044DE80(int list, int name, unsigned long long word, int always);
 int func_00138D70(int mode);
 
 /* 0x004E7638: the list started over in its first buffer. */
@@ -118,6 +121,11 @@ static int view_rect(float rect[4]) {
 
 /* 0x004594C8: the view cleared, its depth too: to the frame's colour, or with `black` to black. */
 void func_004594C8(int black) {
+    /* With no list open the game leaves the previous picture and its tests alone. */
+    if (RAC4_WORD(gaddr, LIST_CURSOR) == 0) {
+        return;
+    }
+
     const uint32_t rgba = black ? 0 : RAC4_WORD(uint32_t, CLEAR_COLOUR);
     float rect[4];
 
@@ -143,13 +151,25 @@ void func_004594C8(int black) {
     );
 }
 
+/* The next cover in black at full strength only clears the frame (below). */
+static int s_frame_clear;
+
 /* 0x00449BF8: the view covered with a colour, by the blend that holds. */
 void func_00449BF8(int red, int green, int blue, int alpha) {
+    if (s_frame_clear && (red | green | blue) == 0 && alpha >= 0x80) {
+        s_frame_clear = 0;
+        return;
+    }
+
     const uint32_t rgba = ((uint32_t)red & 0xFFu) | ((uint32_t)green & 0xFFu) << 8
                           | ((uint32_t)blue & 0xFFu) << 16 | ((uint32_t)alpha & 0xFFu) << 24;
+    const int list = (int)OPENRAC_DATA(0x00221270u);
+    const uint32_t depth = 0x31000000u | (RAC4_WORD(uint32_t, BUFFERS + 8u) >> 13);
     float rect[4];
 
     rac4_ui_install();
+    /* The cover keeps the depth beneath it. The next strip can reuse the restored setting. */
+    func_0044DE80(list, 0x4E, depth | 0x100000000ull, 0);
     rac4_draw_everywhere();
 
     /* A cover of the whole screen is one of the whole window. */
@@ -159,6 +179,29 @@ void func_00449BF8(int red, int green, int blue, int alpha) {
         rac4_view_covers(rect);
         openrac_frame_fill(rect, rgba, rac4_blend());
     }
+
+    func_0044DE80(list, 0x4E, depth, 0);
+}
+
+/* The frames of mobys alone: a weapon's upgrade (level 0's 0x0067FAE0, game mode 8) and a moby's own
+ * screen (0x005AF6F8, mode 7). Each covers the view in black at full strength, which clears the
+ * console's buffer, then draws the mobys and the effects. Here that cover lay over the weapon, its
+ * card and its noise, and only the words were seen; the window starts such a tick from black by
+ * itself (rac3-pal/host/ui2d.c, func_L01_004CA8C8 and func_L01_00403C48). The upgrade's fade, which
+ * comes after its frame, is still drawn. */
+void func_L00_0067FAE0__game(void);
+void func_L00_005AF6F8__game(void);
+
+void func_L00_0067FAE0(void) {
+    s_frame_clear = 1;
+    func_L00_0067FAE0__game();
+    s_frame_clear = 0;
+}
+
+void func_L00_005AF6F8(void) {
+    s_frame_clear = 1;
+    func_L00_005AF6F8__game();
+    s_frame_clear = 0;
 }
 
 /* 0x004DCCB8: the view's alpha set to full, its colour kept (the blend adds none of the source):
@@ -303,6 +346,12 @@ void func_00459758(void) {
     func_004E7990(0x47, 0x31001, 0);
     func_004E7990(0x08, 0x5, 0);
     func_004E7990(0x14, 0x100000261ull, 0);
+    func_004E7990(6, RAC4_WORD(uint64_t, FRAME_COPY_TEXTURE), 0);
+}
+
+/* The levels point at the same prepared settings through their own entry point. */
+void func_L00_005C50F8(void) {
+    func_00459758();
 }
 
 /* The screen glow, as Up Your Arsenal's (rac3-pal/host/screen.c): each frame that something drew

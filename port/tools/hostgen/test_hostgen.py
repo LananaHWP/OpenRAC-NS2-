@@ -2634,6 +2634,26 @@ class Translate(unittest.TestCase):
         """)
         self.assertEqual(out, ["103"])
 
+    def test_libgcc_rounding_is_opt_in(self):
+        files = {"a.c": """
+            extern float func_00120000(double);
+            int test_main(void) {
+                test_print(func_00120000(0.1) == 0.1f);
+                return 0;
+            }
+        """}
+        tables = {"libraries.tsv": "func_00120000\tlibgcc\t__truncdfsf2\thost\n",
+                  "api.tsv": "__truncdfsf2\tlibgcc\tfloat (double)\n"}
+        host = """
+            #include <fenv.h>
+            __attribute__((constructor)) static void game_mode(void) { fesetround(FE_TOWARDZERO); }
+            float openrac_lib___truncdfsf2(double d) { return (float)d; }
+        """
+        config = {"libraries": "libraries.tsv", "library_api": "api.tsv"}
+        self.assertEqual(self.run_program(files, config=config, extra_files=tables, host_c=host), ["0"])
+        config["ps2_double"] = True
+        self.assertEqual(self.run_program(files, config=config, extra_files=tables, host_c=host), ["1"])
+
     def test_hook_points_run_the_game_until_a_mod_takes_them(self):
         # A `hook` row (docs/port/MODS.md): the C is kept as <name>__game, hooks.c writes <name>,
         # which calls the slot a mod filled or else the game's C, and lists it with its signature.
