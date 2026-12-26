@@ -28,8 +28,6 @@ func_L00_00532280	func_L00_005337F8	hands up what the call leaves in $v0; no dir
 func_L00_005322A0	func_L00_00533930	hands up what the call leaves in $v0; no direct call on the disc reads it
 func_L00_005434C0	func_L00_00533720	passes a method on to a part of its object, and the method has no result; no direct call on the disc reads it
 func_L00_00543718	func_L00_00533720	passes a method on to a part of its object, and the method has no result; no direct call on the disc reads it
-func_L00_00548860	func_L00_00533720	passes a method on to a part of its object, and the method has no result; no direct call on the disc reads it
-func_L00_00596148	func_0045CD90	hands up what the call leaves in $v0; no caller on the disc reads it
 func_L00_0061A6C0	func_004915B0	hands up what the call leaves in $v0; a particle routine (D_002765C0[94]): its one call, 0x00607BC8, does not read the result
 func_L00_0069C908	func_00502518	hands up what the call leaves in $v0; nothing holds its address; its callers end with it and their results are not read (screens' callbacks, void)
 func_L00_00705F70	func_00420FC0	hands up what the call leaves in $v0; nothing holds its address, and no call reads the result

@@ -71,31 +71,35 @@ _TICKS = ((re.compile(r"\bs32 (?=func_0012E370\()"), "s64 "),
 # The movement packet's three 16-bit fields share a u64. The disc converts each coordinate
 # with cvt.w.s (0x006E9890, 0x006E9898, 0x006E98A0) before packing it. Converting straight to
 # u64 is undefined for negative positions and loses the EE's saturation on large positions.
-_PACKET_POSITION = tuple((f"packet.{axis} = vec_{axis}(hero->fA0) * 64.0f + 0.5f;",
-                          f"packet.{axis} = (s32)(vec_{axis}(hero->fA0) * 64.0f + 0.5f);")
+_PACKET_POSITION = tuple((f"packet.{axis} = vec_{axis}(hero->position) * 64.0f + 0.5f;",
+                          f"packet.{axis} = (s32)(vec_{axis}(hero->position) * 64.0f + 0.5f);")
                          for axis in "xyz")
 # The menu script checks for zero itself. For INT64_MIN and -1, the disc's __divdi3 and
 # __moddi3 divide unsigned magnitudes, giving INT64_MIN and 0. A host divide can trap.
-_SCRIPT_DIVISION = (("*dst = x / y;", "*dst = y == -1 ? (long)(-(unsigned long)x) : x / y;"),
-                    ("*dst = x % y;", "*dst = y == -1 ? 0 : x % y;"))
+_SCRIPT_DIVISION = (("*result = x / y;", "*result = y == -1 ? (long)(-(unsigned long)x) : x / y;"),
+                    ("*result = x % y;", "*result = y == -1 ? 0 : x % y;"))
 # Faults of single files the match cannot show: what the file has and what the disc does.
 CORRECTED = {
+    # A carrier sends what it lets go a speed, a climb and a size, and the disc's code never writes the size (sp+0x18):
+    # it was what the stack held, -2754 once, bounds past the objects' grid, and its trap. 1.0 is the class's own size.
+    "src/overlays/shared/L01_0048EEF8.c": (("    s32 pad8;", "    f32 size;"),
+                                           ("    extra.scale = 1.0f;", "    extra.scale = 1.0f;\n    extra.size = 1.0f;")),
     # The unused result cast turns word 11 into an indirect call. The executable
     # and front end share the name, but level 0 calls its own clear at 005332F8.
     "src/game/0040C7D8.c": (("((s32 (*)(void *, s32, s32))func_00403308)", "func_00403308"),),
-    # Word 84 passes the blast draw callback in $a1. The same address in the main image
-    # is a two-argument mover, so an unqualified name takes its level copy instead.
-    "src/overlays/shared/L01_0041F948.c": (("func_00421B00", "func_L01_00421B00"),),
     "src/overlays/shared/L00_006E8DC8.c": _PACKET_POSITION,
     "src/pal/overlays/shared/L00_006EC988.c": _PACKET_POSITION,
     "src/overlays/l00_multiplayer_menu/L00_00552AC8.c": _SCRIPT_DIVISION,
     "src/pal/overlays/l00_multiplayer_menu/L00_00552FC8.c": _SCRIPT_DIVISION,
-    # The word at 0x0021F1F0 is 0x461C4000; the match leaves the contents of the constants' pool out.
-    "src/game/0046FD40.c": (("vu0_load_pair(set->fA0, 0)", "vu0_load_pair(set->fA0, 10000.0f)"),),
     # Ammo uses %.*d (21F6E0). 4A89C4 forwards the amount in $a3. The formatter loads
     # both precision and amount as words (124038, 124158), as does the host's va_arg(int).
     "src/game/004A89A0.c": (("s32 v, s64 v2", "s32 v, s32 v2"),
-                            ("func_004A89A0(s32 arg0, s64 arg1)", "func_004A89A0(s32 arg0, s32 arg1)")),
+                            ("func_004A89A0(s32 player, s64 ammo)", "func_004A89A0(s32 player, s32 ammo)")),
+    # The command menu's place, flash and reset routines hand the player's context to level 41's 00540020 and
+    # use its result as the menu's index. Only this file leaves the context out.
+    "src/overlays/shared/L41_0040E150.c": (
+        ("s32 func_L00_005C8380(void)", "s32 func_L00_005C8380(s32)"),
+        ("= func_L00_005C8380()", "= func_L00_005C8380(context)")),
     # Each map case branches to 54D6CC with the lookup's pointer in $v0. The
     # loading screen moves it to strcpy's $a1 at 54B518, including on the default path.
     "src/game/0054D5E0.c": (("void func_0045E038(", "const char *func_0045E038("),
@@ -103,14 +107,6 @@ CORRECTED = {
                             (": func_0045E038(", ": return func_0045E038("),
                             ("); return;", ");"),
                             ("    func_0045E038(-1);", "    return func_0045E038(-1);")),
-    # The size in $a0 is already forwarded by extra_params. Both 5668EC jalr and
-    # 5668FC jal leave the allocation in $v0 at 566908, tested at 566AC0 and 566AF0.
-    "src/overlays/l00_multiplayer_menu/L00_005668D8.c": (
-        ("void func_0011EF60(", "s32 func_0011EF60("),
-        ("void func_L00_005668D8(", "s32 func_L00_005668D8("),
-        ("void (*handler)(void) = (void (*)(void))", "s32 (*handler)(void) = (s32 (*)(void))"),
-        ("handler();\n        return;", "return handler();"),
-        ("    func_0011EF60();", "    return func_0011EF60();")),
     # 1E9C464 masks $t1 to 2 or 0. Both calls preserve $a0..$t0 on entry and
     # return their signed status via 1E9C48C to the bgez at 1EB5DD4.
     "src/net/01E9C460.c": (
@@ -123,9 +119,6 @@ CORRECTED = {
     # third and fourth joints go on from there.
     "src/overlays/shared/L02_004C9E30.c": (("""        vu0_vf15 = word;
         vu0_turn_axis_held_by(""", "        vu0_turn_axis_held_by("),),
-    # The callee gives an s32 (func_0045D7B0's code), left in $v0; func_L01_00507260 reads it.
-    "src/overlays/shared/L00_005C98F0.c": (("extern void func_L00_005C9638(", "extern s32 func_L00_005C9638("),
-                                           ("        func_L00_005C9638(", "        return func_L00_005C9638(")),
     # Two calls passed on with their caller's arguments still in their registers: a player's number (func_00534D70 and
     # others give it), and a message with its seconds (func_L00_006E8DC8).
     "src/game/00496E38.c": (("s32 func_004AB120();", "s64 func_004AB120(s32);"),
@@ -139,7 +132,7 @@ CORRECTED = {
     # Damage: its position in $a3, which func_L00_005E8490's code stores whole (sq), and its amount in $f12.
     "src/overlays/shared/L00_005E85D0.c": (("s32 a2, s32 a3, u128 v)", "s32 a2, u128 a3, u128 v, f32 amount)"),
                                            ("s32 a2, s32 a3)", "s32 a2, u128 a3, f32 amount)"),
-                                           ("a2, a3, v);", "a2, a3, v, amount);")),
+                                           ("a2, a3, record);", "a2, a3, record, amount);")),
     # The branch on prot3w's result tests 64 bits: the position's w and, above it, its z.
     "src/overlays/shared/L00_00610A58.c": (
         ("vec_w_word(position) != 0", "(vec_w_word(position) | vu0_word(vec_z(position))) != 0"),),
@@ -148,7 +141,7 @@ CORRECTED = {
     "src/overlays/shared/L01_00468F08.c": (
         ("#include \"common.h\"\n", "#include \"common.h\"\n\ntypedef int u128 __attribute__((mode(TI)));\n"),
         ("func_L00_0061E448(f32, f32)", "func_L01_005AB208(void *, u128, f32, f32)"),
-        ("func_L01_00468F08(f32 x)", "func_L01_00468F08(void *moby, u128 goal, f32 x)"),
+        ("func_L01_00468F08(f32 yaw)", "func_L01_00468F08(void *moby, u128 goal, f32 yaw)"),
         ("    func_L00_0061E448(", "    func_L01_005AB208(moby, goal, ")),
 }
 _PAL_DATA = re.compile(r"\b(D_[0-9A-F]{8})__pal\b")
@@ -468,11 +461,12 @@ def whole_ticks(text: str) -> str:
 
 
 def corrected(path: str, text: str) -> str:
-    """TEXT of the file at PATH without the faults CORRECTED lists. One the decompilation has mended is said, so that
-    its row can go."""
+    """TEXT of the file at PATH without the faults CORRECTED lists. One the file does not have any more
+    stops the run: left at a warning, a new pin that only renames a variable would bring the fault back."""
     for old, new in CORRECTED.get(path, ()):
         if old not in text:
-            print(f"rac4_view: {path} no longer has {old!r}: its row of CORRECTED can go", file=sys.stderr)
+            raise SystemExit(f"rac4_view: {path} no longer has {old!r}: the decompilation mended it, and its row of "
+                             "CORRECTED can go, or it spells it differently now, and the row has to follow")
         text = text.replace(old, new)
     return text
 
@@ -481,6 +475,9 @@ def export(source: Path, folder: Path) -> None:
     """Writes the files the view changes under FOLDER, by their paths in SOURCE."""
     functions = library_functions(source)
     code = starts(source)
+    gone = [path for path in CORRECTED if not (source / path).is_file()]
+    if 0 < len(gone) < len(CORRECTED):  # (none of them: a test's few files)
+        raise SystemExit(f"rac4_view: CORRECTED has rows for {', '.join(gone)}, which the decompilation does not have")
     for top in ("src", "include"):
         for path in (source / top).rglob("*.[ch]"):
             given = path.read_bytes().decode("utf-8", "surrogateescape")

@@ -13,10 +13,10 @@ void func_005420D0(void) {
     for (i = 0, p = D_003367B8; i < 10; p++, i++) {
         e = *p;
         if (e != 0) {
-            D_00354630.f6C++;
-            if (((Entity *)e)->f2F14 < 25 && seen[((Entity *)e)->f2F14] == 0) {
-                D_00354630.f70++;
-                seen[((Entity *)e)->f2F14] = 1;
+            D_00354630.hero_count++;
+            if (((Entity *)e)->team < 25 && seen[((Entity *)e)->team] == 0) {
+                D_00354630.present_team_count++;
+                seen[((Entity *)e)->team] = 1;
             }
         }
     }

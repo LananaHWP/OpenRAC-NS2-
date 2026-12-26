@@ -3278,8 +3278,10 @@ def idle_rows(summary: dict, cfg: dict) -> list[str]:
 
 
 def findings_only(cfg: dict) -> bool:
-    """hostgen.json "findings": "ci": the guards of stubs and of results say what they find, but fail only a run with CI
-    set. The output is whole by then; without its stamp, a build of 20 minutes ended without its program."""
+    """hostgen.json "findings": "ci": a row that nothing needs any more is said, but fails only a run with CI set. The
+    output is whole by then; without its stamp, a build of 20 minutes ended without its program. What a table does not
+    excuse fails every run: a function that had C and is now a stub does nothing in the game, and a result taken as 0
+    (a callee that a new pin of the decompilation names, and declares void) is wrong without a word."""
     return cfg.get("findings") == "ci" and not os.environ.get("CI")
 
 
@@ -3850,9 +3852,7 @@ def translate(args: argparse.Namespace, cfg: dict, source: Path, address_view: b
             print(f"hostgen: error: {name} is a stub that does nothing ({why}), reached from "
                   f"{', '.join(by[:3])}{' and more' if len(by) > 3 else ''}: give it C (a host row) "
                   f"or a row with the reason in {cfg['stub_allow']}", file=sys.stderr)
-        found_only = findings_only(cfg)
-        if not found_only:
-            return 1
+        return 1
     a_cfg = cfg.get("asm") or {}
     # The guard judges code translated from the disc: a build without it (OPENRAC_HOSTGEN_NO_DISC,
     # CI) translates none, its functions stubs with no derived signature, so its findings and its
@@ -3893,7 +3893,7 @@ def translate(args: argparse.Namespace, cfg: dict, source: Path, address_view: b
                   f"\"signatures\" entry) or a row with the reason in hostgen.json \"result_allow\"",
                   file=sys.stderr)
         found_only = findings_only(cfg)
-        if not found_only:
+        if summary["results_zeroed_unallowed"] or not found_only:
             return 1
     if found_only:
         print("hostgen: the output is complete; CI fails on the findings above", file=sys.stderr)

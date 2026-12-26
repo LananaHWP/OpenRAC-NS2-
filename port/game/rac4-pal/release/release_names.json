@@ -4526,61 +4526,20 @@
 "D_003E57C0": "D_003E5800",
 "D_003E5940": "D_003E5980",
 "D_003F0640": "D_003F0680",
-"D_00469118": "D_004699A8",
 "D_00476F88": "D_004778A8",
 "D_0047EBC0": "D_0047F4F0",
 "D_0047EC08": "D_0047F538",
-"D_0049B808": "D_0049C540",
 "D_0049B8A0": "D_0049C5D8",
-"D_0049B8A8": "D_0049C5E0",
 "D_004A0640": "D_004A1378",
 "D_004A1888": "D_004A25C0",
 "D_004A1B40": "D_004A2878",
-"D_004A1B48": "D_004A2880",
 "D_004A1D50": "D_004A2A88",
 "D_004A2440": "D_004A3178",
-"D_004A2448": "D_004A3180",
 "D_004A2680": "D_004A3370",
-"D_004A2EA8": "D_004A3C08",
 "D_004A3054": "D_004A3DB4",
-"D_004A32C0": "D_004A4020",
-"D_004A3310": "D_004A4070",
 "D_004A9C90": "D_004AAA08",
-"D_004A9C98": "D_004AAA10",
-"D_004A9CD0": "D_004AAA48",
-"D_004B0020": "D_004B0EB0",
-"D_004B0068": "D_004B0EF8",
-"D_004B00D0": "D_004B0F60",
-"D_004B1090": "D_004B1F20",
-"D_004B10D0": "D_004B1F60",
-"D_004B1138": "D_004B1FC8",
-"D_004B22A0": "D_004B3130",
-"D_004B22D8": "D_004B3168",
-"D_004B2348": "D_004B31D8",
-"D_004B4E48": "D_004B5D38",
-"D_004B4ED8": "D_004B5DC8",
-"D_004B4F40": "D_004B5E30",
-"D_004B55B0": "D_004B64A0",
-"D_004B56B8": "D_004B65A8",
-"D_004B56F8": "D_004B65E8",
-"D_004B6C58": "D_004B7B48",
-"D_004B72E8": "D_004B81D8",
-"D_004B7558": "D_004B8448",
-"D_004B75B8": "D_004B84A8",
-"D_004B7610": "D_004B8500",
-"D_004B7668": "D_004B8558",
-"D_004C8428": "D_004C9250",
-"D_004C86A0": "D_004C94C8",
-"D_004C8768": "D_004C9590",
-"D_004D9EB0": "D_004DADC8",
-"D_004DA140": "D_004DB060",
-"D_004DA1F0": "D_004DB110",
-"D_004DBBC8": "D_004DCAC8",
-"D_004DBC90": "D_004DCB90",
-"D_004DBCE8": "D_004DCBE8",
 "D_0054D6D8": "D_0054EC40",
 "D_00555700": "D_00556C80",
-"D_0099D580": "D_V1_0099D580",
 "D_L00_0021DA58": "D_L00_0021DAD8",
 "D_L00_0021DFE8": "D_L00_0021E070",
 "D_L00_0021E440": "D_L00_0021E4C0",
@@ -6850,6 +6809,7 @@
 "func_004A1AE0": "func_004A2818",
 "func_004A1B20": "func_004A2858",
 "func_004A1B40": "func_004A2878",
+"func_004A1B48": "func_004A2880",
 "func_004A1D50": "func_004A2A88",
 "func_004A1D58": "func_004A2A90",
 "func_004A1D88": "func_004A2AC0",
@@ -6877,6 +6837,7 @@
 "func_004A23C0": "func_004A30F8",
 "func_004A2420": "func_004A3158",
 "func_004A2440": "func_004A3178",
+"func_004A2448": "func_004A3180",
 "func_004A2680": "func_004A3370",
 "func_004A2688": "func_004A3378",
 "func_004A2698": "func_004A3388",
@@ -7132,6 +7093,7 @@
 "func_004B2260": "func_004B30F0",
 "func_004B22A0": "func_004B3130",
 "func_004B22D8": "func_004B3168",
+"func_004B2348": "func_004B31D8",
 "func_004B2520": "func_004B33E8",
 "func_004B2610": "func_004B34D8",
 "func_004B26F0": "func_004B35B8",
@@ -7845,6 +7807,7 @@
 "func_004D9DC0": "func_004DACD8",
 "func_004D9E20": "func_004DAD38",
 "func_004D9E48": "func_004DAD60",
+"func_004D9EB0": "func_004DADC8",
 "func_004DA140": "func_004DB060",
 "func_004DA1F0": "func_004DB110",
 "func_004DA2D8": "func_004DB1F8",
@@ -10258,11 +10221,11 @@
 "func_L00_00530E50": "func_003FD670",
 "func_L00_00530F00": "func_003FD720",
 "func_L00_00531120": "func_003FD940",
-"func_L00_00531340": "func_003FDB60",
+"func_L00_00531340": "func_L00_00531840",
 "func_L00_00531370": "func_003FDB90",
 "func_L00_00531388": "func_L00_00531888",
 "func_L00_005313A0": "func_003FDBC0",
-"func_L00_00531430": "func_003FDC50",
+"func_L00_00531430": "func_L00_00531930",
 "func_L00_00531470": "func_L00_00531970",
 "func_L00_00531480": "func_L00_00531980",
 "func_L00_005314A0": "func_L00_005319A0",
@@ -10313,7 +10276,7 @@
 "func_L00_005330D8": "func_003FFB28",
 "func_L00_00533128": "func_003FFB78",
 "func_L00_00533130": "func_003FFB80",
-"func_L00_00533200": "func_00403210",
+"func_L00_00533200": "func_L00_00533700",
 "func_L00_00533220": "func_00403230",
 "func_L00_005332F8": "func_L00_005337F8",
 "func_L00_00533318": "func_L00_00533818",
@@ -10875,8 +10838,6 @@
 "func_L00_0056EE00": "func_L00_0056F4E0",
 "func_L00_0056F648": "func_0041B550",
 "func_L00_00570930": "func_L00_00571068",
-"func_L00_00570A60": "func_L00_00571190",
-"func_L00_00570A88": "func_L00_005711B8",
 "func_L00_00573220": "func_L00_00573998",
 "func_L00_005736E8": "func_L00_00573E60",
 "func_L00_005746B8": "func_L00_00574E50",
@@ -11429,7 +11390,6 @@
 "func_L00_005EA8B8": "func_00476D30",
 "func_L00_005EAA08": "func_L00_005ED3C0",
 "func_L00_005EAAA8": "func_L00_005ED460",
-"func_L00_005EAB50": "func_00476E90",
 "func_L00_005EAC30": "func_00476F70",
 "func_L00_005EB1D8": "func_00477558",
 "func_L00_005EB300": "func_00477680",
@@ -11764,7 +11724,7 @@
 "func_L00_0061E4C8": "func_L00_00621600",
 "func_L00_0061E508": "func_L00_00621640",
 "func_L00_0061E540": "func_L00_00621678",
-"func_L00_0061E560": "func_00497908",
+"func_L00_0061E560": "func_L00_00621698",
 "func_L00_0061E5A0": "func_L00_006216D8",
 "func_L00_0061E5D0": "func_L00_00621708",
 "func_L00_0061E5F0": "func_L00_00621728",
@@ -12143,7 +12103,7 @@
 "func_L00_006753F8": "func_L00_00678A68",
 "func_L00_00675678": "func_004E5B78",
 "func_L00_00675F78": "func_004E6478",
-"func_L00_00675FB8": "func_004E64B8",
+"func_L00_00675FB8": "func_L00_00679628",
 "func_L00_00675FE0": "func_L00_00679650",
 "func_L00_00676088": "func_L00_006796F8",
 "func_L00_00676090": "func_L00_00679700",
@@ -12846,7 +12806,7 @@
 "func_L00_00702480": "func_L00_00706218",
 "func_L00_007024D0": "func_L00_00706268",
 "func_L00_00702530": "func_L00_007062C8",
-"func_L00_00702608": "func_0054C070",
+"func_L00_00702608": "func_L00_007063A0",
 "func_L00_00702678": "func_L00_00706410",
 "func_L00_00702698": "func_0054C100",
 "func_L00_007026E8": "func_L00_00706480",
@@ -14916,7 +14876,7 @@
 "func_L01_00434C20": "func_L01_00435A70",
 "func_L01_00434C78": "func_L01_00435AC8",
 "func_L01_00434DB0": "func_L01_00435C00",
-"func_L01_00434E18": "func_L00_00566730",
+"func_L01_00434E18": "func_L01_00435C68",
 "func_L01_00434E38": "func_L01_00435C88",
 "func_L01_00435320": "func_L01_00436188",
 "func_L01_00435478": "func_L01_004362E0",
@@ -15223,7 +15183,7 @@
 "func_L01_00463908": "func_L01_00464C88",
 "func_L01_004648A8": "func_L01_00465C60",
 "func_L01_00464BB8": "func_L01_00465F70",
-"func_L01_00464E90": "func_L00_007372D0",
+"func_L01_00464E90": "func_L01_00466248",
 "func_L01_00464EC0": "func_L01_00466278",
 "func_L01_00464F10": "func_L01_004662C8",
 "func_L01_00465130": "func_L01_004664E8",
@@ -15788,7 +15748,7 @@
 "func_L01_004ADC38": "func_L01_004AF6E0",
 "func_L01_004ADC70": "func_L00_0063ABC0",
 "func_L01_004ADC80": "func_L01_004AF728",
-"func_L01_004ADCB0": "func_L00_005975C8",
+"func_L01_004ADCB0": "func_L01_004AF758",
 "func_L01_004ADCD0": "func_L01_004AF778",
 "func_L01_004ADD20": "func_L01_004AF7C8",
 "func_L01_004ADF78": "func_L01_004AFA20",
@@ -17115,6 +17075,7 @@
 "func_L01_005A8C48": "func_0047F4F0",
 "func_L01_005AAF80": "func_L01_005AF310",
 "func_L01_005AB0C0": "func_L01_005AF450",
+"func_L01_005AB208": "func_L01_005AF598",
 "func_L01_005AB2A0": "func_L01_005AF630",
 "func_L01_005AB318": "func_L01_005AF6A8",
 "func_L01_005AB390": "func_L01_005AF720",
@@ -17709,7 +17670,7 @@
 "func_L05_00492038": "func_L05_004935C0",
 "func_L05_00492108": "func_L05_00493690",
 "func_L05_00492488": "func_L05_00493A10",
-"func_L05_00492CA0": "func_L00_00747DA0",
+"func_L05_00492CA0": "func_L05_00494228",
 "func_L05_00492CD0": "func_L05_00494258",
 "func_L05_00492CF8": "func_L05_00494280",
 "func_L05_00492D08": "func_L05_00494290",
@@ -18361,7 +18322,7 @@
 "func_L41_003E00A0": "func_L41_003E0838",
 "func_L41_003E06E8": "func_L41_003E0E80",
 "func_L41_003E1918": "func_L41_003E2150",
-"func_L41_003E2240": "func_L01_0041FDB0",
+"func_L41_003E2240": "func_L41_003E2A78",
 "func_L41_003E2260": "func_L41_003E2A98",
 "func_L41_003E27B8": "func_L41_003E2FF0",
 "func_L41_003E29F8": "func_L41_003E3230",
@@ -19995,7 +19956,6 @@
 "D_004A0640": "D_004A0640",
 "D_004A1888": "D_004A1888",
 "D_004A3054": "D_004A3054",
-"D_004A9CD0": "D_004A9CD0",
 "D_004B23B0": "D_004B2410",
 "D_004B2A28": "D_004B2A98",
 "D_004B38E8": "D_004B3958",
@@ -20087,7 +20047,6 @@
 "D_004BED90": "D_004BEE90",
 "D_004BF008": "D_004BF108",
 "D_004BF288": "D_004BF388",
-"D_004BF3A0": "D_004BF4A0",
 "D_004BF518": "D_004BF640",
 "D_004BF530": "D_004BF658",
 "D_004BF548": "D_004BF670",
@@ -20099,7 +20058,6 @@
 "D_004BFFB0": "D_004C00E0",
 "D_004C01F8": "D_004C0328",
 "D_004C0440": "D_004C0570",
-"D_004C04D0": "D_004C0600",
 "D_004C0688": "D_004C07B8",
 "D_004C0C98": "D_004C0DC8",
 "D_004C0D90": "D_004C0EC0",
@@ -23054,8 +23012,6 @@
 "func_004535C0": "func_004546C0",
 "func_004C4650": "func_00449A28",
 "func_004D4480": "func_004535C0",
-"func_004D6EB0": "func_00453DB8",
-"func_004D72B8": "func_00454158",
 "func_004D7860": "func_004546C8",
 "func_004DAC28": "func_L00_00582C00",
 "func_004E1FE0": "func_0045CE28",
@@ -23076,7 +23032,6 @@
 "func_005C16E8": "func_005060D8",
 "func_005C19A0": "func_L00_006A0AF8",
 "func_005C1A90": "func_L00_006A0BE8",
-"func_005C1B78": "func_L00_006A0CD0",
 "func_005C1C60": "func_L00_006A0DB8",
 "func_005CD3D0": "func_00511CC0",
 "func_005CD480": "func_00511D30",
@@ -23134,14 +23089,195 @@
 }
 },
 "units": {
+"src/levels/01_dreadzone_station/L01_005148C0.c": {
+"func_L00_00629EA0": "func_L00_006219C0"
+},
+"src/levels/01_dreadzone_station/L01_005152C8.c": {
+"func_L00_00629EA0": "func_L00_006219C0"
+},
+"src/levels/01_dreadzone_station/L01_005472E0.c": {
+"func_L00_00733B40": "func_L00_00726378"
+},
+"src/levels/01_dreadzone_station/L01_006BD448.c": {
+"func_L00_00680CC0": "func_L00_0065BB60",
+"func_L00_006587F8": "func_L00_0065BB60"
+},
+"src/levels/02_catacrom_graveyard/L02_004FA1A0.c": {
+"func_L00_007122A8": "func_L00_006AD710"
+},
+"src/levels/02_catacrom_graveyard/L02_0066D3C8.c": {
+"func_L00_00654C20": "func_L00_00625420",
+"func_L00_00658420": "func_L00_006263E8"
+},
+"src/levels/04_sarathos_swamp/L04_004FA520.c": {
+"func_L00_00703748": "func_L00_0069CDB8"
+},
+"src/levels/04_sarathos_swamp/L04_0066D410.c": {
+"func_L00_00637818": "func_L00_006219E0",
+"func_L00_00652E40": "func_L00_00621A00"
+},
+"src/levels/05_dark_cathedral/L05_0051E428.c": {
+"func_L00_0071D100": "func_L00_006F91E0"
+},
+"src/levels/05_dark_cathedral/L05_00693BE0.c": {
+"func_L00_00658440": "func_L00_00626408"
+},
+"src/levels/07_valix_lighthouse/L07_004E36A0.c": {
+"func_L00_00702C48": "func_L00_00684450"
+},
+"src/levels/07_valix_lighthouse/L07_00658A40.c": {
+"func_L00_006295A0": "func_L00_006219A0",
+"func_L00_00629EA0": "func_L00_006219C0"
+},
+"src/levels/11_tempus_station/L11_004F2CE0.c": {
+"func_L00_00703748": "func_L00_0069CDB8"
+},
+"src/levels/11_tempus_station/L11_00667EC8.c": {
+"func_L00_00637818": "func_L00_006219E0",
+"func_L00_00652E40": "func_L00_00621A00"
+},
+"src/levels/14_ghost_station/L14_005050A8.c": {
+"func_L00_0071C800": "func_L00_006F91C0"
+},
+"src/levels/14_ghost_station/L14_0067B0E0.c": {
+"func_L00_00658420": "func_L00_006263E8",
+"func_L00_00658440": "func_L00_00626408"
+},
+"src/levels/15_control_level/L15_00517100.c": {
+"func_L00_00722328": "func_L00_00709408"
+},
+"src/levels/15_control_level/L15_0068B5B8.c": {
+"func_L00_00658710": "func_L00_006561A8",
+"func_L00_006587F8": "func_L00_006573F0"
+},
+"src/levels/41_battledome_tower/L41_0040E2C0.c": {
+"func_L00_0061E468": "func_L00_005C9620",
+"func_L00_0070A5F8": "func_L00_006A8F98"
+},
+"src/levels/41_battledome_tower/L41_0040EDE0.c": {
+"func_L00_0061E468": "func_L00_005C9620"
+},
+"src/levels/41_battledome_tower/L41_00410110.c": {
+"func_L00_00629EA0": "func_L00_006219C0",
+"func_L00_00637818": "func_L00_006219E0",
+"func_L00_00652E40": "func_L00_00621A00"
+},
+"src/levels/41_battledome_tower/L41_004109B8.c": {
+"func_L00_0061E610": "func_L00_00621558",
+"func_L00_0061E770": "func_L00_00621790",
+"func_L00_00622220": "func_L00_00621910",
+"func_L00_00623208": "func_L00_00621978",
+"func_L00_006295A0": "func_L00_006219A0",
+"func_L00_00654088": "func_L00_00624788"
+},
+"src/levels/41_battledome_tower/L41_004C14C0.c": {
+"func_L00_00703748": "func_L00_0069CDB8"
+},
+"src/levels/41_battledome_tower/L41_00626338.c": {
+"func_L00_00622220": "func_L00_00621910",
+"func_L00_006231E8": "func_L00_00621950"
+},
+"src/levels/shared/L01_0040A9F8.c": {
+"func_L00_00658420": "func_L00_006263E8"
+},
+"src/levels/shared/L01_004282D8.c": {
+"func_L00_0061E740": "func_L00_00621768"
+},
+"src/levels/shared/L01_004592F0.c": {
+"func_L00_0061E6E0": "func_L00_00621708"
+},
+"src/levels/shared/L01_0046DFC0.c": {
+"func_L00_00658420": "func_L00_006263E8"
+},
+"src/levels/shared/L01_0047DE90.c": {
+"func_L00_00520F68": "func_L00_00508378",
+"func_L00_00507EA8": "func_L00_00508378"
+},
+"src/levels/shared/L01_00491A88.c": {
+"func_L00_0061E6E0": "func_L00_00621708"
+},
+"src/levels/shared/L01_004B6768.c": {
+"func_L00_0061E6E0": "func_L00_00621708"
+},
+"src/levels/shared/L01_004C3870.c": {
+"func_L00_0061E6E0": "func_L00_00621708"
+},
+"src/levels/shared/L01_004C4618.c": {
+"func_L00_0061E6E0": "func_L00_00621708"
+},
+"src/levels/shared/L01_004E3F60.c": {
+"func_L00_00764E68": "func_L01_005DBFC8"
+},
 "src/levels/shared/L01_004E4500.c": {
 "func_L00_005EAB50": "func_L01_00589E38"
+},
+"src/levels/shared/L01_00569ED8.c": {
+"func_L00_00500CE0": "func_L01_00570320"
+},
+"src/levels/shared/L01_0056B5B0.c": {
+"func_L00_00500CE0": "func_L01_00570320"
+},
+"src/levels/shared/L01_0056B9D0.c": {
+"func_L00_00500CE0": "func_L01_00570320"
+},
+"src/levels/shared/L01_005842A8.c": {
+"func_L00_006586F0": "func_L00_0063AB70"
 },
 "src/levels/shared/L01_00585C00.c": {
 "func_L00_005EAB50": "func_L01_00589E38"
 },
 "src/levels/shared/L01_00585CA0.c": {
 "func_L00_005EAB50": "func_L01_00589E38"
+},
+"src/levels/shared/L01_005C9898.c": {
+"func_L00_005E4298": "func_L00_005083A8",
+"func_L00_00508570": "func_L00_005083A8"
+},
+"src/levels/shared/L01_005CF8B8.c": {
+"func_L00_005E4298": "func_00491450",
+"func_L00_00508570": "func_L00_005083A8"
+},
+"src/levels/shared/L01_005E6630.c": {
+"func_L00_0061E740": "func_L00_00621768"
+},
+"src/levels/shared/L01_006C14F0.c": {
+"func_L00_00678CC0": "func_L01_00638150"
+},
+"src/levels/shared/L02_00493F80.c": {
+"func_L00_006EA9C0": "func_L00_006D7268",
+"func_L00_006AB580": "func_L00_006D7268"
+},
+"src/levels/shared/L05_004DFC38.c": {
+"func_L01_00490398": "func_L05_004E17E0"
+},
+"src/levels/shared/L06_004C80D0.c": {
+"func_L00_00764E68": "func_L01_005DBFC8"
+},
+"src/levels/shared/L06_004F21E0.c": {
+"func_L00_00705648": "func_L00_006A28D0"
+},
+"src/levels/shared/L06_00665A58.c": {
+"func_L00_00652E40": "func_L00_00621A00",
+"func_L00_00654088": "func_L00_00624788"
+},
+"src/levels/shared/L10_005060E0.c": {
+"func_L00_0071C800": "func_L00_006F91C0"
+},
+"src/levels/shared/L10_0067AC68.c": {
+"func_L00_00658420": "func_L00_006263E8",
+"func_L00_00658440": "func_L00_00626408"
+},
+"src/levels/shared/L41_0040E150.c": {
+"func_L00_0061E468": "func_L00_005C9620"
+},
+"src/levels/shared/L41_0040E548.c": {
+"func_L00_0061E468": "func_L00_005C9620"
+},
+"src/levels/shared/L41_0043A858.c": {
+"func_L01_004DE8B0": "func_L41_0043B328"
+},
+"src/levels/shared/L41_0043B330.c": {
+"func_L01_004DE8B0": "func_L41_0043B328"
 },
 "src/pal/core/00124F98.c": {
 "D_00164220": "D_001642A0"
@@ -30086,14 +30222,14 @@
 "src/levels/shared/L04_006028D8.c": {
 "func_L04_006028D8": "func_L00_00699630"
 },
+"src/levels/shared/L00_0058FCE0.c": {
+"func_L00_0058FCA0": "func_L01_00521440"
+},
 "src/levels/shared/L01_003C9930.c": {
 "func_L00_00710BD8": "func_L00_00714A30"
 },
 "src/levels/shared/L01_004436F8.c": {
 "func_L00_005DEE50": "func_L00_005DD368"
-},
-"src/levels/shared/L01_0047DE90.c": {
-"func_L00_00507EA8": "func_L00_00508378"
 },
 "src/levels/shared/L01_004D9120.c": {
 "func_L00_00710BD8": "func_L00_00714A30"
@@ -30108,13 +30244,7 @@
 "func_L00_00710C10": "func_L00_00714A58",
 "func_L00_00710C08": "func_L00_00714A50"
 },
-"src/levels/shared/L01_005C9898.c": {
-"func_L00_00508570": "func_L00_005083A8"
-},
 "src/levels/shared/L01_005CDFC0.c": {
-"func_L00_00508570": "func_L00_005083A8"
-},
-"src/levels/shared/L01_005CF8B8.c": {
 "func_L00_00508570": "func_L00_005083A8"
 },
 "src/levels/shared/L01_006B31B0.c": {
@@ -30122,12 +30252,6 @@
 },
 "src/levels/shared/L01_006B3270.c": {
 "func_L00_00710C08": "func_L00_00714A50"
-},
-"src/levels/01_dreadzone_station/L01_006BD448.c": {
-"func_L00_006587F8": "func_L00_0065BB60"
-},
-"src/levels/shared/L02_00493F80.c": {
-"func_L00_006AB580": "func_L00_006D7268"
 },
 "src/levels/shared/L02_004C8918.c": {
 "func_L00_0063D200": "func_L00_0064F368"
@@ -50615,18 +50739,18 @@
 ],
 "src/pal/game/00517D00.c": [
 [
-"hero->f3B8 < 8",
-"hero->f3B8 < 0xA",
+"hero->item_switch_cooldown < 8",
+"hero->item_switch_cooldown < 0xA",
 1
 ],
 [
-"hero->f3B8 = 8",
-"hero->f3B8 = 0xA",
+"hero->item_switch_cooldown = 8",
+"hero->item_switch_cooldown = 0xA",
 1
 ],
 [
-"hero->f3B8 += 8",
-"hero->f3B8 += 0xA",
+"hero->item_switch_cooldown += 8",
+"hero->item_switch_cooldown += 0xA",
 2
 ],
 [

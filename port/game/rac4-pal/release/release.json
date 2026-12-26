@@ -60,6 +60,7 @@
  },
  "calls": {
   "about": "Caller (NTSC-U's name), callee: PAL's name of the function its jal goes to, where that is another of several with equal code than the callee's twin.",
+  "func_L00_0058FCE0": {"func_L00_0058FCA0": {"is": "func_L01_00521440", "why": "The jals in 13 programs go to its copies; level_00's goes to 0x00590690, two words before what the decompilation has there (own_units)."}},
   "func_L01_003C9930": {"func_L00_00710BD8": {"is": "func_L00_00714A30", "why": "The jal in level_01 goes to 0x0058A048."}},
   "func_L01_004436F8": {"func_L00_005DEE50": {"is": "func_L00_005DD368", "why": "The jal in level_01 goes to 0x00444808."}},
   "func_L01_0047DE90": {"func_L00_00507EA8": {"is": "func_L00_00508378", "why": "The jal in level_01 goes to 0x005923B8."}},
@@ -352,9 +353,9 @@
   "func_00517D00": {
    "why": "Use 00516C30's 60 Hz wait, press window and random timer while retaining PAL's held-button test.",
    "edits": [
-    ["hero->f3B8 < 8", "hero->f3B8 < 0xA", 1],
-    ["hero->f3B8 = 8", "hero->f3B8 = 0xA", 1],
-    ["hero->f3B8 += 8", "hero->f3B8 += 0xA", 2],
+    ["hero->item_switch_cooldown < 8", "hero->item_switch_cooldown < 0xA", 1],
+    ["hero->item_switch_cooldown = 8", "hero->item_switch_cooldown = 0xA", 1],
+    ["hero->item_switch_cooldown += 8", "hero->item_switch_cooldown += 0xA", 2],
     [", 8, &pressed", ", 0xA, &pressed", 2],
     ["func_00472E70(42, 75)", "func_00472E70(0x32, 0x5A)", 1]
    ]
@@ -520,6 +521,10 @@
   "func_L15_005B15B0": "func_L15_005B5C28"
  },
  "own_units": [
+  [
+   "func_L00_00590690",
+   "extern f32 func_L00_00590698(f32, f32); f32 func_L00_00590690(f32 a, f32 b) { return func_L00_00590698(a, b); }"
+  ],
   [
    "func_L00_00531840",
    "#include \"../game/003FDB60.c\" func_003FDB60=func_L00_00531840 func_00403330=func_L00_00533820"

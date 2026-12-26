@@ -2,15 +2,7 @@
 # name	reason
 D_00152E58	never called, only its address is handed on, and the function table answers that: code at 0x00152E58
 D_003D7540	never called, only its address is handed on, and the function table answers that: code at 0x003D7540
-D_003FF8A0	never called, only its address is handed on, and the function table answers that: code at 0x003FF8A0
-D_003FFA40	never called, only its address is handed on, and the function table answers that: code at 0x003FFA40
 D_0046F418	never called, only its address is handed on, and the function table answers that: code at 0x0046F418
-D_004B7B48	never called, only its address is handed on, and the function table answers that: code at 0x004B7B48
-D_004B81D8	never called, only its address is handed on, and the function table answers that: code at 0x004B81D8
-D_004B8448	never called, only its address is handed on, and the function table answers that: code at 0x004B8448
-D_004B84A8	never called, only its address is handed on, and the function table answers that: code at 0x004B84A8
-D_004B8500	never called, only its address is handed on, and the function table answers that: code at 0x004B8500
-D_004B8558	never called, only its address is handed on, and the function table answers that: code at 0x004B8558
 D_004F8128	never called, only its address is handed on, and the function table answers that: code at 0x004F8128
 D_004F8B80	never called, only its address is handed on, and the function table answers that: code at 0x004F8B80
 D_004F8B98	never called, only its address is handed on, and the function table answers that: code at 0x004F8B98

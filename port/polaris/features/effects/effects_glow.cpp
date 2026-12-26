@@ -87,7 +87,6 @@ void EffectRenderer::collect_glow(const FrameInput& input, RenderState& state) {
         // The game's cut left nothing of it, as when it lies behind the camera: a pass with nothing
         // but such strips would have no vertices to read.
         if (m_vertices.size() == first) {
-            log::verbose("glow: a strip that is cut whole is left out");
             return;
         }
 

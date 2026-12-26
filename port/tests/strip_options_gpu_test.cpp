@@ -203,13 +203,13 @@ void test_a_strip_cut_whole_does_not_glow() {
     strip.cut_matrix = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
                         0.0f, 0.0f, -1.0f, -1.0f, 0.0f, 0.0f, 0.0f, 0.0f};
 
-    // In view, then behind the camera.
-    for (const bool behind : {false, true}) {
+    // In view, then far off to its right.
+    for (const bool outside : {false, true}) {
         std::vector<EffectVertex> placed = vertices;
 
-        // Behind it, and bright either way.
+        // Bright either way.
         for (EffectVertex& v : placed) {
-            v.z = behind ? -v.z : v.z;
+            v.x += outside ? 100.0f : 0.0f;
             v.rgba = 0xFF808080u;
         }
 
@@ -230,7 +230,7 @@ void test_a_strip_cut_whole_does_not_glow() {
         input.strip_vertices = placed;
         input.effect_images = {&picture, 1};
         effects.mark_glow(input, state);
-        CHECK((state.stats.draw_calls != 0) != behind);
+        CHECK((state.stats.draw_calls != 0) != outside);
         effects.release();
         target.release();
     }
@@ -244,6 +244,8 @@ void test_a_pass_without_vertices_is_left_out() {
     int drawn = 0;
 
     CHECK(target.create(kSide, kSide, error, 1));
+    gpu::set_target(target.id(), {0, 0, kSide, kSide});
+    gpu::clear({.colour = {{0.0f, 0.0f, 0.0f, 0.0f}}, .depth = 0.0f});
     empty.write({}, gpu::Usage::Stream);
     filled.write(gpu::bytes_of(std::array<float, 3>{}), gpu::Usage::Stream);
 

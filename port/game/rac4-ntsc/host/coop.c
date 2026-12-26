@@ -85,7 +85,7 @@ void func_0045CA60(int level, int save, int mission); /* level_change_request */
 void func_004660F8(gaddr save);                       /* a whole save is unpacked */
 void func_00468A78(gaddr save);                       /* and packed */
 void func_004661D8(void);                             /* the disc's save of a new game is unpacked */
-void func_004B7A68__game(int yes);
+void func_004B7188__game(int yes);
 int func_00498950(int player); /* the colour of his HUD */
 int func_00505B20(void);       /* the player whose menu is open */
 int func_00157F98(void);       /* the sound library's answers (sound.c) */
@@ -435,16 +435,18 @@ static void request_level(int level, int save, int mission) {
     end_as(RAC4_COOP_LEFT_BY_CHOICE);
 }
 
-/* 0x004B7A68, the answer to "quit?": it takes every hero's menu apart and asks for the title. When it was
- * another's, the game goes on here, and follow_menu closes the menu he left. */
-void func_004B7A68(int yes) {
-    if (yes != 0 && s.phase == RUNNING && seat_count() > 1 && s.answered != s.own) {
+/* 0x004B7188, the answer to "quit to the title screen?": the game would start its program anew. Online he
+ * who answered goes back to the menus alone. For the others the game goes on, and follow_menu closes the
+ * menu he left. */
+void func_004B7188(int yes) {
+    if (yes == 0 || s.phase != RUNNING) {
+        func_004B7188__game(yes);
+    } else if (seat_count() > 1 && s.answered != s.own) {
         fprintf(stderr, "[info] rac4: co-op: seat %d quits\n", s.answered);
         s.quitter = s.answered;
-        return;
+    } else {
+        end_as(RAC4_COOP_LEFT_BY_CHOICE);
     }
-
-    func_004B7A68__game(yes);
 }
 
 static void take_requests(int on) {

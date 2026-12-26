@@ -85,6 +85,12 @@ uint32_t rac4_program_loads(void) {
     return 1;
 }
 
+/* The player whose menu is open: the first one here. */
+int func_00505B20(void);
+int func_00505B20(void) {
+    return 0;
+}
+
 struct mp_client* rac4_mp_client(void) {
     return online ? &client : NULL;
 }

@@ -13,36 +13,36 @@ static __inline__ s32 team_needed(Vars *vars) {
     player = D_00344C38[0];
     for (i = 0; i < 10; player = D_00344C38[++i]) {
         if (player != NULL) {
-            if (player->f2F14 == vars->f0) {
+            if (player->team == vars->team) {
                 needed = 1;
                 break;
             }
-            if (!seen[player->f2F14]) {
+            if (!seen[player->team]) {
                 teams++;
             }
-            seen[player->f2F14] = 1;
-            last = player->f2F14;
+            seen[player->team] = 1;
+            last = player->team;
         }
     }
     if (!needed && teams < 2) {
         switch (last) {
         case 0:
-            if (vars->f0 == 1) {
+            if (vars->team == 1) {
                 needed = 1;
             }
             break;
         case 1:
-            if (vars->f0 == 0) {
+            if (vars->team == 0) {
                 needed = 1;
             }
             break;
         case 2:
-            if (vars->f0 == 3) {
+            if (vars->team == 3) {
                 needed = 1;
             }
             break;
         case 3:
-            if (vars->f0 == 2) {
+            if (vars->team == 2) {
                 needed = 1;
             }
             break;
