@@ -54,7 +54,7 @@ struct LevelLoad {
     std::string& error;
     // The level's manifest.
     json::Value manifest;
-    // A rac1 or rac4 level's pvs.json as parsed; null when there is none.
+    // A rac1 level's pvs.json as parsed; null when there is none.
     json::Value pvs;
     // The tie, shrub and moby classes, by class number.
     std::map<int, ClassModel> ties;
@@ -157,8 +157,7 @@ bool read_destructible_scenery(LevelLoad& load);
 // not, `error` says why.
 bool format_read(int format, const fs::path& dir, std::string& error);
 
-// Reads a level's visibility words (rac1, rac4) and PVS grid (rac1), only when pvs.json matches
-// this export's game, version and level.
+// Reads a rac1 level's PVS grid, only when pvs.json matches this export's game, version and level.
 // Optional extension: older exports remain readable and draw conservatively.
 void read_pvs(LevelLoad& load);
 
