@@ -92,6 +92,11 @@ void openrac_game_note(const char* text) {
 /* No script plays here (host/mp_probe_script.c). */
 void rac4_mp_probe_script(void) {}
 
+int rac4_mp_probe_by_hand(int results) {
+    (void)results;
+    return 0;
+}
+
 int rac4_mp_probe_first_slot(int slots) {
     (void)slots;
     return 0;
