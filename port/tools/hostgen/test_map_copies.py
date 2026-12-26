@@ -188,6 +188,8 @@ class OwnName(unittest.TestCase):
         text = '/* cflags: -x c++ */\nextern "C" {\n#include "common.h"\n}\nextern "C" {\nvoid f(void);\n}\n'
         self.assertEqual(prep.without_linkage(text), '/* cflags: -x c++ */\n#include "common.h"\nvoid f(void);\n')
         self.assertEqual(prep.without_linkage(text[22:]), text[22:])
+        self.assertEqual(prep.without_linkage("/* cflags: -x c++ */\nf32 s = r(a, 0.4f) <? 1.0f;\n"),
+                         "/* cflags: -x c++ */\nf32 s = ((r(a, 0.4f)) < (1.0f) ? (r(a, 0.4f)) : (1.0f));\n")
 
     def test_a_labelled_definition_goes_by_its_label(self):
         text = ('extern f32 D_L03_001DF0B4;\nvoid func_L03_003DA0E0_probe(s32 i) __asm__("func_L03_003DA0E0");\n'
