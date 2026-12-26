@@ -311,6 +311,12 @@ EDITS = {
     "L01_00400100": [
         ('            D_003660F8[1]->damage_boost_timer = 1800;\n            D_003660F8[1]->damage_multiplier = 4.0f;', '            for (s32 slot = 1; slot < coop_limit(2); slot++) {\n                D_003660F8[slot]->damage_boost_timer = 1800;\n                D_003660F8[slot]->damage_multiplier = 4.0f;\n            }'),
     ],
+    # A mission's end clears every hero's sights and messages.
+    "L01_003CB160": [
+        ("        func_L00_0061E868(1);\n        func_L00_0061E678(1, 0);",
+         "        for (s32 slot = 1; slot < coop_limit(2); slot++) {\n"
+         "            func_L00_0061E868(slot);\n            func_L00_0061E678(slot, 0);\n        }"),
+    ],
     # The third and fourth view's buffers for drawing the ties, half a megabyte each: a campaign level has no room for
     # them (24 ran over the second skin), and the port draws the ties itself. They get the first view's.
     "L00_005D4570": [
@@ -375,6 +381,9 @@ EDITS = {
     ],
     "004AD868": [
         ("(D_3091A0 + (player * 0x50))", "coop_bolt_row(D_3091A0, player)"),
+    ],
+    "L00_006356E8": [  # the levels' own C of 004AD868
+        ("(D_0030EFA0 + (arg0 * 0x50))", "coop_bolt_row(D_0030EFA0, arg0)"),
     ],
     "004AD888": [
         ("func_00505B20() * 0x50;", "func_00505B20();"),
