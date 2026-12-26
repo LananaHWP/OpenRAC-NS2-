@@ -58,6 +58,14 @@ def fields(code: tuple[int, ...]) -> tuple[int, ...]:
     return tuple(w & 0xFFFF for w in code if w >> 26 in memory and w >> 21 & 31 not in (28, 29))
 
 
+# Functions the catalogue folds although the fields they reach differ, too large or with too many addresses for
+# split() to tell by itself: every load, store and step whose base is no address half in its code was compared over all
+# copies. The two callbacks func_L00_00687A30 sets are slots 1 and 2 in level 1 and 97 and 127 in the others;
+# func_L00_0069C148 reads +0x1C in level 0 and +0x14 in the others; func_L00_006F0C48 looks through records of 0x340
+# bytes in level 0 and of 8 in the others. The value says which words differ.
+OTHER_FIELDS = {"func_L00_00687A30": (6, 8), "func_L00_0069C148": (35,), "func_L00_006F0C48": (13,)}
+
+
 def callees(at: int, code: tuple[int, ...]) -> list[int]:
     """The addresses the function at AT with the words CODE calls, in order: each jal's, and those of the jumps (j)
     out of it, which are the calls a wrapper ends with when it needs no frame of its own."""
@@ -115,11 +123,15 @@ class Programs:
         while True:
             parted = {}
             for name, size, places in self.table:
-                if not 8 <= size <= MAX_WRAPPER:
+                apart = OTHER_FIELDS.get(name, ())
+                if not 8 <= size <= MAX_WRAPPER and not apart:
                     continue
                 groups: dict[tuple, list] = {}
                 for program, at, code in self.copies(name, size, places):
-                    called = *(self.callee(program, t) for t in callees(at, code)), *fields(code)
+                    if apart:
+                        called = tuple(code[i] & 0xFFFF for i in apart)
+                    else:
+                        called = *(self.callee(program, t) for t in callees(at, code)), *fields(code)
                     groups.setdefault(called, []).append((program, at))
                 if len(groups) < 2:
                     continue
