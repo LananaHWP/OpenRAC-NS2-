@@ -868,7 +868,7 @@ static void test_results(void) {
 
     /* PLAY AGAIN goes back to the room. */
     give(OPENRAC_FRONT_DO_READY, 0, 0, 0, "");
-    CHECK(!played);
+    CHECK(!played && !rac4_front_has_results());
     rac4_front_live(&state);
     CHECK(state.stage != OPENRAC_FRONT_STAGE_RESULTS);
 
@@ -878,7 +878,9 @@ static void test_results(void) {
     rac4_front_live(&state);
     CHECK(state.stage == OPENRAC_FRONT_STAGE_RESULTS && state.result_count == 2);
     client.phase = MP_READY;
+    CHECK(rac4_front_has_results());
     results.count = 0;
+    CHECK(!rac4_front_has_results());
     rac4_front_live(&state);
     CHECK(state.stage != OPENRAC_FRONT_STAGE_RESULTS && !played);
     results.count = 2;

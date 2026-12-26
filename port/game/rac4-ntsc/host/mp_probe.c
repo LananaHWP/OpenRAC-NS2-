@@ -233,7 +233,13 @@ static void look(const struct mp_client* c) {
 static void tell_results(void) {
     struct mp_results r;
 
-    if (!rac4_mp_match_played(1)) {
+    /* The results screen still needs them after this. */
+    static int told;
+    const int before = told;
+
+    told = rac4_mp_match_played(0);
+
+    if (!told || before) {
         return;
     }
 

@@ -173,6 +173,7 @@ void rac4_front_go_online(void) {
 
     /* The room of a match that just ended is still there. */
     if (rac4_mp_client() != NULL) {
+        g_drive.online = 1;
         return;
     }
 

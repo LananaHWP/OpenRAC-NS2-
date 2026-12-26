@@ -52,6 +52,12 @@ void rac4_front_results_seen(void) {
     rac4_mp_match_played(1);
 }
 
+int rac4_front_has_results(void) {
+    static struct mp_results results;
+
+    return rac4_mp_match_played(0) && rac4_mp_results(&results) > 0;
+}
+
 /* A byte of a slot in the settings object. */
 #define slot_byte(table, slot) GREF(uint8_t, mp_wide_at(table, slot))
 
