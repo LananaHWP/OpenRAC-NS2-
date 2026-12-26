@@ -233,7 +233,7 @@ static int art(int id, uint32_t room, openrac_game_ui_image* out) {
  * before. */
 void rac4_front_backdrop(void) {
     /* From the top to the bottom, 0x80 for as bright as the photo. */
-    static const uint32_t DARK[4] = {0x80605860u, 0x80605860u, 0x80201820u, 0x80201820u};
+    static const uint32_t DARK[4] = {0x80A090A0u, 0x80A090A0u, 0x80382C38u, 0x80382C38u};
     const float cell[4] = {0.0f, 6.0f, BACKDROP_SIDE, BACKDROP_SIDE - 10.0f};
     float screen[4] = {0.0f, 0.0f, 0.0f, 0.0f};
     uint32_t bytes;
