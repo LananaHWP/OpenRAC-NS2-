@@ -140,6 +140,10 @@ EDITS = {
          "for (j = 0; j < coop_limit(10); ++j) { player = D_003660F8[j];\n"
          "                if (player != NULL &&\n                    *(f32 *)coop_vital(state->last_health, j)"),
     ],
+    # The first two heroes' words; the next two are a count and a flag of other code.
+    "00427670": [
+        ("D_002210C0[hero->player_index] = 0;", "if (!coop_limit(0) || hero->player_index < 2) D_002210C0[hero->player_index] = 0;"),
+    ],
     "004FC6F0": [
         ("func_00472560(2) : 0", "func_00472560(coop_limit(2)) : 0"),
         ("D_00329B00.kills[idx]++;", "coop_credit(D_00329B00.kills, idx);"),
