@@ -215,6 +215,7 @@ static void fill_person(openrac_front_state* state, const struct coop_room* room
         out->ping = out->ping < 0 && c->clock.known ? (int)c->clock.rtt : out->ping;
         state->me.team = state->match.my_team = seat;
         state->me.skin = at->skin;
+        state->me.flags |= out->flags & OPENRAC_FRONT_READY;
     }
 }
 
