@@ -298,36 +298,78 @@ static gaddr pickup_row(gaddr pair, int i) {
     return game_coop_pickup(pair - 0x88, i);
 }
 
+/* L01_004AF358/7E0 take their original path when the import returns zero. */
+static void transfer(gaddr vars, int slot, int n, int put_back) {
+    const int handled = game_coop_bag(vars, slot, hero(slot), put_back);
+    CHECK(handled == (n > 2));
+    if (handled) return;
+    const gaddr inventory = GREF(gaddr, hero(slot) + HERO_INVENTORY);
+    for (int j = 0; j < 32; ++j) {
+        const gaddr at = inventory + 0xA32 + j * 0x44;
+        const gaddr saved_amount = vars + 0x40 * slot + 2 * j;
+        if (put_back) {
+            GREF(uint16_t, at) = GREF(uint16_t, saved_amount);
+        } else {
+            GREF(uint16_t, saved_amount) = GREF(uint16_t, at);
+            GREF(uint16_t, at) = 0;
+        }
+    }
+}
+
 static void challenge(int n) {
     const gaddr vars = 0x540000;
+    uint8_t local[0x90];
     rows(n, held_row, vars + 0x80, 4);
     rows(n, pickup_row, vars + 0x88, 4);
     memset(G(vars - 1), 0xAB, 0x92);
     for (int i = 0; i < n; ++i) {
         const gaddr inventory = 0x560000 + i * 0x2000;
         GREF(gaddr, hero(i) + HERO_INVENTORY) = inventory;
+        memset(G(inventory), 0xCC, 0x2000);
         for (int j = 0; j < 32; ++j) GREF(uint16_t, inventory + 0xA32 + j * 0x44) = i * 40 + j + 1;
         GREF(int, game_coop_held(vars, i)) = i + 2;
         GREF(int, game_coop_pickup(vars, i)) = i + 7;
-        CHECK(game_coop_bag(vars, i, hero(i), 0) == (n > 2));
-        if (n > 2) CHECK(!GREF(uint16_t, inventory + 0xA32));
+        transfer(vars, i, n, 0);
+        for (int j = 0; j < 32; ++j) CHECK(!GREF(uint16_t, inventory + 0xA32 + j * 0x44));
     }
     CHECK(game_coop_other(vars, 0, n + 6) == (n > 1));
+    memcpy(local, G(vars), sizeof local);
     save();
-    for (int i = 0; i < n; ++i) GREF(int, game_coop_pickup(vars, i)) = -1;
+    for (int i = 0; i < n; ++i) {
+        GREF(int, game_coop_pickup(vars, i)) = -1;
+        GREF(int, game_coop_held(vars, i)) = 0;
+        transfer(vars, i, n, 0); /* Replace every saved halfword with zero. */
+    }
+    memset(G(vars), 0, sizeof local);
     restore();
+    memcpy(G(vars), local, sizeof local);
     for (int i = 0; i < n; ++i) {
         const gaddr inventory = GREF(gaddr, hero(i) + HERO_INVENTORY);
-        CHECK(game_coop_bag(vars, i, hero(i), 1) == (n > 2));
-        for (int j = 0; j < 32; ++j) CHECK(GREF(uint16_t, inventory + 0xA32 + j * 0x44) == i * 40 + j + 1);
+        CHECK(GREF(int, game_coop_held(vars, i)) == i + 2);
+        CHECK(GREF(int, game_coop_pickup(vars, i)) == i + 7);
+        transfer(vars, i, n, 1);
+        for (int j = 0; j < 32; ++j) {
+            const gaddr at = inventory + 0xA32 + j * 0x44;
+            CHECK(GREF(uint16_t, at) == i * 40 + j + 1);
+            CHECK(GREF(uint8_t, at - 1) == 0xCC && GREF(uint8_t, at + 2) == 0xCC);
+        }
     }
     if (n > 2) {
         for (int i = 0; i < n; ++i) {
-            GREF(gaddr, hero(i) + HERO_INVENTORY) = 0x560000;
-            game_coop_bag(vars, i, hero(i), 0);
+            /* Only the last two share. P3 is missing from the visible pointer list. */
+            if (i == n - 1) {
+                GREF(gaddr, hero(i) + HERO_INVENTORY) = GREF(gaddr, hero(i - 1) + HERO_INVENTORY);
+            }
+            transfer(vars, i, n, 0);
         }
         CHECK(!GREF(uint16_t, 0x560A32));
-        for (int i = 0; i < n; ++i) game_coop_bag(vars, i, hero(i), 1);
+        for (int i = 0; i < n; ++i) transfer(vars, i, n, 1);
+        CHECK(GREF(uint16_t, 0x560A32 + (n - 2) * 0x2000) == (n - 2) * 40 + 1);
+        for (int i = 0; i < n; ++i) {
+            GREF(gaddr, hero(i) + HERO_INVENTORY) = 0x560000;
+            transfer(vars, i, n, 0);
+        }
+        for (int i = 0; i < n; ++i) transfer(vars, i, n, 1);
         CHECK(GREF(uint16_t, 0x560A32) == 1);
     }
     CHECK(GREF(uint8_t, vars - 1) == 0xAB && GREF(uint8_t, vars + 0x90) == 0xAB);
