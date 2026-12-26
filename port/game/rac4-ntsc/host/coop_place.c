@@ -30,6 +30,11 @@ int func_0046B5B8(gaddr out, gaddr hero, gaddr history);
 /* 0x0053F550: whether he sits in a vehicle that breaks up. */
 int func_0053F550(gaddr hero);
 
+/* The first lesson, a mission of the co-op campaign's station, and 0x004563B8 of level 1: whether player
+ * `player` still stands on his pad there, his controls the lesson's. */
+#define LESSON_LEVEL 21
+int64_t func_L01_004563B8(int player);
+
 /* How far apart two heroes are on the ground, squared. */
 static float apart(gaddr a, gaddr b) {
     const float x = GREF(float, a + HERO_POSITION) - GREF(float, b + HERO_POSITION);
@@ -84,9 +89,22 @@ gaddr func_0046B4E0(gaddr hero) {
                : 0;
 }
 
-/* 0x00534D70: a hero's states. Waiting to come back, he loses the level when another waits too: with
+/* The first lesson has a pad for each of the disc's two heroes and holds them there until the turret has
+ * been learnt. The others, who stand beside the second's pad, wait as long. */
+static void hold_in_lesson(gaddr hero) {
+    if (GREF(int32_t, hero + HERO_PLAYER) >= 2 && GREF(int32_t, CURRENT_LEVEL) == LESSON_LEVEL
+        && func_L01_004563B8(1)) {
+        GREF(int16_t, hero + HERO_STUNNED) = 2;
+    }
+}
+
+/* 0x00534D70: a hero's states. The added ones wait in the first lesson. Waiting to come back, he loses the level when another waits too: with
  * more than two, when all others do, and then once for each as with two. */
 void func_00534D70(gaddr hero) {
+    if (rac4_coop_wide()) {
+        hold_in_lesson(hero);
+    }
+
     if (!rac4_coop_wide() || GREF(int32_t, hero + HERO_STATE) != STATE_FALLEN
         || GREF(int16_t, hero + HERO_WAIT) == 0) {
         func_00534D70__game(hero);
