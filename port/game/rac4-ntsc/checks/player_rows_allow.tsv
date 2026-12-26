@@ -30,7 +30,7 @@ func_0043A3D8	row	00229C80	the cameras, one for each player of this console; by 
 func_0043A3D8	row	0022B210	the cameras, one for each player of this console; by the slot only in the campaign
 func_0043A3D8	row	00233F10	the cameras, one for each player of this console; by the slot only in the campaign
 func_0043A518	row	0022B4D0	the cameras, one for each player of this console; by the slot only in the campaign
-func_0043CB90	member	fAC	five points of a camera's way
+func_0043CB90	member	value_history	five points of a camera's way
 func_0043CB90	row	00229C80	the cameras, one for each player of this console; by the slot only in the campaign
 func_0043D780	row	00229C80	the cameras, one for each player of this console; by the slot only in the campaign
 func_0043D780	row	00233A10	the cameras, one for each player of this console; by the slot only in the campaign
@@ -64,6 +64,7 @@ func_004E5638	row	002211D0	a loop of four or six that reuses the variable of the
 func_004E5638	row	002211E0	a loop of four or six that reuses the variable of the players' loop
 func_004E6048__game	count	4	the nine weapons
 func_004E9D60	count	1	steps of a shot's way
+func_004EB388	count	1	the level of a weapon, shown in the menu before an upgrade
 func_004EF078	count	4	the state of the sound
 func_004FBFD0	count	1	the nine weapons
 func_004FCE78	count	1	the weapons and mods of a menu; the scan of the players in it is the campaign's
@@ -82,8 +83,8 @@ func_00523780	row	00229C80	the cameras, one for each player of this console; by 
 func_00526520	count	1	an empty loop of the disc
 func_0052CBA8	count	4	frames, the kind of a step or of a weapon
 func_005301F8	count	10	frames, the kind of a step or of a weapon
-func_00534D70	count	12	frames, the kind of a step or of a weapon
-func_00534D70	member	f22F0	a member the slot does not index
+func_00534D70__game	count	12	frames, the kind of a step or of a weapon
+func_00534D70__game	member	gadgets	a member the slot does not index
 func_0053B578	count	3	frames, the kind of a step or of a weapon
 func_0053CC58	row	00345CC0	another list, whose loop reuses the variable of the players' loop
 func_0053E160__game	count	3	the phase of a vehicle, and frames
@@ -140,6 +141,7 @@ func_L01_003D2D68	member	tint	a member the slot does not index
 func_L01_003D7900	count	2	frames, and kills in a row
 func_L01_003E85C8	row	00247800	the players of this console
 func_L01_003E85C8	row	00368F60	the players of this console
+func_L01_00400100	count	1	pieces of broken crates about at one time
 func_L01_00408260	count	1	a weapon's level
 func_L01_004129A0	count	1	particles of an effect
 func_L01_00413EA0	row	00220FC0	the scope of each player of this console
@@ -184,8 +186,8 @@ func_L01_00552758	count	1	particles of an effect
 func_L01_00590358	count	6	the weapon slot and the kinds of items (wide_c.tsv)
 func_L01_00590358	slot	6	the weapon slot and the kinds of items (wide_c.tsv)
 func_L01_0059E658	count	1	an empty loop of the disc
-func_L01_005A2570	member	f50	eight entries, whose loop reuses the variable of the players' loop
-func_L01_005A2570	member	f70	eight entries, whose loop reuses the variable of the players' loop
+func_L01_005A2570	member	candidates	eight entries, whose loop reuses the variable of the players' loop
+func_L01_005A2570	member	scores	eight entries, whose loop reuses the variable of the players' loop
 func_L01_00635CA8	count	1	steps of a shot's way
 func_L02_004C3FA8	count	1	the phase of a vehicle, and frames
 func_L04_0049A540	count	2	the phase of a vehicle, and frames
@@ -204,7 +206,7 @@ func_L41_0040F390	member	a	by team, of two; the votes by player are in hand C
 func_L41_0040F390	member	b	by team, of two; the votes by player are in hand C
 func_L41_0040F390	member	c	by team, of two; the votes by player are in hand C
 func_L41_0040F390	slot	1	the slot given is a team's, of two
-func_L41_0040F880	member	n	by team, of two; the votes by player are in hand C
+func_L41_0040F880	member	per_item	by team, of two; the votes by player are in hand C
 func_L41_00410110	count	1	ten is no team: a node's upgrade is a team's
 func_L41_004109B8	member	a	by team, of two; the votes by player are in hand C
 func_L41_004109B8	member	b	by team, of two; the votes by player are in hand C
