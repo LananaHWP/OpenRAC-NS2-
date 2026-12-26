@@ -68,6 +68,14 @@ CORRECTED = {
         ("void (*handler)(void) = (void (*)(void))", "s32 (*handler)(void) = (s32 (*)(void))"),
         ("handler();\n        return;", "return handler();"),
         ("    func_0011EF60();", "    return func_0011EF60();")),
+    # 1E9C464 masks $t1 to 2 or 0. Both calls preserve $a0..$t0 on entry and
+    # return their signed status via 1E9C48C to the bgez at 1EB5DD4.
+    "src/net/01E9C460.c": (
+        ("void func_01E9C358(void)", "s32 func_01E9C358(s32, s32, s32, s32, s32)"),
+        ("void func_01E9C3F0(void)", "s32 func_01E9C3F0(s32, s32, s32, s32, s32, s32)"),
+        ("void func_01E9C460(", "s32 func_01E9C460("),
+        ("func_01E9C358();\n        return;", "return func_01E9C358(a0, a1, a2, a3, a4);"),
+        ("    func_01E9C3F0();", "    return func_01E9C3F0(a0, a1, a2, a3, a4, 0);")),
     # The second set of $vf15, which its comment says leaves no code: each turn changes the register, so the disc's
     # third and fourth joints go on from there.
     "src/overlays/shared/L02_004C9E30.c": (("""        vu0_vf15 = word;

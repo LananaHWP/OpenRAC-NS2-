@@ -278,6 +278,18 @@ class DeadlockedView(unittest.TestCase):
         self.assertIn("return func_0011EF60();", text)
         self.assertNotIn("return;", text)
 
+    def test_net_dispatch_passes_back_negative_results_on_both_paths(self):
+        given = ("extern void func_01E9C358(void);\nextern void func_01E9C3F0(void);\n"
+                 "void func_01E9C460(s32 a0, s32 a1, s32 a2, s32 a3, s32 a4, s32 a5) {\n"
+                 "    if (a5 & 2) {\n        func_01E9C358();\n        return;\n    }\n"
+                 "    func_01E9C3F0();\n}")
+        text = rac4_view.corrected("src/net/01E9C460.c", given)
+        self.assertIn("s32 func_01E9C460(", text)
+        self.assertIn("return func_01E9C358(a0, a1, a2, a3, a4);", text)
+        self.assertIn("return func_01E9C3F0(a0, a1, a2, a3, a4, 0);", text)
+        self.assertNotIn("return;", text)
+        self.assertNotIn("extern void", text)
+
     def test_a_listed_fault_is_corrected_and_a_mended_one_is_said(self):
         path, said = "src/game/0046FD40.c", io.StringIO()
         with contextlib.redirect_stderr(said):
