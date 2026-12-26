@@ -472,8 +472,12 @@ void openrac_game_warn(const char* message) {
 }
 
 const char* openrac_env_string(const char* name) {
-    (void)name;
-    return NULL;
+    /* The room's messages are checked one by one here: no direct links beside them. */
+    return strcmp(name, "OPENRAC_RAC4_COOP_DIRECT") == 0 ? "off" : NULL;
+}
+
+void rac4_mp_log(const char* format, ...) {
+    (void)format;
 }
 
 int openrac_data_file_read(const char* name, char* out, size_t size) {

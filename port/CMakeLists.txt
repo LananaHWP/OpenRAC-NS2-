@@ -991,7 +991,7 @@ openrac_add_c_test(rac4_mp_front NO_STRICT_ALIASING
   game/common/lib/mp_filter_rows.c game/common/lib/mp_known.c game/common/lib/mp_rules.c
   game/common/lib/mp_text.c game/common/net/frame.c
   INCLUDES . game/common/include runtime/include ../sdk/include game/rac4-ntsc/host
-  DEFINITIONS MP_ROOM_LIMIT=24 LIBS openrac_words Threads::Threads)
+  DEFINITIONS MP_ROOM_LIMIT=24 LIBS openrac_words openrac_transport MbedTLS::mbedtls Threads::Threads)
 # What a server says beside the game: its staff, notices, invitations and ladder, from packets here.
 openrac_add_c_test(mp_server NO_STRICT_ALIASING
   SOURCES tests/mp_server_test.c game/common/lib/mp_server.c game/common/lib/mp_staff.c

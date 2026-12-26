@@ -817,6 +817,15 @@ int openrac_p2p_direct(const openrac_p2p* p, int seat, int64_t now) {
            && way_works(&p->peers[seat], now);
 }
 
+int openrac_p2p_heard_ms(const openrac_p2p* p, int seat, int64_t now) {
+    if (p == NULL || seat < 0 || seat >= OPENRAC_P2P_PEERS || !p->peers[seat].known
+        || p->peers[seat].heard == 0) {
+        return -1;
+    }
+
+    return now - p->peers[seat].heard > 0x7FFFFFFF ? 0x7FFFFFFF : (int)(now - p->peers[seat].heard);
+}
+
 int openrac_p2p_rtt(const openrac_p2p* p, int seat) {
     return seat >= 0 && seat < OPENRAC_P2P_PEERS ? p->peers[seat].rtt : -1;
 }
@@ -829,6 +838,10 @@ int openrac_p2p_send(openrac_p2p* p, int seat, const uint8_t* body, size_t size,
     send_sealed(p, seat, DATA, p->peers[seat].way, body, size);
 
     return 1;
+}
+
+int openrac_p2p_pending(const openrac_p2p* p) {
+    return p != NULL ? (int)p->count : 0;
 }
 
 size_t openrac_p2p_receive(openrac_p2p* p, int* seat, uint8_t* out, size_t room) {

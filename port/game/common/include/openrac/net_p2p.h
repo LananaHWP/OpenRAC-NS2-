@@ -55,10 +55,14 @@ void openrac_p2p_forget(openrac_p2p* p, int seat);
 
 /* Whether `seat` can be reached directly at this time. */
 int openrac_p2p_direct(const openrac_p2p* p, int seat, int64_t now);
+/* Milliseconds since `seat` was last heard directly, -1 for never. */
+int openrac_p2p_heard_ms(const openrac_p2p* p, int seat, int64_t now);
 /* The time there and back, in milliseconds, -1 while not known. */
 int openrac_p2p_rtt(const openrac_p2p* p, int seat);
 /* Sends a message to `seat` directly. Returns 0 when there is no such way. */
 int openrac_p2p_send(openrac_p2p* p, int seat, const uint8_t* body, size_t size, int64_t now);
+/* How many messages came directly and were not taken yet. */
+int openrac_p2p_pending(const openrac_p2p* p);
 /* The next message that came directly: its size, with the sender's seat; 0 for none. */
 size_t openrac_p2p_receive(openrac_p2p* p, int* seat, uint8_t* out, size_t room);
 
