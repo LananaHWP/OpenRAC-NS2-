@@ -38,6 +38,13 @@
 #define OPTION_SOUND (OPTIONS + 0x08u)     /* a word: 0 or 1 */
 #define OPTION_DIALOGUE (OPTIONS + 0x14u)  /* a word: 0 to 1024 */
 #define OPTION_WIDESCREEN (OPTIONS + 0xB3u)
+/* The control options: up/down, left/right and turn speed, words [option][camera mode][player], four
+ * players a row; each player's camera mode, as the options and as his hero have it; the vibration, a byte
+ * a pad, and after its eight whether quick select pauses the game. */
+#define OPTION_LOOK (OPTIONS + 0x18u)
+#define OPTION_CAMERA (OPTIONS + 0xA8u)
+#define OPTION_VIBRATION (OPTIONS + 0xB4u)
+#define CHOSEN_CAMERA 0x001711D0u
 /* A byte: 0 and 1 English, 2 French, 3 German, 4 Spanish, 5 Italian. */
 #define OPTION_LANGUAGE (OPTIONS + 0xBDu)
 
@@ -535,14 +542,38 @@ static int console_language(int game) {
 static void (*s_previous_on_frame)(unsigned frame);
 static int s_restored; /* the kept options are back in the program that runs */
 
-/* The help text and the dialogue volume as they last were in this run, s_kept once they were read. */
+/* What a quit to the title would reset, as it last was in this run; s_kept once it was read. All of it is
+ * in a save too. */
+static const struct {
+    gaddr at;
+    unsigned bytes;
+} kept_options[] = {
+    {OPTION_HELP, 1},
+    {OPTION_DIALOGUE, 4},
+    {OPTION_LOOK, 3 * 3 * 4 * 4},
+    {OPTION_CAMERA, 10},
+    {OPTION_VIBRATION, 8 + 1},
+    {CHOSEN_CAMERA, 10 * 4},
+};
+
 static int s_kept;
-static uint8_t s_help;
-static int32_t s_dialogue;
+static uint8_t s_kept_bytes[1 + 4 + 144 + 10 + 9 + 40];
+
+/* Reads the kept options, or puts them back. */
+static void keep_options(int back) {
+    uint8_t* kept = s_kept_bytes;
+
+    for (unsigned i = 0; i < sizeof kept_options / sizeof *kept_options; ++i) {
+        void* const game = G(kept_options[i].at);
+
+        memcpy(back ? game : kept, back ? kept : game, kept_options[i].bytes);
+        kept += kept_options[i].bytes;
+    }
+}
 
 /* The game started its program anew (a quit to the title): its options are the defaults again, but for
- * those it hands itself (0x001579F0: stereo, the first two volumes, the wide picture, the language). Of
- * this page's rows the subtitles, the dialogue volume and the help text are missing there, so on the
+ * those it hands itself (0x001579F0: stereo, the first two volumes, the wide picture, the language). The
+ * subtitles, the dialogue volume, the help text and every control option are missing there, so on the
  * console a quit resets them. That the port keeps them is its own choice, not the disc's. */
 void rac4_options_restarted(void) {
     s_restored = 0;
@@ -572,15 +603,13 @@ static void on_frame(unsigned frame) {
         }
 
         if (s_kept) {
-            GREF(uint8_t, OPTION_HELP) = s_help;
-            GREF(int32_t, OPTION_DIALOGUE) = s_dialogue;
+            keep_options(1);
         }
     }
 
     /* Read each frame: a save that is loaded brings its own. */
     s_kept = 1;
-    s_help = GREF(uint8_t, OPTION_HELP);
-    s_dialogue = GREF(int32_t, OPTION_DIALOGUE);
+    keep_options(0);
 
     const int language = console_language(GREF(uint8_t, OPTION_LANGUAGE));
 
