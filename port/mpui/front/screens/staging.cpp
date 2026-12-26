@@ -523,7 +523,7 @@ void draw_picker_popup(Front& front) {
 
             words.cut_left(15.0f);
             paint.text(
-                words.cut_right(12.0f),
+                words.cut_right(look().text_size > 1.0f ? 20.0f : 12.0f),
                 std::to_string(count_on),
                 kSmallText,
                 theme::kMuted,

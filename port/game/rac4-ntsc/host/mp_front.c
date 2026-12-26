@@ -217,14 +217,16 @@ static const openrac_front_host FRONT_HOST = {
     .hero = rac4_skin_draw,
 };
 
+/* The buttons down in the frame before. */
+static uint32_t g_pad_before;
+
 /* The first player's buttons, the left stick as directions. */
 static int read_pad(openrac_front_pad* out) {
-    static uint32_t before;
     uint16_t buttons = 0xFFFF;
     uint8_t stick[4] = {0x80, 0x80, 0x80, 0x80};
 
     if (!openrac_game_pad_through_mods(0, &buttons, stick)) {
-        before = 0;
+        g_pad_before = 0;
         return 0;
     }
 
@@ -236,8 +238,8 @@ static int read_pad(openrac_front_pad* out) {
     held |= stick[2] > 0xC0 ? 0x2000u : stick[2] < 0x40 ? 0x8000u : 0;
     held |= stick[3] > 0xC0 ? 0x4000u : stick[3] < 0x40 ? 0x1000u : 0;
     out->held = held;
-    out->pressed = held & ~before;
-    before = held;
+    out->pressed = held & ~g_pad_before;
+    g_pad_before = held;
 
     return 1;
 }
@@ -262,6 +264,8 @@ int rac4_front_is_open(void) {
 static void open_front(void) {
     g_open = 1;
     g_drawing = 0;
+    /* The button that opened them chooses nothing on them. */
+    g_pad_before = ~0u;
     mp_known_use("rac4-servers.txt");
     rac4_front_go_online();
 }
