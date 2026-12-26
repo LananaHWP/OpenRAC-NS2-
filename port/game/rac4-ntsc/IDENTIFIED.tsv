@@ -378,3 +378,10 @@ data	-	0x001DFAB0	profiles_in_use	eight players' options: words up/down, left/ri
 data	-	0x00171D50	look_options	the same by local player; 0x00171DE0 the camera mode by slot, 0x001711D0 the mode chosen
 code	func_0049E048	0x0049E048	message_box_frame	builds the box of the help and prompts (page slot 0x13, layout 2); func_0049DF30 opens it round a text element of slot 0x16
 data	D_00308B80	0x00308B80	player_maps	the radar and map of each player, 0x170 bytes: +0x10 how far the radar has opened into the map, 0 to 1
+code	func_0046D708	0x0046D708	menu_model_make	makes one of the eight models a menu draws over its 2D
+code	func_0046D860	0x0046D860	menu_models_draw	draws them with a camera at the origin, their window moved from the screen's middle and cut to its area (0x0046D6A8 sets it)
+data	D_00266A88	0x00266A88	menu_models	eight mobys, then +0x20 whether there are any, +0x24 the window's move in sixteenths of a pixel, +0x2C its left, right, top and bottom
+code	func_L00_00717B50	0x00717B50	skin_preview_open	starts a page's skin previews with one skin, team, place and area; 0x00717CC8 adds one, 0x00717DF0 changes a skin, 0x007180A0 a team, 0x007180F8 is their tick
+code	func_L00_00717EC8	0x00717EC8	skin_preview_read	reads the previewed skins' packs from the disc and makes their models
+data	D_00223240	0x00223240	skin_previews	the skin (-1 for none) of each of four previews, then their teams and how many are used
+data	D_L00_004D75E8	0x004D75E8	skin_preview_classes	the moby class each skin is previewed as
