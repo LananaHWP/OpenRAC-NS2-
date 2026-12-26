@@ -379,6 +379,8 @@ Report read_pad() {
 
 // USB HID key codes of the keys the checks press.
 constexpr int kKeyC = 6;
+constexpr int kKeyF = 9;
+constexpr int kControlLeft = 224;
 constexpr int kKeyW = 26;
 constexpr int kKeySpace = 44;
 constexpr int kKeyEnter = 40;
@@ -737,7 +739,7 @@ void menu_slider() {
     g_menu_bar = {};
 }
 
-// The button icons show the player's keys by where the game is, and the game's own on the gamepad.
+// Checks the keys for the current context and the switch back to pad icons.
 void key_icons() {
     g_context = "foot_strafe";
     CHECK(load() == 0);
@@ -745,9 +747,29 @@ void key_icons() {
     read_pad();
     CHECK(g_keys[0x14 - RAC4_FIRST_ICON] == "SPACE" && g_keys[0x15 - RAC4_FIRST_ICON] == "LMB");
     CHECK(g_keys[0x18 - RAC4_FIRST_ICON] == "WASD" && g_keys[0x19 - RAC4_FIRST_ICON] == "MOUSE");
+
+    // The on-foot page button is Square with lock-strafe (seen in game code: func_004A9568).
+    tick();
+    g_input.mouse_held = OPENRAC_MOUSE_RIGHT;
+    g_input.keys[kKeyF] = OPENRAC_KEY_HELD;
+    const auto strafe = read_pad();
+
+    CHECK(strafe.held(kbm::kTriangle) && strafe.held(kbm::kSquare));
+    CHECK(g_keys[0x13 - RAC4_FIRST_ICON] == "F");
+
+    // The other camera uses R1 for the same job.
+    g_context = "foot";
+    tick();
+    g_input.mouse_held = OPENRAC_MOUSE_RIGHT;
+    g_input.keys[kControlLeft] = OPENRAC_KEY_HELD;
+    const auto foot = read_pad();
+
+    CHECK(foot.held(kbm::kTriangle) && foot.held(kbm::kR1));
+    CHECK(g_keys[0x15 - RAC4_FIRST_ICON] == "CTRL");
     g_keyboard_mouse_in_use = false;
     tick();
     read_pad();
+    CHECK(g_keys[0x13 - RAC4_FIRST_ICON].empty());
     CHECK(g_keys[0].empty() && g_keys[0x18 - RAC4_FIRST_ICON].empty());
     g_keyboard_mouse_in_use = true;
 }
