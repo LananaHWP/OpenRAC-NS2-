@@ -407,7 +407,7 @@ def merge(base: dict, over: dict) -> dict:
 LEVEL_MACRO = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(\w+)\((\w+)\)[^\n]*\bOPENRAC_LDATA\((\d+),", re.M)
 
 
-def host_addresses(files: list[Path], names: Names, facts: dict, report: dict) -> dict[str, str]:
+def host_addresses(files: list[Path], names: Names, facts: dict, report: dict, operands: list | None = None) -> dict[str, str]:
     """PAL's value of every address the shared host C and profile write, "0xXXXXXXXX" -> the same. An address of a
     level's program is one inside OPENRAC_LDATA(level, ...) or a macro of it, or release.json "host_levels"
     (file -> level). A number that is none, and one no field pairs, is release.json's ("host_addresses")."""
@@ -427,6 +427,7 @@ def host_addresses(files: list[Path], names: Names, facts: dict, report: dict) -
             if address not in MEMORY:
                 continue
             key = f"0x{address:08X}"
+            program = MAIN
             if key in by_hand:
                 new = int(by_hand[key]["is"], 16)
                 used.add(key)
@@ -446,6 +447,8 @@ def host_addresses(files: list[Path], names: Names, facts: dict, report: dict) -
                     report["host_unresolved"].setdefault(key, []).append(path.name)
                     continue
                 new = found
+            if operands is not None:
+                operands.append((path.name, program, address, new))
             if out.setdefault(key, f"0x{new:08X}") != f"0x{new:08X}":
                 report["host_unresolved"].setdefault(key, []).append(f"{path.name}: two values, {out[key]} and 0x{new:08X}")
     report["host_unused"] = sorted(set(by_hand) - used)

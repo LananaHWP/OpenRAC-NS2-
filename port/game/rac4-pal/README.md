@@ -40,6 +40,20 @@ It stops at an address or a function of the shared host C that PAL has no known 
 | `host/pal60_words.h` | `rac4_pal60.py` | both discs' programs and level files |
 | `release/release.json`, `host/rac4_version.h`, `pal60.c`, `scene60.c` | by hand | |
 
+## Checking a release
+
+```sh
+python3 port/tools/hostgen/rac4_pal_check.py --source games/rac4/decomp
+```
+
+With both sets of dumped programs, this checks their identities and entries, call sites, save and
+item layouts, shared C addresses and PAL60 program words. Add `--full` with both disc images and
+the decompilation's existing `build/obj` to replay the relocation, copy, release and file tables.
+The checks leave the generated files alone. `--evidence <file.tsv>` records the basis of each
+rename. Only the full check distinguishes object fields from the address runs they support.
+A match by instruction order or interpolation still needs judgment. A marked name has no PAL
+address and the release generator checks whether any retained C uses it.
+
 ## 60 frames a second
 
 PAL's disc is made for 50 frames a second, and its code differs from NTSC-U's mostly by that: counts of
@@ -47,7 +61,9 @@ ticks 5/6 of NTSC-U's, speeds 1.2 times, accelerations 1.44 times. The port runs
 PAL's program runs NTSC-U's function wherever that is all there is to it. The same numbers held as data
 (the weapons' waits and spreads, the mobys' rates) are set to NTSC-U's as each program comes into memory
 (`host/pal60.c`). The front end's scenes, 80 frames a block on PAL and 96 on NTSC-U, are spread over 96
-ticks (`host/scene60.c`, with Up Your Arsenal's arithmetic: common/lib/scene_spread.h).
+ticks (`host/scene60.c`, with Up Your Arsenal's arithmetic in common/lib/scene_spread.h).
+The timing check compares the entire `.lit` and `.data` of each distinct overlay, including
+tables outside the address ranges supported by relocations.
 
 PAL's C converts most of the levels' own times from 60 Hz as it reads them. The level files of both discs
 were compared (47 gameplay files and every mission's): 29 different ones of PAL's hold 172 numbers 6:5 (0.44 for

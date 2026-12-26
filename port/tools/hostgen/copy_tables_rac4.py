@@ -511,16 +511,12 @@ def variant_calls(programs: Programs, split: list) -> list[tuple[str, list[str]]
     return sorted(o for o in out if o[1])
 
 
-def main() -> int:
-    """Writes the tables beside the game's hostgen.json."""
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--source", type=Path, required=True)
-    ap.add_argument("--game", type=Path, required=True, help="the game's hostgen.json: its relocated range and $gp")
-    args = ap.parse_args()
-    config = json.loads(args.game.read_text())
-    programs = Programs(args.source, config.get("release", {}).get("version", "us"))
-    folder = args.game.parent / "tables"
-    folder.mkdir(exist_ok=True)
+def generate(source: Path, game: Path) -> dict[Path, str]:
+    """Read the programs once and return each destination and its table for writing or checking."""
+    config = json.loads(game.read_text())
+    programs = Programs(source, config.get("release", {}).get("version", "us"))
+    folder = game.parent / "tables"
+    out = {}
     split = programs.split()
     variants, copies = tables(programs)
     families = {name: set(places) | ({(MAIN, int(name[5:], 16))} if re.fullmatch(r"func_[0-9A-F]{8}", name) else set())
@@ -533,45 +529,57 @@ def main() -> int:
     folds = folded(programs, several)
     moved = (*config["relocate"], int(config["asm"]["gp"], 0))
     globals_ = data(programs, *moved)
-    borrowed_ = set(borrowed(programs, args.source, *moved))
+    borrowed_ = set(borrowed(programs, source, *moved))
     # The C says the first release's addresses, which only its own programs can be asked about.
     if not config.get("release"):
-        borrowed_ |= {row[:4] for row in strayed(programs, args.source, *moved)}
+        borrowed_ |= {row[:4] for row in strayed(programs, source, *moved)}
     else:
-        first = json.loads(((args.game.parent / config["host_shared"][0]).resolve().parent / "hostgen.json").read_text())
-        borrowed_ |= set(strayed_in(programs, strayed(Programs(args.source, "us"), args.source, *first["relocate"],
+        first = json.loads(((game.parent / config["host_shared"][0]).resolve().parent / "hostgen.json").read_text())
+        borrowed_ |= set(strayed_in(programs, strayed(Programs(source, "us"), source, *first["relocate"],
                                                       int(first["asm"]["gp"], 0)), moved[2]))
         known = {row[:2] for row in borrowed_}  # by what the code forms: surer than the level the C says
-        borrowed_ |= {row for row in refiled(programs, args.source, *moved) if row[:2] not in known}
+        borrowed_ |= {row for row in refiled(programs, source, *moved) if row[:2] not in known}
     borrowed_ = sorted(borrowed_)
-    (folder / "split_places.tsv").write_text(f"# function\tvariant\tplaces -- {NAME}\n" + "".join(
+    out[folder / "split_places.tsv"] = (f"# function\tvariant\tplaces -- {NAME}\n" + "".join(
         f"{name}\t{variant}\t{','.join(f'{level:02d}:{at:08X}' for level, at in places)}\n" for name, variant, places in split))
-    (folder / "variant_callees.tsv").write_text(VARIANT_HEADER.replace("port/tools/hostgen/variant_callees.py", NAME)
-                                                + "".join(row + "\n" for row in variants))
-    (folder / "call_copies.tsv").write_text(f"# caller\tcallee\thome\tcanon\tsize\town\texe\twords -- {NAME}\n"
-                                            + "".join(row + "\n" for row in copies))
-    (folder / "folded_calls.tsv").write_text(f"# caller\tfunction\tk\thome\tcanon\tsize\town\texe\tcalls -- {NAME}\n" + "".join(
+    out[folder / "variant_callees.tsv"] = (VARIANT_HEADER.replace("port/tools/hostgen/variant_callees.py", NAME)
+                                          + "".join(row + "\n" for row in variants))
+    out[folder / "call_copies.tsv"] = (f"# caller\tcallee\thome\tcanon\tsize\town\texe\twords -- {NAME}\n"
+                                      + "".join(row + "\n" for row in copies))
+    out[folder / "folded_calls.tsv"] = (f"# caller\tfunction\tk\thome\tcanon\tsize\town\texe\tcalls -- {NAME}\n" + "".join(
         f"{name}\t{function}\t{k}\t{home}\t{canon:08X}\t{size}\t{own:08X}\t{exe:08X}\t{calls}\n"
         for name, function, k, home, canon, size, own, exe, calls in folds))
-    (folder / "data_copies.tsv").write_text(f"# Written by {NAME} from the level programs; do not edit.\n"
-                                            + "".join(f"{name}\t{address:08X}\n" for name, address in globals_)
-                                            + "".join(f"{name}\t{address:08X}\t{home}\t{own:08X}\n"
+    out[folder / "data_copies.tsv"] = (f"# Written by {NAME} from the level programs; do not edit.\n"
+                                      + "".join(f"{name}\t{address:08X}\n" for name, address in globals_)
+                                      + "".join(f"{name}\t{address:08X}\t{home}\t{own:08X}\n"
                                                       for name, address, home, own in borrowed_))
     if config.get("release"):
-        primary = (args.game.parent / config["host_shared"][0]).resolve().parent / "tables/misnamed_calls.tsv"
-        rows = misnamed(programs, args.source, primary.read_text(), split)
-        found = aligned(Programs(args.source, "us"), programs, args.source, int(first["asm"]["gp"], 0), moved[2])
-        (folder.parent / "release/aligned.tsv").write_text(
+        primary = (game.parent / config["host_shared"][0]).resolve().parent / "tables/misnamed_calls.tsv"
+        rows = misnamed(programs, source, primary.read_text(), split)
+        found = aligned(Programs(source, "us"), programs, source, int(first["asm"]["gp"], 0), moved[2])
+        out[folder.parent / "release/aligned.tsv"] = (
             f"# What functions whose code differs say of the addresses release/addresses.tsv has no run for -- {NAME}\n"
             "# program\tfirst\tlast\tshift\tfunctions\n" + "".join(f"{p}\t{a:08X}\t{b:08X}\t{shift:#x}\t{n}\n" for p, a, b, shift, n in found))
-        (folder.parent / "release/variant_calls.tsv").write_text(
+        out[folder.parent / "release/variant_calls.tsv"] = (
             f"# What each variant of split_places.tsv calls (release_rac4.py's check of its row) -- {NAME}\n# variant\tfunctions\n"
             + "".join(f"{name}\t{','.join(functions)}\n" for name, functions in variant_calls(programs, split)))
-        (folder / "misnamed_calls.tsv").write_text(
+        out[folder / "misnamed_calls.tsv"] = (
             f"# Calls whose C names another function than the disc's code calls: the primary's, here -- {NAME}\n"
             "# caller\tcallee\thome\tcanon\tsize\town\texe\twords\n" + "".join(row + "\n" for row in rows))
     print(f"split_places: {len(split)} variants of {len({name for name, *_ in split})} functions; variant_callees: {len(variants)} rows; call_copies: {len(copies)} rows, "
           f"{len({r.split(chr(9))[0] for r in copies})} callers; data_copies: {len(globals_) + len(borrowed_)} rows", file=sys.stderr)
+    return out
+
+
+def main() -> int:
+    """Writes the tables beside the game's hostgen.json."""
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--source", type=Path, required=True)
+    ap.add_argument("--game", type=Path, required=True, help="the game's hostgen.json: its relocated range and $gp")
+    args = ap.parse_args()
+    for path, text in generate(args.source, args.game).items():
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(text)
     return 0
 
 
