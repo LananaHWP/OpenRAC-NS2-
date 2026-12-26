@@ -11,6 +11,7 @@
 #include "../game/rac4-ntsc/host/mp_ids.h"
 #include "../game/rac4-ntsc/host/mp_match.h"
 #include "../game/rac4-ntsc/host/mp_net.h"
+#include "../game/rac4-ntsc/host/mp_probe.h"
 #include "../game/rac4-ntsc/host/mp_results.h"
 #include "../game/rac4-ntsc/host/mp_wide.h"
 #include "../game/rac4-ntsc/host/rac4_game.h"
@@ -76,6 +77,12 @@ gaddr openrac_relocate_data(gaddr address) {
 gaddr openrac_relocate_level_data(int from, gaddr address) {
     (void)from;
     return address;
+}
+
+/* No script plays here (host/mp_probe_script.c). */
+void rac4_mp_probe_script(void) {}
+void rac4_mp_probe_rules(uint8_t rules[PROBE_RULES]) {
+    (void)rules;
 }
 
 gaddr openrac_guest_static(uint32_t size) {
@@ -568,6 +575,15 @@ static void message_from(struct mp_client* c, int32_t from, int channel, size_t 
     arrive(c, from, RELAY_ROOM_PACKET, body, size + 2);
 }
 
+/* An event of the object `id`, as the game sends one: flags with the length past the head, the time,
+ * then whose it is. */
+static void event_from(struct mp_client* c, int32_t from, uint32_t id) {
+    uint8_t body[2 + 0x12] = {MP_CLASS_GAME, CHANNEL_GUBER_EVENT, 0x61};
+
+    memcpy(body + 2 + 8, &id, 4);
+    arrive(c, from, RELAY_ROOM_PACKET, body, sizeof body);
+}
+
 /* The settings of a room whose slot k is client k's. */
 static void settings_fill(uint8_t* s) {
     memset(s, 0, GAME_SETTINGS_BYTES);
@@ -705,6 +721,21 @@ static void test_guest(void) {
     message_from(c, 100, CHANNEL_OBJECT_LINK, 8);
     func_01E9E798();
     CHECK(game.got == 3);
+
+    /* A flag's or a node's event is taken when the map has that many objects of its kind: the counts
+     * are beside the pools the map fills, not in the method table at 0x003D37A0. */
+    GREF(gaddr, 0x00220D88u) = 0x00500000u;
+    GREF(gaddr, 0x00500000u + 0x58u) = 0x00500100u;
+    GREF(int32_t, 0x003D37A0u + 6 * 4) = 512;
+    event_from(c, 100, 0xF600000Du);
+    func_01E9E798();
+    CHECK(game.got == 3);
+    GREF(int32_t, 0x003D37A0u + 6 * 4) = 0;
+    GREF(int32_t, 0x004B4998u + 6 * 4) = 512;
+    event_from(c, 100, 0xF600000Du);
+    event_from(c, 100, 0xF6000200u);
+    func_01E9E798();
+    CHECK(game.got == 4 && game.channel == CHANNEL_GUBER_EVENT && game.client == 0);
 
     /* Another player's data: each field is told, then only what changed. */
     game.fields = 0;
