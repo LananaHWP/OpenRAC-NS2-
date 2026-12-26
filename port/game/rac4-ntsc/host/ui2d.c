@@ -304,10 +304,18 @@ void func_00449E98(int y0, int y1, int x0, int x1, unsigned long long rgba) {
 
     const int blend = rac4_blend();
 
-    /* Over the whole screen it is a cover (a fade, a flash): the whole window's. */
+    /* Over the whole screen it is a cover (a fade, a flash): the whole window's, or of a split screen the
+     * view's being drawn, where the console's scissor holds it. */
     if (x0 <= 0 && y0 <= 0 && x1 >= width && y1 >= height
         && (rac4_quad_flags(0) & (OPENRAC_UI_SHAPE | OPENRAC_UI_OUTSIDE)) == 0) {
-        openrac_frame_fill(NULL, (uint32_t)rgba, blend | OPENRAC_PICTURE_WHOLE);
+        float rect[4];
+
+        if (rac4_view_covers(rect)) {
+            openrac_frame_fill(rect, (uint32_t)rgba, blend);
+        } else {
+            openrac_frame_fill(NULL, (uint32_t)rgba, blend | OPENRAC_PICTURE_WHOLE);
+        }
+
         return;
     }
 

@@ -311,10 +311,17 @@ void openrac_frame_end(void) {
 }
 
 static uint64_t depth_at_fill;
+/* The area of the last fill that was not the whole window's. */
+static float fill_rect[4];
 
 void openrac_frame_fill(const float* rect, uint32_t rgba, int blend) {
     depth_at_fill = openrac_strip_state_now().depth;
-    CHECK(rect == NULL);
+    CHECK((rect == NULL) == ((blend & OPENRAC_PICTURE_WHOLE) != 0));
+
+    if (rect != NULL) {
+        memcpy(fill_rect, rect, sizeof fill_rect);
+    }
+
     fill_colour = rgba;
     fill_blend = blend;
     ++fills;
@@ -843,6 +850,14 @@ static void test_boxes(void) {
     func_004E7990(0x42, 0x8000000048ull, 0);
     func_00449E98(0, 416, 0, 512, 0x80202020u);
     CHECK(fills == 2 && fill_blend == (OPENRAC_BLEND_ADD | OPENRAC_PICTURE_WHOLE));
+    /* In a split screen it covers the view being drawn, not the other player's. */
+    static const float lower[4] = {-90.0f, 208.0f, 602.0f, 416.0f};
+
+    view_area = lower;
+    func_00449E98(0, 416, 0, 512, 0x80FFFFFFu);
+    view_area = NULL;
+    CHECK(fills == 3 && fill_blend == OPENRAC_BLEND_ADD);
+    CHECK(memcmp(fill_rect, lower, sizeof lower) == 0);
     func_00449E98(10, 20, 30, 50, 0x80202020u);
     CHECK(quads == before + 1 && quad.flags == (OPENRAC_UI_FLAT | OPENRAC_UI_ADD));
     CHECK(NEAR(quad.x[1], 49.5f) && NEAR(quad.y[2], 19.5f));
