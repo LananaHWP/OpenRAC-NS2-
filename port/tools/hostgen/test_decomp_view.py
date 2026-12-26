@@ -251,6 +251,10 @@ class DeadlockedView(unittest.TestCase):
         for same in ("(u8 *)func_L00_00672068 + 0x148", "(u8 *)func_L00_00608F70 + 4", "func_L01_00608F70 + 8"):
             self.assertEqual(rac4_view.past_remnants(same, code), same)
 
+    def test_clear_with_unused_result_keeps_its_copy_lookup(self):
+        call = "((s32 (*)(void *, s32, s32))func_00403308)(out, 0, 0x14);"
+        self.assertEqual(rac4_view.corrected("src/game/0040C7D8.c", call), "func_00403308(out, 0, 0x14);")
+
     def test_the_blast_registers_the_level_draw_callback(self):
         text = "extern void func_00421B00(void *);\nadd(list, func_00421B00, moby);"
         self.assertEqual(rac4_view.corrected("src/overlays/shared/L01_0041F948.c", text),
