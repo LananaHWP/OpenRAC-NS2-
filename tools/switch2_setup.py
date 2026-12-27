@@ -11,7 +11,8 @@ into a folder on this PC to copy over yourself.
     python3 switch2_setup.py --cli --iso GAME.iso --folder D:\\OpenRAC-out
 
 The discs it knows (found from the boot file SYSTEM.CNF names): Ratchet & Clank, NTSC-U (SCUS_971.99), Ratchet & Clank: Going Commando,
-PAL (SCES_516.07, sold as Ratchet & Clank 2: Locked and Loaded), and Ratchet & Clank 3, PAL (SCES_524.56, sold in America as Up Your Arsenal).
+PAL (SCES_516.07, sold as Ratchet & Clank 2: Locked and Loaded), Ratchet & Clank 3, PAL (SCES_524.56, sold in America as Up Your Arsenal),
+and Ratchet: Deadlocked, NTSC-U (SCUS_974.65).
 Each game has its own program and its own folder under switch/ (the table GAMES below).
 
 What it does (everything goes to that folder of the card, nothing to the console's own storage):
@@ -19,17 +20,18 @@ What it does (everything goes to that folder of the card, nothing to the console
   2. writes the disc's files and the map of its sectors (the game reads the disc through them, never the image)  -> data/iso_data/<game>/
   3. exports the levels the renderer draws, from the disc                                                  -> data/port/<ntsc|pal>/
      (then packed, one file a level: port/platform_switch2/paks.cpp)
-  4. copies the game's program (openrac.nro, openrac-rac2.nro, openrac-rac3.nro) and its pictures (Ratchet & Clank's help screen and logo)
+  4. copies the game's program (openrac.nro, openrac-rac2.nro, openrac-rac3.nro, openrac-rac4.nro) and its pictures (Ratchet & Clank's help screen and logo)
   5. optionally the game's mods (each its own choice, off is the original game)  -> data/plugins/
 
 To an SD card the files are written straight onto it. Into a folder, the same tree (switch/<folder of the game>/...) is written under the folder you
 pick: copy its switch folder onto the card's root yourself (FileZilla, a card reader, a file manager). Over FTP they are made in a work folder next
-to the disc image (about 1 GB, 2 GB for Going Commando; the image itself is linked, not copied, when that folder is on the same drive) and uploaded to the console's FTP
+to the disc image (about 1 GB, 2 GB for Going Commando, 3 GB for Deadlocked; the image itself is linked, not copied, when that folder is on the same drive) and uploaded to the console's FTP
 server (the homebrew FTP servers of the Switch: start one, note the address it shows). An upload that stops is resumed from where it was (run the
 setup again). The work folder is deleted afterwards.
 
 No part of the game is shipped: steps 2 and 3 read the player's own disc. Needs Python 3.9 or newer (the standard library only).
-The bundle (the .nro programs, the pictures, the mod) is the folder `bundle` next to this file, or --bundle DIR.
+The bundle (the .nro programs, the pictures, the mod) is the folder `bundle` next to this file, or --bundle DIR. A game whose program was built from
+newer code than the others brings its own extractor: the folder its GAMES entry names ("tools", e.g. rac4/) next to this file, when it is there.
 """
 import argparse
 import ftplib
@@ -55,7 +57,8 @@ class Failure(Exception):
 
 # The discs the setup knows, by the serial of the boot file SYSTEM.CNF names. game: the extractor's game id, version: the folder of the exported
 # levels, home: the program's folder under switch/ on the card (the same as OPENRAC_SWITCH2_HOME of its build), nro: its file in the bundle,
-# extra_gib: the room needed beside the disc image's copy (the boot files and the exported levels); paks: the levels packed (tools/pack_levels.py).
+# extra_gib: the room needed beside the disc image's copy (the boot files and the exported levels); paks: the levels packed (tools/pack_levels.py);
+# tools: the folder next to this file with the game's own tools/ and extractor/ (in a setup bundle; the repository's are used when it is not there).
 GAMES = {
     "SCUS_971.99": {
         "title": "Ratchet & Clank (NTSC-U)", "game": "rac1", "version": "ntsc", "home": "openrac", "nro": "openrac.nro",
@@ -68,6 +71,10 @@ GAMES = {
     "SCES_524.56": {
         "title": "Ratchet & Clank 3 (PAL)", "game": "rac3", "version": "pal", "home": "openrac-rac3", "nro": "openrac-rac3.nro",
         "pictures": False, "extra_gib": 4.0, "paks": True,
+    },
+    "SCUS_974.65": {
+        "title": "Ratchet: Deadlocked (NTSC-U)", "game": "rac4", "version": "ntsc", "home": "openrac-rac4", "nro": "openrac-rac4.nro",
+        "pictures": False, "extra_gib": 3.5, "paks": True, "tools": "rac4",
     },
 }
 
@@ -109,9 +116,10 @@ def identify(iso):
     return GAMES[serial]
 
 
-def find_root():
-    """The folder holding tools/extractor.py and extractor/extract.py: the repository, or an unpacked setup bundle."""
-    for base in (ROOT, HERE):
+def find_root(profile=None):
+    """The folder holding tools/extractor.py and extractor/extract.py: the game's own in a setup bundle, the repository, or the bundle's."""
+    own = [HERE / profile["tools"]] if profile and profile.get("tools") else []
+    for base in own + [ROOT, HERE]:
         if (base / "tools" / "extractor.py").is_file() and (base / "extractor" / "extract.py").is_file():
             return base
     raise Failure("tools/extractor.py and extractor/extract.py are not here: run the setup from the OpenRAC folder or its setup bundle")
@@ -345,7 +353,7 @@ def upload_tree(make_connection, local_root, home, say, connections=4):
 
 def build_tree(profile, iso, out_root, mods, bundle, say, jobs=None):
     """Writes switch/<the game's folder> into out_root (an SD card's root, a folder for the player to copy, or a work folder)."""
-    base = find_root()
+    base = find_root(profile)
     target = out_root / "switch" / profile["home"]
     data = target / "data"
     target.mkdir(parents=True, exist_ok=True)
@@ -489,7 +497,7 @@ def ask(question, default=""):
 def run_cli(args):
     try:
         if not args.iso:
-            args.iso = ask("Path of your disc image (.iso): Ratchet & Clank (NTSC-U), Going Commando (PAL) or Ratchet & Clank 3 (PAL)")
+            args.iso = ask("Path of your disc image (.iso): Ratchet & Clank (NTSC-U), Going Commando (PAL), Ratchet & Clank 3 (PAL) or Deadlocked (NTSC-U)")
         profile = identify(args.iso) if pathlib.Path(args.iso).is_file() else None
         if not args.sd and not args.ftp and not args.folder:
             choice = ask("Install over FTP to the console, to an SD card in this PC, or into a folder on this PC? (ftp/sd/folder)", "ftp").lower()
@@ -542,7 +550,7 @@ def run_window(args):
     frame = ttk.Frame(window, padding=12)
     frame.pack(fill="both", expand=True)
     frame.columnconfigure(1, weight=1)
-    ttk.Label(frame, text="Your disc image (.iso): Ratchet & Clank (NTSC-U), Going Commando (PAL) or Ratchet & Clank 3 (PAL):").grid(row=0, column=0, columnspan=3, sticky="w")
+    ttk.Label(frame, text="Your disc image (.iso): Ratchet & Clank (NTSC-U), Going Commando (PAL), Ratchet & Clank 3 (PAL) or Deadlocked (NTSC-U):").grid(row=0, column=0, columnspan=3, sticky="w")
     ttk.Entry(frame, textvariable=iso).grid(row=1, column=0, columnspan=2, sticky="ew", pady=(2, 10))
     ttk.Button(frame, text="Browse...", command=lambda: iso.set(filedialog.askopenfilename(filetypes=[("Disc image", "*.iso"), ("All files", "*.*")]) or iso.get())).grid(row=1, column=2, padx=(6, 0))
 
@@ -596,6 +604,8 @@ def run_window(args):
     mods_box.grid(row=5, column=0, columnspan=3, sticky="ew", pady=(0, 4))
     # by game: a mod ticked for the other game than the disc's is skipped, and the log says so
     for profile in GAMES.values():
+        if not any(mod["game"] == profile["game"] for mod, _ in mod_vars):
+            continue
         ttk.Label(mods_box, text="%s:" % profile["title"]).pack(anchor="w", padx=6)
         for mod, var in mod_vars:
             if mod["game"] == profile["game"]:
