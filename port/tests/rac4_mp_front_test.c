@@ -480,6 +480,10 @@ const char* openrac_env_string(const char* name) {
                : NULL;
 }
 
+const char* openrac_game_coop_relay(void) {
+    return "";
+}
+
 void rac4_mp_log(const char* format, ...) {
     (void)format;
 }

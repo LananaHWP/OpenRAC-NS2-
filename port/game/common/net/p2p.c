@@ -8,8 +8,13 @@
  * nonce is the kind and the sender's seat, two zeros, and the number. Numbers count up per sender.
  *
  * An offer: u8 version, u8 seat, u32 room, u32 revision, the sender's key (32 bytes), u8 places, then
- * each place as u32 address and u16 port. Numbers have their high byte first. */
+ * each place as u32 address and u16 port. Numbers have their high byte first.
+ *
+ * Through a relay (openrac/net_relay.h) a packet goes with the relay's head before it. A place there
+ * is written 240.0.x.y port 1, x.y being its tag: no datagram comes from that range, so such a place
+ * is never taken for a direct one, even when the relay runs on a player's own computer. */
 #include "openrac/net_p2p.h"
+#include "openrac/net_relay.h"
 
 #include <errno.h>
 #include <stdatomic.h>
@@ -107,6 +112,7 @@ struct peer {
     int has_way;
     struct place way; /* where he answered from */
     int64_t heard, offered, next_probe;
+    int64_t direct; /* when he was last heard on a way of his own, not the relay's */
     int rtt;
     uint64_t high, seen; /* his numbers: the highest, and a bit for each of the 64 below it */
 };
@@ -193,9 +199,16 @@ struct openrac_p2p {
     struct impairment* bad;
     int64_t clock;
 
+    /* A relay for when no direct way works: its place, this socket's tag there, and whether it also
+     * answers for the room's host. */
+    int has_relay, relay_host;
+    struct place relay;
+    uint16_t relay_tag;
+    int64_t relay_next;
+
     /* A test's router: only places this socket sent to are let in (a port-restricted NAT). */
     struct place* opened;
-    int opened_count;
+    int opened_count, strict;
 
     struct door* door; /* NULL until a code's secret opens it */
 };
@@ -234,9 +247,39 @@ static void to_sockaddr(struct place at, struct sockaddr_in* out) {
 }
 
 #define OPENED_MOST 64
+#define RELAYED_NET 0xF0000000u /* 240.0.0.0: a place through the relay */
+#define RELAY_AGAIN_MS 10000
+
+static int relayed(struct place at) {
+    return (ntohl(at.address) & 0xFFFF0000u) == RELAYED_NET;
+}
+
+static struct place relayed_place(uint16_t tag) {
+    return (struct place){htonl(RELAYED_NET | tag), 1};
+}
+
+static void put16(uint8_t* p, uint32_t v);
+static void put32(uint8_t* p, uint32_t v);
 
 static void send_now(openrac_p2p* p, struct place at, const uint8_t* bytes, size_t size) {
     struct sockaddr_in to;
+    uint8_t wrapped[OPENRAC_RELAY_HEAD + 1600];
+
+    /* Through the relay: its head names this socket and the one it goes to. */
+    if (relayed(at)) {
+        if (!p->has_relay || size > sizeof wrapped - OPENRAC_RELAY_HEAD) {
+            return;
+        }
+
+        put32(wrapped, OPENRAC_RELAY_MAGIC);
+        put32(wrapped + 4, p->room);
+        put16(wrapped + 8, p->relay_tag);
+        put16(wrapped + 10, ntohl(at.address) & 0xFFFFu);
+        memcpy(wrapped + OPENRAC_RELAY_HEAD, bytes, size);
+        bytes = wrapped;
+        size += OPENRAC_RELAY_HEAD;
+        at = p->relay;
+    }
 
     if (p->opened != NULL) {
         int known = 0;
@@ -312,6 +355,7 @@ void openrac_p2p_behind_router(openrac_p2p* p, int on) {
     free(p->opened);
     p->opened = on ? calloc(OPENED_MOST, sizeof *p->opened) : NULL;
     p->opened_count = 0;
+    p->strict = on == 2;
 }
 
 void openrac_p2p_impair(openrac_p2p* p, int loss, int delay, int jitter) {
@@ -624,11 +668,17 @@ static void probe(openrac_p2p* p, int seat, struct peer* peer, int64_t now) {
 
     if (peer->has_way) {
         send_sealed(p, seat, PROBE, peer->way, body, sizeof body);
-        return;
+
+        if (!relayed(peer->way)) {
+            return;
+        }
     }
 
+    /* No way yet, or only the relay's: every direct place is tried, for one may open later. */
     for (int i = 0; i < peer->count; i++) {
-        send_sealed(p, seat, PROBE, peer->places[i], body, sizeof body);
+        if (!peer->has_way || !relayed(peer->places[i])) {
+            send_sealed(p, seat, PROBE, peer->places[i], body, sizeof body);
+        }
     }
 }
 
@@ -639,6 +689,11 @@ static int64_t probe_every(const struct peer* peer, int64_t now) {
            : since < FRESH_MS     ? FRESH_EVERY
            : since < TRYING_MS    ? TRYING_EVERY
                                   : LATER_EVERY;
+}
+
+/* A direct way that still answers is kept over the relay's. */
+static int keeps_direct(const struct peer* peer, struct place from, int64_t now) {
+    return relayed(from) && peer->has_way && !relayed(peer->way) && now - peer->direct < 3000;
 }
 
 static int way_works(const struct peer* peer, int64_t now) {
@@ -776,6 +831,10 @@ static void take_packet(openrac_p2p* p, const uint8_t* in, size_t size, struct p
 
     peer->heard = now;
 
+    if (!relayed(from)) {
+        peer->direct = now;
+    }
+
     switch (in[4]) {
     case PROBE:
         if (length == 8) {
@@ -793,7 +852,7 @@ static void take_packet(openrac_p2p* p, const uint8_t* in, size_t size, struct p
         if (length == 14 && get32(body) == p->token) {
             const int rtt = (int)((uint32_t)now - get32(body + 4));
 
-            if (!peer->has_way || !same(peer->way, from)) {
+            if (!peer->has_way || (!same(peer->way, from) && !keeps_direct(peer, from, now))) {
                 peer->has_way = 1;
                 peer->way = from;
             }
@@ -805,7 +864,7 @@ static void take_packet(openrac_p2p* p, const uint8_t* in, size_t size, struct p
         keep(p, seat, body, length);
 
         /* A peer that moved (a router's new port) is followed. */
-        if (peer->has_way && !same(peer->way, from)) {
+        if (peer->has_way && !same(peer->way, from) && !keeps_direct(peer, from, now)) {
             peer->way = from;
         }
         break;
@@ -974,10 +1033,26 @@ static void door_tick(openrac_p2p* p, int64_t now) {
 }
 
 void openrac_p2p_tick(openrac_p2p* p, int64_t now) {
-    uint8_t in[WIRE_MOST + 1];
+    uint8_t in[OPENRAC_RELAY_HEAD + WIRE_MOST + 1];
 
     p->clock = now;
     send_held(p);
+
+    /* The relay keeps this socket's place (and the host's tag) only while it hears from it. */
+    if (p->has_relay && now >= p->relay_next) {
+        uint8_t here[OPENRAC_RELAY_HEAD];
+
+        put32(here, OPENRAC_RELAY_MAGIC);
+        put32(here + 4, p->room);
+        put16(here + 10, 0);
+
+        for (int tag = 0; tag < 1 + p->relay_host; tag++) {
+            put16(here + 8, tag == 0 ? p->relay_tag : openrac_relay_host_tag(p->room));
+            send_now(p, p->relay, here, sizeof here);
+        }
+
+        p->relay_next = now + RELAY_AGAIN_MS;
+    }
 
     for (int reads = 0; reads < 256; reads++) {
         struct sockaddr_in from;
@@ -992,8 +1067,27 @@ void openrac_p2p_tick(openrac_p2p* p, int64_t now) {
         }
         int let_in = p->opened == NULL;
 
-        for (int i = 0; i < p->opened_count && !let_in; i++) {
+        for (int i = 0; i < p->opened_count && !let_in && !p->strict; i++) {
             let_in = p->opened[i].address == from.sin_addr.s_addr && p->opened[i].port == ntohs(from.sin_port);
+        }
+        if (p->strict && p->has_relay) {
+            let_in = from.sin_addr.s_addr == p->relay.address && ntohs(from.sin_port) == p->relay.port;
+        }
+
+        /* From the relay, for this socket: the packet inside, from the place of its sender's tag. */
+        if (let_in && p->has_relay && from.sin_addr.s_addr == p->relay.address
+            && ntohs(from.sin_port) == p->relay.port) {
+            const uint16_t to = (uint16_t)get16(in + 10);
+
+            if (n > (int)OPENRAC_RELAY_HEAD && get32(in) == OPENRAC_RELAY_MAGIC && get32(in + 4) == p->room
+                && (to == p->relay_tag || (p->relay_host && to == openrac_relay_host_tag(p->room)))
+                && (size_t)n - OPENRAC_RELAY_HEAD <= WIRE_MOST) {
+                take_packet(
+                    p, in + OPENRAC_RELAY_HEAD, (size_t)n - OPENRAC_RELAY_HEAD,
+                    relayed_place((uint16_t)get16(in + 8)), now
+                );
+            }
+            continue;
         }
         if (let_in && from.sin_family == AF_INET && (size_t)n <= WIRE_MOST) {
             take_packet(
@@ -1059,6 +1153,10 @@ size_t openrac_p2p_offer(const openrac_p2p* p, uint8_t out[OPENRAC_P2P_OFFER_MOS
 
     if (p->has_outside) {
         places[count++] = p->outside;
+    }
+
+    if (p->has_relay) {
+        places[count++] = relayed_place(p->relay_tag);
     }
 
     for (int i = 0; i < p->local_count && count < OFFER_PLACES; i++) {
@@ -1264,6 +1362,70 @@ void openrac_p2p_knock(openrac_p2p* p, uint32_t address, uint16_t port) {
 
 int openrac_p2p_seat(const openrac_p2p* p) {
     return p == NULL || p->own == NO_SEAT ? OPENRAC_P2P_NO_SEAT : p->own;
+}
+
+int openrac_p2p_use_relay(openrac_p2p* p, const char* name) {
+    char host[256];
+    const char* colon;
+    int port = OPENRAC_RELAY_PORT;
+    struct addrinfo hints, *found = NULL;
+
+    if (p == NULL || name == NULL || name[0] == '\0' || strlen(name) >= sizeof host) {
+        return 0;
+    }
+
+    colon = strrchr(name, ':');
+    snprintf(host, sizeof host, "%.*s", colon != NULL ? (int)(colon - name) : (int)strlen(name), name);
+
+    if (colon != NULL) {
+        port = atoi(colon + 1);
+    }
+    if (port <= 0 || port > 65535) {
+        return 0;
+    }
+
+    memset(&hints, 0, sizeof hints);
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_DGRAM;
+
+    if (getaddrinfo(host, NULL, &hints, &found) != 0 || found == NULL) {
+        return 0;
+    }
+
+    p->relay.address = ((const struct sockaddr_in*)found->ai_addr)->sin_addr.s_addr;
+    p->relay.port = (uint16_t)port;
+    freeaddrinfo(found);
+
+    /* A tag of its own, other than the host's: the host takes his when he opens or takes over. */
+    do {
+        psa_generate_random((uint8_t*)&p->relay_tag, sizeof p->relay_tag);
+    } while (p->relay_tag == 0 || p->relay_tag == openrac_relay_host_tag(p->room));
+
+    p->has_relay = 1;
+    p->relay_host = p->own == 0;
+    p->relay_next = 0;
+    p->revision++; /* the offer names the relay's place now */
+    return 1;
+}
+
+void openrac_p2p_relay_host(openrac_p2p* p, int on) {
+    if (p != NULL && p->has_relay) {
+        p->relay_host = on != 0;
+        p->relay_next = 0;
+    }
+}
+
+void openrac_p2p_knock_relay(openrac_p2p* p) {
+    if (p != NULL && p->has_relay) {
+        const struct place host = relayed_place(openrac_relay_host_tag(p->room));
+
+        openrac_p2p_knock(p, host.address, host.port);
+    }
+}
+
+int openrac_p2p_relayed(const openrac_p2p* p, int seat) {
+    return p != NULL && seat >= 0 && seat < OPENRAC_P2P_PEERS && p->peers[seat].has_way
+           && relayed(p->peers[seat].way);
 }
 
 int openrac_p2p_seat_giver(const openrac_p2p* p) {

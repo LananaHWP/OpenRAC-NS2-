@@ -218,6 +218,8 @@ enum class Var : std::uint16_t {
     Rac4CoopPort,
     Rac4CoopStun,
     Rac4CoopUpnp,
+    Rac4CoopRelay,
+    Rac4CoopRouter,
     Rac4FrontDemo,
     Rac4Language,
     Rac4LoadSeconds,

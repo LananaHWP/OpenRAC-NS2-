@@ -110,8 +110,20 @@ uint32_t openrac_p2p_lan(const openrac_p2p* p);
  * each one that goes waits `delay` ms and up to `jitter` ms more (so some overtake others). 0, 0, 0
  * for none. */
 void openrac_p2p_impair(openrac_p2p* p, int loss, int delay, int jitter);
+/* A relay (openrac/net_relay.h) at `name`, "host" or "host:port", for the peers no direct way
+ * reaches: each offer names a place through it as well, and a direct way that answers is always
+ * preferred. 0 when the name is not known. A host (seat 0 at the open) answers for the room. */
+int openrac_p2p_use_relay(openrac_p2p* p, const char* name);
+/* This socket answers for the room's host at the relay from now on (one who took the host's place). */
+void openrac_p2p_relay_host(openrac_p2p* p, int on);
+/* A joiner also knocks at the room's host through the relay. */
+void openrac_p2p_knock_relay(openrac_p2p* p);
+/* Whether `seat` is reached through the relay now. */
+int openrac_p2p_relayed(const openrac_p2p* p, int seat);
+
 /* For tests: this socket acts as behind a port-restricted router, which lets in only datagrams from
- * places it has sent to. 0 for none. */
+ * places it has sent to; 2 for a strict one (two such meet only through a relay: it lets in the relay
+ * alone). 0 for none. */
 void openrac_p2p_behind_router(openrac_p2p* p, int on);
 
 #ifdef __cplusplus

@@ -23,6 +23,7 @@
 #include <string.h>
 
 #include "coop_step.h"
+#include "openrac/game_host.h"
 #include "openrac/host_env.h"
 #include "openrac/net_frame.h"
 #include "openrac/net_p2p.h"
@@ -771,8 +772,10 @@ static void handover(int64_t now, const char* why) {
         return;
     }
 
-    /* This player leads: a stream to each of the others, and a code of his own for newcomers. */
+    /* This player leads: a stream to each of the others, and a code of his own for newcomers, who
+     * find him at the relay too. */
     c.phase = COOP_CODE_HOSTING;
+    openrac_p2p_relay_host(c.p2p, 1);
     c.sessions = 0;
 
     for (int i = 0; i < COOP_SEATS; i++) {
@@ -1029,6 +1032,31 @@ static const struct coop_link LINK = {
 
 /* ---- Opening ---- */
 
+/* OPENRAC_RAC4_COOP_RELAY over the setting coop_relay; "off" for none. */
+static void use_relay(void) {
+    const char* relay = openrac_env_string("OPENRAC_RAC4_COOP_RELAY");
+
+    if (relay == NULL || relay[0] == '\0') {
+        relay = openrac_game_coop_relay();
+    }
+    if (relay == NULL || relay[0] == '\0' || strcmp(relay, "off") == 0) {
+        return;
+    }
+    if (openrac_p2p_use_relay(c.p2p, relay)) {
+        SAY("relay %s for who no direct way reaches\n", relay);
+    } else {
+        SAY("relay %s not found\n", relay);
+    }
+
+    /* Test only: OPENRAC_RAC4_COOP_ROUTER=strict acts as behind a router that lets in the relay alone. */
+    const char* router = openrac_env_string("OPENRAC_RAC4_COOP_ROUTER");
+
+    if (router != NULL && strcmp(router, "strict") == 0) {
+        openrac_p2p_behind_router(c.p2p, 2);
+        SAY("behind a made-up strict router\n");
+    }
+}
+
 static const char* stun_servers(void) {
     const char* stun = openrac_env_string("OPENRAC_RAC4_COOP_STUN");
 
@@ -1056,6 +1084,7 @@ const struct coop_link* coop_link_code_host(int most, int port) {
     }
 
     openrac_p2p_door(c.p2p, c.secret, sizeof c.secret);
+    use_relay();
 
     /* OPENRAC_RAC4_COOP_UPNP=off leaves the router alone (tests). */
     const char* upnp = openrac_env_string("OPENRAC_RAC4_COOP_UPNP");
@@ -1098,6 +1127,8 @@ const struct coop_link* coop_link_code_join(const char* code) {
     }
 
     openrac_p2p_door(c.p2p, secret, sizeof secret);
+    use_relay();
+    openrac_p2p_knock_relay(c.p2p);
     openrac_p2p_knock(c.p2p, address, port);
     /* A host on this network, whose router may not take its own outside address. */
     openrac_p2p_knock(c.p2p, htonl(INADDR_BROADCAST), port);

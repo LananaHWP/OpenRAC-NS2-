@@ -428,6 +428,8 @@ void openrac_game_set_option(const char* key, int value);
 /* Read a saved quick message by wire id, or replace it when text is non-null. An empty
  * message restores the preset. The pointer lasts until that message changes. */
 const char* openrac_game_quick_phrase(int id, const char* text);
+/* The settings' coop_relay: HOST[:PORT] of a co-op relay (openrac/net_relay.h), or "". */
+const char* openrac_game_coop_relay(void);
 
 /* ---- Provided by the program, called by the replacements ---- */
 

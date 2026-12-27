@@ -51,7 +51,7 @@ add_library(openrac_transport STATIC game/common/net/transport.c game/common/net
             game/common/net/compact.c game/common/net/wanted.c game/common/net/hits.c game/common/net/stream.c
             game/common/net/replay.c game/common/net/timeline.c
             game/common/net/playback.c game/common/net/p2p.c
-            game/common/net/code.c game/common/net/upnp.c)
+            game/common/net/code.c game/common/net/upnp.c game/common/net/relay.c)
 target_include_directories(openrac_transport PUBLIC game/common/include
                            PRIVATE runtime/include game/common "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(openrac_transport PRIVATE MbedTLS::mbedtls Threads::Threads)
@@ -67,6 +67,11 @@ add_test(NAME transport COMMAND "${Python3_EXECUTABLE}"
   "${PROJECT_SOURCE_DIR}/tests/transport_loopback.py" "$<TARGET_FILE:transport_test>"
   "${mbedtls_root}/framework/data_files")
 set_tests_properties(transport PROPERTIES TIMEOUT 30)
+
+# The co-op relay for players no direct way reaches (openrac/net_relay.h): a program of its own.
+add_executable(openrac-relay tools/relay/relay_main.c)
+target_link_libraries(openrac-relay PRIVATE openrac_transport)
+openrac_warnings(openrac-relay)
 
 # Direct links between players (openrac/net_p2p.h), on loopback with a STUN server of the test's.
 openrac_add_c_test(net_p2p LIBS openrac_transport MbedTLS::mbedtls)

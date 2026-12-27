@@ -250,6 +250,17 @@ void openrac_game_set_option(const char* key, int value) {
     });
 }
 
+// The setting coop_relay, or "" (a program without a window has no settings file).
+const char* openrac_game_coop_relay(void) {
+    return c_boundary::call("openrac_game_coop_relay", "", [&]() -> const char* {
+#ifdef OPENRAC_FRONTEND
+        return settings::get().coop_relay.c_str();
+#else
+        return "";
+#endif
+    });
+}
+
 // Share the Multiplayer editor's eight strings and update the copy used when sending chat.
 const char* openrac_game_quick_phrase(int id, const char* text) {
     return c_boundary::call("openrac_game_quick_phrase", "", [&]() -> const char* {

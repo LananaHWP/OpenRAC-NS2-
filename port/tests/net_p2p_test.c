@@ -26,6 +26,7 @@ typedef int socket_t;
 
 #include "openrac/net_code.h"
 #include "openrac/net_p2p.h"
+#include "openrac/net_relay.h"
 
 #define CHECK(x) ((x) ? (void)0 : (printf("%s:%d: %s\n", __FILE__, __LINE__, #x), exit(1)))
 
@@ -57,11 +58,16 @@ static void swap_offers(openrac_p2p* a, int seat_a, openrac_p2p* b, int seat_b) 
     CHECK(openrac_p2p_take_offer(a, seat_b, offer, size, now_ms()));
 }
 
+static openrac_relay* s_relay; /* ticked with the players while a test has one */
+
 /* Ticks both until `done` holds or `ms` went by; returns whether it held. */
 static int run(openrac_p2p* a, openrac_p2p* b, int ms, int (*done)(openrac_p2p*, openrac_p2p*)) {
     const int64_t until = now_ms() + ms;
 
     while (now_ms() < until) {
+        if (s_relay != NULL) {
+            openrac_relay_tick(s_relay, now_ms());
+        }
         if (a != NULL) {
             openrac_p2p_tick(a, now_ms());
         }
@@ -421,6 +427,67 @@ static void routers(void) {
     puts("routers: knocks were stopped until the reply code opened the host's router; then both talked");
 }
 
+static int seated_relayed(openrac_p2p* a, openrac_p2p* b) {
+    return seated(a, b) && openrac_p2p_relayed(b, 0) && openrac_p2p_direct(a, 1, now_ms());
+}
+
+/* A relay, with no reply code given. Behind strict routers the knock and the talk go through it. Behind
+ * port-restricted ones it lets the two learn each other's places, and their probes open a direct way.
+ * Without routers the direct way is the one kept. */
+static void relay(void) {
+    static const uint8_t secret[8] = {5, 5, 5, 5, 1, 2, 3, 4};
+    const uint32_t room = openrac_p2p_door_room(secret, sizeof secret);
+    char name[32];
+    uint8_t got[OPENRAC_P2P_BODY_MOST];
+    int seat = -1;
+
+    s_relay = openrac_relay_open(0);
+    CHECK(s_relay != NULL);
+    snprintf(name, sizeof name, "127.0.0.1:%d", openrac_relay_port(s_relay));
+
+    for (int routers = 2; routers >= 0; routers--) {
+        openrac_p2p* host = openrac_p2p_open(room, 0, "off", 0);
+        openrac_p2p* joiner = openrac_p2p_open(room, OPENRAC_P2P_NO_SEAT, "off", 0);
+
+        CHECK(host != NULL && joiner != NULL);
+        CHECK(openrac_p2p_use_relay(host, name) && openrac_p2p_use_relay(joiner, name));
+        openrac_p2p_door(host, secret, sizeof secret);
+        openrac_p2p_door(joiner, secret, sizeof secret);
+        openrac_p2p_behind_router(host, routers);
+        openrac_p2p_behind_router(joiner, routers);
+        run(host, joiner, 200, NULL); /* the host's place at the relay */
+
+        openrac_p2p_knock(joiner, htonl(INADDR_LOOPBACK), (uint16_t)openrac_p2p_port(host));
+        openrac_p2p_knock_relay(joiner);
+        CHECK(run(host, joiner, 3000, knocked));
+        CHECK(openrac_p2p_admit(host, openrac_p2p_knocked(host), 1, now_ms()));
+
+        if (routers == 2) {
+            CHECK(run(host, joiner, 3000, seated_relayed));
+            CHECK(run(host, joiner, 1500, NULL));
+            CHECK(openrac_p2p_relayed(joiner, 0) && openrac_p2p_relayed(host, 1));
+        } else {
+            CHECK(run(host, joiner, 3000, seated));
+            CHECK(run(host, joiner, 2500, NULL));
+            CHECK(!openrac_p2p_relayed(joiner, 0) && !openrac_p2p_relayed(host, 1));
+        }
+
+        CHECK(openrac_p2p_direct(host, 1, now_ms()) && openrac_p2p_direct(joiner, 0, now_ms()));
+        CHECK(openrac_p2p_send(joiner, 0, (const uint8_t*)"relayed", 7, now_ms()));
+        CHECK(openrac_p2p_send(host, 1, (const uint8_t*)"back", 4, now_ms()));
+        run(host, joiner, 150, NULL);
+        CHECK(openrac_p2p_receive(host, &seat, got, sizeof got) == 7 && seat == 1);
+        CHECK(openrac_p2p_receive(joiner, &seat, got, sizeof got) == 4 && seat == 0);
+
+        openrac_p2p_close(joiner);
+        openrac_p2p_close(host);
+    }
+
+    openrac_relay_close(s_relay);
+    s_relay = NULL;
+    puts("relay: strict routers talked through it; port-restricted ones and none found the direct way");
+}
+
 /* Codes: what is written is read back, mistyped letters are forgiven, a wrong one is caught. */
 static void codes(void) {
     const uint8_t secret[OPENRAC_CODE_SECRET] = {0xDE, 0xAD, 0xBE, 0xEF, 0x01, 0x23, 0x45, 0x67};
@@ -469,6 +536,7 @@ int main(void) {
     outside();
     door();
     routers();
+    relay();
     codes();
     puts("net_p2p: ok");
     return 0;
