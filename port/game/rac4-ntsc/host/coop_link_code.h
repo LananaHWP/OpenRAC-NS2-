@@ -51,6 +51,13 @@ int coop_link_code_take_reply(const char* reply);
 /* Whether `seat` is reached directly from here (the host always is, for a joiner with a seat). */
 int coop_link_code_direct(int seat);
 
+/* `reached` 1: this player reached a movie (a level's first cutscene); 0: he goes to a new level, whose
+ * movie is still to come (the host's 0 is everybody's). The others hear it. */
+void coop_link_code_movie(int reached);
+/* Of `seats` (those in the game), the ones this player's movie should wait for: heard, and not at
+ * their movie yet, so that a level's first cutscene starts for all at once. 0 outside a code game. */
+unsigned coop_link_code_movie_waits(unsigned seats);
+
 /* This player's name for the others, from the next host or join on. */
 void coop_link_code_name(const char* name);
 /* The session of `seat`'s player (new for each who sits there), 0 for nobody, with his name. */

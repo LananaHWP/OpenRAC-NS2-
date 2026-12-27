@@ -24,6 +24,7 @@
 #include <string.h>
 
 #include "coop_step.h"
+#include "openrac/movie_hook.h"
 #include "openrac/game_host.h"
 #include "openrac/host_env.h"
 #include "openrac/net_frame.h"
@@ -51,6 +52,7 @@
 #define NOBODY 0xFFu
 
 static int64_t now_ms(void);
+static void pump_in_movie(void);
 
 /* A line of the log, with the time (the console's log has none of its own). */
 static void say(const char* format, ...) {
@@ -70,7 +72,9 @@ enum inner {
     OFFER,       /* the offer */
     LOADS,       /* u8 on */
     BYE,
-    NAME /* the name */
+    NAME,   /* the name */
+    MOVIE,  /* a joiner to the host: u8 1 he reached the level's movie, 0 a new level begins */
+    MOVIES  /* the host to the joiners: u8 the seats that reached it */
 };
 
 #define NAME_MOST 32
@@ -130,6 +134,7 @@ static struct {
     int hub; /* the host's seat: 0 until a handover */
     uint8_t epoch; /* the handovers so far */
     unsigned here, seated, loading;
+    unsigned movied; /* the seats that reached the movie of the level they go to */
     /* When this player last could listen: his seat came, or his own load ended. The others are
      * judged from then at the earliest, for nothing was read while he could not. */
     int64_t woke;
@@ -352,6 +357,17 @@ static void deliver(int from, int channel, const uint8_t* bytes, size_t size) {
 static void free_seat(int seat, const char* why);
 static void handover(int64_t now, const char* why);
 
+/* The host tells the joiners who reached a movie since his last load began. */
+static void send_movies(void) {
+    const uint8_t body[2] = {MOVIES, (uint8_t)c.movied};
+
+    for (int i = 0; c.own == c.hub && i < COOP_SEATS; i++) {
+        if (i != c.own && c.hops[i].on) {
+            hop_put(&c.hops[i], c.own, i, 0, body, sizeof body);
+        }
+    }
+}
+
 static void send_members(void) {
     uint8_t body[7 + COOP_SEATS * (7 + NAME_MOST + OPENRAC_P2P_OFFER_MOST)];
     size_t size = 7;
@@ -475,6 +491,17 @@ static void take_inner(int from, const uint8_t* body, size_t size, int64_t now) 
             c.hops[from].loading = body[1] != 0;
             c.loading = body[1] != 0 ? c.loading | 1u << from : c.loading & ~(1u << from);
             c.members_due |= c.own == c.hub;
+        }
+        break;
+    case MOVIE:
+        if (size == 2 && c.own == c.hub && from != c.hub && from >= 0 && from < COOP_SEATS) {
+            c.movied = body[1] != 0 ? c.movied | 1u << from : c.movied & ~(1u << from);
+            send_movies();
+        }
+        break;
+    case MOVIES:
+        if (size == 2 && from == c.hub && c.own >= 0) {
+            c.movied = (body[1] & ~(1u << c.own)) | (c.movied & 1u << c.own);
         }
         break;
     case BYE:
@@ -1078,6 +1105,7 @@ static const char* stun_servers(void) {
 
 const struct coop_link* coop_link_code_host(int most, int port) {
     coop_link_code_close();
+    openrac_movie_blank_hook = pump_in_movie;
 
     if (!openrac_p2p_random(c.secret, sizeof c.secret)) {
         return NULL;
@@ -1125,6 +1153,7 @@ const struct coop_link* coop_link_code_join(const char* code) {
     uint8_t secret[OPENRAC_CODE_SECRET];
 
     coop_link_code_close();
+    openrac_movie_blank_hook = pump_in_movie;
 
     if (!openrac_code_read_join(code, &address, &port, secret)) {
         return NULL;
@@ -1212,6 +1241,46 @@ void coop_link_code_close(void) {
 
 void coop_link_code_tick(void) {
     pump();
+}
+
+void coop_link_code_movie(int reached) {
+    const uint8_t body[2] = {MOVIE, (uint8_t)(reached != 0)};
+
+    if (c.p2p == NULL || c.own < 0) {
+        return;
+    }
+
+    if (reached) {
+        c.movied |= 1u << c.own;
+    } else {
+        /* The host begins a level for all: nobody has its movie yet. */
+        c.movied = c.own == c.hub ? 0 : c.movied & ~(1u << c.own);
+    }
+
+    if (c.own == c.hub) {
+        send_movies();
+    } else if (c.hops[c.hub].on) {
+        hop_put(&c.hops[c.hub], c.own, c.hub, 0, body, sizeof body);
+    }
+
+    pump();
+}
+
+unsigned coop_link_code_movie_waits(unsigned seats) {
+    if (c.p2p == NULL || c.own < 0) {
+        return 0;
+    }
+
+    pump();
+    return seats & c.here & ~c.movied & ~(1u << c.own);
+}
+
+/* While a movie plays (the host's first cutscene, while the others wait in the staging menu): the
+ * game's ticks stand still, but the others must still hear this player. */
+static void pump_in_movie(void) {
+    if (c.p2p != NULL) {
+        pump();
+    }
 }
 
 int coop_link_code_phase(void) {

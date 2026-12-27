@@ -36,6 +36,7 @@
 #include "coop_state.h"
 #include "coop_step.h"
 #include "mp_net.h"
+#include "openrac/movie_hook.h"
 #include "openrac/game_host.h"
 #include "openrac/game_lib.h"
 #include "openrac/guest.h"
@@ -810,6 +811,39 @@ static void rest(int64_t from, int ms, unsigned seats) {
     }
 
     openrac_game_vsync();
+}
+
+#define MOVIE_WAIT_MS 30000 /* the longest a level's first cutscene waits for the others to reach it */
+
+/* A movie is about to play (openrac/movie_hook.h): a level's first cutscene waits, up to
+ * MOVIE_WAIT_MS, for the players of a code game who have not reached it yet, so all see it at once. */
+static void movie_starts(void) {
+    if (s.link == NULL) {
+        return;
+    }
+
+    coop_link_code_movie(1);
+
+    const int64_t from = openrac_net_ms();
+    unsigned waits = coop_link_code_movie_waits(s.seats);
+
+    if (waits != 0) {
+        fprintf(stderr, "[info] rac4: co-op: the movie waits for seats 0x%x, not at it yet\n", waits);
+    }
+
+    while (waits != 0 && openrac_net_ms() - from < MOVIE_WAIT_MS) {
+        rest(from, 16, waits);
+        waits = coop_link_code_movie_waits(s.seats);
+    }
+
+    if (openrac_net_ms() - from >= 100) {
+        fprintf(
+            stderr,
+            "[info] rac4: co-op: the movie waited %d ms%s\n",
+            (int)(openrac_net_ms() - from),
+            waits != 0 ? ", and starts without them" : ""
+        );
+    }
 }
 
 /* Everything that came, and the pieces that may go. */
@@ -1593,6 +1627,7 @@ static void go_to_level(void) {
     );
     /* The multiplayer menus' program loads a map as online games do, and would wait for its players. */
     RAC4_HERE(int32_t, MULTIPLAYER) = 0;
+    coop_link_code_movie(0); /* this level's first cutscene is still to come */
     s.went[0] = s.level;
     s.went[1] = s.mission;
 
@@ -1620,6 +1655,19 @@ static void go_to_level(void) {
     s.pads = s.seats;
     s.loads = rac4_program_loads();
     s.link->loads(1);
+
+    /* A test's slow load (a console's), OPENRAC_RAC4_COOP_SLOW_LOAD milliseconds: nothing is read meanwhile. */
+    const char* slow = getenv("OPENRAC_RAC4_COOP_SLOW_LOAD");
+
+    if (slow != NULL && atoi(slow) > 0) {
+        const int64_t until = openrac_net_ms() + atoi(slow);
+
+        fprintf(stderr, "[info] rac4: co-op: a test's load takes %d ms longer\n", atoi(slow));
+
+        while (openrac_net_ms() < until) {
+            /* nothing: the program stands still, as in a long load */
+        }
+    }
 
     /* What the first two wear; the others' is only drawn (rac4_coop_skin). Who chose nothing wears the
      * campaign's newest armour, which it puts on by itself. */
@@ -1830,6 +1878,7 @@ static void on_frame(unsigned frame) {
 }
 
 void rac4_coop_install(void) {
+    openrac_movie_start_hook = movie_starts;
     const char* test = openrac_env_string("OPENRAC_RAC4_COOP");
     int port = 0, ms = 0, lost = 0;
 

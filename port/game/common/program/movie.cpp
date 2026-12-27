@@ -21,6 +21,7 @@
 #include "common/precise_wait.h"
 #include "openrac/frame.h"
 #include "openrac/game_host.h"
+#include "openrac/movie_hook.h"
 #include "openrac/sound_engine.h"
 #include "program/movie_clock.h"
 #include "program/program.h"
@@ -34,6 +35,11 @@
 #endif
 
 namespace openrac::program {
+
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables): set by C code (openrac/movie_hook.h)
+extern "C" void (*openrac_movie_blank_hook)(void) = nullptr;
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables): set by C code (openrac/movie_hook.h)
+extern "C" void (*openrac_movie_start_hook)(void) = nullptr;
 
 namespace {
 
@@ -245,6 +251,11 @@ void record_picture(const MovieRun& run, int blanks, std::uint32_t black) {
 // Draws the picture shown, by the game or in the window, and runs or paces the blank of a game
 // that draws it. Leaves the program when the window was closed.
 void draw_blank(MovieRun& run) {
+    // An online game keeps its connections alive (openrac/movie_hook.h), on every blank.
+    if (openrac_movie_blank_hook != nullptr) {
+        openrac_movie_blank_hook();
+    }
+
     // Nothing is drawn before the first picture is decoded.
     if (run.shown) {
         media::frame_to_rgba(*run.shown, run.rgba);
@@ -269,6 +280,7 @@ void draw_blank(MovieRun& run) {
 
     // The game is not stalled while its movie plays, so its own sound plays on under the movie.
     openrac_sound_ticked();
+
 
     // The list the game's player sends each blank, as a tick of the game.
     if (run.overlay != nullptr && run.shown) {
@@ -396,6 +408,11 @@ int play_movie(
     void (*overlay)(const std::uint8_t* rgba, int width, int height, int blanks),
     void (*captions)(int blanks)
 ) {
+    // An online game's players start it together (openrac/movie_hook.h).
+    if (openrac_movie_start_hook != nullptr) {
+        openrac_movie_start_hook();
+    }
+
     // A movie left out goes on as if it had been skipped: the movie player's Start-skip result.
     if (left_out(lsn)) {
         return 1;

@@ -484,6 +484,10 @@ const char* openrac_game_coop_relay(void) {
     return "";
 }
 
+/* No movie plays here (game/common/program/movie.cpp). */
+void (*openrac_movie_blank_hook)(void) = NULL;
+void (*openrac_movie_start_hook)(void) = NULL;
+
 void rac4_mp_log(const char* format, ...) {
     (void)format;
 }
