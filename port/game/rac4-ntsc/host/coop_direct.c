@@ -160,8 +160,13 @@ void coop_direct_tick(
     }
 
     if (openrac_p2p_revision(d.p2p) != d.offered) {
+        char outside[24];
+
         d.offered = openrac_p2p_revision(d.p2p);
         untold = others;
+        openrac_p2p_outside(d.p2p, outside);
+        /* Only this computer's log: whether a STUN server answered through the router. */
+        rac4_mp_log("coop direct: seen from outside as %s", outside[0] ? outside : "(unknown)");
     }
     if (untold != 0) {
         tell(untold, session, say);
