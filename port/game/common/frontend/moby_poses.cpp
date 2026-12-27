@@ -168,7 +168,10 @@ void MobyReader::read_views() {
         }
     }
 
-    m_per_view = m_pass.world_ran && !m_free_camera && views_drawn >= 2;
+    // One view alone is tested from its own camera too: online co-op keeps only this computer's
+    // player's view of the ones the game draws, and the camera the frame holds may be another's (the
+    // other player's hero and targets went undrawn once that player's camera turned away).
+    m_per_view = m_pass.world_ran && !m_free_camera && views_drawn >= 1;
 }
 
 void MobyReader::follow_sleeping_mobys() {
