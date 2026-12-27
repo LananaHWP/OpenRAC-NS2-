@@ -18,6 +18,7 @@
  * start again from nothing, so a piece of the old ones is never taken for a new one. */
 #include "coop_link_code.h"
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -49,7 +50,19 @@
 #define EVERYONE 0xFFu
 #define NOBODY 0xFFu
 
-#define SAY(...) fprintf(stderr, "[info] rac4: co-op code: " __VA_ARGS__)
+static int64_t now_ms(void);
+
+/* A line of the log, with the time (the console's log has none of its own). */
+static void say(const char* format, ...) {
+    va_list args;
+
+    fprintf(stderr, "[info] rac4: co-op code: %lld ms: ", (long long)now_ms());
+    va_start(args, format);
+    vfprintf(stderr, format, args);
+    va_end(args);
+}
+
+#define SAY(...) say(__VA_ARGS__)
 
 enum inner {
     MEMBERS = 1, /* u8 here, u8 seated, u8 loading, u8 most, u8 hub, u8 epoch, then of each seat: u8

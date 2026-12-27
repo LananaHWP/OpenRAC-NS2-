@@ -3,11 +3,12 @@
  *
  * The codes players pass each other to play together without a server (openrac/net_p2p.h's door).
  *
- * A join code names where the host may be reached and a secret: the IPv4 address, 5 bytes of secret and
- * a check (10 bytes), written as 16 letters of Crockford's base32 in groups of four,
- * "ABCD-EFGH-JKMN-PQRS", when the host is on OPENRAC_CODE_PORT; on another port, the port follows the
- * address (12 bytes, 20 letters). A reply code is what a joiner whose knocks do not get through sends
- * back: his own outside place and a check that only the code's secret makes, 12 letters.
+ * A join code names where the host may be reached and a secret, like a PIN: the IPv4 address and 2 bytes
+ * of secret, with 2 bits of check, written as 10 letters of base32 without 0, O, 1 or I (2-9 and A-Z), in groups of five,
+ * "ABCDE-FGHJK", when the host is on OPENRAC_CODE_PORT; on another port the port follows the address
+ * (13 letters, 1 bit of check). The host takes only a few wrong guesses a minute (net_p2p.h's door).
+ * A reply code is what a joiner whose knocks do not get through sends back: his own outside place and
+ * 2 bits of a check that the code's secret makes, 10 letters.
  *
  * Reading forgives what people mistype: case, spaces and dashes, O for 0 and I or L for 1. */
 #ifndef OPENRAC_NET_CODE_H
@@ -20,7 +21,7 @@
 extern "C" {
 #endif
 
-#define OPENRAC_CODE_SECRET 5
+#define OPENRAC_CODE_SECRET 2
 /* The port a code names without writing it. */
 #define OPENRAC_CODE_PORT 47340
 /* Room for a code with its dashes and the end. */

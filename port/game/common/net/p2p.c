@@ -95,6 +95,8 @@ enum kind {
 #define KNOCKS 8
 #define KNOCK_EVERY 200
 #define SWEEP_EACH 16
+#define WRONG_MOST 10
+#define WRONG_MS 60000
 #define OPEN_EVERY 250
 #define OPEN_MS 30000
 
@@ -113,7 +115,8 @@ struct peer {
     int has_way;
     struct place way; /* where he answered from */
     int64_t heard, offered, next_probe;
-    int64_t direct; /* when he was last heard on a way of his own, not the relay's */
+    int64_t direct;    /* when he was last heard on a way of his own, not the relay's */
+    int64_t way_heard; /* when he was last heard on his way */
     int rtt;
     uint64_t high, seen; /* his numbers: the highest, and a bit for each of the 64 below it */
 };
@@ -170,7 +173,10 @@ struct door {
     uint32_t sweep;
     int sweep_at;
     uint16_t sweep_port;
-    /* The host's. */
+    /* The host's. Wrong guesses at the code's secret since `wrong_since`: past WRONG_MOST a minute, no
+     * knock is heard until the minute is over (a code's secret is short, like a PIN). */
+    int wrong;
+    int64_t wrong_since;
     struct knock knocks[KNOCKS];
     struct place open_to;
     int64_t open_until, open_next;
@@ -704,9 +710,42 @@ static int64_t probe_every(const struct peer* peer, int64_t now) {
                                   : LATER_EVERY;
 }
 
-/* A direct way that still answers is kept over the relay's. */
-static int keeps_direct(const struct peer* peer, struct place from, int64_t now) {
-    return relayed(from) && peer->has_way && !relayed(peer->way) && now - peer->direct < 3000;
+/* How good a way is: the relay's 0, an outside address 1, one of a home network 2 (a router that
+ * sends its own outside address back in may do it for a while only). */
+static int rank(struct place at) {
+    const uint32_t a = ntohl(at.address);
+
+    if (relayed(at)) {
+        return 0;
+    }
+
+    return (a >> 24) == 10 || (a >> 24) == 127 || (a >> 20) == 0xAC1u || (a >> 16) == 0xC0A8u
+                   || (a >> 16) == 0xA9FEu
+               ? 2
+               : 1;
+}
+
+/* A way that still answers is kept over a worse one. */
+static int keeps_way(const struct peer* peer, struct place from, int64_t now) {
+    return peer->has_way && rank(from) < rank(peer->way) && now - peer->way_heard < 3000;
+}
+
+/* Takes `at` as the way to `seat`, and says so when it is another. */
+static void set_way(struct peer* peer, int seat, struct place at, int64_t now) {
+    static int said;
+
+    if ((!peer->has_way || !same(peer->way, at)) && said < 64) {
+        const uint32_t a = ntohl(at.address);
+
+        said++;
+        fprintf(stderr, "[info] p2p: %lld ms: seat %d's way is %u.%u.%u.%u:%u (%s)\n", (long long)now, seat,
+                (unsigned)(a >> 24), (unsigned)(a >> 16 & 0xFFu), (unsigned)(a >> 8 & 0xFFu), (unsigned)(a & 0xFFu),
+                (unsigned)at.port, rank(at) == 0 ? "the relay" : rank(at) == 1 ? "outside" : "this network");
+    }
+
+    peer->has_way = 1;
+    peer->way = at;
+    peer->way_heard = now;
 }
 
 static int way_works(const struct peer* peer, int64_t now) {
@@ -742,9 +781,15 @@ static void take_door(openrac_p2p* p, const uint8_t* in, size_t size, struct pla
 
     nonce_of(in, nonce);
 
-    if (door == NULL
-        || mbedtls_chachapoly_auth_decrypt(&door->seal, length, nonce, in, HEAD, in + HEAD + length, in + HEAD, body)
-               != 0) {
+    if (door == NULL) {
+        return;
+    }
+    if (mbedtls_chachapoly_auth_decrypt(&door->seal, length, nonce, in, HEAD, in + HEAD + length, in + HEAD, body)
+        != 0) {
+        /* The room's number but not its key: a wrong guess as well. */
+        if (in[4] == KNOCK && p->own != NO_SEAT) {
+            door->wrong++;
+        }
         return;
     }
 
@@ -794,8 +839,7 @@ static void take_door(openrac_p2p* p, const uint8_t* in, size_t size, struct pla
 
             /* The way the seat came is one that works. */
             add_place(peer, from);
-            peer->has_way = 1;
-            peer->way = from;
+            set_way(peer, host, from, now);
             peer->heard = now;
         }
     }
@@ -815,7 +859,26 @@ static void take_packet(openrac_p2p* p, const uint8_t* in, size_t size, struct p
         p->stun_next = now + STUN_AGAIN;
         return;
     }
-    if (size < HEAD + TAG || size > WIRE_MOST || get32(in) != MAGIC || get32(in + 8) != p->room) {
+    if (size < HEAD + TAG || size > WIRE_MOST || get32(in) != MAGIC) {
+        return;
+    }
+    /* A knock at a host's door: one of another room is a wrong guess at the code. */
+    if (in[4] == KNOCK && p->door != NULL && p->own != NO_SEAT) {
+        struct door* const door = p->door;
+
+        if (now - door->wrong_since > WRONG_MS) {
+            door->wrong_since = now;
+            door->wrong = 0;
+        }
+        if (door->wrong >= WRONG_MOST) {
+            return;
+        }
+        if (get32(in + 8) != p->room) {
+            door->wrong++;
+            return;
+        }
+    }
+    if (get32(in + 8) != p->room) {
         return;
     }
     if (in[4] >= KNOCK) {
@@ -847,6 +910,9 @@ static void take_packet(openrac_p2p* p, const uint8_t* in, size_t size, struct p
     if (!relayed(from)) {
         peer->direct = now;
     }
+    if (peer->has_way && same(peer->way, from)) {
+        peer->way_heard = now;
+    }
 
     switch (in[4]) {
     case PROBE:
@@ -865,9 +931,8 @@ static void take_packet(openrac_p2p* p, const uint8_t* in, size_t size, struct p
         if (length == 14 && get32(body) == p->token) {
             const int rtt = (int)((uint32_t)now - get32(body + 4));
 
-            if (!peer->has_way || (!same(peer->way, from) && !keeps_direct(peer, from, now))) {
-                peer->has_way = 1;
-                peer->way = from;
+            if (!peer->has_way || (!same(peer->way, from) && !keeps_way(peer, from, now))) {
+                set_way(peer, seat, from, now);
             }
 
             peer->rtt = peer->rtt < 0 ? rtt : (peer->rtt * 7 + rtt) / 8;
@@ -877,8 +942,8 @@ static void take_packet(openrac_p2p* p, const uint8_t* in, size_t size, struct p
         keep(p, seat, body, length);
 
         /* A peer that moved (a router's new port) is followed. */
-        if (peer->has_way && !same(peer->way, from) && !keeps_direct(peer, from, now)) {
-            peer->way = from;
+        if (peer->has_way && !same(peer->way, from) && !keeps_way(peer, from, now)) {
+            set_way(peer, seat, from, now);
         }
         break;
     default:
@@ -1499,8 +1564,7 @@ int openrac_p2p_admit(openrac_p2p* p, uint32_t knock, int seat, int64_t now) {
         struct peer* const peer = &p->peers[seat];
 
         add_place(peer, k->from);
-        peer->has_way = 1;
-        peer->way = k->from;
+        set_way(peer, seat, k->from, now);
         peer->heard = now;
         k->seat = seat;
         send_seat(p, k);

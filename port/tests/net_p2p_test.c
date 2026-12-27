@@ -508,23 +508,24 @@ static void relay(void) {
 
 /* Codes: what is written is read back, mistyped letters are forgiven, a wrong one is caught. */
 static void codes(void) {
-    const uint8_t secret[OPENRAC_CODE_SECRET] = {0xDE, 0xAD, 0xBE, 0xEF, 0x01};
-    const uint8_t other[OPENRAC_CODE_SECRET] = {0xDE, 0xAD, 0xBE, 0xEF, 0x02};
+    const uint8_t secret[OPENRAC_CODE_SECRET] = {0xDE, 0xAD};
+    const uint8_t other[OPENRAC_CODE_SECRET] = {0xDE, 0xAE};
     char text[OPENRAC_CODE_TEXT], typed[OPENRAC_CODE_TEXT];
     uint8_t back[OPENRAC_CODE_SECRET];
     uint32_t address = 0;
     uint16_t port = 0;
 
     openrac_code_join(text, htonl(0xC0A80117u), 47340, secret);
-    CHECK(strlen(text) == 19 && text[4] == '-'); /* the usual port: 16 letters */
+    CHECK(strlen(text) == 11 && text[5] == '-'); /* the usual port: 10 letters */
     CHECK(openrac_code_read_join(text, &address, &port, back));
     CHECK(address == htonl(0xC0A80117u) && port == 47340 && memcmp(back, secret, sizeof back) == 0);
 
-    /* Lower case, spaces for dashes, O for 0 and L for 1. */
+    /* Lower case, spaces for dashes, 1 for L; never a 0 or an O. */
+    CHECK(strpbrk(text, "0O1I") == NULL);
     for (size_t i = 0; i <= strlen(text); i++) {
         const char c = text[i];
 
-        typed[i] = c == '-' ? ' ' : c == '0' ? 'o' : c == '1' ? 'l' : (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c;
+        typed[i] = c == '-' ? ' ' : c == 'L' ? '1' : (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c;
     }
     CHECK(openrac_code_read_join(typed, &address, &port, back));
     CHECK(address == htonl(0xC0A80117u) && port == 47340);
@@ -535,14 +536,14 @@ static void codes(void) {
     CHECK(!openrac_code_read_join(typed, &address, &port, back));
     CHECK(!openrac_code_read_join("ABCD-EFGH", &address, &port, back));
 
-    /* Another port is written: 20 letters. */
+    /* Another port is written: 13 letters. */
     openrac_code_join(text, htonl(0x5DB8D822u), 51607, secret);
-    CHECK(strlen(text) == 24);
+    CHECK(strlen(text) == 15);
     CHECK(openrac_code_read_join(text, &address, &port, back));
     CHECK(address == htonl(0x5DB8D822u) && port == 51607 && memcmp(back, secret, sizeof back) == 0);
 
     openrac_code_reply(text, htonl(0x5DB8D822u), 51607, secret);
-    CHECK(strlen(text) == 14);
+    CHECK(strlen(text) == 11);
     CHECK(openrac_code_read_reply(text, &address, &port, secret));
     CHECK(address == htonl(0x5DB8D822u) && port == 51607);
     CHECK(!openrac_code_read_reply(text, &address, &port, other));
