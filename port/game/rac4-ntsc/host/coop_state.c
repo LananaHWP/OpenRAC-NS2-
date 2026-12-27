@@ -47,6 +47,22 @@ static struct {
 static int s_part_count;
 static uint32_t s_parts_size;
 
+int coop_state_snapshot(const char* path) {
+    FILE* f = fopen(path, "wb");
+    int ok = f != NULL;
+
+    /* The guest's memory, its scratchpad, then the parts handed over with them, in their order. */
+    ok = ok && fwrite(G(0), 1, GUEST_RAM_SIZE, f) == GUEST_RAM_SIZE;
+    ok = ok && fwrite(G(GUEST_SCRATCHPAD), 1, GUEST_SCRATCHPAD_SIZE, f) == GUEST_SCRATCHPAD_SIZE;
+
+    for (int i = 0; ok && i < s_part_count; i++) {
+        ok = fwrite(s_parts[i].bytes, 1, s_parts[i].size, f) == s_parts[i].size;
+    }
+
+    ok = f != NULL && fclose(f) == 0 && ok;
+    return ok;
+}
+
 void coop_state_add(void* bytes, uint32_t size) {
     if (s_part_count == PARTS_MOST) {
         fprintf(stderr, "[error] rac4: co-op: too many parts of memory to hand over\n");

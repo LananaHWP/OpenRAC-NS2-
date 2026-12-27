@@ -21,6 +21,9 @@ void coop_state_add(void* bytes, uint32_t size);
 
 /* The checksum of each page. */
 void coop_state_sums(uint32_t sums[COOP_PAGES]);
+/* Writes the guest's memory, its scratchpad and the parts handed over with them to `path`, to compare
+ * one game's with another's afterwards; 0 if it could not. */
+int coop_state_snapshot(const char* path);
 
 /* One checksum of the pages from `first` to before `end`, without what differs between two computers that
  * are in step: the online clock, the sound's channels and what is drawn for one view only. */

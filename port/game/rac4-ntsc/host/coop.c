@@ -1190,6 +1190,63 @@ static void wait_for_pads(void) {
     s.waited_most = took > s.waited_most ? took : s.waited_most;
 }
 
+/* A test's snapshots of the memory, at the ticks OPENRAC_RAC4_COOP_SNAPSHOTS lists ("120,150,300"), each
+ * once, all players at the same point of the same tick: coop-snap-<seat>-<tick>.bin in this program's
+ * folder (on the console beside stderr.txt), compared afterwards by a script. */
+#define SNAPSHOTS_MOST 64
+
+static void snapshot(void) {
+    static uint32_t ticks[SNAPSHOTS_MOST];
+    static int count = -1;
+    static uint64_t done;
+
+    if (count < 0) {
+        const char* list = getenv("OPENRAC_RAC4_COOP_SNAPSHOTS");
+
+        count = 0;
+
+        while (list != NULL && *list != '\0' && count < SNAPSHOTS_MOST) {
+            char* end;
+            const unsigned long tick = strtoul(list, &end, 10);
+
+            if (end == list) {
+                break;
+            }
+
+            ticks[count++] = (uint32_t)tick;
+            list = *end == ',' ? end + 1 : end;
+        }
+        if (count > 0) {
+            fprintf(stderr, "[info] rac4: co-op: %d snapshots of the memory asked for\n", count);
+        }
+    }
+
+    for (int i = 0; i < count; i++) {
+        if (ticks[i] != s.step.tick || (done >> i & 1u)) {
+            continue;
+        }
+
+        char path[256];
+        const int64_t from = openrac_net_ms();
+
+#ifdef OPENRAC_S2_HOME
+        snprintf(path, sizeof path, "%s/coop-snap-%d-%u.bin", OPENRAC_S2_HOME, s.own, (unsigned)s.step.tick);
+#else
+        snprintf(path, sizeof path, "coop-snap-%d-%u.bin", s.own, (unsigned)s.step.tick);
+#endif
+        done |= 1ull << i;
+        fprintf(
+            stderr,
+            "[info] rac4: co-op: snapshot of tick %u, run %u, to %s: %s (%d ms)\n",
+            (unsigned)s.step.tick,
+            (unsigned)s.run,
+            path,
+            coop_state_snapshot(path) ? "written" : "NOT written",
+            (int)(openrac_net_ms() - from)
+        );
+    }
+}
+
 /* The sums of this tick's share of the memory; the guests tell the host each whole round. */
 static void sum_memory(void) {
     const uint32_t tick = s.step.tick;
@@ -1305,6 +1362,7 @@ static void run_tick(void) {
     }
 
     show_others(0);
+    snapshot();
     sum_memory();
     coop_step_take(&s.step, s.now);
     rac4_coop_mouse_tick(s.step.tick - 1, s.own, s.now);
