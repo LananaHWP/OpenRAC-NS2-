@@ -52,8 +52,22 @@ struct coop_room_kept {
     uint8_t bytes[];
 };
 
+/* What carries a room other than a server's client: the join code's link (coop_link_code.h). */
+struct coop_room_net {
+    int (*send)(int to, int channel, const uint8_t* bytes, size_t size);
+    /* Whether this player is in the room, and its code then. */
+    int (*in)(char code[MP_CODE]);
+    int (*own)(void);
+    int (*host)(void);
+    /* The session of `seat`'s player, 0 for nobody. */
+    int32_t (*session)(int seat);
+    /* Whether `seat`'s player keeps his seat but is not heard (this player's own: his link). */
+    int (*away)(int seat);
+};
+
 struct coop_room {
     struct mp_client* client;
+    const struct coop_room_net* net; /* instead of the client */
     int in; /* the client's room plays the campaign */
     char code[MP_CODE];
     int own, host; /* seats, -1 before they are known */
@@ -74,6 +88,8 @@ struct coop_room {
 void coop_room_init(struct coop_room* r);
 /* `client` may be NULL, and is another one with each link. */
 void coop_room_use(struct coop_room* r, struct mp_client* client);
+/* The room is carried by `net` until it is given a client again; NULL: by nothing. */
+void coop_room_use_net(struct coop_room* r, const struct coop_room_net* net);
 /* A room of this player's own is asked for: the plan it opens with. */
 void coop_room_plan_new(struct coop_room* r, const struct coop_room_plan* plan);
 

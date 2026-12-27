@@ -42,6 +42,7 @@ typedef int socket_t;
 
 #include <mbedtls/chachapoly.h>
 #include <mbedtls/platform_util.h>
+#include <mbedtls/sha256.h>
 #include <psa/crypto.h>
 
 #if defined(OPENRAC_SWITCH2)
@@ -77,8 +78,19 @@ void openrac_switch2_net_init(void); /* platform_switch2/compat.c */
 enum kind {
     PROBE = 1, /* u32 token, u32 time: answer me */
     ANSWER,    /* u32 token, u32 time, u32 address, u16 port: where the probe came from */
-    DATA
+    DATA,
+    /* Sealed with the door's key (a code's secret): */
+    KNOCK, /* from a player with no seat: u32 his knock's number, his offer */
+    SEAT,  /* the host's answer: u32 the knock's number, u8 the seat, the host's offer */
+    OPEN   /* the host's, to a joiner's place, so that his router lets the joiner in: nothing */
 };
+
+#define NO_SEAT 0xFFu
+#define KNOCK_PLACES 4
+#define KNOCKS 8
+#define KNOCK_EVERY 200
+#define OPEN_EVERY 250
+#define OPEN_MS 30000
 
 struct place {
     uint32_t address; /* network order */
@@ -129,6 +141,28 @@ struct impairment {
     int count;
 };
 
+struct knock {
+    uint32_t id;
+    struct place from;
+    int seat; /* -1 while it waits */
+    size_t size;
+    uint8_t offer[OPENRAC_P2P_OFFER_MOST];
+};
+
+struct door {
+    mbedtls_chachapoly_context seal;
+    uint64_t number; /* from a random start: several joiners share the key */
+    /* The joiner's. */
+    uint32_t id;
+    struct place places[KNOCK_PLACES];
+    int count;
+    int64_t next;
+    /* The host's. */
+    struct knock knocks[KNOCKS];
+    struct place open_to;
+    int64_t open_until, open_next;
+};
+
 struct openrac_p2p {
     socket_t fd;
     uint32_t room;
@@ -157,6 +191,8 @@ struct openrac_p2p {
     /* A test's bad network: what is held back, and the time now (the last tick or send). */
     struct impairment* bad;
     int64_t clock;
+
+    struct door* door; /* NULL until a code's secret opens it */
 };
 
 /* ---- Bytes ---- */
@@ -487,6 +523,32 @@ static void send_sealed(
     }
 }
 
+static void send_door(openrac_p2p* p, enum kind kind, int to, struct place at, const uint8_t* body, size_t size) {
+    uint8_t wire[WIRE_MOST], nonce[12];
+    const uint64_t number = ++p->door->number;
+
+    if (size > OPENRAC_P2P_BODY_MOST) {
+        return;
+    }
+
+    put32(wire, MAGIC);
+    wire[4] = (uint8_t)kind;
+    wire[5] = (uint8_t)p->own;
+    wire[6] = (uint8_t)to;
+    wire[7] = 0;
+    put32(wire + 8, p->room);
+    put32(wire + 12, (uint32_t)(number >> 32));
+    put32(wire + 16, (uint32_t)number);
+    nonce_of(wire, nonce);
+
+    if (mbedtls_chachapoly_encrypt_and_tag(
+            &p->door->seal, size, nonce, wire, HEAD, body, wire + HEAD, wire + HEAD + size
+        )
+        == 0) {
+        send_to(p, at, wire, HEAD + size + TAG);
+    }
+}
+
 /* Whether a number of the peer's is new; it is marked as seen. */
 static int fresh(struct peer* peer, uint64_t number) {
     if (number > peer->high) {
@@ -569,6 +631,79 @@ static void keep(openrac_p2p* p, int seat, const uint8_t* body, size_t size) {
     memcpy(m->bytes, body, size);
 }
 
+static void send_seat(openrac_p2p* p, const struct knock* k) {
+    uint8_t body[5 + OPENRAC_P2P_OFFER_MOST];
+
+    put32(body, k->id);
+    body[4] = (uint8_t)k->seat;
+    send_door(p, SEAT, NO_SEAT, k->from, body, 5 + openrac_p2p_offer(p, body + 5));
+}
+
+static void take_door(openrac_p2p* p, const uint8_t* in, size_t size, struct place from, int64_t now) {
+    uint8_t body[OPENRAC_P2P_BODY_MOST], nonce[12];
+    struct door* const door = p->door;
+    const size_t length = size - HEAD - TAG;
+
+    nonce_of(in, nonce);
+
+    if (door == NULL
+        || mbedtls_chachapoly_auth_decrypt(&door->seal, length, nonce, in, HEAD, in + HEAD + length, in + HEAD, body)
+               != 0) {
+        return;
+    }
+
+    /* A knock, at a host with a seat of his own. */
+    if (in[4] == KNOCK && in[5] == NO_SEAT && p->own != NO_SEAT && length > 4 && length - 4 <= OPENRAC_P2P_OFFER_MOST) {
+        const uint32_t id = get32(body);
+        struct knock* free_one = NULL;
+
+        for (int i = 0; i < KNOCKS; i++) {
+            struct knock* const k = &door->knocks[i];
+
+            if (k->id == id) {
+                k->from = from;
+
+                /* He knocks again: the seat did not reach him. */
+                if (k->seat >= 0) {
+                    send_seat(p, k);
+                }
+                return;
+            }
+            if (k->id == 0 && free_one == NULL) {
+                free_one = k;
+            }
+        }
+
+        if (free_one != NULL && id != 0) {
+            free_one->id = id;
+            free_one->from = from;
+            free_one->seat = -1;
+            free_one->size = length - 4;
+            memcpy(free_one->offer, body + 4, length - 4);
+        }
+        return;
+    }
+
+    /* The host's answer to this player's knock. */
+    if (in[4] == SEAT && p->own == NO_SEAT && in[6] == NO_SEAT && length > 5 && get32(body) == door->id
+        && body[4] < OPENRAC_P2P_PEERS && in[5] < OPENRAC_P2P_PEERS && in[5] != body[4]) {
+        const int host = in[5];
+
+        p->own = body[4];
+        p->revision++;
+
+        if (openrac_p2p_take_offer(p, host, body + 5, length - 5, now)) {
+            struct peer* const peer = &p->peers[host];
+
+            /* The way the seat came is one that works. */
+            add_place(peer, from);
+            peer->has_way = 1;
+            peer->way = from;
+            peer->heard = now;
+        }
+    }
+}
+
 static void take_packet(openrac_p2p* p, const uint8_t* in, size_t size, struct place from, int64_t now) {
     uint8_t body[OPENRAC_P2P_BODY_MOST], nonce[12];
     struct place seen;
@@ -583,8 +718,14 @@ static void take_packet(openrac_p2p* p, const uint8_t* in, size_t size, struct p
         p->stun_next = now + STUN_AGAIN;
         return;
     }
-    if (size < HEAD + TAG || size > WIRE_MOST || get32(in) != MAGIC || get32(in + 8) != p->room
-        || in[6] != p->own || in[5] >= OPENRAC_P2P_PEERS || in[5] == p->own) {
+    if (size < HEAD + TAG || size > WIRE_MOST || get32(in) != MAGIC || get32(in + 8) != p->room) {
+        return;
+    }
+    if (in[4] >= KNOCK) {
+        take_door(p, in, size, from, now);
+        return;
+    }
+    if (in[6] != p->own || in[5] >= OPENRAC_P2P_PEERS || in[5] == p->own) {
         return;
     }
 
@@ -651,7 +792,7 @@ openrac_p2p* openrac_p2p_open(uint32_t room, int own, const char* stun, int port
     struct sockaddr_in here;
     socklen_t size = sizeof here;
 
-    if (own < 0 || own >= OPENRAC_P2P_PEERS || psa_crypto_init() != PSA_SUCCESS) {
+    if ((own < 0 && own != OPENRAC_P2P_NO_SEAT) || own >= OPENRAC_P2P_PEERS || psa_crypto_init() != PSA_SUCCESS) {
         return NULL;
     }
 
@@ -677,7 +818,7 @@ openrac_p2p* openrac_p2p_open(uint32_t room, int own, const char* stun, int port
 
     p->fd = socket(AF_INET, SOCK_DGRAM, 0);
     p->room = room;
-    p->own = own;
+    p->own = own < 0 ? (int)NO_SEAT : own;
 
     if (p->fd == NO_SOCKET) {
         goto broken;
@@ -694,6 +835,11 @@ openrac_p2p* openrac_p2p_open(uint32_t room, int own, const char* stun, int port
     }
 
     p->port = ntohs(here.sin_port);
+    {
+        const int on = 1; /* a joiner's knocks may go to the whole network */
+
+        setsockopt(p->fd, SOL_SOCKET, SO_BROADCAST, (const char*)&on, sizeof on);
+    }
     mbedtls_chachapoly_init(&p->seal);
     mbedtls_chachapoly_setkey(&p->seal, p->key);
 
@@ -750,6 +896,12 @@ void openrac_p2p_close(openrac_p2p* p) {
     free(p->bad);
     mbedtls_chachapoly_free(&p->seal);
 
+    if (p->door != NULL) {
+        mbedtls_chachapoly_free(&p->door->seal);
+        mbedtls_platform_zeroize(p->door, sizeof *p->door);
+        free(p->door);
+    }
+
     for (int i = 0; i < OPENRAC_P2P_PEERS; i++) {
         mbedtls_chachapoly_free(&p->peers[i].open);
     }
@@ -760,6 +912,35 @@ void openrac_p2p_close(openrac_p2p* p) {
 #if defined(_WIN32) && !defined(OPENRAC_SWITCH2)
     WSACleanup();
 #endif
+}
+
+static void door_tick(openrac_p2p* p, int64_t now) {
+    struct door* const door = p->door;
+
+    if (door == NULL) {
+        return;
+    }
+    /* The joiner knocks until he has a seat. */
+    if (p->own == NO_SEAT && door->count > 0 && now >= door->next) {
+        uint8_t body[4 + OPENRAC_P2P_OFFER_MOST];
+
+        put32(body, door->id);
+
+        const size_t size = 4 + openrac_p2p_offer(p, body + 4);
+
+        for (int i = 0; i < door->count; i++) {
+            send_door(p, KNOCK, 0, door->places[i], body, size);
+        }
+
+        door->next = now + KNOCK_EVERY;
+    }
+    /* The host opens his router to a joiner's place for a while. */
+    if (now < door->open_until && now >= door->open_next) {
+        uint8_t nothing[4] = {0};
+
+        send_door(p, OPEN, NO_SEAT, door->open_to, nothing, sizeof nothing);
+        door->open_next = now + OPEN_EVERY;
+    }
 }
 
 void openrac_p2p_tick(openrac_p2p* p, int64_t now) {
@@ -801,6 +982,8 @@ void openrac_p2p_tick(openrac_p2p* p, int64_t now) {
         p->stun_next =
             now + (p->has_outside || now - p->stun_since > STUN_GIVE_UP ? STUN_AGAIN : STUN_EVERY);
     }
+
+    door_tick(p, now);
 
     for (int seat = 0; seat < OPENRAC_P2P_PEERS; seat++) {
         struct peer* const peer = &p->peers[seat];
@@ -917,6 +1100,12 @@ void openrac_p2p_forget(openrac_p2p* p, int seat) {
         mbedtls_platform_zeroize(peer, sizeof *peer);
         mbedtls_chachapoly_init(&peer->open);
         peer->rtt = -1;
+
+        for (int i = 0; p->door != NULL && i < KNOCKS; i++) {
+            if (p->door->knocks[i].seat == seat) {
+                memset(&p->door->knocks[i], 0, sizeof p->door->knocks[i]);
+            }
+        }
     }
 }
 
@@ -986,4 +1175,130 @@ void openrac_p2p_outside(const openrac_p2p* p, char out[24]) {
 
 int openrac_p2p_port(const openrac_p2p* p) {
     return p->port;
+}
+
+/* ---- Joining by a code ---- */
+
+static void door_key(const uint8_t* secret, size_t size, const char* what, uint8_t out[32]) {
+    mbedtls_sha256_context hash;
+
+    mbedtls_sha256_init(&hash);
+    mbedtls_sha256_starts(&hash, 0);
+    mbedtls_sha256_update(&hash, (const unsigned char*)what, strlen(what));
+    mbedtls_sha256_update(&hash, secret, size);
+    mbedtls_sha256_finish(&hash, out);
+    mbedtls_sha256_free(&hash);
+}
+
+uint32_t openrac_p2p_door_room(const uint8_t* secret, size_t size) {
+    uint8_t made[32];
+
+    door_key(secret, size, "openrac p2p room", made);
+
+    return get32(made) | 1u;
+}
+
+void openrac_p2p_door(openrac_p2p* p, const uint8_t* secret, size_t size) {
+    uint8_t key[32];
+
+    if (p == NULL || (p->door == NULL && (p->door = calloc(1, sizeof *p->door)) == NULL)) {
+        return;
+    }
+
+    mbedtls_chachapoly_free(&p->door->seal);
+    mbedtls_chachapoly_init(&p->door->seal);
+    door_key(secret, size, "openrac p2p door", key);
+    mbedtls_chachapoly_setkey(&p->door->seal, key);
+    mbedtls_platform_zeroize(key, sizeof key);
+
+    psa_generate_random((uint8_t*)&p->door->number, sizeof p->door->number);
+    p->door->number >>= 1; /* far from the end */
+
+    do {
+        psa_generate_random((uint8_t*)&p->door->id, sizeof p->door->id);
+    } while (p->door->id == 0);
+}
+
+void openrac_p2p_knock(openrac_p2p* p, uint32_t address, uint16_t port) {
+    if (p == NULL || p->door == NULL || p->door->count == KNOCK_PLACES || address == 0 || port == 0) {
+        return;
+    }
+
+    p->door->places[p->door->count++] = (struct place){address, port};
+}
+
+int openrac_p2p_seat(const openrac_p2p* p) {
+    return p == NULL || p->own == NO_SEAT ? OPENRAC_P2P_NO_SEAT : p->own;
+}
+
+uint32_t openrac_p2p_knocked(const openrac_p2p* p) {
+    for (int i = 0; p != NULL && p->door != NULL && i < KNOCKS; i++) {
+        if (p->door->knocks[i].id != 0 && p->door->knocks[i].seat < 0) {
+            return p->door->knocks[i].id;
+        }
+    }
+
+    return 0;
+}
+
+int openrac_p2p_admit(openrac_p2p* p, uint32_t knock, int seat, int64_t now) {
+    for (int i = 0; p != NULL && p->door != NULL && knock != 0 && i < KNOCKS; i++) {
+        struct knock* const k = &p->door->knocks[i];
+
+        if (k->id != knock || k->seat >= 0) {
+            continue;
+        }
+        if (seat < 0 || seat >= OPENRAC_P2P_PEERS || seat == p->own || k->size < 2) {
+            memset(k, 0, sizeof *k); /* refused: a new knock may come again */
+            return 0;
+        }
+
+        /* His offer names no seat yet: it is the seat given now. */
+        k->offer[1] = (uint8_t)seat;
+
+        if (!openrac_p2p_take_offer(p, seat, k->offer, k->size, now)) {
+            memset(k, 0, sizeof *k);
+            return 0;
+        }
+
+        struct peer* const peer = &p->peers[seat];
+
+        add_place(peer, k->from);
+        peer->has_way = 1;
+        peer->way = k->from;
+        peer->heard = now;
+        k->seat = seat;
+        send_seat(p, k);
+        return 1;
+    }
+
+    return 0;
+}
+
+void openrac_p2p_knock_back(openrac_p2p* p, uint32_t address, uint16_t port, int64_t now) {
+    if (p == NULL || p->door == NULL || address == 0 || port == 0) {
+        return;
+    }
+
+    p->door->open_to = (struct place){address, port};
+    p->door->open_until = now + OPEN_MS;
+    p->door->open_next = now;
+}
+
+int openrac_p2p_outside_place(const openrac_p2p* p, uint32_t* address, uint16_t* port) {
+    if (p == NULL || !p->has_outside) {
+        return 0;
+    }
+
+    *address = p->outside.address;
+    *port = p->outside.port;
+    return 1;
+}
+
+uint32_t openrac_p2p_lan(const openrac_p2p* p) {
+    return p != NULL && p->local_count > 1 ? p->locals[0].address : 0;
+}
+
+int openrac_p2p_random(void* out, size_t size) {
+    return psa_crypto_init() == PSA_SUCCESS && psa_generate_random((uint8_t*)out, size) == PSA_SUCCESS;
 }

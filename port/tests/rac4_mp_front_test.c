@@ -472,8 +472,12 @@ void openrac_game_warn(const char* message) {
 }
 
 const char* openrac_env_string(const char* name) {
-    /* The room's messages are checked one by one here: no direct links beside them. */
-    return strcmp(name, "OPENRAC_RAC4_COOP_DIRECT") == 0 ? "off" : NULL;
+    /* The room's messages are checked one by one here: no direct links beside them. A join code's
+     * room asks no router and no STUN server. */
+    return strcmp(name, "OPENRAC_RAC4_COOP_DIRECT") == 0 || strcmp(name, "OPENRAC_RAC4_COOP_STUN") == 0
+                   || strcmp(name, "OPENRAC_RAC4_COOP_UPNP") == 0
+               ? "off"
+               : NULL;
 }
 
 void rac4_mp_log(const char* format, ...) {
@@ -1253,9 +1257,17 @@ static void test_coop(void) {
     client.admin = 1;
     rac4_front_link_opening();
     rac4_front_live(&state);
-    CHECK(!state.coop.offered && !state.coop.room);
+    /* A server without campaigns: co-op is played by join code. */
+    CHECK(state.coop.offered && state.coop.no_server && !state.coop.room);
     give(OPENRAC_FRONT_DO_COOP_HOST, 0, 0, 0, "");
     CHECK(!asked_for("", 0));
+    rac4_coop_online_tick();
+    rac4_front_live(&state);
+    CHECK(state.coop.room && state.coop.by_code && state.match.host && state.people_count == 1);
+    CHECK(state.stage == OPENRAC_FRONT_STAGE_ROOM && state.match.most == MP_COOP_MOST);
+    give(OPENRAC_FRONT_DO_LEAVE_GAME, 0, 0, 0, "");
+    rac4_front_live(&state);
+    CHECK(!state.coop.room && !state.coop.by_code && !rac4_coop_code());
     client.campaigns = 1;
     on_screen = OPENRAC_FRONT_COOP;
     rac4_front_ask_games();

@@ -24,6 +24,7 @@ typedef SOCKET socket_t;
 typedef int socket_t;
 #endif
 
+#include "openrac/net_code.h"
 #include "openrac/net_p2p.h"
 
 #define CHECK(x) ((x) ? (void)0 : (printf("%s:%d: %s\n", __FILE__, __LINE__, #x), exit(1)))
@@ -318,6 +319,106 @@ static void outside(void) {
 #endif
 }
 
+static int seated(openrac_p2p* a, openrac_p2p* b) {
+    (void)a;
+    return openrac_p2p_seat(b) != OPENRAC_P2P_NO_SEAT && openrac_p2p_direct(b, 0, now_ms());
+}
+
+static int knocked(openrac_p2p* a, openrac_p2p* b) {
+    (void)b;
+    return openrac_p2p_knocked(a) != 0;
+}
+
+/* Joining by a code: a joiner with the code's secret knocks, the host seats him, and they talk; one
+ * with another secret is never heard. */
+static void door(void) {
+    static const uint8_t secret[8] = {1, 2, 3, 4, 5, 6, 7, 8};
+    static const uint8_t wrong[8] = {1, 2, 3, 4, 5, 6, 7, 9};
+    const uint32_t room = openrac_p2p_door_room(secret, sizeof secret);
+    openrac_p2p* host = openrac_p2p_open(room, 0, "off", 0);
+    openrac_p2p* joiner = openrac_p2p_open(room, OPENRAC_P2P_NO_SEAT, "off", 0);
+    openrac_p2p* stranger = openrac_p2p_open(room, OPENRAC_P2P_NO_SEAT, "off", 0);
+    uint8_t got[OPENRAC_P2P_BODY_MOST];
+    int seat = -1;
+
+    CHECK(room != openrac_p2p_door_room(wrong, sizeof wrong));
+    CHECK(host != NULL && joiner != NULL && stranger != NULL);
+    CHECK(openrac_p2p_seat(joiner) == OPENRAC_P2P_NO_SEAT);
+    openrac_p2p_door(host, secret, sizeof secret);
+    openrac_p2p_door(joiner, secret, sizeof secret);
+    openrac_p2p_door(stranger, wrong, sizeof wrong);
+
+    /* The stranger knocks with the wrong key: the host hears nothing it can open. */
+    openrac_p2p_knock(stranger, htonl(INADDR_LOOPBACK), (uint16_t)openrac_p2p_port(host));
+    CHECK(!run(host, stranger, 600, knocked));
+
+    openrac_p2p_knock(joiner, htonl(INADDR_LOOPBACK), (uint16_t)openrac_p2p_port(host));
+    CHECK(run(host, joiner, 2000, knocked));
+
+    const uint32_t knock = openrac_p2p_knocked(host);
+
+    CHECK(openrac_p2p_admit(host, knock, 2, now_ms()));
+    CHECK(openrac_p2p_knocked(host) == 0);
+    CHECK(!openrac_p2p_admit(host, knock, 3, now_ms())); /* seated once */
+    CHECK(run(host, joiner, 2000, seated));
+    CHECK(openrac_p2p_seat(joiner) == 2);
+    CHECK(run(host, joiner, 2000, NULL));
+    CHECK(openrac_p2p_direct(host, 2, now_ms()));
+    CHECK(openrac_p2p_seat(stranger) == OPENRAC_P2P_NO_SEAT);
+
+    CHECK(openrac_p2p_send(joiner, 0, (const uint8_t*)"hello", 5, now_ms()));
+    CHECK(openrac_p2p_send(host, 2, (const uint8_t*)"back", 4, now_ms()));
+    run(host, joiner, 100, NULL);
+    CHECK(openrac_p2p_receive(host, &seat, got, sizeof got) == 5 && seat == 2 && memcmp(got, "hello", 5) == 0);
+    CHECK(openrac_p2p_receive(joiner, &seat, got, sizeof got) == 4 && seat == 0 && memcmp(got, "back", 4) == 0);
+
+    /* The seat once freed is given again. */
+    openrac_p2p_forget(host, 2);
+    CHECK(!openrac_p2p_direct(host, 2, now_ms()));
+
+    openrac_p2p_close(stranger);
+    openrac_p2p_close(joiner);
+    openrac_p2p_close(host);
+    puts("door: a code's joiner was seated and talked; a wrong code got nowhere");
+}
+
+/* Codes: what is written is read back, mistyped letters are forgiven, a wrong one is caught. */
+static void codes(void) {
+    const uint8_t secret[OPENRAC_CODE_SECRET] = {0xDE, 0xAD, 0xBE, 0xEF, 0x01, 0x23, 0x45, 0x67};
+    const uint8_t other[OPENRAC_CODE_SECRET] = {0xDE, 0xAD, 0xBE, 0xEF, 0x01, 0x23, 0x45, 0x68};
+    char text[OPENRAC_CODE_TEXT], typed[OPENRAC_CODE_TEXT];
+    uint8_t back[OPENRAC_CODE_SECRET];
+    uint32_t address = 0;
+    uint16_t port = 0;
+
+    openrac_code_join(text, htonl(0xC0A80117u), 47340, secret);
+    CHECK(strlen(text) == 29 && text[4] == '-');
+    CHECK(openrac_code_read_join(text, &address, &port, back));
+    CHECK(address == htonl(0xC0A80117u) && port == 47340 && memcmp(back, secret, sizeof back) == 0);
+
+    /* Lower case, spaces for dashes, O for 0 and L for 1. */
+    for (size_t i = 0; i <= strlen(text); i++) {
+        const char c = text[i];
+
+        typed[i] = c == '-' ? ' ' : c == '0' ? 'o' : c == '1' ? 'l' : (c >= 'A' && c <= 'Z') ? (char)(c + 32) : c;
+    }
+    CHECK(openrac_code_read_join(typed, &address, &port, back));
+    CHECK(address == htonl(0xC0A80117u) && port == 47340);
+
+    /* One letter wrong, or one missing. */
+    strcpy(typed, text);
+    typed[2] = typed[2] == 'A' ? 'B' : 'A';
+    CHECK(!openrac_code_read_join(typed, &address, &port, back));
+    CHECK(!openrac_code_read_join("ABCD-EFGH", &address, &port, back));
+
+    openrac_code_reply(text, htonl(0x5DB8D822u), 51607, secret);
+    CHECK(strlen(text) == 14);
+    CHECK(openrac_code_read_reply(text, &address, &port, secret));
+    CHECK(address == htonl(0x5DB8D822u) && port == 51607);
+    CHECK(!openrac_code_read_reply(text, &address, &port, other));
+    puts("codes: written, read back, mistyping forgiven");
+}
+
 int main(void) {
 #ifdef _WIN32
     WSADATA wsa;
@@ -327,6 +428,8 @@ int main(void) {
     bad_network();
     strangers();
     outside();
+    door();
+    codes();
     puts("net_p2p: ok");
     return 0;
 }

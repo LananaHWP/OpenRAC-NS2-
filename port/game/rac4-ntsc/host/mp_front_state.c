@@ -641,6 +641,10 @@ static int stage_of(const struct mp_client* c) {
     if (rac4_mp_match_played(0)) {
         return OPENRAC_FRONT_STAGE_RESULTS;
     }
+    /* A join code's room needs no server. */
+    if (rac4_coop_code() && rac4_coop_room()->in) {
+        return OPENRAC_FRONT_STAGE_ROOM;
+    }
     if (c == NULL || c->phase != MP_READY) {
         /* A seat asked back keeps its room on show. */
         if (c == NULL || c->resume.until == 0) {
@@ -745,9 +749,8 @@ void rac4_front_live(openrac_front_state* state) {
         fill_invitation(state);
         rac4_front_fill_staff(state);
     }
-    if (c != NULL && c->phase == MP_READY) {
-        rac4_front_fill_coop(state);
-    }
+    /* Co-op is played by join code too, with no server. */
+    rac4_front_fill_coop(state);
     if (rac4_coop_room()->in) {
         state->match.map_wait = OPENRAC_FRONT_MAP_HERE;
     } else if (

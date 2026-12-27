@@ -25,10 +25,73 @@ enum {
 /* In the plan's difficulty byte: the difficulty follows the heroes' number. */
 #define SCALED 0x80
 
+/* ---- What carries it: the server's client, or another net ---- */
+
+static int net_in(const struct coop_room* r, char code[MP_CODE]) {
+    if (r->net != NULL) {
+        return r->net->in(code);
+    }
+    if (r->client == NULL || !r->client->room.in || !r->client->room.campaign) {
+        return 0;
+    }
+
+    memcpy(code, r->client->room.code, MP_CODE);
+    return 1;
+}
+
+static int net_own(const struct coop_room* r) {
+    return r->net != NULL ? r->net->own() : mp_client_index(r->client);
+}
+
+static int net_host(const struct coop_room* r) {
+    return r->net != NULL ? r->net->host() : mp_client_host(r->client);
+}
+
+static int32_t net_session(const struct coop_room* r, int seat) {
+    if (r->net != NULL) {
+        return r->net->session(seat);
+    }
+
+    const struct mp_member* member = mp_client_member_at(r->client, seat);
+
+    return member != NULL ? member->session : 0;
+}
+
+/* Whether the room's list has `seat` away. */
+static int net_member_away(const struct coop_room* r, int seat) {
+    if (r->net != NULL) {
+        return r->net->away(seat);
+    }
+
+    const struct mp_member* member = mp_client_member_at(r->client, seat);
+
+    return member != NULL && member->away;
+}
+
+/* Whether `seat` is not heard: for this player's own, his link is being asked back. */
+static int net_away(const struct coop_room* r, int seat) {
+    if (seat == r->own && r->net == NULL) {
+        return r->client->resume.until != 0;
+    }
+
+    return net_member_away(r, seat);
+}
+
+/* The server's list of games and its count of them; another net has neither. */
+static void net_started(struct coop_room* r, int started) {
+    if (r->net == NULL) {
+        mp_client_started(r->client, started);
+    }
+}
+
 /* ---- What goes out ---- */
 
 static void say(struct coop_room* r, int to, const uint8_t* bytes, size_t size) {
-    mp_client_coop_send(r->client, to, MP_COOP_CONTROL, bytes, size);
+    if (r->net != NULL) {
+        r->net->send(to, MP_COOP_CONTROL, bytes, size);
+    } else {
+        mp_client_coop_send(r->client, to, MP_COOP_CONTROL, bytes, size);
+    }
 }
 
 static void say_me(struct coop_room* r, int to) {
@@ -77,7 +140,9 @@ static void advertise(struct coop_room* r) {
          .difficulty = r->plan.difficulty,
          .mission = r->plan.mission < 0 ? NO_MISSION : r->plan.mission};
 
-    mp_client_coop_advert(r->client, &advert);
+    if (r->net == NULL) {
+        mp_client_coop_advert(r->client, &advert);
+    }
 }
 
 /* ---- The messages of the game ---- */
@@ -185,9 +250,18 @@ void coop_room_init(struct coop_room* r) {
 }
 
 void coop_room_use(struct coop_room* r, struct mp_client* client) {
-    if (r->client != client) {
+    if (r->client != client || r->net != NULL) {
         clear(r);
         r->client = client;
+        r->net = NULL;
+    }
+}
+
+void coop_room_use_net(struct coop_room* r, const struct coop_room_net* net) {
+    if (r->net != net || r->client != NULL) {
+        clear(r);
+        r->client = NULL;
+        r->net = net;
     }
 }
 
@@ -200,13 +274,18 @@ void coop_room_plan_new(struct coop_room* r, const struct coop_room_plan* plan) 
 
 /* Whether the client is still in the room, a seat asked back being one too. */
 static int is_kept(const struct coop_room* r) {
+    char code[MP_CODE];
+
+    if (r->net != NULL) {
+        return r->net->in(code) && strcmp(code, r->code) == 0;
+    }
+
     return r->client != NULL && r->client->room.in && strcmp(r->client->room.code, r->code) == 0;
 }
 
 static int is_open(const struct coop_room* r) {
-    const int own = r->client != NULL && r->client->room.in && r->client->room.campaign
-                        ? mp_client_index(r->client)
-                        : -1;
+    char code[MP_CODE];
+    const int own = (r->net != NULL || r->client != NULL) && net_in(r, code) ? net_own(r) : -1;
 
     return own >= 0 && own < COOP_ROOM_SEATS;
 }
@@ -227,9 +306,8 @@ static unsigned follow_seats(struct coop_room* r) {
     unsigned fresh = 0;
 
     for (int n = 0; n < COOP_ROOM_SEATS; n++) {
-        const struct mp_member* member = mp_client_member_at(r->client, n);
         struct coop_room_seat* seat = &r->seat[n];
-        const int32_t session = member != NULL ? member->session : 0;
+        const int32_t session = net_session(r, n);
 
         if (session != seat->session) {
             leave_seat(seat);
@@ -237,7 +315,7 @@ static unsigned follow_seats(struct coop_room* r) {
             fresh |= session != 0 && n != r->own ? 1u << n : 0u;
         }
 
-        seat->away = member != NULL && member->away;
+        seat->away = session != 0 && net_member_away(r, n);
     }
 
     return fresh;
@@ -280,7 +358,7 @@ static void launch(struct coop_room* r) {
 
     begin(r, seats);
     say_start(r, EVERYBODY, seats, 0);
-    mp_client_started(r->client, 1);
+    net_started(r, 1);
 }
 
 static void let_in(struct coop_room* r, int seat) {
@@ -313,9 +391,9 @@ void coop_room_tick(struct coop_room* r, int64_t now) {
     const int first = !r->in, before = r->host;
 
     r->in = 1;
-    memcpy(r->code, r->client->room.code, sizeof r->code);
-    r->own = mp_client_index(r->client);
-    r->host = mp_client_host(r->client);
+    net_in(r, r->code);
+    r->own = net_own(r);
+    r->host = net_host(r);
 
     const unsigned fresh = follow_seats(r);
 
@@ -540,7 +618,7 @@ void coop_room_ended(struct coop_room* r) {
     say_me(r, EVERYBODY);
 
     if (is_host(r)) {
-        mp_client_started(r->client, 0);
+        net_started(r, 0);
     }
 }
 
@@ -548,11 +626,7 @@ unsigned coop_room_here(const struct coop_room* r) {
     unsigned seats = 0;
 
     for (int n = 0; r->in && n < COOP_ROOM_SEATS; n++) {
-        const struct mp_member* member = mp_client_member_at(r->client, n);
-        const int away =
-            n == r->own ? r->client->resume.until != 0 : member != NULL && member->away;
-
-        seats |= member != NULL && !away ? 1u << n : 0u;
+        seats |= net_session(r, n) != 0 && !net_away(r, n) ? 1u << n : 0u;
     }
 
     return seats;

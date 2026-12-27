@@ -28,6 +28,7 @@
 #include "coop_direct.h"
 #include "coop_inventory.h"
 #include "coop_link.h"
+#include "coop_link_code.h"
 #include "coop_look.h"
 #include "coop_mouse.h"
 #include "coop_online.h"
@@ -773,7 +774,7 @@ static void show_others(unsigned waiting) {
 
         seat->here = (int)(s.seats >> i & 1u);
         seat->seconds = -1;
-        seat->direct = (int)(coop_direct_reached() >> i & 1u);
+        seat->direct = (int)(coop_direct_reached() >> i & 1u) || coop_link_code_direct(i);
 
         /* Who left keeps his name for the line that tells it. */
         if (name[0] != 0) {
@@ -1639,6 +1640,53 @@ static struct {
     int level, mission, seats;
 } s_plan;
 
+/* A test by join code (OPENRAC_RAC4_COOP_CODE): the host writes his code to a file, the joiner reads
+ * it from there, and his seat is the one the host gives. */
+static struct {
+    int on, host, written;
+    char file[512];
+} s_code;
+
+static void code_test_frame(void) {
+    if (s_code.host) {
+        const char* code = coop_link_code_text();
+
+        if (!s_code.written && code[0] != 0) {
+            FILE* file = fopen(s_code.file, "w");
+
+            if (file != NULL) {
+                fprintf(file, "%s\n", code);
+                fclose(file);
+                s_code.written = 1;
+            }
+        }
+        return;
+    }
+    if (s.link == NULL) {
+        char code[64] = "";
+        FILE* file = fopen(s_code.file, "r");
+
+        if (file != NULL) {
+            if (fgets(code, sizeof code, file) != NULL) {
+                code[strcspn(code, "\r\n")] = 0;
+            }
+
+            fclose(file);
+        }
+        if (code[0] != 0) {
+            s.link = coop_link_code_join(code);
+        }
+        return;
+    }
+
+    coop_link_code_tick();
+
+    if (s.own < 0 && coop_link_code_seat() >= 0) {
+        s.own = coop_link_code_seat();
+        fprintf(stderr, "[info] rac4: co-op: the code's host gave seat %d\n", s.own);
+    }
+}
+
 static void start_test(void) {
     if (s_plan.seats == 0 || s.own != s.host || s.link->here() != (1u << s_plan.seats) - 1u) {
         return;
@@ -1669,8 +1717,11 @@ static void on_frame(unsigned frame) {
     s.fresh++;
     s.blanks++;
 
+    if (s_code.on) {
+        code_test_frame();
+    }
     if (s_plan.seats != 0 || (s_plan.level != 0 && s.phase == OFF && s.level == 0)) {
-        if (frame >= TEST_FRAME) {
+        if (frame >= TEST_FRAME && s.link != NULL && s.own >= 0) {
             pump();
             start_test();
         }
@@ -1694,6 +1745,39 @@ void rac4_coop_install(void) {
     s_previous = openrac_game_on_frame;
     openrac_game_on_frame = on_frame;
     s.meet = COOP_NO_END;
+
+    /* host|join:SEATS:LEVEL:MISSION:DELAY:FILE, a test by join code. */
+    const char* code_test = openrac_env_string("OPENRAC_RAC4_COOP_CODE");
+    char role[8] = "";
+
+    if (code_test != NULL
+        && sscanf(
+               code_test,
+               "%7[a-z]:%d:%d:%d:%d:%511[^\n]",
+               role,
+               &s_plan.seats,
+               &s_plan.level,
+               &s_plan.mission,
+               &s.delay,
+               s_code.file
+           ) == 6
+        && (strcmp(role, "host") == 0 || strcmp(role, "join") == 0) && s_plan.seats >= 1
+        && s_plan.seats <= COOP_SEATS && rac4_coop_level_known(s_plan.level)) {
+        s_test = 1;
+        s_code.on = 1;
+        s_code.host = strcmp(role, "host") == 0;
+        s.scaled = openrac_game_option("game_coop_scale_difficulty", 1) != 0;
+        s.save = s.quitter = -1;
+        rac4_coop_mouse_reset();
+        s.own = s_code.host ? 0 : -1;
+        s.link = s_code.host ? coop_link_code_host(s_plan.seats, 0) : NULL;
+
+        if (s_code.host && s.link == NULL) {
+            fprintf(stderr, "[error] rac4: co-op: no code link\n");
+            s_plan.seats = s_plan.level = 0;
+        }
+        return;
+    }
 
     /* room: a test plays through a server, and counts its blanks. */
     s_test = test != NULL && strcmp(test, "room") == 0;

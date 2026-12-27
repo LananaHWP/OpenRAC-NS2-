@@ -31,7 +31,8 @@ extern "C" {
 
 typedef struct openrac_p2p openrac_p2p;
 
-/* A socket for seat `own` of the room `room` (packets of another room are dropped). `stun` lists
+/* A socket for seat `own` of the room `room` (packets of another room are dropped), or for a player
+ * who joins by a code, OPENRAC_P2P_NO_SEAT. `stun` lists
  * "host:port" separated by commas; NULL for the default, "" or "off" for none. `port` 0 takes any.
  * NULL when no socket could be had. */
 openrac_p2p* openrac_p2p_open(uint32_t room, int own, const char* stun, int port);
@@ -70,6 +71,38 @@ size_t openrac_p2p_receive(openrac_p2p* p, int* seat, uint8_t* out, size_t room)
 void openrac_p2p_outside(const openrac_p2p* p, char out[24]);
 /* The socket's port here. */
 int openrac_p2p_port(const openrac_p2p* p);
+
+/* ---- Joining by a code, with no server ----
+ *
+ * A player who hosts opens his socket with a seat, a player who joins with OPENRAC_P2P_NO_SEAT. Both
+ * open the same door, a key made from a secret that a code carries from one to the other. The joiner
+ * knocks at the places the code names: each knock carries his offer, sealed with the door's key. The host
+ * gives him a seat, and the seat carries the host's offer back the same way; from then on the two are
+ * peers as above. The secret also makes the room's number. */
+#define OPENRAC_P2P_NO_SEAT (-1)
+#define OPENRAC_P2P_DOOR_SECRET_MOST 32
+
+/* The door's key and the room's number, from the code's secret. */
+uint32_t openrac_p2p_door_room(const uint8_t* secret, size_t size);
+void openrac_p2p_door(openrac_p2p* p, const uint8_t* secret, size_t size);
+/* The joiner: knocks at `address` (network order) and `port` from now on, until he has a seat. A
+ * broadcast address finds a host on this network. Four places at the most. */
+void openrac_p2p_knock(openrac_p2p* p, uint32_t address, uint16_t port);
+/* His seat once the host gave him one; OPENRAC_P2P_NO_SEAT before. */
+int openrac_p2p_seat(const openrac_p2p* p);
+/* The host: a knock that waits for a seat, its number (the same for the same joiner); 0 for none. */
+uint32_t openrac_p2p_knocked(const openrac_p2p* p);
+/* Gives the knock `knock` the seat `seat` (his offer is taken as that seat's), or refuses it with -1. */
+int openrac_p2p_admit(openrac_p2p* p, uint32_t knock, int seat, int64_t now);
+/* The host: sends to `address` and `port` for a while, so that his own router lets a joiner who
+ * cannot reach him otherwise in (the joiner's reply code names that place). */
+void openrac_p2p_knock_back(openrac_p2p* p, uint32_t address, uint16_t port, int64_t now);
+/* The outside place a STUN server saw, network order; 0 while not known. */
+int openrac_p2p_outside_place(const openrac_p2p* p, uint32_t* address, uint16_t* port);
+/* Random bytes fit for a secret. Returns 0 when there are none. */
+int openrac_p2p_random(void* out, size_t size);
+/* The LAN address this socket is reached at, network order; 0 for none. */
+uint32_t openrac_p2p_lan(const openrac_p2p* p);
 
 /* For tests: a bad network on what this socket sends. `loss` of every 1000 datagrams are dropped, and
  * each one that goes waits `delay` ms and up to `jitter` ms more (so some overtake others). 0, 0, 0

@@ -2372,6 +2372,177 @@ static void test_campaign_room(void) {
     }
 }
 
+/* ---- A room carried by another net than the server's (coop_room_net), as a join code's is ---- */
+
+/* Two players, each one's net a queue to the other. Seat 0 hosts. */
+static struct {
+    int32_t session[2];
+    int away[2];
+    int in[2];
+    struct {
+        int to, channel;
+        size_t size;
+        uint8_t bytes[MP_COOP_STATE_MOST];
+    } sent[2][32]; /* by the seat that said it */
+    int sent_count[2];
+} net_test;
+
+static int net_send(int own, int to, int channel, const uint8_t* bytes, size_t size) {
+    const int n = net_test.sent_count[own];
+
+    assert(to == -1 || to == 1 - own);
+    assert(n < 32 && size <= MP_COOP_STATE_MOST);
+    net_test.sent[own][n].to = to;
+    net_test.sent[own][n].channel = channel;
+    net_test.sent[own][n].size = size;
+    memcpy(net_test.sent[own][n].bytes, bytes, size);
+    net_test.sent_count[own] = n + 1;
+    return 1;
+}
+
+static int net_in(int own, char code[MP_CODE]) {
+    if (!net_test.in[own]) {
+        return 0;
+    }
+
+    snprintf(code, MP_CODE, "%s", "C0DE");
+    return 1;
+}
+
+static int32_t net_session(int seat) {
+    return seat < 2 ? net_test.session[seat] : 0;
+}
+
+static int net_away(int seat) {
+    return seat < 2 && net_test.away[seat];
+}
+
+static int net_host(void) {
+    return 0;
+}
+
+static int send_0(int to, int channel, const uint8_t* bytes, size_t size) {
+    return net_send(0, to, channel, bytes, size);
+}
+
+static int send_1(int to, int channel, const uint8_t* bytes, size_t size) {
+    return net_send(1, to, channel, bytes, size);
+}
+
+static int in_0(char code[MP_CODE]) {
+    return net_in(0, code);
+}
+
+static int in_1(char code[MP_CODE]) {
+    return net_in(1, code);
+}
+
+static int own_0(void) {
+    return 0;
+}
+
+static int own_1(void) {
+    return 1;
+}
+
+/* What each said reaches the other. */
+static void net_deliver(struct coop_room* rooms[2]) {
+    for (int round = 0; round < 4; round++) {
+        for (int from = 0; from < 2; from++) {
+            const int count = net_test.sent_count[from];
+
+            net_test.sent_count[from] = 0;
+
+            for (int n = 0; n < count; n++) {
+                coop_room_message(
+                    rooms[1 - from],
+                    from,
+                    net_test.sent[from][n].channel,
+                    net_test.sent[from][n].bytes,
+                    net_test.sent[from][n].size,
+                    now_ms
+                );
+            }
+        }
+        for (int n = 0; n < 2; n++) {
+            coop_room_tick(rooms[n], now_ms);
+        }
+    }
+}
+
+static void test_room_net(void) {
+    static const struct coop_room_net nets[2] = {
+        {send_0, in_0, own_0, net_host, net_session, net_away},
+        {send_1, in_1, own_1, net_host, net_session, net_away},
+    };
+    static struct coop_room host, guest;
+    struct coop_room* rooms[2] = {&host, &guest};
+    const struct coop_room_plan plan = {.level = 26, .mission = 3, .difficulty = 2, .slot = -1};
+    const uint8_t game[4] = {0x21, 1, 2, 3};
+    uint8_t bytes[MP_COOP_STATE_MOST];
+    struct rac4_coop_plan started;
+    int from, channel;
+
+    memset(&net_test, 0, sizeof net_test);
+    coop_room_init(&host);
+    coop_room_init(&guest);
+    coop_room_use_net(&host, &nets[0]);
+    coop_room_use_net(&guest, &nets[1]);
+    coop_room_plan_new(&host, &plan);
+
+    /* The host is in at once, alone. */
+    net_test.in[0] = 1;
+    net_test.session[0] = 1;
+    net_deliver(rooms);
+    assert(host.in && host.own == 0 && host.host == 0 && host.known && coop_room_can_start(&host));
+    assert(!guest.in && coop_room_here(&host) == 1u);
+
+    /* The guest comes in: he learns the plan, and his READY lets the host start. */
+    net_test.in[1] = 1;
+    net_test.session[1] = 2;
+    net_deliver(rooms);
+    assert(guest.in && guest.own == 1 && guest.host == 0 && guest.known);
+    assert(guest.plan.level == 26 && guest.plan.mission == 3 && guest.plan.difficulty == 2);
+    assert(coop_room_here(&host) == 3u && coop_room_here(&guest) == 3u);
+    assert(!coop_room_can_start(&host));
+    coop_room_ready(&guest, 1);
+    net_deliver(rooms);
+    assert(coop_room_is_ready(&host, 1) && coop_room_can_start(&host));
+
+    /* Away is not here, and comes back. */
+    net_test.away[1] = 1;
+    net_deliver(rooms);
+    assert(coop_room_here(&host) == 1u && host.seat[1].away);
+    net_test.away[1] = 0;
+    net_deliver(rooms);
+    assert(coop_room_here(&host) == 3u);
+
+    /* Both begin when the count is over. */
+    assert(coop_room_start(&host, now_ms));
+    net_deliver(rooms);
+    now_ms += 10000;
+    net_deliver(rooms);
+    assert(coop_room_take_start(&host, &started) && started.level == 26 && started.own == 0);
+    assert(coop_room_take_start(&guest, &started) && started.level == 26 && started.own == 1);
+    assert(started.host == 0 && started.seats == 3u);
+    assert(host.players == 3u && guest.players == 3u);
+
+    /* In the game a word of the game is kept for it; the room's own are not. */
+    net_send(0, 1, MP_COOP_CONTROL, game, sizeof game);
+    net_deliver(rooms);
+    assert(coop_room_receive(&guest, &from, &channel, bytes) == 4 && from == 0);
+    assert(channel == MP_COOP_CONTROL && bytes[0] == 0x21);
+    assert(!coop_room_receive(&guest, &from, &channel, bytes));
+
+    /* The link gone, the room is too; a client takes the room back from the net. */
+    net_test.in[1] = 0;
+    net_deliver(rooms);
+    assert(!guest.in);
+    coop_room_use(&host, NULL);
+    assert(!host.in && host.net == NULL);
+    coop_room_ended(&host);
+}
+
 /* A room of 24: the settings of slots 10 to 23 come beside the object, or it is not taken. */
 static void test_wide(void) {
     struct console *a = &console[0], *b = &console[1];
@@ -2522,6 +2693,7 @@ int main(void) {
     test_wide();
     test_campaign();
     test_campaign_room();
+    test_room_net();
     test_crowded();
     puts("rac4_mp: ok");
     return 0;

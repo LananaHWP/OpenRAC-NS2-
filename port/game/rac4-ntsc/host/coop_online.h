@@ -29,13 +29,23 @@ enum rac4_coop_trouble {
     RAC4_COOP_KICKED,
     RAC4_COOP_NO_START, /* the game could not begin */
     RAC4_COOP_LINK_OVER,
-    RAC4_COOP_UNLIKE /* the games went different ways */
+    RAC4_COOP_UNLIKE, /* the games went different ways */
+    RAC4_COOP_UNANSWERED, /* the game of a join code did not answer */
+    RAC4_COOP_HOST_GONE  /* or it was lost */
 };
 
 enum rac4_coop_trouble rac4_coop_take_trouble(int* reason);
 
 /* Whether a campaign has just ended, once: its room's screen comes up again. */
 int rac4_coop_take_return(void);
+
+/* A room of a join code instead of a server's (coop_link_code.h): this player hosts one for `most`
+ * players, or joins the one of `code`. Each leaves the room this player is in. Return 0 when they cannot
+ * begin. */
+int rac4_coop_code_host(int most);
+int rac4_coop_code_join(const char* code);
+/* Whether the room is a code's. */
+int rac4_coop_code(void);
 
 /* The room as the campaign's link; NULL in no such room. */
 const struct coop_link* coop_link_room(void);

@@ -283,7 +283,12 @@ static void open_front(void) {
     g_pad_before = ~0u;
     openrac_front_begin(g_coop ? OPENRAC_FRONT_COOP : OPENRAC_FRONT_ONLINE);
     mp_known_use("rac4-servers.txt");
-    rac4_front_go_online();
+
+    /* Co-op is hosted and joined by code, player to player: a server is the player's choice there
+     * (SERVERS), not where the menus begin. */
+    if (!g_coop || openrac_game_option("game_coop_server", 0) != 0) {
+        rac4_front_go_online();
+    }
 }
 
 void rac4_front_want_coop(void) {

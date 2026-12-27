@@ -10,6 +10,7 @@
 #include "../../common/lib/mp_known.h"
 #include "../../common/lib/mp_rules.h"
 #include "../../common/lib/mp_talk.h"
+#include "coop_link_code.h"
 #include "coop_online.h"
 #include "mp_front_live.h"
 #include "mp_match.h"
@@ -538,6 +539,10 @@ static const char* why_no_coop(int trouble, int reason) {
             return "The host removed you from the game.";
         case RAC4_COOP_LINK_OVER:
             return "No connection to the server.";
+        case RAC4_COOP_UNANSWERED:
+            return "The host's game did not answer.";
+        case RAC4_COOP_HOST_GONE:
+            return "The connection to the host was lost.";
         case RAC4_COOP_NO_START:
         case RAC4_COOP_UNLIKE:
             return "Try again in a moment.";
@@ -592,6 +597,29 @@ static void look_after_room(void) {
         end_waiting();
         g_drive.entering = 0;
     }
+}
+
+/* A join code's game, with or without a server: the joiner's reply code, once it is known, goes into
+ * the box that waits for the host. */
+static void look_after_code(void) {
+    const char* reply = coop_link_code_reply();
+
+    if (g_drive.entering && rac4_coop_code() && g_drive.notice.kind == OPENRAC_FRONT_NOTICE_BUSY
+        && reply[0] != 0) {
+        char text[sizeof g_drive.notice.text];
+
+        snprintf(
+            text,
+            sizeof text,
+            "%s %s",
+            openrac_say("Calling the host's game... If it does not answer, the host enters this reply "
+                        "code:"),
+            reply
+        );
+        rac4_front_copy(g_drive.notice.text, sizeof g_drive.notice.text, text);
+    }
+
+    look_after_coop();
 }
 
 /* The end of a link. One that the staff ended says why. */
@@ -715,6 +743,9 @@ void rac4_front_tick(void) {
     if (g_drive.looking) {
         look_for_server();
         return;
+    }
+    if (!g_drive.online || rac4_coop_code()) {
+        look_after_code();
     }
     if (!g_drive.online) {
         return;

@@ -156,9 +156,10 @@ Item draw_player(Front& front, const Area& panel, const openrac_front_person& pe
     return item;
 }
 
-// A seat nobody has yet: choosing it invites a friend.
+// A seat nobody has yet: choosing it invites a friend, or in a join code's room takes a reply code.
 void draw_free_seat(Front& front, const Area& panel, int place) {
-    const bool social = front.state().social != 0;
+    const bool by_code = front.state().coop.by_code != 0;
+    const bool social = by_code ? takes_reply_code(front) : front.state().social != 0;
     Ui& ui = front.ui();
     Painter& paint = front.paint();
     const Item item = ui.item(
@@ -184,13 +185,20 @@ void draw_free_seat(Front& front, const Area& panel, int place) {
 
     if (social) {
         rest.cut_top(4.0f);
-        paint.wrapped(rest, say("Invite a friend"), kSmallText, ink, 16.0f, Align::CENTRE);
+        paint.wrapped(
+            rest,
+            by_code ? say("Give a friend the code") : say("Invite a friend"),
+            kSmallText,
+            ink,
+            16.0f,
+            Align::CENTRE
+        );
     }
     if (item.focused) {
         selected(paint, panel.inset(-2.6f * kAcross, -1.2f * kDown), 0.25f);
     }
     if (item.chosen) {
-        front.show(Popup::INVITE);
+        choose_seat(front, place);
     }
 }
 

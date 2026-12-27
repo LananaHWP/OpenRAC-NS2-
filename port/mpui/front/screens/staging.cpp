@@ -264,7 +264,12 @@ void draw_room_command(Front& front, RoomCommand command, const Area& row) {
             break;
         }
         case RoomCommand::INVITE:
-            if (ui.command(row, say("INVITE PLAYER"), state.social != 0)) {
+            // A join code's room has no list of friends: its host takes reply codes there.
+            if (state.coop.room != 0 && state.coop.by_code != 0) {
+                if (ui.command(row, say("REPLY CODE"), takes_reply_code(front))) {
+                    ask_reply_code(front);
+                }
+            } else if (ui.command(row, say("INVITE PLAYER"), state.social != 0)) {
                 front.show(Popup::INVITE);
             }
             break;
@@ -282,10 +287,31 @@ void draw_room_command(Front& front, RoomCommand command, const Area& row) {
     }
 }
 
+bool takes_reply_code(const Front& front) {
+    const openrac_front_state& state = front.state();
+
+    return state.coop.room != 0 && state.coop.by_code != 0 && state.match.host != 0;
+}
+
+void ask_reply_code(Front& front) {
+    openrac_front_command reply{};
+
+    reply.kind = OPENRAC_FRONT_DO_COOP_JOIN;
+    front.ask(
+        say("REPLY CODE"),
+        say("A friend whose game cannot reach yours sees a reply code. Enter it here."),
+        reply,
+        false,
+        32
+    );
+}
+
 void choose_seat(Front& front, int index) {
     const openrac_front_state& state = front.state();
 
-    if (index >= state.people_count) {
+    if (index >= state.people_count && takes_reply_code(front)) {
+        ask_reply_code(front);
+    } else if (index >= state.people_count) {
         front.show(Popup::INVITE);
     } else if (has(state.people[index], OPENRAC_FRONT_SELF)) {
         front.memory().person_seat = has(state.people[index], OPENRAC_FRONT_SECOND_SEAT) ? 1 : 0;

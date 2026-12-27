@@ -50,7 +50,8 @@ add_library(openrac_transport STATIC game/common/net/transport.c game/common/net
             game/common/net/frame.c game/common/net/pulse.c game/common/net/repeat.c
             game/common/net/compact.c game/common/net/wanted.c game/common/net/hits.c game/common/net/stream.c
             game/common/net/replay.c game/common/net/timeline.c
-            game/common/net/playback.c game/common/net/p2p.c)
+            game/common/net/playback.c game/common/net/p2p.c
+            game/common/net/code.c game/common/net/upnp.c)
 target_include_directories(openrac_transport PUBLIC game/common/include
                            PRIVATE runtime/include game/common "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(openrac_transport PRIVATE MbedTLS::mbedtls Threads::Threads)

@@ -449,8 +449,11 @@ typedef struct openrac_front_coop {
     const openrac_front_mission* missions;
     int mission_count;
     int mission;     /* the chosen one, an index of `missions`, -1 for none */
-    char code[16];   /* what a friend types to come in, "" when there is none */
+    char code[32];   /* what a friend types to come in, "" when there is none */
     char access[48]; /* who may join, "Friends only" */
+    /* The room is one of a join code, not a server's: its host takes reply codes. */
+    int by_code;
+    int no_server; /* no server is joined: the games are made and joined by code alone */
 } openrac_front_coop;
 
 /* The connection, for the menu's server line and the settings. */

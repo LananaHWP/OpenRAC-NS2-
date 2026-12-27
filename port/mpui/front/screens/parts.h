@@ -57,6 +57,9 @@ enum class RoomCommand {
 void draw_room_command(Front& front, RoomCommand command, const Area& row);
 // Opens what choosing seat `index` opens: an invitation, the picker or the player's card.
 void choose_seat(Front& front, int index);
+// In a join code's room, whether this player hosts it, and asking him for a friend's reply code.
+bool takes_reply_code(const Front& front);
+void ask_reply_code(Front& front);
 // Returns the seconds until the start in words, "" while nothing counts down.
 std::string countdown_text(const openrac_front_match& match);
 // "READY 3/8".

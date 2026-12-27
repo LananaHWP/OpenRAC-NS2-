@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "coop_link_code.h"
 #include "coop_online.h"
 #include "mp_front_live.h"
 #include "mp_net.h"
@@ -202,14 +203,17 @@ static const int SEAT_TEAM[COOP_ROOM_SEATS] = {1, 0, 2, 4};
 
 static void fill_person(openrac_front_state* state, const struct coop_room* room, int seat) {
     const struct coop_room_seat* at = &room->seat[seat];
+    /* A room of a join code has no client. */
     const struct mp_client* c = room->client;
-    const struct mp_member* member = mp_client_member(c, at->session);
+    const struct mp_member* member = c != NULL ? mp_client_member(c, at->session) : NULL;
     openrac_front_person* out = &g_people[state->people_count++];
     const int own = seat == room->own;
     /* The host says that he is ready with the start. */
     const int ready = seat == room->host || coop_room_is_ready(room, seat);
 
-    rac4_front_person(out, at->session, member != NULL ? member->name : "");
+    rac4_front_person(
+        out, at->session, member != NULL ? member->name : c == NULL ? rac4_coop_name(seat) : ""
+    );
     out->slot = seat;
     out->team = SEAT_TEAM[seat];
     out->skin = at->skin;
@@ -219,11 +223,11 @@ static void fill_person(openrac_front_state* state, const struct coop_room* room
     out->flags |= at->away ? OPENRAC_FRONT_AWAY : 0u;
     state->match.ready += ready;
 
-    if (!own && room->own == room->host && (c->features & FEATURE_KICK) != 0) {
+    if (!own && room->own == room->host && c != NULL && (c->features & FEATURE_KICK) != 0) {
         out->powers |= OPENRAC_FRONT_POWER_KICK;
     }
     if (own) {
-        out->ping = out->ping < 0 && c->clock.known ? (int)c->clock.rtt : out->ping;
+        out->ping = out->ping < 0 && c != NULL && c->clock.known ? (int)c->clock.rtt : out->ping;
         state->me.team = state->match.my_team = SEAT_TEAM[seat];
         state->me.skin = at->skin;
         state->me.flags |= out->flags & OPENRAC_FRONT_READY;
@@ -261,7 +265,7 @@ static void fill_room(openrac_front_state* state, const struct coop_room* room) 
     match->can_start = coop_room_can_start(room);
     match->can_ready = !match->host && room->known && room->starts == 0;
     match->players = state->people_count;
-    match->most = room->client->room.capacity;
+    match->most = room->client != NULL ? room->client->room.capacity : coop_link_code_most();
     match->countdown = left < 0 ? -1 : (left + 999) / 1000;
     match->map_wait = OPENRAC_FRONT_MAP_HERE;
 
@@ -276,10 +280,15 @@ void rac4_front_fill_coop(openrac_front_state* state) {
     const struct mp_client* c = rac4_mp_client();
     const struct coop_room* room = rac4_coop_room();
     openrac_front_coop* coop = &state->coop;
+    const int server = c != NULL && c->phase == MP_READY;
+    const int listed = server && c->campaigns && (c->offer & OFFER_FILTERS) != 0;
 
-    coop->offered = c->campaigns && (c->offer & OFFER_FILTERS) != 0;
+    /* Without a server's games there are a join code's. */
+    coop->offered = 1;
+    coop->no_server = !listed;
+    coop->by_code = rac4_coop_code();
     coop->room = room->in;
-    coop->searching = coop->offered && !rac4_front_is_listed();
+    coop->searching = listed && !rac4_front_is_listed();
     coop->saves = rac4_front_saves(&coop->save_count);
 
     /* The chosen one can go from the card. */
@@ -288,7 +297,10 @@ void rac4_front_fill_coop(openrac_front_state* state) {
     }
 
     coop->save = g_new.save;
-    fill_games(coop);
+
+    if (listed) {
+        fill_games(coop);
+    }
 
     const int planet = room->in          ? room->plan.level - LEVELS_APART
                        : g_new.save >= 0 ? rac4_front_save_level(g_new.save)
@@ -315,7 +327,9 @@ void rac4_front_fill_coop(openrac_front_state* state) {
     );
 
     if (room->in) {
-        rac4_front_copy(coop->code, sizeof coop->code, c->room.code);
+        rac4_front_copy(
+            coop->code, sizeof coop->code, coop->by_code ? coop_link_code_text() : c->room.code
+        );
         rac4_front_copy(
             coop->access,
             sizeof coop->access,
@@ -381,6 +395,8 @@ static int first_mission(int level) {
 static void host_game(void) {
     struct mp_client* c = rac4_mp_client();
     const int saved = rac4_front_save_level(g_new.save);
+    /* A server with campaigns makes the room; without one a join code does. */
+    const int server = c != NULL && c->phase == MP_READY && c->campaigns;
     const int level = saved != 0 ? saved : 1;
     const struct coop_room_plan plan =
         {.level = level + LEVELS_APART,
@@ -396,6 +412,14 @@ static void host_game(void) {
     uint8_t rest[8192];
     size_t at = 0;
 
+    if (!server) {
+        coop_room_plan_new(rac4_coop_room(), &plan);
+
+        if (!rac4_coop_code_host(g_new.most)) {
+            rac4_front_tell("HOST GAME", "Your game could not open its network port.");
+        }
+        return;
+    }
     if (!can_ask(c)) {
         return;
     }
@@ -454,12 +478,37 @@ int rac4_front_coop_enter(const char* code, int route) {
     return asked;
 }
 
+/* A code typed in: a server's room's is short, a join code long. The host of a join code's room types
+ * the reply code of a friend whose game cannot reach his. */
+static void enter_code(const char* code) {
+    const struct coop_room* room = rac4_coop_room();
+
+    if (rac4_coop_code() && room->in && room->own == room->host) {
+        if (coop_link_code_take_reply(code)) {
+            rac4_front_tell("REPLY CODE", "Your game now calls theirs. Wait a moment.");
+        } else {
+            rac4_front_tell("REPLY CODE", "This reply code is not for your game. Check it.");
+        }
+        return;
+    }
+    if (strlen(code) < MP_CODE) {
+        rac4_front_coop_enter(code, 0);
+        return;
+    }
+    if (!rac4_coop_code_join(code)) {
+        rac4_front_tell("JOIN GAME", "This code is not right. Check it and try again.");
+        return;
+    }
+
+    rac4_front_entering("JOIN GAME", "Calling the host's game...", 1);
+}
+
 static void join(uint64_t key, const char* code) {
     int count;
     const struct rac4_front_listed* rows = rac4_front_listed(&count);
 
     if (key == 0) {
-        rac4_front_coop_enter(code, 0);
+        enter_code(code);
         return;
     }
 

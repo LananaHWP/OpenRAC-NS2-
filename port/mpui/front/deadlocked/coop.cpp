@@ -222,7 +222,7 @@ Frame draw_coop_page(Front& front, std::string_view title) {
             say("The host sees the code in their game's room."),
             by_code,
             false,
-            8
+            32
         );
     };
 
@@ -250,7 +250,8 @@ Frame draw_coop_page(Front& front, std::string_view title) {
     spec.key = [&coop](int n) {
         return coop.games[n].key;
     };
-    spec.empty = coop.offered == 0     ? say("This server has no cooperative games")
+    spec.empty = coop.no_server != 0 ? say("Host a game and give a friend its code, or enter theirs")
+                 : coop.offered == 0 ? say("This server has no cooperative games")
                  : coop.searching != 0 ? say("Looking for games...")
                                        : say("No game is open. Create the first!");
     const ListResult result = ui.list(rows_of(panel), spec, [&](const ListRow& row) {
