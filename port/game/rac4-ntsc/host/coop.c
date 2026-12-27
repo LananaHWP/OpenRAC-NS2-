@@ -26,6 +26,7 @@
 
 #include "coop_card.h"
 #include "coop_direct.h"
+#include "coop_inventory.h"
 #include "coop_link.h"
 #include "coop_look.h"
 #include "coop_mouse.h"
@@ -240,6 +241,14 @@ static void say(int to, const void* bytes, size_t size) {
     s.link->send(to, COOP_CONTROL, bytes, size);
 }
 
+static int inventory_say(int to, const uint8_t* bytes, size_t size) {
+    say(to, bytes, size);
+    return 1;
+}
+
+/* A test's programs read their players' inventories at their first look, as nothing begins them. */
+static int s_inventory_begun;
+
 static void send_long(
     int to, uint32_t kind, const uint32_t* head, size_t words, const void* bytes, size_t size
 ) {
@@ -398,6 +407,7 @@ static void end_as(int end) {
     }
 
     fprintf(stderr, "[info] rac4: co-op: seat %d is out of the game (%d)\n", s.own, end);
+    coop_inventory_keep(s.own, 1);
 
     const uint8_t bye[CONTROL_LEAST] = {SAY_BYE};
 
@@ -645,6 +655,10 @@ static void take_meet(uint32_t run, uint32_t tick, unsigned seats) {
 }
 
 static void take_control(int from, const uint8_t* p, size_t size) {
+    /* A player's own weapons: the host's tick has a meeting put them in. */
+    if (coop_inventory_message(from, s.own, s.host, p, size, inventory_say) != 0) {
+        return;
+    }
     if (size == 7 && p[0] == SAY_LEVEL && from == s.host) {
         s.seats = p[1];
         s.delay = p[2];
@@ -904,6 +918,9 @@ static void send_copy(int to, uint32_t* head, size_t words, const uint8_t* copy,
 
 /* Sends every guest what his memory lacks, and the handles of the sounds. */
 static void meet_as_host(uint32_t tick, int64_t from) {
+    /* The players' own weapons go in first, so that the copies carry them. */
+    coop_inventory_meet_as_host(s.seats, s.own);
+
     /* The words before the copy: the tick, the date, the sizes of the handles and the card, the handles. */
     static uint32_t head[HEAD_WORDS + HANDLES_MOST / 4];
     uint32_t* const sounds = head + HEAD_WORDS;
@@ -1076,6 +1093,7 @@ static void meet(uint32_t tick) {
     }
 
     start_ticks(tick);
+    coop_inventory_met(s.own);
     fprintf(
         stderr,
         "[info] rac4: co-op: seat %d starts run %u at tick %u, %lld ms at the meeting\n",
@@ -1291,6 +1309,23 @@ static void run_tick(void) {
     rac4_coop_mouse_tick(s.step.tick - 1, s.own, s.now);
     follow_menu();
     follow_difficulty();
+
+    if (!s_inventory_begun) {
+        s_inventory_begun = 1;
+        coop_inventory_begin(s.own, openrac_game_card_dir, 0);
+    }
+
+    coop_inventory_tick(s.own, s.host, inventory_say);
+
+    /* A player's own weapons came, and his hero is here: a meeting puts them in every game. */
+    if (s.own == s.host && !s.meeting && s.meet == COOP_NO_END && coop_inventory_waiting(s.seats)) {
+        ask_to_meet();
+    }
+
+    /* Twice a minute the player's file follows his hero's weapons. */
+    if (s.step.tick % 1800 == 0) {
+        coop_inventory_keep(s.own, 0);
+    }
 
     if (s.step.tick % 600 == 0) {
         fprintf(
@@ -1567,6 +1602,9 @@ static void begin(const struct coop_link* link, const struct rac4_coop_plan* pla
     s.who[s.own] = (uint32_t)openrac_net_ms() * 2654435761u | 1u;
     s_end = RAC4_COOP_GOES_ON;
     take_requests(1);
+    /* The player's own card, before a guest's games go to their own. */
+    coop_inventory_begin(s.own, openrac_game_card_dir, 1);
+    s_inventory_begun = 1;
     own_cards(s.own != s.host);
 }
 

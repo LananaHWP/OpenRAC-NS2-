@@ -537,6 +537,7 @@ func_L00_005AF630	coop	OverlayViews	wrap	three and four views behind an overlay 
 func_0046B4E0	coop	PlaceToReturn	wrap	by the nearest hero who is up (host/coop_place.c)	unsigned int (unsigned int)
 func_00534D70	coop	HeroStates	wrap	the level is lost when all are down (host/coop_place.c)	void (unsigned int)
 func_L01_00492D40	coop	Tether	wrap	between the two who are farthest apart (host/coop_place.c)	void (unsigned int)
+func_00527050	coop	HeroInitInventory	wrap	online each hero past the first his own inventory of the ten (host/coop_inventory.c)	void (unsigned int)
 func_004983E8	coop	MenuButton	wrap	every hero's button works the menus (host/coop_menu.c)	int (int)
 func_0047F568	coop	ModeRequest	wrap	refused with all heroes down (host/coop_menu.c)	int (int, int, int, int, unsigned int)
 func_00497EB8	coop	HudPage	wrap	the third's and fourth's HUD with the second's (host/coop_menu.c)	void (int, int)
