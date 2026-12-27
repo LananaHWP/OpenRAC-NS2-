@@ -69,7 +69,7 @@ static int code_own(void) {
 }
 
 static int code_host(void) {
-    return 0;
+    return coop_link_code_hub();
 }
 
 static int32_t code_session(int seat) {

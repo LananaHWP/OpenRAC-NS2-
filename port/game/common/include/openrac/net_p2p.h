@@ -90,6 +90,8 @@ void openrac_p2p_door(openrac_p2p* p, const uint8_t* secret, size_t size);
 void openrac_p2p_knock(openrac_p2p* p, uint32_t address, uint16_t port);
 /* His seat once the host gave him one; OPENRAC_P2P_NO_SEAT before. */
 int openrac_p2p_seat(const openrac_p2p* p);
+/* The seat of the host that gave it; OPENRAC_P2P_NO_SEAT before. A host's own seat need not be 0. */
+int openrac_p2p_seat_giver(const openrac_p2p* p);
 /* The host: a knock that waits for a seat, its number (the same for the same joiner); 0 for none. */
 uint32_t openrac_p2p_knocked(const openrac_p2p* p);
 /* Gives the knock `knock` the seat `seat` (his offer is taken as that seat's), or refuses it with -1. */

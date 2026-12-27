@@ -1383,6 +1383,15 @@ void rac4_coop_pads_read(void) {
 }
 
 int rac4_coop_pad(int pad, uint16_t* buttons, uint8_t analog[4]) {
+    /* The first controller stays in after its player left (the host, before a handover): the game
+     * pauses for it when it goes, with a menu that only it could close. */
+    if (pad == 0 && s.pads != 0 && !(s.pads & 1u)) {
+        const struct coop_pad rest = coop_pad_rest();
+
+        *buttons = rest.buttons;
+        memcpy(analog, rest.analog, 4);
+        return 1;
+    }
     if (!(s.pads >> pad & 1u)) {
         return 0;
     }

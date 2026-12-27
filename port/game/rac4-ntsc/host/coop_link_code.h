@@ -19,10 +19,10 @@
 
 enum coop_code_phase {
     COOP_CODE_OFF,
-    COOP_CODE_HOSTING, /* the host: his code is up, players may join */
+    COOP_CODE_HOSTING, /* the host, or a joiner who took his place: his code is up, players may join */
     COOP_CODE_KNOCKING, /* a joiner: waiting for the host's answer */
     COOP_CODE_SEATED,   /* a joiner with a seat */
-    COOP_CODE_LOST      /* the host is gone, or never answered */
+    COOP_CODE_LOST      /* the host never answered (a seated joiner takes over from a host who left) */
 };
 
 /* Hosts a game for `most` players at the most (his own seat 0 is one). `port` 0 takes the usual one.
@@ -61,5 +61,7 @@ int coop_link_code_away(int seat);
 uint32_t coop_link_code_room(void);
 /* The most players (the host's choice; a joiner knows only the seats). */
 int coop_link_code_most(void);
+/* The seat that leads the game: the host's, 0, until he left and another took his place. */
+int coop_link_code_hub(void);
 
 #endif

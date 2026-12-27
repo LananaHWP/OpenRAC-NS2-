@@ -5,12 +5,17 @@
  *
  *   'I' u8 from, u8 seats, the pads: input. `seats` 0 is for the one it reaches; the host passes one
  *       with seats on to each of them.
- *   'S' u32 number, u8 last, bytes: a piece of the hop's stream, in order by number. A record is the
- *       pieces up to one marked last: u8 from, u8 to (0xFF everyone), u8 channel, the message.
- *   'A' u32 the next number wanted, u32 a bit for each of the 32 after it that came.
+ *   'S' u8 epoch, u32 number, u8 last, bytes: a piece of the hop's stream, in order by number. A record
+ *       is the pieces up to one marked last: u8 from, u8 to (0xFF everyone), u8 channel, the message.
+ *   'A' u8 epoch, u32 the next number wanted, u32 a bit for each of the 32 after it that came.
  *
  * Records of channel 0 are the link's own: MEMBERS (the host's: who is here, each one's session, name and
- * offer for the direct ways), OFFER (a joiner's, again whenever it changes), NAME, LOADS and BYE. */
+ * offer for the direct ways), OFFER (a joiner's, again whenever it changes), NAME, LOADS and BYE.
+ *
+ * The host is the hub: every stream goes through him. When he leaves or is not heard for long, the
+ * lowest seat still seated takes his place (a handover): the others know its way
+ * already, for their pads went to it directly. Each handover counts the epoch up, and the streams
+ * start again from nothing, so a piece of the old ones is never taken for a new one. */
 #include "coop_link_code.h"
 
 #include <stdio.h>
@@ -35,6 +40,9 @@
 #define HERE_MS 10000
 #define LOADING_MS 120000
 #define KEEP_SEAT_MS 60000
+#define KNOCK_MS 90000 /* a host who gave no seat so long does not answer (a reply code takes a while) */
+#define HANDOVER_MS 20000 /* a host not heard so long, while he does not load, has left */
+#define STALL_MS 1000 /* this program stood still so long (a load of its own): it heard nothing then */
 #define CODE_MS 5000 /* the router and the STUN servers have so long to answer before the code is made */
 #define RESENDS_A_PUMP 96
 #define EVERYONE 0xFFu
@@ -43,8 +51,8 @@
 #define SAY(...) fprintf(stderr, "[info] rac4: co-op code: " __VA_ARGS__)
 
 enum inner {
-    MEMBERS = 1, /* u8 here, u8 seated, u8 loading, then of each seat: u8 seat, u32 session, u8 size
-                  * and the name, u8 size and the offer */
+    MEMBERS = 1, /* u8 here, u8 seated, u8 loading, u8 most, u8 hub, u8 epoch, then of each seat: u8
+                  * seat, u32 session, u8 size and the name, u8 size and the offer */
     OFFER,       /* the offer */
     LOADS,       /* u8 on */
     BYE,
@@ -71,6 +79,7 @@ struct piece {
 /* The stream to and from one other player: the host has one for each joiner, a joiner the host's. */
 struct hop {
     int on;
+    uint8_t epoch; /* the handovers this stream knew of when it began; a newcomer's begin at 0 */
     uint32_t next, acked; /* the number of the next piece, and all below `acked` were answered */
     struct piece* out;
     uint8_t* waiting; /* records not cut into pieces yet, one after another */
@@ -84,14 +93,14 @@ struct hop {
     int loading;
     int64_t gone;     /* since when he was not heard, 0 while he is */
     int64_t admitted; /* when the host gave him the seat */
-    uint8_t offer[OPENRAC_P2P_OFFER_MOST];
-    size_t offer_size;
 };
 
 /* What everybody knows of a seat. */
 struct member {
     int32_t session; /* 0: nobody */
     char name[NAME_MOST + 1];
+    uint8_t offer[OPENRAC_P2P_OFFER_MOST]; /* his direct ways, for whoever leads after the host */
+    size_t offer_size;
 };
 
 static struct {
@@ -104,11 +113,14 @@ static struct {
     int outside;
     int64_t opened;
     int own; /* -1 while a joiner has no seat */
+    int hub; /* the host's seat: 0 until a handover */
+    uint8_t epoch; /* the handovers so far */
     unsigned here, seated, loading;
     /* When this player last could listen: his seat came, or his own load ended. The others are
      * judged from then at the earliest, for nothing was read while he could not. */
     int64_t woke;
     int busy; /* this player loads: the others are given a load's time too */
+    int64_t pumped; /* the last turn of the net */
     int members_due;
     uint32_t revision;
     int32_t sessions; /* the host's count */
@@ -192,13 +204,14 @@ static int hop_put(struct hop* h, int from, int to, int channel, const uint8_t* 
 }
 
 static void send_piece(int seat, struct piece* piece, int64_t now) {
-    uint8_t body[6 + PIECE_MOST];
+    uint8_t body[7 + PIECE_MOST];
 
     body[0] = 'S';
-    memcpy(body + 1, &piece->number, 4);
-    body[5] = piece->last;
-    memcpy(body + 6, piece->bytes, piece->size);
-    openrac_p2p_send(c.p2p, seat, body, 6 + piece->size, now);
+    body[1] = c.hops[seat].epoch;
+    memcpy(body + 2, &piece->number, 4);
+    body[6] = piece->last;
+    memcpy(body + 7, piece->bytes, piece->size);
+    openrac_p2p_send(c.p2p, seat, body, 7 + piece->size, now);
     piece->sent = now;
 }
 
@@ -254,12 +267,12 @@ static void hop_send(int seat, struct hop* h, int64_t now, int* resends) {
 static void take_answer(struct hop* h, const uint8_t* body, size_t size) {
     uint32_t want, bits;
 
-    if (size != 9) {
+    if (size != 10 || body[1] != h->epoch) {
         return;
     }
 
-    memcpy(&want, body + 1, 4);
-    memcpy(&bits, body + 5, 4);
+    memcpy(&want, body + 2, 4);
+    memcpy(&bits, body + 6, 4);
 
     /* Only numbers that were sent count. */
     if (want - h->acked > h->next - h->acked) {
@@ -281,7 +294,7 @@ static void take_answer(struct hop* h, const uint8_t* body, size_t size) {
 }
 
 static void answer(int seat, struct hop* h, int64_t now) {
-    uint8_t body[9] = {'A'};
+    uint8_t body[10] = {'A', h->epoch};
     uint32_t bits = 0;
 
     for (uint32_t i = 0; i < 32; i++) {
@@ -292,8 +305,8 @@ static void answer(int seat, struct hop* h, int64_t now) {
         }
     }
 
-    memcpy(body + 1, &h->want, 4);
-    memcpy(body + 5, &bits, 4);
+    memcpy(body + 2, &h->want, 4);
+    memcpy(body + 6, &bits, 4);
     openrac_p2p_send(c.p2p, seat, body, sizeof body, now);
     h->answer = 0;
 }
@@ -323,18 +336,21 @@ static void deliver(int from, int channel, const uint8_t* bytes, size_t size) {
 }
 
 static void free_seat(int seat, const char* why);
+static void handover(int64_t now, const char* why);
 
 static void send_members(void) {
-    uint8_t body[4 + COOP_SEATS * (7 + NAME_MOST + OPENRAC_P2P_OFFER_MOST)];
-    size_t size = 4;
+    uint8_t body[7 + COOP_SEATS * (7 + NAME_MOST + OPENRAC_P2P_OFFER_MOST)];
+    size_t size = 7;
 
     body[0] = MEMBERS;
     body[1] = (uint8_t)c.here;
     body[2] = (uint8_t)c.seated;
     body[3] = (uint8_t)c.loading;
+    body[4] = (uint8_t)c.most;
+    body[5] = (uint8_t)c.hub;
+    body[6] = c.epoch;
 
     for (int i = 0; i < COOP_SEATS; i++) {
-        const struct hop* const h = &c.hops[i];
         const struct member* const m = &c.members[i];
         const size_t name = strlen(m->name);
 
@@ -348,16 +364,16 @@ static void send_members(void) {
         body[size++] = (uint8_t)name;
         memcpy(body + size, m->name, name);
         size += name;
-        body[size++] = (uint8_t)(i > 0 ? h->offer_size : 0);
+        body[size++] = (uint8_t)(i != c.hub ? m->offer_size : 0);
 
-        if (i > 0) {
-            memcpy(body + size, h->offer, h->offer_size);
-            size += h->offer_size;
+        if (i != c.hub) {
+            memcpy(body + size, m->offer, m->offer_size);
+            size += m->offer_size;
         }
     }
 
-    for (int i = 1; i < COOP_SEATS; i++) {
-        if (c.hops[i].on) {
+    for (int i = 0; i < COOP_SEATS; i++) {
+        if (i != c.hub && c.hops[i].on) {
             hop_put(&c.hops[i], c.own, i, 0, body, size);
         }
     }
@@ -373,7 +389,7 @@ static void take_inner(int from, const uint8_t* body, size_t size, int64_t now) 
 
     switch (body[0]) {
     case MEMBERS:
-        if (c.own <= 0 || from != 0 || size < 4) {
+        if (c.own < 0 || c.own == c.hub || from != c.hub || size < 7 || body[5] != c.hub) {
             break;
         }
         {
@@ -382,7 +398,7 @@ static void take_inner(int from, const uint8_t* body, size_t size, int64_t now) 
 
             memset(members, 0, sizeof members);
 
-            for (size_t at = 4; at + 7 <= size;) {
+            for (size_t at = 7; at + 7 <= size;) {
                 const int seat = body[at];
                 const size_t name = body[at + 5];
 
@@ -400,15 +416,20 @@ static void take_inner(int from, const uint8_t* body, size_t size, int64_t now) 
                 if (at + offer > size) {
                     break;
                 }
-                if (offer > 0 && seat != c.own) {
-                    openrac_p2p_take_offer(c.p2p, seat, body + at, offer, now);
+                if (offer > 0 && offer <= OPENRAC_P2P_OFFER_MOST) {
+                    memcpy(members[seat].offer, body + at, offer);
+                    members[seat].offer_size = offer;
+
+                    if (seat != c.own) {
+                        openrac_p2p_take_offer(c.p2p, seat, body + at, offer, now);
+                    }
                 }
 
                 at += offer;
             }
 
-            for (int i = 1; i < COOP_SEATS; i++) {
-                if (i != c.own && (c.seated >> i & 1u) && !(seated >> i & 1u)) {
+            for (int i = 0; i < COOP_SEATS; i++) {
+                if (i != c.own && i != c.hub && (c.seated >> i & 1u) && !(seated >> i & 1u)) {
                     openrac_p2p_forget(c.p2p, i);
                 }
             }
@@ -417,19 +438,21 @@ static void take_inner(int from, const uint8_t* body, size_t size, int64_t now) 
             c.here = body[1] | 1u << c.own;
             c.seated = seated | 1u << c.own;
             c.loading = body[3];
+            c.most = body[4];
+            c.epoch = body[6]; /* a newcomer counts the next handover as the others do */
         }
         break;
     case NAME:
-        if (c.own == 0 && from > 0 && from < COOP_SEATS && size - 1 <= NAME_MOST) {
+        if (c.own == c.hub && from != c.hub && from < COOP_SEATS && size - 1 <= NAME_MOST) {
             memcpy(c.members[from].name, body + 1, size - 1);
             c.members[from].name[size - 1] = 0;
             c.members_due = 1;
         }
         break;
     case OFFER:
-        if (c.own == 0 && from > 0 && from < COOP_SEATS && size - 1 <= OPENRAC_P2P_OFFER_MOST) {
-            memcpy(c.hops[from].offer, body + 1, size - 1);
-            c.hops[from].offer_size = size - 1;
+        if (c.own == c.hub && from != c.hub && from < COOP_SEATS && size - 1 <= OPENRAC_P2P_OFFER_MOST) {
+            memcpy(c.members[from].offer, body + 1, size - 1);
+            c.members[from].offer_size = size - 1;
             c.members_due = 1;
         }
         break;
@@ -437,16 +460,14 @@ static void take_inner(int from, const uint8_t* body, size_t size, int64_t now) 
         if (size == 2 && from >= 0 && from < COOP_SEATS) {
             c.hops[from].loading = body[1] != 0;
             c.loading = body[1] != 0 ? c.loading | 1u << from : c.loading & ~(1u << from);
-            c.members_due |= c.own == 0;
+            c.members_due |= c.own == c.hub;
         }
         break;
     case BYE:
-        if (c.own == 0 && from > 0) {
+        if (c.own == c.hub && from != c.hub) {
             free_seat(from, "left");
-        } else if (from == 0) {
-            c.phase = COOP_CODE_LOST;
-            c.here = c.seated = c.own >= 0 ? 1u << c.own : 0;
-            SAY("the host closed the game\n");
+        } else if (from == c.hub && c.own >= 0) {
+            handover(now, "the host left");
         }
         break;
     default:
@@ -463,7 +484,7 @@ static void take_record(int hop, const uint8_t* bytes, size_t size, int64_t now)
     const int from = bytes[0], to = bytes[1], channel = bytes[2];
 
     /* A joiner speaks for himself; the host passes on the others' too. */
-    if (from >= COOP_SEATS || (hop != 0 && from != hop) || (c.own != 0 && hop != 0)) {
+    if (from >= COOP_SEATS || (hop != c.hub && from != hop) || (c.own != c.hub && hop != c.hub)) {
         return;
     }
     if (channel == 0) {
@@ -476,9 +497,9 @@ static void take_record(int hop, const uint8_t* bytes, size_t size, int64_t now)
         deliver(from, channel, bytes + 3, size - 3);
     }
     /* The host passes it on. */
-    if (c.own == 0) {
-        for (int i = 1; i < COOP_SEATS; i++) {
-            if (i != from && c.hops[i].on && (to == EVERYONE || to == i)) {
+    if (c.own == c.hub) {
+        for (int i = 0; i < COOP_SEATS; i++) {
+            if (i != from && i != c.own && c.hops[i].on && (to == EVERYONE || to == i)) {
                 hop_put(&c.hops[i], from, to, channel, bytes + 3, size - 3);
             }
         }
@@ -488,11 +509,11 @@ static void take_record(int hop, const uint8_t* bytes, size_t size, int64_t now)
 static void take_piece(int seat, struct hop* h, const uint8_t* body, size_t size, int64_t now) {
     uint32_t number;
 
-    if (size < 6 || size - 6 > PIECE_MOST) {
+    if (size < 7 || size - 7 > PIECE_MOST || body[1] != h->epoch) {
         return;
     }
 
-    memcpy(&number, body + 1, 4);
+    memcpy(&number, body + 2, 4);
     h->answer = 1;
 
     /* Old, or too far ahead. */
@@ -505,9 +526,9 @@ static void take_piece(int seat, struct hop* h, const uint8_t* body, size_t size
     if (!(piece->has && piece->number == number)) {
         piece->has = 1;
         piece->number = number;
-        piece->last = body[5];
-        piece->size = (uint16_t)(size - 6);
-        memcpy(piece->bytes, body + 6, size - 6);
+        piece->last = body[6];
+        piece->size = (uint16_t)(size - 7);
+        memcpy(piece->bytes, body + 7, size - 7);
     }
 
     /* In order, into records. */
@@ -561,15 +582,15 @@ static void take_input(int seat, const uint8_t* body, size_t size, int64_t now) 
     const unsigned seats = body[2];
 
     /* From the one who sent it, or passed on by the host. */
-    if (c.own < 0 || from >= COOP_SEATS || (seat != from && seat != 0)) {
+    if (c.own < 0 || from >= COOP_SEATS || (seat != from && seat != c.hub)) {
         return;
     }
     if (seats == 0 || (seats >> c.own & 1u)) {
         deliver(from, COOP_INPUT, body + 3, size - 3);
     }
-    if (c.own == 0 && seats != 0) {
-        for (int i = 1; i < COOP_SEATS; i++) {
-            if (i != from && (seats >> i & 1u) && c.hops[i].on) {
+    if (c.own == c.hub && seats != 0) {
+        for (int i = 0; i < COOP_SEATS; i++) {
+            if (i != from && i != c.own && (seats >> i & 1u) && c.hops[i].on) {
                 send_input_to(i, from, 0, body + 3, size - 3, now);
             }
         }
@@ -579,7 +600,7 @@ static void take_input(int seat, const uint8_t* body, size_t size, int64_t now) 
 /* ---- Who is here ---- */
 
 static void free_seat(int seat, const char* why) {
-    if (seat <= 0 || seat >= COOP_SEATS || !c.hops[seat].on) {
+    if (seat < 0 || seat >= COOP_SEATS || seat == c.hub || !c.hops[seat].on) {
         return;
     }
 
@@ -593,19 +614,44 @@ static void free_seat(int seat, const char* why) {
     SAY("seat %d %s\n", seat, why);
 }
 
+/* A joiner's seat came with the door's answer: his stream to the host opens before anything after it
+ * is read, or the host's first words (that he loads, perhaps for long) would be lost. */
+static void take_seat(int64_t now) {
+    if (c.phase != COOP_CODE_KNOCKING || openrac_p2p_seat(c.p2p) == OPENRAC_P2P_NO_SEAT) {
+        return;
+    }
+
+    c.own = openrac_p2p_seat(c.p2p);
+    c.hub = openrac_p2p_seat_giver(c.p2p);
+    c.phase = COOP_CODE_SEATED;
+    c.woke = now;
+    c.here = c.seated = 1u << c.hub | 1u << c.own;
+    c.revision = 0;
+
+    if (c.hub < 0 || c.hub >= COOP_SEATS || c.hub == c.own || !hop_open(&c.hops[c.hub])) {
+        c.phase = COOP_CODE_LOST;
+        return;
+    }
+
+    SAY("the host gave this player seat %d\n", c.own);
+}
+
 static void follow_players(int64_t now) {
-    if (c.own == 0) {
-        /* A knock: the lowest free seat, while there is one. */
+    if (c.own >= 0 && c.own == c.hub) {
+        /* A knock: the lowest free seat, while the game has room. */
         const uint32_t knock = openrac_p2p_knocked(c.p2p);
 
         if (knock != 0) {
-            int seat = -1;
+            int seat = -1, players = 0;
 
-            for (int i = 1; i < c.most && seat < 0; i++) {
-                seat = c.hops[i].on ? -1 : i;
+            for (int i = 0; i < COOP_SEATS; i++) {
+                players += i == c.own || c.hops[i].on;
+            }
+            for (int i = 0; i < COOP_SEATS && seat < 0 && players < c.most; i++) {
+                seat = i == c.own || c.hops[i].on ? -1 : i;
             }
 
-            if (seat > 0 && hop_open(&c.hops[seat]) && openrac_p2p_admit(c.p2p, knock, seat, now)) {
+            if (seat >= 0 && hop_open(&c.hops[seat]) && openrac_p2p_admit(c.p2p, knock, seat, now)) {
                 memset(&c.members[seat], 0, sizeof c.members[seat]);
                 c.hops[seat].admitted = now;
                 c.members[seat].session = ++c.sessions;
@@ -615,7 +661,7 @@ static void follow_players(int64_t now) {
                 c.members_due = 1;
                 SAY("a player joined in seat %d\n", seat);
             } else {
-                if (seat > 0) {
+                if (seat >= 0) {
                     hop_reset(&c.hops[seat]);
                 }
 
@@ -623,10 +669,10 @@ static void follow_players(int64_t now) {
             }
         }
 
-        for (int i = 1; i < COOP_SEATS; i++) {
+        for (int i = 0; i < COOP_SEATS; i++) {
             struct hop* const h = &c.hops[i];
 
-            if (!h->on) {
+            if (!h->on || i == c.own) {
                 continue;
             }
 
@@ -653,19 +699,9 @@ static void follow_players(int64_t now) {
         return;
     }
 
-    if (c.phase == COOP_CODE_KNOCKING && openrac_p2p_seat(c.p2p) != OPENRAC_P2P_NO_SEAT) {
-        c.own = openrac_p2p_seat(c.p2p);
-        c.phase = COOP_CODE_SEATED;
-        c.woke = now;
-        c.here = c.seated = 1u | 1u << c.own;
-        c.revision = 0;
-
-        if (!hop_open(&c.hops[0])) {
-            c.phase = COOP_CODE_LOST;
-            return;
-        }
-
-        SAY("the host gave this player seat %d\n", c.own);
+    if (c.phase == COOP_CODE_KNOCKING && now - c.opened > KNOCK_MS) {
+        c.phase = COOP_CODE_LOST;
+        SAY("the host did not answer\n");
     }
     if (c.phase != COOP_CODE_SEATED) {
         return;
@@ -676,34 +712,96 @@ static void follow_players(int64_t now) {
         uint8_t body[1 + OPENRAC_P2P_OFFER_MOST] = {OFFER};
 
         c.revision = openrac_p2p_revision(c.p2p);
-        hop_put(&c.hops[0], c.own, 0, 0, body, 1 + openrac_p2p_offer(c.p2p, body + 1));
+        hop_put(&c.hops[c.hub], c.own, c.hub, 0, body, 1 + openrac_p2p_offer(c.p2p, body + 1));
     }
     if (!c.named && c.name[0] != 0) {
         uint8_t body[1 + NAME_MOST] = {NAME};
         const size_t name = strlen(c.name);
 
         memcpy(body + 1, c.name, name);
-        hop_put(&c.hops[0], c.own, 0, 0, body, 1 + name);
+        hop_put(&c.hops[c.hub], c.own, c.hub, 0, body, 1 + name);
         c.named = 1;
     }
 
-    const int heard = openrac_p2p_heard_ms(c.p2p, 0, now);
+    const int heard = openrac_p2p_heard_ms(c.p2p, c.hub, now);
 
     /* Before the host's first word, or after a load of this player's own, the time since counts. */
     const int64_t quiet = heard >= 0 && heard < now - c.woke ? heard : now - c.woke;
+    const int loads = (c.loading >> c.hub & 1u) || c.busy;
 
-    /* A host not heard is away, as a joiner is for him; only after a seat's time is he gone. */
-    const int here = quiet <= ((c.loading & 1u) || c.busy ? LOADING_MS : HERE_MS);
+    /* A host not heard is away, as a joiner is for him; after longer he is gone, and another leads. */
+    const int here = quiet <= (loads ? LOADING_MS : HERE_MS);
 
-    if (here != (int)(c.here & 1u)) {
-        c.here ^= 1u;
+    if (here != (int)(c.here >> c.hub & 1u)) {
+        c.here ^= 1u << c.hub;
         SAY("the host is %s (%d ms)\n", here ? "back" : "not heard any more", (int)quiet);
     }
-    if (!here && quiet > KEEP_SEAT_MS) {
-        c.phase = COOP_CODE_LOST;
-        c.here = c.seated = 1u << c.own;
-        SAY("the host is gone\n");
+    if (!here && quiet > (loads ? LOADING_MS : HANDOVER_MS)) {
+        handover(now, "the host is gone");
     }
+}
+
+/* The host left: the lowest seat still seated leads from here on, as in the game (coop.c). */
+static void handover(int64_t now, const char* why) {
+    const int old = c.hub;
+    const unsigned left = (c.seated & ~(1u << old)) | 1u << c.own;
+    int hub = c.own;
+
+    for (int seat = COOP_SEATS - 1; seat >= 0; seat--) {
+        hub = left >> seat & 1u ? seat : hub;
+    }
+
+    hop_reset(&c.hops[old]);
+    openrac_p2p_forget(c.p2p, old);
+    memset(&c.members[old], 0, sizeof c.members[old]);
+    c.seated = left;
+    c.here &= left;
+    c.loading &= left;
+    c.hub = hub;
+    c.epoch++;
+    c.woke = now;
+    SAY("%s: seat %d leads the game now\n", why, hub);
+
+    if (hub != c.own) {
+        if (!hop_open(&c.hops[hub])) {
+            c.phase = COOP_CODE_LOST;
+        }
+
+        c.hops[hub].epoch = c.epoch;
+        return;
+    }
+
+    /* This player leads: a stream to each of the others, and a code of his own for newcomers. */
+    c.phase = COOP_CODE_HOSTING;
+    c.sessions = 0;
+
+    for (int i = 0; i < COOP_SEATS; i++) {
+        c.sessions = c.members[i].session > c.sessions ? c.members[i].session : c.sessions;
+
+        if (i != c.own && (left >> i & 1u)) {
+            if (hop_open(&c.hops[i])) {
+                c.hops[i].admitted = now;
+                c.hops[i].epoch = c.epoch;
+            } else {
+                free_seat(i, "could not be kept");
+            }
+        }
+    }
+
+    if (c.most < 1 || c.most > COOP_SEATS) {
+        c.most = COOP_SEATS;
+    }
+
+    const char* upnp = openrac_env_string("OPENRAC_RAC4_COOP_UPNP");
+
+    if (c.upnp == NULL && (upnp == NULL || strcmp(upnp, "off") != 0)) {
+        c.upnp = openrac_upnp_map((uint16_t)openrac_p2p_port(c.p2p), openrac_p2p_lan(c.p2p), "OpenRAC Deadlocked co-op");
+    }
+
+    c.code[0] = c.reply[0] = '\0';
+    c.outside = 0;
+    c.opened = now - CODE_MS;
+    c.members_due = 1;
 }
 
 /* ---- The code ---- */
@@ -712,7 +810,7 @@ static void follow_code(int64_t now) {
     uint32_t address = 0;
     uint16_t port = 0;
 
-    if (c.own == 0) {
+    if (c.own >= 0 && c.own == c.hub) {
         if (c.code[0] != '\0') {
             return; /* once shown, the code stays as it is */
         }
@@ -755,7 +853,15 @@ static void pump(void) {
         return;
     }
 
+    /* After this program stood still, the others are judged from now: they were not heard because
+     * nothing was read. */
+    if (c.pumped != 0 && now - c.pumped > STALL_MS) {
+        c.woke = now;
+    }
+
+    c.pumped = now;
     openrac_p2p_tick(c.p2p, now);
+    take_seat(now); /* the door's answer came in the tick */
 
     while ((size = openrac_p2p_receive(c.p2p, &seat, body, sizeof body)) > 0) {
         if (seat < 0 || seat >= COOP_SEATS) {
@@ -767,7 +873,7 @@ static void pump(void) {
         }
 
         /* The streams are the host's with each joiner. */
-        const int hop = c.own == 0 ? seat : seat == 0 ? 0 : -1;
+        const int hop = c.own == c.hub ? seat : seat == c.hub ? seat : -1;
 
         if (hop < 0 || !c.hops[hop].on) {
             continue;
@@ -815,7 +921,7 @@ static int link_send(int to, int channel, const uint8_t* bytes, size_t size) {
             if (!(seats >> i & 1u)) {
                 continue;
             }
-            if (c.own == 0 || i == 0 || openrac_p2p_direct(c.p2p, i, now)) {
+            if (c.own == c.hub || i == c.hub || openrac_p2p_direct(c.p2p, i, now)) {
                 send_input_to(i, c.own, 0, bytes, size, now);
             } else {
                 through_host |= 1u << i;
@@ -823,21 +929,21 @@ static int link_send(int to, int channel, const uint8_t* bytes, size_t size) {
         }
 
         if (through_host != 0) {
-            send_input_to(0, c.own, through_host, bytes, size, now);
+            send_input_to(c.hub, c.own, through_host, bytes, size, now);
         }
         return 1;
     }
 
     const int whom = to == COOP_ALL ? (int)EVERYONE : to;
 
-    if (c.own == 0) {
-        for (int i = 1; i < COOP_SEATS; i++) {
-            if ((seats >> i & 1u) && c.hops[i].on) {
-                hop_put(&c.hops[i], 0, whom, channel, bytes, size);
+    if (c.own == c.hub) {
+        for (int i = 0; i < COOP_SEATS; i++) {
+            if (i != c.own && (seats >> i & 1u) && c.hops[i].on) {
+                hop_put(&c.hops[i], c.own, whom, channel, bytes, size);
             }
         }
     } else {
-        hop_put(&c.hops[0], c.own, whom, channel, bytes, size);
+        hop_put(&c.hops[c.hub], c.own, whom, channel, bytes, size);
     }
 
     int resends = 0;
@@ -906,12 +1012,12 @@ static void link_loads(int on) {
         c.woke = now_ms();
     }
 
-    if (c.own == 0) {
-        c.loading = on ? c.loading | 1u : c.loading & ~1u;
+    if (c.own >= 0 && c.own == c.hub) {
+        c.loading = on ? c.loading | 1u << c.own : c.loading & ~(1u << c.own);
         c.members_due = 1;
         send_members();
-    } else if (c.own > 0 && c.hops[0].on) {
-        hop_put(&c.hops[0], c.own, 0, 0, body, sizeof body);
+    } else if (c.own >= 0 && c.hops[c.hub].on) {
+        hop_put(&c.hops[c.hub], c.own, c.hub, 0, body, sizeof body);
     }
 
     pump();
@@ -1068,7 +1174,7 @@ int coop_link_code_take_reply(const char* reply) {
     uint32_t address;
     uint16_t port;
 
-    if (c.own != 0 || !openrac_code_read_reply(reply, &address, &port, c.secret)) {
+    if (c.own < 0 || c.own != c.hub || !openrac_code_read_reply(reply, &address, &port, c.secret)) {
         return 0;
     }
 
@@ -1104,5 +1210,9 @@ uint32_t coop_link_code_room(void) {
 }
 
 int coop_link_code_most(void) {
-    return c.own == 0 ? c.most : COOP_SEATS;
+    return c.own >= 0 && c.own == c.hub ? c.most : COOP_SEATS;
+}
+
+int coop_link_code_hub(void) {
+    return c.own >= 0 ? c.hub : 0;
 }

@@ -154,6 +154,7 @@ struct door {
     uint64_t number; /* from a random start: several joiners share the key */
     /* The joiner's. */
     uint32_t id;
+    int giver; /* the seat of the host who answered */
     struct place places[KNOCK_PLACES];
     int count;
     int64_t next;
@@ -690,6 +691,7 @@ static void take_door(openrac_p2p* p, const uint8_t* in, size_t size, struct pla
         const int host = in[5];
 
         p->own = body[4];
+        door->giver = host;
         p->revision++;
 
         if (openrac_p2p_take_offer(p, host, body + 5, length - 5, now)) {
@@ -1229,6 +1231,10 @@ void openrac_p2p_knock(openrac_p2p* p, uint32_t address, uint16_t port) {
 
 int openrac_p2p_seat(const openrac_p2p* p) {
     return p == NULL || p->own == NO_SEAT ? OPENRAC_P2P_NO_SEAT : p->own;
+}
+
+int openrac_p2p_seat_giver(const openrac_p2p* p) {
+    return p == NULL || p->door == NULL || p->own == NO_SEAT ? OPENRAC_P2P_NO_SEAT : p->door->giver;
 }
 
 uint32_t openrac_p2p_knocked(const openrac_p2p* p) {
