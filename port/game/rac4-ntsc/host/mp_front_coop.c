@@ -171,8 +171,11 @@ static void fill_choices(openrac_front_coop* coop, const struct coop_room* room)
         "Friends see your game in their list. Everyone else needs the code."
     );
     coop->options = g_options;
-    /* The room keeps its size and its door. */
-    coop->option_count = !room->in ? CHOICES : room->own == room->host ? 1 : 0;
+    /* The room keeps its size and its door. A join code's game has no door but the code: the last
+     * choice, who may join, is left out. */
+    coop->option_count = room->in                  ? (room->own == room->host ? 1 : 0)
+                         : coop->no_server != 0 ? CHOICES - 1
+                                                : CHOICES;
 }
 
 /* The missions of the planet. A new game has only its first one yet, a saved one what it opened; the
@@ -333,7 +336,8 @@ void rac4_front_fill_coop(openrac_front_state* state) {
         rac4_front_copy(
             coop->access,
             sizeof coop->access,
-            room->plan.access == COOP_ROOM_FRIENDS ? openrac_say("Friends only")
+            coop->by_code                          ? ""
+            : room->plan.access == COOP_ROOM_FRIENDS ? openrac_say("Friends only")
                                                    : access_name(room->plan.access)
         );
         fill_room(state, room);

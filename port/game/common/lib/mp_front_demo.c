@@ -332,6 +332,8 @@ static void start(const char* wanted) {
         {"coop-host", OPENRAC_FRONT_STAGE_MENU, OPENRAC_FRONT_COOP_HOST},
         {"coop-staging", OPENRAC_FRONT_STAGE_ROOM, OPENRAC_FRONT_CLOSED},
         {"coop-waits", OPENRAC_FRONT_STAGE_ROOM, OPENRAC_FRONT_CLOSED},
+        {"coop-code", OPENRAC_FRONT_STAGE_ROOM, OPENRAC_FRONT_CLOSED},
+        {"coop-alone", OPENRAC_FRONT_STAGE_MENU, OPENRAC_FRONT_COOP},
     };
 
     g_stage = OPENRAC_FRONT_STAGE_MENU;

@@ -667,7 +667,8 @@ static void fill_coop(openrac_front_state* state, const char* wanted) {
 
     if (!started) {
         started = 1;
-        g_coop_room = strcmp(wanted, "coop-staging") == 0 || strcmp(wanted, "coop-waits") == 0;
+        g_coop_room = strcmp(wanted, "coop-staging") == 0 || strcmp(wanted, "coop-waits") == 0
+                      || strcmp(wanted, "coop-code") == 0;
 
         for (int n = 0; n < COUNT(g_coop_games); n++) {
             openrac_front_coop_game* const game = &g_coop_games[n];
@@ -686,10 +687,16 @@ static void fill_coop(openrac_front_state* state, const char* wanted) {
         }
     }
 
+    /* coop-code: a room of a join code; coop-alone: no server, so no list of games. */
+    const int by_code = strcmp(wanted, "coop-code") == 0;
+    const int alone = strcmp(wanted, "coop-alone") == 0;
+
     coop->offered = 1;
     coop->room = g_coop_room;
+    coop->by_code = by_code;
+    coop->no_server = by_code || alone;
     coop->games = g_coop_games;
-    coop->game_count = COUNT(g_coop_games);
+    coop->game_count = alone ? 0 : COUNT(g_coop_games);
     coop->saves = g_coop_saves;
     coop->save_count = COUNT(g_coop_saves);
     coop->save = g_coop_save;
@@ -714,7 +721,9 @@ static void fill_coop(openrac_front_state* state, const char* wanted) {
         g_coop_missions[n].open = n < 5;
     }
 
-    memcpy(coop->code, "K7RQ", 5);
+    rac4_front_copy(
+        coop->code, sizeof coop->code, by_code ? "R2M0-HW5R-XJKY-QBAG-H59T-A4JY" : "K7RQ"
+    );
     rac4_front_copy(
         coop->access,
         sizeof coop->access,
