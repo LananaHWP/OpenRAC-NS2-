@@ -35,7 +35,7 @@
 #include <arpa/inet.h>
 #endif
 
-#define CODE_PORT 47340
+#define CODE_PORT OPENRAC_CODE_PORT
 #define PIECE_MOST 1000u
 #define WINDOW 256u
 #define HERE_MS 10000
@@ -1130,12 +1130,26 @@ const struct coop_link* coop_link_code_join(const char* code) {
     use_relay();
     openrac_p2p_knock_relay(c.p2p);
     openrac_p2p_knock(c.p2p, address, port);
-    /* A host on this network, whose router may not take its own outside address. */
-    openrac_p2p_knock(c.p2p, htonl(INADDR_BROADCAST), port);
+    /* A host on this network, whose router may not take its own outside address: to the whole
+     * network, and to this network's own broadcast address (its last number 255), which some
+     * devices and routers pass on where they drop the first. */
+    const uint32_t lan = ntohl(openrac_p2p_lan(c.p2p));
 
-    if (port != CODE_PORT) {
-        openrac_p2p_knock(c.p2p, htonl(INADDR_BROADCAST), CODE_PORT);
+    for (int i = 0; i < 2; i++) {
+        const uint32_t to = i == 0 ? INADDR_BROADCAST : lan != 0 ? (lan | 0xFFu) : 0;
+
+        if (to != 0) {
+            openrac_p2p_knock(c.p2p, htonl(to), port);
+
+            if (port != CODE_PORT) {
+                openrac_p2p_knock(c.p2p, htonl(to), CODE_PORT);
+            }
+        }
     }
+
+    SAY("knocking at %u.%u.%u.%u:%u and this network (this game at %u.%u.%u.%u)\n", ntohl(address) >> 24,
+        ntohl(address) >> 16 & 0xFFu, ntohl(address) >> 8 & 0xFFu, ntohl(address) & 0xFFu, port, lan >> 24,
+        lan >> 16 & 0xFFu, lan >> 8 & 0xFFu, lan & 0xFFu);
 
     c.phase = COOP_CODE_KNOCKING;
     c.own = -1;

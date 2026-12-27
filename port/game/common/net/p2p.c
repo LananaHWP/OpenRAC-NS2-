@@ -91,7 +91,7 @@ enum kind {
 };
 
 #define NO_SEAT 0xFFu
-#define KNOCK_PLACES 4
+#define KNOCK_PLACES 8
 #define KNOCKS 8
 #define KNOCK_EVERY 200
 #define OPEN_EVERY 250
@@ -418,6 +418,13 @@ static uint32_t own_address(void) {
     }
 
     close_socket(fd);
+
+#if defined(OPENRAC_SWITCH2)
+    /* The console's network service knows it where a socket's route does not tell it. */
+    if (found == 0) {
+        found = (uint32_t)gethostid();
+    }
+#endif
 
     return found;
 }

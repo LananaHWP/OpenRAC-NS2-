@@ -7,7 +7,8 @@
 
 #include <string.h>
 
-#define JOIN_BYTES 15
+#define JOIN_SHORT 10 /* address, secret, check */
+#define JOIN_LONG 12  /* address, port, secret, check */
 #define REPLY_BYTES 7
 
 static const char LETTERS[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -110,25 +111,34 @@ static void get_place(const uint8_t* at, uint32_t* address, uint16_t* port) {
 void openrac_code_join(
     char out[OPENRAC_CODE_TEXT], uint32_t address, uint16_t port, const uint8_t secret[OPENRAC_CODE_SECRET]
 ) {
-    uint8_t bytes[JOIN_BYTES];
+    uint8_t bytes[JOIN_LONG];
+    const size_t size = port == OPENRAC_CODE_PORT ? JOIN_SHORT : JOIN_LONG;
+    const size_t at = size == JOIN_SHORT ? 4 : 6;
 
     put_place(bytes, address, port);
-    memcpy(bytes + 6, secret, OPENRAC_CODE_SECRET);
-    bytes[14] = check(bytes, 14, NULL);
-    write_letters(out, bytes, sizeof bytes);
+    memcpy(bytes + at, secret, OPENRAC_CODE_SECRET);
+    bytes[size - 1] = check(bytes, size - 1, NULL);
+    write_letters(out, bytes, size);
 }
 
 int openrac_code_read_join(
     const char* text, uint32_t* address, uint16_t* port, uint8_t secret[OPENRAC_CODE_SECRET]
 ) {
-    uint8_t bytes[JOIN_BYTES];
+    uint8_t bytes[JOIN_LONG];
 
-    if (text == NULL || !read_letters(text, bytes, sizeof bytes) || bytes[14] != check(bytes, 14, NULL)) {
+    if (text == NULL) {
         return 0;
     }
-
-    get_place(bytes, address, port);
-    memcpy(secret, bytes + 6, OPENRAC_CODE_SECRET);
+    if (read_letters(text, bytes, JOIN_SHORT) && bytes[JOIN_SHORT - 1] == check(bytes, JOIN_SHORT - 1, NULL)) {
+        memcpy(address, bytes, 4);
+        *port = OPENRAC_CODE_PORT;
+        memcpy(secret, bytes + 4, OPENRAC_CODE_SECRET);
+    } else if (read_letters(text, bytes, JOIN_LONG) && bytes[JOIN_LONG - 1] == check(bytes, JOIN_LONG - 1, NULL)) {
+        get_place(bytes, address, port);
+        memcpy(secret, bytes + 6, OPENRAC_CODE_SECRET);
+    } else {
+        return 0;
+    }
 
     return *address != 0 && *port != 0;
 }

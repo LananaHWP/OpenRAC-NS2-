@@ -490,15 +490,15 @@ static void relay(void) {
 
 /* Codes: what is written is read back, mistyped letters are forgiven, a wrong one is caught. */
 static void codes(void) {
-    const uint8_t secret[OPENRAC_CODE_SECRET] = {0xDE, 0xAD, 0xBE, 0xEF, 0x01, 0x23, 0x45, 0x67};
-    const uint8_t other[OPENRAC_CODE_SECRET] = {0xDE, 0xAD, 0xBE, 0xEF, 0x01, 0x23, 0x45, 0x68};
+    const uint8_t secret[OPENRAC_CODE_SECRET] = {0xDE, 0xAD, 0xBE, 0xEF, 0x01};
+    const uint8_t other[OPENRAC_CODE_SECRET] = {0xDE, 0xAD, 0xBE, 0xEF, 0x02};
     char text[OPENRAC_CODE_TEXT], typed[OPENRAC_CODE_TEXT];
     uint8_t back[OPENRAC_CODE_SECRET];
     uint32_t address = 0;
     uint16_t port = 0;
 
     openrac_code_join(text, htonl(0xC0A80117u), 47340, secret);
-    CHECK(strlen(text) == 29 && text[4] == '-');
+    CHECK(strlen(text) == 19 && text[4] == '-'); /* the usual port: 16 letters */
     CHECK(openrac_code_read_join(text, &address, &port, back));
     CHECK(address == htonl(0xC0A80117u) && port == 47340 && memcmp(back, secret, sizeof back) == 0);
 
@@ -516,6 +516,12 @@ static void codes(void) {
     typed[2] = typed[2] == 'A' ? 'B' : 'A';
     CHECK(!openrac_code_read_join(typed, &address, &port, back));
     CHECK(!openrac_code_read_join("ABCD-EFGH", &address, &port, back));
+
+    /* Another port is written: 20 letters. */
+    openrac_code_join(text, htonl(0x5DB8D822u), 51607, secret);
+    CHECK(strlen(text) == 24);
+    CHECK(openrac_code_read_join(text, &address, &port, back));
+    CHECK(address == htonl(0x5DB8D822u) && port == 51607 && memcmp(back, secret, sizeof back) == 0);
 
     openrac_code_reply(text, htonl(0x5DB8D822u), 51607, secret);
     CHECK(strlen(text) == 14);
