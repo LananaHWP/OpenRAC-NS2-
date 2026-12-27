@@ -41,7 +41,7 @@
 #define WINDOW 256u
 #define HERE_MS 10000
 #define LOADING_MS 120000
-#define KEEP_SEAT_MS 60000
+#define KEEP_SEAT_MS 20000 /* a player not heard so long has left (a console closed from its menu says nothing) */
 #define KNOCK_MS 90000 /* a host who gave no seat so long does not answer (a reply code takes a while) */
 #define HANDOVER_MS 20000 /* a host not heard so long, while he does not load, has left */
 #define STALL_MS 1000 /* this program stood still so long (a load of its own): it heard nothing then */
