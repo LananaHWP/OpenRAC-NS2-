@@ -388,6 +388,24 @@ static void door(void) {
     puts("door: a code's joiner was seated and talked; a wrong code got nowhere");
 }
 
+/* A host that hears no broadcast is found by knocking at each address of the network in turn. */
+static void sweep(void) {
+    static const uint8_t secret[5] = {9, 9, 8, 8, 7};
+    const uint32_t room = openrac_p2p_door_room(secret, sizeof secret);
+    openrac_p2p* host = openrac_p2p_open(room, 0, "off", 0);
+    openrac_p2p* joiner = openrac_p2p_open(room, OPENRAC_P2P_NO_SEAT, "off", 0);
+
+    CHECK(host != NULL && joiner != NULL);
+    openrac_p2p_door(host, secret, sizeof secret);
+    openrac_p2p_door(joiner, secret, sizeof secret);
+    openrac_p2p_knock_network(joiner, htonl(INADDR_LOOPBACK), (uint16_t)openrac_p2p_port(host));
+    CHECK(run(host, joiner, 4000, knocked));
+
+    openrac_p2p_close(joiner);
+    openrac_p2p_close(host);
+    puts("sweep: knocking at the network's addresses in turn found the host");
+}
+
 /* Both behind routers that let in only who they sent to: the joiner's knocks are stopped at the host's,
  * until the host, given the joiner's reply code, sends there first. Then the seat comes and both talk. */
 static void routers(void) {
@@ -541,6 +559,7 @@ int main(void) {
     strangers();
     outside();
     door();
+    sweep();
     routers();
     relay();
     codes();

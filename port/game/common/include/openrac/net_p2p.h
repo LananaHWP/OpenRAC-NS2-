@@ -116,6 +116,9 @@ void openrac_p2p_impair(openrac_p2p* p, int loss, int delay, int jitter);
 int openrac_p2p_use_relay(openrac_p2p* p, const char* name);
 /* This socket answers for the room's host at the relay from now on (one who took the host's place). */
 void openrac_p2p_relay_host(openrac_p2p* p, int on);
+/* A joiner also knocks at every address of the network of `lan` (network order; the 254 of its last
+ * number), a few at a time, for a host on it that hears no broadcast. */
+void openrac_p2p_knock_network(openrac_p2p* p, uint32_t lan, uint16_t port);
 /* A joiner also knocks at the room's host through the relay. */
 void openrac_p2p_knock_relay(openrac_p2p* p);
 /* Whether `seat` is reached through the relay now. */

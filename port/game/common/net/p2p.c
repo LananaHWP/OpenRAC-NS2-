@@ -94,6 +94,7 @@ enum kind {
 #define KNOCK_PLACES 8
 #define KNOCKS 8
 #define KNOCK_EVERY 200
+#define SWEEP_EACH 16
 #define OPEN_EVERY 250
 #define OPEN_MS 30000
 
@@ -164,6 +165,11 @@ struct door {
     struct place places[KNOCK_PLACES];
     int count;
     int64_t next;
+    /* Every address of this network in turn (host order, its last number 0), for a host that hears
+     * no broadcast; the next one, and the port. */
+    uint32_t sweep;
+    int sweep_at;
+    uint16_t sweep_port;
     /* The host's. */
     struct knock knocks[KNOCKS];
     struct place open_to;
@@ -1017,7 +1023,7 @@ static void door_tick(openrac_p2p* p, int64_t now) {
         return;
     }
     /* The joiner knocks until he has a seat. */
-    if (p->own == NO_SEAT && door->count > 0 && now >= door->next) {
+    if (p->own == NO_SEAT && (door->count > 0 || door->sweep != 0) && now >= door->next) {
         uint8_t body[4 + OPENRAC_P2P_OFFER_MOST];
 
         put32(body, door->id);
@@ -1026,6 +1032,17 @@ static void door_tick(openrac_p2p* p, int64_t now) {
 
         for (int i = 0; i < door->count; i++) {
             send_door(p, KNOCK, 0, door->places[i], body, size);
+        }
+
+        /* A few of the network's addresses each time: all of them in about three seconds. */
+        for (int i = 0; door->sweep != 0 && i < SWEEP_EACH; i++) {
+            const struct place at = {htonl(door->sweep | (uint32_t)door->sweep_at), door->sweep_port};
+
+            if (!same(at, p->locals[0])) {
+                send_door(p, KNOCK, 0, at, body, size);
+            }
+
+            door->sweep_at = door->sweep_at % 254 + 1;
         }
 
         door->next = now + KNOCK_EVERY;
@@ -1365,6 +1382,16 @@ void openrac_p2p_knock(openrac_p2p* p, uint32_t address, uint16_t port) {
     }
 
     p->door->places[p->door->count++] = (struct place){address, port};
+}
+
+void openrac_p2p_knock_network(openrac_p2p* p, uint32_t lan, uint16_t port) {
+    if (p == NULL || p->door == NULL || lan == 0 || port == 0) {
+        return;
+    }
+
+    p->door->sweep = ntohl(lan) & 0xFFFFFF00u;
+    p->door->sweep_at = 1;
+    p->door->sweep_port = port;
 }
 
 int openrac_p2p_seat(const openrac_p2p* p) {

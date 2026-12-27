@@ -1147,6 +1147,9 @@ const struct coop_link* coop_link_code_join(const char* code) {
         }
     }
 
+    /* And at each address of this network in turn: a console may hear no broadcast. */
+    openrac_p2p_knock_network(c.p2p, htonl(lan), port);
+
     const uint32_t to_host = (uint32_t)ntohl(address);
 
     SAY("knocking at %u.%u.%u.%u:%u and this network (this game at %u.%u.%u.%u)\n", (unsigned)(to_host >> 24),
