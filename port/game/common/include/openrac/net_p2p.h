@@ -110,6 +110,9 @@ uint32_t openrac_p2p_lan(const openrac_p2p* p);
  * each one that goes waits `delay` ms and up to `jitter` ms more (so some overtake others). 0, 0, 0
  * for none. */
 void openrac_p2p_impair(openrac_p2p* p, int loss, int delay, int jitter);
+/* For tests: this socket acts as behind a port-restricted router, which lets in only datagrams from
+ * places it has sent to. 0 for none. */
+void openrac_p2p_behind_router(openrac_p2p* p, int on);
 
 #ifdef __cplusplus
 }

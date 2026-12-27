@@ -193,6 +193,10 @@ struct openrac_p2p {
     struct impairment* bad;
     int64_t clock;
 
+    /* A test's router: only places this socket sent to are let in (a port-restricted NAT). */
+    struct place* opened;
+    int opened_count;
+
     struct door* door; /* NULL until a code's secret opens it */
 };
 
@@ -229,8 +233,21 @@ static void to_sockaddr(struct place at, struct sockaddr_in* out) {
     out->sin_port = htons(at.port);
 }
 
+#define OPENED_MOST 64
+
 static void send_now(openrac_p2p* p, struct place at, const uint8_t* bytes, size_t size) {
     struct sockaddr_in to;
+
+    if (p->opened != NULL) {
+        int known = 0;
+
+        for (int i = 0; i < p->opened_count && !known; i++) {
+            known = same(p->opened[i], at);
+        }
+        if (!known && p->opened_count < OPENED_MOST) {
+            p->opened[p->opened_count++] = at;
+        }
+    }
 
     to_sockaddr(at, &to);
     sendto(p->fd, (const char*)bytes, (int)size, 0, (const struct sockaddr*)&to, sizeof to);
@@ -285,6 +302,16 @@ static void send_to(openrac_p2p* p, struct place at, const uint8_t* bytes, size_
     h->size = (uint16_t)size;
     memcpy(h->bytes, bytes, size);
     send_held(p);
+}
+
+void openrac_p2p_behind_router(openrac_p2p* p, int on) {
+    if (p == NULL) {
+        return;
+    }
+
+    free(p->opened);
+    p->opened = on ? calloc(OPENED_MOST, sizeof *p->opened) : NULL;
+    p->opened_count = 0;
 }
 
 void openrac_p2p_impair(openrac_p2p* p, int loss, int delay, int jitter) {
@@ -896,6 +923,7 @@ void openrac_p2p_close(openrac_p2p* p) {
 
     close_socket(p->fd);
     free(p->bad);
+    free(p->opened);
     mbedtls_chachapoly_free(&p->seal);
 
     if (p->door != NULL) {
@@ -962,7 +990,12 @@ void openrac_p2p_tick(openrac_p2p* p, int64_t now) {
         if (n <= 0) {
             break;
         }
-        if (from.sin_family == AF_INET && (size_t)n <= WIRE_MOST) {
+        int let_in = p->opened == NULL;
+
+        for (int i = 0; i < p->opened_count && !let_in; i++) {
+            let_in = p->opened[i].address == from.sin_addr.s_addr && p->opened[i].port == ntohs(from.sin_port);
+        }
+        if (let_in && from.sin_family == AF_INET && (size_t)n <= WIRE_MOST) {
             take_packet(
                 p, in, (size_t)n, (struct place){from.sin_addr.s_addr, ntohs(from.sin_port)}, now
             );

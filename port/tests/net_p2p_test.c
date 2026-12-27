@@ -382,6 +382,45 @@ static void door(void) {
     puts("door: a code's joiner was seated and talked; a wrong code got nowhere");
 }
 
+/* Both behind routers that let in only who they sent to: the joiner's knocks are stopped at the host's,
+ * until the host, given the joiner's reply code, sends there first. Then the seat comes and both talk. */
+static void routers(void) {
+    static const uint8_t secret[8] = {8, 7, 6, 5, 4, 3, 2, 1};
+    const uint32_t room = openrac_p2p_door_room(secret, sizeof secret);
+    openrac_p2p* host = openrac_p2p_open(room, 0, "off", 0);
+    openrac_p2p* joiner = openrac_p2p_open(room, OPENRAC_P2P_NO_SEAT, "off", 0);
+    uint8_t got[OPENRAC_P2P_BODY_MOST];
+    int seat = -1;
+
+    CHECK(host != NULL && joiner != NULL);
+    openrac_p2p_door(host, secret, sizeof secret);
+    openrac_p2p_door(joiner, secret, sizeof secret);
+    openrac_p2p_behind_router(host, 1);
+    openrac_p2p_behind_router(joiner, 1);
+
+    openrac_p2p_knock(joiner, htonl(INADDR_LOOPBACK), (uint16_t)openrac_p2p_port(host));
+    CHECK(!run(host, joiner, 1500, knocked));
+
+    /* The reply code names the joiner's place: the host's router opens for it. */
+    openrac_p2p_knock_back(host, htonl(INADDR_LOOPBACK), (uint16_t)openrac_p2p_port(joiner), now_ms());
+    CHECK(run(host, joiner, 3000, knocked));
+    CHECK(openrac_p2p_admit(host, openrac_p2p_knocked(host), 1, now_ms()));
+    CHECK(run(host, joiner, 3000, seated));
+    CHECK(openrac_p2p_seat(joiner) == 1 && openrac_p2p_seat_giver(joiner) == 0);
+    CHECK(run(host, joiner, 2000, NULL));
+    CHECK(openrac_p2p_direct(host, 1, now_ms()));
+
+    CHECK(openrac_p2p_send(joiner, 0, (const uint8_t*)"through", 7, now_ms()));
+    CHECK(openrac_p2p_send(host, 1, (const uint8_t*)"both", 4, now_ms()));
+    run(host, joiner, 100, NULL);
+    CHECK(openrac_p2p_receive(host, &seat, got, sizeof got) == 7 && seat == 1);
+    CHECK(openrac_p2p_receive(joiner, &seat, got, sizeof got) == 4 && seat == 0);
+
+    openrac_p2p_close(joiner);
+    openrac_p2p_close(host);
+    puts("routers: knocks were stopped until the reply code opened the host's router; then both talked");
+}
+
 /* Codes: what is written is read back, mistyped letters are forgiven, a wrong one is caught. */
 static void codes(void) {
     const uint8_t secret[OPENRAC_CODE_SECRET] = {0xDE, 0xAD, 0xBE, 0xEF, 0x01, 0x23, 0x45, 0x67};
@@ -429,6 +468,7 @@ int main(void) {
     strangers();
     outside();
     door();
+    routers();
     codes();
     puts("net_p2p: ok");
     return 0;
