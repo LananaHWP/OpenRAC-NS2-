@@ -1133,7 +1133,7 @@ const struct coop_link* coop_link_code_join(const char* code) {
     /* A host on this network, whose router may not take its own outside address: to the whole
      * network, and to this network's own broadcast address (its last number 255), which some
      * devices and routers pass on where they drop the first. */
-    const uint32_t lan = ntohl(openrac_p2p_lan(c.p2p));
+    const uint32_t lan = (uint32_t)ntohl(openrac_p2p_lan(c.p2p));
 
     for (int i = 0; i < 2; i++) {
         const uint32_t to = i == 0 ? INADDR_BROADCAST : lan != 0 ? (lan | 0xFFu) : 0;
@@ -1147,9 +1147,12 @@ const struct coop_link* coop_link_code_join(const char* code) {
         }
     }
 
-    SAY("knocking at %u.%u.%u.%u:%u and this network (this game at %u.%u.%u.%u)\n", ntohl(address) >> 24,
-        ntohl(address) >> 16 & 0xFFu, ntohl(address) >> 8 & 0xFFu, ntohl(address) & 0xFFu, port, lan >> 24,
-        lan >> 16 & 0xFFu, lan >> 8 & 0xFFu, lan & 0xFFu);
+    const uint32_t to_host = (uint32_t)ntohl(address);
+
+    SAY("knocking at %u.%u.%u.%u:%u and this network (this game at %u.%u.%u.%u)\n", (unsigned)(to_host >> 24),
+        (unsigned)(to_host >> 16 & 0xFFu), (unsigned)(to_host >> 8 & 0xFFu), (unsigned)(to_host & 0xFFu),
+        (unsigned)port, (unsigned)(lan >> 24), (unsigned)(lan >> 16 & 0xFFu), (unsigned)(lan >> 8 & 0xFFu),
+        (unsigned)(lan & 0xFFu));
 
     c.phase = COOP_CODE_KNOCKING;
     c.own = -1;

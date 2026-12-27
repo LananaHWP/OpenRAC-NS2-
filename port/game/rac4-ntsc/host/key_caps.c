@@ -8,11 +8,17 @@
  * So the key is drawn where the icon was, a dark tab with a light upper edge like the shoulder
  * buttons', lettered with the glyphs of the font in use, sharp at any size as the text beside it.
  * Nothing of the game's is changed.
+ *
+ * On another make of pad (game_button_glyphs, the Switch's by default on the console) the icons
+ * without a key show that pad's buttons the same way: A, B, X and Y as round buttons, the shoulders
+ * and the sticks as tabs.
  */
+#include <math.h>
 #include <string.h>
 
 #include "draw_state.h"
 #include "menu_font.h"
+#include "openrac/game_host.h"
 #include "openrac/ui.h"
 #include "textures.h"
 
@@ -160,8 +166,29 @@ static void line(const char* text, int count, const float area[4], float tall, u
     }
 }
 
-/* Finds a bound button by its complete cell. Other sprites can share its texture coordinates. */
-static const char* button_label(uint64_t texture, const float cell[4]) {
+/* A pad's own names for the icons, by glyph code from RAC4_FIRST_ICON (Cross, Circle, Triangle,
+ * Square, L1, R1, L2, R2, the sticks); the d-pad's keep the game's. The foot's and the right's trade
+ * places in a menu that has them traded. */
+static const char* pad_label(int icon, int style) {
+    static const char* const LETTERS[10] = {"A", "B", "Y", "X", "LB", "RB", "LT", "RT", "LS", "RS"};
+    static const char* const SWITCH[10] = {"B", "A", "X", "Y", "L", "R", "ZL", "ZR", "LS", "RS"};
+    const char* const* names = (style & 3) == 2 ? SWITCH : (style & 3) == 1 ? LETTERS : NULL;
+
+    if (names == NULL || icon < 0 || icon >= 10) {
+        return NULL;
+    }
+    if ((style & 4) != 0 && (icon == 0 || icon == 1)) {
+        icon = 1 - icon;
+    }
+
+    return names[icon];
+}
+
+/* Finds a bound button by its complete cell. Other sprites can share its texture coordinates.
+ * `round` is set for a pad's face button. */
+static const char* button_label(uint64_t texture, const float cell[4], int* round) {
+    const int style = openrac_game_button_style();
+
     const gaddr glyphs = RAC4_WORD(gaddr, FONT_GLYPHS);
 
     /* Each one-byte code in a label or a button selects two words. */
@@ -169,10 +196,12 @@ static const char* button_label(uint64_t texture, const float cell[4]) {
         return NULL;
     }
 
-    /* Only bound buttons can replace the picture. */
+    /* Only bound buttons, or another make of pad's, can replace the picture. */
     for (int i = 0; i < RAC4_ICONS; ++i) {
+        const char* const pad = s_labels[i][0] == '\0' ? pad_label(i, style) : NULL;
+
         /* An empty label keeps the pad icon. */
-        if (s_labels[i][0] == '\0') {
+        if (s_labels[i][0] == '\0' && pad == NULL) {
             continue;
         }
 
@@ -182,19 +211,49 @@ static const char* button_label(uint64_t texture, const float cell[4]) {
         if (cell[0] == icon.u && cell[1] == icon.v && cell[2] == icon.u + icon.w
             && cell[3] == icon.v + icon.h && icon.w && icon.h
             && page_texture(icon.page) == texture) {
-            return s_labels[i];
+            *round = pad != NULL && i < 4;
+            return pad != NULL ? pad : s_labels[i];
         }
     }
 
     return NULL;
 }
 
+/* A disc of one colour, in rows. */
+static void disc(float cx, float cy, float radius, uint32_t rgba) {
+    const int rows = 12;
+
+    for (int i = 0; i < rows; ++i) {
+        const float y0 = cy - radius + 2.0f * radius * (float)i / (float)rows;
+        const float y1 = cy - radius + 2.0f * radius * (float)(i + 1) / (float)rows;
+        const float dy = 0.5f * (y0 + y1) - cy;
+        const float half = sqrtf(radius * radius - dy * dy > 0.0f ? radius * radius - dy * dy : 0.0f);
+
+        box(cx - half, y0, cx + half, y1, rgba);
+    }
+}
+
 int rac4_key_cap(uint64_t texture, const float cell[4], const float rect[4], uint32_t alpha) {
-    const char* label = button_label(texture, cell);
+    int round = 0;
+    const char* label = button_label(texture, cell, &round);
 
     /* Leave the original picture when it has no key. */
     if (label == NULL) {
         return 0;
+    }
+
+    /* A pad's face button: a dark round button with a light rim and its letter. */
+    if (round) {
+        const float height = rect[3] - rect[1];
+        const float cx = 0.5f * (rect[0] + rect[2]), cy = 0.5f * (rect[1] + rect[3]);
+        const float radius = 0.5f * height;
+        const float area[4] = {cx - radius, rect[1], cx + radius, rect[3]};
+
+        alpha &= 0xFFu;
+        disc(cx, cy, radius, alpha << 24 | 0x9A9A9Au);
+        disc(cx, cy, radius * 0.86f, alpha << 24 | 0x1C1C1Cu);
+        line(label, (int)strlen(label), area, height * 0.58f, alpha << 24 | 0xF0F0F0u);
+        return 1;
     }
 
     /* The sticks' icons are twice as wide: the key takes the middle. */

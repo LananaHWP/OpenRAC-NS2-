@@ -51,6 +51,7 @@
 #include "game/common/frontend/game_image_sources.h"
 #include "game/common/frontend/list_stream.h"
 #include "options_menu.h"
+#include "polaris/assets/textures/button_glyphs.h"
 #include "polaris/assets/textures/masked_pictures.h"
 #include "polaris/assets/textures/texture.h"
 #include "polaris/features/direct/frame_snapshot.h"
@@ -246,6 +247,22 @@ void openrac_game_set_option(const char* key, int value) {
 #else
         (void)key;
         (void)value;
+#endif
+    });
+}
+
+// The button pictures a game draws itself: 0 the PlayStation's, 1 letters, 2 the Switch's; +4 while a
+// menu has the foot's and the right's buttons traded (button_glyphs.h).
+int openrac_game_button_style(void) {
+    return c_boundary::call("openrac_game_button_style", 0, [&]() -> int {
+#ifdef OPENRAC_FRONTEND
+        namespace bg = renderer::button_glyphs;
+        const bg::Style style = bg::style();
+
+        return (style == bg::Style::Switch ? 2 : style == bg::Style::Letters ? 1 : 0)
+               | (bg::menu_swapped() ? 4 : 0);
+#else
+        return 0;
 #endif
     });
 }

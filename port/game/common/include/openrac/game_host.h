@@ -428,6 +428,10 @@ void openrac_game_set_option(const char* key, int value);
 /* Read a saved quick message by wire id, or replace it when text is non-null. An empty
  * message restores the preset. The pointer lasts until that message changes. */
 const char* openrac_game_quick_phrase(int id, const char* text);
+/* The button pictures a game that draws its own should show: 0 the PlayStation's, 1 an Xbox pad's
+ * letters, 2 a Switch pad's; plus 4 while a menu has the foot's and the right's buttons traded (the A of
+ * a Switch pad then confirms). The setting game_button_glyphs, or the controller in use. */
+int openrac_game_button_style(void);
 /* The settings' coop_relay: HOST[:PORT] of a co-op relay (openrac/net_relay.h), or "". */
 const char* openrac_game_coop_relay(void);
 
