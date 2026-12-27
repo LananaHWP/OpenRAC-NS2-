@@ -2536,8 +2536,22 @@ static void test_room_net(void) {
 
     /* The link gone, the room is too; a client takes the room back from the net. */
     net_test.in[1] = 0;
+    net_test.session[1] = 0;
     net_deliver(rooms);
     assert(!guest.in);
+
+    /* Somebody enters the code while the game runs: the host lets him into it, no new start. */
+    net_test.in[1] = 1;
+    net_test.session[1] = 3;
+    net_deliver(rooms);
+    now_ms += 10000;
+    net_deliver(rooms);
+    assert(guest.in && guest.playing);
+    assert(coop_room_take_start(&guest, &started) && started.level == 26 && started.own == 1);
+    assert(started.seats == 3u && !coop_room_take_start(&host, &started));
+
+    net_test.in[1] = 0;
+    net_deliver(rooms);
     coop_room_use(&host, NULL);
     assert(!host.in && host.net == NULL);
     coop_room_ended(&host);

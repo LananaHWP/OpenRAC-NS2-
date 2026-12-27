@@ -1644,12 +1644,35 @@ static struct {
  * it from there, and his seat is the one the host gives. */
 static struct {
     int on, host, written;
+    unsigned sent; /* the seats a running game's level was sent to */
     char file[512];
 } s_code;
 
 static void code_test_frame(void) {
     if (s_code.host) {
         const char* code = coop_link_code_text();
+        const unsigned fresh =
+            s.link != NULL && s.phase == RUNNING ? s.link->here() & ~s.seats & ~s_code.sent : 0;
+
+        /* Who comes into a running game is sent to its level, as the room's start does
+         * (coop_room.c, let_in); his SAY_HERE then brings him in at the next meeting. */
+        for (int seat = 0; fresh != 0 && seat < COOP_SEATS; seat++) {
+            if (fresh >> seat & 1u) {
+                const int level = s.went[0], mission = s.went[1];
+                const uint8_t message[7] =
+                    {SAY_LEVEL,
+                     (uint8_t)(s.seats | 1u << seat),
+                     (uint8_t)s.delay,
+                     (uint8_t)level,
+                     (uint8_t)(level >> 8),
+                     (uint8_t)mission,
+                     (uint8_t)(mission >> 8)};
+
+                s_code.sent |= 1u << seat;
+                fprintf(stderr, "[info] rac4: co-op: seat %d comes into the running game\n", seat);
+                say(seat, message, sizeof message);
+            }
+        }
 
         if (!s_code.written && code[0] != 0) {
             FILE* file = fopen(s_code.file, "w");
@@ -1683,6 +1706,8 @@ static void code_test_frame(void) {
 
     if (s.own < 0 && coop_link_code_seat() >= 0) {
         s.own = coop_link_code_seat();
+        /* Who this player is, as a plan's start gives it: a host knows a new one in the seat by it. */
+        s.who[s.own] = (uint32_t)openrac_net_ms() * 2654435761u | 1u;
         fprintf(stderr, "[info] rac4: co-op: the code's host gave seat %d\n", s.own);
     }
 }
@@ -1770,7 +1795,8 @@ void rac4_coop_install(void) {
         s.save = s.quitter = -1;
         rac4_coop_mouse_reset();
         s.own = s_code.host ? 0 : -1;
-        s.link = s_code.host ? coop_link_code_host(s_plan.seats, 0) : NULL;
+        /* The host starts with SEATS and lets more in while it runs. */
+        s.link = s_code.host ? coop_link_code_host(COOP_SEATS, 0) : NULL;
 
         if (s_code.host && s.link == NULL) {
             fprintf(stderr, "[error] rac4: co-op: no code link\n");
