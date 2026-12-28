@@ -4413,6 +4413,12 @@ bool DirectRenderer::reads_frame_depth() const {
             return true;
         }
 
+        // A soften weighed by distance tests its layers against the frame's depth
+        // (ScreenEffects::mix_by_distance); let go, its pass would read nothing (Aquatos).
+        if (d.screen.kind == ScreenEffectKind::Soften && d.screen.depth != 0) {
+            return true;
+        }
+
         // A test that passes wherever the world drew needs none of the world's depth.
         if (tests_depth(d.state) && !(world_depth && nearer_than_world(d))) {
             return true;
